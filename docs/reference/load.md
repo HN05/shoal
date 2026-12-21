@@ -241,14 +241,16 @@ What a warning asks depends on its signal:
   for it. A memory warning names its levels, and says that heavy work waits
   to start until memory is healthy again, as
   [memory admission](queue.md#memory-admission) holds it.
-- A disk warning asks a workspace's agent to run
-  `shoal cleanup outputs "$SHOAL_SPACE"` once its builds finish, avoid large
-  downloads and leave Shoal's caches and seed untouched.
-- A disk warning tells a chat's agent, which has no worktree, only that space
-  is low.
+- A disk warning asks the agent of a space with write access to the worktree
+  it works in to run `shoal cleanup outputs "$SHOAL_SPACE"` once its builds finish, avoid
+  large downloads and leave Shoal's caches and seed untouched.
+- A disk warning tells any other agent, such as a chat's or a reviewer's,
+  only that space is low and that it needs no action.
 
-A disk warning wakes a workspace's agent. The other warnings arrive with the
-agent's next update or turn, without waking an idle agent.
+A disk warning wakes the agent of a space with write access to the worktree
+it works in.
+The other warnings arrive with the agent's next update or turn, without
+waking an idle agent.
 
 Each space hears about each signal at most once per `repeat_minutes`. Agents
 started later are warned at the next sample.

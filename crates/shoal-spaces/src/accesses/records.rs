@@ -159,6 +159,17 @@ pub fn worktree_ids(state: &State, space: &SpaceId, access: Access) -> Vec<Workt
         .collect()
 }
 
+pub fn writing_their_worktrees(state: &State) -> std::collections::HashSet<SpaceId> {
+    (state.all::<AccessKind>())
+        .filter(|record| record.access == Access::Write)
+        .filter(|record| {
+            let space = shoal_store::spaces::space(state, &record.space_id);
+            space.and_then(|space| space.worktree.as_ref()) == Some(&record.worktree_id)
+        })
+        .map(|record| record.space_id.clone())
+        .collect()
+}
+
 pub fn space_ids(state: &State, worktree: &WorktreeId, access: Access) -> Vec<SpaceId> {
     let index = Key::new(worktree.as_str());
     (state.find::<AccessKind>(&BY_WORKTREE, &index))

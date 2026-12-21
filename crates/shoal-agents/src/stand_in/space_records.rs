@@ -93,6 +93,23 @@ impl SpaceRecords for Recorded {
         self.moving.lock().unwrap().clone()
     }
 
+    /// A test's workspace writes the worktree it works in, unless the test
+    /// gave it read access there.
+    fn writing_their_worktrees(&self, _: &State) -> HashSet<SpaceId> {
+        let spaces = self.spaces.lock().unwrap();
+        (spaces.iter())
+            .filter(|space| {
+                space.worktree().is_some_and(|own| {
+                    !(space.accesses.iter()).any(|access| {
+                        access.worktree.id == own.id
+                            && access.access == shoal_protocol::model::Access::Read
+                    })
+                })
+            })
+            .map(|space| space.id.clone())
+            .collect()
+    }
+
     fn status_interests(&self, id: &SpaceId) -> Vec<Interest> {
         vec![Interest::one::<SpaceKind>(Key::new(id.as_str()))]
     }

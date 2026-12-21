@@ -71,3 +71,29 @@ fn a_worktree_whose_worker_is_gone_is_set_up_by_a_holder_rather_than_a_reader() 
 
     assert_eq!(chosen, Some(holder.id.clone()));
 }
+
+#[test]
+fn only_a_space_that_writes_the_worktree_it_works_in_writes_its_worktree() {
+    use shoal_store::test_support::seeds;
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let [worker, reviewer] =
+        ["worker", "reviewer"].map(|id| seeds::ready_workspace(&tx, "repo", id, id).unwrap());
+    let worked = &worker.repository.worktree.id;
+    grant(&tx, &worker.id, worked, Access::Write, true);
+    let reviewed = &reviewer.repository.worktree.id;
+    grant(&tx, &reviewer.id, reviewed, Access::Read, true);
+    let chat = SpaceId::from("chat".to_owned());
+    seeds::bare_space(&tx, &chat).unwrap();
+    grant(
+        &tx,
+        &chat,
+        &worker.repository.worktree.id,
+        Access::Write,
+        true,
+    );
+
+    let writing = writing_their_worktrees(&tx.state());
+
+    assert_eq!(writing, [worker.id].into_iter().collect());
+}

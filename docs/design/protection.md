@@ -620,13 +620,14 @@ A memory or CPU warning is a heads-up that asks for no action, so agents keep
 to their work. It never wakes an idle agent: it gives the agent nothing to do,
 and a woken turn costs tokens. It waits for the agent's next update or turn.
 
-A disk warning wakes a workspace's agent to run
-`shoal cleanup outputs "$SHOAL_SPACE"` once its builds finish. Naming the
+A disk warning wakes the agent of a space with write access to the worktree it
+works in to run `shoal cleanup outputs "$SHOAL_SPACE"` once its builds finish. Naming the
 workspace limits cleanup to its own worktree. [Resetting outputs](repositories.md#resetting-outputs)
 preserves sharing with the seed on the next build.
 
-A chat's agent has no worktree and nothing to delete, so its disk warning waits
-for its next turn.
+The disk warning of any other space, without the remedy, waits for its agent's
+next turn. A reviewer only reads its worktree, so it builds nothing there. A
+chat has no worktree to clean, even when it writes a worktree it holds.
 
 A warning repeats per signal and space only after an interval. Warnings never
 stop, clean up or notify.

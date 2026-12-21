@@ -1064,6 +1064,9 @@ pub trait SpaceRecords: Send + Sync {
     /// until it ends.
     fn moving_spaces(&self, state: &State) -> HashSet<SpaceId>;
 
+    /// The spaces with write access to the worktree their agents work in.
+    fn writing_their_worktrees(&self, state: &State) -> HashSet<SpaceId>;
+
     fn status_interests(&self, id: &SpaceId) -> Vec<shoal_store::watches::Interest>;
 
     /// What the space `id` records that its agent's terminal shows, with

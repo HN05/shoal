@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
-#[tokio::test]
-async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
-    let fixture = Arc::new(Fixture::new().await);
-    let workspace = fixture.workspace("busy").await;
+async fn run_agent(
+    fixture: &Fixture,
+    workspace: &crate::model::Workspace,
+) -> crate::executions::StartedExecution {
     let agent = fixture
         .agents
         .begin_execution(
@@ -35,6 +35,24 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
             Duration::ZERO,
         )
         .await;
+    agent
+}
+
+#[tokio::test]
+async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktree() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = fixture.workspace("busy").await;
+    let _agent = run_agent(&fixture, &workspace).await;
+    let reviewer = fixture.workspace("review").await;
+    fixture.update_space(&reviewer.id, |space| {
+        space.accesses = serde_json::from_value(serde_json::json!([{
+            "worktree": {"id": reviewer.repository.worktree.id, "number": 2,
+                "path": reviewer.path},
+            "access": "read", "hold": true,
+        }]))
+        .unwrap();
+    });
+    let _reviewer_agent = run_agent(&fixture, &reviewer).await;
     let busy = SpaceSelector::id(&workspace.id);
     let chat = fixture.chat("talk").await;
     let _chat_agent = fixture
@@ -112,11 +130,14 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_in_a_workspace() {
     );
     assert!(message.contains("builds finish"), "{message}");
     assert!(!message.ends_with(HEADS_UP), "{message}");
-    // A chat has no worktree to free space in: its agent reads the warning
-    // as a heads-up at its next turn.
-    let chat_unread = unread(&chat).await;
-    assert!(!chat_unread.wakes);
-    assert!(chat_unread.alerts[2].message.ends_with(HEADS_UP));
+    // A space that writes no worktree has no build output to clean: its
+    // agent reads the warning as a heads-up at its next turn.
+    for space in [&chat, &reviewer.id] {
+        let space_unread = unread(space).await;
+        assert!(!space_unread.wakes, "{space}");
+        let message = &space_unread.alerts[2].message;
+        assert!(message.ends_with(HEADS_UP), "{message}");
+    }
 }
 
 #[test]
@@ -129,8 +150,8 @@ fn warnings_are_single_lines_within_the_message_limit() {
         cpu(&settings),
         disk(&settings, &format!("3.2 GiB available at {path}")),
     ] {
-        for worktree in [true, false] {
-            crate::validate::message(&warning.for_space(worktree).message).unwrap();
+        for writes in [true, false] {
+            crate::validate::message(&warning.for_space(writes).message).unwrap();
         }
     }
 }

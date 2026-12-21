@@ -25,7 +25,7 @@ pub enum Signal {
 }
 
 /// A warning's text: the load it reports, the queued entries it holds,
-/// and, where the agent of a workspace can relieve it in its own worktree,
+/// and, where the agent of a space can relieve it in a worktree it writes,
 /// how.
 pub struct Warning {
     load: String,
@@ -39,12 +39,12 @@ impl Warning {
         Self { holding, ..self }
     }
 
-    /// Its alert for the agent of a space, which has a worktree as
-    /// `worktree` says. A remedy wakes the agent of a space with a worktree
-    /// to act on it there; otherwise the warning waits for the agent's next
-    /// activity, as its kind does. One that holds no queued entries is a
-    /// heads-up that asks for nothing.
-    fn for_space(&self, worktree: bool) -> NewAlert {
+    /// Its alert for the agent of a space, which has write access to the
+    /// worktree it works in as `writes` says. A remedy wakes the agent of a
+    /// space that writes its worktree to act on it there; otherwise the warning waits for
+    /// the agent's next activity, as its kind does. One that holds no queued
+    /// entries is a heads-up that asks for nothing.
+    fn for_space(&self, writes: bool) -> NewAlert {
         let load = match self.holding {
             0 => self.load.clone(),
             1 => format!("{} Shoal has delayed 1 queued entry.", self.load),
@@ -52,7 +52,7 @@ impl Warning {
         };
         let warning = |text| NewAlert::shoal(AlertKind::LoadWarning, About::default(), text);
         match (&self.remedy, self.holding) {
-            (Some(remedy), _) if worktree => warning(format!("{load} {remedy}")).waking(true),
+            (Some(remedy), _) if writes => warning(format!("{load} {remedy}")).waking(true),
             (_, 0) => warning(format!("{load} {HEADS_UP}")),
             _ => warning(load),
         }
@@ -90,12 +90,12 @@ impl Warnings {
         );
         self.sent
             .retain(|_, sent| now.duration_since(*sent) < repeat);
-        for (space_id, worktree) in warned_spaces(agents, daemon, signal).await {
+        for (space_id, writes) in warned_spaces(agents, daemon, signal).await {
             let key = (space_id, signal);
             if self.sent.contains_key(&key) {
                 continue;
             }
-            let alert = warning.for_space(worktree);
+            let alert = warning.for_space(writes);
             if let Err(error) = agents.queue_alert(daemon, &key.0, alert, false).await {
                 log!("pressure warning not queued: {error:#}");
             }
@@ -105,7 +105,7 @@ impl Warnings {
 }
 
 /// The spaces with a running agent that a warning of `signal` goes to, each
-/// with whether it has a worktree: for memory the heaviest of those whose
+/// with whether it writes its worktree: for memory the heaviest of those whose
 /// agent protection could stop, for CPU and disk every one.
 async fn warned_spaces(
     agents: &Agents,
@@ -166,29 +166,19 @@ async fn running_agents(agents: &Agents) -> Vec<(ExecutionId, SpaceId)> {
         .await
 }
 
-/// Each space with a running agent, with whether it has a worktree, while
-/// it is recorded; none when the spaces cannot be read, so the next check
-/// warns them.
+/// Each space with a running agent, with whether it has write access to a
+/// worktree, while it is recorded.
 async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
     let running = agents.running_agent_workspaces().await;
-    let worktrees = agents
-        .store
-        .read(move |db| {
-            let worktrees: HashMap<_, _> = (shoal_store::spaces::all_facts(db.state()).into_iter())
-                .map(|space| (space.id, space.worktree))
-                .collect();
-            Ok(worktrees)
+    let state = agents.store.state();
+    let writing = agents.records.spaces().writing_their_worktrees(&state);
+    (running.into_iter())
+        .filter(|id| shoal_store::spaces::exists(&state, id))
+        .map(|id| {
+            let writes = writing.contains(&id);
+            (id, writes)
         })
-        .await;
-    match worktrees {
-        Ok(worktrees) => (running.into_iter())
-            .filter_map(|id| Some((id.clone(), *worktrees.get(&id)?)))
-            .collect(),
-        Err(error) => {
-            log!("pressure warning not queued: {error:#}");
-            Vec::new()
-        }
-    }
+        .collect()
 }
 
 /// What a warning without a remedy tells the agent: that it reports the

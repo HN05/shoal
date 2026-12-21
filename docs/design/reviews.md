@@ -31,7 +31,8 @@ or changes the agent's uncommitted work, and it goes with that workspace. Its
 mode denies pushes, merges and new issues and PRs; it only reads, and a
 suspicion only a run would settle goes into its finding. Its space therefore
 has read access, with a hold, to its worktree, which the daemon moves to each
-new head.
+new head. Since it writes no worktree, a
+[disk warning](protection.md#warnings) does not wake it.
 
 ### A request wakes the reviewer it has
 
