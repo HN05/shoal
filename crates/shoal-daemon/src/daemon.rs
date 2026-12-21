@@ -645,6 +645,9 @@ async fn start(
     startup
         .step("removing earlier tasks' spaces", tasks)
         .await?;
+    // Before requests, so no listing of untracked worktrees names their checkouts.
+    let review_runs = manager.repositories.delete_earlier_review_runs();
+    (startup.step("deleting earlier releases' review runs", review_runs)).await;
     let audit = manager.spaces.audit_worktrees(&*manager);
     startup.step("auditing worktrees", audit).await?;
     // Before requests and the agent queue, which admit nothing while paused.

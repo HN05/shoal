@@ -21,7 +21,6 @@ impl Repositories {
         self.remove_seed(daemon, repo).await?;
         delete_caches(repo).await?;
         delete_shoal_dir(repo, Contents::TmpDirs).await?;
-        delete_shoal_dir(repo, Contents::ReviewRuns).await?;
         delete_shoal_dir(repo, Contents::GateRuns).await?;
         delete_shoal_dir(repo, Contents::Imports).await?;
         delete_shoal_dir(repo, Contents::Fetched).await?;

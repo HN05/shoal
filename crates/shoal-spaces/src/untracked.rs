@@ -9,22 +9,16 @@ use std::{
 
 use anyhow::Result;
 
-use crate::{
-    git, log,
-    model::UntrackedWorktree,
-    shoal_dirs::{Contents, ShoalDir},
-};
+use crate::{git, log, model::UntrackedWorktree};
 
 pub struct OwnedWorktrees {
     pub tracked: HashSet<PathBuf>,
     /// None unless the seed's worktree verifies as Shoal's.
     pub seed: Option<PathBuf>,
-    /// None unless the directory of review runs is the one Shoal created.
-    pub review_runs: Option<PathBuf>,
 }
 
 impl OwnedWorktrees {
-    /// Leaves out the checkout, Shoal's seed and its review checkouts.
+    /// Leaves out the checkout and Shoal's seed.
     pub fn untracked<'a>(
         &self,
         checkout: &Path,
@@ -37,7 +31,6 @@ impl OwnedWorktrees {
                 tree.path.starts_with(root)
                     && tree.path != checkout
                     && !(self.seed.as_ref()).is_some_and(|seed| is_path(seed, &tree.path))
-                    && !(self.review_runs.as_ref()).is_some_and(|runs| tree.path.starts_with(runs))
                     && !self.tracked.contains(&tree.path)
             })
             .map(|tree| tree.path.as_path())
@@ -90,12 +83,7 @@ impl Spaces {
             .map(|w| w.repository.worktree.path)
             .collect();
         let seed = daemon.seeds().verified_seed_worktree(repo, root).await;
-        let review_runs = ShoalDir::new(root, &repo.id, Contents::ReviewRuns);
-        Ok(OwnedWorktrees {
-            tracked,
-            seed,
-            review_runs: review_runs.is_own().then(|| review_runs.root().to_owned()),
-        })
+        Ok(OwnedWorktrees { tracked, seed })
     }
 }
 

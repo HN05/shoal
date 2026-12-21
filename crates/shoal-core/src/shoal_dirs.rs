@@ -24,8 +24,8 @@ pub enum Contents {
     Attachments,
     Fetched,
     ProposalFiles,
-    /// What the one-shot reviewers of an earlier release left: their
-    /// checkouts and output, which the repository's removal deletes.
+    /// What the one-shot reviewers of releases up to v0.27.1 left, which
+    /// the daemon deletes at startup.
     ReviewRuns,
     GateRuns,
     Caches,
