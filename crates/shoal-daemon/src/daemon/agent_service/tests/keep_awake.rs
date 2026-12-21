@@ -1,7 +1,9 @@
 use shoal_agents::keep_awake::{Work, contributions::Following};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::seeds;
+use std::time::Duration;
 
 use crate::{
     daemon::{
@@ -9,6 +11,7 @@ use crate::{
         test_support::{manager, repository},
     },
     state::AgentState,
+    time::UnixTime,
 };
 
 /// Whether agents have work, as `following` keeps it, which a full read
@@ -193,4 +196,150 @@ async fn a_chats_agent_has_work_as_a_workspaces_does() {
             .unwrap();
         assert_eq!(has_work(&manager, &mut following).await, work, "{state}");
     }
+}
+
+/// A heavy agent, which sleeps once it stays idle while the user is away.
+fn worker() -> shoal_protocol::executions::TrackedAgent {
+    shoal_protocol::executions::TrackedAgent {
+        mode: "worker".into(),
+        ..shoal_protocol::executions::TrackedAgent::named("claude")
+    }
+}
+
+/// Run an agent that Shoal restores in the space `id` named `name`, which
+/// reports `state`.
+async fn run_agent(
+    manager: &Manager,
+    id: &SpaceId,
+    name: &shoal_protocol::space_names::SpaceName,
+    state: AgentState,
+) -> crate::daemon::executions::StartedExecution {
+    let execution = (manager.agents)
+        .begin_agent_execution(manager, id.as_str())
+        .await
+        .unwrap();
+    let agent = worker();
+    let restores = true;
+    (manager.agents)
+        .track_agent(
+            manager,
+            &execution.plan.id,
+            &agent,
+            id,
+            name,
+            restores,
+            Duration::ZERO,
+        )
+        .await;
+    let selector = SpaceSelector::id(id);
+    let reported = Some(execution.plan.id.clone());
+    (manager.agents)
+        .set_agent_state(manager, &selector, state, reported, None)
+        .await
+        .unwrap();
+    execution
+}
+
+/// The incident of #6135: a workspace below a chat, with a reviewer
+/// workspace of its own below it, waits on its assigned PR while the user
+/// is away, until Shoal puts its idle agent to sleep and the session of
+/// the wrapper that waits to restore it ends.
+#[tokio::test]
+async fn an_agent_put_to_sleep_keeps_the_machine_awake_for_its_open_pr() {
+    let (temp, manager) = manager().await;
+    let mut following = Following::new(&manager.agents);
+    let checkout = repository(temp.path(), "repo");
+    let repo = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager
+        .start_chat(
+            repo.id.clone().into(),
+            "orchestrate".into(),
+            "claude".into(),
+            None,
+        )
+        .await
+        .unwrap();
+    manager.agents.end_executions(&*manager, &chat.id).await;
+    run_agent(&manager, &chat.id, &chat.name, AgentState::Idle).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "fix".into(), None, None, None)
+        .await
+        .unwrap();
+    place_below(&manager, &workspace.id, &chat.id).await;
+    let reviewer = manager
+        .create_workspace(&repo.id, "review".into(), None, None, None)
+        .await
+        .unwrap();
+    place_below(&manager, &reviewer.id, &workspace.id).await;
+    run_agent(&manager, &reviewer.id, &reviewer.name, AgentState::Idle).await;
+    let execution = run_agent(
+        &manager,
+        &workspace.id,
+        &workspace.name,
+        AgentState::Working,
+    )
+    .await;
+    watch_pr(&manager, &workspace).await;
+    assert!(has_work(&manager, &mut following).await, "working");
+    let selector = SpaceSelector::id(&workspace.id);
+    let reported = Some(execution.plan.id.clone());
+    (manager.agents)
+        .set_agent_state(&*manager, &selector, AgentState::Idle, reported, None)
+        .await
+        .unwrap();
+    assert!(has_work(&manager, &mut following).await, "idle");
+
+    let later = UnixTime::now() + Duration::from_secs(60);
+    (manager.agents)
+        .stop_idle_agents(&*manager, later)
+        .await
+        .unwrap();
+    assert!(*execution.stop.borrow(), "its idle agent sleeps");
+    assert!(has_work(&manager, &mut following).await, "stopping");
+    let id = &execution.plan.id;
+    pause(&manager, &workspace, id).await;
+    assert!(has_work(&manager, &mut following).await, "asleep");
+    let environment = Default::default();
+    (manager.agents)
+        .leave_restore_to_queue(&*manager, id, &environment)
+        .await;
+    manager
+        .agents
+        .end_test_execution(&*manager, id.clone())
+        .await;
+    assert!(has_work(&manager, &mut following).await, "its wrapper gone");
+}
+
+/// Save the agent that `execution` runs in `workspace`, and queue its
+/// restore, as its wrapper does once an idle sleep stopped it.
+async fn pause(
+    manager: &Manager,
+    workspace: &crate::model::Workspace,
+    execution: &shoal_ids::execution_ids::ExecutionId,
+) {
+    use shoal_agents::saved_agents::{pauses::Halt, saving::PausedAgent};
+    let agent = worker();
+    let halt = Halt::Protection {
+        recover: true,
+        cause: EndCause::IdleSleep,
+    };
+    let paused = PausedAgent {
+        space: &workspace.id,
+        execution,
+        agent: &agent,
+        halt: &halt,
+        restores: true,
+        environment: Default::default(),
+    };
+    (manager.agents)
+        .save_paused_agent(manager, paused)
+        .await
+        .unwrap();
+    (manager.agents)
+        .queue_agent_restore(manager, execution)
+        .await
+        .unwrap();
 }

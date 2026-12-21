@@ -431,7 +431,7 @@ pub(super) fn saved_record(state: &State, execution: &ExecutionId) -> Option<rec
 /// Why the agent whose stop saved `record` is asleep, for a restore Shoal
 /// queues on its own. A record that names no cause stopped for an unknown
 /// one.
-fn asleep(record: &recovery::Record) -> Asleep {
+pub(super) fn asleep(record: &recovery::Record) -> Asleep {
     let cause = record.cause.clone().unwrap_or(EndCause::Unknown);
     let between_turns = record.between_turns() || cause == EndCause::Blocked;
     Asleep::new(cause, between_turns)

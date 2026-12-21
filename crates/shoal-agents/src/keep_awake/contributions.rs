@@ -91,8 +91,8 @@ fn refreshed(
 struct Contribution {
     /// Its agent works on a turn.
     working: bool,
-    /// Its agent is idle while it receives the activity of an open PR,
-    /// which Shoal delivers to it as its next turn.
+    /// Its agent is idle, or asleep between turns, while it receives the
+    /// activity of an open PR, which Shoal delivers to it as its next turn.
     watching: bool,
     /// It has something to do that a hand-over would take.
     handing: bool,
@@ -168,8 +168,11 @@ fn contribution(
 ) -> Result<Contribution> {
     let state = db.state();
     let turn = turn_state::get(state, id).map(|status| status.state);
-    let watching =
-        turn == Some(AgentState::Idle) && records.links().receives_open_pr_activity(db, id, own)?;
+    let rests = match turn {
+        Some(turn) => turn == AgentState::Idle,
+        None => crate::queue::asleep::between_turns(state, id),
+    };
+    let watching = rests && records.links().receives_open_pr_activity(db, id, own)?;
     let open = shoal_store::spaces::exists(state, id) && !records.spaces().space_done(state, id);
     Ok(Contribution {
         working: turn == Some(AgentState::Working),

@@ -56,10 +56,11 @@ says when each applies.
 ### The loop follows the spaces that change
 
 The keep-awake loop keeps what each space contributes: an agent working on
-a turn, an idle agent that receives an open PR's activity, and work that a
-hand-over would take. The machine-wide answer is whether any space
-contributes what the level in effect asks for. So a busy daemon never
-rescans every agent after each write.
+a turn, an idle or asleep agent that receives an open PR's activity, and
+work that a hand-over would take. An agent asleep between turns still
+counts once its wrapper is gone, from the turn it saved. The machine-wide
+answer is whether any space contributes what the level in effect asks for.
+So a busy daemon never rescans every agent after each write.
 
 The loop registers its [record watch](daemon.md#announced-changes) before
 its first read. Each change it routes names a space. A space's agent

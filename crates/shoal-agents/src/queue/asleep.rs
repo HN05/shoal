@@ -7,9 +7,8 @@ use shoal_store::{State, Write};
 use std::collections::HashMap;
 
 use super::store::QueuedRestore;
-use super::store::record::{StoredEntry, StoredQueued};
+use super::store::record::StoredQueued;
 use crate::model::Asleep;
-use crate::model::Protection;
 use crate::oom_kills::OomKills;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -25,9 +24,18 @@ pub fn current(
     now: crate::time::UnixTime,
 ) -> Option<Asleep> {
     let queued = automatic_restore(state, id)?;
-    let stop = crate::control::stops::get(state, &queued.execution);
     let kills = crate::oom_kills::get(state, id);
-    Some(described(queued.restore.entry, stop, kills, now, readings))
+    Some(described(stopped(state, &queued), kills, now, readings))
+}
+
+/// Whether the agent of the space `id` sleeps between turns until an update
+/// or a message wakes it. A space that was blocked waits instead for
+/// nothing to block it.
+pub(crate) fn between_turns(state: &State, id: &SpaceId) -> bool {
+    automatic_restore(state, id).is_some_and(|queued| {
+        let (cause, between_turns) = stopped(state, &queued);
+        between_turns && cause != EndCause::Blocked
+    })
 }
 
 /// What [`current`] says of each space `among` covers whose agent is asleep.
@@ -44,21 +52,14 @@ pub fn among(
         .collect()
 }
 
-/// Why the agent a restore's `entry` restores is asleep at `now`: from the
-/// agent's recorded `stop` where the entry lacks its cause, and named by the
-/// `kills` counted of it.
+/// Why an agent that stopped for `cause`, between turns or not, is asleep
+/// at `now`, named by the `kills` counted of it.
 fn described(
-    entry: StoredEntry,
-    stop: Option<Protection>,
+    (cause, between_turns): (EndCause, bool),
     kills: Option<OomKills>,
     now: crate::time::UnixTime,
     readings: bool,
 ) -> Asleep {
-    let (cause, between_turns) = match (entry.cause, stop) {
-        (Some(cause), _) => (cause, entry.between_turns),
-        (None, Some(stop)) => (stop.cause, stop.between_turns),
-        (None, None) => (EndCause::Unknown, false),
-    };
     let asleep = Asleep {
         readings,
         ..Asleep::new(cause, between_turns)
@@ -68,6 +69,26 @@ fn described(
     match kills.or(uncounted) {
         Some(kills) => kills.asleep(asleep, now),
         None => asleep,
+    }
+}
+
+/// Why the agent that `queued` restores stopped, and whether between turns:
+/// from its entry, else from the agent's recorded stop, else from what the
+/// agent saved, which outlasts its wrapper's execution and the stop with it.
+fn stopped(state: &State, queued: &QueuedRestore) -> (EndCause, bool) {
+    let entry = &queued.restore.entry;
+    if let Some(cause) = &entry.cause {
+        return (cause.clone(), entry.between_turns);
+    }
+    if let Some(stop) = crate::control::stops::get(state, &queued.execution) {
+        return (stop.cause, stop.between_turns);
+    }
+    match super::stopped::saved_record(state, &queued.execution) {
+        Some(record) => {
+            let asleep = super::stopped::asleep(&record);
+            (asleep.cause, asleep.between_turns)
+        }
+        None => (EndCause::Unknown, false),
     }
 }
 
