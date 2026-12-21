@@ -263,6 +263,7 @@ shoal worktree add                  # The space's linked issue names the branch
 shoal worktree add part --base fix  # From another ref or space's branch
 shoal worktree add --at v1.4.0      # At a tag or commit, with no branch
 shoal worktree add --copy 7         # Space 7's files, unsaved ones included
+shoal worktree add --copy ../old    # A linked worktree's files, on a new branch
 shoal worktree add --adopt ../old   # Take over a linked worktree in place
 shoal worktree add fix -r app       # From your terminal, in repository app
 shoal worktree add fix --path ~/src/fix --git-profile work
@@ -283,14 +284,17 @@ current workspace's without a value, else one picked, or with
 `--checkpoint` one of its checkpoints, even a removed workspace's. The copy's
 branch is the one named, else the one `--issue` names, else one named after
 the copied workspace's, and space 0 adds it in the copied workspace's
-repository.
+repository. A value with a `/`, or one that starts with `.` or `~`, is the
+path of a linked worktree Shoal does not own instead, which `--copy` copies
+onto a new branch named after the worktree's, leaving it where it is.
 
 `--adopt PATH` takes over a linked worktree that Shoal does not own, in
 place: it keeps its branch, files and Git settings, and its setup is
 skipped. Space 0 adopts it in the repository whose Git directory or origin
 it shares, unless `--repo` names one. A chat adopts no worktree, since a
 chat that cannot move into its new worktree has that worktree removed;
-adopt it from your terminal or a workspace. For a worktree Shoal records
+`--copy PATH` gives it a copy, or adopt it from your terminal or a
+workspace. For a worktree Shoal records
 but whose ownership it cannot verify, `--adopt` checks the worktree and
 reclaims it instead. `--path` makes the worktree at a new
 directory instead of the repository's default, and `--git-profile` applies

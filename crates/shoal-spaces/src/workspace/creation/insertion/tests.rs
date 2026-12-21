@@ -21,20 +21,22 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
     let id = workspace.id.clone();
     let recorded = fixture
         .spaces
-        .insert_workspace(
+        .insert_placed(
             workspace,
             None,
-            tree::Parent::root(),
-            WorktreePlan::Create(PendingWorktree::of(
-                (
-                    super::super::WorkspaceSource::New { base: None },
+            Placement::Below(tree::Parent::root()),
+            (
+                WorktreePlan::Create(PendingWorktree::of(
+                    (
+                        super::super::WorkspaceSource::New { base: None },
+                        None,
+                        None,
+                    ),
                     None,
                     None,
-                ),
-                None,
-                None,
-            )),
-            true,
+                )),
+                true,
+            ),
         )
         .await?;
     let visible = fixture.spaces.workspace_by_id(&id).await?;

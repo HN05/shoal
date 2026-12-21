@@ -147,7 +147,7 @@ async fn a_scoped_space_copies_only_workspaces_its_scope_reaches() {
 }
 
 #[tokio::test]
-async fn a_scoped_space_asks_approval_to_adopt_a_worktree() {
+async fn a_scoped_space_asks_approval_to_adopt_or_copy_a_linked_worktree() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
     let registered = (manager.repositories)
@@ -164,15 +164,17 @@ async fn a_scoped_space_asks_approval_to_adopt_a_worktree() {
         .issue_scope(&SpaceSelector::id(&own.id))
         .await
         .unwrap();
-    let mut adopting = adding(WorktreeStart::Adopt(linked));
+    let copying = WorktreeStart::CopyLinked {
+        path: linked.clone(),
+        branch: None,
+    };
 
-    let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut adopting).await;
-
-    let refused = format!("{:#}", refused.unwrap_err());
-    assert!(
-        refused.contains("approval") && refused.contains("adopt"),
-        "{refused}"
-    );
+    for start in [WorktreeStart::Adopt(linked), copying] {
+        let mut method = adding(start);
+        let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut method).await;
+        let refused = format!("{:#}", refused.unwrap_err());
+        assert!(refused.contains("approval"), "{refused}");
+    }
 }
 
 #[tokio::test]

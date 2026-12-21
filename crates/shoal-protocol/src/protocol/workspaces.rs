@@ -237,6 +237,14 @@ pub enum WorktreeStart {
     /// The linked worktree at this path, which Shoal takes over in place,
     /// keeping its files and Git settings and skipping setup.
     Adopt(std::path::PathBuf),
+    /// A copy of the files of the linked worktree at `path`, which Shoal
+    /// does not own, on a new branch: `branch`, else one named after the
+    /// worktree's.
+    CopyLinked {
+        path: std::path::PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

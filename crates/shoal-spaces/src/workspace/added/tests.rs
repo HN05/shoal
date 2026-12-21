@@ -653,6 +653,125 @@ async fn a_chat_adopts_no_worktree() {
     );
 }
 
+fn copying_linked(path: PathBuf) -> AddedWorktree {
+    AddedWorktree {
+        start: crate::protocol::WorktreeStart::CopyLinked { path, branch: None },
+        ..branch("unnamed", CreationOptions::default())
+    }
+}
+
+#[tokio::test]
+async fn a_workspace_holds_the_copy_of_a_linked_worktree_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let path = outside_worktree(&manager, &repository);
+    std::fs::write(path.join("unsaved"), "kept\n").unwrap();
+    let added = AddedWorktree {
+        options: CreationOptions {
+            skip_setup: true,
+            ..Default::default()
+        },
+        ..copying_linked(path.clone())
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&holder.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    let workspace = &started.workspace;
+    assert_eq!(workspace.id, holder.id);
+    assert!(workspace.setup_skipped, "it keeps the creation options");
+    assert_ne!(workspace.path, path);
+    assert!(
+        workspace.path.join("unsaved").exists(),
+        "the copy has its files"
+    );
+    assert!(path.join("unsaved").exists(), "the linked worktree stays");
+}
+
+#[tokio::test]
+async fn space_0_holds_the_copy_of_a_linked_worktree_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let path = outside_worktree(&manager, &repository);
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        ..copying_linked(path)
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    assert_eq!(started.workspace.id, root);
+}
+
+#[tokio::test]
+async fn a_linked_worktree_copies_with_no_git_profile_nobody_configured() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let added = AddedWorktree {
+        git_profile: Some("work".into()),
+        ..copying_linked(outside_worktree(&manager, &repository))
+    };
+
+    let refused = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&holder.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(refused.contains("work"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_chat_works_in_the_copy_of_a_linked_worktree_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+    let path = outside_worktree(&manager, &repository);
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            copying_linked(path),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        started.operation.is_some(),
+        "its preparation moves the agent"
+    );
+    assert_eq!(started.workspace.id, chat.id);
+    assert_eq!(started.workspace.mode, Some("chat".into()));
+}
+
 #[tokio::test]
 async fn a_chat_adds_no_worktree_with_a_git_profile_nobody_configured() {
     let manager = Fixture::new().await;

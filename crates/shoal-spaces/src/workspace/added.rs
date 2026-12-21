@@ -23,7 +23,8 @@ pub struct AddedWorktree {
     pub repository: Option<RepositoryId>,
     /// The registered repository whose checkout the request was sent from.
     pub sent_from: Option<RepositoryId>,
-    /// The registered repository whose linked worktree `start` adopts.
+    /// The registered repository whose linked worktree `start` adopts or
+    /// copies.
     pub linked_from: Option<RepositoryId>,
     pub start: WorktreeStart,
     /// Where the worktree goes; a directory named after where it starts
@@ -51,6 +52,12 @@ pub enum AddedHead {
     },
     /// The linked worktree at this path, on the branch it has.
     Adopt(std::path::PathBuf),
+    /// A copy of the files of the linked worktree at `path` on a new branch,
+    /// `branch` or else one named after the worktree's.
+    CopyLinked {
+        path: std::path::PathBuf,
+        branch: Option<String>,
+    },
 }
 
 impl Spaces {
@@ -82,9 +89,10 @@ impl Spaces {
     async fn copy_source_repository(&self, added: &AddedWorktree) -> Result<Option<RepositoryId>> {
         match &added.start {
             WorktreeStart::Copy { source, .. } => Ok(Some(self.copied_repository(source).await?)),
-            WorktreeStart::Branch { .. } | WorktreeStart::At(_) | WorktreeStart::Adopt(_) => {
-                Ok(None)
-            }
+            WorktreeStart::Branch { .. }
+            | WorktreeStart::At(_)
+            | WorktreeStart::Adopt(_)
+            | WorktreeStart::CopyLinked { .. } => Ok(None),
         }
     }
 
@@ -98,7 +106,7 @@ impl Spaces {
     ) -> Result<StartedWorkspace> {
         if let WorktreeStart::Adopt(path) = &added.start {
             bail!(
-                "chat {} works only in a worktree Shoal makes, which it takes down again if the chat cannot move there; adopt {} from your terminal or a workspace instead",
+                "chat {} works only in a worktree Shoal makes, which it takes down again if the chat cannot move there; pass --copy {} to work in a copy, or adopt it from your terminal or a workspace",
                 space.name,
                 path.display()
             );
@@ -120,6 +128,10 @@ impl Spaces {
             WorktreeStart::Branch { branch, base } => (branch, base.clone()),
             WorktreeStart::At(revision) => return Ok(AddedHead::At(revision.clone())),
             WorktreeStart::Adopt(path) => return Ok(AddedHead::Adopt(path.clone())),
+            WorktreeStart::CopyLinked { path, branch } => {
+                let (path, branch) = (path.clone(), branch.clone());
+                return Ok(AddedHead::CopyLinked { path, branch });
+            }
             WorktreeStart::Copy { source, branch } => {
                 let branch = match (branch, &added.issue) {
                     (Some(branch), _) => Some(branch.clone()),
@@ -191,6 +203,10 @@ impl Spaces {
                 let repository = crate::repository::Selector::from(repository);
                 let place = super::commits::NewPlace::of(None, new.held_by, new.parent);
                 (self.adopt_worktree(daemon, repository, &adopted, place)).await?
+            }
+            AddedHead::CopyLinked { path, branch } => {
+                let repository = crate::repository::Selector::from(repository);
+                (self.copy_worktree(daemon, repository, (&path, branch), new)).await?
             }
         };
         Ok(StartedWorkspace {

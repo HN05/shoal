@@ -140,8 +140,17 @@ impl PendingWorktree {
         })
     }
 
-    pub(in crate::workspace) fn outside(path: PathBuf) -> Self {
-        Self::from_source(PendingSource::Outside { path })
+    /// `mode` is set when the worktree converts a chat.
+    pub(in crate::workspace) fn outside(
+        path: PathBuf,
+        git_profile: Option<&str>,
+        mode: Option<ModeName>,
+    ) -> Self {
+        Self {
+            source: PendingSource::Outside { path },
+            git_profile: git_profile.map(str::to_owned),
+            mode,
+        }
     }
 
     /// `mode` is set when the worktree converts a chat.
@@ -277,7 +286,8 @@ impl Spaces {
                 .await;
             }
             Creation::Outside(path) => {
-                (self.create_outside_copy(daemon, repo, workspace, &path)).await
+                let copied = (path.as_path(), git_profile);
+                (self.create_outside_copy(daemon, repo, workspace, copied)).await
             }
             // An earlier try created it, then failed to configure it.
             Creation::Branch(_, files) | Creation::Commit(_, files)

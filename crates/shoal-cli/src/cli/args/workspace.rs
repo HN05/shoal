@@ -91,8 +91,23 @@ pub struct WorktreeAddArgs {
         conflicts_with_all = ["branch", "issue", "base", "copy", "checkpoint"]
     )]
     pub at: Option<String>,
-    #[command(flatten)]
-    pub copy: crate::cli::args::create::CopyArgs,
+    /// Start from a copy of this workspace's current files, uncommitted and
+    /// untracked ones included, or of those of the linked worktree at this
+    /// path, which Shoal does not own; without a value, the current
+    /// workspace, else a picker.
+    #[arg(
+        long,
+        num_args = 0..=1,
+        value_name = "SPACE|PATH",
+        value_parser = copied_from,
+        conflicts_with = "base"
+    )]
+    pub copy: Option<Option<CopiedFrom>>,
+    /// Start from this checkpoint of the --copy workspace, live or removed,
+    /// instead of its current files; shoal restore <workspace> --checkpoint
+    /// lists them.
+    #[arg(long, value_name = "NUMBER", conflicts_with = "base")]
+    pub checkpoint: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
     /// Take over the linked worktree at this path in place, keeping its
     /// branch, files and Git settings and skipping setup. A recorded
     /// worktree whose ownership Shoal cannot verify is reclaimed instead.
@@ -126,6 +141,25 @@ pub struct WorktreeAddArgs {
     /// the one the current directory is in.
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
     pub repo: Option<String>,
+}
+
+/// What `worktree add --copy` copies.
+#[derive(Debug, Clone)]
+pub enum CopiedFrom {
+    Space(shoal_protocol::space_names::SpaceSelector),
+    /// A linked worktree, named by a path: a value with a `/`, or one that
+    /// starts with `.` or `~`.
+    Path(PathBuf),
+}
+
+fn copied_from(input: &str) -> Result<CopiedFrom, String> {
+    if input.contains('/') || input.starts_with(['.', '~']) {
+        return Ok(CopiedFrom::Path(input.into()));
+    }
+    let space = input
+        .parse()
+        .map_err(|error: anyhow::Error| error.to_string())?;
+    Ok(CopiedFrom::Space(space))
 }
 
 #[derive(Debug, Args)]

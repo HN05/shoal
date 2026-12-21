@@ -89,6 +89,9 @@ impl Spaces {
                 let place = crate::workspace::CopyPlace::Branch(branch);
                 (self.create_copy_in(daemon, &repo, &source, place, new, git)).await
             }
+            AddedHead::CopyLinked { path, branch } => {
+                (self.copy_worktree_in(daemon, &repo, (&path, branch), new, git)).await
+            }
             // A failed conversion takes its worktree down, which must
             // never be one the user made.
             AddedHead::Adopt(_) => Err(anyhow::anyhow!("a chat adopts no worktree")),

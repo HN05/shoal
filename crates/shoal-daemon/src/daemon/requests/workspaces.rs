@@ -336,14 +336,15 @@ async fn directory_repository(
 }
 
 /// The registered repository, among those `caller` sees, whose linked
-/// worktree `start` adopts, by its Git directory or else its origin, when
-/// one is.
+/// worktree `start` adopts or copies, by its Git directory or else its
+/// origin, when one is.
 async fn linked_repository(
     manager: &Manager,
     caller: &Caller,
     start: &crate::protocol::WorktreeStart,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
-    let crate::protocol::WorktreeStart::Adopt(path) = start else {
+    use crate::protocol::WorktreeStart;
+    let (WorktreeStart::Adopt(path) | WorktreeStart::CopyLinked { path, .. }) = start else {
         return Ok(None);
     };
     let visible = (manager.coordination)
@@ -437,10 +438,12 @@ impl Scoped for WorkspaceMethod {
                 .await?;
         }
         Ok(match self {
-            // Adopting a worktree Shoal does not own takes the admin
-            // permission, as `shoal adopt` did.
+            // Adopting or copying a worktree Shoal does not own takes the
+            // admin permission, as `shoal adopt` did.
             WorkspaceMethod::AddWorktree {
-                start: crate::protocol::WorktreeStart::Adopt(_),
+                start:
+                    crate::protocol::WorktreeStart::Adopt(_)
+                    | crate::protocol::WorktreeStart::CopyLinked { .. },
                 ..
             } => adopting(manager, caller, self).await?,
             // A worktree for the caller's own space.
@@ -587,8 +590,8 @@ async fn administer<'a>(
     Ok(administered(method))
 }
 
-/// Let `caller` adopt a worktree Shoal does not own for the space `method`
-/// names, else for its own, which the `admin` permission governs in that
+/// Let `caller` adopt or copy a worktree Shoal does not own for the space
+/// `method` names, else for its own, which the `admin` permission governs in that
 /// space's repository, returning the space its scope must reach.
 async fn adopting<'a>(
     manager: &Manager,

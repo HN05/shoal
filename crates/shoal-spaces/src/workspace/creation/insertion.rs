@@ -8,23 +8,6 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_refs::BranchName;
 
 impl Spaces {
-    pub(in crate::workspace) async fn insert_workspace(
-        &self,
-        record: Workspace,
-        base_branch: Option<BranchName>,
-        parent: tree::Parent,
-        worktree: WorktreePlan,
-        chosen: bool,
-    ) -> Result<RecordedWorkspace> {
-        let inserted = Inserted {
-            placement: Placement::Below(parent),
-            chosen,
-            worktree,
-        };
-        self.insert_workspace_as(record, base_branch, inserted)
-            .await
-    }
-
     pub(in crate::workspace) async fn insert_placed(
         &self,
         record: Workspace,

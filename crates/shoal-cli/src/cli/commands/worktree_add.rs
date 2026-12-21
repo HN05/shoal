@@ -1,13 +1,17 @@
-use anyhow::Result;
+use std::path::PathBuf;
+
+use anyhow::{Result, ensure};
+use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::links::issue::Claim;
 
-use crate::cli::args::workspace::WorktreeAddArgs;
+use crate::cli::args::create::CopyArgs;
+use crate::cli::args::workspace::{CopiedFrom, WorktreeAddArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::ui;
 use crate::client::preparation::Preparing;
 use crate::client::workspaces::AddedWorktree;
 use crate::model::Workspace;
-use crate::protocol::{CreationOptions, WorktreeStart};
+use crate::protocol::{CopySource, CreationOptions, WorktreeStart};
 
 impl crate::cli::leaf::LeafCommand for WorktreeAddArgs {
     const PATH: &'static [&'static str] = &["worktree", "add"];
@@ -38,10 +42,9 @@ pub(super) async fn add(
         ctx.emit(&text, workspace)?;
         return Ok(0);
     }
-    let adopting = adopted.is_some();
     let base = ui::current_space_text(ctx, args.base.clone()).await?;
     let space = ui::maybe_space_of(ctx, args.space).await?;
-    let copy = super::copies::source(ctx, args.copy).await?;
+    let copied = copied(ctx, args.copy, args.checkpoint).await?;
     let repository = match args.repo {
         Some(repository) => Some(ui::named_repository(ctx, repository).await?),
         None => None,
@@ -50,18 +53,7 @@ pub(super) async fn add(
         space,
         repository,
         directory: ui::current_directory()?,
-        start: match (adopted, args.at, copy) {
-            (Some(path), _, _) => WorktreeStart::Adopt(path),
-            (None, Some(revision), _) => WorktreeStart::At(revision),
-            (None, None, Some(copied)) => WorktreeStart::Copy {
-                source: copied.source,
-                branch: args.branch,
-            },
-            (None, None, None) => WorktreeStart::Branch {
-                branch: args.branch,
-                base,
-            },
-        },
+        start: worktree_start((adopted, args.at, copied), args.branch, base),
         path: (args.path)
             .map(|path| super::repositories::absolute(ctx, path))
             .transpose()?,
@@ -90,8 +82,7 @@ pub(super) async fn add(
             (super::create::set_up(ctx, preparing).await?, true)
         }
         None => (
-            // An adopted worktree keeps its files, outputs included.
-            set_up_held(ctx, *started.workspace, args.skip_setup || adopting).await?,
+            set_up_held(ctx, *started.workspace, args.skip_setup).await?,
             false,
         ),
     };
@@ -115,15 +106,71 @@ pub(super) async fn add(
     Ok(0)
 }
 
-/// Runs the setup of `workspace`, a held worktree, unless `skip_setup`.
+/// Runs the setup of `workspace`, a held worktree, unless `skip_setup` or
+/// it came ready, as an adopted worktree or a linked worktree's copy does,
+/// whose files hold their outputs.
 async fn set_up_held(
     ctx: &CommandContext<WorktreeAddArgs>,
     workspace: Workspace,
     skip_setup: bool,
 ) -> Result<Option<Workspace>> {
-    if skip_setup {
+    if skip_setup || workspace.state != crate::state::WorkspaceState::Preparing {
         return Ok(Some(workspace));
     }
     let set_up = shoal_workers::preparation::set_up_added(&ctx.paths, &**ctx, &workspace, true);
     Ok(Some(set_up.await?.finish(&ctx.paths, &**ctx).await?))
+}
+
+/// What a worktree copies: a workspace, or a linked worktree Shoal does
+/// not own.
+enum Copied {
+    Space(CopySource),
+    Linked(PathBuf),
+}
+
+/// What `copy` names, with the workspace's `checkpoint`; `None` when
+/// they ask for no copy. A workspace is the one named, else the current
+/// one, else one picked.
+async fn copied(
+    ctx: &CommandContext<WorktreeAddArgs>,
+    copy: Option<Option<CopiedFrom>>,
+    checkpoint: Option<CheckpointNumber>,
+) -> Result<Option<Copied>> {
+    let space = match copy {
+        Some(Some(CopiedFrom::Path(path))) => {
+            ensure!(
+                checkpoint.is_none(),
+                "{} is a linked worktree, which keeps no checkpoints; leave out --checkpoint",
+                path.display()
+            );
+            let path = super::repositories::absolute(ctx, path)?;
+            return Ok(Some(Copied::Linked(path)));
+        }
+        Some(Some(CopiedFrom::Space(space))) => Some(Some(space)),
+        Some(None) => Some(None),
+        None => None,
+    };
+    let args = CopyArgs {
+        copy: space,
+        checkpoint,
+    };
+    let copied = super::copies::source(ctx, args).await?;
+    Ok(copied.map(|copied| Copied::Space(copied.source)))
+}
+
+/// Where the worktree starts: at the adopted worktree, at the revision `at`
+/// names, from a copy, else on a new branch from `base`. `branch` names a
+/// new branch.
+fn worktree_start(
+    (adopted, at, copied): (Option<PathBuf>, Option<String>, Option<Copied>),
+    branch: Option<String>,
+    base: Option<String>,
+) -> WorktreeStart {
+    match (adopted, at, copied) {
+        (Some(path), _, _) => WorktreeStart::Adopt(path),
+        (None, Some(revision), _) => WorktreeStart::At(revision),
+        (None, None, Some(Copied::Space(source))) => WorktreeStart::Copy { source, branch },
+        (None, None, Some(Copied::Linked(path))) => WorktreeStart::CopyLinked { path, branch },
+        (None, None, None) => WorktreeStart::Branch { branch, base },
+    }
 }
