@@ -1,8 +1,12 @@
 Settle a plan for this issue with the user before anyone implements it. Check the
 issue against the default branch, and against the branch of any work it builds on
 that is done but not merged yet, which `shoal branch ls --unmerged` lists with its
-workspace. Then talk through what is unclear or still open with the user here, one
-point at a time, recommending an answer for each. Keep the
+workspace. Before going into details, lay out the approaches to the issue that
+you would actually defend. Describe each one on its own merits, with what it costs
+and what it gives up, then recommend one and say why. When only one approach
+works, say so and explain why the others fail, rather than inventing options to
+fill a list. Then talk through what is unclear or still open with the user here,
+one point at a time, weighing the answers to each point the same way. Keep the
 discussion in this conversation: do not post questions to the forge or ask them
 in a thread.
 

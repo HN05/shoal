@@ -354,7 +354,8 @@ The agent:
 
 1. checks the issue against the default branch, and against the branches of
    done work it builds on that has not merged;
-2. talks the open points through with you in the chat;
+2. sets out the approaches that could work, with what each costs, and
+   recommends one, then talks the open points through with you in the chat;
 3. rewrites the issue's body with a Plan section, since an implementing agent
    receives only the body;
 4. swaps its mode's label for that of the mode that should carry out the plan,

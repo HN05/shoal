@@ -200,6 +200,12 @@ The planning task is the plan mode's built-in instructions, which a repository
 extends like any mode's text. It keeps the discussion in the conversation.
 Threads and forge comments serve agents blocked during implementation.
 
+The agent offers only approaches it would defend, each described on its own
+merits with what it costs and gives up, and recommends one. When only one
+approach works, it gives that answer and says why the others fail. A list
+padded with weak options to flatter the recommendation leaves the user no real
+choice.
+
 The agent does not offer to start the implementation. When the user has it
 start a workspace, the chat coordinates it.
 
