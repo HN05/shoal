@@ -483,18 +483,86 @@ pub fn ram() -> Result<u64> {
     sysctl::read(c"hw.memsize")
 }
 
-/// macOS reports the percentage of memory available beside its pressure level.
 #[cfg(target_os = "macos")]
 fn native_memory() -> Result<Memory> {
     let total: u64 = sysctl::read(c"hw.memsize")?;
-    let level: std::ffi::c_int = sysctl::read(c"kern.memorystatus_level")?;
-    ensure!(
-        total > 0 && (0..=100).contains(&level),
-        "invalid memory availability"
-    );
+    mac_memory(total, kernel_page_size(), page_counts()?)
+}
+
+/// The kernel's page size, which counts `host_statistics64`'s pages. A
+/// process under Rosetta has pages of 4 KiB beside kernel pages of 16 KiB.
+#[cfg(target_os = "macos")]
+fn kernel_page_size() -> u64 {
+    // libc declares no `vm_kernel_page_size`.
+    unsafe extern "C" {
+        static vm_kernel_page_size: usize;
+    }
+    // SAFETY: the kernel sets it before the process starts and never
+    // changes it.
+    unsafe { vm_kernel_page_size as u64 }
+}
+
+/// The pages of `host_statistics64` that hold RAM in use.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PageCounts {
+    /// Anonymous pages in RAM, purgeable ones among them.
+    internal: u64,
+    purgeable: u64,
+    wired: u64,
+    occupied_by_compressor: u64,
+}
+
+/// Memory in use as Activity Monitor counts it: app memory, which leaves
+/// purgeable pages out, wired memory and the compressor's pages.
+#[cfg(any(target_os = "macos", test))]
+fn mac_memory(total: u64, page_size: u64, pages: PageCounts) -> Result<Memory> {
+    let used = (pages.internal.saturating_sub(pages.purgeable))
+        .checked_add(pages.wired)
+        .and_then(|used| used.checked_add(pages.occupied_by_compressor))
+        .and_then(|used| used.checked_mul(page_size))
+        .context("memory reading overflow")?;
+    ensure!(total > 0, "invalid memory size");
     Ok(Memory {
         total,
-        available: (u128::from(total) * level as u128 / 100) as u64,
+        available: total.saturating_sub(used),
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn page_counts() -> Result<PageCounts> {
+    let mut info = std::mem::MaybeUninit::<libc::vm_statistics64>::zeroed();
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    // SAFETY: the output buffer and count match HOST_VM_INFO64's ABI.
+    let result = unsafe {
+        libc::host_statistics64(
+            super::host::port(),
+            libc::HOST_VM_INFO64,
+            info.as_mut_ptr().cast(),
+            &mut count,
+        )
+    };
+    ensure!(
+        result == libc::KERN_SUCCESS,
+        "read memory statistics: Mach error {result}"
+    );
+    let filled = count as usize * std::mem::size_of::<libc::integer_t>();
+    let needed = std::mem::offset_of!(
+        libc::vm_statistics64,
+        total_uncompressed_pages_in_compressor
+    );
+    ensure!(
+        filled >= needed,
+        "incomplete memory statistics: {filled} of {needed} bytes"
+    );
+    // SAFETY: host_statistics64 filled the structure up to `filled`, past
+    // every field read here, and zeroed memory holds the rest.
+    let info = unsafe { info.assume_init() };
+    Ok(PageCounts {
+        internal: info.internal_page_count.into(),
+        purgeable: info.purgeable_count.into(),
+        wired: info.wire_count.into(),
+        occupied_by_compressor: info.compressor_page_count.into(),
     })
 }
 

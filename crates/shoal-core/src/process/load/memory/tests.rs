@@ -55,6 +55,31 @@ fn memory_is_ram_with_reclaimable_cache_available() {
     }
 }
 
+#[test]
+fn mac_memory_counts_app_wired_and_compressed_pages_in_use() {
+    let devmini = PageCounts {
+        internal: 421_417,
+        purgeable: 1_410,
+        wired: 188_475,
+        occupied_by_compressor: 71_126,
+    };
+    let page = 16_384;
+    let total = 1_048_576 * page;
+    assert_eq!(
+        mac_memory(total, page, devmini).unwrap(),
+        Memory {
+            total,
+            available: 368_968 * page,
+        }
+    );
+    let past_total = PageCounts {
+        wired: 2 * 1_048_576,
+        ..devmini
+    };
+    assert_eq!(mac_memory(total, page, past_total).unwrap().available, 0);
+    assert!(mac_memory(0, page, devmini).is_err());
+}
+
 proptest::proptest! {
     #![proptest_config(crate::test_support::properties::config())]
 

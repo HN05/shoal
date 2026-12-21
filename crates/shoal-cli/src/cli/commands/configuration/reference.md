@@ -215,7 +215,7 @@ stop_free_gib = 2              # Stop executions below this; 1 to cleanup_free_g
 
 [machine.overload.warning]
 enabled = true                 # Message running agents before a stop
-memory_used_percent = 85       # Linux; macOS warns at native warning pressure
+memory_used_percent = 85       # Admission fills RAM to it; warns on Linux
 memory_stall_percent = 3       # Full memory stall; Linux; at most the stop's
 cpu_used_percent = 80
 cpu_sustained_seconds = 60
@@ -261,9 +261,12 @@ none, and neither does a machine without swap on disk. `overrun_gib` and
 stall past its stop level ends any overrun. See
 [overruns](../../../../../../docs/reference/load.md#overruns).
 
-Memory percentages apply on Linux; macOS uses its native pressure levels.
+Memory percentages decide pressure on Linux; macOS uses its native pressure
+levels. On both, admission fills RAM only up to the memory used warning.
 
 - Memory used is the share of RAM in use, counting reclaimable cache as free.
+  On macOS it is what Activity Monitor counts as used: app memory, wired
+  memory and the compressor's pages.
   Swap never counts as room for new work, however large it is, and no level
   reads it.
 - Memory stall is the share of time tasks wait for memory, from the kernel's

@@ -82,6 +82,16 @@ own working set, and a larger swap file would admit more of it. Memory in use,
 and the room admission reads from it, are therefore RAM's alone, whatever swap
 the machine has.
 
+On macOS, memory in use is what Activity Monitor counts as used: app
+memory, wired memory and the pages the compressor occupies. File-backed and
+purgeable pages count available, as `MemAvailable` counts the page cache.
+macOS's own free percentage, which `memory_pressure` prints, counts every
+page in RAM that macOS could compress as available, a running build's
+included. Admission books what a build has yet to use on top of the
+machine's reading, so on that percentage a growing build would read as
+leaving room for more work. A page the compressor takes counts at its
+compressed size, so compression frees room as it happens.
+
 No level reads swap. Swap in use counts idle pages parked there, such as a
 browser's, as much as a machine running out of memory, so a level on it would
 stop work on a machine that is fine. While memory is pressed, the daemon logs
