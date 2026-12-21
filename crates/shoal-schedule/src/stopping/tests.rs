@@ -17,10 +17,9 @@ fn agent(execution: &str, space: &str) -> RunningAgent {
     }
 }
 
-/// An agent that uses `memory` MiB itself.
-fn using(execution: &str, space: &str, memory: u64) -> RunningAgent {
+fn using(execution: &str, space: &str, memory_mib: u64) -> RunningAgent {
     RunningAgent {
-        memory_bytes: Some(memory << 20),
+        memory_bytes: Some(memory_mib << 20),
         ..agent(execution, space)
     }
 }

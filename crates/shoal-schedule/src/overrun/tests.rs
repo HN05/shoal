@@ -8,14 +8,12 @@ fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
 }
 
-/// A run that has run `active` minutes and frees `frees` GiB by a stop,
-/// whose end and pause nothing predicts.
-fn run(id: &str, active: u64, frees: u64) -> Run {
+fn run(id: &str, active_minutes: u64, frees_gib: u64) -> Run {
     Run {
         id: id.into(),
         ends_in: None,
-        active: minutes(active),
-        stop_frees: frees * GIB,
+        active: minutes(active_minutes),
+        stop_frees: frees_gib * GIB,
         pause_frees: None,
         pause_limit: PAUSE_LIMIT,
         kept: Share::NONE,
@@ -36,11 +34,10 @@ fn pausable(run: Run) -> Run {
     }
 }
 
-/// A margin of `gib` GiB for `lasts` minutes.
-fn margin(gib: u64, lasts: u64) -> Margin {
+fn margin(gib: u64, lasts_minutes: u64) -> Margin {
     Margin {
         bytes: gib * GIB,
-        lasts: minutes(lasts),
+        lasts: minutes(lasts_minutes),
     }
 }
 
