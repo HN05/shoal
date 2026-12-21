@@ -131,7 +131,7 @@ impl Repositories {
             Registration::Regular => (false, None),
             Registration::Contribution => (true, contribution_fork(&self.forges, &source).await?),
         };
-        let workspaces = self.workspaces().await?;
+        let workspaces = self.worktrees().await?;
         let recorded = Recorded {
             repositories: &repositories,
             workspaces: &workspaces,

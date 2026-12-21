@@ -175,10 +175,10 @@ impl Repositories {
         target: &ConfiguredRoot,
         repositories: &[Repository],
     ) -> Result<spotlight::Plan> {
-        let workspaces = self.workspaces().await?;
+        let worktrees = self.worktrees().await?;
         let recorded = Recorded {
             repositories,
-            workspaces: &workspaces,
+            workspaces: &worktrees,
         };
         let state = fs::canonicalize(&self.paths.state)?;
         plan_root(target, &state, &recorded, None).await
@@ -256,12 +256,12 @@ impl Repositories {
                 );
             }
         }
-        for workspace in self.workspaces().await? {
+        for worktree in self.worktrees().await? {
             ensure!(
-                workspace.repository_id() == &repo.id || !workspace.path.starts_with(directory),
+                worktree.repository_id() == &repo.id || !worktree.path.starts_with(directory),
                 "{} contains the workspace {} of another repository",
                 directory.display(),
-                workspace.name
+                worktree.name
             );
         }
         Ok(())
@@ -341,10 +341,10 @@ impl Repositories {
             .context("repository directory has no name")?
             .to_str()
             .context("repository directory is not UTF-8")?;
-        let workspaces: Vec<_> = (self.workspaces().await?.into_iter())
-            .map(|workspace| workspace.repository.worktree.path)
+        let worktrees: Vec<_> = (self.worktrees().await?.into_iter())
+            .map(|worktree| worktree.repository.worktree.path)
             .collect();
-        reserve_directory(root, name, &self.list(), &workspaces)
+        reserve_directory(root, name, &self.list(), &worktrees)
     }
 }
 

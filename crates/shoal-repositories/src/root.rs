@@ -30,7 +30,7 @@ impl Repositories {
     pub async fn prepare_chat_root(&self) -> Result<PathBuf> {
         let _registry = self.claims.registry().await?;
         let repositories = self.list();
-        let workspaces = self.workspaces().await?;
+        let workspaces = self.worktrees().await?;
         let recorded = Recorded {
             repositories: &repositories,
             workspaces: &workspaces,

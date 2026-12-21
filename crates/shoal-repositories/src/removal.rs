@@ -381,7 +381,7 @@ impl Repositories {
         deleted: &[PathBuf],
     ) -> Result<()> {
         let other_repositories = self.list();
-        let other_workspaces = self.workspaces().await?;
+        let other_worktrees = self.worktrees().await?;
         for deleted in deleted {
             ensure!(
                 !contains_protected_directory(deleted, &self.paths)?,
@@ -398,9 +398,11 @@ impl Repositories {
                     );
                 }
             }
-            for other in &other_workspaces {
+            for other in &other_worktrees {
+                let removed = (workspaces.iter())
+                    .any(|w| w.repository.worktree.id == other.repository.worktree.id);
                 ensure!(
-                    workspaces.iter().any(|w| w.id == other.id) || !other.path.starts_with(deleted),
+                    removed || !other.path.starts_with(deleted),
                     "{} contains another repository's workspace: {}",
                     deleted.display(),
                     other.name

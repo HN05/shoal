@@ -43,6 +43,35 @@ async fn cloned() -> Result<(
     Ok((temp, manager, repo, workspace, root))
 }
 
+/// A worktree on the branch `second` that `holder` holds, at `path` or
+/// beside its own.
+async fn held_worktree(
+    manager: &Arc<Manager>,
+    holder: &Workspace,
+    path: Option<PathBuf>,
+) -> Result<Workspace> {
+    let added = shoal_spaces::workspace::added::AddedWorktree {
+        repository: None,
+        sent_from: None,
+        linked_from: None,
+        start: crate::protocol::WorktreeStart::Branch {
+            branch: Some("second".into()),
+            base: None,
+        },
+        path,
+        git_profile: None,
+        issue: None,
+        options: crate::protocol::CreationOptions {
+            skip_setup: true,
+            ..Default::default()
+        },
+    };
+    let selector = SpaceSelector::id(&holder.id);
+    let (daemon, caller) = (manager.daemon(), Caller::root());
+    let added = (manager.spaces).add_worktree_for(&daemon, Some(&selector), added, None, caller);
+    Ok(*added.await?.workspace)
+}
+
 #[tokio::test]
 async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
     let (_temp, manager, repo, workspace, root) = cloned().await?;
@@ -122,6 +151,27 @@ async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
         .create_workspace(&repo.id, "next".into(), None, None, None)
         .await?;
     assert_eq!(next.path, directory.join("next"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_root_inside_a_held_worktree_refuses_the_move() -> Result<()> {
+    let (temp, manager, _, workspace, _) = cloned().await?;
+    let outside = fs::canonicalize(temp.path())?.join("outside");
+    let held = held_worktree(&manager, &workspace, Some(outside)).await?;
+    let root = held.path.join("root");
+    test_support::configure(&manager, &format!("[machine]\nroot_dir = {root:?}\n")).await;
+
+    let refused = (manager.repositories)
+        .move_all(&*manager, Layout::Regular)
+        .await
+        .err()
+        .context("the move went ahead")?;
+
+    assert!(
+        format!("{refused:#}").contains("inside the workspace"),
+        "{refused:#}"
+    );
     Ok(())
 }
 

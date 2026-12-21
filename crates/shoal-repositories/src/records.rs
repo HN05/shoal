@@ -111,17 +111,23 @@ impl Repositories {
         Ok((repo, guard))
     }
 
-    /// Every workspace, as their records stand.
-    pub(crate) async fn workspaces(&self) -> Result<Vec<Workspace>> {
+    /// Every worktree, as their records stand, whether a space works in it
+    /// or only holds it.
+    pub(crate) async fn worktrees(&self) -> Result<Vec<Workspace>> {
         let records = self.records.clone();
-        self.store
-            .read(move |db| records.spaces().workspaces(db))
+        (self.store)
+            .read(move |db| records.spaces().worktrees(db))
             .await
     }
 
-    /// The workspaces of the repository `id`.
+    /// The workspaces of the repository `id`, each as the space working in
+    /// it acts in it.
     pub async fn repository_workspaces(&self, id: &RepositoryId) -> Result<Vec<Workspace>> {
-        Ok((self.workspaces().await?.into_iter())
+        let records = self.records.clone();
+        let workspaces = (self.store)
+            .read(move |db| records.spaces().workspaces(db))
+            .await?;
+        Ok((workspaces.into_iter())
             .filter(|workspace| workspace.repository_id() == id)
             .collect())
     }
@@ -129,11 +135,7 @@ impl Repositories {
     /// The worktrees of the repository `id`, whether a space works in each
     /// or only holds it.
     pub(crate) async fn repository_worktrees(&self, id: &RepositoryId) -> Result<Vec<Workspace>> {
-        let records = self.records.clone();
-        let worktrees = (self.store)
-            .read(move |db| records.spaces().worktrees(db))
-            .await?;
-        Ok((worktrees.into_iter())
+        Ok((self.worktrees().await?.into_iter())
             .filter(|worktree| worktree.repository_id() == id)
             .collect())
     }
