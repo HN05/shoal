@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use shoal_protocol::protocol::{self, Body, Method, Request};
+use shoal_protocol::protocol::{Body, Method, Request};
 use tokio::{
     io::{AsyncBufRead, BufReader},
     net::unix::{OwnedReadHalf, OwnedWriteHalf},
 };
 
-use super::{Daemon, DaemonWait, answered, connect, reply, request_to};
+use super::{Daemon, DaemonWait, answered, connect, reply, request_to, send};
 use crate::clock::timeout;
 
 /// [`open_buffered`] with the socket split, so a task can own the receive
@@ -29,7 +29,7 @@ pub(crate) async fn open_split(
                 .into_socket()?
                 .into_split();
             reached = waiting.reached(daemon.endpoint());
-            protocol::write(&mut writer, &request).await?;
+            send(&mut writer, &request).await?;
             let mut reader = BufReader::new(reader);
             let body = reply_kept_alive(&mut reader, &request, limit).await?;
             if let Ok(body) = &body {
@@ -37,12 +37,9 @@ pub(crate) async fn open_split(
             }
             Ok((reader, writer, body))
         };
-        // Only a reply, not the daemon's silence, is a refusal to retry.
         let sent: Result<_> = match sent.await {
             Ok((reader, writer, Ok(body))) => Ok((reader, writer, body)),
-            Ok((_, _, Err(error))) => Err(error),
-            Err(error) if waiting.gap(&error, reached.as_ref()) => Err(error),
-            Err(error) => return Err(error),
+            Ok((_, _, Err(error))) | Err(error) => Err(error),
         };
         match sent {
             Ok((reader, writer, body)) => {

@@ -660,6 +660,53 @@ async fn a_held_back_request_another_daemon_took_is_not_sent_again() -> Result<(
     Ok(())
 }
 
+#[tokio::test]
+async fn a_request_the_daemon_closed_before_taking_goes_again_a_few_times() -> Result<()> {
+    let request = Request::new(DaemonMethod::Status);
+    let mut waiting = DaemonWait::default();
+    let mut retries = Vec::new();
+    for _ in 0..=UNSENT_RESENDS {
+        let (mut client, daemon) = tokio::net::UnixStream::pair()?;
+        drop(daemon);
+        let unsent = send(&mut client, &request).await.unwrap_err();
+        retries.push(waiting.retry(&request, unsent, None).await.is_ok());
+    }
+    let mut expected = vec![true; UNSENT_RESENDS as usize];
+    expected.push(false);
+    assert_eq!(retries, expected);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_resent_request_that_finds_no_daemon_reports_the_closed_connection() -> Result<()> {
+    let request = Request::new(DaemonMethod::Status);
+    let mut waiting = DaemonWait::default();
+    let (mut client, daemon) = tokio::net::UnixStream::pair()?;
+    drop(daemon);
+    let unsent = send(&mut client, &request).await.unwrap_err();
+    waiting.retry(&request, unsent, None).await?;
+    let missing = anyhow::Error::new(io::Error::from(io::ErrorKind::NotFound));
+    let error = waiting.retry(&request, missing, None).await.unwrap_err();
+    assert!(stream_closed(&error), "{error:#}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_whose_reply_a_closed_connection_cut_off_is_not_sent_again() -> Result<()> {
+    let request = Request::new(DaemonMethod::Status);
+    let (mut client, mut daemon) = tokio::net::UnixStream::pair()?;
+    send(&mut client, &request).await?;
+    let _: Request = protocol::read(&mut daemon).await?;
+    drop(daemon);
+    let cut_off = super::reply(&mut BufReader::new(client), &request)
+        .await
+        .unwrap_err();
+    assert!(stream_closed(&cut_off), "{cut_off:#}");
+    let retried = DaemonWait::default().retry(&request, cut_off, None).await;
+    assert!(retried.is_err());
+    Ok(())
+}
+
 #[test]
 fn connectors_never_debug_their_token() {
     const SECRET: &str = "5f0c3e1a-scope-secret";

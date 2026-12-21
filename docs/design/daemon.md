@@ -59,6 +59,15 @@ the daemon closed its connection, as across a restart, is closed unanswered.
 
 The daemon logs a request that runs past a minute, and again when it ends.
 
+### Unsent requests
+
+The daemon closes a connection whose request does not arrive within five
+seconds, as when a loaded machine stalls its client between connecting and
+writing. A client whose write of the request then fails knows that the daemon
+never ran it. The client sends the request again on a new connection, up to
+three times. When the request sent again finds no daemon, the client reports
+the closed connection, as a restart leaves it.
+
 ### Hangups
 
 A request that only reads state is cancelled when its client hangs up. A

@@ -13,7 +13,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use serde::de::DeserializeOwned;
-use tokio::io::{AsyncBufRead, BufReader};
+use tokio::io::{AsyncBufRead, AsyncWrite, BufReader};
 
 use crate::clock::{Instant, sleep, timeout};
 
@@ -170,7 +170,7 @@ pub(crate) async fn open_buffered(
         let sent = async {
             let mut stream = connect(daemon.endpoint()).await?;
             reached = waiting.reached(daemon.endpoint());
-            protocol::write(&mut stream, &request).await?;
+            send(&mut stream, &request).await?;
             let mut stream = BufReader::new(stream);
             let body = reply(&mut stream, &request).await?;
             daemon.endpoint().heard(&body).await;
@@ -221,7 +221,8 @@ pub fn answered_change() -> bool {
 /// executable an update replaced refuses newer requests without running
 /// them, then restarts with the update once idle, or once a hub rollout
 /// switches its machine. A daemon about to exit holds back requests that
-/// would start work.
+/// would start work. A daemon closes a connection whose request does not
+/// arrive in time, and never runs a request it did not take whole.
 #[derive(Default)]
 struct DaemonWait {
     update: Option<UpdateWait>,
@@ -230,6 +231,9 @@ struct DaemonWait {
     /// not listen yet.
     exiting: bool,
     held_by: Option<Identity>,
+    unsent_resends: u32,
+    /// The last connection the daemon closed before taking the request.
+    unsent: Option<anyhow::Error>,
 }
 
 struct UpdateWait {
@@ -288,6 +292,12 @@ impl DaemonWait {
         if self.gap(&error, reached.as_ref()) {
             return self.pause().await.map_err(|timeout| error.context(timeout));
         }
+        if is_unsent(&error) && self.unsent_resends < UNSENT_RESENDS {
+            self.unsent_resends += 1;
+            self.unsent = Some(error);
+            return Ok(());
+        }
+        let error = self.reported(error);
         let Some(awaited) = awaited_restart(&request.method, &error) else {
             return Err(error);
         };
@@ -301,6 +311,16 @@ impl DaemonWait {
         }
         sleep(timing::UPDATE_POLL_INTERVAL).await;
         Ok(())
+    }
+
+    /// The error to report for a request that failed with `error`: once a
+    /// request sent again finds no daemon, the connection the daemon closed
+    /// before, which tells callers that it restarts.
+    fn reported(&mut self, error: anyhow::Error) -> anyhow::Error {
+        match self.unsent.take() {
+            Some(unsent) if is_unreachable(&error) => unsent,
+            _ => error,
+        }
     }
 
     /// When the wait for the `awaited` restart began. A refusal that
@@ -508,6 +528,28 @@ pub fn is_unreachable(error: &anyhow::Error) -> bool {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
             )
         })
+}
+
+/// Most times a request goes again after the daemon closed its connection
+/// before taking it.
+const UNSENT_RESENDS: u32 = 3;
+
+/// The write of a request failed, so the daemon did not take all of it.
+#[derive(Debug)]
+struct Unsent;
+
+impl std::fmt::Display for Unsent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("send the request to the daemon")
+    }
+}
+
+async fn send(writer: &mut (impl AsyncWrite + Unpin), request: &Request) -> Result<()> {
+    protocol::write(writer, request).await.context(Unsent)
+}
+
+fn is_unsent(error: &anyhow::Error) -> bool {
+    error.is::<Unsent>() && stream_closed(error)
 }
 
 /// The daemon closed the connection, as it does across a restart.
