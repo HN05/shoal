@@ -1,3 +1,4 @@
+mod config;
 mod launch;
 #[cfg(test)]
 mod tests;
@@ -75,7 +76,7 @@ pub(super) async fn connect_with(
             }
             let endpoint = Endpoint { binary, socket };
             let plan = launch::Planned::new(&endpoint, lock).await?;
-            let revision = plan.start(&root, env).await?;
+            let revision = plan.start(state, &root, env).await?;
             Ok((endpoint, revision))
         }
     }

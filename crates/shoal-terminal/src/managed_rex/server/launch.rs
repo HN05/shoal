@@ -28,10 +28,10 @@ impl<'a> Planned<'a> {
         })
     }
 
-    pub(super) async fn start(self, root: &Path, env: &Environment) -> Result<u64> {
+    pub(super) async fn start(self, state: &Path, root: &Path, env: &Environment) -> Result<u64> {
         let endpoint = self.endpoint;
         let log = root.join("server.log");
-        let mut child = self.spawn(root, &log, env)?;
+        let mut child = self.spawn((state, root), &log, env)?;
         tokio::select! {
             result = ready(endpoint) => result.with_context(|| {
                 format!("Rex startup failed: {}", diagnostic(&log))
@@ -40,13 +40,18 @@ impl<'a> Planned<'a> {
         }
     }
 
-    fn spawn(mut self, root: &Path, log: &Path, env: &Environment) -> Result<Child> {
+    fn spawn(
+        mut self,
+        (state, root): (&Path, &Path),
+        log: &Path,
+        env: &Environment,
+    ) -> Result<Child> {
         let Endpoint { binary, socket } = self.endpoint;
         if self.stale {
             fs::remove_file(socket)?;
         }
         let config = root.join("init.lua");
-        File::options().append(true).create(true).open(&config)?;
+        fs::write(&config, super::config::init_lua(state))?;
         let release = crate::managed_rex::release_dir(binary)?
             .file_name()
             .context("missing Rex release")?;

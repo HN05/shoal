@@ -48,3 +48,15 @@ fn detached_command_starts_the_worker_through_the_chosen_launcher() {
         ["systemd-run", "--scope", "--", "sleep", "60"]
     );
 }
+
+#[test]
+fn resume_here_command_is_its_prefix_and_the_execution() {
+    let (state, execution) = (Path::new("/state"), ExecutionId::generate());
+    let command = resume_here_command(state, &execution);
+    let (last, prefix) = command.split_last().unwrap();
+    assert_eq!(
+        (prefix, last.to_str()),
+        (&resume_here_prefix(state)[..], Some(execution.as_str()))
+    );
+    assert_eq!(prefix[0], crate::executable_link::path(state));
+}

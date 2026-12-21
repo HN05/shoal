@@ -45,6 +45,7 @@ pub const TAKE_OVER: &str = "take-over";
 pub const ATTACH: &str = "attach";
 pub const SHOW_DEMO: &str = "show-demo";
 pub const GATEWAY: &str = "gateway";
+pub const RESUME_HERE: &str = "resume-here";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -296,17 +297,39 @@ pub fn internal_command_for(state: &Path, json: bool, worker: Worker<'_>) -> Res
     Ok(argv)
 }
 
+/// The command a terminal that resumes programs runs in the place where the
+/// agent of `execution` ran, to restore that agent there. It starts through
+/// the [`crate::executable_link`], so it outlives an upgrade.
+pub fn resume_here_command(state: &Path, execution: &ExecutionId) -> Vec<OsString> {
+    let mut argv = resume_here_prefix(state);
+    argv.push(execution.as_str().into());
+    argv
+}
+
+/// [`resume_here_command`] without the execution's ID, which a terminal's
+/// rule matches as a UUID.
+pub fn resume_here_prefix(state: &Path) -> Vec<OsString> {
+    let mut argv = vec![crate::executable_link::path(state).into_os_string()];
+    argv.extend(common_arguments(state, false));
+    argv.push(RESUME_HERE.into());
+    argv
+}
+
 pub fn internal_arguments(paths: &Paths, json: bool, worker: Worker<'_>) -> Vec<OsString> {
     arguments(&paths.state, json, worker)
 }
 
-fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
-    let mut args = vec![
+fn common_arguments(state: &Path, json: bool) -> [OsString; 4] {
+    [
         "--state-dir".into(),
         state.as_os_str().to_owned(),
         if json { "--json" } else { "--text" }.into(),
-    ];
-    args.push(GROUP.into());
+        GROUP.into(),
+    ]
+}
+
+fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
+    let mut args = Vec::from(common_arguments(state, json));
     match worker {
         Worker::PlaceWatch {
             host,
