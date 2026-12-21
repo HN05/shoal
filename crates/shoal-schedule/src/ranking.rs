@@ -1,5 +1,3 @@
-//! The queue's ranking: priority, then scarcity, then tier, then the rules
-//! within a tier. `docs/design/queue.md` gives the order and why.
 use std::{
     cmp::Ordering,
     collections::{HashMap, hash_map},
@@ -69,7 +67,6 @@ impl Scheduler for Ranking {
     }
 }
 
-/// `ids` ranked as their agents' entries would rank, first first.
 fn ranked_spaces(snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, QueueRank)> {
     let standing = standing(snapshot);
     let mut ranked: Vec<(SpaceId, QueueRank)> = (ids.iter())
@@ -86,7 +83,6 @@ fn ranked_spaces(snapshot: &Snapshot, ids: &[SpaceId]) -> Vec<(SpaceId, QueueRan
     ranked
 }
 
-/// Each node's rank, with the work it inherited each part from.
 type Standing = HashMap<Node, QueueRank>;
 
 fn standing(snapshot: &Snapshot) -> Standing {
@@ -95,7 +91,6 @@ fn standing(snapshot: &Snapshot) -> Standing {
     standing
 }
 
-/// A rank that inherits nothing.
 fn own(priority: Priority, tier: Tier) -> QueueRank {
     QueueRank {
         priority,
@@ -107,8 +102,7 @@ fn own(priority: Priority, tier: Tier) -> QueueRank {
     }
 }
 
-/// Each node's rank before it inherits. A space takes the tier of its
-/// queued agents' work when that is higher.
+/// A space takes the tier of its queued agents' work when that is higher.
 fn own_standing(snapshot: &Snapshot) -> Standing {
     let mut standing: Standing = (snapshot.spaces.iter())
         .map(|(id, space)| {
@@ -141,8 +135,6 @@ fn has_priority(node: &Node, snapshot: &Snapshot) -> bool {
     (snapshot.spaces.get(id)).is_some_and(|space| space.priority.is_some())
 }
 
-/// Raise each node to the highest rank of the work waiting on it,
-/// transitively.
 fn inherit(standing: &mut Standing, snapshot: &Snapshot) {
     let mut changed = true;
     // Each pass raises some node, and nothing falls, so the passes end.
@@ -165,7 +157,6 @@ fn inherit(standing: &mut Standing, snapshot: &Snapshot) {
     }
 }
 
-/// The rank `edge` passes on, none while its waiting work has no rank.
 fn carried(edge: &Edge, standing: &Standing, snapshot: &Snapshot) -> Option<QueueRank> {
     let from = || {
         Some(InheritedRank {
@@ -192,8 +183,7 @@ fn carried(edge: &Edge, standing: &Standing, snapshot: &Snapshot) -> Option<Queu
     }
 }
 
-/// The priority a chat passes its children: the higher of its own and what
-/// its parent passes it. A chat's tier never passes on.
+/// A chat's tier never passes on.
 fn passed_priority(chat: &Node, standing: &Standing, snapshot: &Snapshot) -> Option<Priority> {
     let Node::Space(id) = chat else {
         return None;
@@ -205,8 +195,6 @@ fn passed_priority(chat: &Node, standing: &Standing, snapshot: &Snapshot) -> Opt
     set.max(from_parent.map(|rank| rank.priority))
 }
 
-/// Raise `held` to each part of `by` that is higher. Returns whether
-/// anything rose.
 fn raise(held: &mut QueueRank, by: QueueRank) -> bool {
     let mut rose = false;
     if by.priority > held.priority {
@@ -222,7 +210,6 @@ fn raise(held: &mut QueueRank, by: QueueRank) -> bool {
     rose
 }
 
-/// What explanations call `node`.
 fn label(node: &Node, snapshot: &Snapshot) -> String {
     match node {
         Node::Space(id) => {
@@ -234,7 +221,6 @@ fn label(node: &Node, snapshot: &Snapshot) -> String {
     }
 }
 
-/// The tier of `work` on its own, before it inherits.
 fn own_tier(work: &Work) -> Tier {
     match work {
         Work::Launch { .. } | Work::OneShot { .. } | Work::SeedBuild => Tier::New,
@@ -243,8 +229,6 @@ fn own_tier(work: &Work) -> Tier {
     }
 }
 
-/// The tier of `entry` before it takes rank from waiting work: its own, or
-/// its spaces' own tier when that is higher.
 fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
     let spaces: &[SpaceId] = match &entry.work {
         Work::Launch { space } | Work::OneShot { space } => space.as_slice(),
@@ -274,9 +258,8 @@ struct Placed {
 }
 
 impl Placed {
-    /// The order of two entries. Within a priority, work fewer machines
-    /// could start goes first, so a machine takes what only it can run
-    /// before what another could take.
+    /// Within a priority, work fewer machines could start goes first, so a
+    /// machine takes what only it can run before what another could take.
     fn order(&self, other: &Self) -> Ordering {
         (other.rank.priority.cmp(&self.rank.priority))
             .then_with(|| self.scarcity.cmp(&other.scarcity))
@@ -372,8 +355,6 @@ fn lead_within_runs(placed: &mut [(&Entry, Placed)]) {
     }
 }
 
-/// The areas a new workspace's launch shares with its repository's other
-/// workspaces.
 fn shared_areas(entry: &Entry, snapshot: &Snapshot) -> Vec<SharedArea> {
     let Work::Launch { space: Some(space) } = &entry.work else {
         return Vec::new();
@@ -400,7 +381,6 @@ fn is_new(space: &SpaceId, snapshot: &Snapshot) -> bool {
     (snapshot.spaces.get(space)).is_some_and(|space| space.tier == Tier::New)
 }
 
-/// The rank of an agent's `entry`, with the space it starts in.
 fn agent_rank<'a>(
     entry: &Entry,
     tier: Tier,
@@ -460,8 +440,6 @@ fn served<'a>(
     (rank, space)
 }
 
-/// Every merged space and broken-main detection wait for a job on the
-/// default branch, so a low-priority space it serves does not lower it.
 fn keep_default_priority(rank: &mut QueueRank) {
     if rank.priority < Priority::default() {
         rank.priority = Priority::default();
@@ -469,7 +447,6 @@ fn keep_default_priority(rank: &mut QueueRank) {
     }
 }
 
-/// Which of two ranked spaces orders first, as their agents would.
 fn first_space(a: (&QueueRank, Option<&Space>), b: (&QueueRank, Option<&Space>)) -> Ordering {
     let steps = |space: Option<&Space>| space.map(|space| space.steps).unwrap_or_default();
     // A space the snapshot lacks goes after every known one.

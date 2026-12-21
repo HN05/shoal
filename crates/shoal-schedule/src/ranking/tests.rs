@@ -76,7 +76,6 @@ fn rank_of(snapshot: &Snapshot, id: &str) -> QueueRank {
         .rank
 }
 
-/// A rank of the default priority at `tier`, taken from `tier_from`.
 fn tiered(tier: Tier, tier_from: Option<InheritedRank>) -> QueueRank {
     QueueRank {
         priority: Priority::NORMAL,
@@ -625,15 +624,12 @@ fn spaces_order_as_their_agents_would_start_with_what_waits_on_them() {
     );
 }
 
-/// Queue the agent of the new workspace `id` in `repo`, whose issue has
-/// `areas`.
 fn launch_in_areas(snapshot: &mut Snapshot, id: &str, repo: &str, areas: &[&str]) {
     let created = snapshot.entries.len() as i64;
     space(snapshot, id, Tier::New, created);
     launch_in_space(snapshot, id, repo, areas);
 }
 
-/// Queue the agent of the workspace `id` in `repo`, whose issue has `areas`.
 fn launch_in_space(snapshot: &mut Snapshot, id: &str, repo: &str, areas: &[&str]) {
     entry(snapshot, id, launch(Some(id)));
     let entry = snapshot.entries.last_mut().unwrap();
@@ -713,14 +709,11 @@ fn shared_areas_order_only_launches_of_new_workspaces_by_the_others_areas() {
     assert!(rank_of(&snapshot, "alone").shared_areas.is_empty());
 }
 
-/// Put the snapshot's entry `id` in `repository`.
 fn in_repository(snapshot: &mut Snapshot, id: &str, repository: &str) {
     let entry = (snapshot.entries.iter_mut()).find(|entry| entry.id.as_str() == id);
     entry.unwrap().repository = Some(repository.into());
 }
 
-/// A checking job of run `run` that serves `space`, which leads its run or
-/// not.
 fn run_job(run: u64, space: &str, leads: bool) -> Work {
     use shoal_protocol::forge::items::{link::LinkKind, reference::ItemRef};
     let url = format!("https://forge.example/team/repo/actions/runs/{run}");
@@ -763,7 +756,6 @@ fn a_run_s_workspace_job_starts_first_also_when_it_serves_no_space_and_queued_la
     assert_eq!(order(&snapshot), ["workspace", "other-run", "container"]);
 }
 
-/// A job of CI run `run` that serves no space.
 fn spaceless_run_job(run: u64, leads: bool) -> Work {
     let Work::Job { run, tier, .. } = run_job(run, "pr", leads) else {
         unreachable!("run_job makes a job")
@@ -776,7 +768,6 @@ fn spaceless_run_job(run: u64, leads: bool) -> Work {
     }
 }
 
-/// A CI job of `tier` that serves no space.
 fn spaceless_job(tier: Tier) -> Work {
     Work::Job {
         run: None,
@@ -999,8 +990,6 @@ enum Waiting {
         repository: bool,
         tier: Tier,
     },
-    /// A workspace's launch, whose worktree is yet to be made from the seed
-    /// where `awaits_seed`.
     Launch {
         repository: bool,
         awaits_seed: bool,
@@ -1025,7 +1014,6 @@ impl Waiting {
         if *repository { "a" } else { "b" }
     }
 
-    /// Whether it starts from the seed of `repository`'s seed build.
     fn needs_seed_of(&self, repository: &str) -> bool {
         let starts = matches!(
             self,
@@ -1061,8 +1049,6 @@ fn waiting_work() -> impl proptest::strategy::Strategy<Value = Waiting> {
     ]
 }
 
-/// The snapshot of the `waiting` work, each named by its place in it, with
-/// the seed builds left out unless `seeds`.
 fn generated(waiting: &[(usize, Waiting)], seeds: bool) -> Snapshot {
     let mut snapshot = snapshot();
     for (at, work) in waiting {
@@ -1101,9 +1087,6 @@ fn generated(waiting: &[(usize, Waiting)], seeds: bool) -> Snapshot {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Seed builds leave every other entry in its order, and each goes just
-    /// ahead of the first entry that starts from its seed, or after every
-    /// entry where none does, in the order the seed builds arrived.
     #[test]
     fn each_seed_build_goes_just_ahead_of_its_first_consumer_or_last(
         work in proptest::collection::vec(waiting_work(), 0..10),

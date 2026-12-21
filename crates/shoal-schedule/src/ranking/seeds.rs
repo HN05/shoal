@@ -38,8 +38,6 @@ pub(super) fn with_seed_builds(
         .collect()
 }
 
-/// Whether the waiting `entry` starts from the seed that `seed` builds and
-/// waits for that build, as [`awaits_seed`] says.
 fn starts_from_seed(entry: &Entry, seed: &Entry, snapshot: &Snapshot) -> bool {
     let repository = entry.repository.as_ref();
     let same = repository.is_some_and(|id| seed.repository.as_ref() == Some(id));
@@ -65,15 +63,12 @@ pub(super) fn awaits_seed(entry: &Entry, snapshot: &Snapshot) -> bool {
     entry.repository.is_some() && starts_from_seed && entry.awaits_seed_build
 }
 
-/// Whether `space` waits for a worktree that starts from the seed. A pooled
-/// start's space, which this machine records only once it wins the start,
-/// may be a chat's, so it needs none here.
+/// A pooled start's space, which this machine records only once it wins the
+/// start, may be a chat's, so it needs none here.
 fn awaits_seeded_worktree(space: &SpaceId, snapshot: &Snapshot) -> bool {
     (snapshot.spaces.get(space)).is_some_and(|space| space.awaits_seed)
 }
 
-/// The rank a seed build takes from the waiting `needing` entry, ranked as
-/// it is, that starts from its seed.
 fn lent((needing, placed): &(&Entry, Placed), snapshot: &Snapshot) -> QueueRank {
     let node = needing.agent_node();
     let from = node.map_or_else(|| needing.name.clone(), |node| label(&node, snapshot));
