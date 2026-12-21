@@ -1,5 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
+use shoal_curves::{Curve, Forecast};
 use shoal_daemon_base::run_usage::{RunHistory, RunStop, RunUsage};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{runs::Estimate, time::UnixTime};
@@ -14,13 +15,17 @@ pub(super) struct Estimator {
     history: HashMap<RepositoryId, RunHistory>,
 }
 
-/// How a replayed run ended, as its key's estimate reads it.
+/// How a replayed run ended, as its key's estimate reads it, with how far
+/// it used more than its forecast predicted, none where nothing predicted
+/// it.
 pub(super) enum Ended {
-    Whole,
-    /// Protection stopped it once it had `held` at most.
-    Protection {
-        held: u64,
+    /// It ran whole, its readings making `curve`.
+    Whole {
+        curve: Curve,
+        shortfall: Option<u64>,
     },
+    /// Protection stopped it once it had `held` at most.
+    Protection { held: u64, shortfall: Option<u64> },
 }
 
 impl Estimator {
@@ -43,6 +48,14 @@ impl Estimator {
         }
     }
 
+    /// A forecast of `arrival`'s run, as the daemon makes one as the run
+    /// starts, none for work of no key and for a key with too few runs
+    /// with curves.
+    pub(super) fn forecast(&self, arrival: &Arrival) -> Option<Forecast> {
+        let run = arrival.run.as_ref()?;
+        self.history.get(&run.repository)?.forecast(&run.key)
+    }
+
     /// Keep the run of `arrival`, admitted at `estimate`, that ended at
     /// `at` after `ran`, as the daemon keeps it.
     pub(super) fn ended(
@@ -58,22 +71,27 @@ impl Estimator {
         let usage = RunUsage {
             ended_at: at,
             peak_memory: match ended {
-                Ended::Whole => arrival.peak,
-                Ended::Protection { held } => held,
+                Ended::Whole { .. } => arrival.peak,
+                Ended::Protection { held, .. } => held,
             },
             duration: ran,
-            whole: matches!(ended, Ended::Whole),
+            whole: matches!(ended, Ended::Whole { .. }),
             oom_killed: false,
             estimate,
             pauses: Vec::new(),
             stop: match ended {
-                Ended::Whole => None,
+                Ended::Whole { .. } => None,
                 Ended::Protection { .. } => Some(RunStop::Protection),
             },
-            curve: Default::default(),
+            curve: match &ended {
+                Ended::Whole { curve, .. } => curve.clone(),
+                Ended::Protection { .. } => Curve::default(),
+            },
             after_stop: false,
             failed: false,
-            shortfall: None,
+            shortfall: match ended {
+                Ended::Whole { shortfall, .. } | Ended::Protection { shortfall, .. } => shortfall,
+            },
         };
         (self.history.entry(run.repository.clone()))
             .or_default()

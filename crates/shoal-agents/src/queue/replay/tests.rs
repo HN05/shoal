@@ -255,6 +255,71 @@ fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
     assert_eq!(report.finished, 2);
 }
 
+/// A curve read every [`shoal_curves::READ_STEP`] for 20 minutes: 8 GiB
+/// over its first 2, then 1 GiB, at a core throughout.
+fn past_its_peak() -> shoal_curves::Curve {
+    let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    for reading in 1..=240 {
+        let gib = if reading <= 24 { 8 } else { 1 };
+        recording.record(shoal_curves::Reading {
+            at: shoal_curves::READ_STEP * reading,
+            memory: gib * GIB,
+            cpu: Some(shoal_curves::Cpu::Cores(1.0)),
+            concurrency: None,
+            programs: Default::default(),
+            fifo: shoal_curves::FifoUse::Unknown,
+        });
+    }
+    recording.curve()
+}
+
+/// Two builds of `test` a minute apart on a machine of 12 GiB, each
+/// estimated at 8 GiB and running as [`past_its_peak`], beside the
+/// `earlier` runs of `test` before them.
+fn builds_past_their_peak(earlier: usize) -> Recording {
+    let key = RunKey::Command(CommandKey::Named("test".into()));
+    let mut history = RunHistory::default();
+    for run in 0..earlier {
+        let curve = past_its_peak();
+        let usage = RunUsage {
+            duration: minutes(20),
+            curve,
+            ..whole(run as i64, 8 * GIB)
+        };
+        history.record(&key, &usage);
+    }
+    let of_test = |space: &str, seconds: i64| Arrival {
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: key.clone(),
+        }),
+        curve: RunCurve::of(&past_its_peak()),
+        ..build(space, seconds, 8, minutes(20))
+    };
+    Recording {
+        history: HashMap::from([("repo".into(), history)]),
+        ..recording(12, vec![of_test("a", 0), of_test("b", 60)])
+    }
+}
+
+#[test]
+fn a_running_build_counts_at_its_prediction_past_its_peak_so_the_next_starts_beside_it() {
+    let predicted = replay(&builds_past_their_peak(3), HORIZON, Estimates::Recorded);
+    let unpredicted = replay(&builds_past_their_peak(0), HORIZON, Estimates::Recorded);
+
+    let wait = |report: &Report| report.waits.by_kind[&WaitKind::Command].max;
+    assert!(
+        wait(&predicted) <= minutes(5).as_secs(),
+        "{}",
+        predicted.render()
+    );
+    assert!(
+        wait(&unpredicted) >= minutes(18).as_secs(),
+        "{}",
+        unpredicted.render()
+    );
+}
+
 /// Memory outside Shoal on a machine the user works at, `seconds` in: each
 /// hour it climbs by 6 GiB over 20 minutes, then falls back.
 fn working_outside(seconds: i64) -> u64 {

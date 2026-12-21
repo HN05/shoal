@@ -80,6 +80,7 @@ impl Machine {
         let ran = (now, now.duration_since(since));
         let ended = Ended::Protection {
             held: work.most_held(),
+            shortfall: (work.followed.take()).and_then(|followed| followed.shortfall()),
         };
         (self.estimator).ended(&work.arrival, admitted_at, ran, ended);
         work.state = State::Waiting {

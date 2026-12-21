@@ -17,11 +17,16 @@ pub fn earlier_curves(state: &State, repository: &RepositoryId, key: &RunKey) ->
     let Some(runs) = key.runs(state, repository) else {
         return Vec::new();
     };
-    (runs.runs.iter())
-        .filter(|run| run.whole && !run.oom_killed)
+    central_curves((runs.runs.iter()).map(|run| (run.whole && !run.oom_killed, &run.curve)))
+}
+
+/// Of `runs`, the latest first, each with whether it ran whole without the
+/// OOM killer, the curves [`earlier_curves`] gives.
+pub(super) fn central_curves<'a>(runs: impl Iterator<Item = (bool, &'a Curve)>) -> Vec<Curve> {
+    runs.filter(|(matches, _)| *matches)
         .take(CENTRAL_RUNS)
-        .filter(|run| !run.curve.steps().is_empty())
-        .map(|run| run.curve.clone())
+        .filter(|(_, curve)| !curve.steps().is_empty())
+        .map(|(_, curve)| curve.clone())
         .collect()
 }
 
@@ -32,10 +37,13 @@ pub fn earlier_shortfalls(state: &State, repository: &RepositoryId, key: &RunKey
     let Some(runs) = key.runs(state, repository) else {
         return Vec::new();
     };
-    (runs.runs.iter())
-        .take(OBSERVED_RUNS)
-        .filter_map(|run| run.shortfall)
-        .collect()
+    latest_shortfalls(runs.runs.iter().map(|run| run.shortfall))
+}
+
+/// Of the `shortfalls` of runs, the latest first, those
+/// [`earlier_shortfalls`] gives.
+pub(super) fn latest_shortfalls(shortfalls: impl Iterator<Item = Option<u64>>) -> Vec<u64> {
+    shortfalls.take(OBSERVED_RUNS).flatten().collect()
 }
 
 /// What a run estimated at `estimate` counts at once `prediction` predicts

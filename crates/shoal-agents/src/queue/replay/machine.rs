@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
+use shoal_curves::{FifoUse, Programs, Reading};
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
@@ -28,10 +29,12 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration};
 
+use followed::Followed;
 use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
 
 mod cpu;
+mod followed;
 mod outside;
 mod pool;
 mod protection;
@@ -88,9 +91,12 @@ struct Work {
     /// How long it has run since it last started from its beginning, its
     /// pauses left out.
     ran: Duration,
-    /// What admission counts it at, none while its estimate is unknown,
+    /// What admission counted it at, none while its estimate is unknown,
     /// as it last joined the queue.
     estimate: Option<Estimate>,
+    /// What the replay read of it from its start until it stops or ends;
+    /// none for an agent and for a run without a curve.
+    followed: Option<Followed>,
     /// The bytes an idle machine let it use as its margin gave way, none
     /// where its whole estimate fit.
     may_use: Option<u64>,
@@ -170,22 +176,35 @@ impl Work {
         }
     }
 
+    /// What admission counts it at now: its estimate, or once it runs
+    /// what its forecast predicts it needs, as the daemon counts a running
+    /// command, seed build or CI job.
+    fn counted(&self) -> Option<Estimate> {
+        let prediction = (self.followed.as_ref()).and_then(Followed::prediction);
+        let estimated = JobCost {
+            estimate: self.estimate,
+            ..JobCost::default()
+        };
+        estimated.predicted(prediction).estimate
+    }
+
     /// The bytes admission counts it at, none while its estimate is
     /// unknown.
     fn expected(&self) -> Option<u64> {
-        self.estimate.map(|estimate| estimate.memory)
+        self.counted().map(|estimate| estimate.memory)
     }
 
     /// The bytes it was admitted at, as its run's record counts them: its
     /// estimate, or the less an idle machine let it use.
     fn admitted_at(&self) -> Option<u64> {
-        let may_use = |expected: u64| self.may_use.map_or(expected, |may| expected.min(may));
-        self.expected().map(may_use)
+        let estimate = self.estimate.map(|estimate| estimate.memory);
+        estimate.map(|estimate| self.may_use.map_or(estimate, |may| estimate.min(may)))
     }
 
-    /// A job's cost: its estimate, and its recorded run's length.
+    /// A job's cost: what admission counts it at, and its recorded run's
+    /// length.
     fn job_cost(&self) -> JobCost {
-        let estimate = self.estimate.map(|estimate| Estimate {
+        let estimate = self.counted().map(|estimate| Estimate {
             duration: self.arrival.runs_for.map(|runs_for| ExpectedDuration {
                 seconds: runs_for.as_secs(),
                 margin: 0,
@@ -208,7 +227,7 @@ impl Work {
             return None;
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
-        let estimate = self.estimate.map(|estimate| cap.estimate(estimate));
+        let estimate = self.counted().map(|estimate| cap.estimate(estimate));
         let expected = estimate.map_or(0, |estimate| estimate.memory);
         let margin =
             (estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
@@ -292,6 +311,38 @@ impl Work {
         !self.agent() && cpu.is_some()
     }
 
+    /// Have its forecast follow what it holds and uses where it has come
+    /// to, while it runs, read at how long it has run.
+    fn report_reading(&mut self) {
+        if !matches!(self.state, State::Running { .. }) {
+            return;
+        }
+        let (Some(reached), held) = (self.reached(), self.holds()) else {
+            return;
+        };
+        let cpu = (self.arrival.curve.as_ref()).and_then(|curve| curve.cpu_at(reached));
+        let ran = self.ran;
+        let Some(followed) = self.followed.as_mut() else {
+            return;
+        };
+        followed.record(Reading {
+            at: ran,
+            memory: held,
+            cpu: cpu.map(|millicores| shoal_curves::Cpu::Cores(f64::from(millicores) / 1000.0)),
+            concurrency: None,
+            programs: Programs::new(),
+            fifo: FifoUse::Unknown,
+        });
+    }
+
+    /// How it ended once it ran whole, as its key's runs keep it.
+    fn ended_whole(&mut self) -> Ended {
+        let run = (self.followed.take()).map(|followed| followed.end(self.ran));
+        let (curve, shortfall) =
+            run.map_or_else(Default::default, |run| (run.curve, run.shortfall));
+        Ended::Whole { curve, shortfall }
+    }
+
     /// Run it through `step` at `share` of its recorded pace.
     fn progress(&mut self, step: Duration, share: f64) {
         let State::Running { since, left } = self.state else {
@@ -359,7 +410,7 @@ impl Work {
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
                 expected: self.expected(),
-                margin: (self.estimate.and_then(|estimate| estimate.margin))
+                margin: (self.counted().and_then(|estimate| estimate.margin))
                     .map_or(0, |margin| margin.memory),
                 using: self.holds(),
             },
@@ -434,7 +485,7 @@ impl Work {
                 ..
             }
         );
-        let estimated = self.estimate.as_ref().map(Footprint::of);
+        let estimated = self.counted().as_ref().map(Footprint::of);
         match paused {
             true => Some(estimated.unwrap_or_default().at_least(self.holds())),
             false => estimated,
@@ -581,6 +632,7 @@ impl Machine {
         }
         self.work.push(Work {
             estimate: self.estimator.estimate(&arrival),
+            followed: None,
             may_use: None,
             arrival,
             state: State::queued(since),
@@ -615,7 +667,8 @@ impl Machine {
                     self.tallies.ended(work.arrival.kind, span, slowdown);
                 }
                 let ran = (self.now, self.now.duration_since(since));
-                (self.estimator).ended(&work.arrival, work.admitted_at(), ran, Ended::Whole);
+                let ended = work.ended_whole();
+                (self.estimator).ended(&work.arrival, work.admitted_at(), ran, ended);
             }
         }
     }
@@ -631,6 +684,7 @@ impl Machine {
                 && since + PAUSE_LIMIT <= self.now
             {
                 work.state = State::queued(self.now);
+                work.followed = None;
                 self.tallies.stops += 1;
             }
         }
@@ -646,6 +700,7 @@ impl Machine {
         self.count_overruns(step);
         for work in &mut self.work {
             work.progress(step, if work.slows() { share } else { 1.0 });
+            work.report_reading();
         }
         self.cores.record((self.now, step), demand, &self.overload);
     }
@@ -1002,6 +1057,8 @@ impl Machine {
     /// it use no more than `may_use` where its margin gave way.
     fn start(&mut self, id: &QueueEntryId, may_use: Option<u64>) {
         let now = self.now;
+        let forecast = (self.work.iter().find(|work| work.arrival.id == *id))
+            .and_then(|work| self.estimator.forecast(&work.arrival));
         let Some(work) = self.find(id) else {
             return;
         };
@@ -1013,6 +1070,11 @@ impl Machine {
             Some(Resume::Restored(left)) => left,
             None => {
                 work.ran = Duration::ZERO;
+                work.followed = work
+                    .arrival
+                    .curve
+                    .is_some()
+                    .then(|| Followed::new(forecast));
                 work.arrival.runs_for
             }
         };
@@ -1063,6 +1125,7 @@ impl Machine {
             return;
         };
         work.state = State::queued(now);
+        work.followed = None;
         self.tallies.stops += 1;
     }
 }

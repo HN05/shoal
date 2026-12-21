@@ -2158,8 +2158,14 @@ with swap on disk to spare, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.
 Work that ran when the recording began is absent.
 
-A run that its curve takes past what admission counts it at holds the
-difference, which the report counts as an overrun.
+A running CI job, command or seed build counts at what its forecast
+[predicts](#prediction), as the daemon counts it, rather than at its estimate
+until it ends. Its forecast matches the run's curve, read at how long it has
+run, against the curves of its key's earlier runs: those that ended before the
+first arrival, then the replay's own, each with the curve the replay read as it
+ran. A run that CPU contention slows thus stretches against its neighbours, and
+its key keeps the stretched curve, as on the machine. A run that its curve takes past what admission counts it at holds
+the difference, which the report counts as an overrun.
 
 #### CPU
 

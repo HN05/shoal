@@ -32,6 +32,7 @@ fn command(state: State) -> Work {
         started: true,
         ran: Duration::ZERO,
         estimate: JobCost::counted_at(8 * GIB).estimate,
+        followed: None,
         may_use: None,
         after_stop: false,
         claim: None,

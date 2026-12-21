@@ -7,7 +7,7 @@ use shoal_protocol::{runs::CommandKey, test_support};
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::run_usage::{RunStop, expected_memory, record_run};
+use crate::run_usage::{RunStop, earlier_curves, earlier_shortfalls, expected_memory, record_run};
 use crate::time::UnixTime;
 
 const GIB: u64 = 1 << 30;
@@ -51,8 +51,25 @@ enum Ended {
     Cut,
 }
 
+/// A curve that holds `bytes` for three readings.
+fn flat(bytes: u64) -> shoal_curves::Curve {
+    let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    for reading in 1..=3 {
+        recording.record(shoal_curves::Reading {
+            at: shoal_curves::READ_STEP * reading,
+            memory: bytes,
+            cpu: None,
+            concurrency: None,
+            programs: Default::default(),
+            fifo: shoal_curves::FifoUse::Unknown,
+        });
+    }
+    recording.curve()
+}
+
 /// The run that ended at `ended_at` seconds, reaching `gib` GiB, as `ended`
-/// says, admitted at `estimate` GiB.
+/// says, admitted at `estimate` GiB, its prediction short by an eighth of
+/// that where `gib` is even.
 fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage {
     RunUsage {
         ended_at: UnixTime::from_seconds(1_000_000 + ended_at),
@@ -67,10 +84,10 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
             Ended::Cut => Some(RunStop::Other),
             Ended::Whole | Ended::OomKilled => None,
         },
-        curve: Default::default(),
+        curve: flat(gib * GIB / 4),
         after_stop: false,
         failed: false,
-        shortfall: None,
+        shortfall: gib.is_multiple_of(2).then_some(gib * GIB / 8),
     }
 }
 
@@ -122,6 +139,31 @@ proptest! {
         for key in keys() {
             let stored = expected_memory(&db.state(), &repository(), &key);
             prop_assert_eq!(history.expected(&key), stored, "{:?}", key);
+        }
+    }
+
+    /// The runs held in memory forecast every key as the same runs in the
+    /// store do.
+    #[test]
+    fn runs_in_memory_forecast_as_the_same_runs_stored(runs in runs()) {
+        let mut db = database();
+        let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+        let mut history = RunHistory::default();
+        for (key, run) in &runs {
+            record_run(db, &repository(), key, run);
+            history.record(key, run);
+        }
+
+        let profile = |forecast: Option<Forecast>| forecast.map(|forecast| {
+            (forecast.waiting_profile().cloned(), forecast.prediction())
+        });
+        for key in keys() {
+            let state = db.state();
+            let stored = Forecast::new(
+                &earlier_curves(&state, &repository(), &key),
+                earlier_shortfalls(&state, &repository(), &key),
+            );
+            prop_assert_eq!(profile(history.forecast(&key)), profile(stored), "{:?}", key);
         }
     }
 }
