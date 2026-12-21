@@ -49,7 +49,6 @@ async fn a_worktree_that_cannot_be_made_gives_the_chat_back() {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let base = Some("no-such-ref".to_owned());
@@ -105,7 +104,6 @@ async fn the_chats_open_threads_stay_with_the_space() {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     manager
@@ -140,7 +138,6 @@ async fn a_chat_stopped_before_its_conversion_records_stays_a_chat() {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let refused = manager
@@ -173,7 +170,6 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
     let converting = Converting {
         chat: first,
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
     // Its agent waits to be handed over, which the removal does.
     manager
@@ -206,7 +202,6 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
         let converting = Converting {
             chat: second,
             mode: ModeName::DEFAULT,
-            carrying: Default::default(),
         };
         async move {
             (manager.spaces.create_converted_workspace(

@@ -48,7 +48,6 @@ async fn a_disposable_chat_keeps_its_agents_start_through_its_conversion() {
     let converting = crate::conversions::Converting {
         chat: scratch.clone(),
         mode: crate::config::modes::ModeName::DEFAULT,
-        carrying: Default::default(),
     };
     (manager.spaces)
         .create_converted_workspace(

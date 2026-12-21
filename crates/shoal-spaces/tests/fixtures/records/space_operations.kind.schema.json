@@ -71,24 +71,6 @@
       "type": "string"
     },
     "Carrying": {
-      "properties": {
-        "model": {
-          "$ref": "#/$defs/ModelChoice"
-        },
-        "taking": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Taking"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "type": "object"
-    },
-    "Carrying2": {
       "oneOf": [
         {
           "enum": [
@@ -1577,7 +1559,7 @@
           "type": "boolean"
         },
         "carrying": {
-          "$ref": "#/$defs/Carrying2"
+          "$ref": "#/$defs/Carrying"
         },
         "checkpoints": {
           "additionalProperties": {
@@ -1729,9 +1711,6 @@
     },
     "ToChat": {
       "properties": {
-        "carrying": {
-          "$ref": "#/$defs/Carrying"
-        },
         "chat": {
           "$ref": "#/$defs/ConvertedChat"
         },
@@ -1756,9 +1735,6 @@
     },
     "ToWorkspace": {
       "properties": {
-        "carrying": {
-          "$ref": "#/$defs/Carrying"
-        },
         "chat": {
           "$ref": "#/$defs/ChatRow"
         },

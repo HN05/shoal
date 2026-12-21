@@ -1,6 +1,6 @@
 use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::stand_in::Fixture;
-use crate::{config::modes::ModeName, model::Repository, scope::Caller};
+use crate::{model::Repository, scope::Caller};
 use shoal_core::test_support::repository;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -19,8 +19,6 @@ fn conversion() -> WorkspaceConversion {
         claim: Default::default(),
         base: None,
         options: Default::default(),
-        mode: ModeName::DEFAULT,
-        agent: Default::default(),
     }
 }
 
@@ -53,19 +51,14 @@ async fn a_workspace_is_a_workspace_already() {
 async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
     let manager = Fixture::new().await;
     let repo = registered(manager.root.path(), &manager).await;
-    let talk = manager.chat("talk", "worker", Some(&repo), None).await;
-    let conversion = WorkspaceConversion {
-        mode: "missing".into(),
-        agent: Default::default(),
-        ..conversion()
-    };
+    let talk = manager.chat("talk", "missing", Some(&repo), None).await;
 
     let refused = manager
         .spaces
         .convert_to_workspace(
             &manager.daemon(),
             &SpaceSelector::id(&talk.id),
-            conversion,
+            conversion(),
             None,
             Caller::root(),
         )

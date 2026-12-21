@@ -85,34 +85,6 @@ impl Spaces {
         .await
     }
 
-    /// Refuses where it gives more than the caller's own space holds:
-    /// `taking`'s mode and permissions when another tool takes over, else
-    /// the permissions `change` makes to those the agent was given.
-    pub(super) async fn ensure_carrying_held(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        (taking, change): (Option<&Taking>, &AgentChange),
-        caller: &Caller,
-    ) -> Result<()> {
-        if let Some(taking) = taking {
-            return self.ensure_taking_held(daemon, id, taking, caller).await;
-        }
-        if change.permissions.is_empty() {
-            return Ok(());
-        }
-        let space = self.space(&SpaceSelector::id(id)).await?;
-        let repository = space.repository_id().cloned();
-        (daemon.coordination().ensure_change_held(
-            daemon.coordination_daemon(),
-            caller,
-            &space,
-            &change.permissions,
-            repository.as_ref(),
-        ))
-        .await
-    }
-
     /// Returns whether it went over at once. The hand-overs are held
     /// throughout, so the relocation, which takes a recorded switch over
     /// from the end of a turn, never runs it too.
@@ -208,27 +180,6 @@ pub(super) fn taking(
         narrowing: change.permissions.applied_to(narrowing),
         note: change.note,
     })
-}
-
-/// None when `change` keeps the space's tool, which continues from a fork of
-/// its session and takes no note.
-pub(super) fn switching(
-    narrowing: PermissionsConfig,
-    place: (&Effective, &shoal_core::env::Environment),
-    mode: &ModeName,
-    change: &AgentChange,
-    current: Option<&Agent>,
-) -> Result<Option<Taking>> {
-    let agent =
-        (change.agent.as_ref().map(Agent::normalized)).filter(|agent| Some(agent) != current);
-    let Some(agent) = agent else {
-        ensure!(
-            change.note.is_none(),
-            "a note goes to another agent tool taking the work over; the agent continuing its own session takes none"
-        );
-        return Ok(None);
-    };
-    taking(narrowing, place, agent, mode.clone(), change.clone()).map(Some)
 }
 
 /// The mode of `space`'s agent when it has none: a worker in a worktree,

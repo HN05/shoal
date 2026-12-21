@@ -14,10 +14,7 @@ impl Conversions for Manager {
         holds: bool,
         handovers: HandoverHold,
     ) -> BoxFuture<'a, Result<bool>> {
-        let stop = ConversionStop {
-            holds,
-            removes: false,
-        };
+        let stop = ConversionStop { holds };
         Box::pin(self.spaces.stop_converting_agent(self, id, stop, handovers))
     }
 

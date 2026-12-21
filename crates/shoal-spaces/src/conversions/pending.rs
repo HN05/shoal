@@ -57,8 +57,6 @@ pub struct ToWorkspace {
     /// then leaves it stopped.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    #[serde(default, skip_serializing_if = "Carrying::is_default")]
-    pub carrying: Carrying,
     /// Recorded by the hand-over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<Box<Restart>>,
@@ -73,8 +71,6 @@ pub struct ToChat {
     pub chat: Box<ConvertedChat>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    #[serde(default, skip_serializing_if = "Carrying::is_default")]
-    pub carrying: Carrying,
     /// The agent whose work carries on in the chat, which the hand-off
     /// records before the removal forgets the executions that report its
     /// session.
@@ -184,22 +180,6 @@ impl Conversion {
             pending,
             claimed: operation.claimed(),
         })
-    }
-}
-
-/// Besides its mode: with the model asked of it, from a fork of its session,
-/// or else as the agent tool `taking` names takes its work over.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
-pub struct Carrying {
-    #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
-    pub model: crate::agent::ModelChoice,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub taking: Option<Box<Taking>>,
-}
-
-impl Carrying {
-    fn is_default(&self) -> bool {
-        self.model.is_empty() && self.taking.is_none()
     }
 }
 
@@ -447,7 +427,6 @@ pub fn record_chat_conversion(
     let pending = Pending::Chat(ToChat {
         chat: Box::new(chat),
         held,
-        carrying: Carrying::default(),
         leaving: None,
     });
     record(tx, id, &pending)?;

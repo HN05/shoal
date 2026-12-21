@@ -7,11 +7,10 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context as _, Result, ensure};
 
-use super::{Carrying, Converting, to_agent::switching};
+use super::Converting;
 use crate::{
-    config::modes::ModeName,
     model::{OpenedWorkspace, Space},
-    protocol::{AgentChange, CreationOptions, operations::StartedWorkspace},
+    protocol::{CreationOptions, operations::StartedWorkspace},
     {
         scope::Caller,
         starts::{Preparing, Recorded},
@@ -20,23 +19,19 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A workspace on `branch`, which `issue` links when given, as `claim` says,
-/// from `base` when the branch is new, with its agent in `mode`, carrying on
-/// as `agent` asks.
+/// from `base` when the branch is new.
 pub struct WorkspaceConversion {
     pub branch: String,
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     pub claim: shoal_protocol::links::issue::Claim,
     pub base: Option<String>,
     pub options: CreationOptions,
-    pub mode: ModeName,
-    pub agent: AgentChange,
 }
 
 impl Spaces {
     /// Starts preparing it in the caller's environment `env`. The agent
-    /// restarts there, resuming its session, once its turn ends and the
-    /// workspace is ready, or another agent tool takes its work over then,
-    /// also from a stopped agent.
+    /// restarts there in the mode it has, resuming its session, once its
+    /// turn ends and the workspace is ready.
     pub async fn convert_to_workspace(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -51,13 +46,19 @@ impl Spaces {
             .settings()
             .repository_settings_with_templates(&repository)
             .await?;
-        self.ensure_local_mode(&settings, &conversion.mode)?;
+        // The chat's running agent carries on there in the mode it has.
+        let mode = (chat.mode.clone()).unwrap_or_else(crate::model::chat_mode);
+        self.ensure_local_mode(&settings, &mode)?;
+        ensure!(
+            chat.space_state.live(),
+            "chat {} is stopped; resume it before giving it a worktree",
+            chat.name
+        );
+        let converting = Converting { chat, mode };
         ensure!(
             !conversion.options.disposable,
             "a conversion keeps whether the space is disposable; leave out --disposable"
         );
-        let converting = self.converting_chat(&**daemon, chat, &settings, &conversion, caller);
-        let converting = converting.await?;
         let warnings = match &conversion.issue {
             Some(input) => {
                 let chat = &converting.chat;
@@ -72,45 +73,6 @@ impl Spaces {
         let mut started = self.conversion_handovers.hold(making).await?;
         started.warnings.extend(warnings);
         Ok(started)
-    }
-
-    /// The running agent carries on there with the permissions `conversion`
-    /// gives it, or another agent tool takes the work over, also from a
-    /// stopped agent.
-    async fn converting_chat(
-        &self,
-        daemon: &dyn Daemon,
-        chat: Space,
-        settings: &crate::config::Effective,
-        conversion: &WorkspaceConversion,
-        caller: &Caller,
-    ) -> Result<Converting> {
-        let current = self.agent_of(&chat.id).await?;
-        let place = (settings, self.config.inherited());
-        let (mode, change) = (&conversion.mode, &conversion.agent);
-        let taking = switching(chat.narrowing, place, mode, change, current.as_ref())?;
-        ensure!(
-            chat.space_state.live() || taking.is_some(),
-            "chat {} is stopped; restore it before converting it, or hand its work to another agent tool with --agent",
-            chat.name
-        );
-        let carried = (taking.as_ref(), change);
-        (self.ensure_carrying_held(daemon, &chat.id, carried, caller)).await?;
-        if !chat.space_state.live() {
-            // Not an agent that waits in the agent queue, which the handoff
-            // could not replace once the chat is a workspace.
-            let space = self.space(&SpaceSelector::id(&chat.id)).await?;
-            daemon.agents().ensure_replaceable(&space).await?;
-        }
-        let narrowing = change.permissions.applied_to(chat.narrowing);
-        Ok(Converting {
-            chat: Space { narrowing, ..chat },
-            mode: mode.clone(),
-            carrying: Carrying {
-                model: change.model.clone(),
-                taking: taking.map(Box::new),
-            },
-        })
     }
 
     /// Records the preparation the chat's agent waits for. Call once the

@@ -57,7 +57,6 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let workspace = manager
@@ -137,7 +136,6 @@ async fn a_branch_another_workspace_holds_is_refused_before_anything_changes() {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let error = manager
@@ -185,7 +183,6 @@ async fn a_remote_branch_named_with_its_remote_opens_as_that_branch() {
     let converting = Converting {
         chat: talk,
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let workspace = manager
@@ -217,7 +214,6 @@ async fn a_branch_only_the_remote_has_opens_without_a_fetch() {
     let converting = Converting {
         chat: talk,
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let workspace = manager
@@ -247,7 +243,6 @@ async fn a_new_branch_whose_namespace_a_branch_blocks_is_allocated_as_any() {
     let converting = Converting {
         chat: talk,
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
 
     let workspace = manager
@@ -301,7 +296,6 @@ async fn refused_branch(mode: &str, reason: &str) {
     let converting = Converting {
         chat: talk.clone(),
         mode: mode.into(),
-        carrying: Default::default(),
     };
 
     let refused = manager
@@ -344,7 +338,6 @@ async fn convert_disposable(
     let converting = Converting {
         chat: scratch.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
     let created = (manager.spaces)
         .create_converted_workspace(
@@ -391,7 +384,6 @@ async fn failed_conversion(manager: &Fixture) -> SpaceId {
     let converting = Converting {
         chat: talk.clone(),
         mode: ModeName::DEFAULT,
-        carrying: Default::default(),
     };
     (manager.spaces)
         .create_converted_workspace(

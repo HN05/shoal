@@ -18,7 +18,7 @@ use super::{
     Conversion, Pending,
     decide::{Effect, Event, Follows},
     handoff::Taking,
-    pending::{Carrying, ConvertedChat, Restart, ToAgent, ToChat, ToWorkspace},
+    pending::{ConvertedChat, Restart, ToAgent, ToChat, ToWorkspace},
     record::ChatRow,
     steps::{Step, ToWorkspaceState},
 };
@@ -67,18 +67,14 @@ pub struct ConversionStop {
     /// The stop keeps them down until `shoal resume`, which keeps the chat a
     /// conversion makes of the workspace stopped too.
     pub holds: bool,
-    /// The workspace goes, which drops the switch to another agent tool its
-    /// conversion asked for.
-    pub removes: bool,
 }
 
-/// The mode its agent goes on in, the row the chat had, the execution its
-/// agent runs or ran as, and how it carries on.
+/// The mode its agent goes on in, the row the chat had, and the execution
+/// its agent runs or ran as.
 struct Converted {
     mode: ModeName,
     chat: ChatRow,
     execution: ExecutionId,
-    carrying: Carrying,
 }
 
 impl Spaces {
@@ -169,14 +165,12 @@ impl Spaces {
                 mode,
                 chat,
                 execution,
-                carrying,
                 ..
             }) => {
                 let converted = Converted {
                     mode,
                     chat: *chat,
                     execution,
-                    carrying,
                 };
                 self.relocate_to_workspace(daemon, id, converted).await
             }
@@ -496,7 +490,6 @@ impl Spaces {
                     mode,
                     chat,
                     execution,
-                    carrying,
                     ..
                 }),
             ..
@@ -506,17 +499,10 @@ impl Spaces {
             claim.release().await?;
             return Ok(false);
         };
-        // A removal keeps no copies for another agent tool, which never
-        // takes over there.
-        let carrying = match stop.removes {
-            true => Carrying::default(),
-            false => carrying,
-        };
         let converted = Converted {
             mode,
             chat: *chat,
             execution,
-            carrying,
         };
         self.hand_over(daemon, id, converted, false).await?;
         claim.release().await?;
@@ -532,10 +518,7 @@ impl Spaces {
     ) -> Result<()> {
         let pending = super::pending(&self.store.state(), id)?;
         if let Some(Pending::Workspace(_)) = pending {
-            let stop = ConversionStop {
-                holds: false,
-                removes: true,
-            };
+            let stop = ConversionStop { holds: false };
             self.stop_converting_agent(daemon, id, stop, handovers)
                 .await?;
         }
@@ -571,14 +554,10 @@ impl Spaces {
             mode,
             chat,
             execution,
-            carrying,
         } = converted;
         let leaving = self.leaving_agent(id, &execution).await?;
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
-        let carried_on = (mode, carrying, chat.narrowing());
-        let saved = self
-            .save_carrying_on(daemon, id, leaving, carried_on)
-            .await?;
+        let saved = (self.save_forked(daemon, id, leaving, (mode, chat.narrowing()))).await?;
         // The workspace runs nothing else before the agent moves there.
         let request = crate::stops::StopRequest::conversion();
         (daemon.stops().stop_space_agent_executions(id, &request)).await?;
@@ -595,41 +574,25 @@ impl Spaces {
         self.follow_up(daemon, follow_ups).await
     }
 
-    /// Saves what carries on from `leaving` in the new place: its session
-    /// forked, in the mode with the model and permissions `carried_on`
-    /// names, or else the agent tool `carried_on` names, which takes the
-    /// work over from copies of the space's sessions. Returns the execution
-    /// it is saved under, none when no agent left and none takes over.
-    async fn save_carrying_on(
+    /// Saves `leaving`'s session to carry on forked in the new place, in
+    /// the mode with the permissions `carried_on` names. Returns the
+    /// execution it is saved under, none when no agent left.
+    async fn save_forked(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         leaving: Option<Leaving>,
-        (mode, carrying, narrowing): (ModeName, Carrying, PermissionsConfig),
+        (mode, narrowing): (ModeName, PermissionsConfig),
     ) -> Result<Option<ExecutionId>> {
-        match (carrying.taking, leaving) {
-            (Some(taking), leaving) => {
-                let listed = self.copies_for_taking(daemon, id).await?;
-                let saved = self.save_taking(daemon, id, leaving, *taking, &listed);
-                saved.await.map(Some)
-            }
-            (None, Some(leaving)) => {
-                let saved = leaving.execution.clone();
-                let forked = forked(leaving, mode, carrying.model, narrowing);
-                daemon.agents().save_last_session(id, forked).await?;
-                Ok(Some(saved))
-            }
-            (None, None) => Ok(None),
-        }
-    }
-
-    async fn copies_for_taking(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-    ) -> Result<Vec<super::handoff::Listed>> {
-        let space = self.space(&SpaceSelector::id(id)).await?;
-        self.copy_sessions(daemon, &space).await
+        let Some(leaving) = leaving else {
+            return Ok(None);
+        };
+        let saved = leaving.execution.clone();
+        daemon
+            .agents()
+            .save_last_session(id, forked(leaving, mode, narrowing))
+            .await?;
+        Ok(Some(saved))
     }
 
     /// With the session it continues.
@@ -695,19 +658,11 @@ impl Spaces {
     }
 
     /// Records the agent whose work carries on, read before the removal
-    /// stops it, and copies its sessions for an agent tool that takes the
-    /// work over. Then stops the agent and removes the worktree as `shoal
+    /// stops it. Then stops the agent and removes the worktree as `shoal
     /// rm` does, whose commit makes the space the chat and records the
     /// agent's restart there.
     async fn relocate_to_chat(&self, daemon: &dyn Daemon, id: &SpaceId, to: ToChat) -> Result<()> {
-        let leaving = match &to.carrying.taking {
-            Some(_) => {
-                let leaving = self.leaving_agent(id, &to.chat.execution).await?;
-                self.copies_for_taking(daemon, id).await?;
-                leaving
-            }
-            None => Some(self.converted_agent(id, &to.chat).await?),
-        };
+        let leaving = Some(self.converted_agent(id, &to.chat).await?);
         let space = id.to_owned();
         (self.store)
             .write(move |tx| super::pending::record_leaving(tx, &space, leaving.as_ref()))
@@ -716,11 +671,9 @@ impl Spaces {
         Ok(())
     }
 
-    /// Saves what carries on in the chat: the leaving agent's session,
-    /// forked and told what the space is now, or else the agent tool that
-    /// takes its work over from copies of its sessions. Then restarts it in
-    /// the repository's checkout through the agent queue when it
-    /// `restarts`.
+    /// Saves the leaving agent's session to carry on in the chat, forked and
+    /// told what the space is now. Then restarts it in the repository's
+    /// checkout through the agent queue when it `restarts`.
     async fn restart_in_chat(
         &self,
         daemon: &dyn Daemon,
@@ -728,16 +681,10 @@ impl Spaces {
         to: ToChat,
         restarts: bool,
     ) -> Result<()> {
-        let ToChat {
-            chat,
-            carrying,
-            leaving,
-            ..
-        } = to;
+        let ToChat { chat, leaving, .. } = to;
         let leaving = leaving.map(|leaving| *leaving);
-        let carried_on = (chat.mode.clone(), carrying, chat.narrowing);
-        self.save_carrying_on(daemon, id, leaving, carried_on)
-            .await?;
+        let carried_on = (chat.mode.clone(), chat.narrowing);
+        self.save_forked(daemon, id, leaving, carried_on).await?;
         if !restarts {
             return Ok(());
         }
@@ -848,7 +795,6 @@ fn recorded(restart: Option<&Restart>) -> Result<&Restart> {
 fn forked(
     leaving: Leaving,
     mode: ModeName,
-    model: crate::agent::ModelChoice,
     narrowing: crate::config::permissions::PermissionsConfig,
 ) -> LastSession {
     LastSession {
@@ -862,7 +808,7 @@ fn forked(
         origin: leaving.origin,
         stop: None,
         turn: None,
-        model,
+        model: Default::default(),
         mode,
         narrowing,
     }

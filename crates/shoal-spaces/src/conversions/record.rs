@@ -69,24 +69,21 @@ impl ChatRow {
     }
 }
 
-/// Does nothing when a stop saved the chat meanwhile and no other agent tool
-/// `switches` to take its work over. The chat's threads, approval requests
-/// and unread messages become the workspace's, and its agent's scope token,
-/// which it keeps, acts for the workspace until the agent restarts there.
-/// Returns the row the chat had and the execution its agent runs as, or a
-/// new one for a stopped chat.
+/// Does nothing when a stop saved the chat meanwhile. The chat's threads,
+/// approval requests and unread messages become the workspace's, and its
+/// agent's scope token, which it keeps, acts for the workspace until the
+/// agent restarts there. Returns the row the chat had and the execution its
+/// agent runs as.
 pub fn replace_chat(
     tx: &Write<'_>,
     id: &SpaceId,
     (mode, narrowing): (&ModeName, &PermissionsConfig),
-    switches: bool,
 ) -> Result<(ChatRow, ExecutionId)> {
     // A chat's executions run its agent and nothing else. Its worktree's
     // row is recorded already.
     let chat = shoal_store::spaces::exists(&tx.state(), id);
     let execution = (crate::executions::newest_execution(&tx.state(), id))
         .filter(|_| chat)
-        .or_else(|| (chat && switches).then(ExecutionId::generate))
         .context("the chat was stopped meanwhile; it stays a chat")?;
     let row = chat_row(&tx.state(), id)?;
     forget_completion(tx, id)?;

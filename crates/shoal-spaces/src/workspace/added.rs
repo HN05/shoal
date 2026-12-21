@@ -42,7 +42,7 @@ impl Spaces {
         match space.to_workspace() {
             Some(worker) => (self.add_held_worktree(&**daemon, space, worker, added, caller)).await,
             None => {
-                let conversion = own_worktree(&space, added);
+                let conversion = own_worktree(added);
                 (self.convert_to_workspace(daemon, selector, conversion, env, caller)).await
             }
         }
@@ -111,9 +111,8 @@ impl Spaces {
     }
 }
 
-/// The chat `chat` working in the worktree `added` describes, in the mode
-/// its agent has.
-fn own_worktree(chat: &Space, added: AddedWorktree) -> WorkspaceConversion {
+/// The chat working in the worktree `added` describes.
+fn own_worktree(added: AddedWorktree) -> WorkspaceConversion {
     let (issue, claim) = added.issue.unzip();
     WorkspaceConversion {
         branch: added.branch,
@@ -121,8 +120,6 @@ fn own_worktree(chat: &Space, added: AddedWorktree) -> WorkspaceConversion {
         claim: claim.unwrap_or_default(),
         base: added.base,
         options: added.options,
-        mode: (chat.mode.clone()).unwrap_or_else(crate::model::chat_mode),
-        agent: Default::default(),
     }
 }
 

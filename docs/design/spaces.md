@@ -1249,8 +1249,8 @@ agent runs there.
 
 ### Why spaces convert
 
-A chat becomes a workspace with `shoal convert`, since only its agent learns
-what the work is. A workspace becomes a chat when `shoal worktree rm` removes
+A chat becomes a workspace with `shoal worktree add`, since only its agent
+learns what the work is. A workspace becomes a chat when `shoal worktree rm` removes
 the worktree its agent works in, since a merged workspace's conversation can
 still be worth keeping.
 
@@ -1267,10 +1267,11 @@ places Shoal opened for it. The agent carries on in the place it ran in, where
 the user may be watching it.
 
 A chat becomes a workspace through the creation path that every workspace on a
-branch takes. The running agent can use the worktree before its turn ends,
-so the daemon checks the target mode against the machine's
-[heavy agent limit](queue.md#limits) before linking an issue or creating the
-worktree. The chat's record turns into the workspace's at insertion, and
+branch takes. The agent keeps its mode and agent tool, since `shoal convert
+agent` changes the tool, and `worktree add` is about the worktree. The running
+agent can use the worktree before its turn ends, so the daemon checks the
+agent's mode against the machine's [heavy agent limit](queue.md#limits) before
+linking an issue or creating the worktree. The chat's record turns into the workspace's at insertion, and
 comes back if the worktree cannot be made. The worktree's directory comes from
 the branch.
 
@@ -1331,7 +1332,7 @@ hears of the failed hook.
 
 ### Handing work to another tool
 
-`shoal convert` also hands a space's work to another agent tool, so work goes
+`shoal convert agent` hands a space's work to another agent tool, so work goes
 on when one tool's usage limit hits. It takes the same pending conversion and
 relocation, since the running agent's turn must end first. A stopped agent has
 no turn to end.

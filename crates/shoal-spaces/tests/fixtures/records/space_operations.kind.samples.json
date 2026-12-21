@@ -4,28 +4,6 @@
     "id": 1,
     "kind": "to_workspace",
     "record": {
-      "carrying": {
-        "model": {
-          "effort": "high",
-          "model": "opus"
-        },
-        "taking": {
-          "agent": "codex",
-          "mode": "worker",
-          "model": {
-            "model": "gpt"
-          },
-          "narrowing": {
-            "agent_tool_calls": "propose",
-            "api_writes": "propose",
-            "issue_open": "gate",
-            "issue_other_repositories": "propose",
-            "notifications": "direct",
-            "push": "propose"
-          },
-          "note": "Carry on"
-        }
-      },
       "chat": {
         "id": "c",
         "mode": "chat",
@@ -122,11 +100,6 @@
     "id": 4,
     "kind": "to_chat",
     "record": {
-      "carrying": {
-        "model": {
-          "effort": "low"
-        }
-      },
       "chat": {
         "agent": "claude",
         "execution": "e3",
@@ -175,19 +148,6 @@
     "id": 5,
     "kind": "to_chat",
     "record": {
-      "carrying": {
-        "taking": {
-          "agent": "claude",
-          "mode": "chat",
-          "model": {},
-          "narrowing": {
-            "agent_tool_calls": "deny",
-            "issue_other_repositories": "direct",
-            "pr_open": "deny",
-            "push": "direct"
-          }
-        }
-      },
       "chat": {
         "agent": "claude",
         "execution": "e4",
@@ -217,7 +177,15 @@
           "effort": "low",
           "model": "gpt"
         },
-        "narrowing": {}
+        "narrowing": {
+          "agent_tool_calls": "propose",
+          "api_writes": "propose",
+          "issue_open": "gate",
+          "issue_other_repositories": "propose",
+          "notifications": "direct",
+          "push": "propose"
+        },
+        "note": "Carry on"
       }
     },
     "state": "waiting",
@@ -254,7 +222,12 @@
         "agent": "codex",
         "mode": "worker",
         "model": {},
-        "narrowing": {}
+        "narrowing": {
+          "agent_tool_calls": "deny",
+          "issue_other_repositories": "direct",
+          "pr_open": "deny",
+          "push": "direct"
+        }
       }
     },
     "state": "waiting",

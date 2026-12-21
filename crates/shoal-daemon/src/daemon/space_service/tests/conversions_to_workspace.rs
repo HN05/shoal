@@ -1,7 +1,6 @@
 use crate::daemon::conversions::to_workspace::WorkspaceConversion;
 use crate::daemon::scope::Access;
 use crate::{
-    config::modes::ModeName,
     daemon::{
         Manager,
         scope::Caller,
@@ -27,8 +26,6 @@ fn conversion() -> WorkspaceConversion {
         claim: Default::default(),
         base: None,
         options: Default::default(),
-        mode: ModeName::DEFAULT,
-        agent: Default::default(),
     }
 }
 
@@ -107,7 +104,7 @@ async fn a_stopped_chat_is_resumed_before_it_converts() {
 }
 
 #[tokio::test]
-async fn a_light_chat_cannot_open_a_heavy_worktree_on_a_light_only_hub() {
+async fn a_chat_in_a_heavy_mode_cannot_open_a_worktree_on_a_light_only_hub() {
     let (root, manager) = manager().await;
     crate::daemon::test_support::configure(
         &manager,
@@ -115,7 +112,7 @@ async fn a_light_chat_cannot_open_a_heavy_worktree_on_a_light_only_hub() {
     )
     .await;
     let repo = registered(root.path(), &manager).await;
-    let talk = chat(&manager, "talk", "chat", Some(&repo), None).await;
+    let talk = chat(&manager, "talk", "worker", Some(&repo), None).await;
     crate::daemon::test_support::report_session(&manager, &talk.id, "s1").await;
     let before = manager.spaces.reported_sessions(&talk.id).await.unwrap();
     let id = talk.id.clone();

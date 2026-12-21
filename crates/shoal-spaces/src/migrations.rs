@@ -29,6 +29,7 @@ use crate::workspace::creation::pending::rows::PendingPlanKind;
 use crate::workspace::kept_branches::records::KeptKind;
 use crate::workspace::merge::records::rows::MergeKind;
 
+mod conversion_carrying;
 mod records;
 mod space_blockers;
 
@@ -36,7 +37,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 45,
+    version: 46,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -218,6 +219,14 @@ const MIGRATIONS: &[Migration] = &[
         45,
         include_str!("migrations/0045_no_cpu_stops.sql"),
         Some(Step::Records(CPU_STOP_RECORDS)),
+    ),
+    (
+        46,
+        include_str!("migrations/0046_no_conversion_carrying.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "space_operations",
+            rewrite: conversion_carrying::drop_from_conversions,
+        }])),
     ),
 ];
 

@@ -5847,6 +5847,7 @@ dependencies = [
  "futures-util",
  "hex",
  "proptest",
+ "rmpv",
  "rusqlite",
  "rustix",
  "schemars 1.2.3",

@@ -50,9 +50,6 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "summary": "found it"}, "error": "cleanup failed", "cause": "manual"}},
             "execution": "e1", "preparation": "op-0", "hook_failure": "the hook failed",
             "restart": {"execution": "e1", "origin": {"host": "tmux", "place": "%1"}},
-            "carrying": {"model": {"model": "opus", "effort": "high"},
-                "taking": {"agent": "codex", "mode": "worker", "model": {"model": "gpt"},
-                    "narrowing": some, "note": "Carry on"}},
         }),
         json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e2"}),
         json!({"mode": "worker", "chat": {"id": "c", "mode": "chat"}, "execution": "e7",
@@ -63,20 +60,20 @@ pub(crate) fn samples() -> Vec<Pending> {
                     "data": {"bin_dir": "/usr/bin"}, "owned": true, "instance": "2",
                     "nested": {"host": "zmx", "place": "chat-1", "nested": {"host": "herdr"}}},
                 "mode": "chat", "narrowing": more},
-            "held": true, "carrying": {"model": {"effort": "low"}},
+            "held": true,
             "leaving": {"agent": "claude", "session": "s1", "execution": "e3",
                 "origin": {"host": "tmux", "place": "%1"}},
         }),
         json!({"chat": {"agent": "claude", "execution": "e4", "origin": null, "mode": "chat",
-            "narrowing": {}}, "carrying": {"taking": {"agent": "claude", "mode": "chat",
-                "model": {}, "narrowing": rest}},
+            "narrowing": {}},
             "leaving": {"agent": "codex", "execution": "e4"}}),
         json!({"execution": "e5", "taking": {"agent": "codex", "mode": "worker",
-            "model": {"model": "gpt", "effort": "low"}, "narrowing": {}}, "held": true}),
+            "model": {"model": "gpt", "effort": "low"}, "narrowing": some,
+            "note": "Carry on"}, "held": true}),
         json!({"execution": "e6", "taking": {"agent": "codex", "mode": "worker",
             "model": {}, "narrowing": {"merge": "propose"}}}),
         json!({"execution": "e6", "taking": {"agent": "codex", "mode": "worker",
-            "model": {}, "narrowing": {}}, "restart": {"execution": "e9"}}),
+            "model": {}, "narrowing": rest}, "restart": {"execution": "e9"}}),
     ];
     let hosts = ["tmux", "terminal", "zellij"];
     samples.extend(hosts.iter().map(|host| {
@@ -116,7 +113,6 @@ pub(crate) fn to_workspace() -> ToWorkspace {
         preparation: Some("operation".into()),
         hook_failure: None,
         held: false,
-        carrying: Carrying::default(),
         restart: None,
     }
 }
@@ -131,7 +127,6 @@ pub(crate) fn to_chat() -> ToChat {
             narrowing: Default::default(),
         }),
         held: false,
-        carrying: Carrying::default(),
         leaving: None,
     }
 }

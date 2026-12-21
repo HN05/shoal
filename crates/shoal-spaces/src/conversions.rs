@@ -19,16 +19,15 @@ pub mod to_chat;
 pub mod to_workspace;
 
 pub use handovers::Handovers;
-pub use pending::{Carrying, Conversion, Pending};
+pub use pending::{Conversion, Pending};
 pub use relocation::{ConversionStop, Relocating};
 pub use to_workspace::WorkspaceConversion;
 
-/// Also the mode the workspace's agent starts in and how it carries on.
+/// Also the mode the workspace's agent starts in.
 #[derive(Debug, Clone)]
 pub struct Converting {
     pub chat: crate::model::Space,
     pub mode: ModeName,
-    pub carrying: Carrying,
 }
 
 impl ReplacedChat for Converting {
@@ -52,9 +51,8 @@ impl ReplacedChat for Converting {
     /// Records that the chat's agent restarts in the workspace once its turn
     /// ends.
     fn replace_chat(&self, tx: &Write<'_>) -> Result<()> {
-        let switches = self.carrying.taking.is_some();
         let agent = (&self.mode, &self.chat.narrowing);
-        let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent, switches)?;
+        let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent)?;
         let pending = Pending::Workspace(pending::ToWorkspace {
             mode: self.mode.clone(),
             chat: Box::new(chat),
@@ -62,7 +60,6 @@ impl ReplacedChat for Converting {
             preparation: None,
             hook_failure: None,
             held: false,
-            carrying: self.carrying.clone(),
             restart: None,
         });
         pending::record(tx, &self.chat.id, &pending).map(drop)

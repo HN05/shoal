@@ -513,7 +513,6 @@ async fn nothing_builds_on_a_workspace_that_becomes_a_chat() {
         crate::conversions::Pending::Chat(crate::conversions::pending::ToChat {
             chat: Box::new(chat),
             held: false,
-            carrying: Default::default(),
             leaving: None,
         }),
     );
@@ -601,7 +600,6 @@ async fn only_a_conversion_that_restarts_its_agent_moves_it() {
     let pending = Pending::Chat(crate::conversions::pending::ToChat {
         chat: Box::new(chat),
         held: false,
-        carrying: Default::default(),
         leaving: None,
     });
     let space = id.clone();
