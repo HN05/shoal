@@ -28,8 +28,8 @@ mod seeds;
 
 pub use curve::RunCurve;
 pub use report::{
-    Grouped, KeyStops, Overruns, ProtectionStops, Ratios, Report, Room, Series, Shares, Stats,
-    Usage, Waits,
+    Fidelity, Grouped, KeyStops, Overruns, Pair, ProtectionStops, Ratios, Report, Room, Series,
+    Shares, Stats, Usage, Waits,
 };
 
 /// How far the simulated clock moves between admission passes: within the

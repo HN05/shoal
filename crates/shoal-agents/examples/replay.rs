@@ -6,7 +6,9 @@ use std::{path::PathBuf, time::Duration};
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
-use shoal_agents::queue::replay::{self, Cpu, Estimates, Memory, Report, Waits, recording};
+use shoal_agents::queue::replay::{
+    self, Cpu, Estimates, Fidelity, Memory, Report, Waits, recording,
+};
 
 /// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
@@ -30,6 +32,8 @@ struct Printed {
     left_out: recording::LeftOut,
     estimates: Estimates,
     replay: Report,
+    /// How the replay compares with what the machine recorded.
+    fidelity: Fidelity,
 }
 
 fn main() -> Result<()> {
@@ -42,12 +46,15 @@ fn main() -> Result<()> {
     let waits = Waits::recorded(&recorded.waits);
     let without_waits = recorded.without_waits();
     let (recording, left_out) = recording::recording(recorded, options.memory, options.cpu);
+    let replayed = replay::replay(&recording, replay::HORIZON, options.estimates);
+    let fidelity = Fidelity::of(&recording, &replayed);
     let printed = Printed {
         recorded: waits,
         without_waits,
         left_out,
         estimates: options.estimates,
-        replay: replay::replay(&recording, replay::HORIZON, options.estimates),
+        replay: replayed,
+        fidelity,
     };
     match options.json {
         true => shoal_core::outln!("{}", serde_json::to_string_pretty(&printed)?),
@@ -75,8 +82,9 @@ fn text(printed: &Printed) -> String {
         Estimates::Calibrated => "calibrated",
     };
     text + &format!(
-        "\nReplay with {estimates} estimates\n{}",
-        printed.replay.render()
+        "\nReplay with {estimates} estimates\n{}\nReplay against the recording\n{}",
+        printed.replay.render(),
+        printed.fidelity.render()
     )
 }
 

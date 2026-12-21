@@ -11,9 +11,11 @@ use shoal_protocol::rank::Tier;
 use super::RunOf;
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 
+mod fidelity;
 mod tallies;
 mod usage;
 
+pub use fidelity::{Fidelity, Pair};
 pub(super) use tallies::Tallies;
 pub use usage::{Series, Shares, Usage};
 

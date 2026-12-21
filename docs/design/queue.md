@@ -2259,6 +2259,18 @@ each metric of the two side by side with the difference. It builds the
 default branch from an export of its commit, in a target directory of its
 own.
 
+#### Against the recording
+
+`scripts/replay_queue.py` also compares the replay with what the machine
+recorded: the 50th and 90th percentile waits of each kind, and the mean
+shares of the cores and memory the work used. It measures the recorded work
+as the replay measures its own: each piece's wait from its arrival until its
+first recorded start, each run from that start for its recorded duration along
+its curve, and each agent at what admission counted it at, from its recorded
+start until its recorded stop. It gives the mean
+over the hours of each hour's difference between the two, so a replay that
+matches the day's mean but not its shape shows.
+
 #### Pooled work across machines
 
 A replay of several machines places their pooled starts and CI jobs again,
@@ -2312,6 +2324,36 @@ The report gives the pooled starts' and jobs' waits from arrival to start
 under each policy, how long each job took from its start until it ran whole,
 the jobs that never did, the seed delays of the machines they went to, and
 how much pooled work each machine started.
+
+#### What a replay cannot show
+
+A replay's numbers hold only as far as its model of the machine does. Read a
+result with these gaps in mind:
+
+- Agents have no turns. The store keeps no record of when an agent works or
+  idles, so every running agent counts as working and none sleeps for
+  higher-ranked work. Each loads the cores with the share the replay is given
+  and holds what admission counted it at, not what it used.
+- Agents' own builds are invisible. A build an agent runs outside
+  `shoal run` loads the real machine, and no record keeps it.
+- Runs get no concurrency. Admission's jobserver grants and the control law
+  play no part, so a run follows its recorded curve whatever jobs Shoal
+  would have let it run. A policy that grants fewer jobs shows its effect on
+  admission, not the run's longer and lighter curve.
+- Contention slows runs only by their CPU share. Memory bandwidth, disk, page
+  cache and swap slow nothing, and a paused command leaves RAM at no cost.
+- Curves are coarse. A recorded curve keeps at most 720 steps, each its
+  highest memory, so a long run's brief peaks last a whole step.
+- Memory outside Shoal follows its recorded growth, whatever the replay runs
+  beside it.
+- Each machine replays alone, except in a replay of several machines, where
+  the hub places pooled work again. A CI job arrives on the machine that ran
+  it.
+- A CI job's wait keeps neither its run nor its branch, so the report gives
+  each job's time from arrival to end, not a run's time to green on the
+  default branch or a PR.
+- Work running when the recording began is absent, so the replay's first
+  hours read emptier than the machine was.
 
 ## Pooled starts
 
