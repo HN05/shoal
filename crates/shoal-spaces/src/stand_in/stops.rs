@@ -1,4 +1,3 @@
-//! Stopping executions, for the tests whose executions run no process.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -8,8 +7,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::Stops;
 
-/// Executions that run no process, so that stopping one finds nothing to
-/// stop.
 pub(crate) struct Stopped;
 
 impl Stops for Stopped {

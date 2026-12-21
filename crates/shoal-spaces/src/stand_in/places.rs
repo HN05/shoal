@@ -1,4 +1,3 @@
-//! The terminal places agents run in, as removals close them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -9,7 +8,6 @@ use shoal_protocol::space_names::SpaceName;
 use crate::daemon::Places;
 use crate::stand_in::Recorded;
 
-/// The places removals close, which the fixture records.
 impl Places for Recorded {
     fn close_space_places<'a>(&'a self, id: &'a SpaceId, _: &'a SpaceName) -> BoxFuture<'a, ()> {
         self.closed_places.lock().unwrap().push(id.clone());
@@ -42,8 +40,6 @@ impl Places for Recorded {
     }
 }
 
-/// The places removals close, where no agent owns one: none runs in a
-/// terminal place.
 pub(crate) struct Unopened(pub(crate) Recorded);
 
 impl Places for Unopened {

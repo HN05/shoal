@@ -1,4 +1,3 @@
-//! The machines of the hub, for the tests.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -10,7 +9,6 @@ use shoal_protocol::placement::snapshot::{Mode, Request};
 
 use crate::daemon::Machines;
 
-/// A machine in no hub.
 pub(crate) struct Alone;
 
 impl Machines for Alone {
@@ -53,8 +51,6 @@ impl Machines for Alone {
     }
 }
 
-/// This machine, `laptop`, with one other machine, `desk`, joined to the
-/// hub.
 pub(crate) struct Desk;
 
 impl Desk {
@@ -101,7 +97,6 @@ impl Machines for Desk {
     }
 }
 
-/// A machine named `laptop` in a hub, which otherwise acts as [`Alone`].
 pub(crate) struct Laptop;
 
 impl Machines for Laptop {

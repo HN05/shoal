@@ -1,4 +1,3 @@
-//! Coordination's hub, for the tests whose spaces are all on this machine.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -11,8 +10,6 @@ use shoal_protocol::scope_tokens::ScopeToken;
 
 use crate::scope::Caller;
 
-/// A machine in no hub: no other machine runs a space, or reports one
-/// above this machine's, a decider there or their permissions.
 pub(crate) struct Alone;
 
 impl shoal_coordination::daemon::Hub for Alone {

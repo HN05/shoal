@@ -1,4 +1,3 @@
-//! The assignees Shoal adds for agents, for the tests that assign none.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_forge_types::items::reference::ItemRef;
@@ -7,7 +6,6 @@ use shoal_protocol::model::Space;
 
 use crate::daemon::{Assignees, Dropped};
 
-/// Spaces whose agents Shoal assigns to no issue.
 pub(crate) struct Unassigned;
 
 impl Assignees for Unassigned {

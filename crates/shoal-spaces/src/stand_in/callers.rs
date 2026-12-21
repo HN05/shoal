@@ -1,4 +1,3 @@
-//! The agents requests come from: those a test runs.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::execution_ids::ExecutionId;
@@ -9,7 +8,6 @@ use crate::daemon::{CallerAgent, Callers};
 use crate::scope::Caller;
 use crate::stand_in::Recorded;
 
-/// The agents a test runs, which its callers come from.
 impl Callers for Recorded {
     fn agent_turn<'a>(
         &'a self,

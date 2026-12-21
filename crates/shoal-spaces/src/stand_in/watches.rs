@@ -1,4 +1,3 @@
-//! The watches of spaces, for the tests that read what they queued.
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
@@ -10,8 +9,6 @@ use shoal_refs::BranchName;
 
 use crate::daemon::Watches;
 
-/// The merge conflicts queued for workspaces' branches, each with its
-/// message, in the order they were queued.
 #[derive(Clone, Default)]
 pub(crate) struct Queued(pub(crate) Arc<Mutex<Vec<(SpaceId, String)>>>);
 

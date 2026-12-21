@@ -1,4 +1,3 @@
-//! The seed builds, for the tests whose repositories have none.
 use std::path::{Path, PathBuf};
 
 use futures_util::future::BoxFuture;
@@ -11,7 +10,6 @@ use shoal_protocol::model::{Repository, Workspace};
 use crate::config::Effective;
 use crate::daemon::Seeds;
 
-/// Repositories without a seed build.
 pub(crate) struct Unseeded;
 
 impl Seeds for Unseeded {
@@ -78,7 +76,6 @@ impl Seeds for Paused {
     }
 }
 
-/// Records when each new worktree takes its snapshot.
 #[derive(Clone, Default)]
 pub(crate) struct Recorded {
     pub(crate) starts: std::sync::Arc<std::sync::Mutex<Vec<(WorktreeId, SeedStart)>>>,

@@ -1,5 +1,3 @@
-//! The agent queue as coordination reads it, for the tests that queue no
-//! agent.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -9,7 +7,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{QueueEntry, RunningBuild};
 
-/// An agent queue that holds no entry.
 pub(crate) struct Empty;
 
 impl shoal_coordination::daemon::Queue for Empty {

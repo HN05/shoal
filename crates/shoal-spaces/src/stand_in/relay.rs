@@ -1,4 +1,3 @@
-//! Requests to other machines, for the tests.
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +17,6 @@ use shoal_protocol::time::UnixTime;
 use crate::daemon::{BelowElsewhere, Relay};
 use crate::scope::Caller;
 
-/// A machine in no hub, whose spaces have no children elsewhere.
 pub(crate) struct Alone;
 
 impl Relay for Alone {
@@ -74,10 +72,8 @@ impl Relay for Alone {
     }
 }
 
-/// The operations told to other machines, each with the machine's name.
 pub(crate) type Told = Arc<Mutex<Vec<(String, Operation)>>>;
 
-/// A relay that records what it tells other machines.
 pub(crate) struct Telling(pub(crate) Told);
 
 impl Relay for Telling {
@@ -137,12 +133,8 @@ impl Relay for Telling {
     }
 }
 
-/// The checkpoints delivered to other machines, each with the machine's
-/// name and the bundle's bytes.
 pub(crate) type Delivered = Arc<Mutex<Vec<(String, SentCheckpoint, Vec<u8>)>>>;
 
-/// A relay whose other machines keep each checkpoint delivered to them as
-/// their checkpoint 7, and that records it.
 pub(crate) struct KeepingCheckpoints(pub(crate) Delivered);
 
 impl Relay for KeepingCheckpoints {

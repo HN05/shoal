@@ -1,4 +1,3 @@
-//! The hub's directory, for the tests whose spaces are all on this machine.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
@@ -15,7 +14,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::Hub;
 use crate::scope::Caller;
 
-/// A machine in no hub: no other machine runs a space.
 pub(crate) struct Alone;
 
 impl Hub for Alone {
@@ -65,7 +63,6 @@ impl Hub for Alone {
         Hub::kept_package(&Absent, id)
     }
 
-    /// No hub lists the spaces of a machine in none.
     fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(async { false })
     }
@@ -74,7 +71,6 @@ impl Hub for Alone {
         Hub::report_removals(&Absent, ids)
     }
 
-    /// A machine in no hub numbers its spaces itself.
     fn kept_number<'a>(
         &'a self,
         _: &'a SpaceId,
@@ -142,8 +138,6 @@ impl Hub for Alone {
     }
 }
 
-/// A hub that lists every space on the machine `0` names, and otherwise
-/// acts as [`Alone`].
 pub(crate) struct ListedOn(pub(crate) Member);
 
 impl Hub for ListedOn {

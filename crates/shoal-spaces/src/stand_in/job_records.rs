@@ -1,5 +1,3 @@
-//! The records of CI jobs, for the tests that claim none or name the spaces
-//! claimed jobs run in.
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +6,6 @@ use shoal_store::{State, Write};
 
 use crate::daemon::JobRecords;
 
-/// No job runs in any space.
 pub(crate) struct Unclaimed;
 
 impl JobRecords for Unclaimed {
@@ -19,7 +16,6 @@ impl JobRecords for Unclaimed {
     }
 }
 
-/// Claimed jobs run in the spaces it holds.
 #[derive(Clone, Default)]
 pub(crate) struct Claimed(pub(crate) Arc<Mutex<HashSet<SpaceId>>>);
 

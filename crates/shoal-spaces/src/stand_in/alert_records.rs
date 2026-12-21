@@ -1,4 +1,3 @@
-//! The records of alerts, for the tests whose agents have none waiting.
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -7,7 +6,6 @@ use shoal_store::{Read, Write};
 
 use crate::daemon::AlertRecords;
 
-/// Spaces whose agents have no alert waiting, and hold no files.
 pub(crate) struct Unread;
 
 impl AlertRecords for Unread {

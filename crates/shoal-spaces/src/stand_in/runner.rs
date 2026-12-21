@@ -1,4 +1,3 @@
-//! The runner's CI jobs, for the tests that run none.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -6,7 +5,6 @@ use shoal_protocol::model::{QueueEntry, QueuedJob, Space};
 
 use crate::daemon::Runner;
 
-/// A runner that runs no CI job.
 pub(crate) struct Idle;
 
 impl Runner for Idle {

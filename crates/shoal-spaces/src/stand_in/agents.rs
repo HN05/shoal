@@ -1,5 +1,3 @@
-//! What stops and replaces agents, for the tests whose agents saved
-//! nothing.
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 
@@ -18,9 +16,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::Agents;
 use crate::scope::Caller;
 
-/// Agents that left nothing to restore: no sessions, reports or
-/// environments. `queued` says whether an agent of each space waits in the
-/// agent queue.
 pub(crate) struct Unsaved {
     pub(crate) queued: bool,
 }

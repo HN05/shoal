@@ -1,5 +1,3 @@
-//! The settings of spaces, from the config the fixture publishes and the
-//! repositories' files.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -12,7 +10,6 @@ use crate::config::{Config, Effective};
 use crate::daemon::Settings;
 use crate::stand_in::Recorded;
 
-/// The global config under the repositories' local and worktree files.
 impl Settings for Recorded {
     fn acting_settings<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<Effective>> {
         Box::pin(async move {

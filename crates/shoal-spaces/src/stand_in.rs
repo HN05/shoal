@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the spaces'
-//! tests build. Each interface is `Absent` unless the fixture's records
-//! stand in for it or a test supplies it.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_protocol::references::WrittenIn;
 use std::ops::Deref;
@@ -35,9 +32,8 @@ use crate::store::Store;
 
 pub(crate) use shoal_core::test_support::*;
 
-/// Keeps Git from creating a linked worktree of a repository until it
-/// drops: it makes the directory of the worktrees' admin directories
-/// read-only, so a creation fails after its record exists.
+/// Makes the directory of the worktrees' admin directories read-only, so a
+/// creation fails after its record exists.
 pub(crate) struct BlockedWorktrees(PathBuf);
 
 pub(crate) fn block_worktrees(checkout: &Path) -> BlockedWorktrees {
@@ -106,10 +102,8 @@ pub(crate) use recorded::Recorded;
 use recorded::{RunningAgents, State};
 pub(crate) use supplied::Supplied;
 
-/// The global config a fixture starts with unless its test gives another.
 pub(crate) const CONFIG: &str = "[cleanup]\ngrace_minutes = 0\n";
 
-/// What a test puts in place of `Absent` for the interfaces it reaches.
 pub(crate) type Supply = Arc<dyn Fn(&mut Supplied) + Send + Sync>;
 
 pub(crate) struct Fixture {
@@ -118,19 +112,14 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    /// The service on a machine alone, as [`Supplied::alone`] says.
     pub(crate) async fn new() -> Self {
         Self::with_config(CONFIG).await
     }
 
-    /// The service on a machine alone, as [`Supplied::alone`] says, under
-    /// the global config `text`.
     pub(crate) async fn with_config(text: &str) -> Self {
         Self::supplying(text, Supplied::alone).await
     }
 
-    /// The service under the global config `text`, over the fixture's
-    /// records and the stand-ins `supply` puts in place of `Absent`.
     pub(crate) async fn supplying(
         text: &str,
         supply: impl Fn(&mut Supplied) + Send + Sync + 'static,
@@ -147,8 +136,6 @@ impl Fixture {
         Self { root, daemon }
     }
 
-    /// The service a restarted daemon builds over the same state, knowing
-    /// only what it recorded there.
     pub(crate) async fn reopen(self) -> Self {
         let (paths, config) = (self.daemon.paths.clone(), self.daemon.config.clone());
         let supply = self.daemon.supply.clone();
@@ -161,8 +148,6 @@ impl Fixture {
         }
     }
 
-    /// Another daemon over the same state, as one that starts while this
-    /// one still runs would read it.
     pub(crate) async fn open_again(&self) -> Arc<StandIn> {
         let (paths, config) = (self.daemon.paths.clone(), self.daemon.config.clone());
         Arc::new(StandIn::open(paths, config, self.daemon.supply.clone()).await)
@@ -172,7 +157,6 @@ impl Fixture {
         self.daemon.clone()
     }
 
-    /// Checked out on `main` with one commit.
     pub(crate) async fn repository(&self, name: &str) -> Repository {
         let checkout = repository(self.root.path(), name);
         (self.register_repository(checkout.to_str().unwrap().into(), None, None))
@@ -189,15 +173,12 @@ impl Deref for Fixture {
     }
 }
 
-/// As editing the global config and reloading does.
 pub(crate) async fn configure(fixture: &Fixture, text: &str) {
     shoal_core::test_support::write_global_config(&fixture.paths, text);
     let config = shoal_core::test_support::global_config(text);
     fixture.config.publish(config);
 }
 
-/// The service and coordination's over the fixture's records, with the
-/// rest of the daemon as the test supplies it.
 pub(crate) struct StandIn {
     pub(crate) spaces: Arc<Spaces>,
     pub(crate) coordination: Coordination,
@@ -205,9 +186,7 @@ pub(crate) struct StandIn {
     pub(crate) paths: Paths,
     pub(crate) config: Arc<ConfigState>,
     pub(crate) gates: Arc<Gates>,
-    /// In the order the removals closed them.
     pub(crate) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
-    /// The sessions renames relabelled, by space, with each new name.
     pub(crate) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
     agents: Arc<RunningAgents>,
     supplied: Arc<Supplied>,
@@ -329,7 +308,6 @@ impl shoal_daemon_base::notifications::Coordinators for StandIn {
 }
 
 impl StandIn {
-    /// Selects by ID, so it reads a removed space's log too.
     pub(crate) async fn space_log(
         &self,
         selector: &SpaceSelector,
@@ -344,7 +322,6 @@ impl StandIn {
         Ok(shown.entries)
     }
 
-    /// Opens a new question to the space's coordinator, or else the user.
     pub(crate) async fn ask(&self, id: &SpaceId, text: &str) -> Thread {
         use shoal_protocol::threads::{NewPost, ThreadKind, ThreadNumber, ThreadOpening};
         let caller = Caller::of_space(id.clone());
@@ -377,7 +354,6 @@ impl StandIn {
         .unwrap()
     }
 
-    /// The user replies as the thread's holder.
     pub(crate) async fn answer(
         &self,
         number: shoal_protocol::item_numbers::ItemNumber,
@@ -402,9 +378,8 @@ impl StandIn {
         .unwrap()
     }
 
-    /// One pass of the daemon's cleanup sweep: the spaces' own steps, in the
-    /// order the daemon's `cleanup::sweep` runs them. A change there repeats
-    /// here.
+    /// The spaces' own steps, in the order the daemon's `cleanup::sweep` runs
+    /// them. A change there repeats here.
     pub(crate) async fn sweep(
         &self,
         timers: &mut crate::cleanup::Timers,
@@ -448,7 +423,6 @@ impl StandIn {
         failed.into_result()
     }
 
-    /// Oldest first.
     pub(crate) async fn done_notices(&self) -> Vec<String> {
         let notifications = self.spaces.notifications.list(false, 100).await.unwrap();
         (notifications.into_iter())
@@ -457,7 +431,6 @@ impl StandIn {
             .collect()
     }
 
-    /// As `shoal repo add` does.
     pub(crate) async fn register_repository(
         &self,
         source: Selector,
@@ -469,7 +442,6 @@ impl StandIn {
             .await
     }
 
-    /// Deletes it when `text` is `None`.
     pub(crate) async fn write_local_config(
         &self,
         id: &RepositoryId,
@@ -493,7 +465,6 @@ impl StandIn {
         Ok(path)
     }
 
-    /// Oldest first.
     pub(crate) async fn space_events(
         &self,
         after: Option<crate::events::EventCursor>,
@@ -521,7 +492,6 @@ impl StandIn {
             .await
     }
 
-    /// Records the chat as a start does before its agent runs.
     pub(crate) async fn chat(
         &self,
         name: &str,
@@ -533,7 +503,6 @@ impl StandIn {
             .await
     }
 
-    /// [`Self::chat`] whose agent `--permission` gives `given`.
     pub(crate) async fn given_chat(
         &self,
         name: &str,
@@ -552,8 +521,6 @@ impl StandIn {
         .unwrap()
     }
 
-    /// Records the chat as a `--disposable` start does before its agent
-    /// runs.
     pub(crate) async fn disposable_chat(
         &self,
         name: &str,
@@ -584,9 +551,6 @@ impl StandIn {
         self.run_named_agent(id, "claude").await
     }
 
-    /// Records the agent as the execution the agents would record it as.
-    /// The stand-in reports it as the space's agent until
-    /// [`Self::end_agent`].
     pub(crate) async fn run_named_agent(&self, id: &SpaceId, agent: &str) -> ExecutionId {
         let execution = ExecutionId::generate();
         let mut run = shoal_protocol::test_support::execution(execution.as_str(), id.as_str());
@@ -601,7 +565,6 @@ impl StandIn {
         execution
     }
 
-    /// Deletes the execution's record as the agent's end does.
     pub(crate) async fn end_agent(&self, execution: &ExecutionId) {
         self.agents.end(execution);
         let recorded = execution.clone();
@@ -613,7 +576,6 @@ impl StandIn {
         .unwrap();
     }
 
-    /// As the daemon saves `entry` of the space `id` for `shoal resume`.
     pub(crate) fn save_entry(
         &self,
         id: &SpaceId,
@@ -623,15 +585,12 @@ impl StandIn {
         saved.entry(id.clone()).or_default().push(entry);
     }
 
-    /// As an agent's hooks report the session it continues.
     pub(crate) fn report_session(&self, id: &SpaceId, session: &str) {
         let [(_, execution)] = self.agents.executions(Some(id)).try_into().unwrap();
         let mut sessions = self.supplied.recorded.sessions.lock().unwrap();
         sessions.insert(execution, (id.clone(), session.into()));
     }
 
-    /// As `shoal move -o` does. `file` must not exist, and `unsaved` is the
-    /// work the move's end may delete.
     pub(crate) async fn move_to_file(
         &self,
         selector: &SpaceSelector,
@@ -669,8 +628,6 @@ impl StandIn {
         Ok((exported, removal))
     }
 
-    /// As `shoal restore --from` does, into `repository` or the one with
-    /// the package's origin.
     pub(crate) async fn import_file(
         &self,
         repository: Option<&Repository>,
@@ -698,9 +655,6 @@ impl StandIn {
         self.agents.report(id, state);
     }
 
-    /// Records a chat in the repository of the workspace `workspace` names,
-    /// as a start that reads it does before its agent runs, reading its
-    /// worktree.
     pub(crate) async fn reader_of(&self, workspace: &SpaceSelector, name: &str) -> Result<Space> {
         let read = self.spaces.readable_worktree(self, workspace).await?;
         let repository = Some(read.repository_id().into());
@@ -726,7 +680,6 @@ impl StandIn {
         self.spaces.space_by_id(&chat.id).await
     }
 
-    /// As `shoal resume` does.
     pub(crate) async fn restore_workspace(
         &self,
         selector: &SpaceSelector,
@@ -738,9 +691,8 @@ impl StandIn {
         Ok(restored)
     }
 
-    /// Finds a workspace, then a chat, then a removed workspace by its ID,
-    /// since a name never selects a space. A name no space has selects
-    /// nothing.
+    /// A name never selects a space, so this finds a workspace, then a chat,
+    /// then a removed workspace by its ID.
     pub(crate) async fn named(&self, name: &str) -> SpaceSelector {
         let spaces = self.spaces.present_spaces(self).await.unwrap();
         let removed = self.spaces.removed_workspaces().await.unwrap();
@@ -953,8 +905,6 @@ impl shoal_coordination::daemon::Daemon for StandIn {
     }
 }
 
-/// A chat `name` in `mode` below `parent`, given no permissions, as a
-/// start records it.
 fn new_chat(
     name: &str,
     mode: crate::config::modes::ModeName,

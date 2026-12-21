@@ -1,4 +1,3 @@
-//! The registered repositories as coordination reads them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -8,7 +7,6 @@ use crate::daemon::Repositories;
 use crate::repository::Selector;
 use crate::stand_in::Recorded;
 
-/// The repositories a test registers.
 impl shoal_coordination::daemon::Repositories for Recorded {
     fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>> {
         Repositories::repository(self, selector)

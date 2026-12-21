@@ -1,4 +1,3 @@
-//! The agent queue, for the tests that queue no agent.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -19,7 +18,6 @@ use shoal_protocol::state::BlockerKind;
 
 use crate::daemon::Queue;
 
-/// An agent queue that holds nothing and holds back no start.
 #[derive(Default)]
 pub(crate) struct Empty;
 

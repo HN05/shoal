@@ -1,4 +1,3 @@
-//! The registered repositories: those a test registers.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -13,7 +12,6 @@ use crate::daemon::Repositories;
 use crate::repository::Selector;
 use crate::stand_in::Recorded;
 
-/// The repositories a test registers. None is ever removed or moved.
 impl Repositories for Recorded {
     fn ensure_available<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })

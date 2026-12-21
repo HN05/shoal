@@ -1,4 +1,3 @@
-//! The records of executions: those of the agents a test runs.
 use shoal_store::State;
 use std::collections::HashMap;
 
@@ -13,7 +12,6 @@ use shoal_store::among::Among;
 use crate::daemon::ExecutionRecords;
 use crate::stand_in::Recorded;
 
-/// The executions of the agents a test runs.
 impl ExecutionRecords for Recorded {
     fn other_executions(
         &self,
@@ -34,7 +32,6 @@ impl ExecutionRecords for Recorded {
             .collect())
     }
 
-    /// Every agent a test runs has reattached.
     fn agent_states(
         &self,
         db: &State,
@@ -65,7 +62,6 @@ impl ExecutionRecords for Recorded {
     }
 }
 
-/// The executions of the agents a test runs, which run no command.
 pub(crate) struct Commandless(pub(crate) Recorded);
 
 impl ExecutionRecords for Commandless {
@@ -103,8 +99,6 @@ impl ExecutionRecords for Commandless {
     }
 }
 
-/// [`Commandless`] executions whose commands cannot be forgotten, as when
-/// the store refuses that write.
 pub(crate) struct Unforgettable(pub(crate) Recorded);
 
 impl ExecutionRecords for Unforgettable {
@@ -142,8 +136,6 @@ impl ExecutionRecords for Unforgettable {
     }
 }
 
-/// The executions of the agents a test runs, none of which ran when a
-/// daemon stopped.
 pub(crate) struct Uninterrupted(pub(crate) Recorded);
 
 impl ExecutionRecords for Uninterrupted {

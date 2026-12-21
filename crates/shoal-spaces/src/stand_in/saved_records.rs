@@ -1,5 +1,3 @@
-//! The saved agents of spaces, as tests save them, with the sessions their
-//! running agents report.
 use std::collections::HashMap;
 
 use shoal_core::execution::recovery::{Carried, SavedEntry};
@@ -12,8 +10,6 @@ use shoal_store::among::Among;
 use super::recorded::Recorded;
 use crate::daemon::SavedRecords;
 
-/// What spaces saved as the stand-in records it, whose running agents
-/// report the sessions the stand-in records.
 pub(crate) struct Unsaved(pub(crate) Recorded);
 
 impl SavedRecords for Unsaved {

@@ -1,5 +1,3 @@
-//! The stand-ins a fixture holds, one per interface: `Absent` unless the
-//! fixture's records stand in for it or its test supplies one.
 use shoal_daemon_base::Absent;
 
 use super::{
@@ -10,8 +8,6 @@ use super::{
 };
 use crate::daemon::*;
 
-/// One stand-in per interface the spaces and coordination take of the
-/// rest of the daemon and of its records.
 pub(crate) struct Supplied {
     pub(crate) operations: Box<dyn Operations>,
     pub(crate) items: Box<dyn Items>,
@@ -56,12 +52,9 @@ pub(crate) struct Supplied {
     pub(crate) number_records: Box<dyn NumberRecords>,
     pub(crate) pool_records: Box<dyn PoolRecords>,
     pub(crate) coordination: SuppliedToCoordination,
-    /// What the fixture records, which a test's own stand-ins may read.
     pub(crate) recorded: Recorded,
 }
 
-/// One stand-in per interface coordination takes that the service does
-/// not provide.
 pub(crate) struct SuppliedToCoordination {
     pub(crate) hub: Box<dyn shoal_coordination::daemon::Hub>,
     pub(crate) relay: Box<dyn shoal_coordination::daemon::Relay>,
@@ -80,10 +73,6 @@ pub(crate) struct SuppliedToCoordination {
 }
 
 impl Supplied {
-    /// The fixture's records for the repositories, their settings, the
-    /// agents a test runs, the places removals close and what reaches
-    /// space 0, an empty agent queue for coordination, and `Absent` for the
-    /// rest.
     pub(super) fn recorded(recorded: &Recorded) -> Self {
         Self {
             operations: Box::new(Absent),
@@ -148,9 +137,6 @@ impl Supplied {
         }
     }
 
-    /// A machine alone: in no hub, with a runner and an agent queue that
-    /// run nothing, and spaces that link nothing, lease nothing, run no
-    /// demo, and have no review, seed, sync, wake or alert waiting.
     pub(crate) fn alone(&mut self) {
         self.links = Box::new(links::NothingLinked::default());
         self.assignees = Box::new(assignees::Unassigned);

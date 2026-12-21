@@ -1,6 +1,3 @@
-//! What the fixture records of the rest of the daemon, which its own
-//! stand-ins read: the repositories a test registers, their settings' files,
-//! the agents it runs and the places removals close.
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::path::Path;
@@ -24,38 +21,29 @@ use crate::removing::Removing;
 use crate::repository::Selector;
 use crate::store::Store;
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read.
 #[derive(Clone)]
 pub(crate) struct Recorded(pub(super) Arc<State>);
 
 pub(crate) struct State {
     pub(super) store: Store,
     pub(super) paths: Paths,
-    /// The global config, which the service shares.
     pub(super) config: Arc<ConfigState>,
     pub(super) gates: Arc<Gates>,
     pub(super) claims: Arc<shoal_daemon_base::claims::Claims>,
     pub(super) agents: Arc<RunningAgents>,
-    /// Held while an execution registers or stops.
     pub(super) connections: tokio::sync::Mutex<()>,
     pub(super) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
     pub(super) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
-    /// The session each running agent's hooks reported, by execution, with
-    /// its space.
     pub(super) sessions: std::sync::Mutex<
         std::collections::HashMap<
             ExecutionId,
             (SpaceId, shoal_ids::agent_session_ids::AgentSessionId),
         >,
     >,
-    /// What each space saved for `shoal resume`, as a test saved it.
     pub(super) saved: std::sync::Mutex<
         std::collections::HashMap<SpaceId, Vec<shoal_core::execution::recovery::SavedEntry>>,
     >,
-    /// The removals the service holds.
     pub(super) removing: Removing,
-    /// The service, which the settings of a selected space read it through.
     pub(super) spaces: OnceLock<std::sync::Weak<Spaces>>,
 }
 
@@ -75,7 +63,6 @@ impl Recorded {
             .unwrap()
     }
 
-    /// Registers the checkout under its directory's name.
     pub(super) async fn register(&self, path: &Path) -> Result<Repository> {
         let path = std::fs::canonicalize(path)?;
         let name = path.file_name().context("a named checkout")?;
@@ -137,8 +124,6 @@ impl Recorded {
         })
     }
 
-    /// A workspace reads the file in its worktree; any other space reads the
-    /// file in its repository's checkout.
     pub(super) async fn space_layers(
         &self,
         space: &Space,
@@ -156,8 +141,6 @@ impl Recorded {
     }
 }
 
-/// The agents a test runs, by the execution each runs as. The stand-in
-/// reports them where the daemon reports the agents it tracks.
 #[derive(Default)]
 pub(crate) struct RunningAgents(std::sync::Mutex<BTreeMap<ExecutionId, Ran>>);
 
@@ -182,7 +165,6 @@ impl RunningAgents {
         self.0.lock().unwrap().remove(execution);
     }
 
-    /// As the agents of the space `space` report `state`.
     pub(super) fn report(&self, space: &SpaceId, state: shoal_protocol::state::AgentState) {
         let mut ran = self.0.lock().unwrap();
         for ran in (ran.values_mut()).filter(|ran| ran.space == *space) {

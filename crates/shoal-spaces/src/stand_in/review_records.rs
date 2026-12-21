@@ -1,4 +1,3 @@
-//! The records of reviews, for the tests that review nothing.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Read;
@@ -6,7 +5,6 @@ use shoal_store::Write;
 
 use crate::daemon::ReviewRecords;
 
-/// Workspaces that no review covers or requires.
 pub(crate) struct Unreviewed;
 
 impl ReviewRecords for Unreviewed {

@@ -1,4 +1,3 @@
-//! The executions the daemon tracks: the agents a test runs.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -12,7 +11,6 @@ use shoal_store::tree::OwnAgents;
 use crate::daemon::Executions;
 use crate::stand_in::Recorded;
 
-/// The agents a test runs, as the daemon tracks them.
 impl Executions for Recorded {
     fn lock_connections(&self) -> BoxFuture<'_, Box<dyn Send + '_>> {
         Box::pin(async {
@@ -21,22 +19,18 @@ impl Executions for Recorded {
         })
     }
 
-    /// The agents a test runs have no wrapper to connect.
     fn execution_connected<'a>(&'a self, _: &'a ExecutionId) -> BoxFuture<'a, bool> {
         Box::pin(async { false })
     }
 
-    /// The agents a test runs have no wrapper.
     fn agent_wrappers(&self) -> BoxFuture<'_, Result<Vec<Identity>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    /// Protection stops none of the agents a test runs.
     fn annotate_stops<'a>(&'a self, _: &'a mut [Execution]) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
 
-    /// The agents a test runs reach no proxy.
     fn proxy_retry(&self, _: &[Execution]) -> Option<ProxyRetry> {
         None
     }

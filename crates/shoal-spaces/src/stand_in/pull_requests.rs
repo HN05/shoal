@@ -1,4 +1,3 @@
-//! The changes Shoal makes to PRs, for the tests that take their gates.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -13,7 +12,6 @@ use crate::config::Effective;
 use crate::daemon::{PullRequests, Restack};
 use crate::stand_in::Recorded;
 
-/// The gates of the fixture's spaces, which a change through Shoal takes.
 impl PullRequests for Recorded {
     fn apply_own<'a>(
         &'a self,
@@ -66,8 +64,6 @@ impl PullRequests for Recorded {
     }
 }
 
-/// The gates of the fixture's spaces, which opened no PR: a merged base
-/// retargets none, and a draft mark changes and checks none.
 pub(crate) struct Unopened(pub(crate) Recorded);
 
 impl PullRequests for Unopened {

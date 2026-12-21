@@ -1,5 +1,3 @@
-//! What reaches space 0, the user, in the fixture's store; no space's
-//! agent takes alerts here.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;

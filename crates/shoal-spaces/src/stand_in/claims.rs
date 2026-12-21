@@ -1,4 +1,3 @@
-//! The hub's claims on moved spaces, for the tests whose claims it takes.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -11,7 +10,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::daemon::{ClaimFailure, Claims};
 
-/// A hub that takes every claim.
 pub(crate) struct Granted;
 
 impl Claims for Granted {
@@ -45,8 +43,6 @@ impl Claims for Granted {
     }
 }
 
-/// A hub that takes every claim and counts the moves that kept their spaces
-/// here.
 #[derive(Clone, Default)]
 pub(crate) struct CountsKeptMoves(pub(crate) Arc<AtomicUsize>);
 

@@ -1,4 +1,3 @@
-//! The forge items spaces read, for the tests that reach them.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -24,8 +23,6 @@ use crate::repository::Selector;
 use crate::scope::Caller;
 use crate::stand_in::Recorded;
 
-/// Where the fixture's spaces read their forge: their worktree, or their
-/// repository's checkout.
 impl Items for Recorded {
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>> {
         let repository = space.repository_id().cloned();
@@ -134,7 +131,6 @@ impl Items for Recorded {
         Items::list_runs(&Absent, context, caller)
     }
 
-    /// An issue named by its URL reads as open, as the forge answers.
     fn read_open_issue<'a>(
         &'a self,
         checkout: &'a Path,
@@ -170,9 +166,6 @@ impl Items for Recorded {
     }
 }
 
-/// Where the fixture's spaces read their forge, which no read reaches: a
-/// selection names no item of its own, a linked item has no state, and an
-/// issue cannot be read.
 pub(crate) struct Offline(pub(crate) Recorded);
 
 impl Items for Offline {
@@ -303,8 +296,6 @@ impl Items for Offline {
     }
 }
 
-/// Where the fixture's spaces read their forge, which answers every PR read
-/// with the one PR it holds, as its test last set it.
 pub(crate) struct OnePull(
     pub(crate) Recorded,
     pub(crate) std::sync::Arc<std::sync::Mutex<PullRequest>>,

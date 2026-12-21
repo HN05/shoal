@@ -1,4 +1,3 @@
-//! The settings of spaces as coordination reads them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -8,7 +7,6 @@ use shoal_protocol::model::Space;
 use crate::config::{Config, Effective};
 use crate::stand_in::Recorded;
 
-/// The global config under the repositories' local and worktree files.
 impl shoal_coordination::daemon::Settings for Recorded {
     fn space_settings_in<'a>(
         &'a self,

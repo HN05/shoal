@@ -1,4 +1,3 @@
-//! The reviews of workspaces, for the tests that review none.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +9,6 @@ use crate::scope::Caller;
 use shoal_daemon_base::Absent;
 use shoal_protocol::reviews::{InfluenceKind, ReviewId, ReviewRequest};
 
-/// Workspaces that no review covers or requires.
 pub(crate) struct Unreviewed;
 
 impl Reviews for Unreviewed {

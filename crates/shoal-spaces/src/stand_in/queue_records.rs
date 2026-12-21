@@ -1,4 +1,3 @@
-//! The records of the agent queue, for the tests that queue no agent.
 use shoal_store::State;
 use std::collections::{HashMap, HashSet};
 
@@ -11,7 +10,6 @@ use shoal_store::among::Among;
 use crate::daemon::QueueRecords;
 use crate::moves::SpaceWait;
 
-/// Spaces with no entry in the agent queue.
 pub(crate) struct Unqueued;
 
 impl QueueRecords for Unqueued {
@@ -53,7 +51,6 @@ impl QueueRecords for Unqueued {
     }
 }
 
-/// Spaces whose newest queue entry launches an agent, as one a user queued.
 pub(crate) struct Launching;
 
 impl QueueRecords for Launching {

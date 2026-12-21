@@ -1,4 +1,3 @@
-//! The merges of spaces' PRs, for the tests whose spaces open none.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -7,7 +6,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{Merges, PushedMerge};
 
-/// Spaces whose work merges locally: none links a PR.
 pub(crate) struct Unmerged;
 
 impl Merges for Unmerged {
@@ -27,7 +25,6 @@ impl Merges for Unmerged {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    /// Always the local merge: no space here links a PR.
     fn merge_path<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, Result<MergePath>> {
         Box::pin(async { Ok(MergePath::Local) })
     }

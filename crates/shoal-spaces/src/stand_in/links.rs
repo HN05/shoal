@@ -1,4 +1,3 @@
-//! The links of spaces, for the tests whose spaces link nothing.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -12,27 +11,20 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::Links;
 use crate::scope::Caller;
 
-/// Spaces that link no PR or CI run, and take on an issue only as `issues`
-/// says.
 #[derive(Default)]
 pub(crate) struct NothingLinked {
     pub(crate) relinking: Option<std::sync::Arc<tokio::sync::Barrier>>,
     pub(crate) issues: TakenIssues,
 }
 
-/// What becomes of an issue a space takes on.
 #[derive(Default)]
 pub(crate) enum TakenIssues {
-    /// The test supplies no links of issues.
     #[default]
     Unsupplied,
-    /// The space links it, and the test reads it here.
     Recorded(SetIssues),
-    /// Another space that works it refuses it.
     Refused,
 }
 
-/// Each issue a space took on, with the claim it took it on with.
 pub(crate) type SetIssues =
     std::sync::Arc<std::sync::Mutex<Vec<(SpaceSelector, ItemInput, Claim)>>>;
 

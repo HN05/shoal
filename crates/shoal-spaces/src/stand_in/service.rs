@@ -1,5 +1,3 @@
-//! The interfaces coordination takes that the spaces' service itself
-//! provides, as the daemon reaches it.
 use std::path::PathBuf;
 
 use anyhow::Result;

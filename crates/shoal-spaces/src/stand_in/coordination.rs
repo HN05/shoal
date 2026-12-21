@@ -1,5 +1,3 @@
-//! The stand-ins for the interfaces coordination takes, which the
-//! service does not provide.
 pub(crate) mod alert_records;
 pub(crate) mod callers;
 pub(crate) mod gate;

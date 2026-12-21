@@ -1,4 +1,3 @@
-//! The leases spaces hold, for the tests that lease nothing.
 use std::path::Path;
 
 use anyhow::Result;
@@ -14,7 +13,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Leases;
 
-/// Spaces that hold no lease, simulator or container.
 pub(crate) struct Unheld;
 
 impl Leases for Unheld {
@@ -61,8 +59,6 @@ impl Leases for Unheld {
     }
 }
 
-/// Spaces whose containers cannot be taken down, and that hold nothing
-/// else.
 pub(crate) struct StuckContainers;
 
 impl Leases for StuckContainers {

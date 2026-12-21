@@ -1,4 +1,3 @@
-//! The records of leases, for the tests that lease nothing.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -10,8 +9,6 @@ use shoal_store::{State, Write};
 
 use crate::daemon::LeaseRecords;
 
-/// Spaces that lease nothing: no simulator waits to be cleaned, and no
-/// workspace reserved a port.
 pub(crate) struct Unleased;
 
 impl LeaseRecords for Unleased {

@@ -1,4 +1,3 @@
-//! The records of spaces' links, for the tests whose spaces link nothing.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -11,7 +10,6 @@ use shoal_store::among::Among;
 
 use crate::daemon::{Dropped, LinkRecords};
 
-/// Spaces that link no issue, PR or CI run.
 pub(crate) struct NothingLinked;
 
 impl LinkRecords for NothingLinked {
@@ -58,7 +56,6 @@ impl LinkRecords for NothingLinked {
     }
 }
 
-/// Spaces that are each assigned an issue, and link nothing else.
 pub(crate) struct AssignedIssue;
 
 impl LinkRecords for AssignedIssue {
@@ -105,8 +102,6 @@ impl LinkRecords for AssignedIssue {
     }
 }
 
-/// Spaces that each have one PR assigned, until a branch change relates
-/// their assigned PRs.
 pub(crate) struct AssignedPull {
     pub(crate) pull: ItemRef,
     pub(crate) related: std::sync::Arc<std::sync::atomic::AtomicBool>,
