@@ -16,8 +16,9 @@ use crate::{
     protocol::ConfigTarget,
 };
 
-/// Check the global files and the repository files of `file`'s place, of
-/// `repository`, or else of the current space, and exit 1 on an error.
+/// Check the global files, the Lua files Shoal's Rex server loads and the
+/// repository files of `file`'s place, of `repository`, or else of the
+/// current space, and exit 1 on an error.
 pub(in crate::cli::commands) async fn check(
     ctx: &CommandContext<ConfigCheckArgs>,
     file: Option<PathBuf>,
@@ -31,11 +32,30 @@ pub(in crate::cli::commands) async fn check(
         }
         (None, None) => current_files(ctx).await?,
     };
-    let check = crate::config::check::check(&ctx.paths, &files);
+    let mut check = crate::config::check::check(&ctx.paths, &files);
+    check.files.extend(rex_checks(ctx).await?);
     let valid = check.is_valid();
     let palette = Palette::stdout(ctx.json);
     ctx.show(check, |check| out!("{}", render(check, palette)))?;
     Ok(if valid { 0 } else { 1 })
+}
+
+/// The Lua files Shoal's Rex server loads, checked by the Rex release
+/// Shoal installed. Without one, a check of an existing file would need a
+/// download, so it is skipped with a warning.
+async fn rex_checks(ctx: &Context) -> Result<Vec<FileCheck>> {
+    let layers = crate::config::check::rex_layers(&ctx.paths, &ctx.env);
+    if !layers.iter().any(|layer| layer.path.is_file()) {
+        return Ok(Vec::new());
+    }
+    let checks = shoal_terminal::managed_rex::check_layers(&ctx.paths.state, &layers).await?;
+    Ok(checks.unwrap_or_else(|| {
+        eprintln!(
+            "warning: Shoal has installed no Rex release, so no Rex config is checked; \
+             a start in Shoal's Rex server installs one"
+        );
+        Vec::new()
+    }))
 }
 
 fn absolute(file: &Path) -> Result<PathBuf> {

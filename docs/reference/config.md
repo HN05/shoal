@@ -69,7 +69,7 @@ how to repair them.
 ## Check config files
 
 ```sh
-shoal config check                  # The global and shared config, and this space's repository config
+shoal config check                  # The global and shared config, Rex's Lua files, and this space's repository config
 shoal config check --repo my-project
 shoal config check .shoal.toml
 ```
@@ -84,14 +84,20 @@ files, which finds what only their combination breaks, such as a port range
 that ends before the start another file sets. A file whose lower layer has an
 error stays unchecked.
 
+It also checks each [Lua file](terminals.md#rex-config) Shoal's Rex server
+loads with the Rex release Shoal installed, and skips them with a warning
+while Shoal has installed none. It finds your personal Rex config through
+the environment of the shell you run it in, while the server's loader uses
+the environment the daemon started with.
+
 Without arguments, it checks the repository files of the space or repository
 `config show` takes: the committed file of the worktree or checkout, and the
 repository's local config. `--repo NAME` checks a
 repository's local config and its checkout's committed file.
 
 `config check FILE` checks one file in the place it sits: the global or
-shared config, a worktree's `.shoal.toml` or `.shoal/config.toml`, or a
-repository's local config. A `.shoal/config.toml` counts as a worktree's
+shared config, `rex.lua` or `shared/rex.lua`, a worktree's `.shoal.toml`
+or `.shoal/config.toml`, or a repository's local config. A `.shoal/config.toml` counts as a worktree's
 when its directory holds `.git`, else as a repository's local config. The
 mode and rule files beside it count, as they would when Shoal loads it. A
 repository's CI can thus check its committed file.

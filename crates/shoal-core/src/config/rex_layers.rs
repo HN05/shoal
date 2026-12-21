@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use shoal_protocol::hub::shared_config::FileName;
+use shoal_protocol::{config::check::FileLayer, hub::shared_config::FileName};
 
 use super::{Config, Shared};
 use crate::{env::Environment, paths::Paths};
@@ -17,6 +17,16 @@ pub enum RexSource {
     Personal,
     Shared,
     Machine,
+}
+
+impl From<RexSource> for FileLayer {
+    fn from(source: RexSource) -> Self {
+        match source {
+            RexSource::Personal => Self::PersonalRex,
+            RexSource::Shared => Self::SharedRex,
+            RexSource::Machine => Self::MachineRex,
+        }
+    }
 }
 
 impl RexLayer {

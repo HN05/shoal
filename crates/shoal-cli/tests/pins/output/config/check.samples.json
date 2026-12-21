@@ -43,5 +43,25 @@
       "outcome": "unchecked"
     },
     "files": []
+  },
+  {
+    "files": [
+      {
+        "layer": "personal_rex",
+        "outcome": "valid",
+        "path": "/home/user/.config/rex/init.lua"
+      },
+      {
+        "error": "rex.bind: expected a string, got table",
+        "layer": "shared_rex",
+        "outcome": "invalid",
+        "path": "/home/user/.config/shoal/shared/rex.lua"
+      },
+      {
+        "layer": "machine_rex",
+        "outcome": "valid",
+        "path": "/home/user/.config/shoal/rex.lua"
+      }
+    ]
   }
 ]

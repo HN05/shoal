@@ -62,7 +62,10 @@
         "shared_config",
         "global_config",
         "worktree_file",
-        "local_config"
+        "local_config",
+        "personal_rex",
+        "shared_rex",
+        "machine_rex"
       ],
       "type": "string"
     },

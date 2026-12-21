@@ -141,5 +141,13 @@ async fn an_error_fails_the_reload_and_names_its_layer() -> Result<()> {
     );
     assert!(error.contains("keeps its previous config"), "{error}");
     assert!(error.contains(&shared), "{error}");
+    let checks = check_layers(&pinned.state, &layers)
+        .await?
+        .context("installed")?;
+    let invalid: Vec<_> = (checks.iter())
+        .filter(|check| check.outcome != Outcome::Valid)
+        .map(|check| check.path.display().to_string())
+        .collect();
+    assert_eq!((checks.len(), invalid), (3, vec![shared]));
     Ok(())
 }

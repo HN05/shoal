@@ -9041,7 +9041,15 @@ ExecutionState = Literal[
 ]
 FileCheck = Union[FileCheckValid, FileCheckInvalid, FileCheckUnchecked]
 FileEventKind = Literal["file_added", "file_removed"]
-FileLayer = Literal["shared_config", "global_config", "worktree_file", "local_config"]
+FileLayer = Literal[
+    "shared_config",
+    "global_config",
+    "worktree_file",
+    "local_config",
+    "personal_rex",
+    "shared_rex",
+    "machine_rex",
+]
 FileSource = Literal["message", "added", "result", "alert", "thread", "handoff", "pasted"]
 Fired = Union[FiredRan, FiredDropped]
 FiringId = str

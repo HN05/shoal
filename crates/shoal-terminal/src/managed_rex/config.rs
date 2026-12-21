@@ -11,6 +11,7 @@ use shoal_core::{
     config::RexLayer,
     fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically},
 };
+use shoal_protocol::config::check::{FileCheck, Outcome};
 use shoal_subprocess::Run;
 use tokio::process::Command;
 
@@ -155,6 +156,26 @@ async fn write_entry(root: &Path, layers: &[RexLayer]) -> Result<PathBuf> {
         Ok(path)
     })
     .await?
+}
+
+/// A check of each of `layers` that exists, by the newest Rex release
+/// installed for `state`; none while none is.
+pub async fn check_layers(state: &Path, layers: &[RexLayer]) -> Result<Option<Vec<FileCheck>>> {
+    let Some(binary) = installed(state).await? else {
+        return Ok(None);
+    };
+    let found = layer_errors(&binary, &state.join("rex"), layers).await;
+    let checks = (found.into_iter()).map(|(layer, errors)| FileCheck {
+        layer: layer.source.into(),
+        path: layer.path.clone(),
+        outcome: match errors.is_empty() {
+            true => Outcome::Valid,
+            false => Outcome::Invalid {
+                error: errors.join("\n"),
+            },
+        },
+    });
+    Ok(Some(checks.collect()))
 }
 
 /// The errors Rex finds in each of `layers` that exists, including a check

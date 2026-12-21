@@ -53,22 +53,23 @@ pub enum FileLayer {
     GlobalConfig,
     WorktreeFile,
     LocalConfig,
-}
-
-impl From<FileLayer> for ConfigLayer {
-    fn from(layer: FileLayer) -> Self {
-        match layer {
-            FileLayer::SharedConfig => Self::SharedConfig,
-            FileLayer::GlobalConfig => Self::GlobalConfig,
-            FileLayer::WorktreeFile => Self::WorktreeFile,
-            FileLayer::LocalConfig => Self::LocalConfig,
-        }
-    }
+    PersonalRex,
+    SharedRex,
+    MachineRex,
 }
 
 impl std::fmt::Display for FileLayer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        ConfigLayer::from(*self).fmt(formatter)
+        let layer = match self {
+            Self::SharedConfig => ConfigLayer::SharedConfig,
+            Self::GlobalConfig => ConfigLayer::GlobalConfig,
+            Self::WorktreeFile => ConfigLayer::WorktreeFile,
+            Self::LocalConfig => ConfigLayer::LocalConfig,
+            Self::PersonalRex => return formatter.write_str("personal Rex config"),
+            Self::SharedRex => return formatter.write_str("shared Rex config"),
+            Self::MachineRex => return formatter.write_str("machine Rex config"),
+        };
+        layer.fmt(formatter)
     }
 }
 

@@ -2,7 +2,7 @@ mod config;
 mod release;
 mod server;
 
-pub use config::apply;
+pub use config::{apply, check_layers};
 
 pub use server::{Endpoint, connect, running};
 #[cfg(test)]

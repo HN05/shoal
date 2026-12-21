@@ -4,24 +4,15 @@ use anyhow::{Context, Result, bail};
 use shoal_protocol::config::check::{ConfigCheck, ConfigFiles, FileCheck, FileLayer, Outcome};
 
 use super::{
-    Config, Shared, modes,
+    Config, RexLayer, Shared, modes,
     repo::{self, ConfigLayers, RepoConfig},
 };
-use crate::paths::Paths;
+use crate::{env::Environment, paths::Paths};
 
 /// Check the global files and the repository layers `files` names through
 /// the parses that loading and editing them run, changing nothing.
 pub fn check(paths: &Paths, files: &ConfigFiles) -> ConfigCheck {
-    let shared = Checked::read(
-        FileLayer::SharedConfig,
-        Shared::path_for_check(paths),
-        |text| Shared::parse(text, paths),
-    );
-    let global = shared.then(
-        FileLayer::GlobalConfig,
-        Config::path(paths),
-        |text, shared| Config::parse_over(text, shared, paths),
-    );
+    let (shared, global) = global_files(paths);
     let worktree = (files.worktree.as_deref()).map(|directory| Checked {
         layer: FileLayer::WorktreeFile,
         path: repo::worktree_config_path(directory),
@@ -42,14 +33,37 @@ pub fn check(paths: &Paths, files: &ConfigFiles) -> ConfigCheck {
     ConfigCheck { files, combined }
 }
 
+/// The Lua files Shoal's Rex server loads under the global files as a
+/// check reads them, changing nothing.
+pub fn rex_layers(paths: &Paths, env: &Environment) -> Vec<RexLayer> {
+    let (_, global) = global_files(paths);
+    let inherit = global.valid().is_some_and(Config::inherits_rex_config);
+    RexLayer::all(paths, inherit, env)
+}
+
+/// The shared file, and the global file over it.
+fn global_files(paths: &Paths) -> (Checked<Shared>, Checked<Config>) {
+    let shared = Checked::read(
+        FileLayer::SharedConfig,
+        Shared::path_for_check(paths),
+        |text| Shared::parse(text, paths),
+    );
+    let global = shared.then(
+        FileLayer::GlobalConfig,
+        Config::path(paths),
+        |text, shared| Config::parse_over(text, shared, paths),
+    );
+    (shared, global)
+}
+
 /// The repository files `file` stands for, where Shoal reads it: none for
-/// the global files, which every check covers, else the worktree or the
-/// repository directory it lies in.
+/// the global files and Rex's Lua files, which every check covers, else the
+/// worktree or the repository directory it lies in.
 pub fn files_at(paths: &Paths, file: &Path) -> Result<ConfigFiles> {
     let file = canonical(file)?;
+    let rex = RexLayer::all(paths, false, &Environment::default());
     let global = [Config::path(paths), Shared::path_for_check(paths)];
-    if global
-        .iter()
+    if (global.iter().chain(rex.iter().map(|layer| &layer.path)))
         .any(|path| canonical(path).is_ok_and(|path| path == file))
     {
         return Ok(ConfigFiles::default());
@@ -67,8 +81,9 @@ pub fn files_at(paths: &Paths, file: &Path) -> Result<ConfigFiles> {
         .flatten();
     let Some(owner) = owner else {
         bail!(
-            "{} is no config file Shoal reads: name the global config, shared/config.toml, a \
-             worktree's .shoal.toml or .shoal/config.toml, or a repository's local config",
+            "{} is no config file Shoal reads: name the global config, shared/config.toml, \
+             rex.lua, shared/rex.lua, a worktree's .shoal.toml or .shoal/config.toml, or a \
+             repository's local config",
             file.display()
         );
     };

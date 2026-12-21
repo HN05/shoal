@@ -1646,8 +1646,10 @@ unresolved error while it runs. It leaves your files intact. Repair them,
 check them, and reload global files again; repository and worktree files apply
 on the next read. Shared config and shared repositories' local config sync
 the original text, including invalid edits and their fixes.
-`shoal config check` reports each error of the global and shared config and
-of the space's repository config, or `--repo`'s, and applies nothing.
+`shoal config check` reports each error of the global and shared config, of
+the Lua files of Shoal's Rex server and of the space's repository config, or
+`--repo`'s, and applies nothing. `shoal config reload` also reloads the Rex
+server's Lua files, and on an error keeps its previous config.
 `shoal config check FILE` checks one file where it sits, such as a
 `.shoal.toml` before it goes into a PR. Either exits 1 on an error.
 

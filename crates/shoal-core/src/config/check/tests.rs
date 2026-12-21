@@ -161,11 +161,21 @@ fn a_file_stands_for_the_layer_its_place_holds() {
     let fixture = Fixture::new();
     write_beside_global_config(&fixture.paths, "config.toml", "");
     write_beside_global_config(&fixture.paths, "shared/config.toml", "");
+    write_beside_global_config(&fixture.paths, "rex.lua", "");
+    write_beside_global_config(&fixture.paths, "shared/rex.lua", "");
     let worktree = fixture.directory("worktree", &[(".git", ""), (".shoal/config.toml", "")]);
     let committed = fixture.directory("committed", &[(".shoal.toml", "")]);
     let repository = fixture.directory("repository", &[(".shoal/config.toml", "")]);
     let files_at = |path: &Path| files_at(&fixture.paths, path).unwrap();
-    for global in [Config::path(&fixture.paths), Shared::path(&fixture.paths)] {
+    let config = Config::path(&fixture.paths);
+    let rex = [
+        config.with_file_name("rex.lua"),
+        config.with_file_name("shared/rex.lua"),
+    ];
+    for global in [config.clone(), Shared::path(&fixture.paths)]
+        .into_iter()
+        .chain(rex)
+    {
         assert_eq!(files_at(&global), ConfigFiles::default());
     }
     let in_worktree = |directory: &Path| ConfigFiles {
