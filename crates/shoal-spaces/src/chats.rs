@@ -1,5 +1,3 @@
-//! The records of chats and the directories they run in. See
-//! `docs/design/chats.md`.
 mod root_moves;
 
 use crate::Spaces;
@@ -24,8 +22,6 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
-    /// In its repository's checkout, else in `root_dir`. The parent must
-    /// take a space of that repository.
     pub async fn record_space_without_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -86,7 +82,6 @@ impl Spaces {
         (self.record_in_workplace(daemon, chat, workplace, parent, priority, origin)).await
     }
 
-    /// Records `space`, which works in `workplace`, below `parent`.
     pub(crate) async fn record_in_workplace(
         &self,
         daemon: &dyn Daemon,
@@ -122,12 +117,9 @@ impl Spaces {
         Ok(space)
     }
 
-    /// A space without a repository runs in `root_dir`, which a restore
-    /// gives as the one it ran in, else in the configured one. It keeps its
-    /// temporary directory there, which stays its own when `root_dir`
-    /// changes later. Such a space is recorded under the registry claim, so
-    /// a root move, which holds it, finds the space before it clears
-    /// `root_dir`.
+    /// The temporary directory stays the space's own when `root_dir` changes
+    /// later. Such a space is recorded under the registry claim, so a root
+    /// move, which holds it, finds the space before it clears `root_dir`.
     pub(crate) async fn reserve_workplace(
         &self,
         daemon: &dyn Daemon,
@@ -157,7 +149,8 @@ impl Spaces {
         })
     }
 
-    /// Forgets a chat that cannot have a temporary directory: it never ran.
+    /// A chat that cannot have a temporary directory never ran, so it is
+    /// forgotten.
     async fn give_tmp_dir(
         &self,
         mut chat: Space,
@@ -179,8 +172,6 @@ impl Spaces {
         }
     }
 
-    /// The spaces without a worktree, in start order, read in one
-    /// transaction.
     pub async fn chats(&self) -> Result<Vec<Space>> {
         let (owner, records) = (self.root_dir_owner(), self.records.clone());
         let recorded = self
@@ -206,8 +197,6 @@ impl Spaces {
         }
     }
 
-    /// The checkout of the chat's repository, or the `root_dir` a chat
-    /// without a repository started in.
     pub async fn chat_checkout_path(
         &self,
         daemon: &dyn Daemon,
@@ -223,8 +212,8 @@ impl Spaces {
         }
     }
 
-    /// No other daemon uses or sweeps this layout. None while `root_dir` is
-    /// not valid; no chat without a repository starts then either.
+    /// No other daemon uses or sweeps this layout. No chat without a repository
+    /// starts while `root_dir` is not valid either.
     pub fn outside_tmp_layout(&self) -> Option<tmp_dirs::Layout> {
         let root_dir = self.config.current().root_dir(&self.paths).ok()?;
         Some(tmp_dirs::Layout::outside_repositories(
@@ -233,13 +222,12 @@ impl Spaces {
         ))
     }
 
-    /// Canonical, so every path to the state directory names the same owner
-    /// of what the daemon keeps in `root_dir`.
+    /// Canonical, so every path to the state directory names the same owner of
+    /// what the daemon keeps in `root_dir`.
     pub fn root_dir_owner(&self) -> std::path::PathBuf {
         std::fs::canonicalize(&self.paths.state).unwrap_or_else(|_| self.paths.state.clone())
     }
 
-    /// Creates the directory when it is missing.
     pub fn chat_tmp_dir(
         &self,
         repository: Option<&Repository>,
@@ -265,30 +253,22 @@ pub struct NewSpaceRecord {
     pub name: SpaceName,
     pub agent: crate::agent::Agent,
     pub mode: crate::config::modes::ModeName,
-    /// The permissions `--permission` gives the agent, whatever its mode
-    /// gives.
     pub narrowing: crate::config::permissions::PermissionsConfig,
     pub origin: Option<crate::sessions::Origin>,
     pub parent: SpaceId,
     pub priority: Option<shoal_protocol::priority::Priority>,
-    /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
-    /// The space of a pooled start, whose ID and number it takes.
     pub pooled: Option<shoal_protocol::launches::PooledSpace>,
 }
 
-/// Where a space without a worktree runs, reserved for its record.
 pub(crate) struct Workplace {
     repository: Option<Repository>,
     root_dir: Option<PathBuf>,
     _registry: Option<shoal_daemon_base::claims::Claim>,
-    /// A worktree of the repository that stayed, where the space works
-    /// again with write access and a hold.
     worktree: Option<WorktreeId>,
 }
 
 impl Workplace {
-    /// The same place, but working in `worktree`.
     pub(crate) fn in_worktree(self, worktree: WorktreeId) -> Self {
         Self {
             worktree: Some(worktree),
@@ -296,7 +276,6 @@ impl Workplace {
         }
     }
 
-    /// Its repository's checkout, else its `root_dir`.
     pub(crate) fn workdir(&self) -> Result<Workdir> {
         Ok(match (&self.repository, &self.root_dir) {
             (Some(repository), _) => Workdir::Checkout {
@@ -310,8 +289,6 @@ impl Workplace {
     }
 }
 
-/// Refuses a repository that is being removed, and a parent that cannot
-/// take the chat or is a chat being removed.
 fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -349,8 +326,6 @@ fn insert(
     Ok(chat)
 }
 
-/// Refuses to let `name` work again in `worktree` once it went, as with
-/// the removal of its last holder, or while another space works there.
 fn ensure_worktree_unworked(state: &State, name: &SpaceName, worktree: &WorktreeId) -> Result<()> {
     let row = store::spaces::worktree_row(state, worktree);
     let Some(row) = row else {
@@ -369,7 +344,6 @@ fn ensure_worktree_unworked(state: &State, name: &SpaceName, worktree: &Worktree
     Ok(())
 }
 
-/// Refuses a repository being removed or moved.
 fn ensure_repository_free(state: &State, repository_id: Option<&RepositoryId>) -> Result<()> {
     if let Some(repository_id) = repository_id {
         ensure!(
@@ -382,7 +356,6 @@ fn ensure_repository_free(state: &State, repository_id: Option<&RepositoryId>) -
     Ok(())
 }
 
-/// The space `id` when it has no worktree, without its agent.
 pub(crate) fn recorded_chat(
     db: &Read<'_>,
     records: &dyn Records,
@@ -393,8 +366,6 @@ pub(crate) fn recorded_chat(
     Ok(recorded.into_iter().find(|chat| chat.id == *id))
 }
 
-/// The built-in spaces, space 0 and the system space, as a list of hidden
-/// spaces shows them, working in `workdir`, the configured `root_dir`.
 pub(crate) fn built_in_spaces(
     db: &Read<'_>,
     records: &dyn Records,
@@ -409,7 +380,6 @@ pub(crate) fn built_in_spaces(
     Ok(recorded)
 }
 
-/// `owner` owns the `root_dir` of a chat without a repository.
 pub fn recorded_within(
     db: &Read<'_>,
     records: &dyn Records,
@@ -424,21 +394,18 @@ pub fn recorded_within(
         .collect()
 }
 
-/// Which spaces without a worktree [`recorded`] reads.
 #[derive(Clone, Copy)]
 enum Rows<'a> {
-    /// The chats and tasks' spaces, at or below `root` when it is given.
-    /// The built-in spaces hold no work of their own, so operations on
-    /// spaces never reach them.
-    Chats { root: Option<&'a SpaceId> },
-    /// The built-in spaces alone, which record no directory, working in
-    /// `workdir`.
-    BuiltIn { workdir: &'a Path },
+    /// Leaves out the built-in spaces: they hold no work of their own, so
+    /// operations on spaces never reach them.
+    Chats {
+        root: Option<&'a SpaceId>,
+    },
+    BuiltIn {
+        workdir: &'a Path,
+    },
 }
 
-/// Leaves out the agents, which [`Spaces::with_agents`] adds. `owner`, the
-/// daemon's state directory, marks the temporary directory of a chat without
-/// a repository in the `root_dir` it started in.
 fn recorded(
     db: &Read<'_>,
     records: &dyn Records,
@@ -450,7 +417,6 @@ fn recorded(
     Ok(chats)
 }
 
-/// The spaces [`recorded`] lists, without their states.
 fn recorded_rows(
     db: &Read<'_>,
     records: &dyn Records,
@@ -483,7 +449,6 @@ fn recorded_rows(
         .collect()
 }
 
-/// The chat `space` records, without what it keeps beside its record.
 fn chat(
     state: &State,
     space: &SpaceRow,
@@ -560,8 +525,6 @@ fn workdir(
     Ok(Workdir::RootDir { path })
 }
 
-/// Deletes the record of a chat whose start failed before it ran, and
-/// journals that as a removed space.
 fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
     let unstarted = store::spaces::is_chat(&tx.state(), id)
         && crate::executions::execution_count(&tx.state(), id, None) == 0;

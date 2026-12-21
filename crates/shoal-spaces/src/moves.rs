@@ -1,5 +1,3 @@
-//! Moves the daemon runs as operations, so a move goes on when its caller
-//! goes. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use anyhow::{Result, ensure};
@@ -25,8 +23,6 @@ pub use workers::carry_move;
 
 const INTERRUPTED_MOVES_INTERVAL: Duration = Duration::from_secs(60);
 
-/// Refuses a move of the `moved` spaces that would clear a queued agent's
-/// wait, as [`waits::parted`] decides, naming each space by `names`.
 pub(crate) fn refuse_parted_waits(
     state: &State,
     records: &dyn Records,
@@ -38,8 +34,6 @@ pub(crate) fn refuse_parted_waits(
     waits::ensure_none_parted(&waits::parted(moved, waits), name)
 }
 
-/// The spaces the claim of a move's step on `space` holds, which its order
-/// names; none without such a claim.
 fn ordered_with(state: &State, space: &SpaceId) -> Vec<SpaceId> {
     let Some(claim) = claims::records::holder(state, ClaimKind::OperationStep, space.as_str())
     else {
@@ -49,7 +43,6 @@ fn ordered_with(state: &State, space: &SpaceId) -> Vec<SpaceId> {
     subjects.into_iter().map(SpaceId::from).collect()
 }
 
-/// Runs at startup and then every [`INTERRUPTED_MOVES_INTERVAL`].
 pub async fn finish_interrupted(daemon: Arc<dyn Daemon>) {
     loop {
         {
@@ -69,11 +62,9 @@ pub async fn finish_interrupted(daemon: Arc<dyn Daemon>) {
 }
 
 impl Spaces {
-    /// The worker acts with `caller`'s scope. Every space the move takes must
-    /// be here, live or removed: a space another machine has refuses it,
-    /// naming that space, which the hub forwards it for. So does a joined
-    /// destination that is this machine or offline. A move to a joined
-    /// machine that would stop `caller`'s agent waits for its turn to end.
+    /// A space another machine has refuses the move, naming that space, which
+    /// the hub forwards it for. So does a joined destination that is this
+    /// machine or offline.
     pub async fn start_move(
         &self,
         daemon: &dyn Daemon,
@@ -108,11 +99,9 @@ impl Spaces {
         }
     }
 
-    /// The step of a worker that packs a move, which this daemon run
-    /// started and still runs, under the claim of its move's spaces. Refuses
-    /// any other, as one that a worker of an earlier run asks for after a
-    /// restart: the daemon finishes a move a restart cut off itself, and a
-    /// later move's claim is no other worker's.
+    /// Refuses a worker of an earlier run after a restart: the daemon finishes
+    /// a move a restart cut off itself, and a later move's claim is no other
+    /// worker's.
     pub async fn packing_step(&self, selector: &SpaceSelector, worker: &str) -> Result<MoveStep> {
         let space = self.space(selector).await?;
         let step = self.worker_step(worker).await?;
@@ -129,11 +118,9 @@ impl Spaces {
         Ok(step)
     }
 
-    /// A step of a move that `worker`, which this daemon run started and
-    /// still runs, asks for. Its claim stays held until the step ends,
-    /// though the worker go first. Refuses any other worker, as one of an
-    /// earlier run after a restart: the daemon finished that move itself,
-    /// and a later move of the space may stand in its place.
+    /// The claim stays held until the step ends, though the worker go first.
+    /// Refuses a worker of an earlier run after a restart: the daemon finished
+    /// that move itself, and a later move of the space may stand in its place.
     pub async fn worker_step(&self, worker: &str) -> Result<MoveStep> {
         let step = self.move_steps.enter(worker).await;
         if !self.operations.runs(worker) {
@@ -145,11 +132,8 @@ impl Spaces {
         Ok(MoveStep::Worker(step))
     }
 
-    /// What carries a step of the move of `selector`: the step of the
-    /// `worker` this daemon run started, or else, for the command or machine
-    /// that read its package, a claim of the move's step that the caller
-    /// holds until the step ends. That claim waits for the step that holds
-    /// the move, such as the read that just sent the package.
+    /// A claim of the move's step waits for the step that holds the move, such
+    /// as the read that just sent the package.
     pub async fn claim_step(
         &self,
         selector: &SpaceSelector,
@@ -163,8 +147,6 @@ impl Spaces {
         Ok(MoveStep::Claimed(self.claims.take(wanted).await?))
     }
 
-    /// Refuses a space this machine does not run as absent, which the hub
-    /// forwards to the machine that has the space, unless [`moves_here`].
     async fn ensure_movable(
         &self,
         daemon: &dyn Daemon,
@@ -198,8 +180,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses a move that would part a queued agent from the work it waits
-    /// for, as [`waits::parted`] decides. A copy parts nothing.
     pub(crate) async fn ensure_waits_stay(
         &self,
         daemon: &dyn Daemon,
@@ -214,9 +194,6 @@ impl Spaces {
         refuse_parted_waits(&self.store.state(), &*self.records, &moved, &names)
     }
 
-    /// The spaces the move that records `record` takes: those the claim of
-    /// its step holds, which its order names, the spaces each carries, and
-    /// those `record` takes.
     pub(crate) async fn recorded_move_takes(
         &self,
         daemon: &dyn Daemon,
@@ -232,8 +209,6 @@ impl Spaces {
         Ok(moved)
     }
 
-    /// The spaces a move of `spaces` takes: those and the spaces each
-    /// carries.
     pub(crate) async fn moved_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -249,7 +224,6 @@ impl Spaces {
         Ok(moved)
     }
 
-    /// Each present space's name, by its ID.
     pub(crate) async fn space_names(
         &self,
         daemon: &dyn Daemon,
@@ -260,13 +234,6 @@ impl Spaces {
             .collect())
     }
 
-    /// Finishes each move under way that no claim carries, as one whose
-    /// worker went or a restart released, unless the machine or command
-    /// that reads its package may still read it. Links the spaces a
-    /// finished move left here below their parent again where the daemon
-    /// stopped first. Starts again the moves that waited for an agent's turn
-    /// whose worker a restart cut off, and deletes the copies' packages no
-    /// machine came to read.
     pub async fn finish_interrupted_moves(&self, daemon: &dyn Daemon) -> Result<()> {
         self.attach_settled_behind(daemon).await?;
         self.restart_moves_cut_off(daemon).await?;
@@ -292,8 +259,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// An exclusive claim of a move's step on each of `spaces`; none while
-    /// another step holds one of them.
     pub(crate) async fn claim_move(&self, spaces: &[SpaceId]) -> Result<Option<Claim>> {
         let wanted =
             Wanted::exclusive(ClaimKind::OperationStep, spaces.iter().map(SpaceId::as_str));
@@ -324,11 +289,9 @@ impl Spaces {
         }
     }
 
-    /// Refuses a space the caller's scope does not reach. A move to a joined
-    /// machine follows [`Self::authorize_joined_move`], any other the
-    /// `admin` permission. A move another machine sent only holds the
-    /// packages for that machine, which writes them where its caller named:
-    /// a file, or a host `ssh` reaches, here lies outside the hub's trust.
+    /// A move another machine sent only holds the packages for that machine,
+    /// which writes them where its caller named: a file, or a host `ssh`
+    /// reaches, here lies outside the hub's trust.
     pub async fn authorize_move(
         &self,
         daemon: &dyn Daemon,
@@ -359,11 +322,9 @@ impl Spaces {
 
 pub enum MoveStart {
     Started(String),
-    /// Once the turn of the agent the move would stop ends.
     AfterTurn(DeferredMove),
 }
 
-/// Each space that ended here, and each that could not move.
 fn finished_moves(report: &MoveReport) -> Vec<String> {
     let moved = (report.moved.iter()).map(|moved| {
         format!(
@@ -380,18 +341,15 @@ fn finished_moves(report: &MoveReport) -> Vec<String> {
     moved.chain(failed).collect()
 }
 
-/// Where a move finds a space that this machine does not run.
 struct Sightings {
     running_elsewhere: bool,
     removed_here: bool,
-    /// Another machine keeps the space's removal record.
     kept_elsewhere: bool,
 }
 
-/// A machine that runs the space comes before a removal record here, which
-/// this machine keeps once another one took the space over. A move to a
-/// file also takes a space another joined machine runs or keeps the record
-/// of: this machine's worker reads its package from there.
+/// This machine keeps a removal record once another one took the space over. A
+/// move to a file also takes a space another joined machine runs or keeps the
+/// record of: this machine's worker reads its package from there.
 fn moves_here(sightings: &Sightings, destination: &MoveDestination) -> bool {
     if sightings.running_elsewhere || (sightings.kept_elsewhere && !sightings.removed_here) {
         return destination_reads_from_elsewhere(destination);

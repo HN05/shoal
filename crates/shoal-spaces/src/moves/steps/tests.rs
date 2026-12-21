@@ -4,7 +4,6 @@ use super::WorkerSteps;
 async fn a_refused_late_step_leaves_the_steps_a_drain_waits_for() {
     let steps = WorkerSteps::default();
     let step = steps.enter("worker").await;
-    // As a step the worker asked for once it ended, which is refused.
     let late = steps.enter("worker").await;
     drop(late);
     steps.forget_unheld("worker");

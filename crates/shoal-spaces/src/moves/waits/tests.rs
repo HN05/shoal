@@ -22,7 +22,6 @@ fn on_queued_agent(waiting: &str, on: Option<&str>) -> SpaceWait {
     }
 }
 
-/// A wait between spaces that both stay is the move's no concern.
 #[test]
 fn a_wait_outside_the_move_stays() {
     let waits = vec![
@@ -33,8 +32,6 @@ fn a_wait_outside_the_move_stays() {
     assert_eq!(parted(&moved(&["a"]), waits), []);
 }
 
-/// A launch that stays here and waits for a moved space or the agent
-/// queued there is parted, whether it has opened its space or not.
 #[test]
 fn a_staying_wait_on_a_moved_space_is_parted() {
     let staying = on_space(Some("stays"), "a");
@@ -45,8 +42,6 @@ fn a_staying_wait_on_a_moved_space_is_parted() {
     assert_eq!(parted, [staying, unopened, on_moved_agent]);
 }
 
-/// A moved launch's own wait goes with it, whatever it waits for, since
-/// the destination keeps it failed for `shoal resume`.
 #[test]
 fn a_moved_launch_s_own_wait_is_not_parted() {
     let waits = vec![

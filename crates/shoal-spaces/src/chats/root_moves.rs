@@ -1,7 +1,3 @@
-//! Moving the files of the chats without a repository when `shoal repo
-//! move` moves the directory that holds the repositories: each chat's
-//! temporary directory, attached files and kept session files, running,
-//! stopped or removed.
 use crate::Spaces;
 use shoal_store::Write;
 use std::path::{Path, PathBuf};
@@ -15,8 +11,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 
 impl Spaces {
-    /// Includes the packages imported for those chats, where they are this
-    /// Shoal's. All of them leave the root.
     pub fn outside_dirs(&self, root: &Path) -> Vec<PathBuf> {
         let owner = self.root_dir_owner();
         let tmp = tmp_dirs::Layout::outside_repositories(root, &owner);
@@ -31,9 +25,6 @@ impl Spaces {
             .collect()
     }
 
-    /// The chats whose files or records a move to `root_dir`, which names or
-    /// links to `destination`, changes. Refuses a running one unless
-    /// `running` has the caller stop it first.
     pub async fn outside_chats_moving(
         &self,
         root_dir: &Path,
@@ -57,7 +48,6 @@ impl Spaces {
         Ok(moving)
     }
 
-    /// Refuses while an import reads a package into a root the move leaves.
     async fn ensure_no_import_left(
         &self,
         chats: &[OutsideChat],
@@ -97,7 +87,6 @@ impl Spaces {
         Ok(chats)
     }
 
-    /// Includes a removed chat with a removal record or attached files.
     async fn outside_homes(&self) -> Result<Vec<(SpaceId, SpaceName, Option<PathBuf>)>> {
         let mut homes: Vec<(SpaceId, SpaceName, Option<PathBuf>)> = Vec::new();
         let live = (self.chats().await?.into_iter())
@@ -116,11 +105,8 @@ impl Spaces {
     }
 
     /// `destination` is the directory `root_dir` names or links to once the
-    /// move is done. Records that each chat runs there from now on, then
-    /// deletes what is left in the roots they left, `root_dir` among them
-    /// while it is not `destination` yet. Refused while an import reads a
-    /// package into one of those roots. The caller holds the gate of those
-    /// chats' files.
+    /// move is done. Refused while an import reads a package into one of the
+    /// roots the chats leave. The caller holds the gate of those chats' files.
     pub async fn move_outside_chats(
         &self,
         chats: Vec<OutsideChat>,
@@ -200,8 +186,6 @@ fn source_root(chat: &OutsideChat) -> Option<PathBuf> {
     Some(directory.parent()?.parent()?.to_owned())
 }
 
-/// The roots their files are in, and `root_dir` itself while it is not
-/// `destination` yet.
 fn roots_left(chats: &[OutsideChat], root_dir: &Path, destination: &Path) -> Vec<PathBuf> {
     let mut left: Vec<PathBuf> = (chats.iter())
         .filter_map(source_root)
@@ -229,8 +213,6 @@ fn outside_file_homes(state: &shoal_store::State) -> Vec<(SpaceId, SpaceName, Op
     crate::workspace_files::outside_homes(state)
 }
 
-/// Rewrites the chat's record, its removal record and the paths of its
-/// attached files, which named the root it ran in before.
 fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) -> Result<()> {
     crate::spaces::records::update_space(tx, id, |row| row.root_dir = Some(root_dir.to_owned()));
     crate::restore::rehome_removed_chat(tx, id, root_dir);

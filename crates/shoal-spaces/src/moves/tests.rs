@@ -23,8 +23,6 @@ async fn a_move_packs_only_for_a_worker_this_daemon_run_started_under_its_claim(
 
     let step = manager.spaces.packing_step(&selector, &worker).await;
     assert!(step.is_ok());
-    // As a worker of an earlier daemon run, which this one did not start,
-    // while the claim of this one's worker holds the space.
     let refused = manager
         .spaces
         .packing_step(&selector, "earlier-worker")
@@ -55,7 +53,6 @@ async fn a_step_without_a_worker_waits_for_the_step_that_holds_the_move() {
     assert!(futures_util::poll!(second.as_mut()).is_pending());
     drop(first);
     assert!(second.await.is_ok());
-    // A worker of an earlier daemon run carries no step of it.
     let earlier = (manager.spaces)
         .claim_step(&selector, Some("earlier-worker"))
         .await
@@ -81,7 +78,6 @@ async fn a_worker_s_claim_stays_held_until_its_steps_end() {
     manager.spaces.operations.ended(&worker).await;
     let wanted = || Wanted::exclusive(ClaimKind::OperationStep, [chat.id.as_str()]);
     let claims = &manager.spaces.claims;
-    // The step the worker asked for still runs.
     assert!(claims.try_take(wanted()).await.unwrap().is_none());
     drop(step);
     assert!(claims.take(wanted()).await.is_ok());

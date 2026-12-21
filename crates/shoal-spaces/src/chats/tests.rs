@@ -6,7 +6,6 @@ use shoal_core::test_support::repository;
 
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository with the ready workspace `worker`.
 async fn workspace(root: &std::path::Path, manager: &Fixture) -> (Repository, Workspace) {
     let checkout = repository(root, "repo");
     let repo = manager
@@ -19,8 +18,6 @@ async fn workspace(root: &std::path::Path, manager: &Fixture) -> (Repository, Wo
         .unwrap();
     (repo, workspace)
 }
-/// A chat runs the diff itself in the path the diff base names, so the base
-/// names only the workspace's own worktree.
 #[tokio::test]
 async fn the_diff_base_names_only_the_workspaces_own_worktree() {
     let manager = Fixture::new().await;
@@ -57,7 +54,6 @@ async fn a_space_reads_only_a_ready_workspace_with_its_worktree() {
     let moved = temp.path().join("moved");
     std::fs::rename(&workspace.path, &moved).unwrap();
     assert!(start("missing").await.is_err());
-    // Another directory at its path is not its worktree.
     std::fs::create_dir(&workspace.path).unwrap();
     crate::stand_in::git(&workspace.path, &["init", "-q"]);
     assert!(start("replaced").await.is_err());
@@ -81,15 +77,12 @@ async fn chats_and_workspaces_may_share_a_name() {
     let manager = Fixture::new().await;
     let (repo, worker) = workspace(manager.root.path(), &manager).await;
 
-    // A chat takes a workspace's name or another chat's, unchanged.
     let first = manager.chat("worker", "chat", Some(&repo), None).await;
     let second = manager.chat("worker", "chat", Some(&repo), None).await;
     let names = (first.name.as_str(), second.name.as_str());
     assert_eq!(names, ("worker", "worker"));
     assert_ne!(first.id, second.id);
 
-    // A workspace on another branch keeps the name its branch gives, and a
-    // branch rename leaves the name as it was.
     let talk = manager.create_workspace(&repo.id, "talk".into(), None, None, None);
     assert_eq!(talk.await.unwrap().name, "talk");
     let selector = SpaceSelector::id(&worker.id);
@@ -101,7 +94,6 @@ async fn chats_and_workspaces_may_share_a_name() {
     assert_eq!((renamed.name.as_str(), branch), ("worker", Some("renamed")));
 }
 
-/// A registered repository with the chat `talk`.
 async fn chat(manager: &Fixture) -> (Repository, crate::model::Space) {
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
@@ -114,7 +106,6 @@ async fn chat(manager: &Fixture) -> (Repository, crate::model::Space) {
 async fn a_workspace_whose_creation_fails_stays_below_the_chat_that_opened_it() {
     let manager = Fixture::new().await;
     let (repo, chat) = chat(&manager).await;
-    // A base that does not resolve fails the worktree after the record.
     manager
         .spaces
         .create_workspace_below(
@@ -127,14 +118,12 @@ async fn a_workspace_whose_creation_fails_stays_below_the_chat_that_opened_it() 
         )
         .await
         .unwrap_err();
-    // It is the chat's to inspect and remove, and goes with the chat.
     let selector = manager.named("broken").await;
     let broken = manager.spaces.workspace(&selector).await.unwrap();
     assert_eq!(broken.state, WorkspaceState::Failed);
     assert_eq!(broken.parent.map(|parent| parent.id), Some(chat.id));
 }
 
-/// A chat recorded in `mode` as `name`, below `parent`.
 fn new_chat(
     name: &str,
     mode: &str,
@@ -157,8 +146,6 @@ fn new_chat(
 async fn a_chat_being_removed_takes_no_new_space() {
     let manager = Fixture::new().await;
     let (repo, chat) = chat(&manager).await;
-    // A creation that reaches its record after the removal began is refused,
-    // rather than leaving a space below the chat that the removal missed.
     let _removal = manager.spaces.space_removals.reserve(&chat.id).unwrap();
     manager
         .spaces
