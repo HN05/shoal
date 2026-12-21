@@ -90,7 +90,7 @@ impl QueuedRestore {
     /// has stopped, and it does not wait for healthy readings in its
     /// wrapper, which keeps the slot it takes back.
     fn dormant(&self) -> bool {
-        self.carrier == Carrier::Daemon || self.wake != Wake::Recovery { keeps_slot: true }
+        self.carrier != Carrier::Wrapper || self.wake != Wake::Recovery { keeps_slot: true }
     }
 }
 
@@ -155,6 +155,15 @@ struct WaitingWork {
 }
 
 impl WaitingWork {
+    /// The restores whose restored place carries them out, which the daemon
+    /// starts in no place of its own.
+    fn placed_restores(&self) -> HashSet<QueueEntryId> {
+        (self.restores.iter())
+            .filter(|(_, restore)| restore.carrier == Carrier::Place)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// The entries admission may start: those no upstream limit holds.
     fn admissible(&self) -> Vec<Waiting> {
         (self.entries.iter())
@@ -433,8 +442,12 @@ impl Agents {
         self.limit_to_room(&granted, &admission.margin_given_way);
         let now = clock();
         let waits = self.leaving_waits(&work, &granted, agent_memory, now);
+        let placed = work.placed_restores();
         let starts = self.mark_starting(granted.entries, waits, now).await?;
-        self.start_launches(daemon, starts, caller).await
+        let starts = starts
+            .into_iter()
+            .filter(|start| !placed.contains(&start.id));
+        self.start_launches(daemon, starts.collect(), caller).await
     }
 
     /// Hold room for each pooled start and CI job `admission` admitted of
@@ -796,13 +809,13 @@ impl Agents {
         };
         for (id, restore) in work.admitted_restores(&admitted) {
             match (restore.carrier, restore.wake.grant(epoch)) {
-                (Carrier::Wrapper, Some(grant)) => {
+                (Carrier::Wrapper | Carrier::Place, Some(grant)) => {
                     self.agent_queue.grant_restore(&restore.execution, grant);
                 }
                 (Carrier::Daemon, Some(Grant::Recovery(epoch))) => {
                     self.agent_queue.admit_on_recovery(id, epoch);
                 }
-                (Carrier::Daemon, _) | (Carrier::Wrapper, None) => {}
+                (Carrier::Daemon, _) | (Carrier::Wrapper | Carrier::Place, None) => {}
             }
         }
         // Before the one-shot runs leave: each is granted too.

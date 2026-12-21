@@ -59,6 +59,17 @@ impl Agents {
         waiting(entry, starting)
     }
 
+    /// The execution whose restore `entry` a link carries out: a place a
+    /// terminal restored, else the stopped agent's waiting wrapper.
+    async fn restore_link(&self, entry: &QueueEntry) -> Result<Option<ExecutionId>> {
+        let placed = (entry.execution.as_ref())
+            .filter(|execution| self.agent_queue.place_links().contains(*execution));
+        match placed {
+            Some(execution) => Ok(Some(execution.clone())),
+            None => self.waiting_wrapper(entry).await,
+        }
+    }
+
     /// The execution of the stopped agent whose wrapper waits for `entry`,
     /// a restore the daemon does not start itself.
     pub async fn waiting_wrapper(&self, entry: &QueueEntry) -> Result<Option<ExecutionId>> {
@@ -150,7 +161,7 @@ impl Agents {
         if let Some(waiting) = self.start_seed_first(daemon, &entry).await? {
             return Ok(waiting);
         }
-        match self.waiting_wrapper(&entry).await? {
+        match self.restore_link(&entry).await? {
             Some(execution) => self.grant_now(daemon, &entry, &execution).await?,
             None => {
                 let (start, follow_ups) = self.mark_requested_starting(&entry).await?;

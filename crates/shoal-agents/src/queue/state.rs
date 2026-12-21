@@ -44,6 +44,9 @@ pub struct AgentQueue {
     /// agent, every process of which has stopped, with what admitted the
     /// restore once admission did.
     restore_links: StdMutex<HashMap<ExecutionId, Option<Grant>>>,
+    /// Those of `restore_links` that a place a terminal restored holds
+    /// rather than a wrapper.
+    place_links: StdMutex<HashSet<ExecutionId>>,
     /// The recovery epoch whose healthy readings admitted each starting
     /// restore the daemon starts, which its agent checks as it takes over.
     recovery_starts: StdMutex<HashMap<QueueEntryId, u64>>,
@@ -817,6 +820,22 @@ impl AgentQueue {
             queue: self,
             execution: execution.to_owned(),
         }
+    }
+
+    /// Mark the place where the agent of `execution` ran, which a terminal
+    /// restored, as waiting over its link to carry out the agent's restore,
+    /// while the returned link lives.
+    pub fn link_place_restore(&self, execution: &ExecutionId) -> RestoreLink<'_> {
+        self.place_links
+            .lock()
+            .unwrap()
+            .insert(execution.to_owned());
+        self.link_restore(execution)
+    }
+
+    /// The executions whose restore a restored place waits to carry out.
+    pub fn place_links(&self) -> HashSet<ExecutionId> {
+        self.place_links.lock().unwrap().clone()
     }
 
     /// The executions whose wrapper waits over its link to restore its agent.
@@ -1605,6 +1624,11 @@ impl Drop for RestoreLink<'_> {
     fn drop(&mut self) {
         self.queue
             .restore_links
+            .lock()
+            .unwrap()
+            .remove(&self.execution);
+        self.queue
+            .place_links
             .lock()
             .unwrap()
             .remove(&self.execution);

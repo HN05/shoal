@@ -128,8 +128,10 @@ The agent queue restores one a signal or a shutdown ended, which needs no
 user but has no wrapper left. A hangup counts as such a signal unless the
 host confirms that the user closed the place, as
 [Closing blocks and sessions](terminals.md#closing-blocks-and-sessions)
-describes. Otherwise the user restores it. A wrapper
-whose session ends while it waits leaves the restore to the agent queue.
+describes. A Rex block that its server restored carries that restore out
+itself, as [Restored blocks](terminals.md#restored-blocks) says. Otherwise
+the user restores it. A wrapper whose session ends while it waits leaves
+the restore to the agent queue.
 
 ## Automatic restore
 

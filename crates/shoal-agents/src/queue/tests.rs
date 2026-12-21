@@ -1528,6 +1528,7 @@ mod claims;
 mod failures;
 mod placements;
 mod pooled;
+mod restores_here;
 mod setup_waits;
 mod stopped;
 mod weight;

@@ -41,6 +41,13 @@ pub(super) async fn handle(
                 queued_starts::hold(stream, request_id, manager.agents.clone(), entry, guard)
             }));
         }
+        QueueMethod::RestoreHere { execution, place } => {
+            let manager = manager.clone();
+            return Ok(Answer::wait(async move {
+                let restore = manager.agents.restore_here(&*manager, &execution, &place);
+                Ok(Body::RestoreHere(restore.await?))
+            }));
+        }
         QueueMethod::AdmitCommand {
             space,
             command,
@@ -285,6 +292,7 @@ impl Checked for QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -336,6 +344,14 @@ impl Scoped for QueueMethod {
                     authorize_run_now(manager, caller, space, &run.key).await?;
                 }
                 Some(space)
+            }
+            // The agent's space, whose restore the caller would carry out.
+            QueueMethod::RestoreHere { execution, .. } => {
+                if let Some(space) = manager.agents.restored_space(execution) {
+                    let mut space = SpaceSelector::id(&space);
+                    confine_target(manager, caller, &mut space, Need::Control).await?;
+                }
+                None
             }
             // A run belongs to its space: its clients and its runner act
             // there.
@@ -437,6 +453,7 @@ impl Scoped for QueueMethod {
             | QueueMethod::QueueClaim { .. }
             | QueueMethod::StartedLaunch { .. }
             | QueueMethod::QueueHold { .. }
+            | QueueMethod::RestoreHere { .. }
             | QueueMethod::QueueAttach { .. }
             | QueueMethod::QueueFail { .. }
             | QueueMethod::QueueRetry { .. }

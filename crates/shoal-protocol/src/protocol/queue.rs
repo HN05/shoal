@@ -74,6 +74,15 @@ pub enum QueueMethod {
     StartedLaunch {
         entry: QueueEntryId,
     },
+    /// Long-lived: carry out, in `place`, the queued restore of the agent
+    /// that ran there as `execution`, which a terminal that restored the
+    /// place resumed Shoal to ask for. The daemon answers once admission
+    /// starts the restore, which the caller then runs, or when it restores
+    /// no agent there.
+    RestoreHere {
+        execution: shoal_ids::execution_ids::ExecutionId,
+        place: crate::sessions::Origin,
+    },
     /// Keep a starting entry's slot while the connection stays open.
     QueueHold {
         entry: QueueEntryId,
@@ -188,7 +197,7 @@ impl RetryStart {
 impl QueueMethod {
     pub fn lifetime(&self) -> Lifetime {
         match self {
-            Self::QueueHold { .. } => Lifetime::Resumed,
+            Self::QueueHold { .. } | Self::RestoreHere { .. } => Lifetime::Resumed,
             Self::QueueAgent { .. }
             | Self::ListQueue
             | Self::ListMachineQueue(_)
@@ -229,6 +238,7 @@ impl QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -256,6 +266,7 @@ impl QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -285,6 +296,7 @@ impl QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -329,6 +341,7 @@ impl QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -360,6 +373,7 @@ impl QueueMethod {
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
+            | Self::RestoreHere { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::FollowRun { .. }

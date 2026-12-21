@@ -104,6 +104,18 @@ pub async fn claim(daemon: &impl Daemon, entry: &QueueEntryId) -> Result<QueueEn
     request(daemon, QueueMethod::QueueClaim { entry }).await
 }
 
+/// Carry out, in `place`, the queued restore of the agent that ran there as
+/// `execution`. The daemon answers once admission starts the restore, which
+/// the caller then runs, or with why it restores no agent there.
+pub async fn restore_here(
+    daemon: &impl Daemon,
+    execution: &shoal_ids::execution_ids::ExecutionId,
+    place: &shoal_protocol::sessions::Origin,
+) -> Result<shoal_protocol::queue::restore_here::RestoreHere> {
+    let (execution, place) = (execution.clone(), place.clone());
+    request(daemon, QueueMethod::RestoreHere { execution, place }).await
+}
+
 /// The workspace the launch `entry`, which left the queue, started its
 /// agent in, while the daemon still knows it.
 pub async fn started_workspace(

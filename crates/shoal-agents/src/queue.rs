@@ -34,6 +34,7 @@ pub mod ranking;
 pub mod replay;
 mod reservations;
 pub mod restores;
+pub mod restores_here;
 pub mod room;
 mod seed_first;
 pub mod setup_waits;

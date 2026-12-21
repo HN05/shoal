@@ -1533,9 +1533,12 @@ agent's processes are proven stopped, and admission hands it the restore
 through that link. Otherwise the daemon starts the agent in a new place.
 
 A wrapper whose execution has ended can no longer reattach. The daemon then
-takes its restore over rather than dropping it. A wrapper whose session ends
-while it waits leaves its restore to the queue, as a running agent's wrapper
-does.
+takes its restore over rather than dropping it. A block that a terminal
+restored where the agent ran takes it over in turn while it holds its link,
+as [Restored blocks](terminals.md#restored-blocks) says. Its agent holds
+no slot meanwhile, as one the daemon starts does. A wrapper whose session
+ends while it waits leaves its restore to the queue, as a running agent's
+wrapper does.
 
 The entry is keyed by its execution. A reattached wrapper thus keeps its place,
 and a daemon restart cannot restore the agent twice. The slot passes to the
