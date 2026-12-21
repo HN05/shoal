@@ -1,8 +1,3 @@
-//! The record of a multi-step operation that must survive a restart: one
-//! row of its subsystem's operations table, whose shape
-//! [`operations_table!`](crate::operations_table) declares once.
-//! [`docs/design/daemon.md`](../../../../docs/design/daemon.md#operations-recorded-in-the-store)
-//! says when a workflow keeps one.
 use std::fmt::Display;
 use std::marker::PhantomData;
 
@@ -55,15 +50,11 @@ CREATE INDEX ",
     };
 }
 
-/// A subsystem's operations table, which
-/// [`operations_table!`](crate::operations_table) created.
 pub trait OperationsTable {
     const TABLE: &'static str;
-    /// What an operation works on, such as a space.
     type Subject: ToSql + FromSql;
-    /// The closed set of the subsystem's kinds of operation.
     type Kind: Copy + Display + ToSql + FromSql;
-    /// The record, one enum by kind, that its `record` column holds.
+    /// One enum by kind.
     type Record: StoredRecord;
 }
 
@@ -90,8 +81,8 @@ impl Display for OperationId {
     }
 }
 
-/// The ID a request names, such as a worker's step: the store refuses one
-/// that names no operation of the kind the request reads.
+/// The store refuses an ID that names no operation of the kind the request
+/// reads.
 impl From<i64> for OperationId {
     fn from(id: i64) -> Self {
         Self(id)
@@ -116,24 +107,22 @@ impl FromSql for OperationId {
     }
 }
 
-/// One operation as its row holds it. Its state stays text until its
-/// kind decodes it, since each kind has a closed set of its own.
+/// Its state stays text until its kind decodes it, since each kind has a
+/// closed set of its own.
 pub struct Operation<T: OperationsTable> {
     pub id: OperationId,
     pub subject: T::Subject,
     pub kind: T::Kind,
     state: String,
-    /// Whether a claim of this daemon run carries out its current step.
-    /// Startup releases the claims of earlier runs, so a step a crash cut
-    /// off is unclaimed.
+    /// Startup releases the claims of earlier runs, so a step a crash cut off is
+    /// unclaimed.
     pub claimed: bool,
     pub record: <T::Record as StoredRecord>::Value,
     table: PhantomData<T>,
 }
 
 impl<T: OperationsTable> Operation<T> {
-    /// Its state, as the closed set `S` of its kind reads it, refusing a
-    /// state that is none of `S`'s.
+    /// Refuses a state that is none of `S`'s.
     pub fn state<S: FromSql>(&self) -> Result<S> {
         S::column_result(ValueRef::Text(self.state.as_bytes())).with_context(|| {
             format!(
@@ -181,7 +170,6 @@ fn query<T: OperationsTable>(
     Ok(found)
 }
 
-/// Record a new operation of `kind` on `subject` in its first `state`.
 pub fn start<T: OperationsTable>(
     tx: &Write<'_>,
     subject: &T::Subject,
@@ -197,12 +185,11 @@ pub fn start<T: OperationsTable>(
     Ok(OperationId(tx.last_insert_rowid()))
 }
 
-/// The operation `id`, while it runs.
 pub fn get<T: OperationsTable>(db: &Connection, id: OperationId) -> Result<Option<Operation<T>>> {
     Ok(query(db, "WHERE id=?1", [id])?.pop())
 }
 
-/// The operations on `subject`, oldest first.
+/// Oldest first.
 pub fn of_subject<T: OperationsTable>(
     db: &Connection,
     subject: &T::Subject,
@@ -210,17 +197,16 @@ pub fn of_subject<T: OperationsTable>(
     query(db, "WHERE subject=?1", [subject])
 }
 
-/// The operations of `kind`, oldest first.
+/// Oldest first.
 pub fn of_kind<T: OperationsTable>(db: &Connection, kind: T::Kind) -> Result<Vec<Operation<T>>> {
     query(db, "WHERE kind=?1", [kind])
 }
 
-/// Every operation of the table, oldest first.
+/// Oldest first.
 pub fn all<T: OperationsTable>(db: &Connection) -> Result<Vec<Operation<T>>> {
     query(db, "", params![])
 }
 
-/// Whether an operation of `kind` works on `subject`.
 pub fn exists<T: OperationsTable>(
     db: &Connection,
     subject: &T::Subject,
@@ -237,7 +223,6 @@ pub fn exists<T: OperationsTable>(
         .is_some())
 }
 
-/// Replace the record of the operation `id`, which a decision changed.
 pub fn rewrite<T: OperationsTable>(
     tx: &Write<'_>,
     id: OperationId,
@@ -252,8 +237,7 @@ pub fn rewrite<T: OperationsTable>(
     Ok(())
 }
 
-/// Record that `claim`, a claim of this daemon run, carries out the
-/// current step of the operation `id`. Releasing the claim clears it.
+/// Releasing the claim clears it.
 pub fn claim<T: OperationsTable>(tx: &Write<'_>, id: OperationId, claim: &dyn ToSql) -> Result<()> {
     let table = T::TABLE;
     let written = tx.execute(
@@ -264,7 +248,6 @@ pub fn claim<T: OperationsTable>(tx: &Write<'_>, id: OperationId, claim: &dyn To
     Ok(())
 }
 
-/// Forget the operation `id`, which finished or was undone.
 pub fn finish<T: OperationsTable>(tx: &Write<'_>, id: OperationId) -> Result<()> {
     let table = T::TABLE;
     tx.execute(&format!("DELETE FROM {table} WHERE id=?1"), [id])?;

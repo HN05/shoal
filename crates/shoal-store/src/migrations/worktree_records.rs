@@ -13,8 +13,6 @@ use shoal_ids::space_ids::SpaceId;
 use crate::Key;
 use crate::kinds::{kept_moved, put_moved};
 
-/// Name each worktree in its space's record, and give the worktree its
-/// space's repository.
 pub(super) fn name_worktrees(db: &Connection) -> Result<()> {
     let spaces: BTreeMap<Key, Map<String, Value>> = kept_moved::<Map<String, Value>>(db, "spaces")?
         .into_iter()
@@ -33,10 +31,9 @@ pub(super) fn name_worktrees(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Name in each execution's record the worktree it runs in: the one its
-/// space works in, which every execution ran in until an execution could
-/// run in a worktree its space reaches through its access. A chat's
-/// executions name none.
+/// Every execution ran in the worktree its space works in until an
+/// execution could run in a worktree its space reaches through its access.
+/// A chat's executions name none.
 pub(super) fn name_execution_worktrees(db: &Connection) -> Result<()> {
     let spaces: BTreeMap<Key, Map<String, Value>> = kept_moved::<Map<String, Value>>(db, "spaces")?
         .into_iter()

@@ -1,4 +1,3 @@
-//! Migration 462: each worktree takes a number of its own.
 use super::*;
 
 #[test]

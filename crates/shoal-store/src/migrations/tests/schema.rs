@@ -1,6 +1,3 @@
-//! What the schema's triggers and the writers' journal calls do: journal
-//! spaces' events in the transaction that changes them, which removal
-//! keeps.
 use super::*;
 use crate::test_support::{seeded, seeds};
 use shoal_ids::space_ids::SpaceId;
@@ -47,7 +44,6 @@ fn lifecycle_events_commit_and_roll_back_with_state() -> Result<()> {
     Ok(())
 }
 
-/// The journal's records, oldest first.
 fn journal(db: &Connection) -> Result<Vec<shoal_protocol::events::EventDetails>> {
     (journal_records(db)?.into_iter())
         .map(|record| Ok(serde_json::from_value(record)?))
@@ -172,7 +168,6 @@ fn a_workspace_s_creation_takes_the_base_recorded_after_it() -> Result<()> {
     Ok(())
 }
 
-/// The repository `repo` at `/repo`, which the spaces here are in.
 fn repository() -> shoal_protocol::model::Repository {
     shoal_protocol::test_support::repository("repo", std::path::Path::new("/repo"))
 }

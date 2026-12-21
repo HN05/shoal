@@ -1,5 +1,3 @@
-//! Record kinds the store's own tests declare, which exercise every
-//! invariant a kind declares.
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::SpaceEvent;
@@ -9,10 +7,8 @@ use shoal_protocol::subscriptions::changes::Affected;
 use crate::kinds::{Index, Info, Key, Kind, KindInfo, Lifecycle, OnRemove, Reference, Writer};
 use crate::schema::Schema;
 
-/// The schemas a store of the tests' kinds keeps beside core.
 pub(crate) static SCHEMAS: crate::Schemas = &[&TEST];
 
-/// The tests' schema.
 pub(crate) static TEST: Schema = Schema {
     name: "test",
     package: "crates/shoal-store",
@@ -30,7 +26,6 @@ const CHILDREN: &dyn KindInfo = &Info::<Children>::NEW;
 const GUARDS: &dyn KindInfo = &Info::<Guards>::NEW;
 const PINS: &dyn KindInfo = &Info::<Pins>::NEW;
 
-/// A host, which notes, pins and host operations refer to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Host {
     pub id: String,
@@ -61,7 +56,6 @@ impl Kind for Hosts {
     }
 }
 
-/// A note, which a host may hold, with a unique tag and a lifecycle.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Note {
     pub id: String,
@@ -73,7 +67,6 @@ pub(crate) struct Note {
     pub text: String,
 }
 
-/// Where a note's lifecycle stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Step {
@@ -286,7 +279,6 @@ impl Kind for Pins {
 }
 
 crate::operations_kind! {
-    /// Operations on hosts, of the kinds a queue entry's states name.
     pub(crate) HostOperations(String, QueueState, serde_json::Value) kind host_operations;
     subjects = kind(Hosts);
     schema = TEST;
@@ -294,7 +286,6 @@ crate::operations_kind! {
 }
 
 crate::operation_lifecycle! {
-    /// The states of a queued host operation.
     pub(crate) QueuedHosts(QueueState) of HostOperations where kind = QueueState::Queued {
         Queued => Starting;
         Starting => Failed;

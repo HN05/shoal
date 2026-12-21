@@ -14,7 +14,6 @@ const EDITS: &[FieldEdit] = &[
     FieldEdit::copy("notes", "record", &["owner", "id"], "name"),
 ];
 
-/// A schema whose second version renames and drops fields of its records.
 static FIELDED: Schema = Schema {
     name: "fielded",
     package: "crates/shoal-store",
@@ -30,8 +29,7 @@ static FIELDED: Schema = Schema {
     kinds: &[],
 };
 
-/// A database at [`FIELDED`]'s first version that holds `records`, keyed by
-/// their position, and counts the rows each update changes.
+/// Keyed by their position; it counts the rows each update changes.
 fn at_first_version(records: &[Value]) -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch(
@@ -53,7 +51,6 @@ fn at_first_version(records: &[Value]) -> Result<Connection> {
     Ok(db)
 }
 
-/// The records `db` holds, in order of their keys.
 fn records(db: &Connection) -> Result<Vec<Value>> {
     let mut statement = db.prepare("SELECT record FROM notes ORDER BY id")?;
     let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
@@ -64,7 +61,6 @@ fn records(db: &Connection) -> Result<Vec<Value>> {
         .collect::<serde_json::Result<_>>()?)
 }
 
-/// The keys of the rows that updates changed.
 fn updated(db: &Connection) -> Result<Vec<i64>> {
     let mut statement = db.prepare("SELECT id FROM updates ORDER BY id")?;
     let rows = statement.query_map([], |row| row.get(0))?;
@@ -195,7 +191,6 @@ fn a_copy_onto_a_field_the_record_holds_fails_the_migration() -> Result<()> {
     Ok(())
 }
 
-/// [`FIELDED`]'s second version with a value rename limited to some rows.
 static LIMITED: Schema = Schema {
     migrations: &[(
         2,
@@ -228,7 +223,6 @@ fn an_edit_limited_to_some_rows_leaves_the_others_to_the_next() -> Result<()> {
     Ok(())
 }
 
-/// A rename of a field of the change log's journal entries.
 const LOG_EDITS: &[FieldEdit] = &[FieldEdit::rename(
     super::LOG,
     "journal",

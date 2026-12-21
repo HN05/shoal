@@ -1,4 +1,3 @@
-//! Migration 471: a command's run records how it ended.
 use serde_json::json;
 
 use super::*;

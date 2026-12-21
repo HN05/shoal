@@ -4,12 +4,10 @@ use shoal_protocol::config::permissions::PermissionsConfig;
 
 use super::{assigned, narrowing_keys};
 
-/// A narrowing that sets two keys.
 fn given() -> PermissionsConfig {
     PermissionsConfig::assigned(&["push=propose".into(), "merge=gate".into()]).unwrap()
 }
 
-/// Narrowings as records keep them.
 pub(super) fn narrowings() -> Vec<BTreeMap<String, String>> {
     let reaching = PermissionsConfig::assigned(&["control_any_space=propose".into()]).unwrap();
     [given(), reaching].iter().map(narrowing_keys).collect()

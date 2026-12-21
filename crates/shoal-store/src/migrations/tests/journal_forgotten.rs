@@ -1,5 +1,3 @@
-//! Migration 487: the last journal entry retention removed moves into
-//! `log_forgotten`.
 use super::*;
 use crate::log::{EntryClass, Sequence, forgotten};
 

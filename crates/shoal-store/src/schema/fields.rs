@@ -1,60 +1,47 @@
-//! Renames, drops and additions of a stored record's fields, and renames of
-//! their values, which a migration declares as a
-//! [`Step::Fields`](super::Step::Fields) instead of rewriting the rows itself.
 use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 use serde_json::{Map, Value};
 use shoal_protocol::change_log::EntryClass;
 
-/// The SQL function that returns a record with an edit made, or null when
-/// the edit leaves it as it is.
+/// Returns null when the edit leaves the record as it is.
 const EDITED: &str = "shoal_edited_record";
 
-/// The step of a [`FieldEdit`]'s path that goes through each item of an
-/// array.
 pub const EACH: &str = "[]";
 
-/// The table whose records [`FieldEdit`]s of the change log name, with the
-/// class of its entries as their column, as `log.journal`.
+/// With the class of its entries as their column, as `log.journal`.
 pub const LOG: &str = "log";
 
-/// A change to one field of the records that a column holds, or of the
-/// bodies of one class of the change log's entries.
+/// Edits the records a column holds, or the bodies of one class of the
+/// change log's entries.
 pub struct FieldEdit {
     pub table: &'static str,
     pub column: &'static str,
-    /// The field's names from the record's top, through the objects that
-    /// hold it, with [`EACH`] for the items of an array.
+    /// From the record's top, through the objects that hold it, with [`EACH`]
+    /// for the items of an array.
     pub path: &'static [&'static str],
     pub change: FieldChange,
-    /// SQL over the table's columns that holds for the rows to edit; every
-    /// row when `None`.
+    /// Every row when `None`.
     pub rows: Option<&'static str>,
 }
 
-/// What a [`FieldEdit`] does to its field.
 pub enum FieldChange {
-    /// The field takes this name in the object that holds it.
     Rename(&'static str),
-    /// The field goes.
     Drop,
-    /// The field's value `from`, or each item `from` of the array it holds,
-    /// becomes `to`, as when a closed set renames a member.
+    /// Each item `from` of an array the field holds becomes `to` too, as when a
+    /// closed set renames a member.
     Value {
         from: &'static str,
         to: &'static str,
     },
-    /// The field joins each object at its path that lacks it, with this
-    /// value as JSON, as when a record gains a field every row must hold.
+    /// Joins each object at its path that lacks it, with this value as JSON.
     Insert(&'static str),
-    /// The field is added, as a copy of the value its object holds as this
-    /// field, in each object that holds that one.
+    /// A copy of the value its object holds as this field, in each object that
+    /// holds that one.
     Copy(&'static str),
 }
 
 impl FieldEdit {
-    /// Rename the field at `path` of `table.column`'s records to `name`.
     pub const fn rename(
         table: &'static str,
         column: &'static str,
@@ -71,7 +58,6 @@ impl FieldEdit {
         }
     }
 
-    /// Drop the field at `path` of `table.column`'s records.
     pub const fn drop(
         table: &'static str,
         column: &'static str,
@@ -87,8 +73,6 @@ impl FieldEdit {
         }
     }
 
-    /// Add the field at `path` of `table.column`'s records, as a copy of
-    /// the field `from` of the object that holds it.
     pub const fn copy(
         table: &'static str,
         column: &'static str,
@@ -105,8 +89,6 @@ impl FieldEdit {
         }
     }
 
-    /// Rename the value `from` of the field at `path` of `table.column`'s
-    /// records, or of the items of its array, to `to`.
     pub const fn value(
         table: &'static str,
         column: &'static str,
@@ -124,8 +106,7 @@ impl FieldEdit {
         }
     }
 
-    /// This edit, made only to the rows for which `rows`, SQL over the
-    /// table's columns, holds.
+    /// `rows` is SQL over the table's columns.
     pub const fn only(self, rows: &'static str) -> Self {
         Self {
             rows: Some(rows),
@@ -133,8 +114,7 @@ impl FieldEdit {
         }
     }
 
-    /// Add the field at `path` of `table.column`'s records, with `value` as
-    /// JSON, to each object there that lacks it.
+    /// Adds it only to the objects there that lack it.
     pub const fn insert(
         table: &'static str,
         column: &'static str,
@@ -152,7 +132,6 @@ impl FieldEdit {
     }
 }
 
-/// Make each of `edits` in turn to every row of its column in `db`.
 pub(super) fn edit(db: &Connection, edits: &'static [FieldEdit]) -> Result<()> {
     for field in edits {
         edit_rows(db, field).with_context(|| {
@@ -167,9 +146,8 @@ pub(super) fn edit(db: &Connection, edits: &'static [FieldEdit]) -> Result<()> {
     Ok(())
 }
 
-/// Make `field` to every row whose record it changes, so that a trigger
-/// fires only for those, or to every body of the change log's class it
-/// names.
+/// Edits only the rows whose record it changes, so that a trigger fires only
+/// for those.
 fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
     if field.table == LOG {
         if field.rows.is_some() {
@@ -201,15 +179,13 @@ fn edit_rows(db: &Connection, field: &'static FieldEdit) -> Result<()> {
     Ok(())
 }
 
-/// The record `text` with `field` edited, or `None` where the record lacks
-/// the field.
+/// `None` where the record lacks the field.
 fn edited_text(text: &str, field: &FieldEdit) -> Result<Option<String>> {
     let record: Value = serde_json::from_str(text).context("a record holds no JSON")?;
     Ok(edited(record, field)?.map(|record| record.to_string()))
 }
 
-/// `record` with `field` edited, or `None` where the record lacks the
-/// field.
+/// `None` where the record lacks the field.
 fn edited(mut record: Value, field: &FieldEdit) -> Result<Option<Value>> {
     let Some((name, parents)) = field.path.split_last() else {
         bail!("a field edit names no field");
@@ -222,8 +198,7 @@ fn edited(mut record: Value, field: &FieldEdit) -> Result<Option<Value>> {
 }
 
 impl FieldChange {
-    /// Make the change to the field `name` of `object`, and say whether it
-    /// changed the object.
+    /// Returns whether it changed the object.
     fn make(&self, object: &mut Map<String, Value>, name: &str) -> Result<bool> {
         match *self {
             Self::Rename(to) => {
@@ -267,7 +242,7 @@ impl FieldChange {
     }
 }
 
-/// Make `value` `to` where it is `from`, and say whether it was.
+/// Returns whether it was.
 fn renamed(value: &mut Value, from: &str, to: &str) -> bool {
     let matches = value.as_str() == Some(from);
     if matches {
@@ -276,9 +251,8 @@ fn renamed(value: &mut Value, from: &str, to: &str) -> bool {
     matches
 }
 
-/// The objects at `path` of `value`: none where `value` lacks one there, as
-/// a record of another kind does, and one for each item an [`EACH`] step
-/// passes through.
+/// None where `value` lacks one there, as a record of another kind does,
+/// and one for each item an [`EACH`] step passes through.
 fn holders<'a>(value: &'a mut Value, path: &[&str]) -> Vec<&'a mut Map<String, Value>> {
     let Some((step, rest)) = path.split_first() else {
         return value.as_object_mut().into_iter().collect();

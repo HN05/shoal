@@ -1,5 +1,3 @@
-//! Migration 472: a space recorded in the `setup` mode is a workspace's
-//! `worker` or a chat's `configure`.
 use super::*;
 
 #[test]

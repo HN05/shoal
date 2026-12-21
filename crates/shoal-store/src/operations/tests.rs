@@ -3,10 +3,8 @@ use shoal_protocol::state::QueueState;
 
 use super::*;
 
-/// A table of operations on rows of `subjects`.
 enum Tested {}
 
-/// The record of a tested operation.
 enum TestedRecord {}
 
 impl StoredRecord for TestedRecord {
@@ -21,8 +19,6 @@ impl OperationsTable for Tested {
     type Record = TestedRecord;
 }
 
-/// A database with the table, two subjects and the claims the table
-/// references.
 fn database() -> Connection {
     let db = with_subjects("id");
     db.execute_batch(crate::operations_table!("tested_operations", "subjects"))
@@ -30,8 +26,6 @@ fn database() -> Connection {
     db
 }
 
-/// A database with core's tables, two subjects, keyed by the column `key`,
-/// and a claim an operations table references.
 fn with_subjects(key: &str) -> Connection {
     let db = crate::test_support::migrated().unwrap();
     db.pragma_update(None, "foreign_keys", true).unwrap();

@@ -21,33 +21,27 @@ crate::stored_record! {
     samples = crate::jobs::tests::samples();
 }
 
-/// Bring `db` to every schema of core, as the store opens it.
 fn migrate(db: &mut Connection) -> Result<()> {
     migrate::migrate(db, &[&CORE])
 }
 
-/// A database of [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE)'s core.
 fn at_floor() -> Result<Connection> {
     crate::test_support::schemas::at_floor(&CORE)
 }
 
-/// A database of [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE) that has
-/// taken every migration.
 fn migrated() -> Result<Connection> {
     let mut db = at_floor()?;
     migrate(&mut db)?;
     Ok(db)
 }
 
-/// Apply core's migrations of `db` up to `version` with triggers that
-/// journal nothing, as [`migrate`] applies them all: the journal reads the
-/// tables in this build's shapes, which an earlier version's rows lack.
+/// The journal reads the tables in this build's shapes, which an earlier
+/// version's rows lack.
 fn migrate_to(db: &mut Connection, version: i64) -> Result<()> {
     crate::journal::register_quiet(db)?;
     migrate::migrate_until(db, &CORE, version)
 }
 
-/// The record of each event the journal keeps, oldest first, as JSON.
 fn journal_records(db: &Connection) -> Result<Vec<serde_json::Value>> {
     let all = crate::log::Query {
         class: Some(crate::log::EntryClass::Journal),
@@ -66,12 +60,11 @@ fn a_migration_s_writes_journal_nothing() -> Result<()> {
     Ok(())
 }
 
-/// Everything `db` holds.
 fn everything(db: &Connection) -> Result<Contents> {
     contents(db, |_| true)
 }
 
-/// How `db` keeps the pages its deletions free: 2 is incremental.
+/// 2 is incremental.
 fn auto_vacuum(db: &Connection) -> Result<i64> {
     Ok(db.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?)
 }
@@ -133,8 +126,6 @@ fn a_database_with_a_schema_this_version_lacks_is_refused_without_changes() -> R
     Ok(())
 }
 
-/// A schema that [`FLOOR_RELEASE`](crate::schema::FLOOR_RELEASE) lacked,
-/// whose one migration makes its table.
 static LATER: crate::Schema = crate::Schema {
     name: "later",
     package: "crates/shoal-store",

@@ -1,6 +1,3 @@
-//! A schema: the tables one crate owns, with the migrations that bring them
-//! to the version this build writes. `docs/design/daemon.md`, under
-//! Migrations, says how the store keeps several.
 use anyhow::Result;
 use rusqlite::Connection;
 
@@ -22,30 +19,25 @@ pub const FLOOR_RELEASE: &str = "v0.27.4";
 /// it holds version 0, nothing, and takes all of its migrations.
 pub const ABSENT_AT_FLOOR: i64 = 0;
 
-/// The schemas a store keeps beside [`CORE`](crate::CORE), in the order
-/// they migrate after it.
+/// In the order they migrate after [`CORE`](crate::CORE).
 pub type Schemas = &'static [&'static Schema];
 
-/// Rust that checks or changes rows where SQL cannot; failure aborts the
-/// upgrade.
+/// Failure aborts the upgrade.
 pub type Rewrite = fn(&Connection) -> Result<()>;
 
-/// When a migration's [`Rewrite`] runs.
 pub enum Step {
-    /// Before its SQL, on the rows the SQL then reads or drops.
+    /// On the rows the SQL then reads or drops.
     Before(Rewrite),
-    /// After its SQL, to fill the columns and tables it added.
+    /// To fill the columns and tables the SQL added.
     After(Rewrite),
-    /// Before its SQL, renames and drops of the fields of stored records,
-    /// made to every row in turn.
+    /// Made to every row in turn, before the SQL.
     Fields(&'static [FieldEdit]),
-    /// Changes to the records of kinds, which an upgrade makes to the
-    /// records of the snapshot before this version.
+    /// An upgrade makes them to the records of the snapshot before this
+    /// version.
     Records(&'static [RecordEdit]),
 }
 
 impl Step {
-    /// Run what the step runs before its migration's SQL.
     fn prepare(&self, db: &Connection) -> Result<()> {
         match self {
             Self::Before(rewrite) => rewrite(db),
@@ -54,7 +46,6 @@ impl Step {
         }
     }
 
-    /// Run what the step runs after its migration's SQL.
     fn fill(&self, db: &Connection) -> Result<()> {
         match self {
             Self::After(rewrite) => rewrite(db),
@@ -63,13 +54,9 @@ impl Step {
     }
 }
 
-/// A migration: the version it writes, its SQL and the Rust it runs.
 pub type Migration = (i64, &'static str, Option<Step>);
 
-/// The tables and record kinds one crate owns, with their migrations and
-/// the schema they make.
 pub struct Schema {
-    /// The name `schema_versions` records its version under.
     pub name: &'static str,
     /// The directory of the crate that declares it, from the repository
     /// root. Its `src/migrations/schema.sql` holds [`Self::generated`], its
@@ -77,13 +64,12 @@ pub struct Schema {
     /// and its `tests/fixtures/records` the pins of the records its tables
     /// hold.
     pub package: &'static str,
-    /// The version this build writes: its last migration's, or its floor's
-    /// when it has none.
+    /// Its last migration's, or its floor's when it has none.
     pub version: i64,
     /// The version [`FLOOR_RELEASE`] recorded, or [`ABSENT_AT_FLOOR`] for a
     /// schema that release lacked.
     pub floor: i64,
-    /// Its migrations in version order, each after [`Self::floor`].
+    /// In version order, each after [`Self::floor`].
     pub migrations: &'static [Migration],
     /// The migrations that rebuild a table others reference, which run on
     /// their own with foreign keys off, so dropping the old table deletes
@@ -94,20 +80,17 @@ pub struct Schema {
     /// applying each migration in turn takes a good part of a second on a
     /// busy machine.
     pub generated: &'static str,
-    /// The kinds of the records it holds in memory.
     pub kinds: &'static [&'static dyn KindInfo],
 }
 
-/// The version of the state that a build keeping `schemas` writes: the sum
-/// of each schema's version, core's included. Every migration of any schema
-/// raises it, so it orders releases as the state they read.
+/// The sum of each schema's version, core's included. Every migration of
+/// any schema raises it, so it orders releases as the state they read.
 pub fn state_version(schemas: Schemas) -> i64 {
     (with_core(schemas).iter())
         .map(|schema| schema.version)
         .sum()
 }
 
-/// [`CORE`](crate::CORE), then `schemas`, in the order they migrate.
 pub(crate) fn with_core(schemas: &[&'static Schema]) -> Vec<&'static Schema> {
     let others = schemas.iter().copied();
     std::iter::once(&crate::CORE).chain(others).collect()

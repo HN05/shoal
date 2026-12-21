@@ -1,8 +1,3 @@
-//! Record kinds: the records the store holds in memory, each kind declared
-//! once with [`stored_record!`](crate::stored_record) with its key, its
-//! space, its references, its indexes and its lifecycle.
-//! `docs/design/daemon.md`, under Live state, says how the store keeps and
-//! checks them.
 use std::{any::Any, fmt, marker::PhantomData, sync::Arc};
 
 use anyhow::{Context, Result};
@@ -14,11 +9,9 @@ use shoal_protocol::subscriptions::changes::Affected;
 use crate::schema::Schema;
 use crate::state::State;
 
-/// A record as live state holds it, whatever its kind.
 #[doc(hidden)]
 pub type Stored = Arc<dyn Any + Send + Sync>;
 
-/// What names one record of a kind, and what an index maps a record to.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(String);
 
@@ -27,8 +20,7 @@ impl Key {
         Self(text.into())
     }
 
-    /// A key of several parts, as the JSON array of them, so that no part
-    /// can run into the next.
+    /// The JSON array of the parts, so that no part can run into the next.
     pub fn of(parts: &[&str]) -> Self {
         Self(serde_json::to_string(parts).expect("strings serialize"))
     }
@@ -56,40 +48,28 @@ impl From<&str> for Key {
     }
 }
 
-/// What removing a record does to a record that refers to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnRemove {
-    /// The removal fails while the referring record remains.
     Refuse,
-    /// The referring record goes too.
     Cascade,
-    /// The referring record stays with the reference cleared, as SQL's
-    /// `ON DELETE SET NULL` leaves a row.
+    /// As SQL's `ON DELETE SET NULL` leaves a row.
     Clear,
 }
 
-/// A field of a record of kind `R` that names another record.
 pub struct Reference<R> {
     pub name: &'static str,
-    /// The kind of the record it names.
     pub target: &'static str,
     pub removal: Removal<R>,
-    /// The key of the record it names, none when it names none.
     pub key: fn(&R) -> Option<Key>,
 }
 
-/// What removing the record a reference names does to a record `R` that
-/// refers to it, as [`OnRemove`] names it, with how a reference that
-/// clears is cleared.
 pub enum Removal<R> {
     Refuse,
     Cascade,
-    /// The referring record as this makes it, with the reference cleared.
     Clear(fn(&R) -> R),
 }
 
 impl<R> Removal<R> {
-    /// What the removal does.
     pub const fn on_remove(&self) -> OnRemove {
         match self {
             Self::Refuse => OnRemove::Refuse,
@@ -100,8 +80,6 @@ impl<R> Removal<R> {
 }
 
 impl<R> Reference<R> {
-    /// A reference to a record of the kind `K`, whose removal refuses or
-    /// cascades as `on_remove` says.
     pub const fn kind<K: Kind>(
         name: &'static str,
         key: fn(&R) -> Option<Key>,
@@ -110,8 +88,6 @@ impl<R> Reference<R> {
         Self::new(name, K::NAME, key, on_remove)
     }
 
-    /// A reference to a record of the kind `K`, which its removal clears
-    /// as `clear` does.
     pub const fn kind_cleared<K: Kind>(
         name: &'static str,
         key: fn(&R) -> Option<Key>,
@@ -154,63 +130,51 @@ impl<R> Reference<R> {
     }
 }
 
-/// An index of the records of kind `R`, by the key it maps each to; a
-/// record it maps to none stays out of it.
+/// A record it maps to no key stays out of it.
 pub struct Index<R> {
     pub name: &'static str,
     pub key: fn(&R) -> Option<Key>,
 }
 
-/// The lifecycle field of the records of kind `R`, with each move it may
-/// make, from the first state to the second. A record may always keep its
-/// state.
+/// Each move goes from the first state to the second. A record may always
+/// keep its state.
 pub struct Lifecycle<R> {
     pub field: &'static str,
     pub state: fn(&R) -> &'static str,
     pub moves: &'static [(&'static str, &'static str)],
 }
 
-/// A kind of record the store holds, which
-/// [`stored_record!`](crate::stored_record) declares.
 pub trait Kind: Sized + 'static {
-    /// The type of its records, encoded as MessagePack with named fields.
+    /// Encoded as MessagePack with named fields.
     type Record: Serialize + DeserializeOwned + Send + Sync + 'static;
-    /// The handle that writes its records, which only the owner crate
-    /// makes.
+    /// Only the owner crate makes it.
     type Writer: Writer<Kind = Self>;
     /// The name the change log and the snapshots give the kind.
     const NAME: &'static str;
-    /// The references of its records to other records.
     const REFERENCES: &'static [Reference<Self::Record>] = &[];
-    /// The indexes that map at most one record to each key.
+    /// Each maps at most one record to each key.
     const UNIQUE: &'static [Index<Self::Record>] = &[];
-    /// The indexes its queries read.
     const INDEXES: &'static [Index<Self::Record>] = &[];
     const LIFECYCLE: Option<Lifecycle<Self::Record>> = None;
 
-    /// The kind as the store handles every kind.
     fn info() -> &'static dyn KindInfo;
 
-    /// The schema whose migrations bring the kind's records to this build.
     fn schema() -> &'static Schema;
 
     fn key(record: &Self::Record) -> Key;
 
-    /// The space the record belongs to.
     fn space(_record: &Self::Record) -> Option<SpaceId> {
         None
     }
 
-    /// The records every store holds from its start, before the log's
-    /// first entry, such as the built-in spaces.
+    /// Before the log's first entry, such as the built-in spaces.
     fn built_in() -> Vec<Self::Record> {
         Vec::new()
     }
 
-    /// What a put or a removal of the record affects among the protocol
-    /// records, read from `state` as the change leaves it or as it was
-    /// before: the records of the space the record belongs to, unless the
-    /// kind says otherwise.
+    /// Read from `state` as the change leaves it or as it was before. The
+    /// records of the space the record belongs to, unless the kind says
+    /// otherwise.
     fn affects(_state: &State, record: &Self::Record) -> Vec<Affected> {
         Self::space(record)
             .map(Affected::Space)
@@ -218,14 +182,12 @@ pub trait Kind: Sized + 'static {
             .collect()
     }
 
-    /// The event the journal records of the record's removal, whether a
-    /// writer or a cascade removes it.
+    /// Whether a writer or a cascade removes it.
     fn removal_event(_record: &Self::Record) -> Option<(SpaceId, SpaceEvent)> {
         None
     }
 
-    /// The event the journal records of a write that puts `new` where the
-    /// write began with `old`, none before the record's first put.
+    /// None before the record's first put.
     fn change_event(
         _old: Option<&Self::Record>,
         _new: &Self::Record,
@@ -234,14 +196,13 @@ pub trait Kind: Sized + 'static {
     }
 }
 
-/// The handle that writes the records of a kind. Its owner crate alone
-/// makes one, so the compiler keeps other crates from writing them.
+/// Its owner crate alone makes one, so the compiler keeps other crates from
+/// writing them.
 pub trait Writer: 'static {
     type Kind: Kind;
 }
 
-/// The keys of one record in each index of its kind, in the order its
-/// kind declares them.
+/// In the order its kind declares them.
 #[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keys {
@@ -250,7 +211,6 @@ pub struct Keys {
     pub references: Vec<Option<Key>>,
 }
 
-/// A reference of a kind, as the store checks it.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy)]
 pub struct Referring {
@@ -259,21 +219,18 @@ pub struct Referring {
     pub on_remove: OnRemove,
 }
 
-/// A kind as the store handles every kind, over records it holds without
-/// their type.
 pub trait KindInfo: Send + Sync + 'static {
     fn name(&self) -> &'static str;
 
     fn schema(&self) -> &'static Schema;
 
-    /// The names of its unique indexes, then of its other indexes.
+    /// Its unique indexes' names, then its other indexes'.
     fn index_names(&self) -> (Vec<&'static str>, Vec<&'static str>);
 
-    /// Its references, in the order [`Keys::references`] keeps.
+    /// In the order [`Keys::references`] keeps.
     #[doc(hidden)]
     fn referring(&self) -> Vec<Referring>;
 
-    /// Its lifecycle field and the moves it may make.
     fn moves(&self) -> Option<(&'static str, &'static [(&'static str, &'static str)])>;
 
     #[doc(hidden)]
@@ -294,7 +251,6 @@ pub trait KindInfo: Send + Sync + 'static {
     #[doc(hidden)]
     fn keys(&self, record: &Stored) -> Keys;
 
-    /// `record` with its reference `at`, one that clears, cleared.
     #[doc(hidden)]
     fn cleared(&self, record: &Stored, at: usize) -> Stored;
 
@@ -314,15 +270,12 @@ pub trait KindInfo: Send + Sync + 'static {
     fn change_event(&self, old: Option<&Stored>, new: &Stored) -> Option<(SpaceId, SpaceEvent)>;
 }
 
-/// The kind `K` as [`KindInfo`], which
-/// [`stored_record!`](crate::stored_record) gives it.
 pub struct Info<K>(PhantomData<fn() -> K>);
 
 impl<K> Info<K> {
     pub const NEW: Self = Self(PhantomData);
 }
 
-/// The record of kind `K` that `record` holds.
 pub(crate) fn typed<K: Kind>(record: &Stored) -> &K::Record {
     (record.downcast_ref::<K::Record>()).expect("live state holds each record as its kind's type")
 }
@@ -424,10 +377,9 @@ impl<K: Kind> KindInfo for Info<K> {
     }
 }
 
-/// Append `record` as the record `key` of `kind` in the migration that
-/// `db` runs, which moves a table's rows into records. The record takes
-/// the kind's shape at that migration, so the migration builds it from a
-/// type of its own, which later changes to the kind's type leave alone.
+/// The record takes the kind's shape at that migration, so the migration
+/// builds it from a type of its own, which later changes to the kind's type
+/// leave alone.
 pub fn put_moved(
     db: &rusqlite::Connection,
     kind: &str,
@@ -439,9 +391,8 @@ pub fn put_moved(
     put_moved_at(db, now, kind, key, space, record)
 }
 
-/// [`put_moved`] as a change made `at`, which a record a new database also
-/// holds takes from the record itself, so that the generated schema holds
-/// the same entry each time.
+/// A record a new database also holds takes `at` from the record itself,
+/// so that the generated schema holds the same entry each time.
 pub fn put_moved_at(
     db: &rusqlite::Connection,
     at: shoal_protocol::time::UnixTime,
@@ -457,10 +408,8 @@ pub fn put_moved_at(
     Ok(())
 }
 
-/// The records of `kind` the store keeps, as the migration that `db` runs
-/// reads them to move them into another kind. Each decodes into `T`, the
-/// shape the kind had at that migration, which the migration declares
-/// itself.
+/// Each decodes into `T`, the shape the kind had at that migration, which
+/// the migration declares itself.
 pub fn kept_moved<T: DeserializeOwned>(
     db: &rusqlite::Connection,
     kind: &str,
@@ -475,8 +424,6 @@ pub fn kept_moved<T: DeserializeOwned>(
         .collect()
 }
 
-/// Append the removal of the record `key` of `kind` in the migration that
-/// `db` runs, which moved the record into another kind.
 pub fn remove_moved(
     db: &rusqlite::Connection,
     kind: &str,
@@ -561,8 +508,7 @@ macro_rules! __record_kind {
         $(#[$meta])*
         $vis enum $name {}
 
-        /// The handle that writes the kind's records, which only the crate
-        /// that owns the kind makes.
+        /// Only the crate that owns the kind makes it.
         $vis struct $writer(());
 
         impl $writer {
@@ -576,7 +522,6 @@ macro_rules! __record_kind {
         }
 
         impl $name {
-            /// The kind as its schema lists it.
             $vis const INFO: &'static dyn $crate::kinds::KindInfo =
                 &$crate::kinds::Info::<$name>::NEW;
         }

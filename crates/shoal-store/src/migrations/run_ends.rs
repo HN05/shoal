@@ -12,8 +12,6 @@ pub(super) fn name_run_ends(db: &Connection) -> Result<()> {
     })
 }
 
-/// `body` with its run's `whole` made its `end`, or none for an event that
-/// records no run.
 fn with_end(kind: Option<&str>, mut body: Value) -> Option<Value> {
     if kind != Some("command_ran") {
         return None;

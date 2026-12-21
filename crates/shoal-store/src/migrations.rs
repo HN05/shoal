@@ -1,7 +1,5 @@
-//! The core schema: the store's own tables and those another schema's
-//! tables reference, with the migrations that bring an older database to
-//! this build's version. They live apart from the rest of the store so that
-//! two changes that each add a migration conflict here.
+//! The migrations live apart from the rest of the store so that two
+//! changes that each add a migration conflict here.
 use crate::agent_handoffs::HandoffKind;
 use crate::agent_queue::AgentQueueKind;
 use crate::agent_states::AgentStateKind;
@@ -19,7 +17,6 @@ mod run_ends;
 mod top_level_parents;
 mod worktree_records;
 
-/// The core schema.
 pub static CORE: Schema = Schema {
     name: "core",
     package: "crates/shoal-store",
@@ -52,7 +49,6 @@ pub static CORE: Schema = Schema {
     ],
 };
 
-/// The version of the core schema this build writes.
 pub const SCHEMA_VERSION: i64 = 492;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
@@ -221,8 +217,7 @@ pub(super) const MIGRATIONS: &[Migration] = &[
     ),
 ];
 
-/// Store the shipped dictionaries of usage, which the log keeps from
-/// migration 464.
+/// The log keeps them from migration 464.
 fn insert_usage_dictionary(db: &rusqlite::Connection) -> anyhow::Result<()> {
     crate::log::dictionaries::insert_shipped_of(db, &[crate::log::EntryClass::Usage])
 }

@@ -1,25 +1,17 @@
-//! The records the store keeps as JSON in the tables that have not moved
-//! into its records, each declared once with
-//! [`stored_record!`](crate::stored_record) with its type and columns.
-//! `docs/design/daemon.md`, under Stored JSON, says why.
 use std::marker::PhantomData;
 
 use rusqlite::ToSql;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
 use serde::{Serialize, de::DeserializeOwned};
 
-/// A record that JSON columns of the store hold, which
-/// [`stored_record!`](crate::stored_record) declares.
 pub trait StoredRecord {
-    /// The type whose JSON the columns hold.
     type Value: Serialize + DeserializeOwned;
 
-    /// Each column that holds it, as its table and column.
     const COLUMNS: &'static [(&'static str, &'static str)];
 }
 
-/// A value of the record `R` as its columns hold it: the only way to write
-/// it into them, and the way to read it back.
+/// The only way to write the record into its columns, and the way to read
+/// it back.
 pub struct Json<R: StoredRecord>(R::Value, PhantomData<R>);
 
 impl<R: StoredRecord> Json<R> {
@@ -31,7 +23,6 @@ impl<R: StoredRecord> Json<R> {
         self.0
     }
 
-    /// The record `text`, its columns' JSON, holds.
     pub fn decode(text: &str) -> serde_json::Result<R::Value> {
         serde_json::from_str(text)
     }
@@ -105,8 +96,7 @@ macro_rules! stored_record {
     };
 }
 
-/// The schema a [`stored_record!`](crate::stored_record) names, core when
-/// it names none.
+/// Core when it names none.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __schema_or_core {

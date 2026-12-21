@@ -7,7 +7,6 @@ use super::*;
 use crate::test_kinds::{Host, HostOperations, HostWriter, QueuedHosts, SCHEMAS};
 use crate::test_support::{migrated_with, write_with};
 
-/// A database with the tests' kinds and two hosts.
 fn database() -> Result<Connection> {
     let mut db = migrated_with(SCHEMAS)?;
     let tx = write_with(&mut db, SCHEMAS)?;

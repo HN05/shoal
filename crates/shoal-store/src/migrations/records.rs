@@ -1,6 +1,5 @@
-//! The Rust of the migration that moves core's own tables into the store's
-//! records. It builds each record as JSON in the shape the kinds had at
-//! that migration, which later changes to the kinds' types leave alone.
+//! Each record is built as JSON in the shape the kinds had at that
+//! migration, which later changes to the kinds' types leave alone.
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
@@ -11,14 +10,11 @@ use crate::{
     kinds::{put_moved, put_moved_at},
 };
 
-/// Append a record for each space's reported turn state and turn retry,
-/// before their tables go.
 pub(super) fn move_turns_into_records(db: &Connection) -> Result<()> {
     move_agent_states(db)?;
     move_turn_retries(db)
 }
 
-/// Each space's state, with the execution that reported it.
 fn move_agent_states(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,state,execution_id FROM space_agent_state")?;
     let mut rows = statement.query([])?;
@@ -43,7 +39,6 @@ fn move_agent_states(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each space's retry, with the execution it retries.
 fn move_turn_retries(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT space_id,execution_id,delivered FROM space_turn_retries")?;
@@ -69,8 +64,7 @@ fn move_turn_retries(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Append a record for each space's link to a parent besides space 0,
-/// before the table goes: a space without one is top-level.
+/// A space without one is top-level.
 pub(super) fn move_parent_links(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT space_id,parent_id,record FROM space_parents
@@ -93,16 +87,12 @@ pub(super) fn move_parent_links(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Append a record for each space but the built-in ones, which every
-/// store holds, and for each workspace, each at its space's creation,
-/// before the readers move to them. Core keeps both tables, unread, until
-/// the floor passes this migration.
+/// Core keeps both tables, unread, until the floor passes this migration.
 pub(super) fn move_spaces(db: &Connection) -> Result<()> {
     move_space_rows(db)?;
     move_workspaces(db)
 }
 
-/// Each space but the built-in ones, at its creation.
 fn move_space_rows(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT id,repository_id,number,narrowing,root_dir,disposable,task,record FROM spaces
@@ -134,7 +124,6 @@ fn move_space_rows(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each workspace, at its space's creation.
 fn move_workspaces(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT w.id,w.path,w.worktree_number,w.state,w.branch,w.start_commit,w.made_for,
@@ -177,8 +166,6 @@ fn move_workspaces(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// The head of the workspace `row` selects: its branch, or else the commit
-/// it started at, with what it was made for.
 fn head(row: &rusqlite::Row<'_>) -> Result<Value> {
     if let Some(branch) = row.get::<_, Option<String>>(4)? {
         return Ok(serde_json::json!({ "branch": branch }));
@@ -191,8 +178,6 @@ fn head(row: &rusqlite::Row<'_>) -> Result<Value> {
     Ok(serde_json::json!({ "commit": commit }))
 }
 
-/// The checkout of the workspace `row` selects: pending while it keeps the
-/// plan of its creation, else created.
 fn checkout(row: &rusqlite::Row<'_>) -> Result<Value> {
     let mut checkout = Map::new();
     if let Some(commit) = row.get::<_, Option<String>>(7)? {
@@ -209,7 +194,6 @@ fn checkout(row: &rusqlite::Row<'_>) -> Result<Value> {
     Ok(serde_json::json!({ stage: checkout }))
 }
 
-/// When the space whose record `space` is was created; never for none.
 fn created_at(space: &Map<String, Value>) -> shoal_protocol::time::UnixTime {
     let seconds = space
         .get("created_at")
@@ -218,14 +202,12 @@ fn created_at(space: &Map<String, Value>) -> shoal_protocol::time::UnixTime {
     shoal_protocol::time::UnixTime::from_seconds(seconds)
 }
 
-/// Set `field` of `record` to `value` while there is one.
 fn insert_some(record: &mut Map<String, Value>, field: &str, value: Option<impl Into<Value>>) {
     if let Some(value) = value {
         record.insert(field.into(), value.into());
     }
 }
 
-/// The JSON object `text` holds.
 fn object(text: &str) -> Result<Map<String, Value>> {
     match serde_json::from_str(text).context("read a stored record")? {
         Value::Object(object) => Ok(object),
@@ -233,8 +215,7 @@ fn object(text: &str) -> Result<Map<String, Value>> {
     }
 }
 
-/// Each execution, numbered by its row's order, before core stops reading
-/// its table.
+/// Numbered by its row's order.
 pub(super) fn move_executions(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT rowid,id,space_id,state,record FROM executions ORDER BY rowid")?;
@@ -257,16 +238,14 @@ pub(super) fn move_executions(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each attached file, under its ID, and how long each removed space's
-/// files stay, before core stops reading their tables. The files' IDs go
-/// on from the last one their table's `AUTOINCREMENT` gave.
+/// The files' IDs go on from the last one their table's `AUTOINCREMENT`
+/// gave.
 pub(super) fn move_space_files(db: &Connection) -> Result<()> {
     move_file_rows(db)?;
     continue_file_ids(db)?;
     move_removed_files(db)
 }
 
-/// Each attached file, under its ID.
 fn move_file_rows(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT id,space_id,parent_id,repository_id,root_dir,path,attached_by,session,record
@@ -298,7 +277,6 @@ fn move_file_rows(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Have the files' IDs go on from the last one their table gave.
 fn continue_file_ids(db: &Connection) -> Result<()> {
     let last: Option<i64> = db
         .query_row(
@@ -313,7 +291,6 @@ fn continue_file_ids(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// How long each removed space's files stay.
 fn move_removed_files(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,expires_at FROM removed_space_files")?;
     let mut rows = statement.query([])?;
@@ -334,9 +311,8 @@ fn move_removed_files(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each removed space's ID, repository and expiry, which other subsystems
-/// read, before core stops reading their table. The order of their rows
-/// numbers them, and later records go on from the last.
+/// The order of their rows numbers them, and later records go on from the
+/// last.
 pub(super) fn move_removed_spaces(db: &Connection) -> Result<()> {
     let last = move_removed_space_rows(db)?;
     if last > 0 {
@@ -345,7 +321,7 @@ pub(super) fn move_removed_spaces(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each removed space, numbered by the order of its row; the last number.
+/// Returns the last number.
 fn move_removed_space_rows(db: &Connection) -> Result<i64> {
     let mut statement = db.prepare(
         "SELECT rowid,space_id,repository_id,expires_at FROM removed_spaces ORDER BY rowid",
@@ -376,8 +352,7 @@ fn move_removed_space_rows(db: &Connection) -> Result<i64> {
     Ok(last)
 }
 
-/// Each entry of the agent queue, numbered by its row's sequence, before
-/// core stops reading its table.
+/// Numbered by its row's sequence.
 pub(super) fn move_queue(db: &Connection) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT seq,id,kind,repository_id,execution_id,state,space_id,job,handle,scope_space_id
@@ -421,8 +396,6 @@ pub(super) fn move_queue(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each thread's number, under the thread's ID, before core stops reading
-/// its table.
 pub(super) fn move_thread_numbers(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT id,space_number,number FROM threads ORDER BY id")?;
     let mut rows = statement.query([])?;
@@ -450,7 +423,6 @@ pub(super) fn move_thread_numbers(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each number a request holds, before its table goes.
 pub(super) fn move_number_holds(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT request_id,repository_id,number FROM space_number_holds")?;

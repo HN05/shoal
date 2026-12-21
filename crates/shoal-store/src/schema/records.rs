@@ -1,7 +1,3 @@
-//! The migrations of record kinds: an upgrade decodes each record as a
-//! dynamic MessagePack value and makes each [`RecordEdit`] of the steps
-//! after the version its snapshot holds, before any code decodes it into
-//! its type.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
@@ -11,32 +7,25 @@ use super::{EACH, FieldChange, Schema, Step};
 use crate::kinds::{Key, KindInfo};
 use crate::state::load::Kept;
 
-/// A change to the records of one kind, which a migration declares as a
-/// [`Step::Records`].
 pub enum RecordEdit {
-    /// A rename or drop of a field, or a rename of its value, at `path`
-    /// from the record's top, as [`FieldEdit`](super::FieldEdit) makes one
-    /// in a column.
+    /// At `path` from the record's top, as [`FieldEdit`](super::FieldEdit)
+    /// makes one in a column.
     Field {
         kind: &'static str,
         path: &'static [&'static str],
         change: FieldChange,
     },
-    /// Rust that rewrites what fields cannot.
     Rewrite {
         kind: &'static str,
         rewrite: fn(&mut Value) -> Result<()>,
     },
-    /// Rust that makes the records of a new kind from the records of the
-    /// kinds the upgrade migrated before it.
+    /// Reads the records of the kinds the upgrade migrated before it.
     Derive { kind: &'static str, derive: Derive },
 }
 
-/// What a [`RecordEdit::Derive`] runs: the key and JSON of each record it
-/// makes.
+/// Returns the key and JSON of each record it makes.
 pub type Derive = fn(&Sources<'_>) -> Result<Vec<(Key, serde_json::Value)>>;
 
-/// The records an upgrade migrated, which a [`Derive`] reads.
 pub struct Sources<'a> {
     records: &'a BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
 }
@@ -47,7 +36,7 @@ impl<'a> Sources<'a> {
         Self { records }
     }
 
-    /// The JSON of each record of `kind`, in key order.
+    /// In key order.
     pub fn records(&self, kind: &str) -> Result<Vec<serde_json::Value>> {
         let Some(records) = self.records.get(kind) else {
             return Ok(Vec::new());
@@ -86,11 +75,11 @@ impl RecordEdit {
     }
 }
 
-/// Migrate the records of each of `kinds` in `kept` through the record
-/// edits of its schema after the version the snapshot holds, or through
-/// all of them for a kind the snapshot lacks, and say whether any edit
-/// ran. A kind's derivations run once every kind's other edits did, so
-/// they read the others' records in this build's shapes.
+/// Records stay MessagePack values until every edit ran, before any code
+/// decodes them into their types. A kind the snapshot lacks takes all of its
+/// edits. Returns whether any edit ran. A kind's derivations run once every
+/// kind's other edits did, so they read the others' records in this build's
+/// shapes.
 pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Result<bool> {
     let mut migrated = false;
     let mut derivations = Vec::new();
@@ -113,7 +102,6 @@ pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Resul
     Ok(migrated)
 }
 
-/// Add to `records` those each of `derivations` makes of its kind.
 fn derive_all(
     records: &mut BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
     derivations: &[(&'static str, Derive)],
@@ -131,7 +119,6 @@ fn derive_all(
     Ok(())
 }
 
-/// The edits of `kind` in `schema`'s migrations after `after`, in order.
 fn edits_after(schema: &Schema, kind: &str, after: Option<i64>) -> Vec<&'static RecordEdit> {
     let after = after.unwrap_or(i64::MIN);
     (schema.migrations.iter())
@@ -161,7 +148,6 @@ fn migrate_records(records: &mut BTreeMap<Key, Vec<u8>>, edits: &[&RecordEdit]) 
 }
 
 impl FieldChange {
-    /// Make the change to the field `name` of the map `object`.
     fn make_packed(&self, object: &mut Vec<(Value, Value)>, name: &str) -> Result<()> {
         let at = |object: &Vec<(Value, Value)>, name: &str| {
             object
@@ -215,7 +201,7 @@ impl FieldChange {
     }
 }
 
-/// `value` as a MessagePack value, as the store packs a record.
+/// As the store packs a record.
 fn packed(value: serde_json::Value) -> Value {
     use serde_json::Value as Json;
     match value {
@@ -242,8 +228,7 @@ fn renamed(value: &mut Value, from: &str, to: &str) {
     }
 }
 
-/// The maps at `path` of `value`, one for each item an [`EACH`] step
-/// passes through.
+/// One for each item an [`EACH`] step passes through.
 fn holders<'a>(value: &'a mut Value, path: &[&str]) -> Vec<&'a mut Vec<(Value, Value)>> {
     let Some((step, rest)) = path.split_first() else {
         return match value {
