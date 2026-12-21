@@ -82,5 +82,5 @@ pub use workspaces::{
 };
 pub use worktrees::{
     Access, RestoredWorktree, WorktreeAccess, WorktreeRef, WorktreeSelector, WorktreeSetup, Writer,
-    WrittenWorktree,
+    WrittenWorktree, setup_command,
 };

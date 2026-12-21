@@ -15,7 +15,8 @@ use crate::{
 };
 use shoal_core::removal::UnsavedWork;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_protocol::model::WorktreeSelector;
+use shoal_protocol::hub::SelectedMachine;
+use shoal_protocol::model::{WorktreeSelector, setup_command};
 
 pub struct SetUp {
     pub workspace: Workspace,
@@ -98,16 +99,22 @@ pub async fn setup_workspace(
     prepare_settled(paths, frontend, workspace, setup_steps(post_setup)).await
 }
 
-/// Runs in the space the daemon picks to reach the worktree. A worktree that
+/// Runs in the space the daemon of `machine`, else of this machine, picks
+/// to reach the worktree, which that machine numbered. A worktree that
 /// space holds without working there ends at a failure, since deleting or
 /// accepting it would act on the space.
 pub async fn setup_worktree(
     paths: &CommandPaths,
     frontend: &impl Frontend,
     worktree: WorktreeSelector,
+    machine: Option<SelectedMachine>,
     post_setup: bool,
 ) -> Result<Option<SetUp>> {
-    let setup = crate::client::spaces::worktree_setup(paths, worktree).await?;
+    let numbered_by = match machine {
+        Some(machine) => paths.clone().for_listing(machine),
+        None => paths.clone(),
+    };
+    let setup = crate::client::spaces::worktree_setup(&numbered_by, worktree).await?;
     let steps = setup_steps(post_setup);
     match setup.worktree {
         Some(held) => (set_up_held(paths, frontend, &setup.workspace, held, steps).await).map(Some),
@@ -175,9 +182,10 @@ async fn set_up_held(
         }),
         Err(unprepared) => {
             let number = workspace.repository.worktree.number;
+            let retry = setup_command(number, unprepared.machine.as_ref());
             let failed = error(unprepared.failure);
             Err(failed.context(format!(
-                "the setup of worktree w{number} failed; `shoal setup w{number}` retries it"
+                "the setup of worktree w{number} failed; `{retry}` retries it"
             )))
         }
     }

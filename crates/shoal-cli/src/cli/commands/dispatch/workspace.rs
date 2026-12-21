@@ -35,11 +35,15 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
                         args.by_item.pr.is_none() && args.by_item.issue.is_none(),
                         "--pr and --issue select a space, which worktree {worktree} replaces"
                     );
-                    return setup::setup_worktree(&ctx, worktree).await;
+                    return setup::setup_worktree(&ctx, worktree, args.machine).await;
                 }
                 Some(SetupTarget::Space(space)) => Some(space),
                 None => None,
             };
+            ensure!(
+                args.machine.is_none(),
+                "--machine names the machine that numbered a worktree, as w12; a space's setup runs on its own machine"
+            );
             let workspace = ui::given_space(&ctx, space, args.by_item).await?;
             match args.skip {
                 false => setup::setup(&ctx, workspace).await,

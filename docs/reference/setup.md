@@ -50,7 +50,10 @@ delete the space or accept the failure. Restoring a space, or a worktree with
 
 For a workspace that another machine of the network runs, `shoal setup` and
 `shoal refresh` run setup and the post-setup hook on that machine, in its
-daemon's environment.
+daemon's environment. Each machine numbers its own worktrees, so `w12` names
+this machine's worktree 12, and `shoal setup w12 --machine desktop` names
+worktree 12 of the machine `desktop`. When setup fails in another machine's
+worktree, the error names the command with that machine's `--machine`.
 
 ### Copy ignored files
 

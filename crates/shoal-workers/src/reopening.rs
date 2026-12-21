@@ -132,7 +132,7 @@ async fn set_up_held_worktrees(
 ) {
     for id in &removed.held_worktrees {
         let selector = shoal_protocol::model::WorktreeSelector::Id(id.clone());
-        let set_up = preparation::setup_worktree(paths, reopening, selector, true);
+        let set_up = preparation::setup_worktree(paths, reopening, selector, None, true);
         if let Err(error) = set_up.await {
             eprintln!("warning: a worktree it held is not set up: {error:#}");
         }

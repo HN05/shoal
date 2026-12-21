@@ -55,10 +55,14 @@ impl Spaces {
             .or_else(|| workspace.error.clone())
             .unwrap_or_else(|| format!("{:?}", failure.code()));
         let message = match worktree {
-            Some(_) => format!(
-                "The setup of worktree w{w}, which {name} holds, failed: {reason}; `shoal setup w{w}` retries it",
-                w = workspace.repository.worktree.number
-            ),
+            Some(_) => {
+                let w = workspace.repository.worktree.number;
+                let machine = daemon.machines().this_machine().await.ok().flatten();
+                let retry = shoal_protocol::model::setup_command(w, machine.as_ref());
+                format!(
+                    "The setup of worktree w{w}, which {name} holds, failed: {reason}; `{retry}` retries it"
+                )
+            }
             None => format!(
                 "The preparation of {name} failed: {reason}; `shoal setup {number}` retries it, and `shoal rm {number}` removes the workspace",
                 number = Selector::from(number)

@@ -16,6 +16,7 @@ use crate::{
     protocol::operations::{OperationSpec, Preparation},
     state::WorkspaceState,
 };
+use shoal_protocol::hub::MachineSelector;
 use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -48,13 +49,16 @@ pub(in crate::cli::commands) async fn setup(
     Ok(0)
 }
 
-/// Set up the worktree `worktree` names, as the space the daemon picks
-/// reaches it.
+/// Set up the worktree `worktree` names, which `machine`, else this
+/// machine, numbered, as the space the daemon picks reaches it.
 pub(in crate::cli::commands) async fn setup_worktree(
     ctx: &CommandContext<SetupArgs>,
     worktree: WorktreeSelector,
+    machine: Option<MachineSelector>,
 ) -> Result<i32> {
-    let set_up = preparation::setup_worktree(&ctx.paths, &**ctx, worktree, true).await?;
+    let machine = super::listing_machine::select_online(ctx, machine).await?;
+    let set_up = preparation::setup_worktree(&ctx.paths, &**ctx, worktree, machine, true);
+    let set_up = set_up.await?;
     let Some(set_up) = set_up else {
         return Ok(1);
     };

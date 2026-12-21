@@ -45,6 +45,7 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
+shlex.workspace = true
 shoal-config-derive.workspace = true
 shoal-curves.workspace = true
 shoal-forge-types.workspace = true
@@ -61,7 +62,6 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 proptest.workspace = true
-shlex.workspace = true
 shoal-ids = { workspace = true, features = ["test-support"] }
 shoal-refs = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

@@ -45,3 +45,26 @@ fn a_worktree_selector_takes_a_number_with_or_without_its_prefix() {
     assert_eq!(parsed, [twelve.clone(), twelve]);
     assert!("".parse::<WorktreeSelector>().is_err());
 }
+
+#[test]
+fn the_setup_command_of_a_networked_worktree_names_its_machine() {
+    let number = WorktreeNumber::new(12);
+    assert_eq!(setup_command(number, None), "shoal setup w12");
+    let desktop = crate::hub::Machine {
+        id: "m-desktop".to_owned().into(),
+        name: "desktop".to_owned(),
+    };
+    assert_eq!(
+        setup_command(number, Some(&desktop)),
+        "shoal setup w12 --machine desktop"
+    );
+    let mini = crate::hub::Machine {
+        id: "m-mini".to_owned().into(),
+        name: "Mac mini".to_owned(),
+    };
+    let command = setup_command(number, Some(&mini));
+    assert_eq!(
+        shlex::split(&command).unwrap(),
+        ["shoal", "setup", "w12", "--machine", "Mac mini"]
+    );
+}

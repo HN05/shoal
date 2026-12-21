@@ -19,13 +19,24 @@ pub(super) async fn select(
     }
 }
 
-pub(super) async fn live(mut ctx: Context, selector: Option<MachineSelector>) -> Result<Context> {
-    if let Some(machine) = select(&ctx, selector).await? {
+/// Refuses an offline machine.
+pub(super) async fn select_online(
+    ctx: &Context,
+    selector: Option<MachineSelector>,
+) -> Result<Option<SelectedMachine>> {
+    let machine = select(ctx, selector).await?;
+    if let Some(machine) = &machine {
         ensure!(
             machine.online,
             "machine {} is offline. Try again when it connects",
             machine.name
         );
+    }
+    Ok(machine)
+}
+
+pub(super) async fn live(mut ctx: Context, selector: Option<MachineSelector>) -> Result<Context> {
+    if let Some(machine) = select_online(&ctx, selector).await? {
         ctx.paths = ctx.paths.for_listing(machine);
     }
     Ok(ctx)

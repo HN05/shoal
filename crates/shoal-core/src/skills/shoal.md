@@ -1619,7 +1619,9 @@ running after their parent exited, such as a failed test run's servers.
 `shoal stop --leftovers` stops them. `shoal stop --processes` stops every
 process of the workspace that Shoal does not track, never the agent or its
 shells. `shoal setup` reruns the configured setup command and post-setup hook;
-`shoal setup w12` runs them in worktree 12, whichever space holds it.
+`shoal setup w12` runs them in worktree 12, whichever space holds it. Each
+machine numbers its own worktrees, so `--machine` names the joined machine
+whose worktree 12 it is.
 
 ## Daemon
 

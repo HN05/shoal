@@ -934,6 +934,7 @@ def setup(
     pr: Optional[Text] = None,
     issue: Optional[Text] = None,
     skip: bool = False,
+    machine: Optional[Union[bool, Text]] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
     return _runtime.call(
@@ -942,6 +943,7 @@ def setup(
             _runtime.value("--pr", pr),
             _runtime.value("--issue", issue),
             _runtime.switch("--skip", skip),
+            _runtime.optional_value("--machine", machine),
         ],
         [workspace],
         stdin=stdin,

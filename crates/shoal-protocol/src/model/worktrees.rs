@@ -82,6 +82,25 @@ impl std::fmt::Display for WorktreeSelector {
     }
 }
 
+/// The command that runs the setup of worktree `number`, which `machine`
+/// numbered: each machine of a network numbers its own worktrees.
+pub fn setup_command(number: WorktreeNumber, machine: Option<&crate::hub::Machine>) -> String {
+    match machine {
+        Some(machine) => format!(
+            "shoal setup w{number} --machine {}",
+            machine_argument(machine)
+        ),
+        None => format!("shoal setup w{number}"),
+    }
+}
+
+/// The machine's name as one shell word, else its ID for a name no shell
+/// quotes.
+fn machine_argument(machine: &crate::hub::Machine) -> String {
+    shlex::try_quote(&machine.name)
+        .map_or_else(|_| machine.id.to_string(), std::borrow::Cow::into_owned)
+}
+
 /// A worktree another names, such as the base a worktree builds on, with
 /// the spaces that write it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

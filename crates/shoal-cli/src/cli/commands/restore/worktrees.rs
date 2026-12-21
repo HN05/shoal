@@ -108,7 +108,8 @@ async fn set_up_restored(
 ) -> Result<()> {
     let Some(worker) = &restored.worker else {
         let selector = WorktreeSelector::Id(restored.worktree.id.clone());
-        let set_up = shoal_workers::preparation::setup_worktree(&ctx.paths, ctx, selector, true);
+        let set_up =
+            shoal_workers::preparation::setup_worktree(&ctx.paths, ctx, selector, None, true);
         if let Err(error) = set_up.await {
             eprintln!(
                 "warning: {} is back but not set up: {error:#}",

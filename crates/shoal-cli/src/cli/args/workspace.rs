@@ -151,6 +151,10 @@ pub struct SetupArgs {
     /// Accept a failed setup as it is and mark the verified workspace ready.
     #[arg(long)]
     pub skip: bool,
+    /// Set up the worktree, as w12, that this joined machine numbered, by the number or name
+    /// shoal network ls shows, or its ID; without a value, this machine.
+    #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
+    pub machine: Option<shoal_protocol::hub::MachineSelector>,
 }
 
 /// What `shoal setup` sets up: a worktree, as w12, or a space's worktree.
