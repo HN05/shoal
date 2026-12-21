@@ -1,6 +1,3 @@
-//! Cancelling the default branch's CI on commits its tip superseded, under
-//! `[ci] cancel_superseded`: only the newest head's result tells whether
-//! the default branch is broken.
 use std::{collections::HashSet, path::Path};
 
 use anyhow::{Context, Result};
@@ -23,10 +20,9 @@ use shoal_refs::{BranchName, CommitId};
 use crate::Repositories;
 
 impl Repositories {
-    /// Cancel the unfinished runs on the default branch's older commits of
-    /// each workflow with a run on its tip, as `synced` left it, where the
-    /// repository sets `[ci] cancel_superseded`. A failure is logged, and
-    /// the next sync tries again, since a repeated cancel changes nothing.
+    /// Only the newest head's result tells whether the default branch is broken.
+    /// A failure is logged, and the next sync tries again, since a repeated
+    /// cancel changes nothing.
     pub(crate) async fn cancel_superseded_runs(&self, synced: &SyncedRepository) {
         if let Err(error) = self.cancel_superseded(synced).await {
             log!(
@@ -60,7 +56,6 @@ impl Repositories {
     }
 }
 
-/// The newest runs on `branch`, the default branch, as `account` reads them.
 async fn default_branch_runs(
     forge: &ForgeRepo,
     account: &Account,
@@ -75,10 +70,7 @@ async fn default_branch_runs(
     (forge.list_runs(account, &filter).await).context("could not list the default branch's runs")
 }
 
-/// The unfinished runs among `runs` on commits older than `tip`, which the
-/// checkout at `repo` holds in `tip`'s history, of each workflow with a run
-/// on `tip`. A run on a commit the checkout lacks may be newer than `tip`,
-/// so it stays.
+/// A run on a commit the checkout lacks may be newer than `tip`, so it stays.
 async fn superseded(repo: &Path, runs: Vec<Run>, tip: &CommitId) -> Result<PlannedCancels> {
     let on_tip: HashSet<Option<String>> = (runs.iter())
         .filter(|run| run.commit.as_ref() == Some(tip))

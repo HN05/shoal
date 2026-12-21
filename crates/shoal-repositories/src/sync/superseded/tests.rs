@@ -8,9 +8,6 @@ use crate::stand_in::Fixture;
 /// A commit the checkout lacks, as one pushed after its last fetch.
 const UNFETCHED: &str = "ffffffffffffffffffffffffffffffffffffffff";
 
-/// A checkout with three commits on `main`, whose forge lists runs of two
-/// workflows on them, and the runs the forge was asked to cancel once a sync
-/// left `main` at its tip with `[ci] cancel_superseded` set to `cancel`.
 async fn cancelled(cancel: bool) -> Vec<String> {
     let fixture = Fixture::new().await;
     let path = repository(fixture.root.path(), "repo");
@@ -66,8 +63,6 @@ async fn cancelled(cancel: bool) -> Vec<String> {
         .collect()
 }
 
-/// A run of `workflow` on `commit` of `main` in `status`, as Forgejo lists
-/// it.
 fn run(id: u64, workflow: &str, commit: &str, status: &str) -> Value {
     json!({"id": id, "index_in_repo": id, "prettyref": "main", "workflow_id": workflow,
         "commit_sha": commit, "status": status})

@@ -1,5 +1,3 @@
-//! What a repository's syncs found: when its remotes were last fetched, when
-//! its default branch last followed them, and the failure since then.
 use shoal_ids::repository_ids::RepositoryId;
 use std::time::Duration;
 
@@ -20,10 +18,8 @@ pub(super) struct Health {
     failure: Option<Failure>,
 }
 
-/// Consecutive failed syncs.
 struct Failure {
     since: Instant,
-    /// `since` on the wall clock, for display.
     since_unix: UnixTime,
     error: String,
     notified: bool,
@@ -38,7 +34,6 @@ impl Health {
         self.fetched.is_some_and(|at| at >= since)
     }
 
-    /// Record a finished sync and its error, if it failed.
     pub(super) fn record(&mut self, error: Option<&Error>, now: Instant, unix: UnixTime) {
         let Some(error) = error else {
             self.synced_at = Some(unix);
@@ -54,7 +49,6 @@ impl Health {
         failure.error = format!("{error:#}");
     }
 
-    /// What the finished syncs found; none before the first one finishes.
     pub(super) fn view(&self, repository_id: &RepositoryId) -> Option<CheckoutSync> {
         (self.synced_at.is_some() || self.failure.is_some()).then(|| CheckoutSync {
             repository_id: repository_id.to_owned(),
@@ -70,7 +64,6 @@ impl Health {
             .is_some_and(|failure| now.duration_since(failure.since) >= NEEDS_USER_AFTER)
     }
 
-    /// The failure to tell the user about, once it needs them; marks it told.
     pub(super) fn notify(&mut self, now: Instant) -> Option<String> {
         if !self.needs_user(now) {
             return None;

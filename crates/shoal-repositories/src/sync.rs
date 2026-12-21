@@ -1,6 +1,3 @@
-//! Keeps each registered checkout's default branch in sync with its remote,
-//! as `docs/design/git.md` describes. `shoal repo sync` and decisions that
-//! need the remote's state now sync through the same path.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::BranchName;
 use std::{
@@ -40,8 +37,6 @@ const SYNC_INTERVAL: Duration = Duration::from_secs(60);
 /// has, for decisions that would otherwise fetch it themselves.
 const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 
-/// What the syncs of each repository found, and the repositories to sync
-/// before the next scheduled pass.
 #[derive(Default)]
 pub(crate) struct Syncs {
     repositories: Mutex<HashMap<RepositoryId, Health>>,
@@ -76,12 +71,10 @@ impl Syncs {
             .record(error, Instant::now(), UnixTime::now());
     }
 
-    /// Forget the repositories no longer registered.
     fn retain(&self, repository_ids: &[RepositoryId]) {
         self.lock().retain(|id, _| repository_ids.contains(id));
     }
 
-    /// The failures to tell the user about, each once.
     fn unnotified(&self) -> Vec<(RepositoryId, String)> {
         let now = Instant::now();
         self.lock()
@@ -90,7 +83,6 @@ impl Syncs {
             .collect()
     }
 
-    /// Sync `repository_id` before the next scheduled pass.
     fn request(&self, repository_id: &RepositoryId) {
         self.requested
             .lock()
@@ -108,12 +100,8 @@ impl Syncs {
     }
 }
 
-/// How far a sync got.
 enum Synced {
-    /// The remotes could not be fetched.
     Unfetched(Error),
-    /// The remotes were fetched; the local default branch followed them or
-    /// could not.
     Fetched(Result<SyncedRepository>),
 }
 
@@ -127,8 +115,6 @@ impl Synced {
 }
 
 impl Repositories {
-    /// Fetch the repository's default branch and fast-forward the local one,
-    /// as the background syncs do.
     pub async fn sync_repository(
         &self,
         daemon: &dyn Daemon,
@@ -141,9 +127,7 @@ impl Repositories {
         }
     }
 
-    /// Fetch the default branch's remotes now, for a decision that needs what
-    /// they have; a local default branch that cannot follow them does not
-    /// fail it.
+    /// A local default branch that cannot follow them does not fail it.
     pub async fn fetch_default_branch(
         &self,
         daemon: &dyn Daemon,
@@ -155,10 +139,8 @@ impl Repositories {
         }
     }
 
-    /// Whether the default branch's remotes were fetched recently, fetching
-    /// them unless they were. Stale refs may show changes the default branch
-    /// no longer has, so after a failed fetch nothing that depends on it is
-    /// decided.
+    /// Stale refs may show changes the default branch no longer has, so after a
+    /// failed fetch nothing that depends on it is decided.
     pub async fn default_branch_fresh(
         &self,
         daemon: &dyn Daemon,
@@ -177,7 +159,6 @@ impl Repositories {
         }
     }
 
-    /// How the background sync of the repository went, once it was tried.
     pub fn checkout_sync(&self, repository_id: &RepositoryId) -> Option<CheckoutSync> {
         self.syncs
             .lock()
@@ -185,8 +166,6 @@ impl Repositories {
             .and_then(|health| health.view(repository_id))
     }
 
-    /// The registered repositories whose syncs have failed long enough to
-    /// need the user.
     pub async fn failing_syncs(&self) -> Result<Vec<CheckoutSync>> {
         let repositories = self.list();
         let now = Instant::now();
@@ -200,21 +179,17 @@ impl Repositories {
             .collect())
     }
 
-    /// Sync `repository_id` before the next scheduled pass.
     pub fn request_sync(&self, repository_id: &RepositoryId) {
         self.syncs.request(repository_id);
     }
 
-    /// One sync, recorded for status and later decisions.
     async fn sync(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) -> Synced {
         let synced = self.fetch_and_fast_forward(daemon, repository_id).await;
         self.syncs.record(repository_id, synced.error());
         synced
     }
 
-    /// Fetch under the repository's fetch gate, then fast-forward under its
-    /// Git gate, so commands that take only the Git gate never wait on the
-    /// remote.
+    /// So commands that take only the Git gate never wait on the remote.
     async fn fetch_and_fast_forward(
         &self,
         daemon: &dyn Daemon,
@@ -242,7 +217,6 @@ impl Repositories {
         Synced::Fetched(synced.await)
     }
 
-    /// Fetch the repository's default-branch remotes; returns the default branch.
     async fn fetch_repository(
         &self,
         daemon: &dyn Daemon,
@@ -252,16 +226,13 @@ impl Repositories {
         daemon.branches().fetch_default_remotes(&repo).await
     }
 
-    /// Every registered repository, forgetting the syncs of those removed.
     fn registered_repository_ids(&self) -> Vec<RepositoryId> {
         let ids: Vec<RepositoryId> = self.list().into_iter().map(|repo| repo.id).collect();
         self.syncs.retain(&ids);
         ids
     }
 
-    /// A scheduled or requested sync: logged when it fails, and told to the
-    /// user once it has failed long enough. One that succeeds cancels the
-    /// CI its default branch's tip superseded.
+    /// One that succeeds cancels the CI its default branch's tip superseded.
     async fn sync_in_background(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) {
         let _operation = self.gates.background_pass().await;
         let synced = async {
@@ -278,7 +249,6 @@ impl Repositories {
         self.slow_record.pass("checkout sync", synced).await;
     }
 
-    /// Tell the user about each sync that has failed long enough, once.
     pub(crate) async fn notify_failing_syncs(&self, daemon: &dyn Daemon) {
         for (repository_id, error) in self.syncs.unnotified() {
             let (Some(sync), Ok(repo)) = (
@@ -297,7 +267,6 @@ impl Repositories {
     }
 }
 
-/// The notification for a repository whose syncs keep failing.
 fn failure_message(name: &str, failing_since: Option<UnixTime>, error: &str) -> String {
     let since = failing_since.map_or_else(String::new, |since| {
         format!(" since {}", since.local_minutes())
@@ -307,8 +276,6 @@ fn failure_message(name: &str, failing_since: Option<UnixTime>, error: &str) -> 
     )
 }
 
-/// Sync every repository at once and then each [`SYNC_INTERVAL`], and a
-/// requested one as soon as it is asked for.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     let mut next = Instant::now();
     let mut syncing = Syncing::default();
@@ -331,9 +298,9 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// The repositories syncing now, each in a task of its own so one whose fetch
-/// hangs or whose Git gate is held delays no other, and those due again
-/// while they sync, which sync once more when they finish.
+/// Each runs in a task of its own so one whose fetch hangs or whose Git gate
+/// is held delays no other. Those due again while they sync sync once more
+/// when they finish.
 #[derive(Default)]
 struct Syncing {
     tasks: JoinSet<()>,
