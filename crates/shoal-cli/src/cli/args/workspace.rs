@@ -81,6 +81,14 @@ pub struct WorktreeAddArgs {
     /// from; defaults to the repository's default branch.
     #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
+    /// Create the worktree at this new directory instead of the
+    /// repository's default.
+    #[arg(long)]
+    pub path: Option<std::path::PathBuf>,
+    /// Apply this named Git profile to the worktree instead of the
+    /// repository's default.
+    #[arg(long)]
+    pub git_profile: Option<String>,
     /// Skip setup.command, hooks.pre_setup, setup.copy_ignored and
     /// hooks.post_setup; `shoal setup w12` runs the setup later.
     #[arg(long)]

@@ -34,6 +34,10 @@ pub(super) async fn add(
         directory: ui::current_directory()?,
         branch: args.branch,
         base,
+        path: (args.path)
+            .map(|path| super::repositories::absolute(ctx, path))
+            .transpose()?,
+        git_profile: args.git_profile,
         issue: args.issue,
         claim: Claim::confirmed(args.yes),
         options: CreationOptions {

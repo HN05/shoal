@@ -23,6 +23,10 @@ pub struct AddedWorktree {
     pub sent_from: Option<RepositoryId>,
     pub branch: Option<String>,
     pub base: Option<String>,
+    /// Where the worktree goes; a directory named after the branch
+    /// otherwise.
+    pub path: Option<std::path::PathBuf>,
+    pub git_profile: Option<String>,
     pub issue: Option<(ItemInput, Claim)>,
     pub options: CreationOptions,
 }
@@ -99,7 +103,13 @@ impl Spaces {
             }
             None => Vec::new(),
         };
-        let AddedWorktree { base, options, .. } = added;
+        let AddedWorktree {
+            base,
+            path,
+            git_profile,
+            options,
+            ..
+        } = added;
         let new = NewWorkspace {
             held_by: Some(Holder {
                 space: holder.clone(),
@@ -107,6 +117,8 @@ impl Spaces {
                 builds_on: None,
             }),
             pending: !options.skip_setup,
+            path,
+            git_profile: git_profile.as_deref(),
             options,
             ..Default::default()
         };
@@ -169,6 +181,8 @@ fn own_worktree(branch: String, added: AddedWorktree) -> WorkspaceConversion {
         issue,
         claim: claim.unwrap_or_default(),
         base: added.base,
+        path: added.path,
+        git_profile: added.git_profile,
         options: added.options,
     }
 }

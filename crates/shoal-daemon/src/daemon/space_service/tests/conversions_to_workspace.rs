@@ -25,6 +25,8 @@ fn conversion() -> WorkspaceConversion {
         issue: None,
         claim: Default::default(),
         base: None,
+        path: None,
+        git_profile: None,
         options: Default::default(),
     }
 }
@@ -73,6 +75,8 @@ async fn an_agent_adds_worktrees_for_the_spaces_its_scope_reaches() {
             directory: None,
             branch: Some("fix-login".into()),
             base: None,
+            path: None,
+            git_profile: None,
             issue: None,
             claim: Default::default(),
             options: Default::default(),

@@ -202,8 +202,8 @@ shoal start my-project --git-profile work
 
 [`[machine.git_profiles]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#git-profiles)
 names sets of Git settings. A top-level `git_profile` in repository or global
-config selects one for new worktrees. `shoal start --git-profile` overrides it
-for one creation. Without a selection, Shoal leaves Git's settings unchanged.
+config selects one for new worktrees. `--git-profile` on `shoal start` or
+`shoal worktree add` overrides it for one creation. Without a selection, Shoal leaves Git's settings unchanged.
 
 Shoal refuses an unknown `--git-profile` before it creates anything. An unknown
 configured profile leaves a failed workspace, to inspect or remove.

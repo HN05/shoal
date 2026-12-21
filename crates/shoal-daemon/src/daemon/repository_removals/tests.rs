@@ -66,6 +66,8 @@ async fn a_preview_lists_a_held_worktree_under_its_holder_with_its_work() {
         sent_from: None,
         branch: Some("second".into()),
         base: None,
+        path: None,
+        git_profile: None,
         issue: None,
         options: crate::protocol::CreationOptions {
             skip_setup: true,

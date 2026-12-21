@@ -219,6 +219,8 @@ fn an_added_worktree_goes_to_the_space_it_names_without_the_callers_directory() 
             directory: Some("/home/user/app".into()),
             branch: Some("fix".into()),
             base: None,
+            path: None,
+            git_profile: None,
             issue: None,
             claim: Default::default(),
             options: Default::default(),

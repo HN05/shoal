@@ -13,6 +13,8 @@ fn branch(name: &str, options: CreationOptions) -> AddedWorktree {
         sent_from: None,
         branch: Some(name.into()),
         base: None,
+        path: None,
+        git_profile: None,
         issue: None,
         options,
     }
@@ -304,6 +306,61 @@ async fn space_0_holds_a_worktree_it_adds_in_the_repository_it_names() {
             [access] if access.space == root && access.hold && access.access == Access::Write),
         "{accesses:?}"
     );
+}
+
+#[tokio::test]
+async fn space_0_adds_a_worktree_at_the_path_it_names() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let path = std::fs::canonicalize(manager.root.path())
+        .unwrap()
+        .join("elsewhere");
+    let skipping = CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        path: Some(path.clone()),
+        ..branch("second", skipping)
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (&started.workspace.id, &started.workspace.path),
+        (&root, &path)
+    );
+}
+
+#[tokio::test]
+async fn a_chat_adds_no_worktree_with_a_git_profile_nobody_configured() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+    let added = AddedWorktree {
+        git_profile: Some("work".into()),
+        ..branch("second", CreationOptions::default())
+    };
+
+    let refused = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(refused.contains("work"), "{refused}");
 }
 
 #[tokio::test]

@@ -21,6 +21,10 @@ pub struct WorkspaceConversion {
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     pub claim: shoal_protocol::links::issue::Claim,
     pub base: Option<String>,
+    /// Where the worktree goes; a directory named after the branch
+    /// otherwise.
+    pub path: Option<std::path::PathBuf>,
+    pub git_profile: Option<String>,
     pub options: CreationOptions,
 }
 
@@ -81,11 +85,14 @@ impl Spaces {
         let WorkspaceConversion {
             branch,
             base,
+            path,
+            git_profile,
             options,
             ..
         } = conversion;
-        let workspace =
-            (self.create_converted(&**daemon, converting, branch, base, options)).await?;
+        let placed = (path, git_profile.as_deref());
+        let created = self.create_converted(&**daemon, converting, branch, base, placed, options);
+        let workspace = created.await?;
         let recorded = Recorded::from(OpenedWorkspace {
             workspace,
             reused: false,

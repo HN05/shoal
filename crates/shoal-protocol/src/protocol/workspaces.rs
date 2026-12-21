@@ -91,6 +91,13 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
         base: Option<String>,
+        /// Where the worktree goes, on the space's machine; a directory
+        /// named after the branch in the repository's workspaces directory
+        /// otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<std::path::PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        git_profile: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
         #[serde(default, skip_serializing_if = "crate::links::issue::Claim::is_sole")]

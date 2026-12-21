@@ -108,6 +108,8 @@ fn an_added_worktree_influences_the_agent_it_may_restart() {
         directory: None,
         branch: Some("fix-login".into()),
         base: None,
+        path: None,
+        git_profile: None,
         issue: None,
         claim: Default::default(),
         options: Default::default(),

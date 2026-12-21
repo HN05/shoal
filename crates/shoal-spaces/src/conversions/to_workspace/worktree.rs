@@ -39,7 +39,9 @@ impl Spaces {
         // Held until the worktree is checked or the chat given back, so no
         // relocation hands the chat's agent over to a workspace that goes.
         let handovers = &self.conversion_handovers;
-        (handovers.hold(self.create_converted(daemon, converting, branch, base, options))).await
+        let created =
+            self.create_converted(daemon, converting, branch, base, (None, None), options);
+        handovers.hold(created).await
     }
 
     pub(super) async fn create_converted(
@@ -48,6 +50,7 @@ impl Spaces {
         converting: Converting,
         branch: String,
         base: Option<String>,
+        (path, git_profile): (Option<std::path::PathBuf>, Option<&str>),
         options: CreationOptions,
     ) -> Result<Workspace> {
         let Some(repository) = converting.chat.repository_id().cloned() else {
@@ -76,6 +79,8 @@ impl Spaces {
         };
         let new = NewWorkspace {
             options,
+            path,
+            git_profile,
             converts: Some(Box::new(converting)),
             ..Default::default()
         };

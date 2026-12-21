@@ -18,6 +18,8 @@ fn conversion() -> WorkspaceConversion {
         issue: None,
         claim: Default::default(),
         base: None,
+        path: None,
+        git_profile: None,
         options: Default::default(),
     }
 }

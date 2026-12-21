@@ -163,6 +163,8 @@ pub(super) async fn handle(
             directory,
             branch,
             base,
+            path,
+            git_profile,
             issue,
             claim,
             options,
@@ -180,6 +182,8 @@ pub(super) async fn handle(
                 sent_from: directory_repository(manager, caller, directory).await?,
                 branch,
                 base,
+                path,
+                git_profile,
                 issue: issue.map(|issue| (issue, claim)),
                 options,
             };

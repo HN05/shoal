@@ -18,6 +18,8 @@ async fn every_worktree_lists_a_held_worktree_as_its_holder_acts_in_it() {
         sent_from: None,
         branch: Some("second".into()),
         base: None,
+        path: None,
+        git_profile: None,
         issue: None,
         options: CreationOptions::default(),
     };

@@ -42,6 +42,8 @@ async fn a_worktree_added_without_a_space_is_the_callers_own() {
         directory: None,
         branch: Some("second".into()),
         base: None,
+        path: None,
+        git_profile: None,
         issue: None,
         claim: Default::default(),
         options: CreationOptions {

@@ -262,6 +262,7 @@ shoal worktree add --issue 42       # Take on issue 42, which names the branch
 shoal worktree add                  # The space's linked issue names the branch
 shoal worktree add part --base fix  # From another ref or space's branch
 shoal worktree add fix -r app       # From your terminal, in repository app
+shoal worktree add fix --path ~/src/fix --git-profile work
 ```
 
 `shoal worktree add [BRANCH]` adds a worktree on a new branch for your space.
@@ -269,7 +270,9 @@ The branch takes a suffix when the name is taken, as `shoal create` gives one.
 Its setup runs before the command returns, unless `--skip-setup`, after which
 `shoal setup w12` runs it. `--space` names the space that adds it, by default
 your own: an agent's space, or space 0, which stands for you, from your
-terminal.
+terminal. `--path` makes the worktree at a new directory instead of the
+repository's default, and `--git-profile` applies a named
+[Git profile](repo.md#git-profiles) instead of the repository's.
 
 A space with a repository adds the worktree in that repository. One that
 works in a worktree writes and holds the new one, while its agent goes on

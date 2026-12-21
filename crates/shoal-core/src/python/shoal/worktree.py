@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import Optional, Union
-from ._runtime import Text
+from ._runtime import PathArg, Text
 from . import _runtime
 from .types import Space, WorktreeGoes
 
@@ -12,6 +12,8 @@ def add(
     *,
     issue: Optional[Text] = None,
     base: Optional[Text] = None,
+    path: Optional[PathArg] = None,
+    git_profile: Optional[Text] = None,
     skip_setup: bool = False,
     yes: bool = False,
     space: Optional[Text] = None,
@@ -23,6 +25,8 @@ def add(
         [
             _runtime.value("--issue", issue),
             _runtime.value("--base", base),
+            _runtime.value("--path", path),
+            _runtime.value("--git-profile", git_profile),
             _runtime.switch("--skip-setup", skip_setup),
             _runtime.switch("--yes", yes),
             _runtime.value("--space", space),
