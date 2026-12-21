@@ -371,10 +371,10 @@ fn a_coordinator_messages_its_child_on_another_machine_and_nothing_outside_its_s
         command.env("SHOAL_SCOPE_TOKEN", &token).args(args);
         command.output().unwrap()
     };
-    let sent = scoped(&["send", "--space", &child, "from the coordinator", "--wake"]);
+    let sent = scoped(&["send", &child, "from the coordinator", "--wake"]);
     assert!(sent.status.success(), "{}", printed(&sent));
     message_with(&laptop, &child, "from the coordinator");
-    let refused = scoped(&["send", "--space", &other, "not yours", "--wake"]);
+    let refused = scoped(&["send", &other, "not yours", "--wake"]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let error = String::from_utf8_lossy(&refused.stderr);
     assert!(error.contains("outside this space's scope"), "{error}");
@@ -937,7 +937,7 @@ fn the_hub_holds_a_message_for_an_offline_machine_and_refuses_what_cannot_wait()
         let laptop = (members.as_array().unwrap().iter()).find(|member| member["name"] == "laptop");
         (laptop?["connected"] == false).then_some(())
     });
-    let queued = hub.ok(&["send", "--space", &there, "while away", "--wake"]);
+    let queued = hub.ok(&["send", &there, "while away", "--wake"]);
     assert_eq!(queued["name"], "laptop", "{queued}");
     assert!(queued["expires_at"].is_number(), "{queued}");
     let stop = hub.ok(&["stop", &there]);

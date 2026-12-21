@@ -193,7 +193,7 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
     }
     match (id, parent, name) {
         ("lines" | "old_lines", "pr", "review") => return Some(Completion::PathThenText),
-        ("args", "", "send") => return Some(Completion::ThenText(Target::Threads)),
+        ("args", "", "send") => return Some(Completion::ThenText(Target::Selectors(SENT_TO))),
         ("args", "", "link" | "unlink") => {
             return Some(Completion::ThenText(Target::Selectors(one(LINKED))));
         }
@@ -304,6 +304,15 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
 /// A set of spaces, such as `m1/s:-done`, which `SpaceArg` takes.
 const SPACE_SETS: Accepts = Accepts {
     kinds: &[Kind::Space],
+    sets: true,
+    sections: false,
+    owned: true,
+};
+
+/// What `send` sends to: a space or a set of spaces, a thread, an issue or
+/// a PR.
+const SENT_TO: Accepts = Accepts {
+    kinds: &[Kind::Space, Kind::Thread, Kind::Issue, Kind::Pr],
     sets: true,
     sections: false,
     owned: true,

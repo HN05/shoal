@@ -50,7 +50,9 @@ belongs to a review thread. A Shoal thread resolves with an outcome, and a
 review thread resolves without one. An issue or PR closes instead, as
 [refusals](overview.md#when-shoal-refuses-a-request) say. `shoal send` takes
 the same conversations. It posts in a Shoal thread, comments on an issue or
-PR, or replies in the review thread of a PR's post.
+PR, or replies in the review thread of a PR's post. Given a space or a set of
+spaces instead, it alerts each one's agent, as
+[coordination](coordination.md#alerts-to-many-agents) says.
 
 A workspace's and a chat's overview and sections come through one path. Both
 thus show their links, completion, sessions and what waits for the user alike.

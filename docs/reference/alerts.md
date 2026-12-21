@@ -6,12 +6,12 @@ reach agents.
 ```sh
 shoal send "Tests pass"                       # Up: to your coordinator
 shoal send "Review pr42 now" --wake           # Start the recipient's next turn
-shoal send "Stop the dev server" --space S    # Down: to the agent of a space below
-shoal send --body-file plan.md --space S      # A file's text as one alert
+shoal send s12 "Stop the dev server"          # Down: to the agent of a space below
+shoal send s12 --body-file plan.md            # A file's text as one alert
 shoal send "Crash on launch" --attach shot.png  # Attach files; repeat --attach for more
-shoal send --all "Network is back"            # Every agent your scope reaches
-shoal send "Rebase onto main" --repo [R]      # Every agent of R or the current one
-shoal send --in-chat [--space S] [--attach F]  # The agent's turn's final message, once it ends
+shoal send s.//s "Network is back"            # Each space below yours, after listing them
+shoal send r12/s:-done "Rebase onto main"     # Each space of repository 12 not done
+shoal send [S] --in-chat [--attach F]         # The agent's turn's final message, once it ends
 shoal alert list               # Your alerts: a picker on a terminal, else a list
 shoal alert list --unread      # Oldest unread ones first; says how many remain
 shoal alert list --space S     # Those for a space's agent
@@ -59,7 +59,7 @@ and so does a notice of blockers that went away.
 
 ## Send up
 
-From a space, `shoal send` without `--space` sends the alert up. It goes to
+From a space, `shoal send` without a space first sends the alert up. It goes to
 the space's [coordinator](create.md#coordinators): the agent of the nearest
 space above with one, on this machine or another [joined machine](network.md), or
 else the user.
@@ -69,37 +69,38 @@ characters.
 
 ## Send down
 
-`--space`, `--all` and `--repo` send the alert down. From the user's terminal,
-`shoal send` without them also sends it down: to the workspace the current
-directory is in, or else to one you pick. A scoped process sends alerts down
-only to the spaces below its own.
+A space's [selector](../design/cli.md#selectors) first sends the alert down,
+to that space's agent: `shoal send s12 "…"`. From the user's terminal,
+`shoal send` without one also sends it down, to a space you pick. A scoped
+process sends alerts down only to the spaces below its own.
+
+A [set](../design/cli.md#sets) of spaces first sends the alert to the agent of
+each member, such as `s.//s` for every space below yours, `r12/s` for the
+spaces of repository 12 or `m1/s:working` for the working spaces on machine 1.
+It leaves out the sender's own space and the members outside the sender's
+scope. The command lists the members it sends to and asks before it sends;
+`--yes` answers, and without a terminal it is needed. The members are those of
+the moment the command resolves the set.
 
 An alert sent down is at most 8 KiB. It may hold newlines and tabs, but no
 other control characters.
 
-`--all` sends to every agent the sender's scope reaches. `--repo` sends to
-every agent of the repository it names, such as `r12` or `r.` for the
-current one. Without a value, `--repo` takes the repository of a scoped
-caller's own space, or of the checkout or worktree you run it in, else one you
-pick.
+An agent that runs connected receives the alert now. A stopped agent, one that
+waits for its restore or is queued, or one whose wrapper waits to reattach, as
+after a daemon restart, receives it once it next runs. A space without an
+agent, such as one whose stopped agent `shoal restore --discard-agent`
+discarded, keeps it for an agent that starts there. The alert starts none of
+them. The exception is an idle agent Shoal stopped whose restore waits for an
+update: an alert to its space starts it, when it
+[wakes](#wake-the-recipient). A member on another machine that is offline
+receives the alert once that machine connects, and a set lists it among those
+whose agents read it later.
 
-`--all` and `--repo` reach every space but the sender's own and those being
-removed, a workspace or a chat, whose agent:
-
-- runs, working or idle;
-- is stopped, waits for its restore, is queued to start or restore, or has a
-  wrapper waiting to reattach, as after a daemon restart.
-
-A space without an agent, such as one whose stopped agent
-`shoal restore --discard-agent` discarded, gets nothing. An agent that runs
-connected receives the alert now, and any other once it next runs. The alert
-starts none of them. The exception is an idle agent Shoal stopped whose restore waits for
-an update: an alert to its space alone starts it, when it
-[wakes](#wake-the-recipient).
-
-A space may refuse the alert, such as one whose unread alerts are full or that
-is being removed. The command lists it under `refused` with the reason, the
-other spaces still receive the alert, and the command exits 1.
+A member may still refuse the alert, such as one whose unread alerts are full
+or one being removed. The command lists it under `refused` with the reason,
+and a member no machine has any more, as one removed since the set resolved,
+under `missing`. The other members still receive the alert, and the command
+exits 1. Each member receives an alert of its own, with its own number.
 
 ## Reference entities
 
@@ -156,8 +157,8 @@ space's agent hears of the new number while the alert is unread.
 agent writes the alert in its conversation, where the user reads it as written,
 and it still reaches its recipients. It takes no text and no `--body-file`.
 
-`--in-chat` takes `--space`, `--all`, `--repo`, `--attach` and `--wake` as a
-plain alert does. The command resolves and checks them at once. It prints whom the alert
+`--in-chat` takes a space or a set first, `--attach` and `--wake` as a plain
+alert does. The command resolves and checks them at once. It prints whom the alert
 goes to, as `mark` with `--json`. A turn has one mark, a post's or an alert's,
 as [threads](threads.md) says, so the command also prints the mark it
 replaced, as `replaced`. An alert's `to` has a `kind`:
@@ -166,7 +167,7 @@ replaced, as `replaced`. An alert's `to` has a `kind`:
 - `coordinator`;
 - `coordinator_on_another_machine`;
 - `space`;
-- `all`, with its `repository`.
+- `spaces`, with each member.
 
 When the turn ends, Shoal sends the final message the way `shoal send "<text>"`
 sends text: as one line up, or as lines down, each shortened to fit. It

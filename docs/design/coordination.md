@@ -161,11 +161,17 @@ number and place the list showed.
 
 ### Alerts to many agents
 
-`send --all` and `--repo` are meant for all work in progress, such as telling
-agents the network works again or having them rebase onto a fix. They reach
-running agents and those stopped, queued or waiting for their restore, which
-read the alert once they start. They skip a workspace without any agent, which
-would hold the alert until its removal.
+An alert goes to many agents through a [set](cli.md#sets) of spaces, such as
+`s.//s` or `r12/s:-done`, rather than through flags of its own, so the
+selector names exactly whom it reaches and the sender filters by state. The
+CLI resolves the set and lists its members before it asks, and the request
+names each member, so the alert reaches the spaces the sender confirmed. The
+daemon sends to each member as to one space, so a member on another machine
+receives it through the hub. It checks the sender's scope for each member, and
+a member it refuses leaves the others their alert.
+
+Each member receives an alert of its own. A set that names a space without
+an agent holds the alert there for an agent that starts, as one space does.
 
 A workspace being removed takes no alert. Removal decides from the alerts the
 workspace has and deletes them with it.

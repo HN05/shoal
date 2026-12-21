@@ -9,8 +9,9 @@ use crate::cli::args::space_arg::SpaceArg;
 pub enum CoordinationCommand {
     /// Send an alert, post in a thread, or comment on an issue or PR.
     ///
-    /// Agents alert their coordinator by default. In a terminal, choose a space. Use --space
-    /// for one agent or --all or --repo to reach agents below you.
+    /// Agents alert their coordinator by default. In a terminal, choose a space. Give a space
+    /// first, such as s12, to alert its agent, or a set, such as s3/s or r12/s, to alert each
+    /// member's after listing them.
     ///
     /// To reply in a thread, give the thread's selector first, such as t2. With --in-chat, Shoal
     /// sends your final message when the turn ends. An issue or PR first, such as pr42, comments
@@ -66,12 +67,13 @@ pub enum CoordinationCommand {
 #[derive(Debug, Args)]
 pub struct SendArgs {
     /// The text, such as "Stop the dev server before running tests",
-    /// after a thread to post there, such as s3/t2 or t2 for one
+    /// after what it goes to: a space or set of spaces to alert, such
+    /// as s12 or s3/s, a thread to post in, such as s3/t2 or t2 for one
     /// of your own space, or an issue, PR or review comment to comment
     /// on, such as i42, pr42, pr42/post5 or an issue's or PR's URL. A
-    /// single argument without --body-file, or an option only posts take,
-    /// is an alert's text.
-    #[arg(value_name = "[CONVERSATION] TEXT", num_args = 0..=2)]
+    /// single argument without --body-file, --attach or an option only
+    /// posts take is an alert's text.
+    #[arg(value_name = "[TO] TEXT", num_args = 0..=2)]
     pub args: Vec<String>,
     /// Read the text from a file, such as multi-line instructions.
     #[arg(long, value_name = "PATH")]
@@ -92,31 +94,10 @@ pub struct SendArgs {
     /// activity. A post always wakes its thread's other side.
     #[arg(long)]
     pub wake: bool,
-    /// Space, a workspace or chat, whose agent receives it.
-    #[arg(short = 's', long, conflicts_with_all = ["all", "repository", "PostArgs"])]
-    pub space: Option<SpaceArg>,
-    #[command(flatten)]
-    pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Send to every agent of the workspaces and chats your scope
-    /// reaches, such as to tell them the network works again: running
-    /// ones now, and stopped, queued or restoring ones when they next
-    /// run.
-    #[arg(short = 'A', long, conflicts_with_all = ["repository", "PostArgs", "ItemSpace"])]
-    pub all: bool,
-    /// Send to every agent of this repository's workspaces and chats,
-    /// such as to have them rebase onto a fix on its default branch;
-    /// without a value, the current repository, else a picker. Put the
-    /// text before a --repo without a value.
-    #[arg(
-        short = 'r',
-        long = "repo",
-        num_args = 0..=1,
-        value_name = "REPOSITORY",
-        conflicts_with_all = ["PostArgs", "ItemSpace"]
-    )]
-    pub repository: Option<Option<String>>,
     #[command(flatten)]
     pub post: Box<crate::cli::args::threads::PostArgs>,
+    #[command(flatten)]
+    pub confirmation: crate::cli::args::ConfirmationArgs,
 }
 
 #[derive(Debug, Args)]

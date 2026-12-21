@@ -91,7 +91,7 @@ fn an_answer_names_an_action_and_values_that_start_with_a_hyphen() {
 }
 
 #[test]
-fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
+fn send_posts_in_a_thread_or_alerts_the_spaces_that_lead_and_else_sends_up() {
     use crate::cli::commands::send::{Given, Sending, sending};
     let parse = |arguments: &[&str]| {
         let arguments = ["shoal", "send"].iter().chain(arguments);
@@ -101,10 +101,8 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
             body_file,
             in_chat,
             attach,
+            wake,
             post,
-            space,
-            all,
-            repository,
             ..
         }))) = cli.command
         else {
@@ -114,8 +112,7 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
             body_file: body_file.is_some(),
             in_chat,
             attached: !attach.is_empty(),
-            recipients: space.is_some() || all || repository.is_some(),
-            wake: false,
+            wake,
         };
         sending(args, &post, given)
     };
@@ -141,34 +138,55 @@ fn send_posts_in_a_thread_its_number_leads_and_else_sends_an_alert() {
     let bare = parse(&["2", "--action", "1"]).err().unwrap().to_string();
     assert!(bare.contains("t2"), "{bare}");
     // One argument alone is an alert's text, even a number.
-    assert!(matches!(parse(&["2"]).unwrap(), Sending::Alert(Some(text)) if text == "2"));
+    let up =
+        |sending| matches!(sending, Sending::Alert { to: None, text: Some(text) } if text == "2");
+    assert!(up(parse(&["2"]).unwrap()));
     assert!(matches!(
         parse(&["--body-file", "a.md"]).unwrap(),
-        Sending::Alert(None)
+        Sending::Alert {
+            to: None,
+            text: None
+        }
     ));
-    // A post's options need a thread, and a post takes no recipients.
+    // A space or a set first takes the alert, and a post's options need a
+    // thread.
+    let alert_to = |sending| match sending {
+        Sending::Alert { to: Some(to), .. } | Sending::AlertInChat(Some(to)) => {
+            Some(to.to_string())
+        }
+        _ => None,
+    };
+    assert_eq!(
+        alert_to(parse(&["s4", "Rebase"]).unwrap()),
+        Some("s4".into())
+    );
+    assert_eq!(
+        alert_to(parse(&["r12/s", "Rebase"]).unwrap()),
+        Some("r12/s".into())
+    );
+    assert_eq!(
+        alert_to(parse(&["s4", "--attach", "a.png"]).unwrap()),
+        Some("s4".into())
+    );
     assert!(parse(&["--wait"]).is_err());
-    assert!(parse(&["s3/t2", "SQLite", "--space", "4"]).is_err());
-    assert!(matches!(
-        parse(&["Rebase", "--space", "4"]).unwrap(),
-        Sending::Alert(_)
-    ));
+    assert!(parse(&["s4", "Which?", "--choice", "A"]).is_err());
     // From the chat, the turn's final message is a thread's post or else an
-    // alert, which takes recipients and files.
+    // alert, which takes spaces and files.
     assert!(matches!(
         parse(&["s3/t2", "--in-chat"]).unwrap(),
         Sending::PostInChat(thread) if thread.to_string() == "s3/t2"
     ));
-    for alert in [
-        &["--in-chat"][..],
-        &["--in-chat", "--space", "4", "--attach", "a.png"],
-        &["--in-chat", "--repo"],
-    ] {
-        assert!(matches!(parse(alert).unwrap(), Sending::AlertInChat));
-    }
-    assert!(parse(&["s3/t2", "--in-chat", "--all"]).is_err());
+    assert!(matches!(
+        parse(&["--in-chat"]).unwrap(),
+        Sending::AlertInChat(None)
+    ));
+    assert_eq!(
+        alert_to(parse(&["m1/s", "--in-chat", "--attach", "a.png"]).unwrap()),
+        Some("m1/s".into())
+    );
     assert!(parse(&["s3/t2", "--in-chat", "--attach", "a.png"]).is_err());
     assert!(parse(&["Rebase", "--in-chat"]).is_err());
+    assert!(parse(&["pr42", "--in-chat"]).is_err());
 }
 
 #[test]
@@ -177,7 +195,7 @@ fn send_refuses_options_that_do_not_combine() {
         let arguments = ["shoal", "send"].iter().chain(arguments);
         <Cli as clap::Parser>::try_parse_from(arguments).map(drop)
     };
-    assert!(parse(&["3.2", "SQLite", "--space", "4", "--wait"]).is_err());
+    assert!(parse(&["s3/t2", "SQLite", "--space", "4"]).is_err());
     assert!(parse(&["--in-chat", "--body-file", "a.md"]).is_err());
 }
 

@@ -167,10 +167,10 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
 }
 
 #[tokio::test]
-async fn a_broadcast_with_files_reaches_a_chat_without_a_repository() {
+async fn a_message_to_a_set_with_files_reaches_a_chat_without_a_repository() {
     let (temp, manager) = manager().await;
     let repos = repositories(&temp, &manager, &["repo"]).await;
-    outside(&manager, "master").await;
+    let master = outside(&manager, "master").await;
     let talk = manager
         .start_chat(
             repos[0].id.clone().into(),
@@ -183,13 +183,16 @@ async fn a_broadcast_with_files_reaches_a_chat_without_a_repository() {
     let report = temp.path().join("report.md");
     std::fs::write(&report, "Plan").unwrap();
     let send = |attachments| {
-        manager.coordination.send_all_message(
-            &*manager,
-            Caller::root(),
-            None,
-            "Note".into(),
+        let to = crate::protocol::AlertTarget::Spaces {
+            spaces: vec![SpaceSelector::id(&master.id), SpaceSelector::id(&talk.id)],
+        };
+        let outgoing = crate::daemon::alerts::Outgoing {
             attachments,
-        )
+            ..crate::daemon::alerts::Outgoing::text("Note".into())
+        };
+        manager
+            .coordination
+            .send_alert(&*manager, Caller::root(), to, outgoing)
     };
     let reached = send(vec![report.into()]).await.unwrap();
     let names = crate::daemon::test_support::names;

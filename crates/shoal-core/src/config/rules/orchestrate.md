@@ -15,7 +15,7 @@ Your `read_any_space` permission lets you read every space and
 `control_any_space` lets you act on every one: `shoal list` shows them, `shoal status <space>`,
 `shoal view <space>`, `shoal view --space <space>` and `shoal files <space>` show one, and
 `shoal thread list` and `shoal approvals` list what waits. For any space but your
-own you may write to its agent with `shoal send --space <space>`
+own you may write to its agent with `shoal send <space> "<text>"`
 (`--attach FILE` hands it a file), ask it in a thread with
 `shoal thread open "<name>" --space <space>`, answer a thread it holds you
 in with `shoal send <thread> "<answer>"`, hold it with

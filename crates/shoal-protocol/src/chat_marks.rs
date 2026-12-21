@@ -23,9 +23,9 @@ pub enum MarkedRecipients {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         machine: Option<String>,
     },
-    All {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        repository: Option<String>,
+    /// The members of a set, as the mark resolved them.
+    Spaces {
+        spaces: Vec<Recipient>,
     },
 }
 
@@ -43,10 +43,10 @@ impl MarkedRecipients {
                 machine: Some(machine),
             } => format!("the agent of {} on {machine}", space.label()),
             Self::CoordinatorOnAnotherMachine => "the coordinating agent on another machine".into(),
-            Self::All { repository: None } => "every agent your scope reaches".into(),
-            Self::All {
-                repository: Some(repository),
-            } => format!("every agent of {repository} your scope reaches"),
+            Self::Spaces { spaces } => {
+                let labels: Vec<_> = spaces.iter().map(Recipient::label).collect();
+                format!("the agents of {}", labels.join(", "))
+            }
         }
     }
 }

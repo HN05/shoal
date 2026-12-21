@@ -55,3 +55,34 @@ fn a_set_naming_no_space_is_refused_as_it_resolves() {
     assert!(refused.contains("s:done matches no"), "{refused}");
     assert!(set("s:done", &[("six", "s6")]).named().is_ok());
 }
+
+#[test]
+fn an_action_on_a_set_keeps_the_members_it_takes_but_its_own_space() {
+    use std::collections::HashMap;
+
+    use shoal_protocol::model::Offer;
+
+    let members = set(
+        "s",
+        &[
+            ("own", "s1"),
+            ("six", "s6"),
+            ("five", "s5"),
+            ("three", "s3"),
+        ],
+    );
+    let id = |id: &str| SpaceId::from(id.to_owned());
+    let refused = Offer::Refused {
+        reason: "outside your scope".into(),
+    };
+    let judged = HashMap::from([
+        (id("own"), Offer::Accepted),
+        (id("six"), refused),
+        (id("five"), Offer::Lacking),
+        (id("three"), Offer::Accepted),
+    ]);
+    let offers = Offers::new(judged, None);
+    let taken = taken_but(members.members, &offers, false, Some(&id("own")));
+    let lines: Vec<&str> = taken.iter().map(|member| member.line.as_str()).collect();
+    assert_eq!(lines, ["s3"]);
+}

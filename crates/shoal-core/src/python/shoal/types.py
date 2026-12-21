@@ -5147,12 +5147,6 @@ class MarkedAlert:
 
 
 @dataclass(frozen=True)
-class MarkedRecipientsAll:
-    kind: Literal["all"]
-    repository: Optional[str] = _runtime.field(absent=None)
-
-
-@dataclass(frozen=True)
 class MarkedRecipientsCoordinator:
     kind: Literal["coordinator"]
     space: Recipient
@@ -5168,6 +5162,12 @@ class MarkedRecipientsSpace:
     kind: Literal["space"]
     space: Recipient
     machine: Optional[str] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class MarkedRecipientsSpaces:
+    kind: Literal["spaces"]
+    spaces: List[Recipient]
 
 
 @dataclass(frozen=True)
@@ -5267,6 +5267,12 @@ class MergedBranch:
 @dataclass(frozen=True)
 class MilestoneChangeVariant1:
     set: str
+
+
+@dataclass(frozen=True)
+class MissingSpace:
+    space: SpaceSelector
+    error: str
 
 
 @dataclass(frozen=True)
@@ -7068,6 +7074,7 @@ class Sent2:
     on_start: List[ReachedSpace]
     without_agent: Optional[List[ReachedSpace]] = _runtime.field(absent=None)
     refused: Optional[List[RefusedSpace]] = _runtime.field(absent=None)
+    missing: Optional[List[MissingSpace]] = _runtime.field(absent=None)
 
 
 @dataclass(frozen=True)
@@ -9350,7 +9357,7 @@ MarkedRecipients = Union[
     MarkedRecipientsCoordinator,
     MarkedRecipientsCoordinatorOnAnotherMachine,
     MarkedRecipientsSpace,
-    MarkedRecipientsAll,
+    MarkedRecipientsSpaces,
 ]
 Measured = Union[Literal["machine"], Literal["work"]]
 MemberId = str
@@ -9581,6 +9588,7 @@ Space2 = Union[Space2Branch, Space2At, Space2Variant3]
 SpaceId = str
 SpaceName = str
 SpaceNumber = int
+SpaceSelector = str
 SpaceTask = Literal["seed_build", "ci_job"]
 SpaceWork = Literal["active", "done", "merged"]
 Specification = Union[

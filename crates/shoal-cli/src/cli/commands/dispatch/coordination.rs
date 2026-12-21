@@ -58,33 +58,24 @@ async fn send_args(ctx: Context, args: SendArgs) -> Result<i32> {
         in_chat,
         attach,
         wake,
-        space,
-        by_item,
-        all,
-        repository,
         post,
+        confirmation: _,
     } = args;
-    let space = by_item.or(space)?;
     let given = send::Given {
         body_file: body_file.is_some(),
         in_chat,
         attached: !attach.is_empty(),
-        recipients: space.is_some() || all || repository.is_some(),
         wake,
     };
-    // Before a picker asks which space an issue or PR selects.
-    let sending = send::sending(args, &post, given)?;
-    let recipients = match repository {
-        Some(repository) => send::Recipients::Repository(repository),
-        None if all => send::Recipients::All,
-        None => send::Recipients::Space(space),
-    };
-    match sending {
-        send::Sending::Alert(message) => {
-            let text = send::Text { message, body_file };
-            send::send(&ctx, recipients, text, attach, wake).await
+    match send::sending(args, &post, given)? {
+        send::Sending::Alert { to, text } => {
+            let text = send::Text {
+                message: text,
+                body_file,
+            };
+            send::send(&ctx, to, text, attach, wake).await
         }
-        send::Sending::AlertInChat => send::send_in_chat(&ctx, recipients, attach, wake).await,
+        send::Sending::AlertInChat(to) => send::send_in_chat(&ctx, to, attach, wake).await,
         send::Sending::PostInChat(thread) => threads::post_in_chat(&ctx, thread).await,
         send::Sending::Comment { to, text } => {
             let body = BodyArgs {

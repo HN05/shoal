@@ -115,9 +115,10 @@ pub enum AlertTarget {
     Space {
         space: SpaceSelector,
     },
-    All {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        repository: Option<crate::repository::Selector>,
+    /// The members of a set of spaces, as the sender resolved and
+    /// confirmed it: one alert to each, but the sender's own space.
+    Spaces {
+        spaces: Vec<SpaceSelector>,
     },
 }
 

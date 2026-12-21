@@ -70,10 +70,7 @@ pub(super) async fn handle(
         } => {
             // A message the user sends an agent is a prompt they submit, to
             // each agent it reaches.
-            let broadcast = match &to {
-                AlertTarget::All { repository } => Some(repository.clone()),
-                AlertTarget::Up | AlertTarget::Space { .. } => None,
-            };
+            let to_set = matches!(to, AlertTarget::Spaces { .. });
             if let AlertTarget::Space { space } = &to {
                 manager
                     .agents
@@ -81,10 +78,8 @@ pub(super) async fn handle(
                     .await;
             }
             let acting = acting(manager, caller, from).await?;
-            if let Some(repository) = &broadcast {
-                (manager.reviews)
-                    .record_broadcast_influence(&**manager, &acting, repository.as_ref())
-                    .await?;
+            if let AlertTarget::Spaces { spaces } = &to {
+                super::influences::record_set_message(manager, &acting, spaces).await?;
             }
             let outgoing = Outgoing {
                 message,
@@ -95,7 +90,7 @@ pub(super) async fn handle(
             let sent = (manager.coordination)
                 .send_alert(&**manager, &acting, to, outgoing)
                 .await?;
-            if broadcast.is_some() {
+            if to_set {
                 manager
                     .agents
                     .record_users_message(&**manager, caller, &sent.reached)

@@ -31,13 +31,14 @@ use crate::workspace::merge::records::rows::MergeKind;
 
 mod conversion_carrying;
 mod records;
+mod set_marks;
 mod space_blockers;
 
 /// The spaces schema.
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 46,
+    version: 47,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -226,6 +227,14 @@ const MIGRATIONS: &[Migration] = &[
         Some(Step::Records(&[RecordEdit::Rewrite {
             kind: "space_operations",
             rewrite: conversion_carrying::drop_from_conversions,
+        }])),
+    ),
+    (
+        47,
+        include_str!("migrations/0047_set_alert_marks.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "chat_marks",
+            rewrite: set_marks::every_agent_as_no_members,
         }])),
     ),
 ];

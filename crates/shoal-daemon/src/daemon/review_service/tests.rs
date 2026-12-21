@@ -607,3 +607,70 @@ async fn sync_dismisses_reopens_and_posts_in_a_finding_through_coordination() {
         .map(|post| (post.sender, post.post.text.clone()));
     assert_eq!(last, Some((shoal_protocol::threads::Sender::User, text)));
 }
+
+#[tokio::test]
+async fn a_message_to_a_set_that_names_a_reviewer_steers_its_review() {
+    use crate::protocol::{AlertMethod, AlertTarget};
+    use shoal_protocol::config::modes::ModeName;
+    use shoal_protocol::reviews::InfluenceKind;
+
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let workspace = SpaceSelector::id(&fixture.workspace.id);
+    let caller = crate::daemon::test_support::caller_in(&workspace);
+    let launch = Launch {
+        agent: Some("fake".into()),
+        mode: Some(ModeName::REVIEW),
+        ..Launch::default()
+    };
+    manager
+        .spaces
+        .launch(&manager.daemon(), launch, LaunchSource::Manual, &caller)
+        .await
+        .unwrap();
+    let latest = || manager.reviews.latest(&**manager, &workspace);
+    let review = latest().await.unwrap();
+    assert!(review.influences.is_empty(), "{:?}", review.influences);
+    let reviewer = review.reviewer().unwrap().id.clone();
+
+    let request = || AlertMethod::SendAlert {
+        to: AlertTarget::Spaces {
+            spaces: vec![SpaceSelector::id(&reviewer)],
+        },
+        from: None,
+        written_in: WrittenIn::HERE,
+        message: "Look at the migration".into(),
+        attachments: Vec::new(),
+        wake: false,
+    };
+    let server = crate::daemon::tests::server(manager.clone());
+    // A space beside the reviewer's is refused, which influences nothing.
+    let beside = manager
+        .create_workspace(
+            fixture.workspace.repository_id(),
+            "beside".into(),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let beside = crate::daemon::test_support::caller_in(&SpaceSelector::id(&beside.id));
+    (crate::daemon::requests::handle(&server, request().into(), &beside, None))
+        .await
+        .unwrap();
+    let review = latest().await.unwrap();
+    assert!(review.influences.is_empty(), "{:?}", review.influences);
+    (crate::daemon::requests::handle(&server, request().into(), &caller, None))
+        .await
+        .unwrap();
+
+    let review = latest().await.unwrap();
+    let kinds: Vec<_> = review
+        .influences
+        .iter()
+        .map(|influence| influence.kind)
+        .collect();
+    assert_eq!(kinds, [InfluenceKind::Message]);
+}

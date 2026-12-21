@@ -1280,7 +1280,7 @@ run ownenv internal env
 run set set --name renamed
 run alerts alert clear
 run repo repo add "$HOME"
-run outside send --space {} hello
+run outside send {} hello
 run takeover start "$PWD" --branch outside
 run remove rm "$below" --yes --wait
 "#,
@@ -1786,7 +1786,7 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
         let refused = scoped_command(
             &fixture,
             "deep",
-            &["send", "--space", &fixture.id(space), "hi", "--wake"],
+            &["send", &fixture.id(space), "hi", "--wake"],
         );
         assert!(!refused.status.success(), "{space}: {}", printed(&refused));
     }
@@ -2456,7 +2456,7 @@ fn a_restored_chat_continues_its_session_with_its_messages_waiting() {
         assert!(output.status.success(), "{}", printed(&output));
     });
     let talk = fixture.id("talk");
-    let output = fixture.run(&["send", "--space", &talk, "What blocked you cleared", "--wake"]);
+    let output = fixture.run(&["send", &talk, "What blocked you cleared", "--wake"]);
     assert!(output.status.success(), "{}", printed(&output));
 
     let (output, transcript) =

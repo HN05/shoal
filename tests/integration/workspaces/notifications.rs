@@ -263,7 +263,7 @@ fn agents_notify_the_user_about_their_own_workspace_without_completing_it() {
     assert!(output.status.success(), "{}", printed(&output));
     for args in [
         &["alert", "withdraw", &id][..],
-        &["send", "hello", "--space", &fixture.id("other")][..],
+        &["send", &fixture.id("other"), "hello"][..],
         &["send", "two\nlines"],
         &["alert", "clear"],
     ] {
@@ -522,50 +522,21 @@ fn a_title_request_reaches_only_a_running_agent() {
 }
 
 #[test]
-fn a_message_to_all_reaches_running_chats_but_not_workspaces_without_an_agent() {
+fn a_message_to_a_set_reaches_running_chats_and_waits_in_spaces_without_an_agent() {
     let fixture = Fixture::new();
     fixture.add("idle");
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
-    let chats = fixture.ok(&["list", "--chats"]);
-    let reached = serde_json::json!({
-        "now": [
-            {"number": chats[0]["number"], "id": chat, "name": "planning", "worktree": false}
-        ],
-        "on_start": []
-    });
-    let repo = fixture.repo.to_str().unwrap();
-    let sent = fixture.ok(&["send", "--repo", repo, "Rebase onto main"]);
-    assert_eq!(spaces_reached(sent), reached);
-    let output = fixture
-        .command()
-        .args(["--json", "send", "Pull main", "--repo"])
-        .current_dir(&fixture.repo)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", printed(&output));
-    let sent: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(spaces_reached(sent), reached);
-    let sent = fixture.ok(&["send", "--all", "The network works again"]);
-    assert_eq!(spaces_reached(sent), reached);
-    assert_eq!(
-        fixture.ok(&["alert", "list", "--unread", "--space", &fixture.id("idle")]),
-        serde_json::json!([])
-    );
     let idle = fixture.id("idle");
-    let sent = fixture.ok(&["send", "--space", &idle, "Rebase"]);
+    let refused = fixture.run(&["send", "s", "The network works again"]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let sent = fixture.ok(&["send", "s", "The network works again", "--yes"]);
+    assert_eq!(sent["now"][0]["id"], chat.as_str(), "{sent}");
     assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
     assert_eq!(sent["without_agent"][0]["worktree"], true, "{sent}");
+    let held = fixture.ok(&["alert", "list", "--unread", "--space", &idle]);
+    assert_eq!(held.as_array().unwrap().len(), 1, "{held}");
     agent.kill().unwrap();
     agent.wait().unwrap();
-    for conflicting in [["--all", "--space"], ["--all", "--repo"]] {
-        let output = fixture.run(&["send", conflicting[0], conflicting[1], "idle", "hi"]);
-        assert!(!output.status.success(), "{}", printed(&output));
-    }
-}
-
-fn spaces_reached(mut sent: Value) -> Value {
-    sent.as_object_mut().map(|sent| sent.remove("alerts"));
-    sent
 }
 
 #[test]
@@ -573,16 +544,11 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
     let fixture = Fixture::new();
     fixture.add("receiver");
     fixture.add("other");
-    fixture.ok(&[
-        "send",
-        "Stop the dev server",
-        "--space",
-        &fixture.id("receiver"),
-    ]);
+    fixture.ok(&["send", &fixture.id("receiver"), "Stop the dev server"]);
     let output = scoped_command(
         &fixture,
         "receiver",
-        &["send", "hello", "--space", &fixture.id("receiver")],
+        &["send", &fixture.id("receiver"), "hello"],
     );
     assert!(
         !output.status.success(),
@@ -638,12 +604,7 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
     };
     let event = r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
     assert_eq!(hook(event), "");
-    fixture.ok(&[
-        "send",
-        "Free disk space",
-        "--space",
-        &fixture.id("receiver"),
-    ]);
+    fixture.ok(&["send", &fixture.id("receiver"), "Free disk space"]);
     let output: Value = serde_json::from_str(&hook(event)).unwrap();
     let delivered = &output["hookSpecificOutput"];
     assert_eq!(delivered["hookEventName"], "PostToolUse", "{output}");
@@ -657,13 +618,7 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
     let body = fixture.root.path().join("instructions.md");
     std::fs::write(&body, "Move commits:\n\tabc123 to api\n").unwrap();
     let body = body.to_str().unwrap();
-    fixture.ok(&[
-        "send",
-        "--body-file",
-        body,
-        "--space",
-        &fixture.id("receiver"),
-    ]);
+    fixture.ok(&["send", &fixture.id("receiver"), "--body-file", body]);
     let output: Value = serde_json::from_str(&hook(event)).unwrap();
     let context = output["hookSpecificOutput"]["additionalContext"].as_str();
     assert!(
@@ -676,9 +631,8 @@ fn the_user_messages_agents_who_read_their_own_messages_once() {
     // reports that turn starting, so the wake reports it working.
     fixture.ok(&[
         "send",
-        "Rebase onto main",
-        "--space",
         &fixture.id("receiver"),
+        "Rebase onto main",
         "--wake",
     ]);
     let output = fixture
@@ -718,10 +672,9 @@ fn messages_carry_copies_of_attached_files() {
         .current_dir(fixture.root.path())
         .args([
             "send",
+            &fixture.id("receiver"),
             "--attach",
             "shot.png#Login screen",
-            "--space",
-            &fixture.id("receiver"),
         ])
         .output()
         .unwrap();
@@ -759,7 +712,7 @@ fn messages_reach_a_chat_with_their_files() {
     let output = fixture
         .command()
         .current_dir(fixture.root.path())
-        .args(["send", "Look at this", "--space", &fixture.id("planning")])
+        .args(["send", &fixture.id("planning"), "Look at this"])
         .args(["--attach", "shot.png#Login screen"])
         .output()
         .unwrap();
@@ -786,11 +739,7 @@ fn messages_reach_a_chat_with_their_files() {
         ]),
         serde_json::json!([])
     );
-    let output = scoped_command(
-        &fixture,
-        "worker",
-        &["send", "hi", "--space", &fixture.id("planning")],
-    );
+    let output = scoped_command(&fixture, "worker", &["send", &fixture.id("planning"), "hi"]);
     assert!(!output.status.success(), "{}", printed(&output));
     agent.kill().unwrap();
     agent.wait().unwrap();

@@ -29,24 +29,23 @@
         {
           "additionalProperties": false,
           "properties": {
-            "all": {
+            "spaces": {
               "properties": {
-                "repository": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Selector"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                "spaces": {
+                  "items": {
+                    "$ref": "#/$defs/SpaceSelector"
+                  },
+                  "type": "array"
                 }
               },
+              "required": [
+                "spaces"
+              ],
               "type": "object"
             }
           },
           "required": [
-            "all"
+            "spaces"
           ],
           "type": "object"
         }
@@ -68,6 +67,9 @@
         },
         "to": {
           "$ref": "#/$defs/AlertTarget"
+        },
+        "wake": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -143,18 +145,19 @@
         {
           "properties": {
             "kind": {
-              "const": "all",
+              "const": "spaces",
               "type": "string"
             },
-            "repository": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "spaces": {
+              "items": {
+                "$ref": "#/$defs/Recipient"
+              },
+              "type": "array"
             }
           },
           "required": [
-            "kind"
+            "kind",
+            "spaces"
           ],
           "type": "object"
         }
@@ -195,43 +198,6 @@
         "name"
       ],
       "type": "object"
-    },
-    "RepositoryId": {
-      "type": "string"
-    },
-    "Selector": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "id": {
-              "$ref": "#/$defs/RepositoryId"
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "type": "object"
-        },
-        {
-          "type": "string"
-        },
-        {
-          "properties": {
-            "path": {
-              "type": "string"
-            },
-            "value": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "value",
-            "path"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "SpaceId": {
       "type": "string"

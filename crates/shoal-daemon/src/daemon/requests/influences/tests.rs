@@ -42,7 +42,10 @@ fn a_message_down_to_a_space_influences_its_agent() {
     let to = AlertTarget::Space { space: reviewer() };
     assert_eq!(kind(&message(to)), Some(InfluenceKind::Message));
     assert_eq!(kind(&message(AlertTarget::Up)), None);
-    assert_eq!(kind(&message(AlertTarget::All { repository: None })), None);
+    let set = AlertTarget::Spaces {
+        spaces: vec![reviewer()],
+    };
+    assert_eq!(kind(&message(set)), None, "its handler records each member");
 }
 
 #[test]

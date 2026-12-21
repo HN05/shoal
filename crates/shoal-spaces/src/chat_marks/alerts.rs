@@ -22,7 +22,6 @@ use shoal_protocol::{
 use super::Mark;
 use crate::{
     model::Space,
-    repository::Selector,
     {
         alerts::{Outgoing, Recipients, recipient},
         notifications::Source,
@@ -30,9 +29,17 @@ use crate::{
     },
 };
 
+/// Whom a marked alert goes to: each space by its ID, whom the mark shows,
+/// and a machine one of them is on when that is another one.
+struct Marked {
+    to: AlertTarget,
+    recipients: MarkedRecipients,
+    elsewhere: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct MarkedAlert {
-    /// A space by its ID.
+    /// A space, or each of a set's members, by its ID.
     pub(super) to: AlertTarget,
     /// By absolute path. Shoal copies them once the turn ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -59,7 +66,7 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
             text.split_whitespace().collect::<Vec<_>>().join(" "),
             crate::validate::MAX_MESSAGE_LEN,
         ),
-        AlertTarget::Space { .. } | AlertTarget::All { .. } => (
+        AlertTarget::Space { .. } | AlertTarget::Spaces { .. } => (
             shoal_text::blank_lines_trimmed(&text).to_owned(),
             crate::validate::MAX_AGENT_MESSAGE_LEN,
         ),
@@ -108,40 +115,54 @@ impl Spaces {
         let space = self.space(&SpaceSelector::id(&own)).await?;
         let turn = self.marked_turn(daemon, caller, &space).await?;
         crate::workspace_files::check_sent(&attachments)?;
-        let (to, recipients) = self.marked_recipients(daemon, &space, to).await?;
-        refuse_files_elsewhere(daemon, &recipients, &attachments)?;
+        let marked = self.marked_recipients(daemon, &space, to).await?;
+        refuse_files_elsewhere(daemon, marked.elsewhere.as_deref(), &attachments)?;
         let alert = MarkedAlert {
-            to,
+            to: marked.to,
             attachments,
-            recipients,
+            recipients: marked.recipients,
             wake,
         };
         self.mark_turn(turn, Mark::Alert(alert)).await
     }
 
-    /// `to` names a space by its ID.
     async fn marked_recipients(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         to: AlertTarget,
-    ) -> Result<(AlertTarget, MarkedRecipients)> {
+    ) -> Result<Marked> {
         Ok(match to {
-            AlertTarget::Up => (AlertTarget::Up, self.recipient_up(daemon, space).await?),
+            AlertTarget::Up => Marked {
+                to: AlertTarget::Up,
+                recipients: self.recipient_up(daemon, space).await?,
+                elsewhere: None,
+            },
             AlertTarget::Space { space } => {
                 let (space, machine) = self.located_recipient(daemon, &space).await?;
-                let to = AlertTarget::Space {
-                    space: SpaceSelector::id(&space.id),
-                };
-                (to, MarkedRecipients::Space { space, machine })
+                Marked {
+                    to: AlertTarget::Space {
+                        space: SpaceSelector::id(&space.id),
+                    },
+                    elsewhere: machine.clone(),
+                    recipients: MarkedRecipients::Space { space, machine },
+                }
             }
-            AlertTarget::All { repository } => {
-                let name = match &repository {
-                    Some(selector) => Some(self.repository_name(daemon, selector).await?),
-                    None => None,
-                };
-                let to = AlertTarget::All { repository };
-                (to, MarkedRecipients::All { repository: name })
+            AlertTarget::Spaces { spaces } => {
+                let (mut members, mut elsewhere) = (Vec::new(), None);
+                for space in &spaces {
+                    let (space, machine) = self.located_recipient(daemon, space).await?;
+                    elsewhere = elsewhere.or(machine);
+                    members.push(space);
+                }
+                let ids = members.iter().map(|space| SpaceSelector::id(&space.id));
+                Marked {
+                    to: AlertTarget::Spaces {
+                        spaces: ids.collect(),
+                    },
+                    recipients: MarkedRecipients::Spaces { spaces: members },
+                    elsewhere,
+                }
             }
         })
     }
@@ -180,11 +201,6 @@ impl Spaces {
             Recipients::Above(_) => MarkedRecipients::CoordinatorOnAnotherMachine,
             Recipients::Spaces(_) => bail!("an alert sent up reaches one recipient"),
         })
-    }
-
-    async fn repository_name(&self, daemon: &dyn Daemon, selector: &Selector) -> Result<String> {
-        let repository = daemon.repositories().repository(selector.clone()).await?;
-        Ok(repository.display_name().to_owned())
     }
 
     /// Sends from the agent, under its scope at that time.
@@ -233,14 +249,11 @@ impl Spaces {
 /// Another machine cannot read this machine's files.
 fn refuse_files_elsewhere(
     daemon: &dyn Daemon,
-    recipients: &MarkedRecipients,
+    elsewhere: Option<&str>,
     attachments: &[NewFile],
 ) -> Result<()> {
-    match recipients {
-        MarkedRecipients::Space {
-            machine: Some(machine),
-            ..
-        } if !attachments.is_empty() => Err(daemon
+    match elsewhere {
+        Some(machine) if !attachments.is_empty() => Err(daemon
             .relay()
             .files_stay_here(&format!("machine {machine}"))),
         _ => Ok(()),

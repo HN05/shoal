@@ -353,6 +353,21 @@ pub struct Sent {
     pub reached: Reached,
 }
 
+impl Sent {
+    /// Add what `other`, one alert of the same message, sent.
+    pub fn add(&mut self, other: Sent) {
+        self.alerts.extend(other.alerts);
+        self.user |= other.user;
+        self.passed_up |= other.passed_up;
+        let (reached, other) = (&mut self.reached, other.reached);
+        reached.now.extend(other.now);
+        reached.on_start.extend(other.on_start);
+        reached.without_agent.extend(other.without_agent);
+        reached.refused.extend(other.refused);
+        reached.missing.extend(other.missing);
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Cleared {
     pub cleared: u64,
@@ -366,6 +381,10 @@ pub struct Reached {
     pub without_agent: Vec<ReachedSpace>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<RefusedSpace>,
+    /// Members of a set that no machine has any more, as a removal since
+    /// the set resolved leaves them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<MissingSpace>,
 }
 
 impl Reached {
@@ -374,7 +393,14 @@ impl Reached {
             && self.on_start.is_empty()
             && self.without_agent.is_empty()
             && self.refused.is_empty()
+            && self.missing.is_empty()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MissingSpace {
+    pub space: SpaceSelector,
+    pub error: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

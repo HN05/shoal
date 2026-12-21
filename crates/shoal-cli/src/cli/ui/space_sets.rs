@@ -1,9 +1,11 @@
 use anyhow::{Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{Query, Set};
 
 use super::{
+    Acting,
     offers::{Offers, Shown},
     pick,
 };
@@ -131,6 +133,40 @@ pub fn listing(sets: &[SetSpaces]) -> String {
         text.push('\n');
     }
     text
+}
+
+/// The members of `set` that `acting`, the command's request, takes, but
+/// the space `own`, listed and confirmed before the action acts on them.
+/// A member the request refuses is left out, as `own` is.
+pub async fn confirmed_members_but(
+    ctx: &Context,
+    set: Set,
+    acting: &Acting,
+    own: Option<&SpaceId>,
+) -> Result<Vec<SpaceSelector>> {
+    let SetSpaces { set, members } = resolve(ctx, set).await?;
+    let offers = Offers::of(ctx, acting).await;
+    let members = taken_but(members, &offers, acting.acts_here(), own);
+    let set = SetSpaces { set, members }.named()?;
+    confirm_sets(ctx, std::slice::from_ref(&set))?;
+    Ok((set.members.into_iter())
+        .map(|member| SpaceSelector::Id(member.id))
+        .collect())
+}
+
+/// The `members` that `offers` takes, as a picker offers them, but the
+/// space `own`. Unlike a set given beside other targets, a member the
+/// command refuses is left out rather than refusing the set.
+fn taken_but(
+    members: Vec<Member>,
+    offers: &Offers,
+    here: bool,
+    own: Option<&SpaceId>,
+) -> Vec<Member> {
+    (offered(members, offers, here).into_iter())
+        .filter(|(member, refusal)| refusal.is_none() && Some(&member.id) != own)
+        .map(|(member, _)| member)
+        .collect()
 }
 
 /// Before an action on every member of `sets`, list them and ask, as

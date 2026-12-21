@@ -1,20 +1,19 @@
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::callers::reach::Need;
 use shoal_store::Write;
 
-use super::{About, Alert, NewAlert, Reader, Recipients, Route, Sender, Sent};
+use super::{About, Alert, NewAlert, Reader, Sender, Sent};
 use crate::{
     model::Space,
-    repository::Selector,
     scope::{Caller, Requester},
 };
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::references::{Mention, WrittenIn};
 use shoal_protocol::{
-    alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
-    hub::Member,
+    alerts::{AlertKind, MissingSpace, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
+    hub::{Member, routing::Queued},
     model::Located,
     protocol::{AlertMethod, AlertTarget, Operation},
     space_names::SpaceSelector,
@@ -108,18 +107,65 @@ impl Coordination {
                 let said = self.said(daemon, caller, &written_in, message, wake);
                 (self.send_space_said(daemon, caller, &space, said.await?, attachments)).await
             }
-            AlertTarget::All { repository } => {
-                let said = self
-                    .said(daemon, caller, &written_in, message, wake)
-                    .await?;
-                let route = Route::All {
-                    caller,
-                    repository: repository.as_ref(),
-                };
-                self.send_down(daemon, caller, route, said, attachments, false)
-                    .await
+            AlertTarget::Spaces { spaces } => {
+                let said = self.said(daemon, caller, &written_in, message, wake);
+                (self.send_to_members(daemon, caller, &spaces, said.await?, attachments)).await
             }
         }
+    }
+
+    /// Send what `said` says from `caller` to the agent of each space
+    /// `members` names but the caller's own. A member it cannot send to
+    /// leaves the others their alert, and one being removed takes none,
+    /// since its removal decides from the alerts it has.
+    async fn send_to_members(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        members: &[SpaceSelector],
+        said: Said,
+        attachments: Vec<NewFile>,
+    ) -> Result<Sent> {
+        let mut sent = Sent::default();
+        for member in members {
+            let space = match daemon.spaces().space_anywhere(member).await {
+                Ok(space) if *space.id() == caller.space_id => continue,
+                Ok(space) => space,
+                Err(error) => {
+                    let missing = MissingSpace {
+                        space: member.clone(),
+                        error: format!("{error:#}"),
+                    };
+                    sent.reached.missing.push(missing);
+                    continue;
+                }
+            };
+            let member = SpaceSelector::id(space.id());
+            let one = async {
+                (self.reached_space(daemon, caller, &member, Need::Below)).await?;
+                if let Located::Here(space) = &space {
+                    ensure!(
+                        !daemon.spaces().being_removed(space),
+                        "{} is being removed and takes no alert",
+                        space.label()
+                    );
+                }
+                let (said, files) = (said.clone(), attachments.clone());
+                self.send_space_said(daemon, caller, &member, said, files)
+                    .await
+            };
+            match one.await {
+                Ok(one) => sent.add(one),
+                Err(error) if error.is::<Queued>() => {
+                    sent.reached.on_start.push(reached_of(&space))
+                }
+                Err(error) => {
+                    let refused = refusal(reached_of(&space), format!("{error:#}"));
+                    sent.reached.refused.push(refused);
+                }
+            }
+        }
+        Ok(sent)
     }
 
     /// A message to the user is one line, since it may show as a terminal
@@ -206,8 +252,7 @@ impl Coordination {
             };
             return self.send_elsewhere(daemon, caller, alert).await;
         }
-        let route = Route::Space(selector);
-        self.send_down(daemon, caller, route, said, attachments, true)
+        self.send_down(daemon, caller, selector, said, attachments)
             .await
     }
 
@@ -233,59 +278,29 @@ impl Coordination {
         Sent::try_from(answer.await?)
     }
 
-    /// An agent that does not run reads the message once it next runs, which
-    /// the message does not cause, except for a restore waiting for an update.
-    /// Identical unread alerts collapse, so sending again does not repeat it
-    /// to recipients that have not read it yet. The message wakes each
-    /// agent, as `shoal send --wake` does.
-    pub async fn send_all_message(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        repository: Option<&Selector>,
-        message: String,
-        attachments: Vec<NewFile>,
-    ) -> Result<Sent> {
-        let said = self.said(daemon, caller, &WrittenIn::HERE, message, true);
-        let said = said.await?;
-        let route = Route::All { caller, repository };
-        self.send_down(daemon, caller, route, said, attachments, false)
-            .await
-    }
-
+    /// Send what `said` says to the agent of the space `selector` names on
+    /// this machine.
     async fn send_down(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        route: Route<'_>,
+        selector: &SpaceSelector,
         said: Said,
         attachments: Vec<NewFile>,
-        refusals_fail: bool,
     ) -> Result<Sent> {
-        let Recipients::Spaces(spaces) = self.route(daemon, route).await? else {
-            bail!("an alert sent down reaches spaces");
-        };
+        let space = daemon.spaces().space(selector).await?;
+        let reader = Self::reader(&daemon.agents().own_agents().await?, &space.id);
         let sender = self.sender(daemon, caller).await?;
-        let mut sent = Sent::default();
-        for (space, reader) in spaces {
-            let (text, files) = (said.clone(), attachments.clone());
-            let queued = match self
-                .send_to(daemon, space.clone(), &sender, text, files, caller)
-                .await
-            {
-                Err(error) if refusals_fail => return Err(error),
-                queued => queued,
-            };
-            if let Ok(id) = queued {
-                sent.alerts.push(id);
-            }
-            outcome(&mut sent.reached, reader, queued.map(drop)).space(&space);
-        }
-        if let Some(id) = caller.space_id.clone().unless_root()
-            && !sent.alerts.is_empty()
-        {
-            let alerts = sent.alerts.clone();
-            crate::events::record_alert(&self.store, &id, said.message, alerts).await;
+        let message = said.message.clone();
+        let alert =
+            (self.send_to(daemon, space.clone(), &sender, said, attachments, caller)).await?;
+        let mut sent = Sent {
+            alerts: vec![alert],
+            ..Sent::default()
+        };
+        read_by(&mut sent.reached, reader).push(reached(&space));
+        if let Some(id) = caller.space_id.clone().unless_root() {
+            crate::events::record_alert(&self.store, &id, message, vec![alert]).await;
         }
         Ok(sent)
     }
@@ -324,20 +339,13 @@ impl Coordination {
         caller: &Caller,
         to: &mut AlertTarget,
     ) -> Result<()> {
-        const REFUSAL: &str = "scoped processes send alerts down only to the spaces below theirs";
         match to {
             AlertTarget::Space { space } => {
                 let id = (self.reached_space(daemon, caller, space, Need::Below)).await?;
                 *space = SpaceSelector::id(&id);
             }
-            AlertTarget::All {
-                repository: Some(repository),
-            } => {
-                *repository = self
-                    .own_repository(daemon, caller, repository, REFUSAL)
-                    .await?;
-            }
-            AlertTarget::Up | AlertTarget::All { repository: None } => {}
+            // Sending checks each member, refusing those it does not reach.
+            AlertTarget::Up | AlertTarget::Spaces { .. } => {}
         }
         Ok(())
     }
@@ -535,30 +543,34 @@ impl Withdrawn {
     }
 }
 
-fn outcome(reached: &mut Reached, reader: Reader, sent: Result<()>) -> Outcome<'_> {
-    match (sent, reader) {
-        (Err(error), _) => Outcome::Refused(&mut reached.refused, format!("{error:#}")),
-        (Ok(()), Reader::Now) => Outcome::Reached(&mut reached.now),
-        (Ok(()), Reader::OnStart) => Outcome::Reached(&mut reached.on_start),
-        (Ok(()), Reader::Nobody) => Outcome::Reached(&mut reached.without_agent),
+/// The spaces of `reached` whose agents read an alert as `reader` does.
+fn read_by(reached: &mut Reached, reader: Reader) -> &mut Vec<ReachedSpace> {
+    match reader {
+        Reader::Now => &mut reached.now,
+        Reader::OnStart => &mut reached.on_start,
+        Reader::Nobody => &mut reached.without_agent,
     }
 }
 
-enum Outcome<'a> {
-    Reached(&'a mut Vec<ReachedSpace>),
-    Refused(&'a mut Vec<RefusedSpace>, String),
+fn reached(space: &Space) -> ReachedSpace {
+    ReachedSpace {
+        space: recipient(space),
+        worktree: space.worktree().is_some(),
+    }
 }
 
-impl Outcome<'_> {
-    fn space(self, space: &Space) {
-        let reached = ReachedSpace {
-            space: recipient(space),
-            worktree: space.worktree().is_some(),
-        };
-        match self {
-            Self::Reached(spaces) => spaces.push(reached),
-            Self::Refused(refused, error) => refused.push(refusal(reached, error)),
-        }
+/// A space of this machine or another, as an alert's outcome names it.
+fn reached_of(space: &Located) -> ReachedSpace {
+    match space {
+        Located::Here(space) => reached(space),
+        Located::Elsewhere { space, .. } => ReachedSpace {
+            space: Recipient {
+                number: space.space.number,
+                id: space.space.id.clone(),
+                name: space.space.name.clone(),
+            },
+            worktree: space.space.worktree.is_some(),
+        },
     }
 }
 
@@ -571,10 +583,7 @@ pub fn recipient(space: &Space) -> Recipient {
 }
 
 fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
-    crate::log!(
-        "alert to every agent refused by {}: {error}",
-        space.space.id
-    );
+    crate::log!("alert to a set refused by {}: {error}", space.space.id);
     RefusedSpace { space, error }
 }
 

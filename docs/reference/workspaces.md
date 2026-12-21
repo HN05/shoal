@@ -383,7 +383,7 @@ controls.
 
 `--pr` and `--issue`, with a number or URL, stand in for the space argument of
 a command that acts on a space, as in `shoal attach --pr 21` or
-`shoal send --issue 4117 "…"`. The item selects a space the way
+`shoal files --issue 4117`. The item selects a space the way
 [Find the spaces of an item](#find-the-spaces-of-an-item) finds it: a space on
 any machine of the network that the item is assigned to or that opened it,
 within the caller's scope.

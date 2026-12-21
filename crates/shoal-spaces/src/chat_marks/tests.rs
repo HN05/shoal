@@ -20,15 +20,20 @@ pub(super) fn marks() -> Vec<StoredMark> {
         {"execution_id": "run-4", "alert": {"to": {"space": {"space": "child"}},
             "recipients": {"kind": "space",
                 "space": {"number": 3, "id": "child", "name": "child"}}}},
-        {"execution_id": "run-5", "alert": {"to": {"all": {"repository": {"id": "repo"}}},
-            "recipients": {"kind": "all", "repository": "repo"}}},
-        {"execution_id": "run-6", "alert": {"to": {"all": {"repository": "shoal"}},
-            "recipients": {"kind": "all"}}},
-        {"execution_id": "run-7",
-            "alert": {"to": {"all": {"repository": {"value": "../shoal", "path": "/work/shoal"}}},
-            "recipients": {"kind": "all"}}},
-        {"execution_id": "run-8", "alert": {"to": {"all": {}}, "recipients": {"kind": "all"}}},
+        {"execution_id": "run-5", "alert": {"to": {"spaces": {"spaces": []}},
+            "recipients": {"kind": "spaces", "spaces": []}}},
+        {"execution_id": "run-6", "alert": {"to": {"spaces": {"spaces": []}},
+            "recipients": {"kind": "spaces", "spaces": []}}},
+        {"execution_id": "run-7", "alert": {"to": {"spaces": {"spaces": []}},
+            "recipients": {"kind": "spaces", "spaces": []}}},
+        {"execution_id": "run-8", "alert": {"to": {"spaces": {"spaces": []}},
+            "recipients": {"kind": "spaces", "spaces": []}}},
         {"execution_id": "run-9", "post": 1},
+        {"execution_id": "run-10", "alert": {"to": {"spaces": {"spaces": ["child", "sibling"]}},
+            "recipients": {"kind": "spaces", "spaces": [
+                {"number": 3, "id": "child", "name": "child"},
+                {"number": 4, "id": "sibling", "name": "sibling"},
+            ]}, "wake": true}},
     ]);
     serde_json::from_value(samples).unwrap()
 }

@@ -347,8 +347,9 @@ with `shoal start` receives its own issue and PR activity, and its coordinator
 hears, as one line, only when an assigned PR merges or closes unmerged.
 
 ```sh
-shoal send --space <child> "<text>"   # --body-file F, --attach FILE
-shoal send <thread> "<answer>"           # In a thread it holds you in
+shoal send <child> "<text>"         # --body-file F, --attach FILE, --wake
+shoal send s.//s "<text>" --yes     # Each space below yours
+shoal send <thread> "<answer>"      # In a thread it holds you in
 shoal stop <child>                  # --skip-children stops only the child
 shoal interrupt <child>             # Cancel its agent's turn, keeping it running
 shoal restart <child>               # Its agent, a workspace's or a chat's
@@ -1020,8 +1021,9 @@ and `--draft` also returns the PR to draft.
 ```sh
 shoal send "<text>" [--attach FILE]   # Up: to your coordinator
 shoal send "<text>" --wake            # Starts the recipient's next turn
-shoal send --space <child> "<text>"   # Down: to the agent of a space below
-shoal send --in-chat [--space S] [--attach FILE]  # Your turn's final message
+shoal send <child> "<text>"           # Down: to the agent of a space below
+shoal send s3/s:-done "<text>" --yes  # Down: to each member of a set
+shoal send [S] --in-chat [--attach FILE]  # Your turn's final message
 shoal alert list [--unread]           # Your space's alerts
 shoal alert withdraw a7               # Take back one you sent, until it is read
 ```
@@ -1035,10 +1037,13 @@ now, such as to stop a server that holds your port. Shoal's own alerts wake or w
 their kind: answers, decisions, reviews and failures wake, and notices such as
 machine load wait. A post in a thread always wakes.
 
-Without `--space`, `shoal send` goes up to your coordinator, as one line. `--space`, `--all` and `--repo` send it down to the agents
-below. `shoal send` prints each alert's number. Its sender withdraws it by
-that number until it is read. `--space` names the space it went to, which may
-be on another machine.
+Without a space first, `shoal send` goes up to your coordinator, as one line.
+A space's selector first sends it down to that space's agent, and a set of
+spaces, such as `s.//s` or `r12/s`, to each member's in your scope after
+listing them, which needs `--yes` without a terminal. A member that refuses it
+is listed as refused. `shoal send` prints each alert's number. Its sender
+withdraws it by that number until it is read. `shoal alert withdraw --space`
+names the space it went to, which may be on another machine.
 
 The user, Shoal and your coordinator send your space alerts, such as a request
 to free memory or disk space. Hooks deliver them with PR activity. A new alert

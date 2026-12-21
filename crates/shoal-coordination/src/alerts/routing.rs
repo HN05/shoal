@@ -1,6 +1,5 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
-use shoal_daemon_base::callers::reach::Need;
 
 use anyhow::bail;
 use shoal_store::tree::{self, OwnAgents, Receiver};
@@ -10,19 +9,8 @@ use crate::{
     daemon::PassedUp,
     model::Space,
     notifications::Source,
-    repository::Selector,
-    scope::Caller,
 };
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceSelector;
-
-pub enum Route<'a> {
-    Space(&'a SpaceSelector),
-    All {
-        caller: &'a Caller,
-        repository: Option<&'a Selector>,
-    },
-}
+use shoal_ids::space_ids::SpaceId;
 
 pub enum Recipients {
     Coordinator(SpaceId),
@@ -180,28 +168,6 @@ impl Coordination {
         Box::pin(daemon.relay().pass_up(above, event)).await
     }
 
-    pub async fn route(&self, daemon: &dyn Daemon, route: Route<'_>) -> Result<Recipients> {
-        match route {
-            Route::Space(selector) => {
-                let space = daemon.spaces().space(selector).await?;
-                let reader = Self::reader(&daemon.agents().own_agents().await?, &space.id);
-                Ok(Recipients::Spaces(vec![(space, reader)]))
-            }
-            Route::All { caller, repository } => {
-                let below = self.reach(daemon, caller, Need::Below).await?;
-                let spaces = self
-                    .agents_within(
-                        daemon,
-                        repository,
-                        below.root.as_ref(),
-                        Some(&caller.space_id),
-                    )
-                    .await?;
-                Ok(Recipients::Spaces(spaces))
-            }
-        }
-    }
-
     /// An agent's event in a space without an agent of its own comes from the
     /// party that acts there, its coordinator, and goes on to the party above
     /// that one.
@@ -230,49 +196,7 @@ impl Coordination {
         })
     }
 
-    async fn agents_within(
-        &self,
-        daemon: &dyn Daemon,
-        repository: Option<&Selector>,
-        below: Option<&SpaceId>,
-        sender: Option<&SpaceId>,
-    ) -> Result<Vec<(Space, Reader)>> {
-        let repository = match repository {
-            Some(repository) => Some(
-                daemon
-                    .repositories()
-                    .repository(repository.clone())
-                    .await?
-                    .id,
-            ),
-            None => None,
-        };
-        let mut spaces = daemon.spaces().spaces_within(below).await?;
-        spaces.retain(|space| self.addressed(daemon, space, repository.as_ref(), sender));
-        spaces.sort_by(|a, b| a.name.cmp(&b.name));
-        let agents = daemon.agents().own_agents().await?;
-        Ok((spaces.into_iter())
-            .map(|space| {
-                let reader = Self::reader(&agents, &space.id);
-                (space, reader)
-            })
-            .filter(|(_, reader)| *reader != Reader::Nobody)
-            .collect())
-    }
-
-    fn addressed(
-        &self,
-        daemon: &dyn Daemon,
-        space: &Space,
-        repository: Option<&RepositoryId>,
-        sender: Option<&SpaceId>,
-    ) -> bool {
-        Some(&space.id) != sender
-            && repository.is_none_or(|repository| Some(repository) == space.repository_id())
-            && !daemon.spaces().being_removed(space)
-    }
-
-    fn reader(agents: &OwnAgents, id: &SpaceId) -> Reader {
+    pub(super) fn reader(agents: &OwnAgents, id: &SpaceId) -> Reader {
         if agents.runs(id) {
             Reader::Now
         } else if agents.has(id) {

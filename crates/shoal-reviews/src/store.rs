@@ -269,16 +269,6 @@ pub(crate) fn is_reviewer(state: &State, id: &SpaceId) -> bool {
     written_by(state, OpenerKind::Reviewer, id).next().is_some()
 }
 
-pub(crate) fn reviewer_spaces(state: &State) -> Vec<SpaceId> {
-    let reviewers = (state.all::<ReviewKind>())
-        .filter(|review| review.opener == OpenerKind::Reviewer)
-        .map(|review| review.opener_id.clone());
-    let mut spaces: Vec<SpaceId> = reviewers.collect();
-    spaces.sort();
-    spaces.dedup();
-    spaces
-}
-
 pub(crate) fn finished_by(
     db: &Read<'_>,
     records: &dyn Records,

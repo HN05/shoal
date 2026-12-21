@@ -2,6 +2,7 @@
 //! `docs/design/reviews.md` says under Influence: every request group
 //! declares it with no default arm, so a new method decides it.
 use anyhow::Result;
+use shoal_daemon_base::callers::reach::Need;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, SpaceChoice};
 use shoal_protocol::protocol::{
@@ -102,8 +103,8 @@ impl Influencing for Operation {
     }
 }
 
-/// A message down to one space influences its agent. One to every space
-/// below names none, so its handler records it on every reviewer.
+/// A message down to one space influences its agent. One to a set's
+/// members names several, so its handler records it on each it reached.
 impl Influencing for AlertMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
@@ -113,7 +114,7 @@ impl Influencing for AlertMethod {
                 ..
             } => Some(Influenced::of(space, InfluenceKind::Message).acting_as(from)),
             Self::SendAlert {
-                to: AlertTarget::Up | AlertTarget::All { .. },
+                to: AlertTarget::Up | AlertTarget::Spaces { .. },
                 ..
             }
             | Self::ListAlerts { .. }
@@ -320,6 +321,26 @@ pub(super) async fn record_invite(
     for space in spaces {
         (manager.reviews)
             .record_influence(manager, caller, space, InfluenceKind::Message)
+            .await?;
+    }
+    Ok(())
+}
+
+/// A message to a set's `members` influences the agent of each that the
+/// sending of it does not refuse for the caller's scope, recorded before it
+/// goes out, as any influence is.
+pub(super) async fn record_set_message(
+    manager: &Manager,
+    caller: &Caller,
+    members: &[SpaceSelector],
+) -> Result<()> {
+    for member in members {
+        let reached = (manager.coordination).reached_space(manager, caller, member, Need::Below);
+        if reached.await.is_err() {
+            continue;
+        }
+        (manager.reviews)
+            .record_influence(manager, caller, member, InfluenceKind::Message)
             .await?;
     }
     Ok(())

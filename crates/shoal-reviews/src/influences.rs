@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{OnRemove, Reference};
@@ -11,8 +10,6 @@ use shoal_store::{Key, State, Write};
 
 use crate::reviews::{InfluenceKind, Review, ReviewId};
 use crate::{Reviews, daemon::Daemon, store};
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::repository::Selector;
 
 shoal_store::stored_record! {
     pub(crate) InfluencesKind(StoredInfluences) kind reviewer_influences {
@@ -84,63 +81,6 @@ impl Reviews {
             })
             .await
     }
-
-    /// Call this before the message goes out, since the message names none
-    /// of the reviewers.
-    pub async fn record_broadcast_influence(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        repository: Option<&Selector>,
-    ) -> Result<()> {
-        if !caller.influences_reviewers() {
-            return Ok(());
-        }
-        let repository = match repository {
-            Some(selector) => Some(
-                daemon
-                    .repositories()
-                    .select_repository(selector.clone())
-                    .await?
-                    .id,
-            ),
-            None => None,
-        };
-        let reviewers = store::reviewer_spaces(&self.store.state());
-        for reviewer in reviewers {
-            if reached(daemon, caller, &reviewer, repository.as_ref()).await {
-                (self.record_influence_on(caller, &reviewer, InfluenceKind::Message)).await?;
-            }
-        }
-        Ok(())
-    }
-}
-
-async fn reached(
-    daemon: &dyn Daemon,
-    caller: &Caller,
-    reviewer: &SpaceId,
-    repository: Option<&RepositoryId>,
-) -> bool {
-    let controls = daemon.scope().reaches(caller, reviewer, Question::Control);
-    let controls = controls.await.unwrap_or(false);
-    let workspace = daemon.spaces().workspace_by_id(reviewer).await.ok();
-    let of = workspace
-        .as_ref()
-        .map(|workspace| workspace.repository_id());
-    broadcast_reaches(controls, of, repository)
-}
-
-pub(crate) fn broadcast_reaches(
-    controls: bool,
-    of: Option<&RepositoryId>,
-    repository: Option<&RepositoryId>,
-) -> bool {
-    let in_repository = match repository {
-        Some(repository) => of == Some(repository),
-        None => of.is_some(),
-    };
-    controls && in_repository
 }
 
 impl Reviews {

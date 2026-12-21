@@ -18,20 +18,26 @@ use crate::{
     },
     client::alerts,
     forge::items::attach::Attachment,
-    repository::Selector,
 };
 use shoal_protocol::references::WrittenIn;
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    alerts::{ReachedSpace, RefusedSpace, Sent},
+    alerts::{MissingSpace, ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
     threads::ThreadNumber,
 };
+use shoal_selectors::{Kind, Position, Refusal};
 
 pub(super) enum Sending {
-    Alert(Option<String>),
+    /// An alert to the spaces `to` names, or without it up to the
+    /// coordinator or to a picked space.
+    Alert {
+        to: Option<SpaceArg>,
+        text: Option<String>,
+    },
     /// The turn's final message as an alert.
-    AlertInChat,
+    AlertInChat(Option<SpaceArg>),
     Post {
         thread: ThreadNumber,
         text: Option<String>,
@@ -46,33 +52,39 @@ pub(super) enum Sending {
     },
 }
 
+/// What a send's first argument may name.
+const SENT_TO: Position =
+    Position::of(&[Kind::Space, Kind::Thread, Kind::Post, Kind::Issue, Kind::Pr]);
+
+/// What a send's first argument names.
+enum To {
+    Conversation(ConversationArg),
+    /// A space or a set of spaces.
+    Spaces(SpaceArg),
+}
+
 pub(super) struct Given {
     pub body_file: bool,
     pub in_chat: bool,
     pub attached: bool,
-    pub recipients: bool,
     pub wake: bool,
 }
 
-/// A thread's number with text posts in that thread, as does a single argument
-/// with `--body-file` or another post option, or one with `--attach` that
-/// names a conversation. Any other single argument is an alert's text. A post
-/// goes to the thread's other side, so it takes no recipients, and one from
-/// the chat carries no files.
+/// A target with text sends to that target, as does a single target with
+/// `--body-file` or another post option, or with `--attach` where it names
+/// a target. Any other single argument is an alert's text. A post goes to
+/// the thread's other side, and one from the chat carries no files.
 pub(super) fn sending(args: Vec<String>, post: &PostArgs, given: Given) -> Result<Sending> {
     let sending = sending_of(args, post, &given)?;
     let posts = matches!(sending, Sending::Post { .. } | Sending::PostInChat(_));
-    if given.recipients && posts {
-        bail!("a post goes to its thread's other side; --space, --all and --repo name an alert's");
-    }
     if given.wake && posts {
         bail!("a post always wakes its thread's other side; --wake is an alert's");
     }
+    let alerts = matches!(sending, Sending::Alert { .. } | Sending::AlertInChat(_));
+    if alerts && post.given() {
+        bail!("name the thread to post in: shoal send <thread> \"<text>\"");
+    }
     if let Sending::Comment { to, .. } = &sending {
-        ensure!(
-            !given.recipients,
-            "a comment goes to its issue or PR; --space, --all and --repo name an alert's"
-        );
         ensure!(
             !post.given(),
             "a forge's conversation takes text and files; only a Shoal thread takes a post's other options"
@@ -102,54 +114,72 @@ fn sending_of(args: Vec<String>, post: &PostArgs, given: &Given) -> Result<Sendi
         (_, Some(_)) if given.in_chat => {
             bail!("--in-chat takes no text: your turn's final message is the text")
         }
-        (Some(to), None) if given.in_chat => match conversation(&to)? {
-            ConversationArg::Thread(thread) => Sending::PostInChat(thread),
-            _ => bail!("--in-chat posts your turn's final message in a Shoal thread"),
+        (Some(to), None) if given.in_chat => match to_of(&to)? {
+            To::Conversation(ConversationArg::Thread(thread)) => Sending::PostInChat(thread),
+            To::Spaces(spaces) => Sending::AlertInChat(Some(spaces)),
+            To::Conversation(_) => {
+                bail!("--in-chat sends your turn's final message to a Shoal thread or to spaces")
+            }
         },
-        (None, None) if given.in_chat => Sending::AlertInChat,
-        (Some(to), Some(text)) => to_conversation(conversation(&to)?, Some(text))?,
-        (Some(to), None) if given.body_file || post.given() => {
-            to_conversation(conversation(&to)?, None)?
-        }
-        (Some(to), None) if given.attached && !given.recipients => match conversation_arg(&to) {
-            Ok(conversation) => to_conversation(conversation, None)?,
-            Err(_) => Sending::Alert(Some(to)),
+        (None, None) if given.in_chat => Sending::AlertInChat(None),
+        (Some(to), Some(text)) => sending_to(to_of(&to)?, Some(text))?,
+        (Some(to), None) if given.body_file || post.given() => sending_to(to_of(&to)?, None)?,
+        (Some(to), None) if given.attached => match to_of(&to) {
+            Ok(to) => sending_to(to, None)?,
+            Err(_) => Sending::Alert {
+                to: None,
+                text: Some(to),
+            },
         },
-        (text, _) if !post.given() => Sending::Alert(text),
-        _ => bail!("name the thread to post in: shoal send <thread> \"<text>\""),
+        (text, _) => Sending::Alert { to: None, text },
     })
 }
 
-fn conversation(text: &str) -> Result<ConversationArg> {
-    conversation_arg(text).map_err(anyhow::Error::msg)
+/// What `text` names to send to: a thread, issue, PR or one of their posts,
+/// else a space or a set of spaces.
+fn to_of(text: &str) -> Result<To> {
+    if let Ok(conversation) = conversation_arg(text) {
+        return Ok(To::Conversation(conversation));
+    }
+    // Several kinds fit here, so a bare number takes no space.
+    if let Err(refusal @ Refusal::NoKind { .. }) = SENT_TO.parse(text) {
+        bail!(refusal);
+    }
+    match SpaceArg::parse(text) {
+        Ok(SpaceArg::Item(_)) => {
+            bail!("name an issue's or PR's spaces as a set, such as i42/s or pr42/s")
+        }
+        Ok(spaces) => Ok(To::Spaces(spaces)),
+        Err(_) => bail!(
+            "`{text}` names nothing to send to: give a space or set of spaces, such as s12 or s3/s, a thread, such as t2, or an issue or PR, such as pr42"
+        ),
+    }
 }
 
-/// What sending `text` to `to` is: a post in a Shoal thread, or a comment
-/// on an issue or PR or in a review thread.
-fn to_conversation(to: ConversationArg, text: Option<String>) -> Result<Sending> {
+/// What sending `text` to `to` is: an alert to spaces, a post in a Shoal
+/// thread, or a comment on an issue or PR or in a review thread.
+fn sending_to(to: To, text: Option<String>) -> Result<Sending> {
     Ok(match to {
-        ConversationArg::Thread(thread) => Sending::Post { thread, text },
-        ConversationArg::ThreadPost { thread, .. } => {
+        To::Spaces(spaces) => Sending::Alert {
+            to: Some(spaces),
+            text,
+        },
+        To::Conversation(ConversationArg::Thread(thread)) => Sending::Post { thread, text },
+        To::Conversation(ConversationArg::ThreadPost { thread, .. }) => {
             bail!("a post goes to its whole thread: shoal send {thread} \"<text>\"")
         }
-        to => Sending::Comment { to, text },
+        To::Conversation(to) => Sending::Comment { to, text },
     })
-}
-
-pub(super) enum Recipients {
-    /// The agent of the named space, else the coordinator of the caller's
-    /// own, or for the user's terminal the current or a picked space's.
-    Space(Option<SpaceArg>),
-    All,
-    /// Every agent of the named repository's workspaces and chats, else the
-    /// current one's or a picked one's.
-    Repository(Option<String>),
 }
 
 impl LeafCommand for SendArgs {
     const PATH: &'static [&'static str] = &["send"];
     const EFFECT: Effect = Effect::Action;
     type Output = Delivered;
+
+    fn answer(&self) -> Option<bool> {
+        Some(self.confirmation.yes)
+    }
 }
 
 /// An alert's text as given: on the command line or in a file.
@@ -160,7 +190,7 @@ pub(super) struct Text {
 
 pub(super) async fn send(
     ctx: &CommandContext<SendArgs>,
-    recipients: Recipients,
+    to: Option<SpaceArg>,
     text: Text,
     attach: Vec<String>,
     wake: bool,
@@ -168,7 +198,7 @@ pub(super) async fn send(
     let message = message_text(text.message, text.body_file, !attach.is_empty())?;
     let attachments = attachments(&attach)?;
     let from = super::alerts::sending_space(ctx).await?;
-    let to = target(ctx, recipients, &alerting()).await?;
+    let to = target(ctx, to, &alerting()).await?;
     let written_in = WrittenIn::Here(ui::current_directory()?);
     let sent = (alerts::send(to, from, written_in, message, attachments, wake))
         .send(&ctx.paths)
@@ -179,7 +209,7 @@ pub(super) async fn send(
 /// The files are checked now and copied once the turn ends.
 pub(super) async fn send_in_chat(
     ctx: &CommandContext<SendArgs>,
-    recipients: Recipients,
+    to: Option<SpaceArg>,
     attach: Vec<String>,
     wake: bool,
 ) -> Result<i32> {
@@ -192,34 +222,44 @@ pub(super) async fn send_in_chat(
     );
     let attachments = attachments(&attach)?;
     shoal_protocol::files::check_sent(&attachments)?;
-    let to = target(ctx, recipients, &marking()).await?;
+    let to = target(ctx, to, &marking()).await?;
     let marked = (alerts::send_in_chat(to, attachments, wake))
         .send(&ctx.paths)
         .await?;
     in_chat::show(ctx, marked)
 }
 
-/// Where `recipients` sends: a process in a space of its own sends up
-/// without a space; a picker offers the spaces `acting`, what the alert
-/// sends to the picked one, reaches.
-async fn target(ctx: &Context, recipients: Recipients, acting: &Acting) -> Result<AlertTarget> {
-    Ok(match recipients {
-        Recipients::Space(None) if super::alerts::in_own_space(ctx) => AlertTarget::Up,
-        Recipients::Space(space) => {
+/// Where an alert to `to` goes: a space, or each member of a set that
+/// `acting` reaches but the sender's own space, which the user confirms
+/// first. Without `to`, a process in a space of its own
+/// sends up, and a picker offers the spaces `acting`, what the alert sends
+/// to the picked one, reaches.
+async fn target(ctx: &Context, to: Option<SpaceArg>, acting: &Acting) -> Result<AlertTarget> {
+    Ok(match to {
+        None if super::alerts::in_own_space(ctx) => AlertTarget::Up,
+        Some(SpaceArg::Set(set)) => {
+            let own = match super::alerts::in_own_space(ctx) {
+                true => match super::alerts::own_space(ctx).await? {
+                    SpaceSelector::Id(id) => Some(id),
+                    _ => None,
+                },
+                false => None,
+            };
+            AlertTarget::Spaces {
+                spaces: ui::confirmed_members_but(ctx, set, acting, own.as_ref()).await?,
+            }
+        }
+        space => {
             let space = ui::maybe_space_of(ctx, space).await?;
             AlertTarget::Space {
                 space: ui::select_space(ctx, space, Fallback::Picker(acting)).await?,
             }
         }
-        Recipients::All => AlertTarget::All { repository: None },
-        Recipients::Repository(repository) => AlertTarget::All {
-            repository: Some(chosen_repository(ctx, repository).await?),
-        },
     })
 }
 
 fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
-    let refused = !sent.reached.refused.is_empty();
+    let refused = !(sent.reached.refused.is_empty() && sent.reached.missing.is_empty());
     ctx.show(sent, |sent| {
         let reached = &sent.reached;
         if let [id] = sent.alerts.as_slice() {
@@ -237,7 +277,7 @@ fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
         show_reached("Sent to:", &reached.now);
         show_reached("Queued for when their agent next runs:", &reached.on_start);
         show_reached("Queued until an agent starts in:", &reached.without_agent);
-        show_refused(&reached.refused);
+        show_refused(&reached.refused, &reached.missing);
     })?;
     Ok(i32::from(refused))
 }
@@ -252,13 +292,16 @@ fn show_reached(heading: &str, spaces: &[ReachedSpace]) {
     }
 }
 
-fn show_refused(refused: &[RefusedSpace]) {
-    if refused.is_empty() {
+fn show_refused(refused: &[RefusedSpace], missing: &[MissingSpace]) {
+    if refused.is_empty() && missing.is_empty() {
         return;
     }
     outln!("Not sent to:");
     for refusal in refused {
         outln!("  {}: {}", reached_label(&refusal.space), refusal.error);
+    }
+    for missing in missing {
+        outln!("  {}: {}", missing.space, missing.error);
     }
 }
 
@@ -266,20 +309,6 @@ fn reached_label(reached: &ReachedSpace) -> String {
     match reached.worktree {
         true => reached.space.label(),
         false => format!("{} (chat)", reached.space.label()),
-    }
-}
-
-async fn chosen_repository(ctx: &Context, repository: Option<String>) -> Result<Selector> {
-    match repository {
-        Some(repository) => ui::named_repository(ctx, repository).await,
-        None => {
-            let repos = crate::client::repositories::list(&ctx.paths).await?;
-            Ok(
-                super::issues::current_repository(ctx, repos, "pass --repo <repository>")
-                    .await?
-                    .into(),
-            )
-        }
     }
 }
 

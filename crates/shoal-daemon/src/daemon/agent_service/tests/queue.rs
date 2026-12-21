@@ -646,7 +646,7 @@ async fn a_recovered_load_stopped_agent_names_what_holds_its_restore() {
 }
 
 #[tokio::test]
-async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
+async fn a_waking_message_to_a_set_restores_an_idle_stopped_member() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     limit_globally(&manager, 1);
@@ -682,15 +682,15 @@ async fn a_message_to_every_agent_restores_an_idle_stopped_agent() {
     let restoring = await_restore(&manager, &execution).await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(manager.agents.queue_entries(&*manager,).await.unwrap()[0].waits_for_update());
-    let reached = manager
-        .coordination
-        .send_all_message(
-            &*manager,
-            Caller::root(),
-            None,
-            "Rebase onto main".into(),
-            Vec::new(),
-        )
+    let to = crate::protocol::AlertTarget::Spaces {
+        spaces: vec![SpaceSelector::id(&idle.id)],
+    };
+    let outgoing = crate::daemon::alerts::Outgoing {
+        wake: true,
+        ..crate::daemon::alerts::Outgoing::text("Rebase onto main".into())
+    };
+    let reached = (manager.coordination)
+        .send_alert(&*manager, Caller::root(), to, outgoing)
         .await
         .unwrap();
     assert_eq!(

@@ -50,7 +50,7 @@ pub use rows::*;
 pub use several::{Report, confirm_losses, failure, losses_text, pick_many, pick_many_selected};
 pub use skill_sources::pick_skill_source;
 pub use sources::{pick_branch, pick_source};
-pub use space_sets::{SetSpaces, listing};
+pub use space_sets::{SetSpaces, confirmed_members_but, listing};
 pub use spaces::*;
 pub use views::*;
 pub use workspaces::*;

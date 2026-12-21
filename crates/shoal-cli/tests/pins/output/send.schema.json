@@ -673,18 +673,19 @@
         {
           "properties": {
             "kind": {
-              "const": "all",
+              "const": "spaces",
               "type": "string"
             },
-            "repository": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "spaces": {
+              "items": {
+                "$ref": "#/$defs/Recipient"
+              },
+              "type": "array"
             }
           },
           "required": [
-            "kind"
+            "kind",
+            "spaces"
           ],
           "type": "object"
         }
@@ -753,6 +754,21 @@
       "required": [
         "selector",
         "kind"
+      ],
+      "type": "object"
+    },
+    "MissingSpace": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "space": {
+          "$ref": "#/$defs/SpaceSelector"
+        }
+      },
+      "required": [
+        "space",
+        "error"
       ],
       "type": "object"
     },
@@ -1261,6 +1277,12 @@
           },
           "type": "array"
         },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/MissingSpace"
+          },
+          "type": "array"
+        },
         "now": {
           "items": {
             "$ref": "#/$defs/ReachedSpace"
@@ -1453,6 +1475,9 @@
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
+    },
+    "SpaceSelector": {
+      "type": "string"
     },
     "Surface": {},
     "Thread": {

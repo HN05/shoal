@@ -596,9 +596,8 @@ fn an_idle_codex_with_updates_is_prompted_in_its_zmx_session() {
     fixture.add("prompted");
     fixture.ok(&[
         "send",
-        "Rebase onto main",
-        "--space",
         &fixture.id("prompted"),
+        "Rebase onto main",
         "--wake",
     ]);
     let home = fixture.root.path();

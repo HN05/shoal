@@ -64,19 +64,6 @@ fn an_influence_touches_the_pending_review_and_those_with_open_findings() {
 }
 
 #[test]
-fn a_broadcast_reaches_a_reviewer_the_sender_controls_in_its_repository() {
-    let (repo, other) = (RepositoryId::from("repo"), RepositoryId::from("other"));
-    assert!(broadcast_reaches(true, Some(&repo), None));
-    assert!(broadcast_reaches(true, Some(&repo), Some(&repo)));
-    assert!(!broadcast_reaches(true, Some(&other), Some(&repo)));
-    assert!(!broadcast_reaches(false, Some(&repo), None));
-    assert!(
-        !broadcast_reaches(true, None, None),
-        "a reviewer gone meanwhile"
-    );
-}
-
-#[test]
 fn an_agreement_brings_every_earlier_influence_into_its_review() {
     let mut influences = influences().remove(0).influences;
     assert!(touch_all(&mut influences, ReviewId(2)));

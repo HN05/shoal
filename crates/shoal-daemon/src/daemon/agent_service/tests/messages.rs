@@ -8,7 +8,6 @@ use crate::{
     },
     protocol::{AlertMethod, AlertTarget, AlertsFor},
 };
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
@@ -299,7 +298,7 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
 }
 
 #[tokio::test]
-async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
+async fn a_message_to_a_set_reaches_the_members_below_the_sender_but_its_own() {
     let (temp, manager) = manager().await;
     let parent = workspace(&temp, &manager, "parent").await;
     let child = manager
@@ -335,57 +334,16 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
     for workspace in [&parent, &child, &sibling, &outside] {
         running.push(run_agent(&manager, workspace).await);
     }
-    // Chats run with this process as their agent.
-    let mut chats = Vec::new();
-    for (repository, name) in [
-        (parent.repository_id(), "planning"),
-        (parent.repository_id(), "sender"),
-        (&elsewhere.id, "other"),
-    ] {
-        let chat = manager
-            .start_chat(
-                repository.clone().into(),
-                name.into(),
-                "claude".into(),
-                None,
-            )
-            .await
-            .unwrap();
-        chats.push(chat);
-    }
-    // The user reaches every space; a workspace's process only those below
-    // its own, but its own.
-    let send = |repository: Option<&RepositoryId>, below: Option<SpaceId>| {
-        let caller = below.map_or_else(|| Caller::root().clone(), scoped);
-        let manager = &manager;
-        let repository = repository.cloned().map(Into::into);
-        async move {
-            manager
-                .coordination
-                .send_all_message(
-                    &**manager,
-                    &caller,
-                    repository.as_ref(),
-                    "Rebase onto main".into(),
-                    Vec::new(),
-                )
-                .await
-                .unwrap()
-        }
-    };
-    let reached = send(None, None).await.reached.now;
+    // The user reaches every member; a workspace's process only those below
+    // its own, and never its own.
+    let members = [&parent, &child, &sibling, &outside].map(|workspace| workspace.id.clone());
+    let reached = send_to_set(&manager, Caller::root(), &members).await;
     assert_eq!(
-        names(&reached),
-        [
-            "child", "other", "outside", "parent", "planning", "sender", "sibling"
-        ]
-    );
-    let reached = send(Some(parent.repository_id()), None).await.reached.now;
-    assert_eq!(
-        names(&reached),
-        ["child", "parent", "planning", "sender", "sibling"]
+        names(&reached.reached.now),
+        ["child", "outside", "parent", "sibling"]
     );
     // The repeat collapses into the unread message.
+    send_to_set(&manager, Caller::root(), &members).await;
     for workspace in [&parent, &child, &sibling, &outside] {
         let messages = manager
             .agents
@@ -402,51 +360,40 @@ async fn a_message_to_all_reaches_running_agents_and_chats_below_the_sender() {
             .unwrap()
             .is_empty()
     );
-    let reached = send(None, Some(parent.id.clone())).await;
+    let reached = send_to_set(&manager, &scoped(parent.id.clone()), &members).await;
     assert_eq!(names(&reached.reached.now), ["child"]);
-    assert!(send(None, Some(child.id.clone())).await.reached.is_empty());
-    // A workspace process names only its own repository, or none.
-    manager
-        .agents
-        .executions()
-        .issue_scope(
-            "scope".into(),
-            Caller {
-                space_id: parent.id.clone(),
-                execution: None,
-                granted: None,
-                access: Access::Full,
-                vouched: None,
-                device: None,
-            },
-        )
-        .await;
-    for (repository, allowed) in [
-        (Some(parent.repository_id()), true),
-        (Some(&elsewhere.id), false),
-        (None, true),
-    ] {
-        let mut method = AlertMethod::SendAlert {
-            from: None,
-            to: AlertTarget::All {
-                repository: repository.cloned().map(Into::into),
-            },
-            message: "Rebase onto main".into(),
-            attachments: Vec::new(),
-            written_in: WrittenIn::HERE,
-            wake: false,
-        };
-        assert_eq!(
-            scope::authorize(&manager, Some(&"scope".into()), &mut method)
-                .await
-                .is_ok(),
-            allowed
-        );
-    }
+    let refused: Vec<_> = (reached.reached.refused.iter())
+        .map(|refused| refused.space.space.name.as_str())
+        .collect();
+    assert_eq!(refused, ["sibling", "outside"]);
+    // A member removed since the set resolved leaves the others theirs.
+    let members = [SpaceId::from("removed"), child.id.clone()];
+    let reached = send_to_set(&manager, Caller::root(), &members).await;
+    assert_eq!(names(&reached.reached.now), ["child"]);
+    let missing: Vec<_> = (reached.reached.missing.iter())
+        .map(|missing| missing.space.to_string())
+        .collect();
+    assert_eq!(missing, ["removed"]);
+}
+
+/// Send a message from `caller` to the members of a set, `members`.
+async fn send_to_set(
+    manager: &Manager,
+    caller: &Caller,
+    members: &[SpaceId],
+) -> shoal_protocol::alerts::Sent {
+    let to = AlertTarget::Spaces {
+        spaces: members.iter().map(SpaceSelector::id).collect(),
+    };
+    let outgoing = crate::daemon::alerts::Outgoing::text("Rebase onto main".into());
+    let sent = manager
+        .coordination
+        .send_alert(manager, caller, to, outgoing);
+    sent.await.unwrap()
 }
 
 #[tokio::test]
-async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_being_removed() {
+async fn a_message_to_a_set_from_a_coordinator_reaches_its_chats_below_it_not_being_removed() {
     let (temp, manager) = manager().await;
     let parent = workspace(&temp, &manager, "parent").await;
     let mut chats = Vec::new();
@@ -475,23 +422,18 @@ async fn a_message_to_all_from_a_coordinator_reaches_the_chats_below_it_not_bein
         chats.push(manager.run_chat_agent(chat, None).await.unwrap());
     }
     let _removal = manager.spaces.space_removals.reserve(&chats[1].id).unwrap();
-    let reached = manager
-        .coordination
-        .send_all_message(
-            &*manager,
-            &scoped(parent.id.clone()),
-            None,
-            "Rebase onto main".into(),
-            Vec::new(),
-        )
-        .await
-        .unwrap();
+    let members: Vec<_> = chats.iter().map(|chat| chat.id.clone()).collect();
+    let reached = send_to_set(&manager, &scoped(parent.id.clone()), &members).await;
     assert_eq!(names(&reached.reached.now), ["below"]);
-    assert!(reached.reached.on_start.is_empty() && reached.reached.refused.is_empty());
+    assert!(reached.reached.on_start.is_empty());
+    let refused: Vec<_> = (reached.reached.refused.iter())
+        .map(|refused| refused.space.space.name.as_str())
+        .collect();
+    assert_eq!(refused, ["removing", "beside"]);
 }
 
 #[tokio::test]
-async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_them() {
+async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting_them() {
     let (temp, manager) = manager().await;
     let running = workspace(&temp, &manager, "running").await;
     let _execution = run_agent(&manager, &running).await;
@@ -572,17 +514,11 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
     }
     // Its agent reaches nobody once discarded, as a workspace's does.
     crate::daemon::test_support::discard_agent(&manager, &chat("discarded").id).await;
-    let reached = manager
-        .coordination
-        .send_all_message(
-            &*manager,
-            Caller::root(),
-            None,
-            "Rebase onto main".into(),
-            Vec::new(),
-        )
-        .await
-        .unwrap();
+    let mut members: Vec<_> = [&running, &stopped, &queued, &without, &reattaching, &full]
+        .map(|workspace| workspace.id.clone())
+        .into();
+    members.extend(chats.iter().map(|chat| chat.id.clone()));
+    let reached = send_to_set(&manager, Caller::root(), &members).await;
     let [refused] = reached.reached.refused.as_slice() else {
         panic!("{:?}", reached.reached.refused);
     };
@@ -603,7 +539,12 @@ async fn a_message_to_all_waits_for_stopped_and_queued_agents_without_starting_t
         names(&reached.reached.on_start),
         ["paused", "queued", "reattaching", "stopped"]
     );
-    for (workspace, unread) in [(&stopped, 1), (&queued, 1), (&without, 0)] {
+    // A member without an agent holds it for one that starts there.
+    assert_eq!(
+        names(&reached.reached.without_agent),
+        ["discarded", "without"]
+    );
+    for (workspace, unread) in [(&stopped, 1), (&queued, 1), (&without, 1)] {
         let messages = manager
             .agents
             .agent_messages(&*manager, &SpaceSelector::id(&workspace.id))

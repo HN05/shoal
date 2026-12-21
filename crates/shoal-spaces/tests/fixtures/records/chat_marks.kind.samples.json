@@ -80,14 +80,12 @@
   {
     "alert": {
       "recipients": {
-        "kind": "all",
-        "repository": "repo"
+        "kind": "spaces",
+        "spaces": []
       },
       "to": {
-        "all": {
-          "repository": {
-            "id": "repo"
-          }
+        "spaces": {
+          "spaces": []
         }
       }
     },
@@ -96,11 +94,12 @@
   {
     "alert": {
       "recipients": {
-        "kind": "all"
+        "kind": "spaces",
+        "spaces": []
       },
       "to": {
-        "all": {
-          "repository": "shoal"
+        "spaces": {
+          "spaces": []
         }
       }
     },
@@ -109,14 +108,12 @@
   {
     "alert": {
       "recipients": {
-        "kind": "all"
+        "kind": "spaces",
+        "spaces": []
       },
       "to": {
-        "all": {
-          "repository": {
-            "path": "/work/shoal",
-            "value": "../shoal"
-          }
+        "spaces": {
+          "spaces": []
         }
       }
     },
@@ -125,10 +122,13 @@
   {
     "alert": {
       "recipients": {
-        "kind": "all"
+        "kind": "spaces",
+        "spaces": []
       },
       "to": {
-        "all": {}
+        "spaces": {
+          "spaces": []
+        }
       }
     },
     "execution_id": "run-8"
@@ -136,5 +136,34 @@
   {
     "execution_id": "run-9",
     "post": 1
+  },
+  {
+    "alert": {
+      "recipients": {
+        "kind": "spaces",
+        "spaces": [
+          {
+            "id": "child",
+            "name": "child",
+            "number": 3
+          },
+          {
+            "id": "sibling",
+            "name": "sibling",
+            "number": 4
+          }
+        ]
+      },
+      "to": {
+        "spaces": {
+          "spaces": [
+            "child",
+            "sibling"
+          ]
+        }
+      },
+      "wake": true
+    },
+    "execution_id": "run-10"
   }
 ]

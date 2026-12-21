@@ -1122,11 +1122,15 @@ fn an_installed_runtime_or_device_completes_by_its_identifier() {
 }
 
 #[test]
-fn send_completes_a_thread_then_no_text() {
-    assert_eq!(
-        completion_for(&["send"], "args"),
-        Some(Completion::ThenText(Target::Threads))
-    );
+fn send_completes_what_it_sends_to_then_no_text() {
+    let Some(Completion::ThenText(Target::Selectors(accepts))) = completion_for(&["send"], "args")
+    else {
+        panic!("send completes no selector first");
+    };
+    use shoal_selectors::Kind;
+    assert!(accepts.sets);
+    let kinds = [Kind::Space, Kind::Thread, Kind::Issue, Kind::Pr];
+    assert_eq!(accepts.kinds, kinds);
     let second = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
         Typed::of(&crate::cli::Cli::command(), &words, Default::default())

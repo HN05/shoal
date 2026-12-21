@@ -521,8 +521,7 @@ fn the_item_flags_refuse_another_target_of_the_command() {
         assert!(parse(refused).is_err(), "{refused:?} parsed");
     }
     for taken in [
-        &["send", "--pr", "21", "text"][..],
-        &["approvals", "--pr", "21"],
+        &["approvals", "--pr", "21"][..],
         &["branch", "delete", "--pr", "21", "main"],
         &["set", "--request-name", "--pr", "21"],
     ] {

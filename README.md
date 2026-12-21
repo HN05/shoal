@@ -237,7 +237,7 @@ shoal view s3/session         # One section: its agent, sessions and transcripts
 shoal log 3                   # Its log; --follow keeps printing
 shoal progress --space 3      # Its agent's status line and plan steps
 shoal alert list              # Conflicts, finished agents and removals you missed
-shoal send "Stop the dev server" --space 3      # Alert space 3's agent
+shoal send s3 "Stop the dev server"             # Alert space 3's agent
 shoal thread open "Which port?" --space 3       # Ask it a question; prints the thread's number
 shoal send s3/t2 "Use 8080"   # Post in thread s3/t2
 shoal amend s3/t2/post1 "Use 8081"  # Replace the text of your post
