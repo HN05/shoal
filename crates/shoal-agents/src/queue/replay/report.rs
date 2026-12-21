@@ -12,10 +12,12 @@ use super::RunOf;
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 
 mod fidelity;
+mod scorecard;
 mod tallies;
 mod usage;
 
 pub use fidelity::{Fidelity, Pair};
+pub use scorecard::{Lost, Scorecard};
 pub(super) use tallies::Tallies;
 pub use usage::{Series, Shares, Usage};
 

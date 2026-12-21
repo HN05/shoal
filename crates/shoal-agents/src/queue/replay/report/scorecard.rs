@@ -1,0 +1,105 @@
+//! The few figures of a replay that say whether a policy serves the user:
+//! a `full` machine's cores kept busy, CI and other work done soon, and no
+//! work lost to stops, the OOM killer or overruns.
+use std::{collections::BTreeMap, fmt::Write as _};
+
+use serde::Serialize;
+use shoal_protocol::rank::Tier;
+
+use super::{Report, Stats, duration, name};
+use crate::queue::waits::WaitKind;
+
+/// A replay's figures that a policy change should improve, or not worsen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Scorecard {
+    /// The mean share of the cores the work kept busy, none where nothing
+    /// ran: idle cores are wasted on a `full` machine.
+    pub cpu_busy: Option<f64>,
+    /// The seconds waiting work spent while idle cores had room for it.
+    pub waited_beside_idle_cores: u64,
+    /// The seconds from each CI job's arrival to its end, of the jobs that
+    /// ended.
+    pub ci_jobs: Option<Stats>,
+    pub waits_by_kind: BTreeMap<WaitKind, Stats>,
+    /// By the tier the work had before it waited, so starving higher-ranked
+    /// work shows.
+    pub waits_by_tier: BTreeMap<Tier, Stats>,
+    pub lost: Lost,
+}
+
+/// The work a replay lost and ran again, or put at risk.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Lost {
+    /// Commands higher-ranked work stopped, or whose pause lasted too long.
+    pub stops: usize,
+    pub protection_stops: usize,
+    pub oom_kills: usize,
+    /// The runs that held more than admission counted them at.
+    pub overruns: usize,
+}
+
+impl Scorecard {
+    pub fn of(report: &Report) -> Self {
+        Self {
+            cpu_busy: report.usage.mean.overall.map(|shares| shares.cpu),
+            waited_beside_idle_cores: report.waited_with_room.overall.map_or(0, |room| room.cpu),
+            ci_jobs: report.completion.by_kind.get(&WaitKind::Job).copied(),
+            waits_by_kind: report.waits.by_kind.clone(),
+            waits_by_tier: report.waits.by_tier.clone(),
+            lost: Lost {
+                stops: report.stops,
+                protection_stops: report.protection.stops(),
+                oom_kills: report.oom_kills,
+                overruns: report.overruns.runs,
+            },
+        }
+    }
+
+    /// The scorecard as lines for people to read.
+    pub fn render(&self) -> String {
+        let mut text = String::new();
+        if let Some(busy) = self.cpu_busy {
+            let _ = writeln!(text, "CPU busy            {:.0}%", busy * 100.0);
+        }
+        let _ = writeln!(
+            text,
+            "Waited, idle cores  {}",
+            duration(self.waited_beside_idle_cores)
+        );
+        if let Some(jobs) = self.ci_jobs {
+            let _ = writeln!(
+                text,
+                "CI job to its end   p50 {}, p90 {}",
+                duration(jobs.p50),
+                duration(jobs.p90)
+            );
+        }
+        let waits = |text: &mut String, title: &str, rows: Vec<(String, &Stats)>| {
+            let _ = writeln!(text, "{title:<19} p50/p90");
+            for (row, stats) in rows {
+                let (p50, p90) = (duration(stats.p50), duration(stats.p90));
+                let _ = writeln!(text, "  {row:<17} {p50}/{p90}");
+            }
+        };
+        let kinds = self
+            .waits_by_kind
+            .iter()
+            .map(|(kind, stats)| (name(kind), stats));
+        waits(&mut text, "Wait by kind", kinds.collect());
+        let tiers = self
+            .waits_by_tier
+            .iter()
+            .map(|(tier, stats)| (name(tier), stats));
+        waits(&mut text, "Wait by tier", tiers.collect());
+        let lost = self.lost;
+        let _ = writeln!(
+            text,
+            "Lost work           {} stops, {} protection stops, {} OOM kills, {} overruns",
+            lost.stops, lost.protection_stops, lost.oom_kills, lost.overruns
+        );
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests;

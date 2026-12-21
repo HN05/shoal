@@ -2259,6 +2259,25 @@ each metric of the two side by side with the difference. It builds the
 default branch from an export of its commit, in a target directory of its
 own.
 
+#### Scorecard
+
+The scorecard picks the figures that say whether a policy serves the user. On
+a `full` machine, Shoal should keep the whole machine busy, without starving
+larger or higher-ranked work, and without losing work to stops, the OOM killer
+or memory that runs out. So it gives:
+
+- the mean share of the cores the work kept busy, and the time work waited
+  while idle cores had room for it;
+- the time from each CI job's arrival to its end;
+- the waits by kind and by tier, so work held back for other work shows;
+- the commands stopped for higher-ranked work, protection's stops, the OOM
+  kills and the runs that overran what admission counted them at.
+
+A change that raises the busy share and shortens the waits and CI jobs
+without raising the lost work serves the user better.
+`scripts/replay_queue.py` prints the scorecard after the report, and
+`scripts/replay_compare.py` shows the two scorecards before the rest.
+
 #### Against the recording
 
 `scripts/replay_queue.py` also compares the replay with what the machine

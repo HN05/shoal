@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{
-    self, Cpu, Estimates, Fidelity, Memory, Report, Waits, recording,
+    self, Cpu, Estimates, Fidelity, Memory, Report, Scorecard, Waits, recording,
 };
 
 /// The schemas whose records the recording reads.
@@ -31,6 +31,8 @@ struct Printed {
     without_waits: recording::WithoutWaits,
     left_out: recording::LeftOut,
     estimates: Estimates,
+    /// The replay's figures that say whether a policy serves the user.
+    scorecard: Scorecard,
     replay: Report,
     /// How the replay compares with what the machine recorded.
     fidelity: Fidelity,
@@ -53,6 +55,7 @@ fn main() -> Result<()> {
         without_waits,
         left_out,
         estimates: options.estimates,
+        scorecard: Scorecard::of(&replayed),
         replay: replayed,
         fidelity,
     };
@@ -82,8 +85,9 @@ fn text(printed: &Printed) -> String {
         Estimates::Calibrated => "calibrated",
     };
     text + &format!(
-        "\nReplay with {estimates} estimates\n{}\nReplay against the recording\n{}",
+        "\nReplay with {estimates} estimates\n{}\nScorecard\n{}\nReplay against the recording\n{}",
         printed.replay.render(),
+        printed.scorecard.render(),
         printed.fidelity.render()
     )
 }

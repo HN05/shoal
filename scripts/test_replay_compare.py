@@ -37,6 +37,17 @@ class TableTests(unittest.TestCase):
             ["makespan", "-", "500", "-"],
         ])
 
+    def test_shows_the_scorecards_before_the_reports(self):
+        base = {"replay": {"seconds": 600}}
+        head = {"scorecard": {"cpu_busy": 0.5}, "replay": {"seconds": 540}}
+
+        lines = replay_compare.sections(base, head).splitlines()
+
+        self.assertEqual(lines[0], "Scorecard")
+        self.assertEqual(lines[2].split(), ["cpu_busy", "-", "0.500", "-"])
+        self.assertEqual(lines[4], "Replay")
+        self.assertEqual(lines[6].split(), ["seconds", "600", "540", "-60"])
+
 
 class ExportTests(unittest.TestCase):
     def test_keeps_only_the_latest_export_with_files_newer_than_their_commit(self):

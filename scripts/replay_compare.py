@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay one copy of a machine's store with the default branch's queue and
 with this checkout's, and print each metric of the two replays side by side
-with the difference.
+with the difference, the scorecard's first.
 
 It builds the replay of both, so run it through shoal run, from the
 workspace whose change it measures. Both replays take this checkout's
@@ -72,13 +72,13 @@ def export(commit, directory):
 
 
 def replayed(checkout, options, target=None):
-    """The report of the replay that `checkout` builds."""
+    """What the replay that `checkout` builds printed."""
     env = dict(os.environ)
     if target is not None:
         env["CARGO_TARGET_DIR"] = str(target)
     output = subprocess.run(replay_command(COPY, options), cwd=checkout, env=env,
                             stdout=subprocess.PIPE, text=True, check=True).stdout
-    return json.loads(output)["replay"]
+    return json.loads(output)
 
 
 def metrics(value, path=()):
@@ -116,6 +116,14 @@ def table(base, head):
     return "\n".join(lines) + "\n"
 
 
+def sections(base, head):
+    """The scorecards of what the replays of `base` and `head` printed side
+    by side, then their whole reports; a base without a scorecard shows
+    none."""
+    scorecards = table(base.get("scorecard", {}), head.get("scorecard", {}))
+    return f"Scorecard\n{scorecards}\nReplay\n{table(base['replay'], head['replay'])}"
+
+
 def main(argv):
     options = parse(argv)
     base = options.base or default_branch()
@@ -140,7 +148,7 @@ def main(argv):
                   + (hint if checkout != ROOT else ""), file=sys.stderr)
             return 1
     print(f"base: {base}, head: this checkout")
-    print(table(*reports), end="")
+    print(sections(*reports), end="")
     return 0
 
 
