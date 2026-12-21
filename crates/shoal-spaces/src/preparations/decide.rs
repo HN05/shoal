@@ -1,9 +1,7 @@
-//! A preparation takes its steps in order: the worktree, setup, the PR's
-//! link, the post-setup hook and the agent's queuing. Until its agent is
-//! queued, a failure or a cancel stops it, and the workspace keeps what the
-//! steps before left, which a retried preparation goes on from. From the
-//! queuing on, it finishes. A daemon restart and the loss of its worker
-//! make the same recovery decision.
+//! Until its agent is queued, a failure or a cancel stops a preparation, and
+//! the workspace keeps what the steps before left, which a retried preparation
+//! goes on from. From the queuing on, it finishes. A daemon restart and the
+//! loss of its worker make the same recovery decision.
 use anyhow::{Context, Result, ensure};
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::protocol::operations::Failure;
@@ -16,25 +14,14 @@ use crate::starts::waiting::records::StoredSteps;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event<'a> {
-    /// Its worker reported that it began, or how a step went.
     Worker(&'a PreparationEvent),
     Cancel,
-    /// The daemon restarted, and recovers the preparation with a worker
-    /// it has yet to reserve.
-    Restarted {
-        agent_taken: bool,
-    },
-    /// Its worker exited before the preparation ended, as a killed worker
-    /// does, and this daemon run recovers it.
-    Lost {
-        agent_taken: bool,
-    },
+    Restarted { agent_taken: bool },
+    Lost { agent_taken: bool },
 }
 
-/// What the workspace's record says when a decision reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facts {
-    /// Its worktree has yet to be created.
     pub pending: bool,
     pub ready: bool,
 }
@@ -43,8 +30,6 @@ pub struct Facts {
 pub struct Decision {
     pub next: Next,
     pub record: Option<PreparationRecord>,
-    /// Whether the worker is interrupted, as a cancel stops the step under
-    /// way.
     pub interrupt: bool,
 }
 
@@ -52,7 +37,6 @@ pub struct Decision {
 pub enum Next {
     Stay,
     Move(PreparationState),
-    /// It ended, and its operation is forgotten.
     End(Ending),
 }
 
@@ -87,9 +71,8 @@ impl Decision {
     }
 }
 
-/// How `event` changes the preparation of `record` that stands at `state`,
-/// in a workspace of the facts `workspace`. A preparation whose space is no
-/// longer a workspace, as after its conversion to a chat, ends failed.
+/// A preparation whose space is no longer a workspace, as after its conversion
+/// to a chat, ends failed.
 pub fn decide(
     state: PreparationState,
     record: &PreparationRecord,
@@ -121,12 +104,11 @@ pub fn decide(
     }
 }
 
-/// How the preparation of `record` goes on without the worker that carried
-/// out the step of `state`, which may have had its effect. A queuing whose
-/// agent has its place in the workspace, as `agent_taken` says, is done, so
-/// the next worker queues no second agent. A cancel recorded before the
-/// queuing stops the preparation as the failure of the interrupted step
-/// would. The next worker repeats any other step.
+/// The lost worker may have had its effect. A queuing whose agent has its place
+/// in the workspace, as `agent_taken` says, is done, so the next worker queues
+/// no second agent. A cancel recorded before the queuing stops the preparation
+/// as the failure of the interrupted step would. The next worker repeats any
+/// other step.
 fn recovered(state: PreparationState, record: &PreparationRecord, agent_taken: bool) -> Decision {
     use PreparationState::{Creating, Deferring, Linking, Queuing, RunningHook, SettingUp};
     match state {
@@ -141,8 +123,6 @@ fn recovered(state: PreparationState, record: &PreparationRecord, agent_taken: b
     }
 }
 
-/// Whether `worker` is the worker that carries out the preparation of
-/// `record`, whose reports alone the preparation takes.
 pub fn carries(record: &PreparationRecord, worker: &str) -> bool {
     record.worker.as_deref() == Some(worker)
 }
@@ -166,8 +146,6 @@ fn cancelled(state: PreparationState, record: &PreparationRecord) -> Decision {
     }
 }
 
-/// How the worker's report changes the preparation. A worker that began
-/// takes the step the preparation stands at, which a resumed one repeats.
 fn reported(
     state: PreparationState,
     record: &PreparationRecord,
@@ -197,9 +175,6 @@ fn reported(
     })
 }
 
-/// The preparation of `record` as it goes on to `next`, the step it takes
-/// next: prepared without one, and stopped before it where a cancel came
-/// first.
 fn advanced(next: Option<PreparationState>, record: &PreparationRecord) -> Decision {
     match next {
         None => Decision::end(Ending::Prepared),
@@ -208,9 +183,8 @@ fn advanced(next: Option<PreparationState>, record: &PreparationRecord) -> Decis
     }
 }
 
-/// The preparation of `record` as `failure` stops it at the step of `at`.
-/// A worktree or setup that did not finish leaves the agent that was to
-/// start there in the queue, for a retried setup.
+/// A worktree or setup that did not finish leaves the agent that was to start
+/// there in the queue, for a retried setup.
 fn stopped(at: PreparationState, record: &PreparationRecord, failure: Failure) -> Decision {
     let before_ready = matches!(at, PreparationState::Creating | PreparationState::SettingUp);
     match before_ready && record.steps.launch().is_some() {
@@ -230,13 +204,11 @@ const ORDER: [PreparationState; 5] = [
     PreparationState::Queuing,
 ];
 
-/// The first step `steps` take in a workspace of `facts`.
 fn first(steps: &StoredSteps, facts: Facts) -> Option<PreparationState> {
     (ORDER.into_iter()).find(|state| takes(*state, steps, facts.pending, false))
 }
 
-/// The step `steps` take once the step of `state` is done. A new worktree
-/// without setup to run is ready already, and skips setup.
+/// A new worktree without setup to run is ready already, and skips setup.
 fn following(
     state: PreparationState,
     steps: &StoredSteps,
@@ -258,12 +230,10 @@ fn takes(state: PreparationState, steps: &StoredSteps, pending: bool, created_re
     }
 }
 
-/// Whether a preparation of the steps `running` that stands at `state`
-/// still does everything a request of `asked` wants, so that the request
-/// follows it. A step it finished is no longer the request's. A request
-/// that starts an agent is never covered: its launch is its own. Neither is
-/// one from an execution of the kind `asker` that a preparation's step
-/// runs, which would wait for itself.
+/// A step it finished is no longer the request's. A request that starts an
+/// agent is never covered: its launch is its own. Neither is one from an
+/// execution of the kind `asker` that a preparation's step runs, which would
+/// wait for itself.
 pub fn covers(
     state: PreparationState,
     running: &StoredSteps,
@@ -280,8 +250,7 @@ pub fn covers(
         && (!asked.post_setup || ahead(PreparationState::RunningHook))
 }
 
-/// Whether a preparation that stands at `state` is past `step`. One that
-/// leaves its agent waiting takes no further step.
+/// A preparation that leaves its agent waiting takes no further step.
 fn finished(state: PreparationState, step: PreparationState) -> bool {
     let position = |of: PreparationState| ORDER.iter().position(|ordered| *ordered == of);
     match state {
@@ -291,8 +260,6 @@ fn finished(state: PreparationState, step: PreparationState) -> bool {
     }
 }
 
-/// The step the worker takes while the preparation stands at `state`; none
-/// before it began.
 pub fn step_of(state: PreparationState) -> Option<PreparationStep> {
     Some(match state {
         PreparationState::Starting => return None,
@@ -305,8 +272,6 @@ pub fn step_of(state: PreparationState) -> Option<PreparationStep> {
     })
 }
 
-/// The step the worker takes while the preparation of `record` stands at
-/// `state`.
 pub fn action(state: PreparationState, record: &PreparationRecord) -> Result<PreparationAction> {
     let steps = &record.steps;
     let launch = || {
@@ -345,7 +310,6 @@ fn gone() -> Failure {
     }
 }
 
-/// Why a preparation that left its agent in the queue failed.
 fn deferred_failure(record: &PreparationRecord) -> Failure {
     let failure = record.failure.clone().map(Failure::from);
     failure.unwrap_or_else(|| Failure::Failed {

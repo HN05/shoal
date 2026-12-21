@@ -50,7 +50,6 @@ fn failed(state: PreparationState, record: &PreparationRecord) -> Decision {
     reported(state, record, event, CREATED)
 }
 
-/// The state a decision moves to, or how it ends.
 fn outcome(decision: &Decision) -> String {
     match &decision.next {
         Next::Stay => "stay".to_owned(),

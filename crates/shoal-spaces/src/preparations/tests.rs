@@ -3,7 +3,6 @@ use shoal_protocol::protocol::operations::{Preparation, QueuedLaunch};
 
 use super::record::PreparationRecord;
 
-/// A preparation without steps, which `asked` then gives its own.
 pub(crate) fn nothing() -> Preparation {
     Preparation {
         setup: false,
@@ -18,8 +17,6 @@ pub(crate) fn launch() -> Option<Box<QueuedLaunch>> {
     Some(Box::new(QueuedLaunch::new("claude".into())))
 }
 
-/// A preparation that creates and sets up its worktree, links a PR, runs
-/// the post-setup hook and queues its agent.
 pub(crate) fn every_step() -> Preparation {
     Preparation {
         setup: true,
@@ -30,8 +27,6 @@ pub(crate) fn every_step() -> Preparation {
     }
 }
 
-/// The record of a preparation of `steps` that the worker `worker-1`
-/// carries out as the user.
 pub(crate) fn record(steps: Preparation) -> PreparationRecord {
     PreparationRecord {
         steps: steps.into(),
@@ -46,10 +41,6 @@ pub(crate) fn record(steps: Preparation) -> PreparationRecord {
     }
 }
 
-/// A record for each shape of a preparation's steps, each with another
-/// failure, then one for each shape of what another machine vouched for the
-/// space it runs, then one that keeps nothing but its steps, and one of a
-/// worktree its space writes without working there.
 pub(crate) fn samples() -> Vec<PreparationRecord> {
     let failures = [
         json!({"reason": "worktree_failed", "message": "the branch is checked out"}),

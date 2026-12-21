@@ -9,10 +9,6 @@ use super::steps::step_claim;
 use crate::{Spaces, daemon::Daemon, log};
 
 impl Spaces {
-    /// Recover each preparation an earlier daemon run left unfinished,
-    /// from the step it recorded, with a new operation whose workers act as
-    /// its first one did. One that fails, as it recovers or later, is told
-    /// to its workspace's coordinator, and the others go on.
     pub async fn resume_preparations(&self, daemon: &Arc<dyn Daemon>) {
         let preparations = match operation::all(&self.store.state()) {
             Ok(preparations) => preparations,
@@ -31,9 +27,8 @@ impl Spaces {
         }
     }
 
-    /// Recover `cut_off` under a claim of this run, once its write re-reads
-    /// it and finds it still unclaimed. No caller follows its operation,
-    /// so its workspace's coordinator hears of its failure.
+    /// No caller follows the operation of a preparation a restart cut off, so
+    /// its workspace's coordinator hears of its failure.
     async fn resume_preparation(&self, daemon: &Arc<dyn Daemon>, cut_off: Preparing) -> Result<()> {
         let (id, workspace, worktree) = (cut_off.id, cut_off.workspace, cut_off.record.worktree);
         let prepared = (&workspace, worktree.as_ref());

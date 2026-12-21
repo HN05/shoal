@@ -11,19 +11,15 @@ use super::decide::Ending;
 use super::operation::{self, Recovered};
 use crate::{daemon::Daemon, log, model::QueueEntry};
 
-/// The preparation `id` of `workspace` as the owner of its operation's
-/// workers.
 pub(super) struct PreparationOwner {
     pub(super) daemon: Arc<dyn Daemon>,
     pub(super) id: OperationId,
     pub(super) workspace: SpaceId,
-    /// The worktree its space writes that it prepares, if not its own.
     pub(super) worktree: Option<WorktreeId>,
 }
 
 impl PreparationOwner {
-    /// Decide how the preparation goes on without the worker of `lost`. A
-    /// queuing the lost worker finished ends the operation with the agent
+    /// A queuing the lost worker finished ends the operation with the agent
     /// while it still waits in the queue.
     async fn recover_from(&self, lost: Binding) -> Result<Recovery> {
         let (daemon, spaces) = (&*self.daemon, self.daemon.spaces());
@@ -37,7 +33,6 @@ impl PreparationOwner {
             Recovered::Advanced => return Ok(Recovery::Advanced),
             Recovered::Ended(ending) => ending,
         };
-        // A held worktree's preparation queues none of the space's agents.
         let queued = match ending {
             Ending::Prepared if self.worktree.is_none() => self.waiting_agent().await,
             Ending::Prepared | Ending::Failed(_) => None,
@@ -49,7 +44,6 @@ impl PreparationOwner {
 }
 
 impl PreparationOwner {
-    /// The queue entry of the workspace's agent while it waits there.
     async fn waiting_agent(&self) -> Option<QueueEntry> {
         let entry = self.daemon.agents().agent_queue_entry(&self.workspace);
         entry.await.unwrap_or_else(|error| {

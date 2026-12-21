@@ -16,7 +16,6 @@ use crate::stand_in::Fixture;
 /// A generous guard against a hang; no test waits this long when it passes.
 const HANG: Duration = Duration::from_secs(60);
 
-/// A workspace with its worktree, which no preparation runs in.
 pub(in crate::preparations) async fn created(manager: &Fixture) -> Workspace {
     let repository = manager.repository("repo").await;
     (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
@@ -31,8 +30,6 @@ pub(in crate::preparations) fn setup() -> Preparation {
     }
 }
 
-/// Ask for the preparation of `workspace` that takes `steps`, returning
-/// the operation that carries it out.
 pub(in crate::preparations) async fn prepare(
     manager: &Fixture,
     workspace: &Workspace,
@@ -57,7 +54,6 @@ pub(in crate::preparations) async fn prepare_as(
         .await
 }
 
-/// The preparation of `workspace`, which has at most one.
 pub(in crate::preparations) fn recorded(
     manager: &Fixture,
     workspace: &Workspace,
@@ -67,13 +63,10 @@ pub(in crate::preparations) fn recorded(
     recorded.pop()
 }
 
-/// The worker attempt `attempt` of the operation `operation`, as the
-/// preparation's record names it.
 pub(in crate::preparations) fn attempt(operation: &str, attempt: u64) -> Option<String> {
     Some(format!("{operation}/{attempt}"))
 }
 
-/// The state and worker the preparation of `workspace` records.
 pub(in crate::preparations) fn standing(
     manager: &Fixture,
     workspace: &Workspace,
@@ -81,8 +74,6 @@ pub(in crate::preparations) fn standing(
     recorded(manager, workspace).map(|preparing| (preparing.state, preparing.record.worker))
 }
 
-/// The worker attempt `number` of the operation `operation`, once the
-/// operation starts it.
 async fn worker(manager: &Fixture, operation: &str, number: u64) -> Fake {
     let entry = manager.spaces.operations.get(operation).unwrap();
     let mut changed = entry.watch();
@@ -259,7 +250,6 @@ async fn a_cancel_is_recorded_for_the_operation_of_a_preparation_alone() {
     assert!(recorded(&manager, &workspace).unwrap().record.cancelled);
 }
 
-/// A second workspace with `access`, held, to the worktree of `workspace`.
 async fn reaching(
     manager: &Fixture,
     workspace: &Workspace,
@@ -281,7 +271,6 @@ async fn reaching(
     other
 }
 
-/// Ask `space` to prepare the worktree of `workspace` with `steps`.
 async fn prepare_reached(
     manager: &Fixture,
     space: &Workspace,

@@ -7,11 +7,9 @@ use super::*;
 use crate::preparations::tests::{every_step, nothing, record};
 
 const CLAIM: ClaimId = ClaimId::new(1);
-/// The first worker of the operation `operation`, and its replacement.
 const FIRST: &str = "operation/1";
 const SECOND: &str = "operation/2";
 
-/// The record of a preparation of every step that has no worker yet.
 fn unassigned() -> PreparationRecord {
     PreparationRecord {
         worker: None,
@@ -26,8 +24,6 @@ fn binding(worker: &str) -> Binding {
     }
 }
 
-/// Record a preparation of every step in the ready workspace `w`, claimed
-/// under [`CLAIM`] and carried out by [`FIRST`].
 fn begun(tx: &Write<'_>) -> Preparing {
     let workspace = seeds::ready_workspace(tx, "repo", "w", "fix").unwrap();
     seeds::claim(tx, step_claim(CLAIM));
@@ -37,8 +33,6 @@ fn begun(tx: &Write<'_>) -> Preparing {
     begun
 }
 
-/// The claim `id` of a daemon run, whose release leaves the preparation
-/// it carried out cut off.
 fn step_claim(id: ClaimId) -> StoredClaim {
     StoredClaim {
         id,
@@ -49,7 +43,6 @@ fn step_claim(id: ClaimId) -> StoredClaim {
     }
 }
 
-/// What the daemon answers the report `event` of [`FIRST`] with.
 fn reply(tx: &Write<'_>, event: &PreparationEvent) -> Reply {
     report(tx, FIRST, event).unwrap().reply
 }
@@ -58,7 +51,6 @@ fn done(tx: &Write<'_>, step: PreparationStep) -> Reply {
     reply(tx, &PreparationEvent::Done { step, agent: None })
 }
 
-/// Take the steps of the preparation [`FIRST`] carries out up to `until`.
 fn advance(tx: &Write<'_>, until: PreparationStep) {
     reply(tx, &PreparationEvent::Begun);
     let steps = [
@@ -299,9 +291,6 @@ fn a_worker_is_assigned_once_under_the_claim_of_its_preparation() {
     assert!(second.to_string().contains("already"), "{second}");
 }
 
-/// A database in which the daemon run that carried out a preparation of
-/// every step in the workspace `w` up to its queuing ended, and the
-/// preparation it cut off.
 fn cut_off_at_queuing() -> (rusqlite::Connection, Preparing) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();

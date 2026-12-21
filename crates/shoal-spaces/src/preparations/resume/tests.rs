@@ -13,8 +13,6 @@ use crate::preparations::steps::tests::{
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 
-/// Release the claims of the fixture's daemon run, as the startup of the
-/// next run does.
 async fn restart(manager: &Fixture) {
     let next_run = Claims::new(manager.store.clone(), Arc::new(Signals::default()));
     next_run.release_earlier_runs().await.unwrap();

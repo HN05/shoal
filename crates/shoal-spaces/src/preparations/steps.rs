@@ -24,15 +24,10 @@ use crate::{
 };
 
 impl Spaces {
-    /// Record the preparation of the workspace `workspace`, or of the
-    /// worktree `worktree` its space writes, that takes `steps`, and start
-    /// its worker, which acts as `caller` in `env`.
-    /// Returns the ID of the operation callers follow, whichever worker
-    /// carries the preparation out. A request that a preparation under way
-    /// covers follows that preparation's operation, as the request a revert
-    /// repeats after a restart follows the preparation the daemon resumed.
-    /// One that a restart cut off goes on in the scope and environment it
-    /// recorded, whoever's request takes it over.
+    /// A request that a preparation under way covers follows that preparation's
+    /// operation, as the request a revert repeats after a restart follows the
+    /// preparation the daemon resumed. One that a restart cut off goes on in
+    /// the scope and environment it recorded, whoever's request takes it over.
     pub(crate) async fn start_preparation(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -76,8 +71,6 @@ impl Spaces {
         (self.start_preparation_worker(daemon, preparing, claim, &caller)).await
     }
 
-    /// Whether a preparation of `workspace` is recorded, running or cut
-    /// off by a restart.
     pub(crate) fn preparation_recorded(&self, workspace: &SpaceId) -> bool {
         match operation::of_workspace(&self.store.state(), workspace) {
             Ok(recorded) => !recorded.is_empty(),
@@ -88,8 +81,6 @@ impl Spaces {
         }
     }
 
-    /// Whether the agent queue holds an agent of the workspace `workspace`
-    /// and so refuses it another. A space that is gone has none.
     pub(super) async fn workspace_agent_taken(
         &self,
         daemon: &dyn Daemon,
@@ -101,9 +92,7 @@ impl Spaces {
         }
     }
 
-    /// Start the first worker of `preparing`, which this run holds `claim`
-    /// for, acting as `caller`, and return the ID of its operation. The
-    /// operation replaces a worker it loses until the preparation ends,
+    /// The operation replaces a worker it loses until the preparation ends,
     /// which releases the claim. A worker that does not start forgets the
     /// preparation, so the workspace takes its next one.
     pub(super) async fn start_preparation_worker(
@@ -139,7 +128,6 @@ impl Spaces {
         started
     }
 
-    /// Forget the preparation `id`, whose worker never started.
     async fn forget_preparation(&self, id: OperationId) {
         let forgetting = (self.store).write(move |tx| {
             operation::forget(tx, id);
@@ -150,9 +138,6 @@ impl Spaces {
         }
     }
 
-    /// Record what `event`, from the worker `worker`, says of its
-    /// preparation's last step, and return the step it takes next. Refuses
-    /// a worker that a replacement took over from.
     pub async fn step_preparation(
         &self,
         worker: String,
@@ -189,10 +174,7 @@ impl Spaces {
         }
     }
 
-    /// How the operation of the worker `worker` ends once the preparation
-    /// of `workspace`, or of the worktree its space writes, ended with
-    /// `ending`, having `queued` its agent. The conversion that waits for
-    /// the preparation reads the end first.
+    /// The conversion that waits for the preparation reads the end first.
     pub(super) async fn end_preparation(
         &self,
         (workspace, worktree): (&SpaceId, Option<&WorktreeId>),
@@ -224,9 +206,6 @@ impl Spaces {
         ended
     }
 
-    /// Whether the preparation that callers follow as the operation
-    /// `operation` prepares a worktree its space writes without working
-    /// there, whose setup releases none of the space's own waits.
     pub fn prepares_held_worktree(&self, operation: &str) -> bool {
         match operation::of_operation(&self.store.state(), operation) {
             Ok(preparing) => preparing.is_some_and(|preparing| preparing.record.worktree.is_some()),
@@ -237,10 +216,6 @@ impl Spaces {
         }
     }
 
-    /// Cancel the preparation that callers follow as the operation
-    /// `operation`, which stops it until its agent is queued; `None` when
-    /// no preparation is followed as it. Whether the worker's step is
-    /// interrupted otherwise.
     pub async fn cancel_preparation(&self, operation: &str) -> Result<Option<bool>> {
         let operation = operation.to_owned();
         (self.store)
@@ -249,15 +224,12 @@ impl Spaces {
     }
 }
 
-/// Whether the agent queue refuses `space` another agent of its own, as it
-/// does once a queuing step had its effect there.
 async fn agent_taken(daemon: &dyn Daemon, space: &Space) -> bool {
     daemon.queue().ensure_takes_worker(space).await.is_err()
 }
 
-/// A claim of its own under which one daemon run carries out a
-/// preparation's steps, so that a workspace's preparations hold no claim
-/// against each other.
+/// A claim of its own, so that a workspace's preparations hold no claim against
+/// each other.
 pub(super) fn step_claim() -> Wanted {
     let subject = format!("preparation:{}", uuid::Uuid::new_v4());
     Wanted::exclusive(ClaimKind::OperationStep, [subject])
