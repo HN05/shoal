@@ -71,11 +71,9 @@ impl Spaces {
         repo: &crate::model::Repository,
         root: &Path,
     ) -> Result<OwnedWorktrees> {
-        let tracked = self
-            .list_workspaces()
-            .await?
+        // Every recorded worktree, held or worked in.
+        let tracked = (shoal_store::spaces::worktree_paths(&self.store.state()))
             .into_iter()
-            .map(|w| w.repository.worktree.path)
             .collect();
         let seed = daemon.seeds().verified_seed_worktree(repo, root).await;
         Ok(OwnedWorktrees { tracked, seed })

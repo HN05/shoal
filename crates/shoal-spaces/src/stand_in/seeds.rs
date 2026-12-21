@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
 use shoal_daemon_base::seed_starts::SeedStart;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -31,10 +30,10 @@ impl Seeds for Unseeded {
 
     fn verified_seed_worktree<'a>(
         &'a self,
-        repo: &'a Repository,
-        root: &'a Path,
+        _: &'a Repository,
+        _: &'a Path,
     ) -> BoxFuture<'a, Option<PathBuf>> {
-        Seeds::verified_seed_worktree(&Absent, repo, root)
+        Box::pin(async { None })
     }
 }
 

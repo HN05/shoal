@@ -43,3 +43,38 @@ fn untracked_leaves_out_the_checkout_tracked_worktrees_and_shoals_own() {
     };
     assert_eq!(verified.untracked(&checkout, &root, &trees).count(), 0);
 }
+
+#[tokio::test]
+async fn a_worktree_a_space_holds_is_tracked() {
+    let manager = crate::stand_in::Fixture::supplying(crate::stand_in::CONFIG, |supplied| {
+        supplied.alone();
+    })
+    .await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let new = crate::workspace::NewWorkspace {
+        held_by: Some(crate::workspace::Holder {
+            space: holder.id.clone(),
+            access: crate::model::Access::Write,
+            builds_on: None,
+        }),
+        options: crate::protocol::CreationOptions {
+            skip_setup: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let held = (manager.spaces)
+        .create_workspace_with(&*manager, &repository.id, "held".into(), None, new)
+        .await
+        .unwrap();
+
+    let owned = (manager.spaces)
+        .owned_worktrees(&*manager, &repository, &repository.workspaces_dir)
+        .await
+        .unwrap();
+
+    assert!(owned.tracked.contains(&held.path), "{:?}", owned.tracked);
+}
