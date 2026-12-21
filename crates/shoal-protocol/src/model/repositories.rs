@@ -82,6 +82,19 @@ pub struct SpaceWork {
     pub number: shoal_ids::space_ids::SpaceNumber,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<WorktreeWork>,
+    /// The worktrees the space holds without working in them, which the
+    /// removal deletes with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldWorktreeWork>,
+}
+
+/// A worktree a space holds, with what of its own its removal would lose:
+/// none when it cannot be read now.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct HeldWorktreeWork {
+    pub path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorktreeWork>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

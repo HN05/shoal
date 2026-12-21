@@ -64,8 +64,8 @@ pub use removal::{
     UntrackedWorktree,
 };
 pub use repositories::{
-    Contribution, LocalConfigEdit, MovedRepository, Repository, RepositoryMoves, RepositoryRemoval,
-    RepositoryRemovalPreview, SpaceWork, WorktreeRepository, WorktreeWork,
+    Contribution, HeldWorktreeWork, LocalConfigEdit, MovedRepository, Repository, RepositoryMoves,
+    RepositoryRemoval, RepositoryRemovalPreview, SpaceWork, WorktreeRepository, WorktreeWork,
 };
 pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};

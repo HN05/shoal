@@ -220,6 +220,14 @@ impl Spaces {
             .await
     }
 
+    /// The worktrees no space works in, as [`held_worktrees`] lists them.
+    pub async fn held_worktrees(&self) -> Result<Vec<Workspace>> {
+        let records = self.records.clone();
+        (self.store)
+            .read(move |db| held_worktrees(db, &*records))
+            .await
+    }
+
     /// Drops the in-memory bookkeeping of a workspace that no longer exists.
     pub async fn forget_workspace(&self, daemon: &dyn Daemon, id: &SpaceId) {
         self.usage.forget_workspace(id);
@@ -243,6 +251,24 @@ pub fn workspaces_within(
     }
     super::spaces::load_states(db, records, &mut workspaces)?;
     Ok(workspaces)
+}
+
+/// The worktrees no space works in, each with its details, as the first
+/// space with access to it, its holder, acts in it. A worktree no space
+/// reaches is left out.
+pub fn held_worktrees(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Workspace>> {
+    let state = db.state();
+    let mut held = Vec::new();
+    for row in shoal_store::spaces::workspace_rows(state) {
+        if shoal_store::spaces::worker(state, row).is_some() {
+            continue;
+        }
+        let Some(holder) = crate::accesses::records::acting_in(state, &row.id, None) else {
+            continue;
+        };
+        held.extend(recorded_workspace_in(db, records, &holder, &row.id)?);
+    }
+    Ok(held)
 }
 
 pub(crate) fn recorded_workspace(

@@ -2,7 +2,7 @@ use shoal_selectors::Selector;
 use std::path::PathBuf;
 
 use anyhow::{Result, bail};
-use shoal_protocol::model::{RepositoryRemovalPreview, SpaceWork, WorktreeWork};
+use shoal_protocol::model::{HeldWorktreeWork, RepositoryRemovalPreview, SpaceWork, WorktreeWork};
 
 use super::{Target, machine_name, request};
 use crate::cli::context::Context;
@@ -89,6 +89,7 @@ fn block(preview: &RepositoryRemovalPreview, machine: Option<&str>) -> String {
     for (index, space) in preview.spaces.iter().enumerate() {
         let label = if index == 0 { "Spaces:" } else { "" };
         lines.push(format!("{label:<8}{}", space_line(space)));
+        lines.extend(space.held.iter().map(held_line));
     }
     lines.extend(foreign_worktrees(&preview.foreign_worktrees));
     lines.join("\n")
@@ -111,6 +112,20 @@ fn space_line(space: &SpaceWork) -> String {
         (false, _) => Vec::new(),
         (true, None) => vec!["work unknown: its worktree cannot be read".to_owned()],
         (true, Some(work)) => lost(work),
+    };
+    match lost.is_empty() {
+        true => named,
+        false => format!("{named}: {}", lost.join(", ")),
+    }
+}
+
+/// The line under its holder's that names a held worktree the removal
+/// deletes with it.
+fn held_line(held: &HeldWorktreeWork) -> String {
+    let named = format!("{:<8}  holds {}", "", held.path.display());
+    let lost = match held.work {
+        None => vec!["work unknown: it cannot be read".to_owned()],
+        Some(work) => lost(work),
     };
     match lost.is_empty() {
         true => named,

@@ -35,6 +35,30 @@ fn each_space_shows_the_work_its_removal_loses_on_its_machine() {
 }
 
 #[test]
+fn a_held_worktree_shows_under_its_holder_with_the_work_it_loses() {
+    let preview = preview(json!([
+        {"id": "a", "name": "fix", "worktree": {}, "number": 3, "work": {},
+         "held": [
+            {"path": "/shoal/app/second", "work": {"dirty": true}},
+            {"path": "/shoal/app/third"},
+         ]},
+        {"id": "b", "name": "clean", "worktree": {}, "number": 4, "work": {}},
+    ]));
+    let block = block(&preview, None);
+    let lines: Vec<&str> = block.lines().collect();
+    assert!(lines[3].trim_end().ends_with("3 fix"), "{block}");
+    assert!(
+        lines[4].contains("holds /shoal/app/second: uncommitted files"),
+        "{block}"
+    );
+    assert!(
+        lines[5].contains("holds /shoal/app/third: work unknown"),
+        "{block}"
+    );
+    assert!(lines[6].trim_end().ends_with("4 clean"), "{block}");
+}
+
+#[test]
 fn worktrees_outside_shoal_follow_the_spaces() {
     let mut preview = preview(json!([{"id": "d", "name": "notes", "number": 6}]));
     preview.foreign_worktrees = vec![

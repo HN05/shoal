@@ -229,6 +229,17 @@ impl Spaces {
         policy: InspectionPolicy,
     ) -> Result<Inspection> {
         let workspace = self.workspace(selector).await?;
+        self.check_removal_of(daemon, workspace, policy).await
+    }
+
+    /// What the removal of `workspace`, a worktree as a space acts in it,
+    /// would find there, such as a worktree the space only holds.
+    pub async fn check_removal_of(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: Workspace,
+        policy: InspectionPolicy,
+    ) -> Result<Inspection> {
         let executions = self.cleanup_executions(daemon, &workspace.id, &[]).await?;
         self.inspect_removal(daemon, workspace, policy, executions)
             .await

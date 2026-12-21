@@ -3,10 +3,13 @@
 //! remove there.
 use anyhow::{Context as _, Result};
 use futures_util::{StreamExt as _, stream};
-use shoal_core::removal::InspectionPolicy;
+use shoal_core::removal::{Inspection, InspectionPolicy};
 use shoal_protocol::{
     hub::Member,
-    model::{RepositoryRemoval, RepositoryRemovalPreview, Space, SpaceWork, WorktreeWork},
+    model::{
+        HeldWorktreeWork, RepositoryRemoval, RepositoryRemovalPreview, Space, SpaceWork, Workspace,
+        WorktreeWork,
+    },
     protocol::{Body, Operation, RepositoryMethod},
     repository::Selector,
     space_names::SpaceSelector,
@@ -77,8 +80,16 @@ impl Manager {
         let refusal = ForeignWorktrees::forced(force).refusal(&repository, &foreign_worktrees);
         let of_repository = (self.spaces.present_spaces(self).await?.into_iter())
             .filter(|space| space.repository_id() == Some(&repository.id));
+        let mut held = self.spaces.held_worktrees().await?;
+        held.retain(|worktree| worktree.repository_id() == &repository.id);
         let spaces = (stream::iter(of_repository))
-            .map(|space| self.space_work(space))
+            .map(|space| {
+                let holds = (held.iter())
+                    .filter(|worktree| worktree.id == space.id)
+                    .cloned()
+                    .collect();
+                self.space_work(space, holds)
+            })
             .buffered(PREVIEW_CONCURRENCY)
             .collect()
             .await;
@@ -102,28 +113,44 @@ impl Manager {
         (self.hub.ask_machine(self, machine, operation, caller)).await
     }
 
-    /// `space` with what of its own its removal would lose: none for a
-    /// chat, or a worktree that cannot be read now.
-    async fn space_work(&self, space: Space) -> SpaceWork {
+    /// `space`, which holds the worktrees `held` without working in them,
+    /// with what of its own its removal would lose in each worktree: none
+    /// for a chat's, or for a worktree that cannot be read now.
+    async fn space_work(&self, space: Space, held: Vec<Workspace>) -> SpaceWork {
         let work = match space.worktree() {
             Some(_) => {
                 let selector = SpaceSelector::id(&space.id);
                 let inspected =
                     self.spaces
                         .check_removal(self, &selector, InspectionPolicy::GitOnly);
-                (inspected.await.ok()).map(|inspection| WorktreeWork {
-                    dirty: inspection.check.dirty,
-                    unpushed_commits: inspection.check.unpushed_commits,
-                })
+                lost_work(inspected.await)
             }
             None => None,
         };
+        let mut held_work = Vec::new();
+        for worktree in held {
+            let path = worktree.path.clone();
+            let inspected =
+                (self.spaces).check_removal_of(self, worktree, InspectionPolicy::GitOnly);
+            let work = lost_work(inspected.await);
+            held_work.push(HeldWorktreeWork { path, work });
+        }
         SpaceWork {
             space: space.space_ref(),
             number: space.number,
             work,
+            held: held_work,
         }
     }
+}
+
+/// What of its own a worktree's removal would lose, as `inspected` found
+/// it; none when the worktree could not be read.
+fn lost_work(inspected: Result<Inspection>) -> Option<WorktreeWork> {
+    (inspected.ok()).map(|inspection| WorktreeWork {
+        dirty: inspection.check.dirty,
+        unpushed_commits: inspection.check.unpushed_commits,
+    })
 }
 
 #[cfg(test)]

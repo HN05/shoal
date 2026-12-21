@@ -272,8 +272,9 @@ for later.
 
 On a terminal, `repo rm` lists for each machine the resolved repository, its
 source and checkout path, and the spaces it deletes there. Each workspace shows
-its uncommitted files and unpushed commits. With `--force`, the checkout's
-worktrees outside Shoal follow. Then it asks `Are you sure? [y/N]`. A removal
+its uncommitted files and unpushed commits, and so does each worktree a space
+holds, listed under that space. With `--force`, the checkout's worktrees
+outside Shoal follow. Then it asks `Are you sure? [y/N]`. A removal
 that would be refused, such as for worktrees outside Shoal without `--force`,
 is refused before it asks.
 
