@@ -8,9 +8,8 @@ use rusqlite::types::Null;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{EventKind, FileEventKind};
 
-/// Give `db` the functions the triggers call. Every connection that writes
-/// the store registers them; one without them fails on a statement that
-/// fires such a trigger.
+/// Every connection that writes the store registers them; one without them
+/// fails on a statement that fires such a trigger.
 pub fn register(db: &Connection) -> rusqlite::Result<()> {
     // Neither function is deterministic or innocuous: each writes the
     // journal.
@@ -30,16 +29,13 @@ pub fn register(db: &Connection) -> rusqlite::Result<()> {
     })
 }
 
-/// Give `db` functions of the same names that record nothing, for writes
-/// that change no space, such as a migration's.
+/// For writes that change no space, such as a migration's.
 pub(crate) fn register_quiet(db: &Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8;
     db.create_scalar_function("journal_append", 3, flags, |_| Ok(Null))?;
     db.create_scalar_function("journal_amend_created_base", 2, flags, |_| Ok(Null))
 }
 
-/// Run `write` on the connection whose statement called the function,
-/// failing that statement with its error.
 fn with_connection(
     context: &Context<'_>,
     write: impl FnOnce(&Connection) -> Result<()>,
@@ -52,9 +48,7 @@ fn with_connection(
     Ok(Null)
 }
 
-/// Record the event of `kind` that a trigger saw in `source`, a row of its
-/// table by its column names, for the space `space`; nothing without one,
-/// nor for a built-in space, which keeps no log.
+/// Nothing without a space, nor for a built-in space, which keeps no log.
 fn append(db: &Connection, kind: &str, space: Option<&SpaceId>, source: &str) -> Result<()> {
     if let Some(kind) = parse_kind::<FileEventKind>(kind) {
         return super::files::append(db, kind, source);
@@ -70,7 +64,6 @@ fn append(db: &Connection, kind: &str, space: Option<&SpaceId>, source: &str) ->
     super::record_caused(db, space, triggered.event, None, triggered.error.as_deref())
 }
 
-/// The kind `text` names, as the journal stores it.
 fn parse_kind<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
     serde_json::from_value(text.into()).ok()
 }

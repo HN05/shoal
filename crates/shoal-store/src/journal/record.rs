@@ -1,5 +1,3 @@
-//! What a journal entry's body keeps: an event of a space, of an attached
-//! file or of Shoal itself.
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
@@ -7,12 +5,10 @@ use shoal_protocol::events::ShoalEventKind;
 use shoal_protocol::events::{EventDetails, FileEventDetails, FileEventKind, ShoalEventDetails};
 
 crate::stored_record! {
-    /// An event, as the body of its journal entry of the log keeps it.
     pub EventRecord(JournalRecord) in log.journal;
     samples = tests::samples();
 }
 
-/// An event as the journal keeps it, which its kind tells apart.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum JournalRecord {

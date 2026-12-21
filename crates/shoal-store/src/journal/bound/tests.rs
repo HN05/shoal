@@ -9,7 +9,6 @@ use shoal_protocol::events::{
 use shoal_protocol::forge::{items::link::LinkKind, updates::UpdateKind};
 use shoal_protocol::time::UnixTime;
 
-/// Spaces that reached the bound, as their records keep them.
 pub(super) fn reached() -> Vec<StoredReached> {
     vec![
         StoredReached {
@@ -30,7 +29,6 @@ pub(super) fn reached() -> Vec<StoredReached> {
     ]
 }
 
-/// The bound of these tests.
 const KEPT: i64 = 3;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -58,7 +56,6 @@ fn activity(kind: UpdateKind) -> SpaceEvent {
     }
 }
 
-/// Journal `recorded` of `space` at `at`, and return its sequence number.
 fn journaled(db: &Connection, space: &str, recorded: SpaceEvent, at: UnixTime) -> Result<Sequence> {
     let id = seeds::space_event_at(db, &event(space, recorded), at)?;
     Ok(Sequence::new(id))

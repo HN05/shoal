@@ -1,9 +1,5 @@
-//! The store's schema keeps no trigger that records events, since their
-//! writers journal them, and the functions the triggers of earlier
-//! migrations call refuse what no trigger records.
 use super::*;
 
-/// The triggers whose SQL records events.
 fn recording_triggers(db: &Connection) -> Result<Vec<String>> {
     let mut statement = db.prepare(
         "SELECT name FROM sqlite_schema WHERE type='trigger'

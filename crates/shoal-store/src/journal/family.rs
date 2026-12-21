@@ -9,11 +9,11 @@ use crate::Write;
 use crate::log::{self, EntryClass};
 use crate::parent_records::{named_parent, parent_id};
 
-/// Record the creation of the space `id`, once its rows and its link are
-/// in: the creation, that it is ready when it starts so, and the new child
-/// of its parent. A built-in space records nothing, and nor does one whose
-/// creation the journal holds since its last removal, such as a pooled CI
-/// job's task space that a machine records again on each claim.
+/// Call it once the space's rows and its link are in. Records the creation,
+/// that it is ready when it starts so, and the new child of its parent. A
+/// built-in space records nothing, and nor does one whose creation the
+/// journal holds since its last removal, such as a pooled CI job's task space
+/// that a machine records again on each claim.
 pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     super::retention::clear(db, id);
     if id.is_built_in() || holds_creation(db, id)? {
@@ -26,13 +26,12 @@ pub fn created(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     tell_parent(db, id, |child| SpaceEvent::ChildCreated { child })
 }
 
-/// Record that the space `id` leaves its parent, before its rows go.
+/// Call it before its rows go.
 pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     tell_parent(db, id, |child| SpaceEvent::ChildRemoved { child })
 }
 
-/// Record that the space `id` moved below another parent, once its link,
-/// which named `before`, names another.
+/// Call it once the link, which named `before`, names the new parent.
 pub fn relinked(db: &Write<'_>, id: &SpaceId, before: &SpaceId) -> Result<()> {
     let state = db.state();
     if parent_id(&state, id)? == *before {
@@ -42,10 +41,8 @@ pub fn relinked(db: &Write<'_>, id: &SpaceId, before: &SpaceId) -> Result<()> {
     append(db, id, SpaceEvent::ParentChanged { parent })
 }
 
-/// Record for the parent of the space `id` the event `of` builds from the
-/// space as a record names it. A space below a built-in
-/// space, which keeps no log, and one whose parent another machine runs
-/// tell no journal here.
+/// A space below a built-in space, which keeps no log, and one whose parent
+/// another machine runs tell no journal here.
 fn tell_parent(
     db: &Write<'_>,
     id: &SpaceId,
@@ -61,8 +58,6 @@ fn tell_parent(
     append(db, &parent, of(child))
 }
 
-/// Whether the journal holds the creation of the space `id` since its last
-/// removal.
 fn holds_creation(db: &Connection, id: &SpaceId) -> Result<bool> {
     let lifecycle = [EventKind::Created, EventKind::Removed];
     let newest = log::Query {
@@ -77,7 +72,6 @@ fn holds_creation(db: &Connection, id: &SpaceId) -> Result<bool> {
     Ok(newest.as_deref() == Some(EventKind::Created.as_str()))
 }
 
-/// Whether the space `id` is a workspace that is ready as it is created.
 fn starts_ready(state: &crate::State, id: &SpaceId) -> bool {
     crate::lifecycle::in_state(state, id, WorkspaceState::Ready)
 }

@@ -14,8 +14,6 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-/// Journal an event of the space `id` at `seconds`, and return its
-/// sequence number.
 fn journal_at(db: &Connection, id: &str, seconds: i64) -> Result<i64> {
     let details = shoal_protocol::test_support::workspace_event(
         id,
@@ -26,7 +24,6 @@ fn journal_at(db: &Connection, id: &str, seconds: i64) -> Result<i64> {
     seeds::space_event_at(db, &details, at(seconds))
 }
 
-/// Journal an event of Shoal itself at `seconds`.
 fn journal_shoal(db: &Write<'_>, seconds: i64) -> Result<()> {
     let record = JournalRecord::Shoal(ShoalEventDetails::new(ShoalEventKind::DaemonStarted));
     let entry = log::NewEntry {
@@ -42,8 +39,6 @@ fn journal_shoal(db: &Write<'_>, seconds: i64) -> Result<()> {
     Ok(())
 }
 
-/// The space of each event left, in order, and the highest sequence
-/// number pruned.
 fn left(db: &Connection) -> Result<(Vec<Option<String>>, i64)> {
     let spaces = (journal::entries(db)?.into_iter())
         .map(|entry| entry.space.map(|space| space.as_str().to_owned()))

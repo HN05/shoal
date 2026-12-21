@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// Events as journal rows keep them, which take every part of their shape.
 pub(super) fn samples() -> Vec<JournalRecord> {
     let samples = (space_events().into_iter())
         .chain(file_events())
@@ -11,7 +10,6 @@ pub(super) fn samples() -> Vec<JournalRecord> {
     serde_json::from_value(Value::Array(samples)).unwrap()
 }
 
-/// The event of the workspace `fix`, with what only its kind records.
 fn workspace(event: Value) -> Value {
     with(
         json!({
@@ -26,7 +24,6 @@ fn workspace(event: Value) -> Value {
     )
 }
 
-/// The event of a chat without a repository or a branch.
 fn chat(event: Value) -> Value {
     with(
         json!({
@@ -40,7 +37,6 @@ fn chat(event: Value) -> Value {
     )
 }
 
-/// `base` with the fields of `event`.
 fn with(mut base: Value, event: Value) -> Value {
     let (Value::Object(base_fields), Value::Object(fields)) = (&mut base, event) else {
         panic!("events are objects");
@@ -378,8 +374,6 @@ fn space_events() -> Vec<Value> {
     events
 }
 
-/// The stops protection and higher-ranked work make, with the reading or
-/// the work that each names.
 fn command_stops() -> impl Iterator<Item = Value> {
     let samples = shoal_protocol::test_support::command_stops::samples().into_iter();
     samples.map(|stop| {
@@ -439,7 +433,6 @@ fn shoal_events() -> Vec<Value> {
     ]
 }
 
-/// A blocker for each place an issue or PR blocker is recorded.
 fn recorded_blockers() -> Value {
     let issue = "https://forge.example/team/repo/issues/3";
     let dependencies = ["writing", "written", "existing"]

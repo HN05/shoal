@@ -9,8 +9,6 @@ use crate::Write;
 use crate::parent_records::{ListedParent, ParentLink};
 use crate::test_support::{migrated, seeded, write};
 
-/// The workspaces `base` and `work`, which builds on `base` and is below
-/// the chat `chat`, with nothing journaled yet.
 fn fixture() -> Result<Connection> {
     let mut db = migrated()?;
     db.execute_batch(
@@ -36,8 +34,7 @@ fn fixture() -> Result<Connection> {
     Ok(db)
 }
 
-/// Link the space `space` below `parent`, which `elsewhere` names when
-/// another machine runs it.
+/// `elsewhere` names `parent` when another machine runs it.
 fn link(tx: &Write<'_>, space: &str, parent: &str, elsewhere: Option<ListedParent>) {
     let link = ParentLink {
         space_id: space.into(),
@@ -47,8 +44,7 @@ fn link(tx: &Write<'_>, space: &str, parent: &str, elsewhere: Option<ListedParen
     crate::test_support::seeds::link(tx, link);
 }
 
-/// Each journaled event as JSON, without the fields every event has and
-/// those it leaves empty.
+/// Leaves out the fields every event has and those it leaves empty.
 fn journaled(db: &Connection) -> Result<Vec<Value>> {
     (crate::test_support::journal::entries(db)?.into_iter())
         .filter(|entry| entry.space_event().is_some())
@@ -139,7 +135,6 @@ fn a_top_level_space_names_space_zero_without_writing_to_its_log() -> Result<()>
     Ok(())
 }
 
-/// The kind of each event `db` journaled for the space `id`.
 fn kinds_of(db: &Connection, id: &str) -> Result<Vec<Value>> {
     Ok((journaled(db)?.into_iter())
         .filter(|event| event["space_id"] == id)
@@ -203,7 +198,6 @@ fn a_space_that_leaves_tells_its_parent() -> Result<()> {
     Ok(())
 }
 
-/// The parent each `parent_changed` event `db` journaled names.
 fn moves(db: &Connection) -> Result<Vec<Value>> {
     Ok((journaled(db)?.into_iter())
         .filter(|event| event["kind"] == "parent_changed")

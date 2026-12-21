@@ -1,7 +1,3 @@
-//! The journal's write path: it builds each space event from the
-//! [`SpaceEvent`] it records and the space's record, and appends it to the
-//! change log as a journal entry. `docs/design/daemon.md` describes the
-//! journal.
 use crate::Write;
 use crate::log::{self, EntryClass, Sequence};
 use anyhow::Result;
@@ -38,13 +34,12 @@ pub use pruning::forget_space;
 pub use pruning::{BATCH, forget_shoal_before};
 pub use record::{EventRecord, JournalRecord};
 
-/// Record `event` for the space `id`, in the transaction that makes the
-/// change it records. A space that is gone records nothing.
+/// Records it in the transaction that makes the change it records. A space
+/// that is gone records nothing.
 pub fn append(db: &Write<'_>, id: &SpaceId, event: SpaceEvent) -> Result<()> {
     append_caused(db, id, event, None, None)
 }
 
-/// [`append`] `event` with what caused it and the error it ended with.
 pub fn append_caused(
     db: &Write<'_>,
     id: &SpaceId,
@@ -56,10 +51,9 @@ pub fn append_caused(
     record_of(db, id, space, (event, cause, error))
 }
 
-/// [`append_caused`] on the connection a trigger's function receives, which
-/// writes inside the statement that fired it. The triggers that earlier
-/// migrations make read the space's rows, as the version they ran at kept
-/// them.
+/// Writes inside the statement that fired the trigger. The triggers that
+/// earlier migrations make read the space's rows, as the version they ran at
+/// kept them.
 pub(crate) fn record_caused(
     db: &Connection,
     id: &SpaceId,
@@ -71,8 +65,6 @@ pub(crate) fn record_caused(
     record_of(db, id, space, (event, cause, error))
 }
 
-/// Record `event` for the space `id` as `state`, which a commit leaves,
-/// holds it.
 pub(crate) fn record_in(
     db: &Connection,
     state: &crate::State,
@@ -83,8 +75,7 @@ pub(crate) fn record_in(
     record_of(db, id, space, (event, None, None))
 }
 
-/// Record `event`, with its cause and error, for the space `id`, which is
-/// `space` as it stands; nothing for a space that is gone.
+/// Nothing for a space that is gone.
 fn record_of(
     db: &Connection,
     id: &SpaceId,
@@ -101,13 +92,10 @@ fn record_of(
     Ok(())
 }
 
-/// Store `details`, an event built whole, as [`append_caused`] stores the
-/// one it builds.
 pub(crate) fn store_space_event(db: &Connection, details: &EventDetails) -> Result<Sequence> {
     store_space_event_at(db, details, UnixTime::now())
 }
 
-/// [`store_space_event`] as an event recorded `at`.
 pub(crate) fn store_space_event_at(
     db: &Connection,
     details: &EventDetails,
@@ -123,7 +111,6 @@ pub(crate) fn store_space_event_at(
     )
 }
 
-/// The workspace the workspace `id` builds on, as an event names it.
 pub fn base_of(state: &crate::State, id: &SpaceId) -> Option<WorkspaceRef> {
     let base = crate::spaces::base_workspace(state, id)?;
     let named = crate::spaces::space(state, &base)?;
@@ -138,16 +125,15 @@ pub fn base_of(state: &crate::State, id: &SpaceId) -> Option<WorkspaceRef> {
     })
 }
 
-/// The removal of the space `id`, which names the parent it has as it goes.
+/// Names the parent the space has as it goes.
 pub fn removal(db: &crate::Read<'_>, id: &SpaceId) -> Result<SpaceEvent> {
     Ok(SpaceEvent::Removed {
         parent: crate::parent_records::named_parent(db.state(), id),
     })
 }
 
-/// Give the journaled creation of the workspace `id` the ref it started
-/// from, `base_ref`, which its setup records after the creation. The
-/// creation's entry still keeps its row then, which takes the new body.
+/// Its setup records the base after the creation. The creation's entry
+/// still keeps its row then, which takes the new body.
 pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Result<()> {
     let created = log::Query {
         space: Some(id.clone()),
@@ -173,7 +159,6 @@ pub fn amend_created_base(db: &Connection, id: &SpaceId, base_ref: &str) -> Resu
     log::replace_row_body(db, entry.header.sequence, EntryClass::Journal, &record)
 }
 
-/// Whether only a workspace records `event`, which a chat leaves out.
 fn workspaces_only(event: &SpaceEvent) -> bool {
     matches!(
         event,
@@ -189,15 +174,12 @@ fn workspaces_only(event: &SpaceEvent) -> bool {
     )
 }
 
-/// Record `details`, an event of Shoal itself, which belongs to no space.
 pub fn append_shoal(db: &Write<'_>, details: &ShoalEventDetails) -> Result<()> {
     let record = JournalRecord::Shoal(details.clone());
     insert(db, UnixTime::now(), None, details.kind.as_str(), &record)?;
     Ok(())
 }
 
-/// Append `record`, an event of `kind` of the space `space`, or of Shoal
-/// without one, to the log as a journal entry recorded `at`.
 fn insert(
     db: &Connection,
     at: UnixTime,
@@ -217,7 +199,6 @@ fn insert(
     log::append_on(db, &entry)
 }
 
-/// What an event records of its space.
 struct Space {
     worktree: Option<EventWorktree>,
     repository_id: Option<RepositoryId>,
@@ -225,9 +206,8 @@ struct Space {
 }
 
 impl Space {
-    /// The space `id` as its records hold it, as `event` records it: a
-    /// branch change names the branch the workspace observed. None once it
-    /// is gone.
+    /// A branch change names the branch the workspace observed. None once it is
+    /// gone.
     fn of(state: &crate::State, id: &SpaceId, event: &SpaceEvent) -> Option<Self> {
         let space = crate::spaces::space(state, id)?;
         let workspace = crate::spaces::workspace_row(state, id);
@@ -245,8 +225,6 @@ impl Space {
         })
     }
 
-    /// The space `id` as its rows hold it, which [`Self::of`] reads from
-    /// its records.
     fn read(db: &Connection, id: &SpaceId, event: &SpaceEvent) -> Result<Option<Self>> {
         let row = db
             .query_row(

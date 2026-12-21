@@ -1,5 +1,3 @@
-//! What each trigger passes of the row it saw, keyed by that row's own
-//! column names, and the event Rust builds from it.
 use crate::workspace_records::StoredCheckout;
 
 use anyhow::{Context, Result, bail};
@@ -11,7 +9,6 @@ use shoal_protocol::events::{AgentStateEvent, EventKind, SpaceEvent};
 
 use crate::workspace_records::StoredWorkspace;
 
-/// An event a trigger records, with its error.
 pub(super) struct Triggered {
     pub(super) event: SpaceEvent,
     pub(super) error: Option<String>,
@@ -23,8 +20,7 @@ impl From<SpaceEvent> for Triggered {
     }
 }
 
-/// The event of `kind` that the trigger of the space `id` records from
-/// `source`; none when what it names is gone.
+/// None when what it names is gone.
 pub(super) fn event(
     db: &Connection,
     kind: EventKind,
@@ -45,13 +41,11 @@ pub(super) fn event(
     build(db, kind, id, source)
 }
 
-/// A trigger's source row, which builds the event of `kind` it records for
-/// the space `id`; none when what it names is gone.
+/// None when what it names is gone.
 trait Source: DeserializeOwned {
     fn event(self, db: &Connection, kind: EventKind, id: &SpaceId) -> Result<Option<Triggered>>;
 }
 
-/// The event `source`, read as the row type `T`, records.
 fn built<T: Source>(
     db: &Connection,
     kind: EventKind,
@@ -63,7 +57,6 @@ fn built<T: Source>(
     row.event(db, kind, id)
 }
 
-/// The refusal of `kind` from a source type that records other kinds.
 fn unexpected(kind: EventKind) -> Result<Option<Triggered>> {
     bail!("no trigger source of this shape records {kind}")
 }
@@ -72,8 +65,7 @@ fn recorded(event: SpaceEvent) -> Result<Option<Triggered>> {
     Ok(Some(event.into()))
 }
 
-/// The creation of the space `id`, which names its base and parent as
-/// they are recorded now.
+/// Names its base and parent as they are recorded now.
 pub(super) fn created(state: &crate::State, id: &SpaceId) -> SpaceEvent {
     let workspace = crate::spaces::workspace_row(state, id);
     let base = workspace.and_then(|workspace| match &workspace.checkout {
@@ -87,7 +79,6 @@ pub(super) fn created(state: &crate::State, id: &SpaceId) -> SpaceEvent {
     }
 }
 
-/// A source with no columns, for a kind that records nothing of its own.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Empty {}
@@ -102,9 +93,8 @@ impl Source for Empty {
     }
 }
 
-/// A space that became ready: a new one, without the workspace's record,
-/// or a workspace whose move to ready recorded no error, which its record
-/// shows.
+/// A new space, without the workspace's record, or a workspace whose move to
+/// ready recorded no error, which its record shows.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ready {
@@ -121,7 +111,6 @@ impl Source for Ready {
     }
 }
 
-/// A workspace whose setup failed, with the error its record keeps.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Failed {
@@ -137,8 +126,7 @@ impl Source for Failed {
     }
 }
 
-/// The agent's turn state now, by the name its event gives it; none once
-/// its execution ended.
+/// None once its execution ended.
 #[derive(Deserialize)]
 #[serde(transparent)]
 struct State(AgentStateEvent);

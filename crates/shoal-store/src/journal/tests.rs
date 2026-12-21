@@ -4,8 +4,6 @@ use shoal_protocol::model::{RefWorktree, SpaceRef};
 
 mod triggers;
 
-/// A repository with the workspaces `base` and `work`, which builds on
-/// `base`, and the chat `chat`.
 fn spaces() -> Result<Connection> {
     let mut db = migrated()?;
     db.execute_batch(
@@ -29,8 +27,7 @@ fn spaces() -> Result<Connection> {
     Ok(db)
 }
 
-/// The events of spaces the journal keeps, each checked to name its
-/// entry's space and kind.
+/// Each is checked to name its entry's space and kind.
 fn journaled(db: &Connection) -> Result<Vec<EventDetails>> {
     (crate::test_support::journal::entries(db)?.into_iter())
         .filter_map(|entry| {

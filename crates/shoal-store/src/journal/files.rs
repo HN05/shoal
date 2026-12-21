@@ -1,4 +1,3 @@
-//! The events of attached files, built from the record a trigger saw.
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -9,16 +8,13 @@ use shoal_protocol::files::{AttachedFile, AttachedTo, Attacher, KeptCopy, Sessio
 
 use crate::space_files::{SpaceFileRow, StoredSpaceFile};
 
-/// Record that the file `source`, a `space_files` row, was added or
-/// removed as `kind` says.
 pub(super) fn append(db: &Connection, kind: FileEventKind, source: &str) -> Result<()> {
     let file: FileRow =
         serde_json::from_str(source).with_context(|| format!("invalid file record {source}"))?;
     store(db, file.details(kind)?)
 }
 
-/// Record that `file` was added or removed as `kind` says, in the write
-/// that puts or removes its record.
+/// In the write that puts or removes its record.
 pub fn record(db: &crate::Write<'_>, kind: FileEventKind, file: &SpaceFileRow) -> Result<()> {
     let row = FileRow {
         id: file.id,
@@ -32,7 +28,6 @@ pub fn record(db: &crate::Write<'_>, kind: FileEventKind, file: &SpaceFileRow) -
     store(db, row.details(kind)?)
 }
 
-/// Store `details` as the journal's record of a file's event.
 fn store(db: &Connection, details: FileEventDetails) -> Result<()> {
     let kind = details.kind;
     let record = super::JournalRecord::File(Box::new(details.clone()));
@@ -41,7 +36,6 @@ fn store(db: &Connection, details: FileEventDetails) -> Result<()> {
     Ok(())
 }
 
-/// A `space_files` row, by its column names.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileRow {
