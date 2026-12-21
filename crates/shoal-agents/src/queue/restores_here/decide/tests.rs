@@ -49,15 +49,10 @@ fn the_agents_own_place_carries_its_queued_restore() {
 }
 
 #[test]
-fn another_place_or_a_restore_under_way_carries_nothing() {
+fn another_place_waiting_wrapper_or_claim_is_declined() {
     let elsewhere = Recorded {
         saved: saved("block:2"),
         restore: restore(true, true),
-        ..Recorded::default()
-    };
-    let starting = Recorded {
-        saved: saved("block:1"),
-        restore: restore(false, true),
         ..Recorded::default()
     };
     let waiting_wrapper = Recorded {
@@ -73,7 +68,7 @@ fn another_place_or_a_restore_under_way_carries_nothing() {
         restore: restore(true, true),
         ..Recorded::default()
     };
-    for recorded in [elsewhere, starting, waiting_wrapper, claimed] {
+    for recorded in [elsewhere, waiting_wrapper, claimed] {
         let decision = restore_here(&recorded, &block("block:1"));
         assert_eq!(decision, declined(Declined::Elsewhere), "{recorded:?}");
     }
@@ -92,7 +87,7 @@ fn an_agent_left_for_shoal_resume_stays_stopped() {
 }
 
 #[test]
-fn a_run_whose_end_is_not_recorded_yet_asks_again() {
+fn a_run_or_restore_on_its_way_asks_again() {
     let unsaved = Recorded {
         running: true,
         ..Recorded::default()
@@ -102,7 +97,13 @@ fn a_run_whose_end_is_not_recorded_yet_asks_again() {
         saved: saved("block:1"),
         restore: None,
     };
-    for recorded in [unsaved, unqueued] {
+    // The worker that restarted the server has yet to return the restore.
+    let returning = Recorded {
+        saved: saved("block:1"),
+        restore: restore(false, true),
+        ..Recorded::default()
+    };
+    for recorded in [unsaved, unqueued, returning] {
         let decision = restore_here(&recorded, &block("block:1"));
         assert_eq!(
             decision,

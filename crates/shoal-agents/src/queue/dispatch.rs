@@ -120,9 +120,10 @@ struct WaitingWork {
     /// weighs them, with what holds each back: jobs, the entries of a space
     /// that moves, and restores that wait for the hub.
     held_out: Vec<(QueueEntryId, HeldBy)>,
-    /// The executions of the restores held out for the hub. The daemon
-    /// starts each, so its agent holds no slot while it waits.
-    hub_held: HashSet<ExecutionId>,
+    /// The executions of the restores held out for the hub or for the place
+    /// a terminal restores. The daemon starts each, so its agent holds no
+    /// slot while it waits.
+    held_dormant: HashSet<ExecutionId>,
     /// The entries of `entries` whose tool's upstream is under a limit,
     /// which wait it out.
     upstream_limited: HashMap<QueueEntryId, HeldBy>,
@@ -339,7 +340,7 @@ impl WaitingWork {
         (self.restores.values())
             .filter(|restore| restore.dormant())
             .map(|restore| restore.execution.clone())
-            .chain(self.hub_held.iter().cloned())
+            .chain(self.held_dormant.iter().cloned())
             .collect()
     }
 }
@@ -858,10 +859,11 @@ impl Agents {
         let upstream_limited = self.upstream_limited(daemon, &queued).await?;
         let hub_waits = (self.agent_queue).hub_waits(daemon.elsewhere().reaches_other_machines());
         let carriers = self.carriers();
+        let place_waits = self.agent_queue.place_waits();
         let mut restores = HashMap::new();
         let mut updates = Updates::waiting(&state, &queued);
         let mut held_out = Vec::new();
-        let mut hub_held = HashSet::new();
+        let mut held_dormant = HashSet::new();
         let pooled_spaces = claims.iter().map(|claim| claim.space.clone()).collect();
         let waiters = waiters(&queued, &oneshots, &light, &pooled_spaces);
         let resumes = (oneshots.iter())
@@ -897,7 +899,7 @@ impl Agents {
             }
             if hub_waits.contains(&id) {
                 held_out.push((id, HeldBy::Hub));
-                hub_held.extend(execution);
+                held_dormant.extend(execution);
                 continue;
             }
             let work = match (kind, execution, workspace) {
@@ -919,6 +921,11 @@ impl Agents {
                         updates.skipped(&id, HeldBy::NoWaitingWrapper);
                         continue;
                     };
+                    if carrier == Carrier::Daemon && place_waits.contains(&id) {
+                        held_out.push((id, HeldBy::RestoringPlace));
+                        held_dormant.insert(execution);
+                        continue;
+                    }
                     let (wake, hold) = self
                         .checked_wake(daemon, &workspace, &execution, automatic)
                         .await?;
@@ -975,7 +982,7 @@ impl Agents {
             restores,
             updates,
             held_out,
-            hub_held,
+            held_dormant,
             upstream_limited,
             light,
             waiters,

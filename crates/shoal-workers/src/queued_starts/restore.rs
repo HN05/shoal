@@ -31,6 +31,12 @@ pub(super) async fn start(caller: Caller<'_>, entry: &QueueEntry) -> Result<()> 
         return restore_in_no_place(paths, &args).await;
     }
     let origin = stopped.and_then(|stopped| stopped.origin.as_ref());
+    if let Some(origin) = origin
+        && crate::terminal::restore_place(&paths.state, origin, caller.env, caller.http).await?
+    {
+        // The place may resume Shoal, which then carries the restore out.
+        return crate::client::queue::await_place(paths, &entry.id).await;
+    }
     if crate::terminal::queued::rerun_where_stopped((paths, caller.env), &settings, origin, &args)
         .await?
     {

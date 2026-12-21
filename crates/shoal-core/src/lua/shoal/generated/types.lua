@@ -1113,7 +1113,7 @@
 ---@field from shoal.HandedOverSession
 ---@field to shoal.HandedOverSession
 
----@alias shoal.HeldBy shoal.HeldByMemory|shoal.HeldByBooked|shoal.HeldByBehindBuild|shoal.HeldByBehindBooking|shoal.HeldByUnestimated|shoal.HeldByBehindUnestimated|shoal.HeldByDisk|shoal.HeldByDiskRecovery|shoal.HeldByItemsClaimed|shoal.HeldByNoWaitingWrapper|shoal.HeldByMaxHeavyAgents|shoal.HeldByMaxJobs|shoal.HeldByRepositoryLimit|shoal.HeldByPermits|shoal.HeldByReading|shoal.HeldByPressure|shoal.HeldByCpu|shoal.HeldByMoving|shoal.HeldByHub|shoal.HeldBySeedBuild|shoal.HeldByRecovery|shoal.HeldByOomBackoff|shoal.HeldByUpstreamLimit
+---@alias shoal.HeldBy shoal.HeldByMemory|shoal.HeldByBooked|shoal.HeldByBehindBuild|shoal.HeldByBehindBooking|shoal.HeldByUnestimated|shoal.HeldByBehindUnestimated|shoal.HeldByDisk|shoal.HeldByDiskRecovery|shoal.HeldByItemsClaimed|shoal.HeldByNoWaitingWrapper|shoal.HeldByMaxHeavyAgents|shoal.HeldByMaxJobs|shoal.HeldByRepositoryLimit|shoal.HeldByPermits|shoal.HeldByReading|shoal.HeldByPressure|shoal.HeldByCpu|shoal.HeldByMoving|shoal.HeldByHub|shoal.HeldByRestoringPlace|shoal.HeldBySeedBuild|shoal.HeldByRecovery|shoal.HeldByOomBackoff|shoal.HeldByUpstreamLimit
 
 ---@class shoal.HeldByBehindBooking
 ---@field booked? shoal.UnixTime
@@ -1183,13 +1183,16 @@
 ---@field reading shoal.MissingReading
 ---@field reason "reading"
 
----@alias shoal.HeldByReason "memory"|"booked"|"behind_build"|"behind_booking"|"unestimated"|"behind_unestimated"|"disk"|"disk_recovery"|"items_claimed"|"no_waiting_wrapper"|"max_heavy_agents"|"max_jobs"|"repository_limit"|"permits"|"reading"|"pressure"|"cpu"|"moving"|"hub"|"seed_build"|"recovery"|"oom_backoff"|"upstream_limit"
+---@alias shoal.HeldByReason "memory"|"booked"|"behind_build"|"behind_booking"|"unestimated"|"behind_unestimated"|"disk"|"disk_recovery"|"items_claimed"|"no_waiting_wrapper"|"max_heavy_agents"|"max_jobs"|"repository_limit"|"permits"|"reading"|"pressure"|"cpu"|"moving"|"hub"|"restoring_place"|"seed_build"|"recovery"|"oom_backoff"|"upstream_limit"
 
 ---@class shoal.HeldByRecovery
 ---@field reason "recovery"
 
 ---@class shoal.HeldByRepositoryLimit
 ---@field reason "repository_limit"
+
+---@class shoal.HeldByRestoringPlace
+---@field reason "restoring_place"
 
 ---@class shoal.HeldBySeedBuild
 ---@field reason "seed_build"

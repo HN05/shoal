@@ -2215,6 +2215,18 @@
         {
           "properties": {
             "reason": {
+              "const": "restoring_place",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "seed_build",
               "type": "string"
             }

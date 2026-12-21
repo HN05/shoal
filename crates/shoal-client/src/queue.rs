@@ -104,6 +104,14 @@ pub async fn claim(daemon: &impl Daemon, entry: &QueueEntryId) -> Result<QueueEn
     request(daemon, QueueMethod::QueueClaim { entry }).await
 }
 
+/// Return the starting restore `entry`, whose start found that a terminal
+/// restores the place its agent ran in, to the queue, held a short while
+/// for that place to carry it out.
+pub async fn await_place(daemon: &impl Daemon, entry: &QueueEntryId) -> Result<()> {
+    let entry = entry.clone();
+    request(daemon, QueueMethod::AwaitPlace { entry }).await
+}
+
 /// Carry out, in `place`, the queued restore of the agent that ran there as
 /// `execution`. The daemon answers once admission starts the restore, which
 /// the caller then runs, or with why it restores no agent there.

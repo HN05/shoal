@@ -70,3 +70,26 @@ async fn a_restored_block_carries_out_the_restore_the_daemon_would_start() {
     );
     assert!(!started(&entry.id));
 }
+
+#[tokio::test]
+async fn a_start_that_restores_the_block_waits_for_it_to_link() {
+    let fixture = Fixture::new().await;
+    let (execution, entry) = restore_of_block(&fixture).await;
+    dispatch(&fixture).await;
+    assert!(started(&entry.id));
+    fixture
+        .agents
+        .await_restored_place(&entry.id)
+        .await
+        .unwrap();
+    dispatch(&fixture).await;
+    assert_eq!(
+        queue(&fixture).await,
+        [("work".into(), QueueKind::Restore, QueueState::Queued)]
+    );
+
+    let carried = carry_in_block(&fixture, &execution).await;
+    dispatch(&fixture).await;
+    let answer = bounded(carried).await.unwrap().unwrap();
+    assert!(matches!(answer, RestoreHere::Admitted { .. }), "{answer:?}");
+}

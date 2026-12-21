@@ -11064,7 +11064,7 @@
         "state": "queued",
         "wait": {
           "held_by": {
-            "reason": "disk_recovery"
+            "reason": "restoring_place"
           },
           "state": "held"
         }

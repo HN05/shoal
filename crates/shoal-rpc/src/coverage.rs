@@ -338,6 +338,7 @@ coverage! {
         StartedLaunch => Excluded(WORKERS),
         QueueHold => Planned,
         RestoreHere => Excluded(TERMINALS),
+        AwaitPlace => Excluded(WORKERS),
         QueueAttach => Excluded(TERMINALS),
         QueueFail => Excluded(WORKERS),
         QueueRetry => Planned,

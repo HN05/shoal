@@ -48,6 +48,7 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Cpu { busy, level } => format!("CPU: {busy}% busy, {level}% level"),
         HeldBy::Moving => "its space is moving".into(),
         HeldBy::Hub => "the hub is out of reach".into(),
+        HeldBy::RestoringPlace => "the terminal restoring the place it ran in".into(),
         HeldBy::SeedBuild => "the seed build of its build inputs".into(),
         HeldBy::Recovery => "healthy readings after its stop".into(),
         HeldBy::OomBackoff { kills, until } => format!(

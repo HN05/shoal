@@ -2455,6 +2455,11 @@ class HeldByRepositoryLimit:
 
 
 @dataclass(frozen=True)
+class HeldByRestoringPlace:
+    reason: Literal["restoring_place"]
+
+
+@dataclass(frozen=True)
 class HeldBySeedBuild:
     reason: Literal["seed_build"]
 
@@ -9069,6 +9074,7 @@ HeldBy = Union[
     HeldByCpu,
     HeldByMoving,
     HeldByHub,
+    HeldByRestoringPlace,
     HeldBySeedBuild,
     HeldByRecovery,
     HeldByOomBackoff,

@@ -110,6 +110,9 @@ pub(super) fn restore_here(recorded: &Recorded, place: &Origin) -> Decision {
             space: saved.space.clone(),
             entry: restore.entry.clone(),
         },
+        // The worker that restarted the server returns it to the queue for
+        // the place, which may ask first.
+        Some(restore) if restore.started_here => Decision::Answer(RestoreHere::Pending),
         Some(_) => declined(Declined::Elsewhere),
     }
 }

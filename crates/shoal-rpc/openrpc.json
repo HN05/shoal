@@ -4928,6 +4928,19 @@
             "type": "object"
           },
           {
+            "description": "A restore whose agent's place a terminal restores, which waits a\nshort while for that place to carry it out.",
+            "properties": {
+              "reason": {
+                "const": "restoring_place",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Work that starts from its repository's seed, which waits until the\nseed build that brings its build inputs publishes its snapshot.",
             "properties": {
               "reason": {
@@ -13269,7 +13282,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.13"
+    "version": "0.14"
   },
   "methods": [
     {

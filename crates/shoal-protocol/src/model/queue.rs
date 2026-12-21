@@ -205,6 +205,9 @@ pub enum HeldBy {
     },
     Moving,
     Hub,
+    /// A restore whose agent's place a terminal restores, which waits a
+    /// short while for that place to carry it out.
+    RestoringPlace,
     /// Work that starts from its repository's seed, which waits until the
     /// seed build that brings its build inputs publishes its snapshot.
     SeedBuild,

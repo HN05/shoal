@@ -543,6 +543,7 @@ class HeldByReason(str, enum.Enum):
     CPU = "cpu"
     MOVING = "moving"
     HUB = "hub"
+    RESTORING_PLACE = "restoring_place"
     SEED_BUILD = "seed_build"
     RECOVERY = "recovery"
     OOM_BACKOFF = "oom_backoff"
@@ -2944,6 +2945,12 @@ class HeldByRecovery:
 class HeldByRepositoryLimit:
     _tag = ("reason", "repository_limit")
     reason: Literal["repository_limit"] = "repository_limit"
+
+
+@dataclasses.dataclass(frozen=True)
+class HeldByRestoringPlace:
+    _tag = ("reason", "restoring_place")
+    reason: Literal["restoring_place"] = "restoring_place"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -7058,7 +7065,7 @@ EntryWait = Union[EntryWaitNext, EntryWaitHeld, EntryWaitWaitsForUpdate, EntryWa
 ExecutionId = str
 FiringId = str
 GateStep = Union[GateStepDeciding, GateStepAllowed, GateStepUnapplied, GateStepUnjudged, GateStepEscalated]
-HeldBy = Union[HeldByMemory, HeldByBooked, HeldByBehindBuild, HeldByBehindBooking, HeldByUnestimated, HeldByBehindUnestimated, HeldByDisk, HeldByDiskRecovery, HeldByItemsClaimed, HeldByNoWaitingWrapper, HeldByMaxHeavyAgents, HeldByMaxJobs, HeldByRepositoryLimit, HeldByPermits, HeldByReading, HeldByPressure, HeldByCpu, HeldByMoving, HeldByHub, HeldBySeedBuild, HeldByRecovery, HeldByOomBackoff, HeldByUpstreamLimit]
+HeldBy = Union[HeldByMemory, HeldByBooked, HeldByBehindBuild, HeldByBehindBooking, HeldByUnestimated, HeldByBehindUnestimated, HeldByDisk, HeldByDiskRecovery, HeldByItemsClaimed, HeldByNoWaitingWrapper, HeldByMaxHeavyAgents, HeldByMaxJobs, HeldByRepositoryLimit, HeldByPermits, HeldByReading, HeldByPressure, HeldByCpu, HeldByMoving, HeldByHub, HeldByRestoringPlace, HeldBySeedBuild, HeldByRecovery, HeldByOomBackoff, HeldByUpstreamLimit]
 HoldCause = Union[HoldCauseMemory, HoldCauseNativeMemory, HoldCauseDisk, HoldCauseReading]
 Holder = Union[HolderUser, HolderSpace]
 ItemInput = str

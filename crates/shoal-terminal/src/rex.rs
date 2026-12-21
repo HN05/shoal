@@ -5,6 +5,7 @@ pub(crate) mod groups;
 mod home;
 pub(crate) mod names;
 mod opening;
+pub(crate) mod restored;
 mod viewer;
 
 use opening::{MissingBlock, open_block, session, start_demo};

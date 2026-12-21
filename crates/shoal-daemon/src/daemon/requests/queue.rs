@@ -41,6 +41,10 @@ pub(super) async fn handle(
                 queued_starts::hold(stream, request_id, manager.agents.clone(), entry, guard)
             }));
         }
+        QueueMethod::AwaitPlace { entry } => {
+            manager.agents.await_restored_place(&entry).await?;
+            Body::Ok
+        }
         QueueMethod::RestoreHere { execution, place } => {
             let manager = manager.clone();
             return Ok(Answer::wait(async move {
@@ -293,6 +297,7 @@ impl Checked for QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -414,6 +419,7 @@ impl Scoped for QueueMethod {
             | QueueMethod::QueueClaim { entry }
             | QueueMethod::QueuedPlan { entry }
             | QueueMethod::OpenStart { entry }
+            | QueueMethod::AwaitPlace { entry }
             | QueueMethod::QueueFail { entry, .. } => {
                 manager
                     .coordination
@@ -454,6 +460,7 @@ impl Scoped for QueueMethod {
             | QueueMethod::StartedLaunch { .. }
             | QueueMethod::QueueHold { .. }
             | QueueMethod::RestoreHere { .. }
+            | QueueMethod::AwaitPlace { .. }
             | QueueMethod::QueueAttach { .. }
             | QueueMethod::QueueFail { .. }
             | QueueMethod::QueueRetry { .. }

@@ -752,6 +752,9 @@ Each `entry` gives:
   - `moving`, while a move takes its space,
   - `hub`, for a restore whose start found the hub out of reach, until this
     machine reaches it,
+  - `restoring_place`, for a restore whose start restarted the Rex server
+    that held its agent's block, for up to 30 seconds while that block
+    takes the restore over,
   - `recovery`, for an agent or a run that load or disk space stopped,
   - `oom_backoff`, for the restore of an agent the OOM killer ended `kills`
     times before it finished a turn, until the Unix-seconds `until`;

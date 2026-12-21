@@ -68,7 +68,7 @@ impl WaitReason {
             HeldBy::BehindBuild => Self::Build,
             HeldBy::Unestimated | HeldBy::BehindUnestimated => Self::Unestimated,
             HeldBy::Disk | HeldBy::DiskRecovery => Self::Disk,
-            HeldBy::ItemsClaimed | HeldBy::NoWaitingWrapper => Self::Other,
+            HeldBy::ItemsClaimed | HeldBy::NoWaitingWrapper | HeldBy::RestoringPlace => Self::Other,
             HeldBy::MaxHeavyAgents => Self::MaxHeavyAgents,
             HeldBy::MaxJobs => Self::MaxJobs,
             HeldBy::RepositoryLimit => Self::RepositoryLimit,

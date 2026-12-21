@@ -5,18 +5,50 @@
 //! says when a terminal restores a place.
 mod decide;
 
+use std::time::{Duration, Instant};
+
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::queue::restore_here::RestoreHere;
 use shoal_protocol::sessions::Origin;
 
+use shoal_ids::queue_entry_ids::QueueEntryId;
+
 use super::Grant;
 use crate::Agents;
 use crate::daemon::Daemon;
+use crate::state::QueueKind;
 use decide::{Decision, Recorded};
 
+/// How long the daemon holds a restore for the place a terminal restores,
+/// whose Shoal process links within seconds where the terminal resumes it.
+/// The sweep that runs admission at least every 15 seconds ends the hold.
+const PLACE_WAIT: Duration = Duration::from_secs(30);
+
 impl Agents {
+    /// Return the starting restore `id` to the queue, held until the place
+    /// its agent ran in, which a terminal restores now, links to carry it
+    /// out, or for [`PLACE_WAIT`].
+    pub async fn await_restored_place(&self, id: &QueueEntryId) -> Result<()> {
+        // Under the gate, no pass admits the entry before it holds.
+        let _gate = self.claim_admission().await?;
+        let owned = id.clone();
+        (self.store)
+            .write(move |tx| {
+                let state = tx.state();
+                let entry = shoal_store::agent_queue::get(&state, &owned);
+                let restore = entry.is_some_and(|entry| entry.kind() == QueueKind::Restore);
+                anyhow::ensure!(restore, "queue entry {owned} is no restore");
+                super::store::return_start(tx, &owned);
+                Ok(())
+            })
+            .await?;
+        self.agent_queue
+            .await_place(id, Instant::now() + PLACE_WAIT);
+        Ok(())
+    }
+
     /// The space whose agent ran as `execution`, while it saved something.
     pub fn restored_space(&self, execution: &ExecutionId) -> Option<SpaceId> {
         crate::saved_agents::rows::of_execution(&self.store.state(), execution)

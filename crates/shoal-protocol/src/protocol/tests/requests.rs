@@ -210,6 +210,7 @@ const REQUESTS: &[&str] = &[
     r#"{"started_launch":{"entry":"q1"}}"#,
     r#"{"queue_hold":{"entry":"q1"}}"#,
     r#"{"restore_here":{"execution":"e1","place":{"host":"rex","place":"block:1"}}}"#,
+    r#"{"await_place":{"entry":"q1"}}"#,
     r#"{"queue_claim":{"entry":"q1"}}"#,
     r#"{"queue_attach":{"entry":"q1","space":"fix"}}"#,
     r#"{"queue_fail":{"entry":"q1","error":"no agent"}}"#,

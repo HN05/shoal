@@ -7955,7 +7955,7 @@
               "state": "queued",
               "wait": {
                 "held_by": {
-                  "reason": "permits"
+                  "reason": "restoring_place"
                 },
                 "state": "held"
               }

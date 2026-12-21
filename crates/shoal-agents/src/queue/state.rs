@@ -67,6 +67,9 @@ pub struct AgentQueue {
     /// Restores whose last start failed because this machine did not reach
     /// the hub, which wait until it does.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
+    /// Restores that wait until each instant for the place their agent ran
+    /// in, which a terminal restores, to carry them out.
+    place_waits: StdMutex<HashMap<QueueEntryId, Instant>>,
     /// The idle agents admission passes found outside the target set,
     /// which the idle sweep has yet to acknowledge.
     displaced_agents: StdMutex<Displaced>,
@@ -696,6 +699,20 @@ impl AgentQueue {
             waits.clear();
         }
         waits.clone()
+    }
+
+    /// Keep the daemon from starting the restore `id` until `until`, while
+    /// the place its agent ran in may link to carry it out.
+    pub fn await_place(&self, id: &QueueEntryId, until: Instant) {
+        self.place_waits.lock().unwrap().insert(id.clone(), until);
+    }
+
+    /// The restores that still wait for their place.
+    pub fn place_waits(&self) -> HashSet<QueueEntryId> {
+        let mut waits = self.place_waits.lock().unwrap();
+        let now = Instant::now();
+        waits.retain(|_, until| now < *until);
+        waits.keys().cloned().collect()
     }
 
     /// Keep the waiting launch `id` out of admission until its chat is

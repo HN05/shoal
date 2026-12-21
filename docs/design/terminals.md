@@ -720,8 +720,9 @@ records, in one transaction under the queue's gate:
   start, of an agent saved with that block as its place. The block's
   process links to the restore as a waiting wrapper does, and admission
   starts the agent there once its limits, holds and wakes allow.
-- A restore under way, or a place other than the block, leaves the block
-  a shell, so the agent runs once.
+- A restore a waiting wrapper carries, a claim of `shoal resume`, or a
+  place other than the block leaves the block a shell, so the agent runs
+  once. A restore the daemon's worker starts makes the block ask again.
 - An agent left for `shoal resume`, such as one the user stopped, stays
   stopped. The block offers to resume it there.
 - A run that has not ended in the daemon's records makes the block ask
@@ -731,6 +732,20 @@ records, in one transaction under the queue's gate:
 The block's process reports the command again while it waits, so a second
 restart restores it again. A daemon restart ends the request, which the
 block sends again to the next daemon.
+
+Rex starts only when Shoal asks for it. So after a crash or a reboot, the
+queue's own start of an agent's restore usually starts the server. The
+start then returns the restore to the queue, held for 30 seconds for its
+block to link. A block that asks while the restore still starts is told
+to ask again, since the restarted server may run it before the start
+returns the restore. A block that does not link, as when Rex did not trust its
+command, leaves the restore to the queue's next start, which reruns the
+agent at the block's prompt or in a new block.
+
+`crates/shoal-agents/specs/restored_places.qnt` models the server's
+restarts, the block's link, admission, the worker's hand-back and the
+user's stop. Its invariants say that the agent runs once, that a user's
+stop keeps it stopped and that a link always belongs to Shoal's process.
 
 ### Managed Rex binary
 

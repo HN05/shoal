@@ -83,6 +83,13 @@ pub enum QueueMethod {
         execution: shoal_ids::execution_ids::ExecutionId,
         place: crate::sessions::Origin,
     },
+    /// Return the starting restore `entry`, whose start found that a
+    /// terminal restores the place its agent ran in, to the queue, held a
+    /// short while for that place to carry it out as [`Self::RestoreHere`]
+    /// asks.
+    AwaitPlace {
+        entry: QueueEntryId,
+    },
     /// Keep a starting entry's slot while the connection stays open.
     QueueHold {
         entry: QueueEntryId,
@@ -209,6 +216,7 @@ impl QueueMethod {
             | Self::QueueStart { .. }
             | Self::QueueClaim { .. }
             | Self::StartedLaunch { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -239,6 +247,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -267,6 +276,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -297,6 +307,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -342,6 +353,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueAttach { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
@@ -374,6 +386,7 @@ impl QueueMethod {
             | Self::StartedLaunch { .. }
             | Self::QueueHold { .. }
             | Self::RestoreHere { .. }
+            | Self::AwaitPlace { .. }
             | Self::QueueFail { .. }
             | Self::QueueRetry { .. }
             | Self::FollowRun { .. }
