@@ -1,5 +1,3 @@
-//! What a reparent tells: the moved space's agent, the coordinators it
-//! leaves and gains, and the machines whose requests below it pass on.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::{FollowUp, FollowUps};
@@ -14,8 +12,6 @@ use shoal_protocol::{
 };
 use shoal_store::tree::Receiver;
 
-/// What follows the reparent the caller of the space `by` made: nothing
-/// when the space stayed where it was.
 pub(super) fn follow_ups(reparented: &Reparented, by: SpaceId) -> FollowUps {
     if !reparented.changed {
         return FollowUps::default();
@@ -31,11 +27,9 @@ pub(super) fn follow_ups(reparented: &Reparented, by: SpaceId) -> FollowUps {
 }
 
 impl Spaces {
-    /// Passes on the pending requests of the spaces at or below the moved
-    /// space `id`, on every machine of the hub, whose decider is no longer
-    /// above them. Where a space below `id` runs on another machine, the
-    /// spaces above it are read from the hub, so the machines pass on once
-    /// the hub lists where `id` went.
+    /// Where a space below `id` runs on another machine, the spaces above it
+    /// are read from the hub, so the machines pass on once the hub lists where
+    /// `id` went.
     pub(crate) async fn pass_on_moved(&self, daemon: &dyn Daemon, id: &SpaceId) {
         let machines = match may_reach_elsewhere(&daemon.hub().below_elsewhere(id).await) {
             true => daemon.machines().other_machines().await,
@@ -52,8 +46,6 @@ impl Spaces {
         join_all((machines.iter()).map(|machine| tell_moved(daemon, machine, id))).await;
     }
 
-    /// Tells the coordinators the moved space left and gained, each once,
-    /// but for `by`'s party, which moved it.
     pub(crate) async fn tell_coordinators_of_move(
         &self,
         daemon: &dyn Daemon,
@@ -85,14 +77,12 @@ impl Spaces {
     }
 }
 
-/// Whether a space below the moved one may run on another machine, as
-/// `below_elsewhere` read it: a failed read may have missed one.
+/// A failed read may have missed one.
 fn may_reach_elsewhere(below_elsewhere: &anyhow::Result<bool>) -> bool {
     !matches!(below_elsewhere, Ok(false))
 }
 
-/// The hub holds the request for a machine that is offline. A machine's
-/// refusal is only logged, since the move stands.
+/// A machine's refusal is only logged, since the move stands.
 async fn tell_moved(daemon: &dyn Daemon, machine: &Member, id: &SpaceId) {
     let moved = Operation::Approval(ApprovalMethod::PassOnMoved { moved: id.clone() });
     if let Err(error) = daemon.relay().tell_machine(machine, moved).await {
@@ -103,7 +93,6 @@ async fn tell_moved(daemon: &dyn Daemon, machine: &Member, id: &SpaceId) {
     }
 }
 
-/// `parties`, each once, without the party of `by`.
 fn told_parties(parties: Vec<Receiver>, by: &SpaceId) -> Vec<Receiver> {
     let mut told: Vec<Receiver> = Vec::new();
     for party in parties {

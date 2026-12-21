@@ -1,5 +1,3 @@
-//! Moving a space, with the spaces below it, below another space or to the
-//! top level, as `shoal reparent` asks. See `docs/design/spaces.md`.
 mod decide;
 mod report;
 
@@ -18,13 +16,6 @@ use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Moves the space `id`, with the spaces below it, below the space
-    /// `parent`, or to the top level for space 0. A parent here takes it as
-    /// [`super::ensure_parent`] says, and one another joined machine runs as
-    /// the hub lists it. The pending requests of the spaces that move go up
-    /// the tree they are in now, and the space's agent and the coordinators
-    /// it leaves and gains hear of it, but for the party of `by`, the
-    /// space of the caller that moves it.
     pub async fn reparent(
         &self,
         daemon: &dyn Daemon,
@@ -48,8 +39,6 @@ impl Spaces {
         Ok(reparented)
     }
 
-    /// [`Self::reparent`] for the spaces `space` and `parent` name, the
-    /// latter here, on another joined machine, or space 0, for `caller`.
     pub async fn reparent_space(
         &self,
         daemon: &dyn Daemon,
@@ -62,8 +51,6 @@ impl Spaces {
         self.reparent(daemon, &id, &parent, &caller.space_id).await
     }
 
-    /// Refuses the space `parent`, which another joined machine runs, as
-    /// the parent of the space `id`, as its machine last reported it.
     async fn ensure_parent_elsewhere_takes(
         &self,
         daemon: &dyn Daemon,
@@ -82,8 +69,6 @@ impl Spaces {
     }
 }
 
-/// Records `wanted` as the parent of the space
-/// `id`, unless it is its parent already, for the caller of the space `by`.
 fn reparent(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -109,8 +94,6 @@ fn reparent(
     Ok((reparented, follow_ups))
 }
 
-/// What [`decide::decide`] reads of the space `id` and the parents it
-/// leaves and goes below.
 fn placement(
     db: &Read<'_>,
     id: &SpaceId,
@@ -145,7 +128,6 @@ fn repository_of(state: &State, id: &SpaceId) -> Option<RepositoryId> {
     shoal_store::spaces::repository_of(state, id)
 }
 
-/// A parent this machine knows nothing more of than its ID.
 fn named_by_id(id: SpaceId) -> SpaceRef {
     SpaceRef {
         name: id.to_string().into(),

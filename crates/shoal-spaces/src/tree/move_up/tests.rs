@@ -4,8 +4,6 @@ use shoal_core::test_support::repository;
 use crate::model::Workspace;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace `root`, `middle` below it and `leaf` below `middle`, built on
-/// its branch.
 async fn tree(manager: &Fixture, root_dir: &std::path::Path) -> [Workspace; 3] {
     let checkout = repository(root_dir, "repo");
     let repo = manager

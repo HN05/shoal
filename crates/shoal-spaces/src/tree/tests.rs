@@ -46,7 +46,6 @@ async fn splitting_records_the_parent_and_removal_takes_the_subtree_first() {
         )
         .await
         .unwrap();
-    // A base naming the parent's branch stacks the child on it too.
     let leaf = manager
         .spaces
         .create_child(
@@ -89,8 +88,6 @@ async fn splitting_records_the_parent_and_removal_takes_the_subtree_first() {
             .unwrap()
     );
 
-    // Neither the leaf's hold nor its unsaved file keeps it; a checkpoint
-    // keeps the file.
     manager
         .spaces
         .acquire_hold(
@@ -214,7 +211,6 @@ async fn workspace_processes_list_their_subtree_with_their_own_workspace_first()
     let create = |name: &str| manager.create_workspace(&repo.id, name.into(), None, None, None);
     let parent = create("parent").await.unwrap();
     create("sibling").await.unwrap();
-    // The child sorts before its parent by name.
     manager
         .spaces
         .create_child(
@@ -454,8 +450,6 @@ async fn a_launch_reopens_only_its_recorded_workspace() {
         .await
         .unwrap();
     assert!(opened.reused && opened.workspace.id == child.id);
-    // Removed during the handoff, the child is not created again from its
-    // branch.
     manager
         .spaces
         .remove_selected(
@@ -507,8 +501,6 @@ async fn a_removal_takes_only_the_children_it_was_confirmed_with() {
         .unwrap();
     assert_eq!(check.children, [space(&child)]);
     let confirmed = UnsavedWork::confirming(&check);
-    // Splits after the confirmation, directly or below a confirmed child,
-    // keep the whole tree.
     let late = manager
         .spaces
         .create_child(
@@ -541,7 +533,6 @@ async fn a_removal_takes_only_the_children_it_was_confirmed_with() {
         );
         assert!(workspace.path.exists());
     }
-    // Confirmed again, the removal takes them all.
     let check = manager
         .spaces
         .check_manual_removal(&*manager, &SpaceSelector::id(&parent.id), false)
@@ -573,8 +564,6 @@ async fn a_workspace_keeps_the_parent_its_creation_recorded_on_another_machine()
         .create_workspace(&repo.id, "child".into(), None, None, None)
         .await
         .unwrap();
-    // A parent this machine does not have, as a creation records one the
-    // hub lists on another machine.
     let elsewhere = SpaceId::generate();
     let (id, parent) = (workspace.id.clone(), elsewhere.clone());
     (manager.store)
@@ -629,7 +618,6 @@ async fn repositories(manager: &Fixture, names: &[&str]) -> Vec<crate::model::Re
     repos
 }
 
-/// Its agent runs as the returned execution.
 async fn outside(
     manager: &Fixture,
     name: &str,
@@ -640,7 +628,6 @@ async fn outside(
     (chat, agent)
 }
 
-/// Its agent is working.
 async fn worked(
     manager: &Fixture,
     repository: &crate::model::Repository,
@@ -682,16 +669,12 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
         .unwrap();
     assert!(listed.worktree().is_none());
     assert_eq!(listed.tmp_dir, Some(tmp_dir.clone()));
-    // A daemon with another state directory sharing root_dir neither lists
-    // nor takes it.
     let other =
         shoal_core::tmp_dirs::Layout::outside_repositories(&root_dir, &temp.path().join("other"));
     assert_eq!(other.list().unwrap(), Vec::<String>::new());
     other.prepare(&SpaceId::from("another")).unwrap_err();
     manager.spaces.sweep_tmp_dirs(&*manager).await.unwrap();
     assert!(tmp_dir.is_dir(), "{}", tmp_dir.display());
-    // A new root_dir leaves it where the chat started, as a repository
-    // keeps its directory.
     let moved = std::fs::canonicalize(temp.path()).unwrap().join("moved");
     crate::stand_in::configure(&manager, &format!("[machine]\nroot_dir = {moved:?}\n")).await;
     let listed = manager
@@ -751,10 +734,8 @@ async fn a_chat_without_a_repository_takes_children_in_every_repository() {
             .parent;
         assert_eq!(parent.map(|parent| parent.id), Some(master.id.clone()));
     }
-    // A chat without a repository goes below another one.
     let (nested, _nested_agent) = outside(&manager, "nested", Some(&master.id)).await;
     assert_eq!(nested.parent.map(|parent| parent.id), Some(master.id));
-    // Every other parent keeps its children in its repository.
     let foreign = manager
         .spaces
         .create_workspace_below(
@@ -916,7 +897,6 @@ async fn another_machine_takes_a_parent_here_only_once_the_hub_lists_it() {
         .unwrap_err();
     let refused = format!("{refused:#}");
     assert!(refused.contains("has not listed the parent"), "{refused}");
-    // A parent another machine runs is that machine's to report.
     let elsewhere = SpaceId::generate();
     (manager.spaces)
         .parent_listed(&*manager, &elsewhere)

@@ -1,5 +1,3 @@
-//! The reads of the space tree, over the store's one walk up and one walk
-//! down.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -14,7 +12,6 @@ use shoal_store::tree::{
 use crate::model::SpaceRef;
 use shoal_store::Read;
 
-/// In any turn state.
 pub fn agent_runs(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Result<bool> {
     shoal_store::exists(
         db,
@@ -23,7 +20,6 @@ pub fn agent_runs(db: &Connection, id: &SpaceId, agents: &TrackedAgents) -> Resu
     )
 }
 
-/// Whether the space `id` has an agent of its own among `own`.
 pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
     shoal_store::exists(
         db,
@@ -34,14 +30,12 @@ pub fn has_own(db: &Connection, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
 
 pub use shoal_store::parent_records::parent_id;
 
-/// Parents here or elsewhere, by child ID.
 pub fn parent_ids(state: &State) -> HashMap<SpaceId, SpaceId> {
     (links(state))
         .map(|link| (link.space_id.clone(), link.parent_id.clone()))
         .collect()
 }
 
-/// Each with that parent, which runs on another machine.
 pub fn below_elsewhere(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     let mut elsewhere = Vec::new();
     for link in links(db.state()) {
@@ -52,9 +46,6 @@ pub fn below_elsewhere(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     Ok(elsewhere)
 }
 
-/// By the space above them there: each space without an agent of its own
-/// whose parent runs elsewhere, then those below it whose activity it would
-/// receive, as [`delegated`] walks them.
 pub fn delegated_elsewhere(
     db: &Read<'_>,
     own: &OwnAgents,
@@ -73,20 +64,17 @@ pub fn delegated_elsewhere(
     Ok(groups)
 }
 
-/// By name.
 pub fn children(db: &Read<'_>, id: &SpaceId) -> Result<Vec<SpaceRef>> {
     let ids = shoal_store::tree::children(db.state(), id);
     let refs = space_refs(db.state(), &ids);
     Ok(super::by_name(refs.into_values().collect()))
 }
 
-/// None for space 0 or a parent elsewhere.
 pub fn parent(db: &Read<'_>, id: &SpaceId) -> Result<Option<SpaceRef>> {
     Ok(parent_records::link(db.state(), id)
         .and_then(|link| space_ref_of(db.state(), &link.parent_id)))
 }
 
-/// Nearest first, those at one depth by name.
 pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceRef>> {
     let paths = below(db.state(), id, |space| !own.has(space));
     let depths: HashMap<SpaceId, usize> = (paths.into_iter())
@@ -102,9 +90,6 @@ pub fn delegated(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Spa
     Ok(delegated.into_iter().map(|(_, space)| space).collect())
 }
 
-/// Each as the path of spaces down to it from the topmost space that
-/// receives `id`'s own activity: `id` itself when it has an agent of its
-/// own, otherwise the nearest ancestor that has one, or the root.
 pub fn receiving_paths(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<Vec<SpaceId>>> {
     let receivers = receiving_ancestors(db.state(), id, own);
     Ok((below(db.state(), id, |space| !own.has(space)).into_iter())
@@ -112,8 +97,6 @@ pub fn receiving_paths(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<V
         .collect())
 }
 
-/// Topmost first: each parent while the space below it has no agent of its
-/// own.
 fn receiving_ancestors(state: &State, id: &SpaceId, own: &OwnAgents) -> Vec<SpaceId> {
     let line = std::iter::once(id)
         .chain(&above(state, id))
@@ -127,8 +110,6 @@ fn receiving_ancestors(state: &State, id: &SpaceId, own: &OwnAgents) -> Vec<Spac
     receivers
 }
 
-/// The longest chain of spaces whose removals take the space first, each
-/// the next one's parent.
 pub fn removal_depth(state: &State, id: &SpaceId) -> u32 {
     u32::try_from(above(state, id).len()).unwrap_or(u32::MAX)
 }

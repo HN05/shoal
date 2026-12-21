@@ -1,6 +1,3 @@
-//! Moving a space up one level: below the space above its parent, or to the
-//! top level where that space cannot take it, as when its parent goes but
-//! it stays.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -12,9 +9,6 @@ use crate::daemon::Restack;
 use crate::{model::SpaceRef, removing::Removing};
 
 impl Spaces {
-    /// Returns the space it is below now. A workspace whose branch builds on
-    /// the workspace `restack` names is then stacked past it as `restack`
-    /// says.
     pub async fn move_up_one_level(
         &self,
         daemon: &dyn Daemon,
@@ -35,9 +29,7 @@ impl Spaces {
     }
 }
 
-/// Refuses while a removal `held` reserves the space or either parent: a
-/// removal that listed the spaces below one of them would otherwise miss
-/// it.
+/// A removal that listed the spaces below one of them would otherwise miss it.
 fn move_up(tx: &Write<'_>, id: &SpaceId, held: &[Removing; 2]) -> Result<SpaceRef> {
     let state = tx.state();
     let parent = super::parent_id(&state, id)?;

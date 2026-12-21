@@ -21,8 +21,6 @@ use std::sync::{Arc, Mutex};
 use crate::model::Workspace;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace `root`, `middle` below it and `leaf` below `middle`, and a
-/// top-level workspace `other`.
 async fn tree(manager: &Fixture) -> [Workspace; 4] {
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager
@@ -177,10 +175,6 @@ async fn a_space_moved_out_survives_its_old_parent_s_removal() {
     }
 }
 
-/// A hub whose one space elsewhere is `far`, a chat without a repository
-/// on another machine, which takes any space but `refused`. With
-/// `below`, every space has a space below it elsewhere. It lists each
-/// report at once.
 struct Far {
     far: SpaceRef,
     refused: Arc<Mutex<Option<SpaceId>>>,
@@ -360,7 +354,6 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
     let manager = Fixture::new().await;
     let [_, middle, leaf, _] = tree(&manager).await;
     let far = Far::far();
-    // The parent as `Spaces::reparent` links it, with what the hub lists.
     let parent = crate::tree::Parent {
         id: far.id.clone(),
         elsewhere: Some(shoal_store::parent_records::ListedParent::of(&far)),
@@ -401,9 +394,6 @@ async fn a_parent_elsewhere_that_refuses_the_space_leaves_it_where_it_was() {
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
 }
 
-/// The tree of [`tree`] on a machine joined with `desk`, whose hub lists
-/// a space below each space elsewhere as `below` says, and what the
-/// machine tells `desk`.
 async fn joined_with_desk(below: bool) -> (Fixture, [Workspace; 4], Told) {
     let told = Told::default();
     let telling = told.clone();
@@ -422,8 +412,6 @@ async fn joined_with_desk(below: bool) -> (Fixture, [Workspace; 4], Told) {
     (manager, spaces, told)
 }
 
-/// The spaces each pass_on_moved request among `told` names, with the
-/// machine told.
 fn moves_told(told: &Told) -> Vec<(String, SpaceId)> {
     (told.lock().unwrap().iter())
         .filter_map(|(machine, operation)| match operation {

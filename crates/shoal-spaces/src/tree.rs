@@ -1,5 +1,3 @@
-//! The tree of spaces, which the store's parent links record. See
-//! `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
@@ -35,14 +33,12 @@ impl Spaces {
             .await
     }
 
-    /// `id` first.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn subtree(&self, id: &SpaceId) -> Result<Vec<SpaceId>> {
         let id = id.to_owned();
         Ok(subtree(&self.store.state(), &id))
     }
 
-    /// The spaces below it, nearest first.
     pub async fn spaces_taken_with(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
@@ -56,8 +52,6 @@ impl Spaces {
             .await
     }
 
-    /// The spaces directly below it, each of which comes before those below
-    /// it, chats first.
     pub async fn taken_first(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store
@@ -71,18 +65,15 @@ impl Spaces {
             .await
     }
 
-    /// Nearest first.
     pub async fn ancestors(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         Ok(shoal_store::tree::ancestors(&self.store.state(), id))
     }
 
-    /// By name.
     pub async fn children(&self, id: &SpaceId) -> Result<Vec<SpaceRef>> {
         let id = id.to_owned();
         self.store.read(move |db| children(db, &id)).await
     }
 
-    /// How many spaces here lie above each of `ids`.
     pub async fn depths(&self, ids: Vec<SpaceId>) -> Result<HashMap<SpaceId, usize>> {
         let ancestors = shoal_store::tree::ancestors_among(&self.store.state(), &ids);
         Ok((ancestors.into_iter())
@@ -90,9 +81,8 @@ impl Spaces {
             .collect())
     }
 
-    /// Counts spaces on other machines too, as a recent reading of the hub's
-    /// directory lists them, but not the children `gone`, which a cleanup
-    /// run removes first, with the spaces below them.
+    /// Leaves out the children `gone`, which a cleanup run removes first, with
+    /// the spaces below them.
     pub async fn has_spaces_below(
         &self,
         daemon: &dyn Daemon,
@@ -106,7 +96,6 @@ impl Spaces {
         daemon.hub().below_elsewhere(id).await
     }
 
-    /// Children without an agent of their own, and theirs in turn.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn delegated_spaces(
         &self,
@@ -117,9 +106,8 @@ impl Spaces {
         self.store.read(move |db| delegated(db, &id, &own)).await
     }
 
-    /// The workspaces whose agents run, with those a chat's conversion made,
-    /// whose agent runs there until it is handed over, while the daemon may
-    /// not list it.
+    /// A chat's conversion runs its agent in the workspace until it is handed
+    /// over, while the daemon may not list it.
     pub async fn tracked_agents(&self, daemon: &dyn Daemon) -> TrackedAgents {
         let mut agents = daemon.executions().running_agent_workspaces().await;
         agents.extend(crate::conversions::pending::converting_to_workspaces(
@@ -128,11 +116,9 @@ impl Spaces {
         TrackedAgents::of(&agents)
     }
 
-    /// Another machine keeps a parent only while the hub lists it as one
-    /// that takes children. A space created here just before is listed
-    /// only once this machine's report of it settles, and an earlier report
-    /// may list it as still preparing. Refuses while the hub has not listed
-    /// it as it is now.
+    /// A space created here just before is listed only once this machine's
+    /// report of it settles, and an earlier report may list it as still
+    /// preparing.
     pub(crate) async fn parent_listed(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         if id.is_built_in() {
             return Ok(());
@@ -147,10 +133,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Adds the parent and children of `space` that other joined machines
-    /// run, which this machine's records name by ID only, as the hub lists
-    /// them. A failed read leaves `space` as this machine reads it, since
-    /// the operation that shows it has already happened.
+    /// A failed read leaves `space` as this machine reads it, since the
+    /// operation that shows it has already happened.
     pub async fn add_tree_elsewhere<P: RepositoryPart>(
         &self,
         daemon: &dyn Daemon,
@@ -173,8 +157,6 @@ impl Spaces {
         }
     }
 
-    /// The space `id` as a link names it as a parent: with what the hub
-    /// lists of it when another joined machine runs it.
     pub async fn parent_link(&self, daemon: &dyn Daemon, id: SpaceId) -> Result<Parent> {
         if id.is_root() {
             return Ok(Parent::root());
@@ -189,8 +171,6 @@ impl Spaces {
     }
 }
 
-/// A parent this machine's records name stays, and the children elsewhere
-/// join those here, by name.
 pub(crate) fn join_tree_elsewhere(
     parent: &mut Option<SpaceRef>,
     children: &mut Vec<SpaceRef>,
@@ -205,9 +185,9 @@ pub(crate) fn join_tree_elsewhere(
     }
 }
 
-/// A parent a link names. The link keeps what the hub listed of a parent
-/// another joined machine runs, so the events that name the parent name it
-/// though this machine has no record of it.
+/// The link keeps what the hub listed of a parent another joined machine runs,
+/// so the events that name the parent name it though this machine has no record
+/// of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parent {
     pub id: SpaceId,
@@ -219,7 +199,6 @@ impl Parent {
         Self::by_id(SpaceId::root())
     }
 
-    /// A parent that runs here, or one whose listing the caller lacks.
     pub fn by_id(id: SpaceId) -> Self {
         Self {
             id,
@@ -227,9 +206,7 @@ impl Parent {
         }
     }
 
-    /// The space `id` as the spaces it leaves here link to it once it ends
-    /// here: by what it is now, since this machine keeps no record of it
-    /// then.
+    /// This machine keeps no record of the space once it ends here.
     pub fn leaving(db: &Write<'_>, id: &SpaceId) -> Result<Self> {
         let here = shoal_store::tree::space_ref_of(&db.state(), id);
         Ok(Self {
@@ -239,11 +216,10 @@ impl Parent {
     }
 }
 
-/// The parent must be a ready workspace or a chat of the same repository, or
-/// a chat without a repository. It may be neither below `space` nor in the
-/// worktree of a workspace there, since removal takes both first. Removal
-/// reserves the parent first and rechecks its children afterwards, so a
-/// child either precedes that recheck or is refused here.
+/// Removal takes the spaces below `space` and their worktrees first, so the
+/// parent may be neither. Removal reserves the parent first and rechecks its
+/// children afterwards, so a child either precedes that recheck or is refused
+/// here.
 pub fn ensure_parent(
     state: &State,
     repository_id: Option<&RepositoryId>,
@@ -268,9 +244,8 @@ pub(crate) fn ensure_child_allowed(
     Ok(())
 }
 
-/// Refuses the space `parent`, named `name`, when it lies below the system
-/// space: the machine's own work starts no spaces of its own, so none
-/// escapes its restrictions, here or on another machine.
+/// The machine's own work starts no spaces of its own, so none escapes its
+/// restrictions, here or on another machine.
 fn ensure_not_machine_work(state: &State, parent: &SpaceId, name: &str) -> Result<()> {
     let above = shoal_store::tree::ancestors(state, parent);
     ensure!(
@@ -280,7 +255,6 @@ fn ensure_not_machine_work(state: &State, parent: &SpaceId, name: &str) -> Resul
     Ok(())
 }
 
-/// Refuses a workspace that is not ready.
 pub fn ready_parent(
     state: &State,
     repository_id: Option<&RepositoryId>,
@@ -296,8 +270,6 @@ pub fn ready_parent(
     Ok(name)
 }
 
-/// A chat without a repository takes children in any repository, and a
-/// task's space takes none.
 pub fn parent_in_repository(
     state: &State,
     repository_id: Option<&RepositoryId>,
@@ -388,9 +360,9 @@ pub(crate) fn place_opened(
     place_below(tx, repository, space, parent)
 }
 
-/// Call once [`ensure_parent`] finds that the parent takes the space. A
-/// parent this machine does not have runs on another joined machine, as a
-/// restore found, and that machine decides what it takes.
+/// Call once [`ensure_parent`] finds that the parent takes the space. A parent
+/// this machine does not have runs on another joined machine, as a restore
+/// found, and that machine decides what it takes.
 pub fn place_below(
     db: &Write<'_>,
     repository_id: Option<&RepositoryId>,
@@ -404,8 +376,6 @@ pub fn place_below(
     set_parent(db, space, parent)
 }
 
-/// Whether a removal `held` reserves any of `involved`, which a change of
-/// a space's parent must not move between the spaces the removal listed.
 pub(crate) fn reserved_by_removal<'a>(
     held: &[Removing; 2],
     mut involved: impl Iterator<Item = &'a SpaceId>,
@@ -417,7 +387,6 @@ pub mod move_up;
 mod reads;
 pub mod reparent;
 
-/// `spaces` by name, those of one name in their order.
 pub(crate) fn by_name(mut spaces: Vec<SpaceRef>) -> Vec<SpaceRef> {
     spaces.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     spaces
