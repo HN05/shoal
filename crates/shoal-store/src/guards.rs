@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Result, bail, ensure};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 
 use shoal_protocol::target_checks::ready_record;
 
@@ -23,13 +23,10 @@ pub fn ensure_path_unrecorded(state: &State, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Refuse lifecycle changes while the workspace's repository directory moves.
-pub fn ensure_no_pending_move(state: &State, workspace_id: &SpaceId) -> Result<()> {
-    if !crate::spaces::is_workspace(state, workspace_id) {
-        return Ok(());
-    }
-    match crate::spaces::repository_of(state, workspace_id) {
-        Some(repository) => ensure_repository_not_moving(state, &repository),
+/// Refuse lifecycle changes while the worktree's repository directory moves.
+pub fn ensure_no_pending_move(state: &State, worktree: &WorktreeId) -> Result<()> {
+    match crate::spaces::worktree_row(state, worktree) {
+        Some(row) => ensure_repository_not_moving(state, &row.repository_id),
         None => Ok(()),
     }
 }

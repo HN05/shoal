@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{Connection, OptionalExtension, Row};
 use shoal_ids::{
     execution_ids::ExecutionId,
+    repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
     worktree_ids::WorktreeNumber,
 };
@@ -39,6 +40,22 @@ pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
         &RegisteredRepositoryWriter::new(),
         StoredRepository::registered(&repository),
     );
+    Ok(())
+}
+
+/// Record that the registered repository `id` stands at `state`, as one
+/// whose move or removal has begun.
+pub fn repository_standing(
+    tx: &Write<'_>,
+    id: &RepositoryId,
+    state: crate::repositories::RepositoryState,
+) -> Result<()> {
+    let stored = tx
+        .state()
+        .get::<crate::repositories::RepositoryKind>(&Key::new(id.as_str()))
+        .cloned();
+    let stored = stored.context("the repository is registered")?;
+    tx.put(&RegisteredRepositoryWriter::new(), stored.standing(state));
     Ok(())
 }
 

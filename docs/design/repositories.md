@@ -152,7 +152,10 @@ The daemon reserves the directory's workspaces and records the move before
 anything moves. Then it switches the records and repairs Git's worktree links.
 So a daemon that stopped during a move finishes it once the directory has
 arrived, and rolls it back otherwise. A rollback deletes only directories that
-carry their recorded identity.
+carry their recorded identity. The move verifies, repairs and records every
+worktree of the repository, whether a space works in it or only holds it. A busy
+held worktree refuses the move, and no lifecycle operation starts on any
+worktree of a moving repository.
 `crates/shoal-repositories/specs` models the move and the removal in Quint,
 across crashes and directories that go or change underneath them.
 

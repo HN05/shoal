@@ -99,3 +99,37 @@ async fn reservation_waits_follow_only_their_workspace_through_release_or_remova
     assert!(error.to_string().contains("no longer exists"), "{error:#}");
     Ok(())
 }
+
+#[test]
+fn a_held_worktree_takes_no_lifecycle_operation_while_its_repository_moves() -> Result<()> {
+    use shoal_store::repositories::RepositoryState;
+    use shoal_store::test_support::{lifecycles::kept, migrated_with, seeds, write};
+
+    let mut db = migrated_with(crate::migrations::TESTED)?;
+    let tx = write(&mut db)?;
+    let holder = seeds::ready_workspace(&tx, "home", "holder", "topic")?;
+    let held = seeds::ready_workspace(&tx, "repo", "held", "second")?;
+    crate::spaces::records::work_in(&tx, &held.id, None);
+    seeds::repository_standing(&tx, &"repo".into(), RepositoryState::Moving)?;
+    let removing = WorkspaceState::Removing;
+    let reserve = |worktree| {
+        hold(
+            &tx,
+            &holder.id,
+            Some(worktree),
+            removing,
+            Default::default(),
+            kept(),
+        )
+    };
+
+    let refused = reserve(&held.repository.worktree.id)
+        .err()
+        .context("reserved")?;
+    assert!(
+        refused.to_string().contains("repository move"),
+        "{refused:#}"
+    );
+    let _own = reserve(&holder.repository.worktree.id)?;
+    Ok(())
+}

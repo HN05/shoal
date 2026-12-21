@@ -9,7 +9,16 @@ use super::lifecycle::{move_keeping_error, move_space_to as move_to};
 use crate::state::WorkspaceState::{self, Failed, Ready, Reconciling};
 
 pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
-    for workspace in worked_in(tx, id) {
+    let (worked, held): (Vec<_>, Vec<_>) = (shoal_store::spaces::worktree_ids_of(&tx.state(), id))
+        .into_iter()
+        .partition(|worktree| is_worked_in(tx, worktree));
+    // A held worktree stays as it is: the move restores states by the space
+    // working in each worktree, and the repository's moving state refuses
+    // new lifecycle operations on any of its worktrees.
+    for worktree in held {
+        ensure_idle(tx, &worktree)?;
+    }
+    for workspace in worked {
         // A failed workspace keeps its error, which the restore returns it with.
         match move_keeping_error(tx, &workspace, &[Ready, Failed], Reconciling)? {
             Transition::Moved | Transition::Gone => {}
@@ -21,22 +30,18 @@ pub fn reconcile(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
     Ok(())
 }
 
-fn worked_in(tx: &Write<'_>, id: &RepositoryId) -> Vec<WorktreeId> {
-    let state = tx.state();
-    (workspace_ids(tx, id).into_iter())
-        .filter(|worktree| {
-            shoal_store::spaces::working_in(&state, worktree)
-                .next()
-                .is_some()
-        })
-        .collect()
+fn is_worked_in(tx: &Write<'_>, worktree: &WorktreeId) -> bool {
+    shoal_store::spaces::working_in(&tx.state(), worktree)
+        .next()
+        .is_some()
 }
 
-fn workspace_ids(tx: &Write<'_>, id: &RepositoryId) -> Vec<WorktreeId> {
-    let state = tx.state();
-    (shoal_store::spaces::workspace_rows_of(&state, id).into_iter())
-        .map(|workspace| workspace.id.clone())
-        .collect()
+fn ensure_idle(tx: &Write<'_>, worktree: &WorktreeId) -> Result<()> {
+    let state = shoal_store::spaces::worktree_row(&tx.state(), worktree).map(|row| row.state);
+    match state {
+        None | Some(Ready | Failed) => Ok(()),
+        Some(state) => bail!("a held worktree of the repository is {state}; wait for it to finish"),
+    }
 }
 
 /// A daemon restart may have quarantined the workspace as failed meanwhile,
@@ -72,8 +77,9 @@ fn rebase_worktrees(
     source: &Path,
     destination: &Path,
 ) -> Result<()> {
-    for workspace in workspace_ids(tx, id) {
-        crate::spaces::records::update_worktree(tx, &workspace, |row| {
+    let worktrees = shoal_store::spaces::worktree_ids_of(&tx.state(), id);
+    for worktree in worktrees {
+        crate::spaces::records::update_worktree(tx, &worktree, |row| {
             row.path = rebased(&row.path, source, destination);
             if let Some(git_dir) = row.git_dir() {
                 let git_dir = rebased(git_dir, source, destination);

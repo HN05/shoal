@@ -176,6 +176,42 @@ async fn a_root_inside_a_held_worktree_refuses_the_move() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_held_worktree_moves_with_its_repository_and_stays_usable() -> Result<()> {
+    let (_temp, manager, _, workspace, root) = cloned().await?;
+    let held = held_worktree(&manager, &workspace, None).await?;
+
+    let moved = manager
+        .repositories
+        .move_all(&*manager, Layout::Regular)
+        .await?;
+    let [moved] = moved.as_slice() else {
+        anyhow::bail!("expected one move: {moved:?}");
+    };
+    assert!(moved.workspace_paths.contains(&held.path), "{moved:?}");
+    let directory = root.join("origin");
+    let held_id = &held.repository.worktree.id;
+    let held = (manager.spaces.held_worktrees().await?.into_iter())
+        .find(|worktree| &worktree.repository.worktree.id == held_id)
+        .context("the held worktree's record is gone")?;
+    assert!(held.path.starts_with(&directory), "{}", held.path.display());
+    assert!(
+        (held.checkout.git_dir()).is_some_and(|dir| dir.starts_with(&directory)),
+        "{:?}",
+        held.checkout
+    );
+    manager.spaces.verify_worktree(&*manager, &held).await?;
+    let trees = git::worktrees(&moved.repository.path, git::run).await?;
+    assert!(
+        trees
+            .iter()
+            .any(|tree| tree.path == held.path && !tree.prunable),
+        "{trees:?}"
+    );
+    test_support::git(&held.path, &["status", "--short"]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> Result<()> {
     let (_temp, manager, repo, workspace, root) = cloned().await?;
     let source = repo.workspaces_dir.clone();

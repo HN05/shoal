@@ -229,17 +229,14 @@ impl ExecutionKindExt for ExecutionKind {
         let workspace_id = &workspace.id;
         // Quarantine may have left a moving workspace failed, which setup
         // would otherwise accept.
-        shoal_store::ensure_no_pending_move(&tx.state(), workspace_id)?;
+        let worktree = &workspace.repository.worktree.id;
+        shoal_store::ensure_no_pending_move(&tx.state(), worktree)?;
         match self {
             Self::Command | Self::Merge => {
                 reservation::ensure_unreserved(&tx.state(), workspace_id)?;
                 shoal_store::require_ready(&tx.state(), workspace_id)?
             }
             Self::Setup => {
-                let worktree = &workspace.repository.worktree.id;
-                for worker in shoal_store::spaces::working_in(&tx.state(), worktree) {
-                    shoal_store::ensure_no_pending_move(&tx.state(), &worker.id)?;
-                }
                 let blocking = executions_in(&tx.state(), worktree, parent_execution);
                 if let Some(blocking) = blocking.into_iter().next() {
                     bail!(

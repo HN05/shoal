@@ -212,10 +212,10 @@ impl Repositories {
             directory.display(),
             processes.join(", ")
         );
-        for workspace in self.repository_workspaces(&repo.id).await? {
+        for worktree in self.repository_worktrees(&repo.id).await? {
             daemon
                 .worktrees()
-                .ensure_movable_workspace(&workspace)
+                .ensure_movable_workspace(&worktree)
                 .await?;
         }
         Ok(())
@@ -286,6 +286,7 @@ impl Repositories {
         self.check_movable(daemon, &repo, Running::Refused).await?;
         let workspaces = self.repository_workspaces(&repo.id).await?;
         let _resources = self.exclude_resource_hooks(&workspaces).await?;
+        let worktrees = self.repository_worktrees(&repo.id).await?;
         let source = repo.workspaces_dir.clone();
         let destination = (self.begin_move(&repo.id, root, &source, registry)).await?;
         let moved = async {
@@ -299,7 +300,7 @@ impl Repositories {
         Ok(MovedRepository {
             repository: self.repository(&repo.id).await?,
             from: source,
-            workspace_paths: workspaces
+            workspace_paths: worktrees
                 .into_iter()
                 .map(|w| w.repository.worktree.path)
                 .collect(),

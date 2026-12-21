@@ -52,6 +52,21 @@ fn a_repository_moves_none_of_its_workspaces_while_one_is_held() {
 }
 
 #[test]
+fn a_repository_moves_none_of_its_worktrees_while_a_held_one_is_removing() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let worked = workspace(&mut db, Ready, None);
+    let tx = write(&mut db).unwrap();
+    let held = seeds::ready_workspace(&tx, "repo", "held", "second")
+        .unwrap()
+        .id;
+    put_workspace(&tx, &held, WorkspaceState::Removing).unwrap();
+    crate::spaces::records::work_in(&tx, &held, None);
+    let error = reconcile(&tx, &"repo".into()).unwrap_err();
+    assert!(error.to_string().contains("removing"), "{error:#}");
+    assert_eq!(recorded(&tx, &worked).0, Ready);
+}
+
+#[test]
 fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let id = workspace(&mut db, Failed, Some("setup failed (exit 1)"));

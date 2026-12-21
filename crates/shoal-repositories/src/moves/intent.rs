@@ -255,12 +255,12 @@ impl Repositories {
     async fn move_agent_trust(&self, daemon: &dyn Daemon, moving: &Move) {
         let records = async {
             let repo = self.repository(&moving.repository).await?;
-            let workspaces = self.repository_workspaces(&repo.id).await?;
-            anyhow::Ok((repo, workspaces))
+            let worktrees = self.repository_worktrees(&repo.id).await?;
+            anyhow::Ok((repo, worktrees))
         };
         match records.await {
-            Ok((repo, workspaces)) => {
-                let moves = moved_paths(&moving.record, &repo, &workspaces);
+            Ok((repo, worktrees)) => {
+                let moves = moved_paths(&moving.record, &repo, &worktrees);
                 daemon.agents().trust_moved(&repo, moves).await;
             }
             Err(error) => log!(
@@ -271,14 +271,14 @@ impl Repositories {
     }
 
     /// Repair Git's links between the checkout and its present worktrees,
-    /// including the seed's, then verify each workspace still owns its
-    /// worktree before recording its admin directory.
+    /// held or worked in, including the seed's, then verify each worktree
+    /// is still its record's before recording its admin directory.
     async fn reconnect_worktrees(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
         let repo = self.repository(id).await?;
         let mut present = Vec::new();
-        for workspace in self.repository_workspaces(id).await? {
-            if off_runtime::exists(&workspace.path).await? {
-                present.push(workspace);
+        for worktree in self.repository_worktrees(id).await? {
+            if off_runtime::exists(&worktree.path).await? {
+                present.push(worktree);
             }
         }
         let mut paths: Vec<_> = present.iter().map(|w| w.path.clone()).collect();
@@ -287,8 +287,8 @@ impl Repositories {
             paths.push(seed);
         }
         git::repair_worktrees(&repo.path, &paths).await?;
-        for workspace in &present {
-            daemon.worktrees().record_moved_worktree(workspace).await?;
+        for worktree in &present {
+            daemon.worktrees().record_moved_worktree(worktree).await?;
         }
         Ok(())
     }
@@ -365,16 +365,16 @@ fn found(record: &MoveRecord) -> Result<Found> {
     })
 }
 
-/// The paths of `repo` and its `workspaces` that the move of `record` took
+/// The paths of `repo` and its `worktrees` that the move of `record` took
 /// from its source, each as it was there with the one it has now.
 fn moved_paths(
     record: &MoveRecord,
     repo: &Repository,
-    workspaces: &[Workspace],
+    worktrees: &[Workspace],
 ) -> Vec<(PathBuf, PathBuf)> {
     let paths = [&repo.path, &repo.workspaces_dir]
         .into_iter()
-        .chain(workspaces.iter().map(|workspace| &workspace.path));
+        .chain(worktrees.iter().map(|worktree| &worktree.path));
     let mut moves = Vec::new();
     for path in paths {
         let Ok(inside) = path.strip_prefix(&record.destination) else {

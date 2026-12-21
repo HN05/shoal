@@ -130,7 +130,9 @@ impl Spaces {
         self.store
             .read(move |db| {
                 require_resources_free(db.state(), &id)?;
-                let from = reservable_from(db, &id, None, RemovalRules::default())?;
+                let worktree = shoal_store::spaces::worktree_of(db.state(), &id);
+                let rules = RemovalRules::default();
+                let from = reservable_from(db, &id, worktree.as_ref(), None, rules)?;
                 match lifecycle(db.state(), &id) {
                     Some(Lifecycle { state, .. }) if from.contains(&state) => Ok(()),
                     Some(Lifecycle { state, .. }) => Err(held_by_another(state)),
@@ -214,7 +216,7 @@ fn hold(
     let Some(worktree) = worktree else {
         return Err(gone());
     };
-    let from = reservable_from(&tx.read(), id, Some(state), rules)?;
+    let from = reservable_from(&tx.read(), id, Some(worktree), Some(state), rules)?;
     held(super::lifecycle::hold(tx, worktree, &from, state, abandon)?)
 }
 
@@ -229,6 +231,7 @@ pub(crate) fn held(hold: Hold) -> Result<Reservation> {
 fn reservable_from(
     db: &Read<'_>,
     id: &SpaceId,
+    worktree: Option<&WorktreeId>,
     state: Option<WorkspaceState>,
     rules: RemovalRules,
 ) -> Result<Vec<WorkspaceState>> {
@@ -237,7 +240,9 @@ fn reservable_from(
     if state != Some(WorkspaceState::Reconciling) && !rules.allow_pending_rename {
         super::branch_change::ensure_unchanging(db.state(), id)?;
     }
-    store::ensure_no_pending_move(db.state(), id)?;
+    if let Some(worktree) = worktree {
+        store::ensure_no_pending_move(db.state(), worktree)?;
+    }
     let awaiting_setup =
         rules.awaiting_setup && crate::executions::execution_count(db.state(), id, None) == 0;
     Ok(WorkspaceState::ALL
