@@ -1,5 +1,3 @@
-//! The handoffs of a space's work from one agent tool to another. The new
-//! agent's first session report completes a handoff, which journals it.
 use crate::Write;
 use std::collections::HashMap;
 
@@ -16,7 +14,6 @@ use crate::kinds::Index;
 use crate::{Key, State};
 
 crate::stored_record! {
-    /// A handoff, by its space and its number there.
     pub(crate) HandoffKind(StoredHandoff) kind agent_handoffs {
         const INDEXES: &'static [Index<StoredHandoff>] = &[BY_SPACE];
 
@@ -48,14 +45,11 @@ crate::stored_record! {
     samples = tests::samples();
 }
 
-/// The handoffs of each space.
 const BY_SPACE: Index<StoredHandoff> = Index {
     name: "by_space",
     key: |handoff| Some(Key::new(handoff.space_id.as_str())),
 };
 
-/// A handoff: its space and its number there, its two sides, and the
-/// session of the new agent that completed it.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredHandoff {
     space_id: SpaceId,
@@ -70,7 +64,7 @@ fn handoff_key(space: &SpaceId, number: u64) -> Key {
     Key::of(&[space.as_str(), &number.to_string()])
 }
 
-/// The handoffs of the space `id`, in the order they were recorded.
+/// In the order they were recorded.
 fn of_space<'s>(state: &'s State, id: &SpaceId) -> Vec<&'s StoredHandoff> {
     let mut handoffs: Vec<_> = state
         .find::<HandoffKind>(&BY_SPACE, &Key::new(id.as_str()))
@@ -79,8 +73,7 @@ fn of_space<'s>(state: &'s State, id: &SpaceId) -> Vec<&'s StoredHandoff> {
     handoffs
 }
 
-/// Delete the handoffs of the space `id`, once this machine keeps no
-/// record of the space.
+/// Once this machine keeps no record of the space.
 pub fn forget(tx: &Write<'_>, id: &SpaceId) {
     for handoff in of_space(&tx.state(), id) {
         tx.remove(
@@ -90,9 +83,8 @@ pub fn forget(tx: &Write<'_>, id: &SpaceId) {
     }
 }
 
-/// Record that the agent `to` names takes the work of the space `space_id`
-/// over from the session `from`. An earlier handoff of the space whose
-/// agent never reported a session goes: nothing continues from it.
+/// An earlier handoff of the space whose agent never reported a session
+/// goes: nothing continues from it.
 pub fn record(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -118,8 +110,6 @@ pub fn record(
     tx.put(&HandoffWriter::new(), handoff);
 }
 
-/// Complete the handoff of the space `space_id` that waits for a session of
-/// the agent `execution` runs, which reported `session`.
 pub fn started(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -143,8 +133,8 @@ pub fn started(
     Ok(())
 }
 
-/// The session each session a handoff of the space `space_id` started
-/// took over from, by the session it started.
+/// The session each handoff session took over from, by the session it
+/// started.
 pub fn continued_from(
     state: &State,
     space_id: &SpaceId,

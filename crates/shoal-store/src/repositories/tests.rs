@@ -9,9 +9,8 @@ use shoal_protocol::test_support;
 use super::*;
 use crate::test_support::{seeds, write};
 
-/// Repositories that take every part of the record's shape, as the
-/// migration sample's rows become: numbered in the order they were
-/// registered, each standing where its operation left it.
+/// Numbered in the order they were registered, each standing where its
+/// operation left it.
 pub(super) fn repositories() -> Vec<StoredRepository> {
     let mut app = test_support::repository("app", "/checkouts/app".as_ref());
     app.source = "https://forge.example/team/app".into();
@@ -40,7 +39,6 @@ crate::stored_record! {
     samples = table_rows();
 }
 
-/// What a repository's row kept beside the columns a constraint names.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct TableRow {
     source: String,
@@ -66,8 +64,6 @@ fn table_rows() -> Vec<TableRow> {
     ]
 }
 
-/// The repository `r<number>`, whose checkout is `path`, used `last_used`
-/// times.
 fn numbered(number: u32, path: &str, last_used: i64) -> Repository {
     let mut repository = test_support::repository(&format!("r{number}"), path.as_ref());
     repository.last_used = last_used;

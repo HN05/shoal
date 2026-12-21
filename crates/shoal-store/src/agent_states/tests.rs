@@ -4,8 +4,6 @@ use shoal_protocol::state::AgentState;
 use super::{AgentStateKind, StoredAgentState};
 use crate::kinds::Kind;
 
-/// States as their records keep them: each state, reported by an execution
-/// and by an agent Shoal did not launch.
 pub(super) fn samples() -> Vec<StoredAgentState> {
     let reported = |space: &str, state, execution: Option<&str>| StoredAgentState {
         space_id: space.into(),
@@ -27,7 +25,6 @@ fn reported(state: AgentState, execution: &str) -> StoredAgentState {
     }
 }
 
-/// The state a journal event of the space names.
 fn journaled(
     event: Option<(shoal_ids::space_ids::SpaceId, SpaceEvent)>,
 ) -> Option<Option<AgentState>> {

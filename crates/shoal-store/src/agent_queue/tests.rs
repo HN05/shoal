@@ -2,9 +2,6 @@ use serde_json::json;
 
 use super::*;
 
-/// Entries as their records keep them: a CI job of each shape, a launch in
-/// a space of a repository, a starting launch scoped to a chat, and a
-/// restore, as their migration sample's rows hold them.
 pub(crate) fn samples() -> Vec<StoredQueueEntry> {
     let mut entries: Vec<StoredQueueEntry> = (crate::jobs::tests::samples().into_iter())
         .zip(0..)

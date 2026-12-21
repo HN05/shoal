@@ -1,6 +1,3 @@
-//! How a record keeps a CI job of the runner, as the agent queue's job
-//! entries do: its handle, which tells one attempt of the job from another,
-//! apart from the rest, a [`StoredJob`].
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::ci::runner::{JobRun, WaitingJob};
@@ -8,7 +5,6 @@ use shoal_forge_types::numbers::{JobId, RunId};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::QueuedJob;
 
-/// What a record keeps of a [`QueuedJob`] beside its handle.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredJob {
     job: StoredWaitingJob,
@@ -22,7 +18,6 @@ pub struct StoredJob {
 }
 
 impl StoredJob {
-    /// What a record keeps of `job` beside its handle.
     pub fn of(job: &QueuedJob) -> Self {
         let QueuedJob {
             job: waiting,
@@ -52,7 +47,6 @@ impl StoredJob {
         }
     }
 
-    /// The job this keeps, whose handle is `handle`.
     pub fn into_job(self, handle: String) -> QueuedJob {
         let Self {
             job,
@@ -83,7 +77,6 @@ impl StoredJob {
     }
 }
 
-/// What a record keeps of a [`WaitingJob`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWaitingJob {
     id: JobId,

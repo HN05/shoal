@@ -1,5 +1,4 @@
-//! The entries of the agent queue, which core keeps since the tree's walks
-//! read its restores, and which `shoal-agents` alone writes.
+//! Core keeps the agent queue since the tree's walks read its restores.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
@@ -16,10 +15,7 @@ use crate::space_records::SpaceKind;
 use crate::{Key, State};
 
 crate::stored_record! {
-    /// An entry of the agent queue: a launch, a restore or a CI job,
-    /// numbered in the order it joined the queue. It goes with its space,
-    /// or with the space a launch without one is scoped to, and with its
-    /// repository's record.
+    /// Numbered in the order it joined the queue.
     pub AgentQueueKind(StoredQueueEntry) kind agent_queue {
         const REFERENCES: &'static [Reference<StoredQueueEntry>] = &[SPACE, SCOPE, REPOSITORY];
         const UNIQUE: &'static [Index<StoredQueueEntry>] = &[BY_EXECUTION, BY_JOB_HANDLE];
@@ -46,7 +42,6 @@ crate::stored_record! {
     samples = tests::samples();
 }
 
-/// An entry goes with the space it starts in.
 const SPACE: Reference<StoredQueueEntry> = Reference::kind::<SpaceKind>(
     "space",
     |entry| (entry.space_id.as_ref()).map(|id| Key::new(id.as_str())),
@@ -60,7 +55,6 @@ const SCOPE: Reference<StoredQueueEntry> = Reference::kind::<SpaceKind>(
     OnRemove::Cascade,
 );
 
-/// An entry goes with its repository's record.
 const REPOSITORY: Reference<StoredQueueEntry> = Reference::kind::<RepositoryKind>(
     "repository",
     |entry| (entry.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
@@ -85,19 +79,17 @@ const BY_JOB_HANDLE: Index<StoredQueueEntry> = Index {
     },
 };
 
-/// The entries of each space.
 const BY_SPACE: Index<StoredQueueEntry> = Index {
     name: "by_space",
     key: |entry| (entry.space_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
-/// The entries of each repository.
 const BY_REPOSITORY: Index<StoredQueueEntry> = Index {
     name: "by_repository",
     key: |entry| (entry.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
-/// An entry of the agent queue: what core reads of it.
+/// What core reads of an entry.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredQueueEntry {
     pub id: QueueEntryId,
@@ -107,7 +99,7 @@ pub struct StoredQueueEntry {
     pub starts: Starts,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<RepositoryId>,
-    /// The space it starts in, which a restore always names.
+    /// A restore always names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_id: Option<SpaceId>,
     /// The space whose scoped process queued it.
@@ -115,8 +107,8 @@ pub struct StoredQueueEntry {
     pub scope_space_id: Option<SpaceId>,
 }
 
-/// Where an entry stands. A launch whose start failed leaves the queue for
-/// its space's failed launch, so an entry is never failed.
+/// A launch whose start failed leaves the queue for its space's failed
+/// launch, so an entry is never failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryState {
@@ -144,16 +136,14 @@ impl From<EntryState> for QueueState {
     }
 }
 
-/// What an entry starts, by its kind.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Starts {
     Launch,
-    /// The agent of the execution it restores.
     Restore {
         execution_id: ExecutionId,
     },
-    /// A CI job, whose handle tells one attempt from another.
+    /// Its handle tells one attempt from another.
     Job {
         job: Box<StoredJob>,
         handle: String,
@@ -170,7 +160,6 @@ impl Starts {
 }
 
 impl StoredQueueEntry {
-    /// The kind of entry it is.
     pub fn kind(&self) -> QueueKind {
         match self.starts {
             Starts::Launch => QueueKind::Launch,
@@ -179,7 +168,6 @@ impl StoredQueueEntry {
         }
     }
 
-    /// The execution a restore brings back.
     pub fn execution(&self) -> Option<&ExecutionId> {
         match &self.starts {
             Starts::Restore { execution_id } => Some(execution_id),
@@ -187,7 +175,6 @@ impl StoredQueueEntry {
         }
     }
 
-    /// The space a launch without a space of its own is scoped to.
     pub fn launch_scope(&self) -> Option<&SpaceId> {
         match self.space_id {
             Some(_) => None,
@@ -195,7 +182,6 @@ impl StoredQueueEntry {
         }
     }
 
-    /// The job a job's entry runs.
     pub fn queued_job(&self) -> Option<QueuedJob> {
         match &self.starts {
             Starts::Job { job, handle } => Some(job.as_ref().clone().into_job(handle.clone())),
@@ -204,7 +190,6 @@ impl StoredQueueEntry {
     }
 }
 
-/// The entry `id`.
 pub fn get<'s>(state: &'s State, id: &QueueEntryId) -> Option<&'s StoredQueueEntry> {
     state.get::<AgentQueueKind>(&Key::new(id.as_str()))
 }
@@ -216,28 +201,26 @@ pub fn launch_space(state: &State, id: &str) -> Option<SpaceId> {
         .flatten()
 }
 
-/// Every entry, in the order they joined the queue.
+/// In the order they joined the queue.
 pub fn all(state: &State) -> Vec<&StoredQueueEntry> {
     in_order(state.all::<AgentQueueKind>())
 }
 
-/// The entries that start in the space `id`, in the order they joined.
+/// In the order they joined.
 pub fn of_space<'s>(state: &'s State, id: &SpaceId) -> Vec<&'s StoredQueueEntry> {
     in_order(state.find::<AgentQueueKind>(&BY_SPACE, &Key::new(id.as_str())))
 }
 
-/// The entries of the repository `id`, in the order they joined.
+/// In the order they joined.
 pub fn of_repository<'s>(state: &'s State, id: &RepositoryId) -> Vec<&'s StoredQueueEntry> {
     in_order(state.find::<AgentQueueKind>(&BY_REPOSITORY, &Key::new(id.as_str())))
 }
 
-/// The restore of the execution `id`.
 pub fn of_execution<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s StoredQueueEntry> {
     let key = Key::new(id.as_str());
     state.find::<AgentQueueKind>(&BY_EXECUTION, &key).next()
 }
 
-/// The spaces a restore waits to start an agent in.
 pub fn restore_spaces(state: &State) -> impl Iterator<Item = &SpaceId> {
     (state.all::<AgentQueueKind>())
         .filter(|entry| entry.kind() == QueueKind::Restore)

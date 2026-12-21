@@ -3,8 +3,6 @@ use anyhow::Result;
 use super::*;
 use crate::test_support::{migrated, seeds};
 
-/// What executions keep beside their space and state, which takes every
-/// part of its shape.
 pub(crate) fn details() -> Vec<StoredExecution> {
     let executions = serde_json::json!([
         {
@@ -36,8 +34,6 @@ pub(crate) fn details() -> Vec<StoredExecution> {
     serde_json::from_value(executions).unwrap()
 }
 
-/// Executions as their records keep them: each shape of what they keep,
-/// in each state, numbered in order.
 pub(crate) fn samples() -> Vec<RecordedExecution> {
     let states = [
         ExecutionState::Running,

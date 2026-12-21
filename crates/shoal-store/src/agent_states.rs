@@ -1,6 +1,4 @@
-//! Each space's last reported turn state and the execution that reported
-//! it, which core keeps since the journal and the tree's walks read them,
-//! and which `shoal-agents` alone writes.
+//! Core keeps them since the journal and the tree's walks read them.
 use std::collections::HashSet;
 
 use schemars::JsonSchema;
@@ -15,7 +13,6 @@ use crate::watches::{Interest, Route};
 use crate::{Key, State};
 
 crate::stored_record! {
-    /// A space's last reported turn state.
     pub AgentStateKind(StoredAgentState) kind space_agent_state {
         const REFERENCES: &'static [Reference<StoredAgentState>] = &[SPACE, EXECUTION];
         const INDEXES: &'static [Index<StoredAgentState>] = &[BY_EXECUTION];
@@ -45,28 +42,24 @@ crate::stored_record! {
     samples = tests::samples();
 }
 
-/// The state goes with its space.
 const SPACE: Reference<StoredAgentState> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
     |reported| Some(Key::new(reported.space_id.as_str())),
     OnRemove::Cascade,
 );
 
-/// The state an execution reported goes with the execution.
 const EXECUTION: Reference<StoredAgentState> = Reference::kind::<RecordedExecutionKind>(
     "execution",
     |reported| (reported.execution_id.as_ref()).map(|id| Key::new(id.as_str())),
     OnRemove::Cascade,
 );
 
-/// The states each execution reported.
 const BY_EXECUTION: Index<StoredAgentState> = Index {
     name: "by_execution",
     key: |reported| (reported.execution_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
-/// A space's last reported turn state: the state, and the execution that
-/// reported it, none for an agent Shoal did not launch.
+/// None for an agent Shoal did not launch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredAgentState {
     pub space_id: SpaceId,
@@ -81,12 +74,10 @@ fn event(state: Option<AgentState>) -> SpaceEvent {
     }
 }
 
-/// The state the space `id` reported last.
 pub fn get<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredAgentState> {
     state.get::<AgentStateKind>(&Key::new(id.as_str()))
 }
 
-/// The state the execution `id` reported last, which holds its space.
 pub fn of_execution<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s StoredAgentState> {
     let mut reported = state.find::<AgentStateKind>(&BY_EXECUTION, &Key::new(id.as_str()));
     reported.next()
@@ -119,13 +110,11 @@ pub fn reporting_execution(id: &SpaceId) -> Interest {
     Interest::one::<ReportingExecution>(Key::new(id.as_str()))
 }
 
-/// Every space's last reported state.
 pub fn all(state: &State) -> impl Iterator<Item = &StoredAgentState> {
     state.all::<AgentStateKind>()
 }
 
-/// The spaces whose agent reports its turn state, which counts as an agent
-/// of the space whether or not the daemon tracks it.
+/// Counts as an agent of the space whether or not the daemon tracks it.
 pub fn reporting_spaces(state: &State) -> HashSet<SpaceId> {
     all(state)
         .map(|reported| reported.space_id.clone())

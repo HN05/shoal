@@ -4,7 +4,6 @@ use rusqlite::Connection;
 use super::*;
 use crate::test_support::{migrated, write};
 
-/// Reports as their records keep them.
 pub(super) fn samples() -> Vec<AppliedReport> {
     vec![AppliedReport {
         id: ReportId::from("report"),
@@ -12,7 +11,6 @@ pub(super) fn samples() -> Vec<AppliedReport> {
     }]
 }
 
-/// Apply `report` in a transaction of its own, counting it in `applied`.
 fn apply(db: &mut Connection, report: &ReportId, applied: &mut u32) -> Result<Option<()>> {
     let tx = write(db)?;
     let applied = apply_once(&tx, report, |_| {

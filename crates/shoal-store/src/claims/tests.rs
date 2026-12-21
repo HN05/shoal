@@ -1,7 +1,5 @@
 use super::*;
 
-/// Claims as their records keep them: an exclusive one over two subjects,
-/// and a shared one of each other kind.
 pub(super) fn claims() -> Vec<StoredClaim> {
     let first = StoredClaim {
         id: ClaimId::new(1),

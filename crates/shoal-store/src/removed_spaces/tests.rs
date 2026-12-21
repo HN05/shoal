@@ -1,6 +1,5 @@
 use super::*;
 
-/// Removed spaces of a repository and of none.
 pub(super) fn rows() -> Vec<RemovedSpaceRow> {
     vec![
         RemovedSpaceRow {

@@ -7,8 +7,6 @@ use shoal_protocol::{integrations::IntegrationKind, transcripts::HandedOverSessi
 
 use super::{HandoffKind, StoredHandoff, continued_from, forget, record, started};
 
-/// Handoffs as their records keep them, which take every part of their
-/// shape.
 pub(super) fn samples() -> Vec<StoredHandoff> {
     let samples = serde_json::json!([
         {
@@ -34,7 +32,6 @@ pub(super) fn samples() -> Vec<StoredHandoff> {
     serde_json::from_value(samples).unwrap()
 }
 
-/// A chat without a repository, whose agent `codex` runs as `codex-run`.
 fn chat() -> Result<Connection> {
     let mut db = crate::test_support::migrated()?;
     db.execute_batch(
@@ -47,7 +44,6 @@ fn chat() -> Result<Connection> {
     Ok(db)
 }
 
-/// Record the execution `id` of the chat, which runs `agent`.
 fn running(tx: &crate::Write<'_>, id: &str, agent: &str) -> Result<()> {
     let mut execution = shoal_protocol::test_support::execution(id, "chat");
     execution.agent = Some(agent.into());

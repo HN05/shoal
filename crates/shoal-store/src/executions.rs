@@ -1,5 +1,3 @@
-//! The executions spaces record, and the reads of them that the subsystems
-//! tracking agents share. `shoal-agents` alone writes them.
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
@@ -17,8 +15,6 @@ use crate::origins::StoredOrigin;
 use crate::{Key, State};
 
 crate::stored_record! {
-    /// An execution of a space: where its state stands, its processes,
-    /// where it runs and the agent it runs. It goes with its space.
     pub RecordedExecutionKind(RecordedExecution) kind executions {
         const REFERENCES: &'static [Reference<RecordedExecution>] = &[SPACE, WORKTREE];
         const INDEXES: &'static [Index<RecordedExecution>] = &[BY_SPACE];
@@ -41,7 +37,6 @@ crate::stored_record! {
     samples = tests::samples();
 }
 
-/// An execution goes with its space.
 const SPACE: Reference<RecordedExecution> = Reference::kind::<crate::space_records::SpaceKind>(
     "space",
     |execution| Some(Key::new(execution.space_id.as_str())),
@@ -61,7 +56,6 @@ const WORKTREE: Reference<RecordedExecution> =
         },
     );
 
-/// The executions of each space.
 const BY_SPACE: Index<RecordedExecution> = Index {
     name: "by_space",
     key: |execution| Some(Key::new(execution.space_id.as_str())),
@@ -92,8 +86,7 @@ const MOVES: &[(&str, &str)] = {
     ]
 };
 
-/// An execution of the space `space_id`, numbered in the order the
-/// executions were recorded.
+/// Numbered in the order the executions were recorded.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RecordedExecution {
     pub id: ExecutionId,
@@ -104,7 +97,6 @@ pub struct RecordedExecution {
     pub details: StoredExecution,
 }
 
-/// What an execution keeps beside its space and state.
 #[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct StoredExecution {
     /// The worktree it runs in: the one its space works in, or another the
@@ -129,14 +121,12 @@ pub struct StoredExecution {
     pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeName>,
-    /// Each key its `--permission` narrowing sets, with its value.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub narrowing: BTreeMap<String, String>,
 }
 
 impl StoredExecution {
-    /// What `execution` keeps beside its space and state, which names no
-    /// worktree.
+    /// Names no worktree.
     pub fn of(execution: &Execution) -> Self {
         Self {
             worktree_id: None,
@@ -155,7 +145,6 @@ impl StoredExecution {
 }
 
 impl RecordedExecution {
-    /// The record of `execution`, numbered `number`.
     pub fn of(execution: &Execution, number: i64) -> Self {
         Self {
             id: execution.id.clone(),
@@ -166,7 +155,6 @@ impl RecordedExecution {
         }
     }
 
-    /// The execution this record keeps.
     pub fn execution(&self) -> Result<Execution> {
         let StoredExecution {
             worktree_id: _,
@@ -198,25 +186,22 @@ impl RecordedExecution {
     }
 }
 
-/// The record of the execution `id`.
 pub fn get<'s>(state: &'s State, id: &ExecutionId) -> Option<&'s RecordedExecution> {
     state.get::<RecordedExecutionKind>(&Key::new(id.as_str()))
 }
 
-/// Whether a wrapper reports for the execution `id`, so the daemon knows
-/// its state.
+/// Whether a wrapper reports for the execution, so the daemon knows its state.
 pub fn connected(state: &State, id: &ExecutionId) -> bool {
     get(state, id).is_some_and(|execution| execution.state.connected())
 }
 
-/// The records of the space `space_id`'s executions, in the order they
-/// were recorded.
+/// In the order they were recorded.
 pub fn of_space<'s>(state: &'s State, space_id: &SpaceId) -> Vec<&'s RecordedExecution> {
     let key = Key::new(space_id.as_str());
     in_order(state.find::<RecordedExecutionKind>(&BY_SPACE, &key))
 }
 
-/// Every execution's record, in the order they were recorded.
+/// In the order they were recorded.
 pub fn all(state: &State) -> Vec<&RecordedExecution> {
     in_order(state.all::<RecordedExecutionKind>())
 }
@@ -229,19 +214,16 @@ fn in_order<'s>(
     executions
 }
 
-/// The execution `id`.
 pub fn find_execution(state: &State, id: &ExecutionId) -> Result<Option<Execution>> {
     get(state, id).map(RecordedExecution::execution).transpose()
 }
 
-/// The executions of the space `space_id`.
 pub fn executions(state: &State, space_id: &SpaceId) -> Result<Vec<Execution>> {
     (of_space(state, space_id).into_iter())
         .map(RecordedExecution::execution)
         .collect()
 }
 
-/// The wrappers of the recorded executions that run an agent.
 pub fn agent_wrappers(state: &State) -> Vec<Identity> {
     (all(state).into_iter())
         .filter(|execution| execution.details.agent.is_some())
@@ -249,7 +231,6 @@ pub fn agent_wrappers(state: &State) -> Vec<Identity> {
         .collect()
 }
 
-/// A recorded execution that runs an agent.
 pub struct AgentExecution {
     pub agent: Agent,
     pub state: ExecutionState,
@@ -259,7 +240,6 @@ pub struct AgentExecution {
 }
 
 impl AgentExecution {
-    /// The agent `recorded` runs, if it runs one.
     fn of(recorded: &RecordedExecution) -> Option<Self> {
         Some(Self {
             agent: recorded.details.agent.clone()?,
@@ -268,8 +248,7 @@ impl AgentExecution {
         })
     }
 
-    /// How much the execution says about its space's agent: one that
-    /// runs, then one not known to, then a wrapper without one.
+    /// One that runs, then one not known to, then a wrapper without one.
     fn weight(&self) -> u8 {
         match (self.state, self.started) {
             (ExecutionState::Unknown, _) => 1,
@@ -279,7 +258,7 @@ impl AgentExecution {
     }
 }
 
-/// The agent execution saying most about each space's agent, by space ID.
+/// The agent execution that says most about each space's agent, by space ID.
 pub fn agent_executions(state: &State) -> HashMap<SpaceId, AgentExecution> {
     let mut agents: HashMap<SpaceId, AgentExecution> = HashMap::new();
     for recorded in all(state) {
@@ -296,8 +275,7 @@ pub fn agent_executions(state: &State) -> HashMap<SpaceId, AgentExecution> {
     agents
 }
 
-/// The agent execution saying most about the agent of the space `id`, the
-/// first recorded of those that say as much.
+/// The first recorded of those that say as much.
 pub fn agent_execution(state: &State, id: &SpaceId) -> Option<AgentExecution> {
     let executions = of_space(state, id)
         .into_iter()
@@ -308,7 +286,6 @@ pub fn agent_execution(state: &State, id: &SpaceId) -> Option<AgentExecution> {
     })
 }
 
-/// The executions of the spaces `among` covers.
 pub fn executions_among(state: &State, among: &crate::among::Among) -> Result<Vec<Execution>> {
     let mut executions = Vec::new();
     for space in among.ids() {
@@ -317,14 +294,12 @@ pub fn executions_among(state: &State, among: &crate::among::Among) -> Result<Ve
     Ok(executions)
 }
 
-/// Every recorded execution.
 pub fn all_executions(state: &State) -> Result<Vec<Execution>> {
     (all(state).into_iter())
         .map(RecordedExecution::execution)
         .collect()
 }
 
-/// Each recorded execution's ID, with the space it runs in.
 pub fn execution_spaces(state: &State) -> Vec<(ExecutionId, SpaceId)> {
     (all(state).into_iter())
         .map(|execution| (execution.id.clone(), execution.space_id.clone()))

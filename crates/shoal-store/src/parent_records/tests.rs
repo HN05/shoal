@@ -1,7 +1,5 @@
 use super::*;
 
-/// Links as their records keep them: to a parent here, and to parents
-/// elsewhere in each shape the hub lists them.
 pub(super) fn links() -> Vec<ParentLink> {
     serde_json::from_value(serde_json::json!([
         {"space_id": SpaceId::SYSTEM, "parent_id": SpaceId::ROOT},

@@ -1,5 +1,3 @@
-//! The registered repositories, which core keeps since other schemas'
-//! records refer to them, and which `shoal-repositories` alone writes.
 use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
@@ -13,7 +11,6 @@ use RepositoryState::{Moving, Registered, Removing};
 use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
-    /// A registered repository.
     pub RepositoryKind(StoredRepository) kind repositories {
         const UNIQUE: &'static [Index<StoredRepository>] = &[BY_NUMBER, BY_PATH, BY_NAME];
         const LIFECYCLE: Option<Lifecycle<StoredRepository>> = Some(Lifecycle {
@@ -44,34 +41,30 @@ crate::stored_record! {
     samples = tests::repositories();
 }
 
-/// The repository each number selects.
 const BY_NUMBER: Index<StoredRepository> = Index {
     name: "by_number",
     key: |repository| Some(Key::new(repository.number.get().to_string())),
 };
 
-/// The repository of each checkout.
 pub const BY_PATH: Index<StoredRepository> = Index {
     name: "by_path",
     key: |repository| Some(path_key(&repository.path)),
 };
 
-/// The repository each explicit name selects.
 const BY_NAME: Index<StoredRepository> = Index {
     name: "by_name",
     key: |repository| repository.name.as_deref().map(Key::new),
 };
 
-/// Where a registered repository stands: whether a move of its directory
-/// or its removal is under way, which refuses new work in it.
+/// A move of its directory or its removal refuses new work in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RepositoryState {
     /// No move or removal of it is under way.
     Registered,
-    /// Its directory moves, so nothing new may start in its checkout.
+    /// Nothing new may start in its checkout.
     Moving,
-    /// Its removal began, so it takes no new work.
+    /// It takes no new work.
     Removing,
 }
 
@@ -85,8 +78,6 @@ impl RepositoryState {
     }
 }
 
-/// A registered repository, as [`Repository`] describes it, and where it
-/// stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredRepository {
     id: RepositoryId,
@@ -107,7 +98,7 @@ pub struct StoredRepository {
 }
 
 impl StoredRepository {
-    /// Whether it records what `other` does, but when either was last used.
+    /// Ignores when either was last used.
     pub fn same_but_use(&self, other: &Self) -> bool {
         let unused = |repository: &Self| Self {
             last_used: 0,
@@ -116,13 +107,10 @@ impl StoredRepository {
         unused(self) == unused(other)
     }
 
-    /// The record of `repository`, which registering it makes.
     pub fn registered(repository: &Repository) -> Self {
         Self::describing(repository, RepositoryState::Registered)
     }
 
-    /// This record describing `repository`, as a change to it leaves it,
-    /// where it stands.
     pub fn updated(&self, repository: &Repository) -> Self {
         let mut updated = Self::describing(repository, self.state);
         if self.needs_config_split() {
@@ -131,7 +119,6 @@ impl StoredRepository {
         updated
     }
 
-    /// This record standing at `state`.
     pub fn standing(&self, state: RepositoryState) -> Self {
         Self {
             state,
@@ -185,12 +172,11 @@ impl From<&StoredRepository> for Repository {
     }
 }
 
-/// The key [`BY_PATH`] gives the checkout at `path`.
 pub fn path_key(path: &Path) -> Key {
     Key::new(path.to_string_lossy())
 }
 
-/// Every registered repository, the most recently used first.
+/// The most recently used first.
 pub fn repositories(state: &State) -> Vec<Repository> {
     let mut repositories: Vec<Repository> = (state.all::<RepositoryKind>())
         .map(Repository::from)
@@ -199,19 +185,15 @@ pub fn repositories(state: &State) -> Vec<Repository> {
     repositories
 }
 
-/// The registered repository `id`.
 pub fn repository(state: &State, id: &RepositoryId) -> Option<Repository> {
     (state.get::<RepositoryKind>(&Key::new(id.as_str()))).map(Repository::from)
 }
 
-/// Where the registered repository `id` stands, none when it is not
-/// registered.
 pub fn repository_state(state: &State, id: &RepositoryId) -> Option<RepositoryState> {
     (state.get::<RepositoryKind>(&Key::new(id.as_str()))).map(StoredRepository::state)
 }
 
-/// The smallest number no registered repository holds, which a repository
-/// registered next takes until its hub numbers it.
+/// A repository registered next takes it until its hub numbers it.
 pub fn free_repository_number(state: &State) -> RepositoryNumber {
     RepositoryNumber::smallest_free(
         (state.all::<RepositoryKind>()).map(|repository| repository.number),

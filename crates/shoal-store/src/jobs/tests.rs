@@ -3,7 +3,6 @@ use shoal_protocol::model::QueuedJob;
 
 use super::StoredJob;
 
-/// Jobs as rows keep them, which take every part of their shape.
 pub(crate) fn samples() -> Vec<StoredJob> {
     let samples = json!([
         {
@@ -29,7 +28,6 @@ pub(crate) fn samples() -> Vec<StoredJob> {
     serde_json::from_value(samples).unwrap()
 }
 
-/// A job of a PR's run on the default branch, linked to one space.
 fn job() -> QueuedJob {
     serde_json::from_value(json!({
         "job": {"handle": "attempt-2", "id": 7, "run": 3, "name": "rust", "labels": ["shoal"]},

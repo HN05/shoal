@@ -10,8 +10,7 @@ use crate::kinds::{Index, OnRemove, Reference};
 use crate::repositories::RepositoryKind;
 
 crate::stored_record! {
-    /// A removed space whose removal record a restore can open until it
-    /// expires, which goes with its repository.
+    /// A restore can open its removal record until it expires.
     pub RemovedSpaceKind(RemovedSpaceRow) kind removed_spaces {
         const REFERENCES: &'static [Reference<RemovedSpaceRow>] = &[REPOSITORY];
         const INDEXES: &'static [Index<RemovedSpaceRow>] = &[BY_REPOSITORY];
@@ -29,20 +28,17 @@ crate::stored_record! {
     samples = tests::rows();
 }
 
-/// A removed space goes with its repository.
 const REPOSITORY: Reference<RemovedSpaceRow> = Reference::kind::<RepositoryKind>(
     "repository",
     |removed| (removed.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
     OnRemove::Cascade,
 );
 
-/// The removed spaces of each repository.
 pub const BY_REPOSITORY: Index<RemovedSpaceRow> = Index {
     name: "by_repository",
     key: |removed| (removed.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
-/// A removed space as its record keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedSpaceRow {
     pub space_id: SpaceId,
@@ -55,17 +51,16 @@ pub struct RemovedSpaceRow {
     pub expires_at: UnixTime,
 }
 
-/// The removal record of the space `id`, expired or not.
+/// Expired or not.
 pub fn removed<'a>(state: &'a crate::State, id: &SpaceId) -> Option<&'a RemovedSpaceRow> {
     state.get::<RemovedSpaceKind>(&Key::new(id.as_str()))
 }
 
-/// Whether the space `id` has a removal record, expired or not.
+/// Expired or not.
 pub fn is_removed(state: &crate::State, id: &SpaceId) -> bool {
     removed(state, id).is_some()
 }
 
-/// The removal records of the spaces of the repository `id`.
 pub fn of_repository<'a>(state: &'a crate::State, id: &RepositoryId) -> Vec<&'a RemovedSpaceRow> {
     let key = Key::new(id.as_str());
     state
@@ -73,7 +68,7 @@ pub fn of_repository<'a>(state: &'a crate::State, id: &RepositoryId) -> Vec<&'a 
         .collect()
 }
 
-/// Every removal record, expired or not.
+/// Expired or not.
 pub fn all(state: &crate::State) -> impl Iterator<Item = &RemovedSpaceRow> + use<'_> {
     state.all::<RemovedSpaceKind>()
 }

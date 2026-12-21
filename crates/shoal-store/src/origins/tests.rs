@@ -3,7 +3,6 @@ use shoal_protocol::sessions::{HostName, Origin};
 
 use super::StoredOrigin;
 
-/// A Rex block Shoal created, with a zmx session nested in it.
 fn nested_block() -> Origin {
     let mut zmx = Origin::created(HostName::Zmx, "chat-b559".into());
     zmx.owned = false;

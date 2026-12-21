@@ -1,12 +1,9 @@
-//! How a record keeps a place in a terminal host, as executions, owned
-//! places and queued closes do.
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::sessions::{HostName, Origin};
 
-/// What a record keeps of an [`Origin`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredOrigin {
     host: HostName,
@@ -20,8 +17,7 @@ pub struct StoredOrigin {
     owned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instance: Option<String>,
-    /// The session of another host nested in the place, which the record
-    /// keeps whole.
+    /// The record keeps it whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     nested: Option<Box<Origin>>,
 }

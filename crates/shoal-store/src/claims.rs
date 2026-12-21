@@ -1,6 +1,3 @@
-//! The claims that order conflicting work, which core keeps since the
-//! records of other schemas refer to them, and which `shoal-daemon-base`
-//! alone writes. `docs/design/daemon.md` says how claims order work.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +5,7 @@ use crate::Key;
 use crate::kinds::Index;
 
 crate::stored_record! {
-    /// A claim a daemon run holds: what it orders, its mode and its
-    /// subjects, which it took all at once.
+    /// It took its subjects all at once.
     pub ClaimsKind(StoredClaim) kind claims {
         const INDEXES: &'static [Index<StoredClaim>] = &[BY_KIND];
 
@@ -22,20 +18,17 @@ crate::stored_record! {
     samples = tests::claims();
 }
 
-/// The claims of each kind.
 pub const BY_KIND: Index<StoredClaim> = Index {
     name: "by_kind",
     key: |claim| Some(Key::new(claim.kind.as_str())),
 };
 
-/// The key of the claim `id`, which a record that its release clears
-/// names.
+/// A record that its release clears names it.
 pub fn key(id: ClaimId) -> Key {
     Key::new(id.0.to_string())
 }
 
-/// A claim as the store keeps it, with the daemon run that took it, which
-/// the next run releases at startup.
+/// The next daemon run releases it at startup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredClaim {
     pub id: ClaimId,
@@ -46,7 +39,7 @@ pub struct StoredClaim {
 }
 
 shoal_states::states! {
-    /// What a claim orders, which says what its subjects name.
+    /// Each kind says what its claims' subjects name.
     ClaimKind: Variants {
         /// A space's linked items, links, completion and polls against its
         /// cleanup, by space ID.
@@ -142,7 +135,6 @@ shoal_states::states! {
 }
 
 shoal_states::states! {
-    /// Whether a claim shares its subjects with other shared claims.
     ClaimMode {
         Shared => "shared",
         Exclusive => "exclusive",
@@ -150,14 +142,12 @@ shoal_states::states! {
 }
 
 impl ClaimMode {
-    /// Whether a claim of this mode conflicts with one held in `held`.
     pub fn conflicts_with(self, held: ClaimMode) -> bool {
         self == ClaimMode::Exclusive || held == ClaimMode::Exclusive
     }
 }
 
-/// A recorded claim's ID, which a record that the claim's release clears
-/// keeps as its number.
+/// A record that the claim's release clears keeps it as its number.
 #[derive(
     Debug,
     Clone,
@@ -175,19 +165,18 @@ impl ClaimMode {
 pub struct ClaimId(i64);
 
 impl ClaimId {
-    /// The claim numbered `id`, as the kind's ID sequence gave it.
+    /// As the kind's ID sequence gave it.
     pub const fn new(id: i64) -> Self {
         Self(id)
     }
 
-    /// The claim `id`, which a test names without recording it.
+    /// A test names it without recording it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn for_test(id: i64) -> Self {
         Self(id)
     }
 }
 
-/// The claim's ID as a record that its release clears names it.
 impl From<ClaimId> for i64 {
     fn from(claim: ClaimId) -> Self {
         claim.0
@@ -200,7 +189,6 @@ impl rusqlite::ToSql for ClaimId {
     }
 }
 
-/// A column that references a claim, which its row reads back to release it.
 impl rusqlite::types::FromSql for ClaimId {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
         i64::column_result(value).map(Self)

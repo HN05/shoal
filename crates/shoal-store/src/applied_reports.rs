@@ -1,5 +1,3 @@
-//! The reports the daemon applied, kept by the ID their sender gave them so
-//! that a report sent again applies once, as docs/design/daemon.md describes.
 use crate::{Key, Write};
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -9,7 +7,6 @@ use shoal_protocol::time::UnixTime;
 use std::time::Duration;
 
 crate::stored_record! {
-    /// A report the daemon applied, by its ID.
     pub(crate) AppliedKind(AppliedReport) kind applied_reports {
         fn key(report: &AppliedReport) -> Key {
             Key::new(report.id.as_str())
@@ -20,21 +17,17 @@ crate::stored_record! {
     samples = tests::samples();
 }
 
-/// A report the daemon applied, and when.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AppliedReport {
     id: ReportId,
     applied_at: UnixTime,
 }
 
-/// How long a report's ID is kept after the daemon applied it: longer than
-/// any sender goes on sending a report again.
+/// Longer than any sender goes on sending a report again.
 const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Apply the report `report` names with `apply`, in the caller's
-/// transaction, unless the daemon applied it before; `None` then. A failure
-/// of `apply` must roll the transaction back, so that the report applies
-/// when it comes again.
+/// `None` when the daemon applied it before. A failure of `apply` must roll
+/// the transaction back, so that the report applies when it comes again.
 pub fn apply_once<T>(
     db: &Write<'_>,
     report: &ReportId,
@@ -43,7 +36,6 @@ pub fn apply_once<T>(
     apply_once_at(db, report, UnixTime::now(), apply)
 }
 
-/// [`apply_once`] at `now`.
 fn apply_once_at<T>(
     db: &Write<'_>,
     report: &ReportId,
@@ -63,7 +55,6 @@ fn apply_once_at<T>(
     apply(db).map(Some)
 }
 
-/// Forget the reports applied before `before`.
 fn forget_before(db: &Write<'_>, before: UnixTime) {
     let state = db.state();
     let expired = (state.all::<AppliedKind>()).filter(|report| report.applied_at < before);
