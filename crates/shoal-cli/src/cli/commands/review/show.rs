@@ -31,27 +31,16 @@ pub(in crate::cli::commands) async fn list(
     workspace: Option<SpaceSelector>,
     repository: Option<String>,
 ) -> Result<i32> {
-    if repository.is_none()
-        && let Some(chat) = super::chat(ctx, workspace.as_ref()).await?
-    {
-        let reviews = super::chat_reviews(ctx, &chat).await?;
-        ctx.show(reviews, |reviews| render_list(reviews, ctx.json))?;
-        return Ok(0);
-    }
-    let workspace = match (workspace, &repository) {
-        (Some(workspace), _) => Some(workspace),
+    let space = match (workspace, &repository) {
+        (Some(space), _) => Some(space),
         (None, Some(_)) => None,
-        (None, None) => ui::select_workspace(ctx, None, Fallback::OwnSpace)
-            .await
-            .ok(),
+        (None, None) => ui::space_here(ctx).await.ok().flatten(),
     };
     let repository = match repository {
         Some(repository) => Some(ui::named_repository(ctx, repository).await?),
         None => None,
     };
-    let reviews = reviews::list(workspace, repository)
-        .send(&ctx.paths)
-        .await?;
+    let reviews = reviews::list(space, repository).send(&ctx.paths).await?;
     ctx.show(reviews, |reviews| render_list(reviews, ctx.json))?;
     Ok(0)
 }
