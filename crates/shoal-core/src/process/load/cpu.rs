@@ -74,20 +74,12 @@ fn linux_cpu(text: &str) -> Result<CpuTicks> {
 
 #[cfg(target_os = "macos")]
 pub fn cpu_ticks() -> Result<CpuTicks> {
-    // Retain one host port for the process lifetime instead of acquiring a new
-    // Mach send right on every sample.
-    pub(crate) static HOST: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
-    #[expect(
-        deprecated,
-        reason = "libc keeps the native ABI; a new dependency for one call is not worth it"
-    )]
-    let host = *HOST.get_or_init(|| unsafe { libc::mach_host_self() });
     let mut info = std::mem::MaybeUninit::<libc::host_cpu_load_info>::zeroed();
     let mut count = libc::HOST_CPU_LOAD_INFO_COUNT;
     // SAFETY: the output buffer and count match HOST_CPU_LOAD_INFO's ABI.
     let result = unsafe {
         libc::host_statistics(
-            host,
+            super::host::port(),
             libc::HOST_CPU_LOAD_INFO,
             info.as_mut_ptr().cast(),
             &mut count,

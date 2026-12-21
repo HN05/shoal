@@ -1,6 +1,8 @@
 //! Native machine load readings. Unavailable or malformed readings are errors,
 //! never evidence that an agent should be stopped.
 mod cpu;
+#[cfg(target_os = "macos")]
+mod host;
 mod memory;
 
 pub use cpu::{CpuTicks, cpu_ticks};

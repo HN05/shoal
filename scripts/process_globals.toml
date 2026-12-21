@@ -25,7 +25,7 @@
 "crates/shoal-core/src/process/identity/macos.rs BOOT" = "the boot session UUID, which stays the same until the machine restarts"
 "crates/shoal-core/src/process/identity/macos.rs LAUNCHD_VERSION" = "launchd's PID version, which stays the same for the whole boot"
 "crates/shoal-core/src/process/identity/macos.rs BUFFER" = "a thread's scratch buffer for process records, which no answer depends on"
-"crates/shoal-core/src/process/load/cpu.rs HOST" = "the Mach host port, taken once for the process's lifetime"
+"crates/shoal-core/src/process/load/host.rs HOST" = "the Mach host port, taken once for the process's lifetime"
 "crates/shoal-core/src/releases/inherited.rs LOCKS" = "the release locks the replaced process handed down, kept open from startup"
 "crates/shoal-core/src/releases/kept.rs NAMED" = "the name of the installed copy, keyed by the identity of its file"
 "crates/shoal-core/src/service/apart.rs LAUNCHER" = "the launcher a daemon finds as it starts under its service manager"
