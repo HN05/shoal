@@ -10,7 +10,7 @@ use crate::{
     Error,
     document::Effect,
     model::{Body, Field, Method, Model, Type},
-    names::{identifier, is_identifier, upper_snake},
+    names::{constant, identifier, is_identifier},
 };
 
 /// The package's directory below the repository's root.
@@ -205,7 +205,7 @@ fn members(place: &str, values: &[String]) -> Result<Vec<(String, String)>, Erro
     let mut seen = BTreeMap::new();
     let mut members = Vec::new();
     for value in values {
-        let member = upper_snake(value);
+        let member = constant(value);
         if !is_identifier(&member) {
             return Err(Error::new(place, format!("{value} spells no identifier")));
         }

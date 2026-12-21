@@ -11,6 +11,13 @@ fn names_split_into_words_at_case_changes_and_separators() {
 }
 
 #[test]
+fn a_signed_value_names_its_sign() {
+    assert_eq!(constant("+1"), "PLUS_1");
+    assert_eq!(constant("-1"), "MINUS_1");
+    assert_eq!(constant("false-positive"), "FALSE_POSITIVE");
+}
+
+#[test]
 fn a_keyword_takes_a_trailing_underscore() {
     assert_eq!(identifier("from", &["from", "in"]), "from_");
     assert_eq!(identifier("space", &["from", "in"]), "space");

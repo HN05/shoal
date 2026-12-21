@@ -9,7 +9,7 @@ use std::{
 use crate::{
     Error,
     model::{Body, Field, Method, Model, Type},
-    names::{is_identifier, snake, upper_snake},
+    names::{constant, is_identifier, snake},
 };
 
 /// The directory of the generated Lua modules.
@@ -265,7 +265,7 @@ fn table(place: &str, values: &[String], indent: &str) -> Result<String, Error> 
     let mut seen = BTreeMap::new();
     let mut text = String::from("{\n");
     for value in values {
-        let constant = upper_snake(value);
+        let constant = constant(value);
         if !is_identifier(&constant) {
             return Err(Error::new(place, format!("{value} spells no identifier")));
         }

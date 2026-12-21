@@ -37,6 +37,17 @@ pub fn upper_snake(name: &str) -> String {
     snake(name).to_ascii_uppercase()
 }
 
+/// The constant that names the enumeration value `value`: `PLUS_1` and
+/// `MINUS_1` for `+1` and `-1`, else `value` in upper snake case.
+pub fn constant(value: &str) -> String {
+    let signed = match (value.strip_prefix('+'), value.strip_prefix('-')) {
+        (Some(rest), _) => format!("plus_{rest}"),
+        (None, Some(rest)) => format!("minus_{rest}"),
+        (None, None) => value.to_owned(),
+    };
+    upper_snake(&signed)
+}
+
 pub fn pascal(name: &str) -> String {
     (words(name).iter())
         .map(|word| {
