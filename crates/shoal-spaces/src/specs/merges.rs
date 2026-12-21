@@ -1,7 +1,3 @@
-//! Replays the traces of `specs/merges.qnt` against the decisions of a
-//! local merge. The replay plays the workers and the repository: a
-//! worker's report of a step reaches the decisions when the spec delivers
-//! it, and a lost worker's recovery reads what the repository shows.
 use anyhow::{Context, Result, ensure};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_protocol::protocol::operations::Failure;
@@ -15,12 +11,10 @@ mod spec;
 
 use spec::Spec;
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 12] {
     [
         ("init", init),
@@ -38,27 +32,20 @@ pub fn actions() -> [(&'static str, Action<Code>); 12] {
     ]
 }
 
-/// A merge's record, with the workers and the repository the replay plays.
 #[derive(Debug, Clone)]
 pub struct Code {
-    /// Where the merge stands; none once it ended.
     state: Option<MergeState>,
     record: MergeRecord,
     ending: Option<Ending>,
-    /// The merge's options ask it to push.
     pushes: bool,
     working: bool,
-    /// The workers started for the merge so far.
     workers: u64,
     report: Option<MergeEvent>,
-    /// The report a worker that no longer carries the merge out still
-    /// holds, with that worker.
     stale: Option<(String, MergeEvent)>,
     landed: bool,
     merges: i64,
     published: bool,
     pushed: i64,
-    /// The disruptions the spec may still bring on the merge.
     faults: i64,
 }
 
@@ -109,8 +96,6 @@ impl Code {
         }
     }
 
-    /// A new worker carries the merge out, as its record names it, and
-    /// reports that it began.
     fn start_worker(&mut self) {
         self.workers += 1;
         self.record.worker = Some(format!("merge/{}", self.workers));
@@ -118,15 +103,12 @@ impl Code {
         self.report = Some(MergeEvent::Begun);
     }
 
-    /// The worker no longer carries the merge out, and keeps the report it
-    /// held.
     fn leave_worker(&mut self) {
         let worker = self.record.worker.clone().unwrap_or_default();
         self.stale = self.report.take().map(|event| (worker, event));
         self.working = false;
     }
 
-    /// What the repository shows of the merge, as `merge_facts` reads it.
     fn facts(&self) -> Facts {
         let planned = self.record.planned.as_ref();
         Facts {
@@ -135,8 +117,6 @@ impl Code {
         }
     }
 
-    /// Decide how the merge goes on after `loss`, and start the worker that
-    /// carries it on.
     fn recover(&mut self, loss: &Event<'_>) -> Result<()> {
         self.decide(loss)?;
         if self.state.is_some() {
@@ -273,7 +253,6 @@ fn worker_replaced(code: &mut Code, _: &Picks) -> Result<()> {
     code.recover(&Event::Lost(&facts))
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     Spec {
         recorded: match code.state {

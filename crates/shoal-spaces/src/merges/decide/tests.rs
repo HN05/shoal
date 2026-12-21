@@ -7,7 +7,6 @@ fn failure(message: &str) -> Failure {
     }
 }
 
-/// A merge whose execution planned `planned`.
 fn planning(planned: PlannedMerge) -> MergeRecord {
     MergeRecord {
         planned: Some(planned),
@@ -15,7 +14,6 @@ fn planning(planned: PlannedMerge) -> MergeRecord {
     }
 }
 
-/// A merge that pushes, standing at its push.
 fn pushing() -> MergeRecord {
     let planned = planned(Some(origin()));
     MergeRecord {
@@ -35,7 +33,6 @@ fn merged_event(record: &MergeRecord) -> MergeEvent {
     }
 }
 
-/// The state a decision moves to, or how it ends.
 fn outcome(decision: &Decision) -> String {
     match &decision.next {
         Next::Stay => "stay".to_owned(),

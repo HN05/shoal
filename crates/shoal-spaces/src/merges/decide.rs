@@ -9,25 +9,18 @@ use super::record::{MergeRecord, MergeState, PlannedMerge};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event<'a> {
-    /// The worker's report, with what the repository shows of a failed
-    /// step, which may have had its effect before it failed.
+    /// A failed step may have had its effect before it failed, which the
+    /// repository shows.
     Worker(&'a MergeEvent, &'a Facts),
-    /// The merge execution of the current worker set out to merge `plan`.
     Planned(&'a PlannedMerge),
     Cancel,
-    /// The worker exited before the merge ended.
     Lost(&'a Facts),
     Restarted(&'a Facts),
 }
 
-/// What the repository shows of a merge whose worker went without
-/// reporting its last step.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
-    /// The merge the default branch holds, which the planned merge left
-    /// there.
     pub landed: Option<MergedBranch>,
-    /// The branch the merge pushes to holds the merged commit.
     pub published: bool,
 }
 
@@ -35,7 +28,6 @@ pub struct Facts {
 pub struct Decision {
     pub next: Next,
     pub record: Option<MergeRecord>,
-    /// The worker's step stops, since the merge no longer wants it.
     pub interrupt: bool,
 }
 
@@ -97,7 +89,6 @@ pub fn decide(state: MergeState, record: &MergeRecord, event: &Event<'_>) -> Res
     }
 }
 
-/// Whether the merge takes the reports of the worker `worker`.
 pub fn carries(record: &MergeRecord, worker: &str) -> bool {
     record.worker.as_deref() == Some(worker)
 }
@@ -121,8 +112,8 @@ fn recover(state: MergeState, record: MergeRecord, facts: &Facts) -> Decision {
 }
 
 /// Until the default branch holds the merge, a cancel interrupts the merge
-/// execution, whose rollback leaves the default branch as it was. From the
-/// push on, the merge finishes.
+/// execution, whose rollback leaves the default branch as it was. From the push
+/// on, the merge finishes.
 fn cancelled(state: MergeState, record: &MergeRecord) -> Decision {
     match state {
         MergeState::Merging => Decision {
@@ -198,8 +189,6 @@ fn reported(
     })
 }
 
-/// The default branch holds `landed`, which the merge then pushes where its
-/// plan says.
 fn merged(record: MergeRecord, landed: &MergedBranch) -> Decision {
     let pushes = record.push().is_some();
     let record = MergeRecord {
@@ -212,7 +201,6 @@ fn merged(record: MergeRecord, landed: &MergedBranch) -> Decision {
     }
 }
 
-/// The merge, once its push published it.
 fn pushed(record: &MergeRecord) -> Result<MergedBranch> {
     let merged = (record.merged.clone()).context("the pushed merge recorded no merge")?;
     let push = record.push().context("the pushed merge recorded no push")?;
@@ -227,8 +215,6 @@ fn failed(record: MergeRecord, error: &anyhow::Error) -> Decision {
     Decision::end(Ending::Failed(Failure::Failed { message })).with(record)
 }
 
-/// A failed push leaves the merge on the local default branch, which the
-/// failure names.
 fn unpushed(record: &MergeRecord, failure: &Failure) -> Decision {
     let reason =
         (failure.message().map(str::to_owned)).unwrap_or_else(|| failure.code().to_string());
@@ -252,8 +238,6 @@ pub fn step_of(state: MergeState) -> MergeStep {
     }
 }
 
-/// The step a worker takes in `state`, pushing from the repository of the
-/// worktree at `path`.
 pub fn action(state: MergeState, record: &MergeRecord, path: &Path) -> Result<MergeAction> {
     Ok(match state {
         MergeState::Merging => MergeAction::Merge,

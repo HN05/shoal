@@ -9,8 +9,8 @@ use super::record::{MergeRecord, MergeState, PlannedMerge};
 use crate::{Spaces, git, log, model::MergedBranch};
 
 impl Spaces {
-    /// [`Self::merge_facts`], or nothing known where the repository cannot
-    /// be read, so that the step runs again or fails as reported.
+    /// Nothing is known where the repository cannot be read, so the step runs
+    /// again or fails as reported.
     pub(super) async fn merge_facts_or_unknown(&self, merging: &Merging) -> Facts {
         self.merge_facts(merging).await.unwrap_or_else(|error| {
             log!(
@@ -21,9 +21,6 @@ impl Spaces {
         })
     }
 
-    /// What the repository of the workspace `merging` merges shows of the
-    /// step it stands at: whether the default branch holds the planned
-    /// merge, or whether the branch it pushes to holds the merged commit.
     pub(super) async fn merge_facts(&self, merging: &Merging) -> Result<Facts> {
         let workspace = self.workspace_by_id(&merging.workspace).await?;
         let (path, record) = (workspace.path.as_path(), &merging.record);
@@ -40,8 +37,6 @@ impl Spaces {
     }
 }
 
-/// The merge the default branch holds, once its tip holds the planned
-/// source commit by any method.
 async fn landed(
     (workspace, path): (&SpaceId, &Path),
     planned: Option<&PlannedMerge>,

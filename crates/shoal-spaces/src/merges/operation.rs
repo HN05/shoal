@@ -15,20 +15,16 @@ use super::decide::{self, Decision, Ending, Event, Next};
 use super::record::{MergeRecord, MergeState, MergeSteps, PlannedMerge};
 use crate::space_operations::{SpaceOperation, SpaceOperationRecord, SpaceOperations};
 
-/// A local merge as its operation records it.
 #[derive(Debug, Clone)]
 pub(super) struct Merging {
     pub(super) id: OperationId,
     pub(super) workspace: SpaceId,
     pub(super) state: MergeState,
     pub(super) record: MergeRecord,
-    /// The claim under which this daemon run carries it out; none for one
-    /// a restart cut off.
     pub(super) claim: Option<ClaimId>,
 }
 
 impl Merging {
-    /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &SpaceOperationRecord) -> Result<Self> {
         let (id, kind) = (operation.id, operation.kind);
         let SpaceOperation::Merge(record) = &operation.record else {
@@ -43,21 +39,17 @@ impl Merging {
         })
     }
 
-    /// The operation its callers follow, whichever worker carries it out.
     fn operation(&self) -> Result<Option<&str>> {
         let worker = self.record.worker.as_deref();
         worker.map(|worker| Ok(worker_id(worker)?.0)).transpose()
     }
 }
 
-/// What a decision left of a merge.
 pub(super) enum Applied {
     Stands(Box<Merging>),
     Ended(Ending),
 }
 
-/// What a worker's report left of the merge in `workspace` that the worker
-/// of `binding` carries out.
 pub(super) struct Reported {
     pub(super) binding: Binding,
     pub(super) workspace: SpaceId,
@@ -66,32 +58,27 @@ pub(super) struct Reported {
 
 #[derive(Debug)]
 pub(super) enum Reply {
-    /// The step the worker takes next, which the merge `advanced` to unless
-    /// it stood there already.
-    Step { action: MergeAction, advanced: bool },
-    /// The merge ended, as `record` left it.
+    Step {
+        action: MergeAction,
+        advanced: bool,
+    },
     Ended {
         record: Box<MergeRecord>,
         ending: Ending,
     },
 }
 
-/// How a merge goes on once its worker is lost.
 #[derive(Debug)]
 pub(super) enum Recovered {
-    /// The next worker repeats the step it stands at.
     Repeats,
-    /// The next worker takes the step it moved to.
     Advanced,
     Ended {
         record: Box<MergeRecord>,
         ending: Ending,
     },
-    /// The merge's record went, as with its workspace.
     Gone(Failure),
 }
 
-/// The merge `id`, while it runs.
 pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Merging>> {
     (operation_kinds::get::<SpaceOperations>(state, id))
         .filter(|operation| operation.kind == SpaceOperationKind::Merge)
@@ -99,7 +86,6 @@ pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Merging>
         .transpose()
 }
 
-/// Every merge that runs, oldest first.
 pub(super) fn all(state: &State) -> Result<Vec<Merging>> {
     let kind = SpaceOperationKind::Merge;
     (operation_kinds::of_kind::<SpaceOperations>(state, kind).into_iter())
@@ -107,10 +93,8 @@ pub(super) fn all(state: &State) -> Result<Vec<Merging>> {
         .collect()
 }
 
-/// The workspaces whose merges planned a push of the default branch of the
-/// repository `repository` and have not ended. The merge execution releases
-/// the Git gate before its merge records `Pushing`, so a planned merge
-/// counts as well.
+/// The merge execution releases the Git gate before its merge records
+/// `Pushing`, so a planned merge counts as well.
 pub(crate) fn pending_pushes_in(state: &State, repository: &RepositoryId) -> Result<Vec<SpaceId>> {
     let merges = all(state)?.into_iter().filter(|merging| {
         let planned = merging.record.planned.as_ref();
@@ -121,7 +105,6 @@ pub(crate) fn pending_pushes_in(state: &State, repository: &RepositoryId) -> Res
     Ok(merges.map(|merging| merging.workspace).collect())
 }
 
-/// The merge that callers follow as the operation `operation`.
 fn of_operation(state: &State, operation: &str) -> Result<Option<Merging>> {
     for merging in all(state)? {
         if merging.operation()? == Some(operation) {
@@ -131,7 +114,6 @@ fn of_operation(state: &State, operation: &str) -> Result<Option<Merging>> {
     Ok(None)
 }
 
-/// The merge the worker `worker` carries out.
 pub(super) fn of_worker(state: &State, worker: &str) -> Result<Merging> {
     let mut merges = all(state)?.into_iter();
     merges
@@ -139,9 +121,8 @@ pub(super) fn of_worker(state: &State, worker: &str) -> Result<Merging> {
         .with_context(|| format!("worker {worker} carries out no merge"))
 }
 
-/// Record the merge of `record` in `workspace`, claimed by this daemon run
-/// under `claim` in the same write, so that restart recovery never finds
-/// it unclaimed while it starts.
+/// Claimed in the same write, so that restart recovery never finds it unclaimed
+/// while it starts.
 pub(super) fn begin(
     tx: &Write<'_>,
     workspace: &SpaceId,
@@ -161,9 +142,6 @@ pub(super) fn begin(
     })
 }
 
-/// Recover the merge `id`, which an earlier daemon run left, from what
-/// `facts` show of its repository, and claim it under `claim` where it
-/// goes on. Leaves one that is gone, or that this run claimed already.
 pub(super) fn restart(
     tx: &Write<'_>,
     id: OperationId,
@@ -187,8 +165,6 @@ pub(super) fn restart(
     }))
 }
 
-/// Record the worker operation `worker`, reserved under `claim`, as the one
-/// that carries out the merge `id`, which that claim holds.
 pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> Result<()> {
     let mut record = claimed(&tx.state(), id, claim)?.record;
     ensure!(record.worker.is_none(), "merge {id} already has a worker");
@@ -196,7 +172,6 @@ pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> 
     SpaceOperations::rewrite(tx, id, SpaceOperation::Merge(Box::new(record)))
 }
 
-/// The merge `id`, which `claim` carries out.
 fn claimed(state: &State, id: OperationId, claim: ClaimId) -> Result<Merging> {
     let merging = recorded(state, id)?.with_context(|| format!("no merge {id} runs"))?;
     ensure!(
@@ -206,8 +181,6 @@ fn claimed(state: &State, id: OperationId, claim: ClaimId) -> Result<Merging> {
     Ok(merging)
 }
 
-/// The merge `id`, which the worker of `binding` carries out. Refuses a
-/// worker that a replacement took over from.
 pub(super) fn bound(state: &State, id: OperationId, binding: &Binding) -> Result<Merging> {
     let merging = claimed(state, id, binding.claim)?;
     ensure!(
@@ -218,8 +191,6 @@ pub(super) fn bound(state: &State, id: OperationId, binding: &Binding) -> Result
     Ok(merging)
 }
 
-/// Record `next` as the worker that carries out the merge `id` in place of
-/// the worker of `previous`.
 pub(super) fn replace(
     tx: &Write<'_>,
     id: OperationId,
@@ -231,10 +202,6 @@ pub(super) fn replace(
     SpaceOperations::rewrite(tx, id, SpaceOperation::Merge(Box::new(record)))
 }
 
-/// Decide what `event` from the worker `worker` changes of the merge it
-/// carries out, as `facts` show its repository, record it, and return what
-/// the worker does next. Refuses a worker no merge records as its current
-/// one.
 pub(super) fn report(
     tx: &Write<'_>,
     worker: &str,
@@ -265,9 +232,6 @@ pub(super) fn report(
     })
 }
 
-/// Record that the merge execution of the worker `worker` set out to merge
-/// `plan` in the workspace `workspace`, which must be the one its merge
-/// merges.
 pub(super) fn plan(
     tx: &Write<'_>,
     worker: &str,
@@ -283,17 +247,12 @@ pub(super) fn plan(
     change(tx, &merging, &Event::Planned(plan)).map(drop)
 }
 
-/// The step the worker of `merging` takes, from the repository of its
-/// workspace's worktree.
 fn action(state: &State, merging: &Merging) -> Result<MergeAction> {
     let workspace = shoal_store::spaces::find_workspace(state, &merging.workspace)?
         .with_context(|| format!("the merged workspace {} is gone", merging.workspace))?;
     decide::action(merging.state, &merging.record, &workspace.path)
 }
 
-/// Decide how the merge `id` goes on without the worker of `lost`, from
-/// what `facts` show of its repository, and record it. A merge whose
-/// record is gone ended.
 pub(super) fn recover(
     tx: &Write<'_>,
     id: OperationId,
@@ -316,9 +275,6 @@ pub(super) fn recover(
     })
 }
 
-/// Cancel the merge that callers follow as the operation `operation`;
-/// `None` when no merge is followed as it. Whether the worker's step is
-/// interrupted otherwise.
 pub(super) fn cancel(tx: &Write<'_>, operation: &str) -> Result<Option<bool>> {
     let Some(merging) = of_operation(&tx.state(), operation)? else {
         return Ok(None);
@@ -327,21 +283,16 @@ pub(super) fn cancel(tx: &Write<'_>, operation: &str) -> Result<Option<bool>> {
     Ok(Some(decision.interrupt))
 }
 
-/// Forget the merge `id`, whose worker never started.
 pub(super) fn forget(tx: &Write<'_>, id: OperationId) {
     SpaceOperations::finish(tx, id);
 }
 
-/// Decide what `event` changes of `merging`, record it, and return the
-/// decision with what it left.
 fn change(tx: &Write<'_>, merging: &Merging, event: &Event<'_>) -> Result<(Decision, Applied)> {
     let decision = decide::decide(merging.state, &merging.record, event)?;
     let applied = apply(tx, merging, decision.clone())?;
     Ok((decision, applied))
 }
 
-/// Record what `decision` changed of `merging`, forgetting a merge that
-/// ended.
 fn apply(tx: &Write<'_>, merging: &Merging, decision: Decision) -> Result<Applied> {
     let id = merging.id;
     let state = match decision.next {

@@ -16,7 +16,6 @@ impl Merges for Unmerged {
         Box::pin(async { Ok(Default::default()) })
     }
 
-    /// Follows no runs, as where `[pr] watch_merge_runs` is off.
     fn follow_pushed_merge(&self, _: PushedMerge) -> BoxFuture<'_, Result<()>> {
         Box::pin(async { Ok(()) })
     }

@@ -10,7 +10,6 @@ use shoal_store::{Write, operations::OperationId};
 use super::operation::{self, Recovered};
 use crate::daemon::Daemon;
 
-/// The merge `id` of `workspace` as the owner of its operation's workers.
 pub(super) struct MergeOwner {
     pub(super) daemon: Arc<dyn Daemon>,
     pub(super) id: OperationId,
@@ -18,8 +17,6 @@ pub(super) struct MergeOwner {
 }
 
 impl MergeOwner {
-    /// Decide how the merge goes on without the worker of `lost`, from what
-    /// its repository shows of the step that worker left unreported.
     async fn recover_from(&self, lost: Binding) -> Result<Recovery> {
         let (daemon, spaces, id) = (&*self.daemon, self.daemon.spaces(), self.id);
         let merging = operation::recorded(&spaces.store.state(), id)?;

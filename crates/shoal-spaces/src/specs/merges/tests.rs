@@ -10,7 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A cancel that the merge never records.
 fn cancel_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
     code.faults -= 1;
     Ok(())
@@ -30,8 +29,8 @@ fn a_decision_that_disagrees_with_the_spec_fails_the_replay() {
     assert!(message.contains("action `cancel`"), "{message}");
 }
 
-/// Replays the traces of random seeds that CI's fresh-trace job writes
-/// into the directory `SHOAL_REPLAY_TRACES` names.
+/// CI's fresh-trace job writes the traces into the directory
+/// `SHOAL_REPLAY_TRACES` names.
 #[test]
 #[ignore = "CI's fresh-trace job runs it on traces it writes"]
 fn fresh_traces_replay() {

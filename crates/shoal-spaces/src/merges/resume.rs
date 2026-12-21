@@ -7,9 +7,6 @@ use super::steps::step_claim;
 use crate::{Spaces, daemon::Daemon, log};
 
 impl Spaces {
-    /// Recover each merge an earlier daemon run left unfinished, from the
-    /// step it recorded and what its repository shows of that step, with a
-    /// new operation whose workers act in the scope it recorded.
     pub async fn resume_merges(&self, daemon: &Arc<dyn Daemon>) {
         let merges = match operation::all(&self.store.state()) {
             Ok(merges) => merges,
@@ -23,8 +20,6 @@ impl Spaces {
         }
     }
 
-    /// Recover `cut_off` under a claim of this run, once its write re-reads
-    /// it and finds it still unclaimed.
     async fn resume_merge(&self, daemon: &Arc<dyn Daemon>, cut_off: Merging) -> Result<()> {
         let facts = self.merge_facts(&cut_off).await?;
         let (id, workspace, record) = (cut_off.id, cut_off.workspace, cut_off.record);

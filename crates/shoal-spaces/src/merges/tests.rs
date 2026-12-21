@@ -17,7 +17,6 @@ pub(crate) fn origin() -> MergePush {
     }
 }
 
-/// The plan of a merge of `feature` into `main`, which pushes to `push`.
 pub(crate) fn planned(push: Option<MergePush>) -> PlannedMerge {
     PlannedMerge {
         branch: "feature".into(),
@@ -35,13 +34,10 @@ pub(crate) fn planned(push: Option<MergePush>) -> PlannedMerge {
     }
 }
 
-/// The merge the default branch holds once `planned` merged.
 pub(crate) fn landed(planned: &PlannedMerge) -> MergedBranch {
     planned.landed_at(&workspace(), CommitId::from("c".repeat(40)))
 }
 
-/// The record of a merge that the worker `worker-1` carries out as the
-/// user, before its execution planned anything.
 pub(crate) fn record() -> MergeRecord {
     MergeRecord {
         worker: Some("worker-1".to_owned()),
@@ -49,10 +45,6 @@ pub(crate) fn record() -> MergeRecord {
     }
 }
 
-/// A record for each step a merge stands at, the first a cancelled merge
-/// an agent confirmed, then one for each shape of what another machine
-/// vouched for the space that asked, then one that keeps nothing but its
-/// options.
 pub(crate) fn samples() -> Vec<MergeRecord> {
     let pushes = planned(Some(origin()));
     let local = PlannedMerge {
@@ -89,9 +81,6 @@ pub(crate) fn samples() -> Vec<MergeRecord> {
         .collect()
 }
 
-/// Record a merge of `workspace` into the default branch of `repository`
-/// that planned a push and stands at `state`, carried out under a claim of
-/// this run.
 pub(crate) fn record_merge_that_pushes(
     tx: &shoal_store::Write<'_>,
     workspace: &SpaceId,

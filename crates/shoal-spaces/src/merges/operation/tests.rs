@@ -6,7 +6,6 @@ use crate::merges::decide::Facts;
 use crate::merges::tests::{landed, origin, planned, record};
 
 const CLAIM: ClaimId = ClaimId::new(1);
-/// The first worker of the operation `operation`, and its replacement.
 const FIRST: &str = "operation/1";
 const SECOND: &str = "operation/2";
 
@@ -17,8 +16,6 @@ fn binding(worker: &str) -> Binding {
     }
 }
 
-/// Record a merge of the ready workspace `w`, claimed under [`CLAIM`] and
-/// carried out by [`FIRST`].
 fn begun(tx: &Write<'_>) -> Merging {
     let workspace = seeds::ready_workspace(tx, "repo", "w", "fix").unwrap();
     seeds::claim(tx, step_claim(CLAIM));
@@ -49,8 +46,6 @@ fn standing(tx: &Write<'_>) -> Option<(MergeState, MergeRecord)> {
         .map(|merging| (merging.state, merging.record.clone()))
 }
 
-/// Have [`FIRST`]'s merge execution plan a merge that pushes, then report
-/// that the merge landed.
 fn merged(tx: &Write<'_>) -> Reply {
     plan(tx, FIRST, &"w".into(), &planned(Some(origin()))).unwrap();
     let merged = Box::new(landed(&planned(Some(origin()))));

@@ -1,51 +1,27 @@
-// A local merge, as its operation records it and its decisions in
-// `merges/decide.rs` carry it on, across its worker's reports, cancels,
-// lost workers and daemon restarts. docs/design/git.md (Recorded merges)
-// describes the merge.
 module merges {
-  // ---- What the store records
 
   type Recorded = NoMerge | Merging | Pushing
 
   type Ending = NotEnded | Merged | Failed | Cancelled
 
   var recorded: Recorded
-  // The merge pushes the default branch once it merged.
   var pushes: bool
-  // A merge execution recorded what it set out to merge.
   var planned: bool
   var cancelled: bool
-  // A restarted daemon carries the merge on.
   var resumed: bool
   var ending: Ending
 
-  // ---- What the worker holds
-
-  // What the worker has yet to report: that it began, or how a step went.
   type Report = NoReport | Began | Did | StepFailed
 
-  // A worker carries the merge out. A restart ends it, and the daemon
-  // replaces one it loses, as after a cancel interrupts it.
   var working: bool
   var report: Report
-  // What a worker that no longer carries the merge out still holds.
   var stale: Report
 
-  // ---- The repository
-
-  // The default branch holds the merge.
   var landed: bool
-  // The times a merge execution merged the branch.
   var merges: int
-  // The branch the merge pushes to holds the merged commit.
   var published: bool
-  // The times a push published the merge.
   var pushed: int
 
-  // ---- The model's own bound
-
-  // The failures, cancels, restarts and lost workers the model may still
-  // bring on this merge.
   var faults: int
 
   action init = all {
@@ -81,10 +57,7 @@ module merges {
     pushed' = pushed,
   }
 
-  // ---- The merge's start
-
-  // `start_merge`: the merge is recorded before its worker starts, which
-  // first reports that it began.
+  // Models `start_merge`.
   action beginWith(isPushing: bool): bool = all {
     recorded == NoMerge,
     ending == NotEnded,
@@ -106,14 +79,9 @@ module merges {
     beginWith(isPushing)
   }
 
-  // ---- The worker's steps
-
-  // The worker takes the step the merge stands at, once the daemon
-  // answered its last report.
   val mayTakeStep = working and report == NoReport and recorded != NoMerge
 
-  // `record_merge_plan`: the merge execution records its plan before it
-  // merges, which a cancelled merge refuses, failing the execution.
+  // Models `record_merge_plan`.
   action mergePlanned = all {
     mayTakeStep,
     recorded == Merging,
@@ -132,7 +100,6 @@ module merges {
     faults' = faults,
   }
 
-  // The merge execution merges the branch into the default branch.
   action mergeLands = all {
     mayTakeStep,
     recorded == Merging,
@@ -162,14 +129,8 @@ module merges {
     faults' = faults,
   }
 
-  // A cancel before the merge landed interrupts its worker, which then
-  // fails its step or exits.
   val interrupted = cancelled and recorded == Merging
 
-  // A step fails, as a refused plan or a cancel's interrupt makes it. A
-  // step can fail `afterEffect`, as a merge execution killed after it moved
-  // the default branch, or a push rejected after a later push published
-  // the merge.
   action stepFailsAfter(afterEffect: bool): bool = all {
     mayTakeStep,
     faults > 0 or interrupted,
@@ -190,11 +151,7 @@ module merges {
     stepFailsAfter(afterEffect)
   }
 
-  // ---- The decisions
-
-  // What the report `said` moves the merge to, as `decide::reported`
-  // decides it. A failed step that had its effect, as the repository
-  // shows, goes on as one that succeeded.
+  // Models `decide::reported`.
   pure def nextAfter(
     at: Recorded, said: Report, isPushing: bool, isCancelled: bool, hasLanded: bool,
     isPublished: bool
@@ -206,11 +163,7 @@ module merges {
     else if (at == Merging and isPushing) (Pushing, NotEnded)
     else (NoMerge, Merged)
 
-  // `decide::recover`: how the merge goes on without the worker that
-  // carried out the step of `at`, from what the repository shows. A merge
-  // the default branch holds goes on to its push, and a push its branch
-  // holds ends the merge. A cancel recorded before the merge landed ends
-  // it. The next worker repeats any other step.
+  // Models `decide::recover`.
   pure def recoveredTo(
     at: Recorded, isPushing: bool, isCancelled: bool, hasLanded: bool, isPublished: bool
   ): (Recorded, Ending) =
@@ -219,8 +172,7 @@ module merges {
     else if (at == Pushing and isPublished) (NoMerge, Merged)
     else (at, NotEnded)
 
-  // `step_merge`: the daemon records what the worker reported, and the
-  // worker ends with the merge.
+  // Models `step_merge`.
   action reportArrives = {
     val decided = nextAfter(recorded, report, pushes, cancelled, landed, published)
     all {
@@ -240,8 +192,7 @@ module merges {
     }
   }
 
-  // `operation::report`: the daemon refuses the report of a worker that no
-  // longer carries the merge out, which changes nothing.
+  // Models `operation::report`.
   action staleReportArrives = all {
     stale != NoReport,
     stale' = NoReport,
@@ -252,8 +203,6 @@ module merges {
     faults' = faults,
   }
 
-  // The merge goes on from `recoveredTo` with a new worker, which reports
-  // that it began, or ends where that decision ends it.
   action recoversAs(isResumed: bool): bool = {
     val decided = recoveredTo(recorded, pushes, cancelled, landed, published)
     all {
@@ -269,9 +218,7 @@ module merges {
     }
   }
 
-  // `cancel_merge`: until the default branch holds the merge, the cancel
-  // is recorded and interrupts the worker, whose loss or failed step then
-  // stops the merge. From the push on, the merge finishes.
+  // Models `cancel_merge`.
   action cancel = all {
     recorded != NoMerge,
     faults > 0,
@@ -288,9 +235,7 @@ module merges {
     unchangedRepository,
   }
 
-  // The daemon restarts, which takes the merge from its worker, if the
-  // daemon had not lost it already. `resume_merges` recovers the merge in
-  // a new operation.
+  // Models `resume_merges`.
   action daemonRestarts = all {
     recorded != NoMerge,
     faults > 0,
@@ -299,8 +244,6 @@ module merges {
     recoversAs(true),
   }
 
-  // The worker exits without ending the merge, as a killed or interrupted
-  // one does, while the daemon stays up.
   action workerLost = all {
     recorded != NoMerge,
     working,
@@ -313,8 +256,7 @@ module merges {
     unchangedRepository,
   }
 
-  // `MergeOwner::recover`: the daemon recovers the merge whose worker it
-  // lost, in the same operation. A cancel that came since the loss counts.
+  // Models `MergeOwner::recover`.
   action workerReplaced = all {
     recorded != NoMerge,
     not(working),
@@ -337,12 +279,8 @@ module merges {
     workerReplaced,
   }
 
-  // ---- Invariants
-
   val ended = recorded == NoMerge and ending != NotEnded
 
-  // A worker takes the merge step only while the default branch lacks the
-  // merge, and the push step only while its branch lacks it.
   val noStepRepeatsItsEffect = and {
     (mayTakeStep and recorded == Merging) implies not(landed),
     (mayTakeStep and recorded == Pushing) implies not(published),
@@ -350,21 +288,15 @@ module merges {
 
   val oneMergeAndOnePush = merges <= 1 and pushed <= 1
 
-  // The merge pushes only what the default branch holds, as its plan said.
   val aPushFollowsTheMerge = recorded == Pushing implies (landed and pushes and planned)
 
-  // A merge ends merged once the default branch holds it and, where it
-  // pushes, its branch does too.
   val aMergedMergeHoldsItsEffects =
     (ended and ending == Merged) implies (landed and (pushes implies published))
 
-  // A cancelled merge left the default branch as it was.
   val aCancelledMergeChangedNothing = (ended and ending == Cancelled) implies not(landed)
 
   val anEndedMergeHasNoWorker = recorded == NoMerge implies not(working)
 
-  // Only the worker that carries the merge out holds a report the daemon
-  // takes.
   val aLostWorkerHoldsNoReport = not(working) implies report == NoReport
 
   val invariants = and {
@@ -377,9 +309,6 @@ module merges {
     aLostWorkerHoldsNoReport,
   }
 
-  // ---- Scenarios
-
-  // A merge records its plan, merges, then pushes.
   run aMergeMergesThenPushesTest =
     init
       .then(beginWith(true))
@@ -392,8 +321,6 @@ module merges {
       .then(reportArrives)
       .expect(ending == Merged and published and invariants)
 
-  // A worker lost after the merge landed, before it reported the merge, is
-  // replaced by one that pushes without merging again.
   run aLostReportAfterTheMergePushesOnceTest =
     init
       .then(beginWith(true))
@@ -409,8 +336,6 @@ module merges {
       .then(reportArrives)
       .expect(ending == Merged and merges == 1 and pushed == 1 and invariants)
 
-  // A worker lost after the remote branch took the merge ends the merge
-  // without a second push.
   run aLostReportAfterThePushEndsTheMergeTest =
     init
       .then(beginWith(true))
@@ -423,8 +348,6 @@ module merges {
       .then(workerReplaced)
       .expect(ending == Merged and not(working) and pushed == 1 and invariants)
 
-  // A restart before the merge landed repeats the merge step in the scope
-  // the merge recorded.
   run aRestartBeforeTheMergeRepeatsItTest =
     init
       .then(beginWith(false))
@@ -437,8 +360,6 @@ module merges {
       .then(reportArrives)
       .expect(ending == Merged and merges == 1 and invariants)
 
-  // A cancel before the merge landed interrupts the worker and ends the
-  // merge cancelled.
   run aCancelBeforeTheMergeEndsItTest =
     init
       .then(beginWith(true))
@@ -448,8 +369,6 @@ module merges {
       .then(workerReplaced)
       .expect(ending == Cancelled and not(landed) and invariants)
 
-  // A merge execution that fails after it moved the default branch, as a
-  // killed one can, goes on to the push.
   run aMergeThatFailsAfterItLandedPushesTest =
     init
       .then(beginWith(true))
@@ -462,8 +381,6 @@ module merges {
       .then(reportArrives)
       .expect(ending == Merged and invariants)
 
-  // A push rejected after the remote branch took the merge ends the merge
-  // merged.
   run aPushThatFailsAfterItPublishedEndsMergedTest =
     init
       .then(beginWith(true))
@@ -475,7 +392,6 @@ module merges {
       .then(reportArrives)
       .expect(ending == Merged and pushed == 1 and invariants)
 
-  // A cancel once the merge landed changes nothing: the merge pushes.
   run aCancelAfterTheMergeFinishesTest =
     init
       .then(beginWith(true))

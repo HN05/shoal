@@ -9,10 +9,8 @@ use super::record::MergeRecord;
 use crate::{Spaces, daemon::Daemon};
 
 impl Spaces {
-    /// How the operation of the merge of `workspace` ends with `ending`, as
-    /// `record` left it. A pushed merge's CI runs are followed, and the end
-    /// of a merge a restarted daemon resumed is told to the space that
-    /// asked for it, which follows no operation.
+    /// No caller follows a merge a restarted daemon resumed, so the space that
+    /// asked for it hears of its end.
     pub(super) async fn end_merge(
         &self,
         daemon: &dyn Daemon,
@@ -51,7 +49,6 @@ fn resumed_end(workspace: &str, ended: &Ended) -> String {
     }
 }
 
-/// Tell the space that asked for the merge, else the user.
 async fn tell_caller(daemon: &dyn Daemon, record: &MergeRecord, message: String) {
     let (coordination, kind) = (daemon.coordination(), AlertKind::MergeEnded);
     let scope = record.scope_space_id.as_ref();

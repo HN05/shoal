@@ -18,10 +18,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Record the merge of `workspace`'s branch that `options` describe,
-    /// and start its worker, which acts as `caller` in `env`. Returns the
-    /// ID of the operation callers follow, whichever worker carries the
-    /// merge out.
     pub(crate) async fn start_merge(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -46,11 +42,9 @@ impl Spaces {
         started
     }
 
-    /// Start the first worker of `merging`, which this run holds `claim`
-    /// for, acting as `caller`, and return the ID of its operation. The
-    /// operation replaces a worker it loses until the merge ends, which
-    /// releases the claim. A worker that does not start releases the
-    /// claim, which leaves the merge to the next restart.
+    /// The operation replaces a worker it loses until the merge ends, which
+    /// releases the claim. A worker that does not start releases the claim,
+    /// which leaves the merge to the next restart.
     pub(super) async fn start_merge_worker(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -85,10 +79,7 @@ impl Spaces {
         }
     }
 
-    /// Record what `event`, from the worker `worker`, says of its merge's
-    /// last step, and return the step it takes next. A failed step is
-    /// decided on what the repository shows of it. Refuses a worker that a
-    /// replacement took over from.
+    /// A failed step is decided on what the repository shows of it.
     pub async fn step_merge(
         &self,
         daemon: &dyn Daemon,
@@ -125,8 +116,6 @@ impl Spaces {
         }
     }
 
-    /// Record that the merge execution of the worker `worker` set out to
-    /// carry out `plan`, before it merges anything.
     pub async fn record_merge_plan(&self, worker: &str, plan: &MergePlan) -> Result<()> {
         let (worker, planned) = (worker.to_owned(), PlannedMerge::of(plan));
         let workspace = plan.workspace.id.clone();
@@ -135,9 +124,6 @@ impl Spaces {
             .await
     }
 
-    /// Cancel the merge that callers follow as the operation `operation`;
-    /// `None` when no merge is followed as it. Whether the worker's step is
-    /// interrupted otherwise.
     pub async fn cancel_merge(&self, operation: &str) -> Result<Option<bool>> {
         let operation = operation.to_owned();
         (self.store)
@@ -146,8 +132,8 @@ impl Spaces {
     }
 }
 
-/// A claim of its own under which one daemon run carries out a merge's
-/// steps, so that merges hold no claim against each other.
+/// Each merge takes a claim of its own for its steps, so that merges hold no
+/// claim against each other.
 pub(super) fn step_claim() -> Wanted {
     let subject = format!("merge:{}", uuid::Uuid::new_v4());
     Wanted::exclusive(ClaimKind::OperationStep, [subject])

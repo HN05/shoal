@@ -24,8 +24,6 @@ use crate::stand_in::Fixture;
 /// A generous guard against a hang; no test waits this long when it passes.
 const HANG: Duration = Duration::from_secs(60);
 
-/// A workspace with a commit of its own, whose repository's `main` was
-/// pushed to `origin`, a bare clone.
 struct Merged {
     manager: Fixture,
     workspace: Workspace,
@@ -60,7 +58,6 @@ impl Merged {
         }
     }
 
-    /// Ask for the merge of the workspace, returning its operation.
     async fn start(&self) -> String {
         let spec = OperationSpec::Merge {
             workspace: SpaceSelector::id(&self.workspace.id),
@@ -76,13 +73,10 @@ impl Merged {
         git(path, &["rev-parse", rev]).trim().into()
     }
 
-    /// What a merge execution of the workspace's branch into `main` plans,
-    /// pushing to `origin` with `push`.
     fn plan(&self, push: bool) -> PlannedMerge {
         self.plan_by(MergeMethod::Merge, push)
     }
 
-    /// [`Self::plan`] by `method`.
     fn plan_by(&self, method: MergeMethod, push: bool) -> PlannedMerge {
         let main = self.head(&self.repo, "main");
         PlannedMerge {
@@ -104,8 +98,6 @@ impl Merged {
         }
     }
 
-    /// Record `plan` for the merge execution of `worker`, as a merge
-    /// execution's registration does.
     async fn record(&self, worker: &Fake, plan: &PlannedMerge) {
         let (worker, plan) = (worker.order.id.clone(), plan.clone());
         let workspace = self.workspace.id.clone();
@@ -115,15 +107,11 @@ impl Merged {
             .unwrap();
     }
 
-    /// Fast-forward `main` to the workspace's branch, as the merge
-    /// execution does, and return what it merged.
     fn land(&self, plan: &PlannedMerge) -> MergedBranch {
         git(&self.repo, &["merge", "-q", "--ff-only", "topic"]);
         plan.landed_at(&self.workspace.id, self.head(&self.repo, "main"))
     }
 
-    /// Copy the workspace's change onto `main` by `method`, which makes a
-    /// commit of its own, as a squash or rebase merge does.
     fn land_copied(&self, method: MergeMethod) {
         match method {
             MergeMethod::Squash => {
@@ -139,8 +127,6 @@ impl Merged {
         }
     }
 
-    /// Release the claims of the fixture's daemon run, as the startup of
-    /// the next run does, then resume the merges it left.
     async fn restart(&self) {
         let next_run = Claims::new(self.manager.store.clone(), Arc::new(Signals::default()));
         next_run.release_earlier_runs().await.unwrap();
@@ -150,7 +136,6 @@ impl Merged {
             .await;
     }
 
-    /// The worker the merge now records, which a fake worker holds.
     fn recorded_worker(&self) -> Option<String> {
         let merges = operation::all(&self.manager.store.state()).unwrap();
         merges
@@ -295,9 +280,6 @@ async fn a_cancelled_merge_ends_failed_once_its_worker_is_lost() {
     assert_eq!(f.standing(), None);
 }
 
-/// Merge by `method`, which copies the change onto a `main` that moved on,
-/// then lose the worker before it reports: the replacement pushes the
-/// merge the default branch holds without merging again.
 async fn a_lost_report_after_a_copying_merge_goes_on_to_the_push(method: MergeMethod) {
     let f = Merged::new().await;
     std::fs::write(f.repo.join("other"), "other\n").unwrap();

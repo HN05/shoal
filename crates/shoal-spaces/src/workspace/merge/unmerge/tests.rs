@@ -606,8 +606,6 @@ async fn a_later_merge_editing_nearby_lines_stays_undoable_after_a_replay() {
     assert_eq!(f.main(), before);
 }
 
-/// Assert that `unmerge` refuses, changing nothing, while another merge of
-/// the repository that pushes stands at `state`.
 async fn assert_unmerge_waits_for_a_merge_at(state: MergeState) {
     let f = Fixture::new().await;
     f.add("worker", "feature").await;
