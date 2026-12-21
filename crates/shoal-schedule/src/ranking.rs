@@ -292,7 +292,17 @@ impl Placed {
 fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
     let tier = own_tier(&entry.work);
     let (mut rank, space) = match &entry.work {
-        Work::Job { spaces, .. } => served(tier, spaces, standing, snapshot),
+        Work::Job {
+            spaces,
+            default_branch,
+            ..
+        } => {
+            let (mut rank, space) = served(tier, spaces, standing, snapshot);
+            if *default_branch {
+                keep_default_priority(&mut rank);
+            }
+            (rank, space)
+        }
         Work::OneShot { space: Some(space) } => {
             served(tier, std::slice::from_ref(space), standing, snapshot)
         }
@@ -448,6 +458,15 @@ fn served<'a>(
         rank.tier_from = from;
     }
     (rank, space)
+}
+
+/// Every merged space and broken-main detection wait for a job on the
+/// default branch, so a low-priority space it serves does not lower it.
+fn keep_default_priority(rank: &mut QueueRank) {
+    if rank.priority < Priority::default() {
+        rank.priority = Priority::default();
+        rank.priority_from = None;
+    }
 }
 
 /// Which of two ranked spaces orders first, as their agents would.

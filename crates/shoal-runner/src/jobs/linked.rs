@@ -6,6 +6,7 @@ use anyhow::Result;
 use shoal_forge_types::{
     ForgeRepo,
     ci::runner::{JobRun, Trigger, WaitingJob},
+    items::reference::ItemRef,
     numbers::PullNumber,
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -81,17 +82,26 @@ fn run_spaces(
         .collect()
 }
 
+/// A merged workspace links its merge's runs on the default branch.
 fn runs_for(space: &Space, forge: &ForgeRepo, run: &JobRun) -> bool {
-    match &run.trigger {
-        Trigger::Pull { number } => links_pull(forge, &space.links, *number),
-        Trigger::Branch(branch) => (space.worktree())
-            .and_then(|worktree| worktree.branch())
-            .is_some_and(|own| own.as_str() == branch.as_str()),
-        Trigger::Other => false,
-    }
+    links_run(&space.links, &run.url)
+        || match &run.trigger {
+            Trigger::Pull { number } => links_pull(forge, &space.links, *number),
+            Trigger::Branch(branch) => (space.worktree())
+                .and_then(|worktree| worktree.branch())
+                .is_some_and(|own| own.as_str() == branch.as_str()),
+            Trigger::Other => false,
+        }
+}
+
+fn links_run(links: &SpaceLinks, run: &ItemRef) -> bool {
+    links.items().iter().any(|item| item.url == *run)
 }
 
 fn links_pull(forge: &ForgeRepo, links: &SpaceLinks, number: PullNumber) -> bool {
     (links.prs.iter().map(|pr| &pr.url))
         .any(|url| url.repository() == forge && url.pull().is_ok_and(|linked| linked == number))
 }
+
+#[cfg(test)]
+mod tests;

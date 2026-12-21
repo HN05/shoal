@@ -201,6 +201,7 @@ pub fn job_work(
         tier: job_tier(job, conflicting)?,
         run: Some(RunPlace::of(job)),
         spaces,
+        default_branch: job.default_branch,
     })
 }
 

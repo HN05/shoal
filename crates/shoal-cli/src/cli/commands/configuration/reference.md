@@ -1631,7 +1631,7 @@ watch_merge_runs = false            # After a PR merges or `shoal merge` pushes,
 - `watch_merge_runs` links to a space the default branch's CI runs for each
   merge of its work, and reports how they end. That covers a PR it watches or
   opened that merges into the default branch, and a local `shoal merge` that
-  pushes its branch.
+  pushes its branch. The runs' queued jobs rank with the space.
 
 See [issue and PR actions](../../../../../../docs/reference/issues.md#issue-and-pr-actions),
 [ready for review](../../../../../../docs/reference/completion.md#ready-for-review)

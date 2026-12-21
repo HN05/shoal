@@ -80,6 +80,7 @@ pub enum Work {
         tier: Tier,
         spaces: Vec<SpaceId>,
         run: Option<RunPlace>,
+        default_branch: bool,
     },
     /// A one-shot run of the work of `space`, such as a review or a
     /// `shoal run` command. A review the daemon left running has none.

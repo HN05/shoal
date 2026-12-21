@@ -240,6 +240,7 @@ fn a_job_ranks_with_the_highest_space_it_serves_and_goes_ahead_of_its_agent() {
             run: None,
             tier: Tier::New,
             spaces: vec!["low".into(), "high".into()],
+            default_branch: false,
         },
     );
     entry(
@@ -249,6 +250,7 @@ fn a_job_ranks_with_the_highest_space_it_serves_and_goes_ahead_of_its_agent() {
             run: None,
             tier: Tier::New,
             spaces: Vec::new(),
+            default_branch: false,
         },
     );
     assert_eq!(order(&snapshot), ["older", "job", "high", "alone"]);
@@ -269,9 +271,28 @@ fn a_job_on_an_open_pr_keeps_its_own_tier_above_its_spaces() {
             run: None,
             tier: Tier::Checking,
             spaces: vec!["fresh".into()],
+            default_branch: false,
         },
     );
     assert_eq!(rank_of(&snapshot, "job"), tiered(Tier::Checking, None));
+}
+
+#[test]
+fn a_default_branch_job_keeps_the_default_priority_when_it_serves_a_low_priority_space() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "merged", Tier::Finishing, 1);
+    prioritize(&mut snapshot, "merged", Priority::LOW);
+    space(&mut snapshot, "newer", Tier::Finishing, 2);
+    let job = |space: &str, default_branch| Work::Job {
+        run: None,
+        tier: Tier::Checking,
+        spaces: vec![space.into()],
+        default_branch,
+    };
+    entry(&mut snapshot, "pr", job("newer", false));
+    entry(&mut snapshot, "main", job("merged", true));
+    assert_eq!(order(&snapshot), ["main", "pr"]);
+    assert_eq!(rank_of(&snapshot, "main").priority, Priority::NORMAL);
 }
 
 #[test]
@@ -287,6 +308,7 @@ fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
             run: None,
             tier: Tier::Checking,
             spaces: vec!["checked".into()],
+            default_branch: false,
         },
     );
     assert_eq!(order(&snapshot), ["job", "restore"]);
@@ -302,6 +324,7 @@ fn a_conflicting_job_starts_after_the_rest_of_its_priority_however_long_it_waite
         run: None,
         tier: Tier::Conflicting,
         spaces: vec![space.into()],
+        default_branch: false,
     };
     entry(&mut snapshot, "conflicting", conflicting("rebasing"));
     entry(&mut snapshot, "urgent-conflicting", conflicting("urgent"));
@@ -355,6 +378,7 @@ fn a_job_that_work_is_blocked_on_takes_that_works_rank() {
             run: None,
             tier: Tier::New,
             spaces: Vec::new(),
+            default_branch: false,
         },
     );
     snapshot.edges.push(Edge {
@@ -384,6 +408,7 @@ fn a_job_ranks_with_the_space_that_orders_first_among_equal_tiers() {
             run: None,
             tier: Tier::New,
             spaces: vec!["workspace".into(), "chat".into()],
+            default_branch: false,
         },
     );
     assert_eq!(order(&snapshot), ["job", "chat"]);
@@ -519,6 +544,7 @@ fn a_job_takes_the_priority_of_the_space_it_serves_even_when_lower() {
             run: None,
             tier: Tier::New,
             spaces: vec!["unwanted".into()],
+            default_branch: false,
         },
     );
     entry(&mut snapshot, "launch", launch(None));
@@ -547,6 +573,7 @@ fn a_job_its_lower_priority_space_waits_on_keeps_that_priority() {
             run: None,
             tier: Tier::New,
             spaces: vec!["unwanted".into()],
+            default_branch: false,
         },
     );
     entry(&mut snapshot, "launch", launch(None));
@@ -702,6 +729,7 @@ fn run_job(run: u64, space: &str, leads: bool) -> Work {
         run: Some(RunPlace { run, leads }),
         tier: Tier::Checking,
         spaces: vec![space.into()],
+        default_branch: false,
     }
 }
 
@@ -744,6 +772,7 @@ fn spaceless_run_job(run: u64, leads: bool) -> Work {
         run,
         tier,
         spaces: Vec::new(),
+        default_branch: false,
     }
 }
 
@@ -753,6 +782,7 @@ fn spaceless_job(tier: Tier) -> Work {
         run: None,
         tier,
         spaces: Vec::new(),
+        default_branch: false,
     }
 }
 
@@ -897,6 +927,7 @@ fn an_entry_keeps_its_tier_before_it_took_rank_from_other_work_beside_its_rank()
         run: None,
         tier: Tier::Conflicting,
         spaces: vec!["reviewed".into()],
+        default_branch: false,
     };
     entry(&mut snapshot, "conflicting", job);
 

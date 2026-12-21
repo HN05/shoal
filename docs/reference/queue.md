@@ -945,8 +945,12 @@ A chat passes its children only a priority of its own: one set on it, from its
 issues' labels, or passed down to it. Its children otherwise compete with
 every other worker.
 
-A CI job ranks with the highest-ranked space its run links. It takes that
-space's priority even when it is below 50.
+A CI job ranks with the highest-ranked space its run links: a space that
+links the run itself, links the run's PR or works on the run's branch. A
+workspace whose PR merged links its merge's runs on the default branch under
+[`[pr] watch_merge_runs`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#prs),
+so their jobs rank with it. A job takes that space's priority even when it
+is below 50, except that a job on the default branch keeps at least 50.
 
 `shoal queue` shows each waiting entry's priority and tier. For each it took
 from waiting work, it shows that work and why, as in `priority urgent (from 7,

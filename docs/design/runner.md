@@ -497,9 +497,9 @@ directory that claim holds, and admission counts the job as starting. The
 job's record keeps whether the forge said this machine's runner took it, so a
 daemon restart does not ask again.
 
-The spaces that link a run's PR, and the workspace that owns its branch, list
-the job's space in their status. None of them is its parent, lends it a build
-or reaches it with its scope.
+The spaces that link a run or its PR, and the workspace that owns its branch,
+list the job's space in their status. None of them is its parent, lends it a
+build or reaches it with its scope.
 
 ### A job's steps reach its jobserver
 

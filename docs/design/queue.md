@@ -1787,6 +1787,14 @@ CI jobs and reviews have no rank of their own beyond a job's tier. Each takes
 the rank of the spaces it serves and goes ahead of their agents, which wait on
 it. A `checking` job keeps its own tier above theirs.
 
+A job on the default branch serves the workspaces that link its run, as a
+merged workspace links its merge's runs while it waits for them. Within
+`checking`, a PR's job orders by its space's steps and age, and a job that
+serves no space only by its own arrival. Without the merged workspace, every
+PR job that arrived after a merge would thus start before the merge's jobs.
+Every merged space and broken-main detection wait for those jobs, so a
+merged workspace with a low priority does not lower them below 50.
+
 A seed build takes the rank of the first waiting entry that starts from its
 seed, and goes just ahead of it.
 
