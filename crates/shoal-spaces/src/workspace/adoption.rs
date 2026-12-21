@@ -27,7 +27,53 @@ impl Spaces {
             .repositories()
             .lock_repository(repository.into())
             .await?;
-        let path = self.workspace_location(daemon, &repo, path).await?;
+        let (path, branch) = self.linked_worktree(daemon, &repo, path).await?;
+        if copy {
+            return self
+                .copy_and_adopt(daemon, &repo, (&path, branch.as_str()), git)
+                .await;
+        }
+        let place = super::commits::NewPlace::Below(shoal_ids::space_ids::SpaceId::root());
+        self.adopt_linked_worktree(daemon, &repo, (path, &branch), place)
+            .await
+    }
+
+    /// Adopts the linked worktree at `path` of `repository` where `place`
+    /// puts it, as [`Self::adopt_workspace`] adopts one in place.
+    pub(crate) async fn adopt_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        repository: crate::repository::Selector,
+        path: &Path,
+        place: super::commits::NewPlace,
+    ) -> Result<Workspace> {
+        let (repo, _git) = daemon.repositories().lock_repository(repository).await?;
+        self.adopt_worktree_in(daemon, &repo, path, place).await
+    }
+
+    /// As [`Self::adopt_worktree`] does, in `repo`, whose Git gate the
+    /// caller holds.
+    pub(crate) async fn adopt_worktree_in(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &crate::model::Repository,
+        path: &Path,
+        place: super::commits::NewPlace,
+    ) -> Result<Workspace> {
+        let (path, branch) = self.linked_worktree(daemon, repo, path).await?;
+        self.adopt_linked_worktree(daemon, repo, (path, &branch), place)
+            .await
+    }
+
+    /// The root and branch of the linked worktree of `repo` at `path`,
+    /// which must be neither locked, prunable nor detached.
+    async fn linked_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &crate::model::Repository,
+        path: &Path,
+    ) -> Result<(PathBuf, BranchName)> {
+        let path = self.workspace_location(daemon, repo, path).await?;
         let trees = git::worktrees(&repo.path, git::run).await?;
         let tree = trees
             .iter()
@@ -42,21 +88,17 @@ impl Spaces {
             .as_deref()
             .and_then(git::strip_local)
             .context("cannot adopt a detached worktree; check out a branch first")?;
-        if copy {
-            return self
-                .copy_and_adopt(daemon, &repo, (&path, branch), git)
-                .await;
-        }
-        self.adopt_linked_worktree(daemon, &repo, path, &branch.into())
-            .await
+        Ok((path, branch.into()))
     }
 
+    /// A worktree a workspace already records is reopened for a new space,
+    /// and refused for any other place.
     async fn adopt_linked_worktree(
         &self,
         daemon: &dyn Daemon,
         repo: &crate::model::Repository,
-        path: PathBuf,
-        branch: &BranchName,
+        (path, branch): (PathBuf, &BranchName),
+        place: super::commits::NewPlace,
     ) -> Result<Workspace> {
         if let Some(workspace) = self
             .list_workspaces()
@@ -64,6 +106,12 @@ impl Spaces {
             .into_iter()
             .find(|w| w.path == path)
         {
+            ensure!(
+                matches!(place, super::commits::NewPlace::Below(_)),
+                "{} is already the worktree of {}",
+                path.display(),
+                workspace.name
+            );
             ensure!(
                 workspace.repository_id() == &repo.id
                     && workspace.branch().map(BranchName::as_str) == Some(branch.as_str()),
@@ -76,7 +124,14 @@ impl Spaces {
         let git_dir = git::git_dir(&path).await?;
         let base = existing_base(repo, branch).await?;
         let (commit, reference) = recorded_base(repo, &base).await?;
-        let mut workspace = Workspace::new_record(
+        let id = match &place {
+            super::commits::NewPlace::HeldBy(holder) => holder.space.clone(),
+            super::commits::NewPlace::Below(_) | super::commits::NewPlace::Replacing(_) => {
+                shoal_ids::space_ids::SpaceId::generate()
+            }
+        };
+        let mut workspace = Workspace::record(
+            id,
             repo.id.clone(),
             SpaceName::derive(branch.as_str(), "workspace"),
             path,
@@ -102,15 +157,11 @@ impl Spaces {
         self.verify_worktree(daemon, &workspace).await?;
         // Record the admin directory, base and readiness together: a crash
         // must never leave an adopted directory with pending setup.
-        self.insert_workspace(
-            workspace,
-            None,
-            crate::tree::Parent::root(),
-            super::creation::WorktreePlan::Adopted,
-            false,
-        )
-        .await
-        .map(|recorded| recorded.workspace)
+        let placement = self.placement(daemon, place).await?;
+        let plan = (super::creation::WorktreePlan::Adopted, false);
+        (self.insert_placed(workspace, None, placement, plan))
+            .await
+            .map(|recorded| recorded.workspace)
     }
 
     async fn copy_and_adopt(

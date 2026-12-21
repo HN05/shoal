@@ -25,6 +25,29 @@ async fn a_request_is_sent_from_the_repository_its_directory_lies_in_and_none_ou
 }
 
 #[tokio::test]
+async fn an_adopted_worktree_is_linked_from_the_repository_it_belongs_to() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let registered = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let linked = root.path().join("linked");
+    let arguments = ["worktree", "add", "-b", "linked", linked.to_str().unwrap()];
+    shoal_core::test_support::git(&checkout, &arguments);
+
+    let adopting = WorktreeStart::Adopt(linked);
+    let found = super::linked_repository(&manager, Caller::root(), &adopting).await;
+    assert_eq!(found.unwrap(), Some(registered.id));
+    let branch = WorktreeStart::Branch {
+        branch: None,
+        base: None,
+    };
+    let found = super::linked_repository(&manager, Caller::root(), &branch).await;
+    assert_eq!(found.unwrap(), None);
+}
+
+#[tokio::test]
 async fn a_worktree_added_without_a_space_is_the_callers_own() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
@@ -121,4 +144,61 @@ async fn a_scoped_space_copies_only_workspaces_its_scope_reaches() {
         refused.contains("copy only their own workspace"),
         "{refused}"
     );
+}
+
+#[tokio::test]
+async fn a_scoped_space_asks_approval_to_adopt_a_worktree() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let registered = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let own = (manager.create_workspace(&registered.id, "own".into(), None, None, None))
+        .await
+        .unwrap();
+    let linked = root.path().join("linked");
+    let arguments = ["worktree", "add", "-b", "linked", linked.to_str().unwrap()];
+    shoal_core::test_support::git(&checkout, &arguments);
+    let token = (manager.spaces)
+        .issue_scope(&SpaceSelector::id(&own.id))
+        .await
+        .unwrap();
+    let mut adopting = adding(WorktreeStart::Adopt(linked));
+
+    let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut adopting).await;
+
+    let refused = format!("{:#}", refused.unwrap_err());
+    assert!(
+        refused.contains("approval") && refused.contains("adopt"),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn an_adoption_is_authorized_in_the_repository_the_worktree_goes_in() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let registered = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let other = repository(root.path(), "other");
+    let other = (manager.repositories)
+        .register(other.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let linked = root.path().join("linked");
+    let arguments = ["worktree", "add", "-b", "linked", linked.to_str().unwrap()];
+    shoal_core::test_support::git(&checkout, &arguments);
+    let adopting = adding(WorktreeStart::Adopt(linked.clone()));
+    let mut named = adding(WorktreeStart::Adopt(linked));
+    if let WorkspaceMethod::AddWorktree { repository, .. } = &mut named {
+        repository.replace(other.id.clone().into());
+    }
+
+    let found = super::target_repository(&manager, Caller::root(), &adopting).await;
+    assert_eq!(found.unwrap(), Some(registered.id));
+    let found = super::target_repository(&manager, Caller::root(), &named).await;
+    assert_eq!(found.unwrap(), Some(other.id));
 }

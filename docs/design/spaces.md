@@ -1399,7 +1399,8 @@ A space that holds a worktree without working there reaches it through a
 worktree of its own: a creation can open a worktree for an existing space,
 which gets write access with a hold while its agent goes on working where
 it did. `shoal worktree add` is that creation, on a new branch, from a copy
-or at a commit, whose setup then runs as the space's in the new worktree. The creation's steps act on
+or at a commit, whose setup then runs as the space's in the new worktree, or
+of a linked worktree it adopts as it is, without setup. The creation's steps act on
 that worktree, not on the one the space works in.
 
 A space without a repository of its own may act in any repository, so it

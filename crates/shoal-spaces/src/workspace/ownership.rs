@@ -14,6 +14,7 @@ use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
+use shoal_store::workspace_records::WorkspaceKind;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -368,17 +369,23 @@ impl Spaces {
             .await
     }
 
-    /// A marker naming no recorded workspace is one a forgotten record or a
-    /// reset state directory leaves.
+    /// Refuses an admin directory another recorded workspace claims, or
+    /// whose marker names another recorded worktree, held or worked in, and
+    /// clears a marker naming no recorded worktree, as one a forgotten
+    /// record or a reset state directory leaves.
     pub(super) async fn release_stale_owner(
         &self,
         git_dir: &Path,
         worktree: &WorktreeId,
     ) -> Result<()> {
         let workspaces = self.list_workspaces().await?;
+        let recorded: Vec<WorktreeId> = (self.store.state().all::<WorkspaceKind>())
+            .map(|row| row.id.clone())
+            .collect();
         let git_dir = git_dir.to_owned();
         let worktree = worktree.to_owned();
-        off_runtime::run(move || release_stale_marker(&git_dir, &worktree, &workspaces)).await
+        let known = (workspaces, recorded);
+        off_runtime::run(move || release_stale_marker(&git_dir, &worktree, &known)).await
     }
 
     pub async fn common_dir(
@@ -522,7 +529,7 @@ fn verify_git_dir(workspace: &Workspace, git_dir: &Path) -> Result<()> {
 fn release_stale_marker(
     git_dir: &Path,
     worktree: &WorktreeId,
-    workspaces: &[Workspace],
+    (workspaces, recorded): &(Vec<Workspace>, Vec<WorktreeId>),
 ) -> Result<()> {
     let marked = marked_owner(git_dir)?;
     for other in workspaces {
@@ -532,10 +539,14 @@ fn release_stale_marker(
             other.name
         );
     }
-    if marked.is_some_and(|owner| owner != worktree.as_str()) {
-        clear_owner(git_dir)?;
-    }
-    Ok(())
+    let Some(owner) = marked.filter(|owner| owner != worktree.as_str()) else {
+        return Ok(());
+    };
+    ensure!(
+        !recorded.iter().any(|id| id.as_str() == owner),
+        "Git worktree is already Shoal's worktree {owner}; restore its recorded path"
+    );
+    clear_owner(git_dir)
 }
 
 async fn remark_space_marker(workspace: &Workspace, git_dir: PathBuf) -> Result<()> {

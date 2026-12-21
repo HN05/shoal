@@ -179,6 +179,7 @@ pub(super) async fn handle(
             let added = shoal_spaces::workspace::added::AddedWorktree {
                 repository,
                 sent_from: directory_repository(manager, caller, directory).await?,
+                linked_from: linked_repository(manager, caller, &start).await?,
                 start,
                 path,
                 git_profile,
@@ -314,7 +315,7 @@ pub(super) async fn handle(
 /// The registered repository whose checkout `directory`, the one a request
 /// was sent from, lies in, if any.
 async fn directory_repository(
-    manager: &Arc<Manager>,
+    manager: &Manager,
     caller: &Caller,
     directory: Option<std::path::PathBuf>,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
@@ -322,7 +323,7 @@ async fn directory_repository(
         return Ok(None);
     };
     let current = shoal_selectors::Current::Repository;
-    let resolved = shoal_resolver::resolve_current(&**manager, caller, Some(&directory), current);
+    let resolved = shoal_resolver::resolve_current(manager, caller, Some(&directory), current);
     let resolved = match resolved.await {
         Ok(resolved) => resolved,
         Err(error) if Reason::of(&error) == Some(Reason::NotFound) => return Ok(None),
@@ -332,6 +333,27 @@ async fn directory_repository(
         anyhow::bail!("{} is no repository", resolved.selector);
     };
     Ok(Some(id))
+}
+
+/// The registered repository, among those `caller` sees, whose linked
+/// worktree `start` adopts, by its Git directory or else its origin, when
+/// one is.
+async fn linked_repository(
+    manager: &Manager,
+    caller: &Caller,
+    start: &crate::protocol::WorktreeStart,
+) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
+    let crate::protocol::WorktreeStart::Adopt(path) = start else {
+        return Ok(None);
+    };
+    let visible = (manager.coordination)
+        .visible_repositories(manager, caller)
+        .await?;
+    let found = shoal_repositories::worktree_owner::worktree_repository(path, visible).await?;
+    Ok(match found {
+        crate::model::WorktreeRepository::Owner(repository) => Some(repository),
+        crate::model::WorktreeRepository::Candidates(_) => None,
+    })
 }
 
 impl Checked for WorkspaceMethod {
@@ -415,6 +437,12 @@ impl Scoped for WorkspaceMethod {
                 .await?;
         }
         Ok(match self {
+            // Adopting a worktree Shoal does not own takes the admin
+            // permission, as `shoal adopt` did.
+            WorkspaceMethod::AddWorktree {
+                start: crate::protocol::WorktreeStart::Adopt(_),
+                ..
+            } => adopting(manager, caller, self).await?,
             // A worktree for the caller's own space.
             WorkspaceMethod::AddWorktree { space: None, .. } => None,
             // A copy's source is confined as a copy that starts a space is,
@@ -557,6 +585,65 @@ async fn administer<'a>(
         .administer(manager, caller, &*method, repository)
         .await?;
     Ok(administered(method))
+}
+
+/// Let `caller` adopt a worktree Shoal does not own for the space `method`
+/// names, else for its own, which the `admin` permission governs in that
+/// space's repository, returning the space its scope must reach.
+async fn adopting<'a>(
+    manager: &Manager,
+    caller: &Caller,
+    method: &'a mut WorkspaceMethod,
+) -> Result<Option<&'a mut SpaceSelector>> {
+    let WorkspaceMethod::AddWorktree { space, .. } = &mut *method else {
+        anyhow::bail!("only an added worktree adopts one");
+    };
+    (manager.coordination)
+        .ensure_selected_reached(manager, caller, space.as_mut(), Question::Control)
+        .await?;
+    let own = match space.as_ref() {
+        Some(holder) => (manager.coordination.space_repository(manager, holder)).await?,
+        None => manager.coordination.caller_repository(caller).await?,
+    };
+    let repository = match own {
+        Some(own) => Some(own),
+        None => target_repository(manager, caller, method).await?,
+    };
+    (manager.coordination)
+        .administer(manager, caller, &*method, repository)
+        .await?;
+    let WorkspaceMethod::AddWorktree { space, .. } = method else {
+        anyhow::bail!("only an added worktree adopts one");
+    };
+    Ok(space.as_mut())
+}
+
+/// The repository a space without one of its own adds the worktree `method`
+/// describes in, as spaces chooses it.
+async fn target_repository(
+    manager: &Manager,
+    caller: &Caller,
+    method: &WorkspaceMethod,
+) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
+    let WorkspaceMethod::AddWorktree {
+        repository,
+        directory,
+        start,
+        ..
+    } = method
+    else {
+        return Ok(None);
+    };
+    let named = match repository {
+        Some(named) => Some(manager.repositories.repository(named.clone()).await?.id),
+        None => None,
+    };
+    let linked = linked_repository(manager, caller, start).await?;
+    let sent_from = directory_repository(manager, caller, directory.clone()).await?;
+    let candidates = (named, linked, sent_from);
+    Ok(shoal_spaces::workspace::added::unowned_repository(
+        candidates,
+    ))
 }
 
 /// The space `method`, which the `admin` permission governs, acts on.

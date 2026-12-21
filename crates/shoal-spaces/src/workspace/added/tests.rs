@@ -1,4 +1,5 @@
 use shoal_protocol::space_names::SpaceSelector;
+use std::path::PathBuf;
 
 use crate::model::Access;
 use crate::protocol::CreationOptions;
@@ -11,6 +12,7 @@ fn branch(name: &str, options: CreationOptions) -> AddedWorktree {
     AddedWorktree {
         repository: None,
         sent_from: None,
+        linked_from: None,
         start: crate::protocol::WorktreeStart::Branch {
             branch: Some(name.into()),
             base: None,
@@ -535,6 +537,120 @@ async fn a_chat_works_in_the_copy_it_adds() {
     );
     assert_eq!(started.workspace.id, chat.id);
     assert_eq!(started.workspace.mode, Some("chat".into()));
+}
+
+/// A linked worktree of `repository` on a new branch, which Shoal does not
+/// own.
+fn outside_worktree(manager: &Fixture, repository: &crate::model::Repository) -> PathBuf {
+    let path = manager.root.path().join("outside");
+    let arguments = ["worktree", "add", "-b", "outside", path.to_str().unwrap()];
+    shoal_core::test_support::git(&repository.path, &arguments);
+    path
+}
+
+fn adopting(path: PathBuf) -> AddedWorktree {
+    AddedWorktree {
+        start: crate::protocol::WorktreeStart::Adopt(path),
+        ..branch("unnamed", CreationOptions::default())
+    }
+}
+
+#[tokio::test]
+async fn a_workspace_holds_the_worktree_it_adopts_in_place() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let path = outside_worktree(&manager, &repository);
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&holder.id)),
+            adopting(path.clone()),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    let workspace = &started.workspace;
+    assert_eq!(workspace.id, holder.id);
+    assert_eq!(workspace.path, std::fs::canonicalize(&path).unwrap());
+    assert_eq!(
+        workspace.branch().map(|branch| branch.as_str()),
+        Some("outside")
+    );
+    let state = manager.store.state();
+    let accesses = crate::accesses::records::accessors(&state, &workspace.repository.worktree.id);
+    assert!(
+        matches!(accesses.as_slice(), [access] if access.space == holder.id && access.hold),
+        "{accesses:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_held_worktree_adopted_again_keeps_its_owner_marker() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let path = outside_worktree(&manager, &repository);
+    let (daemon, selector) = (manager.daemon(), SpaceSelector::id(&holder.id));
+    let held = (manager.spaces)
+        .add_worktree_for(
+            &daemon,
+            Some(&selector),
+            adopting(path.clone()),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap()
+        .workspace;
+
+    (manager.spaces)
+        .add_worktree_for(
+            &daemon,
+            Some(&selector),
+            adopting(path),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap_err();
+
+    let marker = held.checkout.git_dir().unwrap().join("shoal-workspace");
+    let owner = std::fs::read_to_string(marker).unwrap();
+    assert_eq!(owner.trim(), held.repository.worktree.id.as_str());
+}
+
+#[tokio::test]
+async fn a_chat_adopts_no_worktree() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+    let path = outside_worktree(&manager, &repository);
+
+    let refused = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            adopting(path),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        refused.contains("from your terminal or a workspace"),
+        "{refused}"
+    );
 }
 
 #[tokio::test]

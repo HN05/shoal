@@ -22,6 +22,23 @@ pub(super) async fn add(
     if let Some(branch) = &args.branch {
         shoal_refs::check_branch_name(branch)?;
     }
+    let adopted = (args.adopt.clone())
+        .map(|path| super::repositories::absolute(ctx, path))
+        .transpose()?;
+    if let Some(path) = &adopted
+        && let Some(workspace) =
+            super::reclaiming::unverified_workspace_at(ctx, path, args.repo.as_deref()).await?
+    {
+        let workspace = super::reclaiming::reclaim(ctx, workspace).await?;
+        let text = format!(
+            "Reclaimed {} at {}",
+            workspace.name,
+            workspace.path.display()
+        );
+        ctx.emit(&text, workspace)?;
+        return Ok(0);
+    }
+    let adopting = adopted.is_some();
     let base = ui::current_space_text(ctx, args.base.clone()).await?;
     let space = ui::maybe_space_of(ctx, args.space).await?;
     let copy = super::copies::source(ctx, args.copy).await?;
@@ -33,13 +50,14 @@ pub(super) async fn add(
         space,
         repository,
         directory: ui::current_directory()?,
-        start: match (args.at, copy) {
-            (Some(revision), _) => WorktreeStart::At(revision),
-            (None, Some(copied)) => WorktreeStart::Copy {
+        start: match (adopted, args.at, copy) {
+            (Some(path), _, _) => WorktreeStart::Adopt(path),
+            (None, Some(revision), _) => WorktreeStart::At(revision),
+            (None, None, Some(copied)) => WorktreeStart::Copy {
                 source: copied.source,
                 branch: args.branch,
             },
-            (None, None) => WorktreeStart::Branch {
+            (None, None, None) => WorktreeStart::Branch {
                 branch: args.branch,
                 base,
             },
@@ -72,7 +90,8 @@ pub(super) async fn add(
             (super::create::set_up(ctx, preparing).await?, true)
         }
         None => (
-            set_up_held(ctx, *started.workspace, args.skip_setup).await?,
+            // An adopted worktree keeps its files, outputs included.
+            set_up_held(ctx, *started.workspace, args.skip_setup || adopting).await?,
             false,
         ),
     };

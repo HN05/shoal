@@ -1,10 +1,9 @@
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::reach::Question;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
 
-use super::recovery::reconcile;
+use super::reclaiming;
 use crate::{
     cli::{
         args::workspace::AdoptArgs,
@@ -15,10 +14,7 @@ use crate::{
         shell, ui,
     },
     model::{Workspace, WorktreeRepository},
-    repository,
 };
-use shoal_protocol::recovery::{DirectoryState, ReconcileOptions};
-use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for AdoptArgs {
     const PATH: &'static [&'static str] = &["adopt"];
@@ -33,9 +29,21 @@ pub(in crate::cli::commands) async fn adopt(
     copy: bool,
 ) -> Result<i32> {
     let path = repositories::absolute(ctx, path)?;
-    if !copy && let Some(workspace) = unverified_workspace_at(ctx, &path).await? {
-        ensure_recorded_repository(ctx, &workspace, repository.as_deref()).await?;
-        return reclaim(ctx, workspace).await;
+    if !copy
+        && let Some(workspace) =
+            reclaiming::unverified_workspace_at(ctx, &path, repository.as_deref()).await?
+    {
+        let workspace = reclaiming::reclaim(ctx, workspace).await?;
+        ctx.emit(
+            &format!(
+                "Reclaimed {} at {}",
+                Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
+                workspace.path.display()
+            ),
+            workspace.clone(),
+        )?;
+        shell::navigate(ctx, &workspace.path)?;
+        return Ok(0);
     }
     let repository = match repository {
         Some(repository) => ui::named_repository(ctx, repository).await?,
@@ -54,76 +62,6 @@ pub(in crate::cli::commands) async fn adopt(
             super::preparation::location_phrase(&workspace),
         ),
         workspace.clone(),
-    )?;
-    shell::navigate(ctx, &workspace.path)?;
-    Ok(0)
-}
-
-/// The workspace recorded at `path` whose worktree exists but whose ownership
-/// Shoal cannot verify, which adopting it again reclaims.
-async fn unverified_workspace_at(ctx: &Context, path: &Path) -> Result<Option<Workspace>> {
-    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-    let Some(workspace) = crate::client::spaces::list(&ctx.paths, Question::Control)
-        .await?
-        .into_workspaces()
-        .into_iter()
-        .find(|workspace| workspace.path == path)
-    else {
-        return Ok(None);
-    };
-    let reports = reconcile(ctx, &workspace, ReconcileOptions::default()).await?;
-    Ok(reports
-        .iter()
-        .any(|report| report.directory == DirectoryState::Unverified)
-        .then_some(workspace))
-}
-
-async fn ensure_recorded_repository(
-    ctx: &Context,
-    workspace: &Workspace,
-    repository: Option<&str>,
-) -> Result<()> {
-    let Some(selector) = repository else {
-        return Ok(());
-    };
-    let repositories = crate::client::repositories::list(&ctx.paths).await?;
-    let selected = repository::select(
-        &repositories,
-        ui::named_repository(ctx, selector.to_owned()).await?,
-        &crate::cli::checkouts::origins(),
-    )
-    .await?;
-    ensure!(
-        selected.id == *workspace.repository_id(),
-        "{} is recorded in another repository than {selector}",
-        workspace.name
-    );
-    Ok(())
-}
-
-async fn reclaim(ctx: &CommandContext<AdoptArgs>, workspace: Workspace) -> Result<i32> {
-    let options = ReconcileOptions {
-        repair: true,
-        reclaim: true,
-        ..Default::default()
-    };
-    let reports = reconcile(ctx, &workspace, options).await?;
-    let issues = shoal_protocol::recovery::Report::issues_of(&reports);
-    ensure!(
-        issues.is_empty(),
-        "could not reclaim {}: {issues}",
-        workspace.name
-    );
-    ctx.emit(
-        &format!(
-            "Reclaimed {} at {}",
-            Palette::stdout(ctx.json).paint(Style::Heading, &workspace.name),
-            workspace.path.display()
-        ),
-        crate::client::workspaces::inspect(SpaceSelector::id(&workspace.id))
-            .send(&ctx.paths)
-            .await?
-            .workspace,
     )?;
     shell::navigate(ctx, &workspace.path)?;
     Ok(0)

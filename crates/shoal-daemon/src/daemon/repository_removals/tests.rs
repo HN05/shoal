@@ -64,6 +64,7 @@ async fn a_preview_lists_a_held_worktree_under_its_holder_with_its_work() {
     let added = shoal_spaces::workspace::added::AddedWorktree {
         repository: None,
         sent_from: None,
+        linked_from: None,
         start: crate::protocol::WorktreeStart::Branch {
             branch: Some("second".into()),
             base: None,

@@ -234,6 +234,9 @@ pub enum WorktreeStart {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         branch: Option<String>,
     },
+    /// The linked worktree at this path, which Shoal takes over in place,
+    /// keeping its files and Git settings and skipping setup.
+    Adopt(std::path::PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -89,6 +89,9 @@ impl Spaces {
                 let place = crate::workspace::CopyPlace::Branch(branch);
                 (self.create_copy_in(daemon, &repo, &source, place, new, git)).await
             }
+            // A failed conversion takes its worktree down, which must
+            // never be one the user made.
+            AddedHead::Adopt(_) => Err(anyhow::anyhow!("a chat adopts no worktree")),
         };
         if created.is_err() {
             self.undo_failed_worktree(daemon, &chat).await;

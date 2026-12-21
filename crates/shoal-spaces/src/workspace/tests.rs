@@ -16,6 +16,7 @@ async fn every_worktree_lists_a_held_worktree_as_its_holder_acts_in_it() {
     let added = AddedWorktree {
         repository: None,
         sent_from: None,
+        linked_from: None,
         start: crate::protocol::WorktreeStart::Branch {
             branch: Some("second".into()),
             base: None,

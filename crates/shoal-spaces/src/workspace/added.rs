@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::issue::Claim;
@@ -23,6 +23,8 @@ pub struct AddedWorktree {
     pub repository: Option<RepositoryId>,
     /// The registered repository whose checkout the request was sent from.
     pub sent_from: Option<RepositoryId>,
+    /// The registered repository whose linked worktree `start` adopts.
+    pub linked_from: Option<RepositoryId>,
     pub start: WorktreeStart,
     /// Where the worktree goes; a directory named after where it starts
     /// otherwise.
@@ -47,6 +49,8 @@ pub enum AddedHead {
         source: CopySource,
         branch: Option<String>,
     },
+    /// The linked worktree at this path, on the branch it has.
+    Adopt(std::path::PathBuf),
 }
 
 impl Spaces {
@@ -78,7 +82,9 @@ impl Spaces {
     async fn copy_source_repository(&self, added: &AddedWorktree) -> Result<Option<RepositoryId>> {
         match &added.start {
             WorktreeStart::Copy { source, .. } => Ok(Some(self.copied_repository(source).await?)),
-            WorktreeStart::Branch { .. } | WorktreeStart::At(_) => Ok(None),
+            WorktreeStart::Branch { .. } | WorktreeStart::At(_) | WorktreeStart::Adopt(_) => {
+                Ok(None)
+            }
         }
     }
 
@@ -90,6 +96,13 @@ impl Spaces {
         env: Option<BTreeMap<String, String>>,
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
+        if let WorktreeStart::Adopt(path) = &added.start {
+            bail!(
+                "chat {} works only in a worktree Shoal makes, which it takes down again if the chat cannot move there; adopt {} from your terminal or a workspace instead",
+                space.name,
+                path.display()
+            );
+        }
         let checkout = self.chat_checkout_path(&**daemon, space).await?;
         let head = (self.added_head(&**daemon, &space.links, &checkout, &added)).await?;
         let conversion = own_worktree(head, added);
@@ -106,6 +119,7 @@ impl Spaces {
         let (branch, base) = match &added.start {
             WorktreeStart::Branch { branch, base } => (branch, base.clone()),
             WorktreeStart::At(revision) => return Ok(AddedHead::At(revision.clone())),
+            WorktreeStart::Adopt(path) => return Ok(AddedHead::Adopt(path.clone())),
             WorktreeStart::Copy { source, branch } => {
                 let branch = match (branch, &added.issue) {
                     (Some(branch), _) => Some(branch.clone()),
@@ -173,6 +187,11 @@ impl Spaces {
                 let place = super::CopyPlace::Branch(branch);
                 (self.create_copy(daemon, repository, &source, place, new)).await?
             }
+            AddedHead::Adopt(adopted) => {
+                let repository = crate::repository::Selector::from(repository);
+                let place = super::commits::NewPlace::of(None, new.held_by, new.parent);
+                (self.adopt_worktree(daemon, repository, &adopted, place)).await?
+            }
         };
         Ok(StartedWorkspace {
             operation: None,
@@ -206,12 +225,15 @@ fn added_repository(
     copied: Option<RepositoryId>,
 ) -> Result<RepositoryId> {
     let Some(own) = space.repository_id() else {
-        return (added.repository.clone())
-            .or(copied)
-            .or_else(|| added.sent_from.clone())
-            .context(
-                "name the repository of the new worktree with --repo, or run in its checkout",
-            );
+        let started_in = copied.or_else(|| added.linked_from.clone());
+        let candidates = (
+            added.repository.clone(),
+            started_in,
+            added.sent_from.clone(),
+        );
+        return unowned_repository(candidates).context(
+            "name the repository of the new worktree with --repo, or run in its checkout",
+        );
     };
     ensure!(
         added.repository.as_ref().is_none_or(|named| named == own),
@@ -219,6 +241,16 @@ fn added_repository(
         space.name
     );
     Ok(own.clone())
+}
+
+pub fn unowned_repository(
+    (named, started_in, sent_from): (
+        Option<RepositoryId>,
+        Option<RepositoryId>,
+        Option<RepositoryId>,
+    ),
+) -> Option<RepositoryId> {
+    named.or(started_in).or(sent_from)
 }
 
 async fn issue_branch(

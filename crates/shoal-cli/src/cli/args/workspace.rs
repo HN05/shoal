@@ -51,7 +51,8 @@ pub enum WorkspaceCommand {
 #[derive(Debug, Subcommand)]
 pub enum WorktreeCommand {
     /// Add a worktree for your space: on a new branch, from a copy with
-    /// --copy, or at a commit with --at.
+    /// --copy, at a commit with --at, or a linked worktree it adopts with
+    /// --adopt.
     ///
     /// The worktree's setup runs before the command returns. A space that
     /// works in a worktree writes and holds the new one, and its agent goes
@@ -92,6 +93,15 @@ pub struct WorktreeAddArgs {
     pub at: Option<String>,
     #[command(flatten)]
     pub copy: crate::cli::args::create::CopyArgs,
+    /// Take over the linked worktree at this path in place, keeping its
+    /// branch, files and Git settings and skipping setup. A recorded
+    /// worktree whose ownership Shoal cannot verify is reclaimed instead.
+    #[arg(
+        long,
+        value_name = "PATH",
+        conflicts_with_all = ["branch", "issue", "base", "at", "copy", "checkpoint", "path", "git_profile"]
+    )]
+    pub adopt: Option<std::path::PathBuf>,
     /// Create the worktree at this new directory instead of the
     /// repository's default.
     #[arg(long)]

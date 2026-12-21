@@ -307,7 +307,8 @@ shoal worktree add --issue 42      # Take on issue 42, which names the branch
 
 `worktree add` adds a worktree on a new branch, from the default branch or
 `--base`, from a copy of a workspace's files with `--copy`, or with no
-branch at the ref `--at` names. Its setup runs before the command returns,
+branch at the ref `--at` names. `--adopt PATH` takes over a linked worktree
+Shoal does not own in place, from a workspace or the user's terminal. Its setup runs before the command returns,
 unless `--skip-setup`. `--path` places it at a new directory, and
 `--git-profile` applies a named Git profile. In a worktree, your space
 writes and holds the new one while you go on working where you are. In a chat, the new worktree becomes yours, and you
