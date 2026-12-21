@@ -4,7 +4,6 @@ use crate::{model::Workspace, state::AgentState};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace `parent`, whose agent runs, and a workspace split from it.
 async fn split_child(manager: &Fixture) -> (Workspace, Workspace) {
     let repo = manager.repository("repo").await;
     let parent = manager
@@ -26,9 +25,6 @@ async fn split_child(manager: &Fixture) -> (Workspace, Workspace) {
     (parent, child)
 }
 
-/// Whether lists show `workspace` as its coordinator's work: it runs no
-/// agent or command of its own, and the agent above it that does its work is
-/// working.
 async fn parent_working(manager: &Fixture, workspace: &Workspace) -> bool {
     let listed = manager
         .spaces
@@ -50,7 +46,6 @@ async fn a_child_without_an_agent_lists_as_its_coordinators_work() {
     assert!(!parent_working(&manager, &child).await);
     manager.report(&parent.id, AgentState::Working);
     assert!(parent_working(&manager, &child).await);
-    // A grandchild split from it is the same agent's work.
     let grandchild = manager
         .spaces
         .create_child(

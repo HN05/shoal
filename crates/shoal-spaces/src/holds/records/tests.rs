@@ -1,6 +1,5 @@
 use super::*;
 
-/// Holds as their records keep them, one each placer's.
 pub(super) fn holds() -> Vec<StoredHold> {
     vec![
         StoredHold {

@@ -1,4 +1,3 @@
-//! The executables and environment of a space's hooks.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::path::PathBuf;
@@ -27,7 +26,6 @@ impl Spaces {
         self.workspace_hook(daemon, &workspace, kind).await
     }
 
-    /// Resolves the executable in the directory the hook runs from.
     pub async fn workspace_hook(
         &self,
         daemon: &dyn Daemon,
@@ -50,7 +48,7 @@ impl Spaces {
             .repositories()
             .repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
-        // The caller renders the hook's [env] with the temporary directory,
+        // The caller renders the hook's `[env]` with the temporary directory,
         // which is gone after removal. Only the daemon creates its caches.
         crate::caches::directories(&repository, &settings.caches)?;
         if !matches!(kind, HookKind::PostRemove) {

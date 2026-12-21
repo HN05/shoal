@@ -7,8 +7,6 @@ use shoal_core::test_support::{install_hook_script, repository};
 
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The service on a machine alone whose spaces reach no forge and open no
-/// PR.
 async fn offline() -> Fixture {
     Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
         daemon.alone();

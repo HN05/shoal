@@ -1,7 +1,5 @@
-//! The Rust of the migrations that move the spaces schema's tables into
-//! the store's records. Each builds its records as JSON in the shape the
-//! kinds had at that migration, which later changes to the kinds' types
-//! leave alone.
+//! Each migration builds its records as JSON in the shape the kinds had at that
+//! migration, which later changes to the kinds' types leave alone.
 use anyhow::{Result, bail};
 use rusqlite::{Connection, Row};
 use serde_json::{Map, Value};
@@ -13,9 +11,6 @@ use shoal_store::{
 };
 use std::collections::HashSet;
 
-/// Append a record of the operations kind of the same name for each row of
-/// the operations table `table`, under its ID, with the last ID the table
-/// gave, which the kind goes on from.
 fn move_operations(db: &Connection, table: &str) -> Result<()> {
     let mut statement = db.prepare(&format!(
         "SELECT id,subject,kind,state,claim,record,created_at FROM {table}"
@@ -39,9 +34,6 @@ fn move_operations(db: &Connection, table: &str) -> Result<()> {
     move_last_id(db, table)
 }
 
-/// Append the last ID the table `table` gave as that of the kind of the
-/// same name, which goes on from it. A table that gave none leaves the kind
-/// to number from 1, as a new database's does.
 fn move_last_id(db: &Connection, table: &str) -> Result<()> {
     let last: i64 = db.query_row(
         "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name=?1),0)",
@@ -54,17 +46,13 @@ fn move_last_id(db: &Connection, table: &str) -> Result<()> {
     shoal_store::kind_ids::moved(db, table, last)
 }
 
-/// Append a record for each operation on a space, under its ID, with the
-/// last ID the table gave, which the kind goes on from, and one for each
-/// space a move takes. Core keeps the tables, unread, until the floor
-/// passes this migration.
+/// Core keeps the tables, unread, until the floor passes this migration.
 pub(super) fn move_space_operations(db: &Connection) -> Result<()> {
     move_operations(db, "space_operations")?;
     move_taken_spaces(db)
 }
 
-/// Append a record for each space's completion. Core keeps the table,
-/// unread, until the floor passes this migration.
+/// Core keeps the table, unread, until the floor passes this migration.
 pub(super) fn move_completions(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,record FROM space_completion")?;
     let mut rows = statement.query([])?;
@@ -77,7 +65,6 @@ pub(super) fn move_completions(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each pending worktree's plan, which its workspace's row kept.
 pub(super) fn move_pending_plans(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT id,pending_plan FROM workspaces WHERE pending_plan IS NOT NULL")?;
@@ -91,8 +78,6 @@ pub(super) fn move_pending_plans(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// What each removal record keeps beside core's record of its removed
-/// space.
 pub(super) fn move_removal_records(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,record FROM removed_spaces")?;
     let mut rows = statement.query([])?;
@@ -105,11 +90,8 @@ pub(super) fn move_removal_records(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Each worktree a removal record kept as one its space held, as a worktree
-/// removal record of its own with the space's access and a hold, numbered
-/// as the smallest number no worktree or other such record holds. The
-/// removal record names it from then on. One a restore recorded again is
-/// here, so no record keeps it.
+/// A worktree a restore recorded again is in the worktrees already, so no
+/// removal record keeps it.
 pub(super) fn move_held_worktrees(db: &Connection) -> Result<()> {
     let (here, mut numbers) = worktrees_here(db)?;
     for (key, mut removal) in kept_moved::<Map<String, Value>>(db, "removal_records")? {
@@ -145,8 +127,6 @@ pub(super) fn move_held_worktrees(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// The IDs of the worktrees here, and the numbers they and the worktree
-/// removal records hold.
 fn worktrees_here(db: &Connection) -> Result<(HashSet<String>, Vec<WorktreeNumber>)> {
     let worktrees = kept_moved::<Map<String, Value>>(db, "workspaces")?;
     let here = (worktrees.iter())
@@ -166,8 +146,6 @@ fn worktrees_here(db: &Connection) -> Result<(HashSet<String>, Vec<WorktreeNumbe
     Ok((here, numbers))
 }
 
-/// The worktree removal record of `kept`, a worktree the removal record of
-/// `space` kept with its removal checkpoint and the space's access.
 fn held_worktree_record(
     kept: Value,
     space: &str,
@@ -205,7 +183,6 @@ fn held_worktree_record(
     Ok(record)
 }
 
-/// Each space a move takes.
 fn move_taken_spaces(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT space_id,operation_id FROM moving_spaces")?;
     let mut rows = statement.query([])?;
@@ -228,9 +205,6 @@ fn move_taken_spaces(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Give each space write access to its worktree, which it holds, and turn
-/// each reading of another space's worktree into read access, which leaves
-/// the readings' kind empty. A worktree keeps its space's ID as its own.
 pub(super) fn grant_worktree_accesses(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT id FROM workspaces")?;
     let mut rows = statement.query([])?;
@@ -256,7 +230,6 @@ pub(super) fn grant_worktree_accesses(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Append the access of `space` to `worktree`.
 fn put_access(
     db: &Connection,
     space: &str,
@@ -281,7 +254,6 @@ fn put_access(
     )
 }
 
-/// Append `record` as the record of `kind` that the space `space` keys.
 fn put_space(
     db: &Connection,
     kind: &str,
@@ -292,7 +264,6 @@ fn put_space(
     put_moved(db, kind, &key, Some(&SpaceId::from(space)), record)
 }
 
-/// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;
     let Value::Object(object) = value else {

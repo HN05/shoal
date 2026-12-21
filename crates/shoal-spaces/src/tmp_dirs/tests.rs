@@ -35,7 +35,6 @@ async fn a_directory_that_cannot_be_deleted_does_not_keep_the_others() {
     let root = tempfile::tempdir().unwrap();
     let layout = crate::tmp_dirs::Layout::new(root.path(), &"repo".into());
     let orphan = layout.prepare(&SpaceId::from("orphan")).unwrap();
-    // A file where the first path needs a directory: it cannot be deleted.
     std::fs::write(layout.root().join("file"), "").unwrap();
     let ids = vec![SpaceId::from("file/stuck"), SpaceId::from("orphan")];
 

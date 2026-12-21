@@ -80,7 +80,6 @@ async fn closing_the_threads_a_space_opened_runs_what_coordination_returns() {
         .await
         .unwrap();
 
-    // Closing threads wakes the waits for a post, whatever it closed.
     let threads = shoal_daemon_base::signals::Wake::Threads;
     let closing = shoal_coordination::follow_ups::FollowUps::wake(threads);
     assert_eq!(closed, FollowUps::call(FollowUp::Coordination(closing)));

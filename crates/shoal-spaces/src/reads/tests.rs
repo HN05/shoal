@@ -12,8 +12,6 @@ use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
-/// A registered repository with the ready workspaces `fix` and `docs`, and
-/// a chat in it that reads nothing yet.
 async fn spaces(manager: &Fixture) -> (Workspace, Workspace, Space) {
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager
@@ -31,8 +29,6 @@ fn selector(workspace: &Workspace) -> SpaceSelector {
     SpaceSelector::id(&workspace.id)
 }
 
-/// The names of the worktrees the space `id` reads, as its record lists
-/// them.
 async fn read_names(manager: &Fixture, id: &SpaceId) -> Vec<String> {
     let space = manager.spaces.space_by_id(id).await.unwrap();
     (space.accesses.iter())
@@ -78,7 +74,6 @@ async fn a_space_reads_each_worktree_it_names_with_its_path() {
             ("docs".into(), docs.path.clone())
         ]
     );
-    // Reading one again changes nothing; the workspace lists its reader.
     (manager.spaces.read(&*manager, &chat.id, &[selector(&fix)]))
         .await
         .unwrap();
@@ -164,9 +159,6 @@ async fn a_start_s_checked_reads_name_each_worktree_by_its_id() {
     assert_eq!(checked, [selector(&fix)]);
 }
 
-/// What `check_reads` answers a chat whose `read_any_space` is `value`,
-/// and that controls no space outside its subtree, when it asks to read a
-/// workspace outside it.
 async fn outside_read(value: Acting) -> anyhow::Result<Vec<SpaceSelector>> {
     let manager = Fixture::new().await;
     let (fix, ..) = spaces(&manager).await;

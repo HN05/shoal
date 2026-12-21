@@ -1,6 +1,3 @@
-//! The startup audit of workspace ownership, and the cleanup sweep's
-//! recheck of the workspaces it failed, through which a worktree on a
-//! volume that mounted late, or whose file access stalled, recovers.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -12,13 +9,11 @@ use crate::{
     {log, workspace::VerifiedWorktree},
 };
 
-/// How the startup audit's workspace errors begin, which the recheck looks
-/// for.
 pub const STARTUP_OWNERSHIP_FAILURE: &str = "startup ownership check failed";
 
 impl Spaces {
     /// Never deletes work, releases leases, or assumes unknown executions are
-    /// dead. Invalid ready workspaces are quarantined as failed.
+    /// dead.
     pub async fn audit_worktrees(&self, daemon: &dyn Daemon) -> Result<()> {
         for workspace in self.list_workspaces().await? {
             if workspace.state != WorkspaceState::Ready {
@@ -46,20 +41,15 @@ impl Spaces {
         Ok(())
     }
 
-    /// Fail the ready `workspace` whose worktree did not verify as its own.
     async fn quarantine_unowned(&self, workspace: &Workspace, error: String) -> Result<()> {
         let (ready, failed) = ([WorkspaceState::Ready], WorkspaceState::Failed);
         match (self.move_state(&workspace.id, &ready, failed, Some(error))).await? {
-            // One that an operation took since it was listed, or that went,
-            // is that operation's to settle.
+            // A workspace that an operation took since it was listed, or that
+            // went, is that operation's to settle.
             Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
         }
     }
 
-    /// Makes ready again each workspace the startup audit failed once its
-    /// worktree verifies. Other failures, such as a failed setup, stay for
-    /// the user. A repository whose Git gate is busy waits for the next
-    /// pass.
     pub async fn recheck_startup_failures(&self, daemon: &dyn Daemon) -> Result<()> {
         for workspace in self.list_workspaces().await? {
             if !failed_at_startup(&workspace) {
@@ -119,7 +109,6 @@ impl Spaces {
     }
 }
 
-/// True only while nothing changed the workspace since the audit failed it.
 fn failed_at_startup(workspace: &Workspace) -> bool {
     workspace.state == WorkspaceState::Failed
         && workspace

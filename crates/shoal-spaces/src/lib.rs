@@ -98,8 +98,6 @@ mod stand_in;
 pub struct Spaces {
     pub store: Store,
     pub gates: Arc<Gates>,
-    /// The slow units of work the daemon keeps, which this service's
-    /// units join.
     pub slow_record: Arc<SlowRecord>,
     pub claims: Arc<Claims>,
     pub config: Arc<ConfigState>,
@@ -109,42 +107,30 @@ pub struct Spaces {
     pub file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     operations: Arc<Operations>,
-    /// What the inventories of this user's processes remember.
     pub inventories: Inventories,
     pub cleanup_health: cleanup::CleanupHealth,
     pub idle_sleep_health: cleanup::CleanupHealth,
-    /// The spaces the cleanup sweep removed, which it reports.
     pub cleanup_removals: cleanup::Removed,
     pub publications: progress::Publications,
     pub usage: workspace::usage::Usage,
-    /// The leftovers of removed spaces that are still being deleted.
     pub leftovers: leftovers::Leftovers,
     pub conversion_handovers: conversions::Handovers,
-    /// The spaces whose agent a conversion is moving now.
     pub relocating: conversions::Relocating,
     pub space_removals: removing::Removing,
     pub completed_owners: removing::Removing,
-    /// The spaces whose grace periods the cleanup pass under way claimed.
     grace_pass: Arc<cleanup::grace::GracePass>,
-    /// The commits workspaces carry for another, held until they land.
     pub carried_holds: carried_commits::CarriedHolds,
-    /// The files each unfinished branch head changed, which conflicts
-    /// between spaces read.
     pub changed_files: workspace::conflicts::between_spaces::ChangedFiles,
     pending_prunes: workspace::checkpoints::PendingPrunes,
-    /// Held while a file another machine sends is received. Received files
-    /// come one at a time, since one file that comes twice at once would
-    /// come to one path.
+    /// Received files come one at a time, since one file that comes twice at
+    /// once would come to one path.
     receiving: tokio::sync::Mutex<()>,
-    /// The steps move workers asked for, which their claims wait for.
     move_steps: Arc<moves::WorkerSteps>,
-    /// The copies another machine took over that retire once the move
-    /// taking them ends, so that move restores none of their agents. A
-    /// restart forgets them, and the hub asks again at the next link.
+    /// The move taking them restores none of their agents. A restart forgets
+    /// them, and the hub asks again at the next link.
     retiring_after_moves:
         std::sync::Mutex<std::collections::HashSet<shoal_ids::space_ids::SpaceId>>,
     arrivals: hub_moves::arrivals::Arrivals,
-    /// The sessions followed as events, each read once for all followers.
     pub session_feeds: spaces::following::feeds::Feeds,
     pub records: Arc<dyn daemon::Records>,
 }

@@ -1,5 +1,3 @@
-//! Listing spaces of both kinds: every space, or those at or below one,
-//! each read in one transaction.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use anyhow::Result;
@@ -15,14 +13,10 @@ use crate::{
 };
 
 impl Spaces {
-    /// The workspaces by name, then the chats in start order.
     pub async fn present_spaces(&self, daemon: &dyn Daemon) -> Result<Vec<Space>> {
         self.spaces_within(daemon, None).await
     }
 
-    /// Every space without `root`. The workspaces by name, then the chats in
-    /// start order, then those of this machine below `root` through spaces
-    /// on other machines.
     pub async fn spaces_within(
         &self,
         daemon: &dyn Daemon,
@@ -37,7 +31,6 @@ impl Spaces {
         Ok(spaces)
     }
 
-    /// Walks only through this machine's spaces.
     async fn local_spaces_within(&self, root: Option<&SpaceId>) -> Result<Vec<Space>> {
         let (root, owner) = (root.cloned(), self.root_dir_owner());
         let records = self.records.clone();
@@ -46,8 +39,6 @@ impl Spaces {
             .await
     }
 
-    /// What reads this machine's spaces from the store's records, beside
-    /// the store's thread.
     pub fn reader(&self) -> SpaceReader {
         SpaceReader {
             records: self.records.clone(),
@@ -55,9 +46,6 @@ impl Spaces {
         }
     }
 
-    /// The built-in spaces, space 0 and the system space below it, while
-    /// `caller` answers yes to `question` for every space and so for space 0
-    /// too.
     pub(crate) async fn built_in_spaces_in_reach(
         &self,
         daemon: &dyn Daemon,
@@ -78,9 +66,6 @@ impl Spaces {
             .await
     }
 
-    /// The spaces for which `caller` answers yes to `question`, with the
-    /// turn state of the coordinator that does its work, the job the runner
-    /// runs there, and what the processes of each workspace and job use.
     pub async fn listed_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -94,8 +79,6 @@ impl Spaces {
         Ok(spaces)
     }
 
-    /// From the latest sample, for each workspace and each space a job runs
-    /// in.
     fn load_usage(&self, spaces: &mut [Space]) {
         let sampled = spaces
             .iter_mut()
@@ -106,8 +89,6 @@ impl Spaces {
     }
 }
 
-/// What reads this machine's spaces as subscriptions and listings show
-/// them, from the records a read holds.
 #[derive(Clone)]
 pub struct SpaceReader {
     records: std::sync::Arc<dyn Records>,
@@ -122,22 +103,16 @@ impl SpaceReader {
         }
     }
 
-    /// Every space `read` records, each with its agent.
     pub fn spaces(&self, read: &Read<'_>) -> Result<Vec<Space>> {
         recorded_within(read, &*self.records, &self.owner, None)
     }
 
-    /// The space `id` as `read` records it, with its agent; none once it
-    /// is gone.
     pub fn space(&self, read: &Read<'_>, id: &SpaceId) -> Result<Option<Space>> {
         let recorded =
             crate::spaces::selection::recorded_space(read, &*self.records, &self.owner, id)?;
         Ok(recorded.map(|(space, stored)| crate::spaces::sessions::with_agent(space, stored)))
     }
 
-    /// The space `id` as [`Spaces::listed_spaces`] shows it, as `read`
-    /// records it with `own` and `agents`: with its agent and, for a
-    /// workspace, its coordinator's turn state; none once it is gone.
     pub fn listed(
         &self,
         read: &Read<'_>,
@@ -152,7 +127,6 @@ impl SpaceReader {
         Ok(Some(space))
     }
 
-    /// Every space as [`Self::listed`] shows it.
     pub fn every_listed(
         &self,
         read: &Read<'_>,
@@ -181,8 +155,6 @@ impl SpaceReader {
         Ok(())
     }
 
-    /// The sessions the agents of the space `id` reported, as `state`
-    /// records them.
     pub fn sessions(
         &self,
         state: &shoal_store::State,
@@ -192,9 +164,6 @@ impl SpaceReader {
     }
 }
 
-/// The spaces at or below `root`, or every space, as `read` records them,
-/// each with its agent: the workspaces by name, then the chats in start
-/// order.
 fn recorded_within(
     read: &Read<'_>,
     records: &dyn Records,

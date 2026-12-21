@@ -1,6 +1,3 @@
-//! Alerts an agent sends from its chat with `shoal send --in-chat`, through
-//! the operation that sends every alert. Such an alert to the user is read
-//! once the user prompts the agent in that chat.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
@@ -29,8 +26,6 @@ use crate::{
     },
 };
 
-/// Whom a marked alert goes to: each space by its ID, whom the mark shows,
-/// and a machine one of them is on when that is another one.
 struct Marked {
     to: AlertTarget,
     recipients: MarkedRecipients,
@@ -39,20 +34,14 @@ struct Marked {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct MarkedAlert {
-    /// A space, or each of a set's members, by its ID.
     pub(super) to: AlertTarget,
-    /// By absolute path. Shoal copies them once the turn ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) attachments: Vec<NewFile>,
-    /// Whom it reaches, as the mark showed them.
     pub(super) recipients: MarkedRecipients,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) wake: bool,
 }
 
-/// One line up to the coordinator or the user, lines down to agents, each
-/// kept to the length and characters of such alerts, so it can always be
-/// sent.
 fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
     let text: String = (message.unwrap_or_default().chars())
         .map(|c| match c {
@@ -77,10 +66,9 @@ fn alert_text(to: &AlertTarget, message: Option<&str>) -> String {
     }
 }
 
-/// The text of the alert the final message `message` of `caller`'s turn
-/// makes for `to`, and where it was written. One line up has its
-/// references written out before its lines are joined, since joining them
-/// can change what Markdown reads as code.
+/// An alert up to the coordinator, which is one line, has its references
+/// written out before its lines are joined, since joining them can change what
+/// Markdown reads as code.
 async fn marked_text(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -100,7 +88,6 @@ async fn marked_text(
 }
 
 impl Spaces {
-    /// Copies the attachments once the turn ends.
     pub async fn mark_chat_alert(
         &self,
         daemon: &dyn Daemon,
@@ -109,7 +96,6 @@ impl Spaces {
         attachments: Vec<NewFile>,
         wake: bool,
     ) -> Result<ChatMarked> {
-        // Space 0, the root, has no chat.
         let own = (caller.space_id.clone().unless_root())
             .context("only an agent Shoal runs writes in its chat")?;
         let space = self.space(&SpaceSelector::id(&own)).await?;
@@ -167,7 +153,6 @@ impl Spaces {
         })
     }
 
-    /// Adds the name of its machine when that is another one.
     async fn located_recipient(
         &self,
         daemon: &dyn Daemon,
@@ -203,7 +188,6 @@ impl Spaces {
         })
     }
 
-    /// Sends from the agent, under its scope at that time.
     pub(super) async fn send_marked_alert(
         &self,
         daemon: &dyn Daemon,
@@ -260,8 +244,6 @@ fn refuse_files_elsewhere(
     }
 }
 
-/// None while the hub holds the alert until the recipient's machine
-/// connects.
 fn held_as_sent(sent: Result<Sent>) -> Result<Option<Sent>> {
     match sent {
         Err(error) if error.is::<Queued>() => Ok(None),
@@ -269,7 +251,7 @@ fn held_as_sent(sent: Result<Sent>) -> Result<Option<Sent>> {
     }
 }
 
-/// None for another machine's space, whose IDs name that machine's alerts.
+/// Another machine's alert IDs name that machine's alerts.
 fn recorded_here(recipients: &MarkedRecipients, sent: Option<Sent>) -> Vec<i64> {
     match (recipients, sent) {
         (
@@ -283,7 +265,6 @@ fn recorded_here(recipients: &MarkedRecipients, sent: Option<Sent>) -> Vec<i64> 
     }
 }
 
-/// The caller the marked turn sends as.
 pub(super) fn agent_caller(space_id: SpaceId, turn: ExecutionId) -> Caller {
     Caller {
         execution: Some(ScopedExecution {

@@ -146,7 +146,6 @@ async fn a_hold_keeps_a_chat_until_it_is_released() {
         .unwrap();
     assert_eq!(hold.space_id, chat.id);
     assert_eq!(manager.spaces.holds(&selected).await.unwrap(), [hold]);
-    // Only the hold keeps it, as its release shows below.
     assert!(
         manager
             .spaces
@@ -155,7 +154,6 @@ async fn a_hold_keeps_a_chat_until_it_is_released() {
             .unwrap()
             .is_some()
     );
-    // A removal that leaves the user's holds in place refuses it.
     let parent = crate::lifecycle::Removal::Parent {
         cause: crate::model::EventCause::Parent,
         refuse_holds: true,

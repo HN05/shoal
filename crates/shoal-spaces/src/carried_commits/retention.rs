@@ -1,10 +1,3 @@
-//! How long a carried commit's ref stays in the repository that received
-//! it: while its launch is on its way, or a workspace here needs the
-//! commit, as the plan of its pending worktree or as a base no branch
-//! holds. Then the ref goes, and Git may collect what only it kept. The
-//! cleanup sweep reclaims the refs of launches that never came once their
-//! holds lapse, those a restart left without holds, and those a failed
-//! release left.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_store::State;
@@ -15,26 +8,21 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::CommitId;
 
-/// How long a hold keeps a carried commit for a launch that never came, as
-/// when the other machine lost its link before it forwarded the launch.
+/// Covers a launch that never came, as when the other machine lost its link
+/// before it forwarded the launch.
 const UNCLAIMED: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Default)]
 pub struct CarriedHolds {
     held: std::sync::Mutex<Vec<Hold>>,
-    /// Held while a hold is taken, and while a release reads what needs
-    /// carried refs and deletes the rest, so it never deletes one a hold
-    /// taken meanwhile keeps.
+    /// Held while a hold is taken, and while a release reads what needs carried
+    /// refs and deletes the rest, so it never deletes one a hold taken
+    /// meanwhile keeps.
     releasing: tokio::sync::Mutex<()>,
-    /// Whether a sweep released every repository's carried refs since the
-    /// daemon started.
     swept: AtomicBool,
-    /// The next sweep releases these again.
     failed: std::sync::Mutex<Vec<RepositoryId>>,
 }
 
-/// A carried commit a launch is to start from, in the repository its origin
-/// registers here.
 struct Hold {
     origin: String,
     repository: RepositoryId,
@@ -48,7 +36,6 @@ impl Hold {
     }
 }
 
-/// By the URL of the origin its repository is registered from.
 pub type Carried<'a> = (&'a str, &'a CommitId);
 
 impl CarriedHolds {
@@ -62,7 +49,6 @@ impl CarriedHolds {
         });
     }
 
-    /// None where nothing holds it.
     fn give_up(&self, (origin, commit): Carried<'_>) -> Option<RepositoryId> {
         let mut held = self.held.lock().unwrap();
         let position =
@@ -89,7 +75,6 @@ impl CarriedHolds {
         std::mem::take(&mut *self.failed.lock().unwrap())
     }
 
-    /// Returns their repositories.
     fn give_up_lapsed(&self) -> Vec<RepositoryId> {
         let mut held = self.held.lock().unwrap();
         let (lapsed, kept) = std::mem::take(&mut *held)
@@ -105,7 +90,6 @@ impl CarriedHolds {
 
 struct Needs {
     held: Vec<CommitId>,
-    /// The revisions pending worktrees start from or compare with.
     pending: Vec<String>,
     bases: Vec<CommitId>,
 }
@@ -124,15 +108,14 @@ impl Needs {
 }
 
 impl Spaces {
-    /// Its launch ended or will never come.
     pub async fn release_carried_hold(&self, daemon: &dyn Daemon, carried: Carried<'_>) {
         if let Some(repository) = self.carried_holds.give_up(carried) {
             self.release_carried(daemon, &repository).await;
         }
     }
 
-    /// On the first pass since the daemon started, releases every
-    /// repository's, which a restart left without the holds that kept them.
+    /// A restart leaves every repository's carried refs without the holds that
+    /// kept them, so the first pass since the daemon started releases them all.
     pub async fn release_unclaimed_carried(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut repositories = match self.carried_holds.swept.swap(true, Ordering::Relaxed) {
             true => self.carried_holds.give_up_lapsed(),
@@ -151,7 +134,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// A failure is logged and leaves them to the next sweep.
     pub async fn release_carried(&self, daemon: &dyn Daemon, repository: &RepositoryId) {
         if let Err(error) = self.release_unneeded(daemon, repository).await {
             crate::log!("carried commits of repository {repository} kept: {error:#}");

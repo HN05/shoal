@@ -1,5 +1,3 @@
-//! Telling other machines what became of a space whose threads they keep,
-//! such as its comments on their reviews. See `docs/design/reviews.md`.
 use futures_util::future::join_all;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -22,9 +20,7 @@ use shoal_store::{Write, space_records};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Followed {
-    /// It finished or went: its threads there close.
     Closed(CloseCause),
-    /// That was undone: the threads it closed reopen.
     Reopened(CloseCause),
 }
 
@@ -39,9 +35,7 @@ impl Followed {
 }
 
 impl Spaces {
-    /// The hub holds the request for a machine that is offline, and this
-    /// machine's outbox while the hub cannot be reached. A machine's refusal
-    /// is only logged, since what happened here stands.
+    /// A machine's refusal is only logged, since what happened here stands.
     pub(crate) async fn tell_other_machines(
         &self,
         daemon: &dyn Daemon,
@@ -53,8 +47,6 @@ impl Spaces {
         join_all(told).await;
     }
 
-    /// Its removal tells them only where it may have
-    /// [written elsewhere](Self::wrote_nothing_elsewhere).
     pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
         let closed = Followed::Closed(CloseCause::Removal);
         let told = FollowUps::call(FollowUp::TellOtherMachines(space.id.clone(), closed));
@@ -63,16 +55,13 @@ impl Spaces {
         }
     }
 
-    /// Whether the space is disposable and no agent ever started in it, as a
-    /// CI job's workspace: then it wrote no review and opened no thread on
-    /// another machine. A failed read counts as a start.
+    /// A disposable space where no agent ever started, as a CI job's workspace,
+    /// wrote no review and opened no thread on another machine. A failed read
+    /// counts as a start.
     pub(crate) async fn wrote_nothing_elsewhere(&self, space: &Space) -> bool {
         space.disposable && matches!(self.agent_started(&space.id).await, Ok(false))
     }
 
-    /// Whether an agent ever started in the space: the journal keeps every
-    /// start while the space is recorded, and the space's record those
-    /// before its restore here.
     pub(crate) async fn agent_started(&self, id: &SpaceId) -> Result<bool> {
         let id = id.clone();
         (self.store)
@@ -84,9 +73,6 @@ impl Spaces {
             .await
     }
 
-    /// Closes the threads the other machine's space opened here, and those
-    /// it holds, telling their other openers. A removal also cancels its
-    /// pending reviews here with their comments.
     pub async fn close_opened(
         &self,
         daemon: &dyn Daemon,
@@ -101,7 +87,6 @@ impl Spaces {
     }
 }
 
-/// Closing the threads tells their other openers.
 fn close_opened(
     tx: &Write<'_>,
     records: &dyn Records,

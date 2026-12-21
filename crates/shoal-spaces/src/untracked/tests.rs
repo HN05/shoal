@@ -31,7 +31,6 @@ fn untracked_leaves_out_the_checkout_tracked_worktrees_and_shoals_own() {
             .collect::<Vec<_>>(),
         [root.join("stray").as_path()]
     );
-    // Shoal's seed is not untracked once it is verified as Shoal's.
     let trees = [tree(seed_path.clone())];
     assert_eq!(
         owned.untracked(&checkout, &root, &trees).count(),

@@ -1,5 +1,3 @@
-//! Finding the worktree a request names: by its selector, or as the one
-//! that contains a directory.
 use anyhow::{Context as _, Result};
 use shoal_protocol::model::{WorktreeRef, WorktreeSelector};
 use std::path::Path;
@@ -7,7 +5,6 @@ use std::path::Path;
 use crate::Spaces;
 
 impl Spaces {
-    /// The worktree `selector` names.
     pub fn selected_worktree(&self, selector: &WorktreeSelector) -> Result<WorktreeRef> {
         let state = self.store.state();
         let id = match selector {
@@ -20,7 +17,6 @@ impl Spaces {
             .with_context(|| format!("no worktree {selector}; shoal status lists them"))
     }
 
-    /// The innermost worktree that contains `directory`.
     pub fn worktree_containing(&self, directory: &Path) -> Option<WorktreeRef> {
         let state = self.store.state();
         let innermost = (shoal_store::spaces::workspace_rows(&state))

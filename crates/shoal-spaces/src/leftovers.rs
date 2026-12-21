@@ -1,6 +1,5 @@
-//! The leftovers of each space: processes still running after what started
-//! them exited. The daemon keeps them in memory, so the first sweep after a
-//! restart finds them again, and tells a space's agent about each one once.
+//! The daemon keeps the leftovers in memory, so the first sweep after a restart
+//! finds them again, and tells a space's agent about each one once.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -25,8 +24,6 @@ use crate::{
 pub use shoal_protocol::processes::Leftover;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 
-/// The most leftovers one delivery or status names. The rest follow in
-/// later deliveries.
 pub const LISTED_AT_ONCE: usize = 10;
 
 pub use shoal_protocol::events::COMMAND_LIMIT;
@@ -40,7 +37,6 @@ struct Found {
 }
 
 impl Leftovers {
-    /// An agent told about a leftover is not told again while it runs.
     pub fn record(&self, found: HashMap<SpaceId, Vec<(Identity, Leftover)>>) {
         let mut spaces = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let mut earlier = std::mem::take(&mut *spaces);
@@ -60,7 +56,6 @@ impl Leftovers {
         }
     }
 
-    /// Returns how many there are, and as many as one status lists.
     pub fn of(&self, space: &SpaceId) -> (usize, Vec<Leftover>) {
         let mut leftovers = self.listed(space, |_| true);
         let count = leftovers.len();
@@ -68,8 +63,6 @@ impl Leftovers {
         (count, leftovers)
     }
 
-    /// As many as one delivery names in `room` bytes. The rest wait for a
-    /// later one.
     pub fn undelivered(&self, space: &SpaceId, room: usize) -> Result<Vec<Leftover>> {
         let mut used = 0;
         let mut fitting = Vec::new();
@@ -111,7 +104,6 @@ impl Leftovers {
 }
 
 impl Spaces {
-    /// Reads one inventory of this user's processes for all of them.
     pub async fn find_leftovers(&self, daemon: &dyn Daemon) -> Result<()> {
         let spaces = self.surveyed_spaces(daemon).await?;
         let found = self.untracked_processes(spaces, None).await?;
@@ -144,8 +136,6 @@ impl Spaces {
     }
 }
 
-/// Describes each as people recognize it, and leaves out those that exited
-/// meanwhile.
 async fn described_leftovers(
     found: HashMap<SpaceId, Vec<Untracked>>,
 ) -> Result<HashMap<SpaceId, Vec<(Identity, Leftover)>>> {
@@ -177,8 +167,6 @@ async fn described_leftovers(
     Ok(by_space)
 }
 
-/// Operations on the client type [`Leftover`] that only the `shoal` command
-/// uses.
 trait LeftoverExt {
     fn of(process: &Untracked, description: &described::Description, now: UnixTime) -> Self;
 }

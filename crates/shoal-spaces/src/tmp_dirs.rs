@@ -1,4 +1,3 @@
-//! The spaces' temporary directories, deleted once their spaces are gone.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
@@ -15,8 +14,6 @@ use crate::{
 use shoal_core::tmp_dirs::Layout;
 
 impl Spaces {
-    /// For a chat without a repository, the layout of the `root_dir` it
-    /// started in; none for such a chat that recorded none.
     pub fn tmp_layout(
         &self,
         repository: Option<&Repository>,
@@ -55,10 +52,6 @@ impl Spaces {
             .into_result()
     }
 
-    /// Deletes every temporary directory that belongs to no space, such as
-    /// one a process created while its workspace was removed. A directory
-    /// that cannot be deleted keeps neither the others nor the other
-    /// repositories' from going.
     pub async fn sweep_tmp_dirs(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
         for repo in daemon.repositories().all().await? {
@@ -85,8 +78,8 @@ impl Spaces {
         let Some(layout) = layout else {
             return Ok(());
         };
-        // List before reading the records: a directory is only created once
-        // its record exists.
+        // List before reading the records: a directory is only created once its
+        // record exists.
         let listed = list(layout.clone()).await?;
         if listed.is_empty() {
             return Ok(());
@@ -106,7 +99,6 @@ impl Spaces {
         removed.into_result()
     }
 
-    /// The chats without a repository when `repository_id` is `None`.
     async fn recorded_ids(
         &self,
         repository_id: Option<&RepositoryId>,
@@ -115,7 +107,6 @@ impl Spaces {
     }
 }
 
-/// The layout names each directory by its space's ID.
 async fn list(layout: Layout) -> Result<Vec<SpaceId>> {
     let names = tokio::task::spawn_blocking(move || layout.list()).await??;
     Ok(names.into_iter().map(SpaceId::from).collect())
@@ -124,19 +115,16 @@ async fn list(layout: Layout) -> Result<Vec<SpaceId>> {
 #[derive(Debug, Default)]
 pub struct Removed {
     pub deleted: Vec<SpaceId>,
-    /// Why each of the others could not be deleted.
     pub failed: Vec<String>,
 }
 
 impl Removed {
-    /// Fails naming each directory that could not be deleted.
     pub fn into_result(self) -> Result<()> {
         ensure!(self.failed.is_empty(), "{}", self.failed.join("; "));
         Ok(())
     }
 }
 
-/// Deletes each whether or not the others could be.
 pub async fn remove(layout: Layout, ids: Vec<SpaceId>) -> Result<Removed> {
     let removed = tokio::task::spawn_blocking(move || {
         let mut removed = Removed::default();
@@ -151,7 +139,6 @@ pub async fn remove(layout: Layout, ids: Vec<SpaceId>) -> Result<Removed> {
     Ok(removed.await?)
 }
 
-/// The chats without a repository when `repository_id` is `None`.
 fn recorded_ids(state: &State, repository_id: Option<&RepositoryId>) -> BTreeSet<SpaceId> {
     (shoal_store::spaces::ids(state).into_iter())
         .filter(|id| shoal_store::spaces::repository_of(state, id).as_ref() == repository_id)

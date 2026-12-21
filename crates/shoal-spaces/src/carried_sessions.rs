@@ -1,7 +1,3 @@
-//! Carrying the session a start on another joined machine forks, when only
-//! this machine has it. The files go one after another over a duplex stream
-//! of the hub's links, and that machine's daemon has `shoal internal
-//! place-sessions` put them in place before the start comes.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::fsutil::off_runtime;
@@ -26,8 +22,6 @@ use crate::{
 const CARRIED: &str = "session";
 
 impl Spaces {
-    /// `origin` is the URL of the repository the start goes in, if any.
-    /// Refuses a session whose files this machine does not have.
     pub async fn carry_session(
         &self,
         daemon: &dyn Daemon,
@@ -62,7 +56,6 @@ impl Spaces {
         })
     }
 
-    /// Refuses when this machine has none of them.
     async fn session_sources_of(
         &self,
         daemon: &dyn Daemon,
@@ -107,9 +100,6 @@ impl Spaces {
         Ok(sources(found, &reported.agent, session))
     }
 
-    /// Answers `request_id` first, then answers again once the files are in
-    /// place under the settings of `repository`, else of the global config.
-    /// Holds `guard` until then.
     pub async fn receive_session(
         &self,
         daemon: &dyn Daemon,
@@ -129,7 +119,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads until the caller ends its side.
     async fn take_session(
         &self,
         stream: &mut UnixStream,
@@ -171,7 +160,6 @@ impl Spaces {
     }
 }
 
-/// Each one's size is its length once it is copied.
 fn sources(
     found: transcripts::Found,
     agent: &shoal_protocol::agent::Agent,
@@ -192,8 +180,7 @@ fn sources(
         .collect()
 }
 
-/// `joined` must be a new file. Returns each file's place in the session's
-/// directory and its length there.
+/// `joined` must be a new file.
 pub fn join_files(
     sources: &[(SessionFile, PathBuf)],
     joined: &Path,
@@ -210,7 +197,6 @@ pub fn join_files(
     Ok(files)
 }
 
-/// Refuses a length that does not match.
 pub fn split_files(
     joined: &Path,
     files: Vec<SessionFile>,

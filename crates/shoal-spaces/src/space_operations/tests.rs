@@ -6,8 +6,6 @@ use crate::time::UnixTime;
 use crate::transfer::MovePhase;
 use crate::unmerges::record::UnmergeState;
 
-/// The records of each kind of operation: the conversions, the moves under
-/// way, the moves that wait, the preparations, the merges and the unmerges.
 fn records() -> Vec<SpaceOperation> {
     let conversions = crate::conversions::pending::tests::samples().into_iter();
     let moves = crate::spaces::export::records::tests::samples().into_iter();
@@ -24,8 +22,6 @@ fn records() -> Vec<SpaceOperation> {
         .collect()
 }
 
-/// Operations on spaces as their kind holds them, one for each record, the
-/// last claimed.
 pub(super) fn operations() -> Vec<SpaceOperationRecord> {
     let mut operations: Vec<SpaceOperationRecord> = (records().into_iter().enumerate())
         .map(|(index, record)| {
@@ -62,10 +58,9 @@ pub(super) fn operations() -> Vec<SpaceOperationRecord> {
 }
 
 shoal_store::stored_record! {
-    /// What core's space_operations table keeps of an operation beside its
-    /// subject, kind and state. No code reads it since the operations moved
-    /// into records: core keeps the table, which the spaces' migration
-    /// reads, until the floor passes that migration.
+    /// No code reads this column since the operations moved into records: core
+    /// keeps the table, which the spaces' migration reads, until the floor
+    /// passes that migration.
     OperationColumn(SpaceOperation) in space_operations.record;
     samples = records();
 }

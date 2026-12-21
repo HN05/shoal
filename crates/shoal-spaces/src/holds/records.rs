@@ -1,5 +1,3 @@
-//! The records of the holds on spaces: each hold's space, name, placer,
-//! reason and time.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +8,6 @@ use crate::model::{HoldPlacer, SpaceHold};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A hold on a space, which goes with the space.
     pub(crate) HoldKind(StoredHold) kind space_holds {
         const REFERENCES: &'static [Reference<StoredHold>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |hold| Some(Key::new(hold.space_id.as_str())),
@@ -31,13 +28,11 @@ shoal_store::stored_record! {
     samples = tests::holds();
 }
 
-/// The holds on each space.
 const BY_SPACE: Index<StoredHold> = Index {
     name: "by_space",
     key: |hold| Some(Key::new(hold.space_id.as_str())),
 };
 
-/// A hold's record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredHold {
     space_id: SpaceId,
@@ -64,8 +59,6 @@ fn key(id: &SpaceId, name: &str) -> Key {
     Key::of(&[id.as_str(), name])
 }
 
-/// Record the hold `name` on the space `id`, keeping a held name as it was
-/// placed.
 pub(super) fn insert(
     db: &Write<'_>,
     id: &SpaceId,
@@ -86,18 +79,15 @@ pub(super) fn insert(
     db.put(&HoldWriter::new(), record);
 }
 
-/// Forget the hold `name` on the space `id`.
 pub(super) fn delete(db: &Write<'_>, id: &SpaceId, name: &str) {
     db.remove(&HoldWriter::new(), &key(id, name));
 }
 
-/// The hold `name` on the space `id`.
 pub(super) fn hold(state: &State, id: &SpaceId, name: &str) -> Option<SpaceHold> {
     let hold = state.get::<HoldKind>(&key(id, name))?;
     Some(hold.hold())
 }
 
-/// The holds on the space `id`, by name.
 pub(super) fn list(state: &State, id: &SpaceId) -> Vec<SpaceHold> {
     let mut holds: Vec<_> = (state.find::<HoldKind>(&BY_SPACE, &Key::new(id.as_str())))
         .map(StoredHold::hold)

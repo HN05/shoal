@@ -36,7 +36,6 @@ async fn recheck_readies_only_workspaces_the_audit_failed_once_they_verify() {
             .await
             .unwrap();
     }
-    // Its worktree is still gone, so its ownership cannot verify.
     std::fs::remove_dir_all(&workspaces[2].path).unwrap();
 
     manager
@@ -94,7 +93,6 @@ async fn the_audit_fails_workspaces_whose_file_access_stalls_until_a_recheck_fin
     let error = audited.repository.worktree.error.unwrap();
     assert!(error.starts_with(STARTUP_OWNERSHIP_FAILURE), "{error}");
 
-    // The recheck skips the directory until it is due to check it again.
     manager
         .spaces
         .recheck_startup_failures(&*manager)

@@ -1,5 +1,3 @@
-//! Explicit recovery: inspect first, and change only the records the
-//! request names once they are verified.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::workspace::reservation::Reservation;
@@ -18,8 +16,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 pub use shoal_protocol::recovery::{DirectoryState, ExecutionReport, ReconcileOptions, Report};
 
-/// Operations on the client type [`Report`] that only the `shoal` command
-/// uses.
 trait ReportExt {
     fn new(workspace: Workspace) -> Self;
 
@@ -46,8 +42,6 @@ impl ReportExt for Report {
 }
 
 impl Spaces {
-    /// A failure for one workspace becomes an issue in its report rather
-    /// than aborting the rest.
     pub async fn reconcile_workspaces(
         &self,
         daemon: &dyn Daemon,
@@ -97,12 +91,10 @@ impl Spaces {
         queued: Workspace,
         options: ReconcileOptions,
     ) -> Result<Report> {
-        // Serializes with branch creation and main updates. The state
-        // reservation below keeps out new executions, removal, stop and
-        // resource claims during the repair.
+        // The state reservation below keeps out new executions, removal, stop
+        // and resource claims during the repair.
         let _guard = self.gates.lock_git(queued.repository_id()).await;
-        // Read again: a repair that held the gate meanwhile may have changed
-        // it.
+        // A repair that held the gate meanwhile may have changed it.
         let workspace = self.workspace_by_id(&queued.id).await?;
         let mut report = Report::new(workspace.clone());
         let reserved = self
@@ -127,7 +119,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Returns the reservation of a repair.
     async fn prepare_reconcile(
         &self,
         daemon: &dyn Daemon,
@@ -210,8 +201,6 @@ impl Spaces {
         report: &mut Report,
     ) -> Result<()> {
         let workspace = if !off_runtime::try_exists(&workspace.path).await? {
-            // No HEAD remains to reconcile. Shared removal verifies deletion,
-            // releases leases and cascades the reserved rename name.
             workspace.clone()
         } else if options.repair {
             if self
@@ -321,7 +310,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Optionally stops and clears it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the execution, its workspace and the reconciliation's state, beside the daemon"
@@ -381,8 +369,7 @@ impl Spaces {
         })
     }
 
-    /// Refuses while processes still use the workspace directory: even an
-    /// explicit acknowledgement cannot ignore visible cwd users.
+    /// Even an explicit acknowledgement cannot ignore visible cwd users.
     async fn clear_stopped_execution(
         &self,
         daemon: &dyn Daemon,
@@ -407,8 +394,6 @@ enum Clearance {
     DirectoryInUse(Vec<String>),
 }
 
-/// Rescans the executions `ids` into `scan` with `inventories`. The
-/// executions whose wrappers are `agents` own their agents.
 async fn stop_survivors(
     execution: &crate::model::Execution,
     workspace: &std::path::Path,
@@ -433,8 +418,6 @@ async fn stop_survivors(
     Processes::inspect(execution, workspace, scan, agents).await
 }
 
-/// Repair may clear an execution only when `options` ask for it and the
-/// evidence proves it ended.
 fn clearable(connected: bool, processes: &Processes, options: ReconcileOptions) -> bool {
     options.repair
         && !connected
@@ -445,7 +428,6 @@ fn clearable(connected: bool, processes: &Processes, options: ReconcileOptions) 
         && (processes.visibility_complete() || options.acknowledge_stopped)
 }
 
-/// Explains what keeps an execution from being a provably stale record.
 fn execution_notes(connected: bool, processes: &Processes) -> Vec<String> {
     let mut notes = Vec::new();
     if connected {

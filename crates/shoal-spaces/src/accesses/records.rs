@@ -17,7 +17,6 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// A space's access to a worktree, which goes with either.
     pub(crate) AccessKind(StoredAccess) kind worktree_accesses {
         const REFERENCES: &'static [Reference<StoredAccess>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -48,8 +47,6 @@ shoal_store::stored_record! {
     samples = tests::accesses();
 }
 
-/// What an access record holds: the space, the worktree, what the space
-/// may do there and whether it holds the worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredAccess {
     space_id: SpaceId,
@@ -69,14 +66,10 @@ const BY_WORKTREE: Index<StoredAccess> = Index {
     key: |access| Some(Key::new(access.worktree_id.as_str())),
 };
 
-/// The key of the access of `space` to `worktree`, which a space has at
-/// most one of.
 pub(crate) fn key(space: &SpaceId, worktree: &WorktreeId) -> Key {
     Key::of(&[space.as_str(), worktree.as_str()])
 }
 
-/// Give `space` `access` to `worktree`, holding it when `hold`, in place of
-/// any access it had.
 pub fn grant(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId, access: Access, hold: bool) {
     let record = StoredAccess {
         space_id: space.clone(),
@@ -87,9 +80,6 @@ pub fn grant(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId, access: Acc
     tx.put(&AccessWriter::new(), record);
 }
 
-/// Give `space` read access to `worktree`, which it may read already, and
-/// say whether it reads it then: a space that writes the worktree keeps its
-/// write access.
 pub fn grant_read(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) -> bool {
     match access(&tx.state(), space, worktree) {
         Some(Access::Write) => false,
@@ -101,7 +91,6 @@ pub fn grant_read(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) -> boo
     }
 }
 
-/// The worktrees `reader` reads that `writer` writes.
 pub fn read_from(state: &State, reader: &SpaceId, writer: &SpaceId) -> Vec<WorktreeId> {
     let read = worktree_ids(state, reader, Access::Read);
     (worktree_ids(state, writer, Access::Write).into_iter())
@@ -109,18 +98,15 @@ pub fn read_from(state: &State, reader: &SpaceId, writer: &SpaceId) -> Vec<Workt
         .collect()
 }
 
-/// End the access of `space` to `worktree`, which it may lack.
 pub fn end(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) {
     tx.remove(&AccessWriter::new(), &key(space, worktree));
 }
 
-/// What `space` may do in `worktree`; none without access.
 fn access(state: &State, space: &SpaceId, worktree: &WorktreeId) -> Option<Access> {
     let record = state.get::<AccessKind>(&key(space, worktree))?;
     Some(record.access)
 }
 
-/// The worktrees `space` has access to, by number, each with where it is.
 pub fn of(state: &State, space: &SpaceId) -> Vec<WorktreeAccess> {
     let index = Key::new(space.as_str());
     let records: Vec<StoredAccess> = (state.find::<AccessKind>(&BY_SPACE, &index))
@@ -165,7 +151,6 @@ pub fn of(state: &State, space: &SpaceId) -> Vec<WorktreeAccess> {
     accesses
 }
 
-/// The worktrees `space` has `access` to.
 pub fn worktree_ids(state: &State, space: &SpaceId, access: Access) -> Vec<WorktreeId> {
     let index = Key::new(space.as_str());
     (state.find::<AccessKind>(&BY_SPACE, &index))
@@ -174,7 +159,6 @@ pub fn worktree_ids(state: &State, space: &SpaceId, access: Access) -> Vec<Workt
         .collect()
 }
 
-/// The spaces with `access` to `worktree`.
 pub fn space_ids(state: &State, worktree: &WorktreeId, access: Access) -> Vec<SpaceId> {
     let index = Key::new(worktree.as_str());
     (state.find::<AccessKind>(&BY_WORKTREE, &index))
@@ -183,7 +167,6 @@ pub fn space_ids(state: &State, worktree: &WorktreeId, access: Access) -> Vec<Sp
         .collect()
 }
 
-/// Each space's access to `worktree`.
 pub fn accessors(state: &State, worktree: &WorktreeId) -> Vec<SpaceAccess> {
     let index = Key::new(worktree.as_str());
     (state.find::<AccessKind>(&BY_WORKTREE, &index))
@@ -195,15 +178,12 @@ pub fn accessors(state: &State, worktree: &WorktreeId) -> Vec<SpaceAccess> {
         .collect()
 }
 
-/// The spaces with read access to `worktree`, by name.
 pub fn readers(state: &State, worktree: &WorktreeId) -> Vec<SpaceRef> {
     let ids = space_ids(state, worktree, Access::Read);
     let refs = shoal_store::tree::space_refs(state, &ids);
     crate::tree::by_name(refs.into_values().collect())
 }
 
-/// What the removal that takes `taken`, nearest the root first, does to
-/// `worktree`.
 pub fn fate_of(state: &State, worktree: &WorktreeId, taken: &[SpaceId]) -> Option<Fate> {
     let worker = shoal_store::spaces::worktree_row(state, worktree)
         .and_then(|row| shoal_store::spaces::worker(state, row))
@@ -211,10 +191,6 @@ pub fn fate_of(state: &State, worktree: &WorktreeId, taken: &[SpaceId]) -> Optio
     crate::accesses::fate(worker.as_ref(), &accessors(state, worktree), &Taken(taken))
 }
 
-/// The spaces the removal of `id` takes: with `below`, every space below
-/// the topmost ancestor whose removal `removing` says takes it, which may
-/// lie above ancestors no removal holds yet, else `id`, as a conversion
-/// takes no other space.
 pub fn taken_with(
     state: &State,
     id: &SpaceId,
@@ -232,7 +208,6 @@ pub fn taken_with(
     shoal_store::tree::subtree(state, enclosing.as_ref().unwrap_or(id))
 }
 
-/// The worktrees `space` has access to or works in.
 pub fn reached_by(state: &State, space: &SpaceId) -> Vec<WorktreeId> {
     let index = Key::new(space.as_str());
     let mut reached: Vec<WorktreeId> = (state.find::<AccessKind>(&BY_SPACE, &index))
@@ -244,8 +219,6 @@ pub fn reached_by(state: &State, space: &SpaceId) -> Vec<WorktreeId> {
     reached
 }
 
-/// The worktrees of `reached` that go with the removal record of `id`,
-/// whose step in the removal that takes `taken` removes them.
 pub fn taken_by_step(
     state: &State,
     id: &SpaceId,
@@ -260,8 +233,6 @@ pub fn taken_by_step(
         .collect()
 }
 
-/// Refuses to move `id` while a space the move leaves holds the worktree
-/// `id` works in, since the move cannot take that worktree along.
 pub fn refuse_moving_held(state: &State, id: &SpaceId, taken: &[SpaceId]) -> Result<()> {
     let Some(worktree) = shoal_store::spaces::worktree_of(state, id) else {
         return Ok(());
@@ -286,12 +257,9 @@ pub fn refuse_moving_held(state: &State, id: &SpaceId, taken: &[SpaceId]) -> Res
     }
 }
 
-/// The space `id`, which the removal that takes `taken` ends here, leaves
-/// each worktree of `reached`. One its removal record takes goes, with every
-/// access to it; the space's step holds it for its removal, so one it does
-/// not hold is refused, as a concurrent removal of its worker or another
-/// holder that ended first would leave it with no one. Otherwise only the
-/// access of `id` ends. Returns the worktrees that go.
+/// The space's step holds each worktree its removal record takes, so one it
+/// does not hold is refused: a concurrent removal of its worker or another
+/// holder that ended first would leave it with no one.
 pub fn leave(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -320,9 +288,6 @@ pub fn leave(
     Ok(going)
 }
 
-/// What tells each space that the removal that takes `taken` leaves with
-/// access to a worktree of `reached` that goes with the record of `owner`
-/// that it no longer has that access.
 pub fn told_of_going(
     state: &State,
     owner: &SpaceId,
@@ -349,8 +314,6 @@ pub fn told_of_going(
     told
 }
 
-/// What tells each space with access to `worktree` but `caller` that the
-/// worktree's removal for every space ended that access.
 pub fn told_of_removal(
     state: &State,
     worktree: &WorktreeId,
@@ -373,8 +336,6 @@ pub fn told_of_removal(
     told
 }
 
-/// The space a removal of `worktree` acts as: `preferred` when it has
-/// access, else the first space with access.
 pub fn acting_in(
     state: &State,
     worktree: &WorktreeId,
@@ -388,9 +349,6 @@ pub fn acting_in(
         .or_else(|| accessors.into_iter().next().map(|access| access.space))
 }
 
-/// The space that sets `worktree` up: `preferred` when it writes the
-/// worktree, else the space that works there, else the first space that
-/// writes it with a hold.
 pub fn setting_up(
     state: &State,
     worktree: &WorktreeId,
@@ -411,13 +369,11 @@ pub fn setting_up(
         .map(|access| access.space)
 }
 
-/// How `worktree` reads in a message: by its number and branch.
 fn label(state: &State, worktree: &WorktreeId) -> String {
     (worktrees(state, std::slice::from_ref(worktree)).pop())
         .map_or_else(|| format!("worktree {worktree}"), |found| found.label())
 }
 
-/// The worktree `id`, with the spaces that write it, while it exists here.
 pub fn written(state: &State, id: &WorktreeId) -> Option<WrittenWorktree> {
     let worktree = worktrees(state, std::slice::from_ref(id)).pop()?;
     let ids = space_ids(state, id, Access::Write);
@@ -427,7 +383,6 @@ pub fn written(state: &State, id: &WorktreeId) -> Option<WrittenWorktree> {
     })
 }
 
-/// The worktrees of `ids` that exist here.
 pub(crate) fn worktrees(state: &State, ids: &[WorktreeId]) -> Vec<WorktreeRef> {
     (ids.iter())
         .filter_map(|id| {
@@ -445,7 +400,6 @@ pub(crate) fn worktrees(state: &State, ids: &[WorktreeId]) -> Vec<WorktreeRef> {
         .collect()
 }
 
-/// The spaces of `ids`, by number, as writers of a worktree.
 fn writers<'a>(state: &State, ids: impl Iterator<Item = &'a SpaceId>) -> Vec<Writer> {
     let mut writers: Vec<Writer> = ids
         .filter_map(|id| {

@@ -1,5 +1,3 @@
-//! A file's bytes streamed to a caller as the daemon reads them, as to one
-//! on another machine: an attached file's, or a body of a session's.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{files::FileBytes, protocol::Body};
 use std::io::Read;
@@ -10,8 +8,6 @@ use shoal_daemon_base::{
     gates::Gates,
 };
 
-/// Sends the bytes `source` reads, then their end. Stops when the client
-/// hangs up or a daemon restart closes the answer.
 pub async fn stream_bytes(
     gates: &Gates,
     stream: UnixStream,
@@ -35,8 +31,6 @@ pub async fn stream_bytes(
     }
 }
 
-/// Reads on the blocking pool one frame ahead of the reader, until the
-/// reader drops them.
 fn read_frames(mut source: impl Read + Send + 'static) -> mpsc::Receiver<Result<FileBytes>> {
     let (sender, frames) = mpsc::channel(1);
     tokio::task::spawn_blocking(move || {

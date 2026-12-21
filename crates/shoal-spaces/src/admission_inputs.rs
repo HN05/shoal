@@ -1,5 +1,3 @@
-//! The records of spaces that the agent queue's admission weighs: whether
-//! a space is done or blocked, and whether a move or conversion takes it.
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::watches::{Interest, Route};
 use shoal_store::{Key, State};
@@ -19,7 +17,7 @@ pub fn interests() -> [Interest; 4] {
 }
 
 /// A space's progress reaches admission only when what blocks the space
-/// changes, not with its status line or its steps alone.
+/// changes.
 struct Blockers;
 
 impl Route for Blockers {
@@ -35,8 +33,6 @@ impl Route for Blockers {
     }
 }
 
-/// Whether the space `id` is blocked, and every target that blocks it or
-/// one of its steps; a space without progress has none.
 fn blockers(state: &State, id: &SpaceId) -> (bool, Vec<String>) {
     let Some(progress) = crate::progress::current(state, id) else {
         return (false, Vec::new());

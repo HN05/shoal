@@ -1,7 +1,5 @@
 use super::*;
 
-/// Ready marks as their records keep them: a space's own, and a PR's and
-/// an issue's.
 pub(super) fn marks() -> Vec<StoredMark> {
     let marks = serde_json::json!([
         {"space_id": "work", "created_at": 1},
@@ -14,10 +12,9 @@ pub(super) fn marks() -> Vec<StoredMark> {
 }
 
 shoal_store::stored_record! {
-    /// What core's space_review table keeps of a mark beside its space,
-    /// item and kind. No code reads it since the marks moved into records:
-    /// core keeps the table, which the spaces' migration reads, until the
-    /// floor passes that migration.
+    /// No code reads this column since the marks moved into records: core keeps
+    /// the table, which the spaces' migration reads, until the floor passes
+    /// that migration.
     MarkRecord(Record) in space_review.record;
     samples = vec![Record { created_at: UnixTime::from_seconds(1) }];
 }
@@ -63,7 +60,6 @@ fn each_mark_and_its_withdrawal_reach_the_space_s_journal() -> anyhow::Result<()
     let id = SpaceId::from("work");
     shoal_store::test_support::seeded(&mut db, |tx| seeds::bare_space(tx, &id))?;
     let url: ItemRef = "https://forge.example/o/r/pulls/1".parse()?;
-    // The same mark made again journals again.
     for _ in 0..2 {
         let tx = write_with(&mut db, crate::migrations::TESTED)?;
         mark(

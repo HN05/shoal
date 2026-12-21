@@ -12,8 +12,6 @@ use crate::model::ReviewMark;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A space's mark that it, or an item it links, is ready for review,
-    /// which goes with the space. Its changes reach the space's journal.
     pub(crate) ReviewKind(StoredMark) kind space_review {
         const REFERENCES: &'static [Reference<StoredMark>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |mark| Some(Key::new(mark.space_id.as_str())),
@@ -51,20 +49,16 @@ shoal_store::stored_record! {
 #[serde(try_from = "MarkFields", into = "MarkFields")]
 pub(crate) struct StoredMark {
     space_id: SpaceId,
-    /// None for the space itself.
     item: Option<MarkedItem>,
     created_at: UnixTime,
 }
 
-/// The linked issue or PR a mark marks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct MarkedItem {
     url: String,
     kind: ItemKind,
 }
 
-/// A mark as its record keeps it, with both or neither of an item's URL
-/// and kind.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct MarkFields {
     space_id: SpaceId,
@@ -135,13 +129,10 @@ const BY_SPACE: Index<StoredMark> = Index {
     key: |mark| Some(Key::new(mark.space_id.as_str())),
 };
 
-/// The key of the mark of `url` of the space `id`, the empty URL naming the
-/// space's own mark.
 fn key(id: &SpaceId, url: Option<&str>) -> Key {
     Key::of(&[id.as_str(), url.unwrap_or_default()])
 }
 
-/// The marks of the space `id`, oldest first.
 pub(super) fn list(state: &State, id: &SpaceId) -> Result<Vec<ReviewMark>> {
     let index = Key::new(id.as_str());
     let marks = (state.find::<ReviewKind>(&BY_SPACE, &index))
@@ -150,7 +141,6 @@ pub(super) fn list(state: &State, id: &SpaceId) -> Result<Vec<ReviewMark>> {
     Ok(oldest_first(marks))
 }
 
-/// `marks` by when they were made, then by item.
 fn oldest_first(mut marks: Vec<ReviewMark>) -> Vec<ReviewMark> {
     let item = |mark: &ReviewMark| {
         mark.url
@@ -161,9 +151,8 @@ fn oldest_first(mut marks: Vec<ReviewMark>) -> Vec<ReviewMark> {
     marks
 }
 
-/// Mark `url` of the space `id`, or the space itself for none, ready at
-/// `created_at`, replacing an earlier mark of it. A mark made again
-/// journals again, as the kind journals only a record that changes.
+/// A mark made again journals again, as the kind journals only a record that
+/// changes.
 pub(super) fn mark(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -194,8 +183,6 @@ pub(super) fn mark(
     Ok(())
 }
 
-/// Withdraw the marks of `urls` of the space `id`, the empty URL naming
-/// the space's own mark.
 pub(super) fn delete(tx: &Write<'_>, id: &SpaceId, urls: &[String]) {
     for url in urls {
         tx.remove(&ReviewWriter::new(), &key(id, Some(url.as_str())));

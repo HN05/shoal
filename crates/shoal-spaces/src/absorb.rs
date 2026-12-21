@@ -1,5 +1,3 @@
-//! `shoal absorb`: folding a space's work into a space above it, then
-//! removing it. See `docs/design/cleanup.md`.
 mod children;
 mod code;
 mod parties;
@@ -19,9 +17,8 @@ use shoal_protocol::{
 };
 
 impl Spaces {
-    /// Refuses what it cannot absorb before anything changes. Returns once
-    /// the work and records moved and the removal passed its first checks;
-    /// the removal goes on in the background.
+    /// Returns once the work and records moved and the removal passed its first
+    /// checks; the removal goes on in the background.
     pub async fn absorb_space(
         &self,
         daemon: &Arc<dyn Daemon>,

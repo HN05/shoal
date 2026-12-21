@@ -14,14 +14,11 @@ use crate::{
 
 const ORIGIN: &str = "https://forge.example/owner/repo.git";
 
-/// A new commit past the branch of the repository at `path`, which no
-/// branch holds.
 fn unreferenced_commit(path: &Path) -> CommitId {
     let tree = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "carried"];
     CommitId::from(git(path, &tree).trim())
 }
 
-/// As receiving the commit from another machine does.
 fn carry(path: &Path, commit: &CommitId) {
     let reference = format!("refs/shoal/carried/{commit}");
     git(path, &["update-ref", &reference, commit.as_str()]);
@@ -34,8 +31,6 @@ async fn register(manager: &Fixture, path: &Path) -> Repository {
         .unwrap()
 }
 
-/// A registered repository with a commit past its branch that only a
-/// carried ref keeps.
 async fn carried_here(manager: &Fixture, root: &Path) -> (Repository, CommitId) {
     let path = repository(root, "repo");
     let commit = unreferenced_commit(&path);
@@ -95,7 +90,6 @@ async fn a_workspace_keeps_its_carried_base_until_its_branch_holds_it() {
     assert!(failed.is_err(), "{failed:?}");
     drop(blocked);
 
-    // The retry of its creation starts from it.
     manager.spaces.release_carried(&*manager, &repo.id).await;
     assert_eq!(carried(&repo).await, std::slice::from_ref(&commit));
     let selector = manager.named("topic").await;

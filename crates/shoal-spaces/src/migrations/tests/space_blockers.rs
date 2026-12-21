@@ -1,4 +1,3 @@
-//! The migrations that take space blockers off the forge.
 use anyhow::Result;
 use serde_json::{Value, json};
 use shoal_store::Key;
@@ -32,7 +31,6 @@ fn the_queued_dependency_writes_and_removals_go() -> Result<()> {
     Ok(())
 }
 
-/// A space's progress record at migration 29 with `blockers`.
 fn progress(space: &str, blockers: Value) -> Value {
     json!({"space_id": space, "blockers": blockers, "updated_at": 1})
 }

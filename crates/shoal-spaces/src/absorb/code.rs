@@ -1,6 +1,3 @@
-//! Folding an absorbed space's code into the workspace that takes it: its
-//! branch merges there, and its uncommitted files carry over as
-//! uncommitted changes, under the repository's Git gate.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_daemon_base::workspace_heads::current_head;
@@ -30,7 +27,6 @@ pub(super) struct Folded {
     pub(super) source: Option<CommitId>,
 }
 
-/// Both sides of a merge, read just before it happens.
 struct Sides {
     repo: PathBuf,
     branch: BranchName,
@@ -40,7 +36,6 @@ struct Sides {
     into: BranchName,
     into_head: CommitId,
     into_path: PathBuf,
-    /// The target's worktree, whose uncommitted files carry over.
     carry_from: Option<PathBuf>,
 }
 
@@ -65,8 +60,7 @@ impl Sides {
 }
 
 impl Spaces {
-    /// Refuses now what folding would refuse, before a forced absorb stops
-    /// the target's agent.
+    /// Runs before a forced absorb stops the target's agent.
     pub(super) async fn check_code(
         &self,
         daemon: &dyn Daemon,
@@ -84,9 +78,7 @@ impl Spaces {
         fold::check(sides.fold()).await
     }
 
-    /// The caller reserved the target's lifecycle. The workspace that takes
-    /// the code is reserved against every other lifecycle operation
-    /// meanwhile.
+    /// The caller reserved the target's lifecycle.
     pub(super) async fn fold_code(
         &self,
         daemon: &dyn Daemon,
@@ -108,8 +100,6 @@ impl Spaces {
         folded
     }
 
-    /// A squash or rebase records the target's completion as integrated, as
-    /// `shoal done --integrated` does.
     async fn fold_reserved(
         &self,
         daemon: &dyn Daemon,
@@ -138,8 +128,6 @@ impl Spaces {
         })
     }
 
-    /// Merges by the request's method, else `[merge] method`, with its
-    /// squash message, else one naming the absorbed space.
     async fn sides(
         &self,
         daemon: &dyn Daemon,

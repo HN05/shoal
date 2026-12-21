@@ -1,7 +1,5 @@
-//! The spaces schema: the tables of `shoal-spaces` that only it and the
-//! daemon use, with the migrations that bring an older database to this
-//! build's version. They live apart from the rest of the subsystem so
-//! that two changes that each add a migration conflict here.
+//! The migrations live apart from the rest of the subsystem so that two changes
+//! that each add a migration conflict here.
 use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::accesses::records::AccessKind;
@@ -34,7 +32,6 @@ mod records;
 mod set_marks;
 mod space_blockers;
 
-/// The spaces schema.
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
@@ -73,8 +70,6 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep:
-/// coordination's too, since the subsystem runs coordination's service.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[
     &SCHEMA,
@@ -82,8 +77,6 @@ pub(crate) const TESTED: shoal_store::Schemas = &[
     &shoal_daemon_base::SCHEMA,
 ];
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
     (
         26,
@@ -239,9 +232,6 @@ const MIGRATIONS: &[Migration] = &[
     ),
 ];
 
-/// The load of each stop cause CPU protection recorded for a removed
-/// space's agent, at the top or within an unrecorded stop or a CI job's
-/// rerun, as memory.
 const CPU_STOP_RECORDS: &[RecordEdit] = &[
     memory_load(&["agents", EACH, "record", "cause", "load"]),
     memory_load(&["agents", EACH, "record", "cause", "cause", "load"]),
@@ -261,8 +251,7 @@ const fn memory_load(path: &'static [&'static str]) -> RecordEdit {
     }
 }
 
-/// The `read_store` permission in the permissions another machine vouched
-/// for, as `deny`: before the key, only the user read the store.
+/// Before the key, only the user read the store.
 const READ_STORE: &[RecordEdit] = &[
     RecordEdit::Field {
         kind: "waiting_preparations",
@@ -276,8 +265,6 @@ const READ_STORE: &[RecordEdit] = &[
     },
 ];
 
-/// The `labels` key of what another machine vouched for a held start and
-/// for a preparation under way, as `deny`.
 const LABELS_PERMISSION: &[RecordEdit] = &[
     RecordEdit::Field {
         kind: "waiting_preparations",
@@ -291,8 +278,6 @@ const LABELS_PERMISSION: &[RecordEdit] = &[
     },
 ];
 
-/// The worktree each pending plan and waiting preparation prepares, which
-/// took its workspace's ID until starts gave worktrees IDs of their own.
 const WORKTREE_PLANS: &[RecordEdit] = &[
     worktree_named("pending_plans", &["workspace_id"]),
     RecordEdit::Field {
@@ -302,8 +287,6 @@ const WORKTREE_PLANS: &[RecordEdit] = &[
     },
 ];
 
-/// The worktree each of these records belongs to, which they named as its
-/// workspace.
 const WORKTREE_KEYS: &[RecordEdit] = &[
     worktree_named("checkpoints", &["workspace_id"]),
     worktree_named("checkpoint_numbers", &["workspace_id"]),
@@ -315,20 +298,16 @@ const WORKTREE_KEYS: &[RecordEdit] = &[
     worktree_named("workspace_renames", &["workspace_id"]),
 ];
 
-/// The field at `path` of `kind`'s records, renamed `worktree_id`.
 const fn worktree_named(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
     let change = FieldChange::Rename("worktree_id");
     RecordEdit::Field { kind, path, change }
 }
 
-/// The `setup` mode, as `worker` for an agent that starts in a workspace,
-/// where `repo setup` started it, and as `configure` for one in a chat,
-/// where `config setup` did. A preparation readies a workspace, and the
-/// modes it carries of the tree of a chat that asked for it from another
-/// machine are those of chats without a repository. A conversion to a
-/// workspace keeps the chat it was. A hand-over records no kind of space,
-/// and takes `worker`, which widens no permission of a workspace's agent, as
-/// `configure` would.
+/// A preparation readies a workspace, and the modes it carries of the tree of a
+/// chat that asked for it from another machine are those of chats without a
+/// repository. A conversion to a workspace keeps the chat it was. A hand-over
+/// records no kind of space, and takes `worker`, which widens no permission of
+/// a workspace's agent, as `configure` would.
 const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     setup_as(
         "waiting_preparations",
@@ -350,7 +329,6 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     setup_as("space_operations", &["record", "taking", "mode"], "worker"),
 ];
 
-/// The `setup` mode at `path` of `kind`'s records, renamed `to`.
 const fn setup_as(
     kind: &'static str,
     path: &'static [&'static str],

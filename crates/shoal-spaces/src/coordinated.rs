@@ -1,6 +1,5 @@
-//! Spaces whose coordinator does their work: those without an agent of their
-//! own. Shoal cannot tell which such space a coordinator's subagent works
-//! in, so each counts as its coordinator's work. See
+//! Shoal cannot tell which space without an agent a coordinator's subagent
+//! works in, so each counts as its coordinator's work. See
 //! `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -40,11 +39,9 @@ impl Spaces {
         Ok(())
     }
 
-    /// Counts the agent in any turn state, since its subagents may work on
-    /// past its turn. A coordinator above on another machine counts too,
-    /// whatever that machine's link, as the hub lists it. While the hub
-    /// cannot be asked, a space with a parent elsewhere counts as worked on,
-    /// so cleanup never takes it unknowing.
+    /// Counts the agent in any turn state, since its subagents may work on past
+    /// its turn. While the hub cannot be asked, a space with a parent elsewhere
+    /// counts as worked on, so cleanup never takes it unknowing.
     pub async fn coordinator_runs(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         let (agents, own) = (
             self.tracked_agents(daemon).await,
@@ -86,16 +83,10 @@ pub(crate) fn coordinator_state(
 
 enum Working {
     Own,
-    /// The nearest party above here: a space with an agent, or space 0,
-    /// whose agent never runs.
     Here(SpaceId),
-    /// The tree goes on on another machine first, where one above may
-    /// have an agent.
     Above,
 }
 
-/// The coordinator works while the space, which `own` may list, has no
-/// agent of its own.
 fn working_coordinator(
     db: &shoal_store::Read<'_>,
     id: &SpaceId,

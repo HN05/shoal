@@ -1,6 +1,3 @@
-//! The replay plays the daemon's Git steps and whatever else moves the
-//! default branch: each step takes effect as the spec says, and its report
-//! reaches the decisions when the spec delivers it.
 use anyhow::{Context, Result};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_refs::CommitId;
@@ -34,9 +31,7 @@ pub fn actions() -> [(&'static str, Action<Code>); 12] {
     ]
 }
 
-/// The commit a replay leaves, which the default branch moves to.
 const REPLAYED: &str = "eeee";
-/// A commit something other than the unmerge moved the default branch to.
 const ELSEWHERE: &str = "ffff";
 
 #[derive(Debug, Clone)]
@@ -105,8 +100,6 @@ impl Code {
         })
     }
 
-    /// The worker's step and its report are cut off, and the decision
-    /// reads where the default branch stands.
     fn recover(&mut self, restarted: bool) -> Result<()> {
         self.report = None;
         self.asked = false;

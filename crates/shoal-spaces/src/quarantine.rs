@@ -1,6 +1,6 @@
-//! The operations a stopped daemon left unfinished, which the next one
-//! quarantines at startup while it holds the startup lock and before it
-//! audits or serves anything.
+//! The next daemon quarantines the operations a stopped daemon left unfinished
+//! at startup, while it holds the startup lock and before it audits or serves
+//! anything.
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -14,14 +14,11 @@ use crate::daemon::Records;
 use crate::state::WorkspaceState;
 
 impl Spaces {
-    /// Runs in one transaction of its own, after the store's migration.
     pub async fn interrupted_operations(&self) -> Result<()> {
         interrupted_operations(&self.store, self.records.clone()).await
     }
 }
 
-/// Also marks what other subsystems record, through `records`, in the same
-/// transaction of its own.
 pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) -> Result<()> {
     let intact = intact_worktrees_removed_for_all(store).await;
     store
@@ -35,9 +32,6 @@ pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) ->
         .context("quarantine interrupted operations at daemon startup")
 }
 
-/// The worktrees an interrupted removal for every space held whose
-/// directories are still there, whose removal records go, as a failed
-/// removal's do.
 async fn intact_worktrees_removed_for_all(store: &Store) -> Vec<WorktreeId> {
     let state = store.state();
     let removing: Vec<(WorktreeId, std::path::PathBuf)> =
@@ -58,8 +52,6 @@ async fn intact_worktrees_removed_for_all(store: &Store) -> Vec<WorktreeId> {
     intact
 }
 
-/// Fail each workspace a lifecycle operation held when the daemon stopped,
-/// except one whose preparation waits, which goes on waiting.
 fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
     let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();

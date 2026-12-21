@@ -12,11 +12,6 @@ use crate::spaces::export::records::{StoredMove, WaitingMove};
 use crate::unmerges::UnmergeRecord;
 
 shoal_store::operations_kind! {
-    /// The operations on spaces: where each multi-step operation on a
-    /// space stands, so that it resumes after a restart, which goes with
-    /// its space.
-    /// [`docs/design/daemon.md`](../../../../docs/design/daemon.md#operations-recorded-in-the-store)
-    /// says when a workflow keeps one.
     pub SpaceOperations(SpaceId, SpaceOperationKind, SpaceOperation) kind space_operations;
     subjects = kind(shoal_store::space_records::SpaceKind);
     schema = crate::SCHEMA;
@@ -24,11 +19,8 @@ shoal_store::operations_kind! {
     samples = tests::operations();
 }
 
-/// An operation on a space, as its kind holds it.
 pub type SpaceOperationRecord = StoredOperation<SpaceId, SpaceOperationKind, SpaceOperation>;
 
-/// Its operation keeps its kind in a column, and its record tells the
-/// kinds apart by their fields.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum SpaceOperation {

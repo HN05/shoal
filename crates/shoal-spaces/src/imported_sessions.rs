@@ -1,7 +1,3 @@
-//! The agents' session files an import carried, kept with the removal record
-//! until the restore that opens the space puts them in place. A directory
-//! per space, named by its ID, holds each file under its place in the list
-//! beside them. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_protocol::transcripts::CarriedSessionFile;
@@ -25,9 +21,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Replaces what an earlier import of the space kept. The caller holds
-    /// the checkpoint gate, and for a space of a repository its Git gate, so
-    /// the sweep cannot take the files before the record exists.
+    /// The caller holds the checkpoint gate, and for a space of a repository
+    /// its Git gate, so the sweep cannot take the files before the record
+    /// exists.
     pub async fn keep_imported_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -78,8 +74,6 @@ impl Spaces {
         self.discard_sessions_in(&home, &space.id).await
     }
 
-    /// The space that restores `removed` under its ID owns the files where
-    /// they are, for the caller to put in place.
     pub async fn imported_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -94,9 +88,6 @@ impl Spaces {
         Ok(layout.kept(&removed.space_id, session_files))
     }
 
-    /// The files a restore's caller did not put in place, for the space's
-    /// next removal record. An unreadable list is not worth keeping the
-    /// space for.
     pub async fn unplaced_sessions(&self, daemon: &dyn Daemon, space: &Space) -> Vec<SessionFile> {
         let Ok(home) = self.present_home(daemon, space).await else {
             return Vec::new();
@@ -109,8 +100,7 @@ impl Spaces {
         }
     }
 
-    /// Deletes the files of spaces that neither exist nor have a removal
-    /// record left. The caller holds the checkpoint gate.
+    /// The caller holds the checkpoint gate.
     pub async fn expire_imported_sessions(&self, home: &HomeKey) -> Result<()> {
         let layout = self.sessions_layout(home);
         let owners = session_owners(&self.store.state());
@@ -161,7 +151,6 @@ impl Spaces {
         }
     }
 
-    /// Marked as this daemon's.
     pub fn outside_sessions_layout(&self, root_dir: &Path) -> Layout {
         Layout {
             dir: ShoalDir::outside_repositories(
@@ -173,8 +162,7 @@ impl Spaces {
     }
 }
 
-/// Runs when the repository goes. A directory Shoal did not create is the
-/// user's and stays.
+/// A directory Shoal did not create is the user's and stays.
 pub async fn remove_imported_sessions(repo: &Repository) -> Result<()> {
     let layout = Layout::of(repo);
     tokio::task::spawn_blocking(move || layout.remove())
@@ -199,7 +187,6 @@ impl Layout {
         }
     }
 
-    /// None unless this Shoal created the directory for its owner.
     pub fn own_root(&self) -> Option<&Path> {
         self.dir.is_own().then(|| self.root())
     }
@@ -209,7 +196,6 @@ impl Layout {
         (self.dir.is_own() && directory.is_dir()).then_some(directory)
     }
 
-    /// Creates the marked directory when it is missing.
     pub fn prepare(&self, id: &SpaceId) -> Result<PathBuf> {
         self.dir.create()?;
         let directory = self.root().join(id);
@@ -218,7 +204,6 @@ impl Layout {
         Ok(directory)
     }
 
-    /// Each file is named by its place in `files`.
     fn kept(&self, id: &SpaceId, files: &[SessionFile]) -> Vec<CarriedSessionFile> {
         let directory = self.root().join(id);
         files
@@ -231,8 +216,6 @@ impl Layout {
             .collect()
     }
 
-    /// The space's directory starts empty, and is left out when there are no
-    /// copies. A failure leaves none of them.
     fn keep(
         &self,
         id: &SpaceId,
@@ -303,7 +286,6 @@ impl Layout {
     }
 }
 
-/// The IDs of the spaces that exist or have a removal record.
 pub(crate) fn session_owners(state: &State) -> HashSet<String> {
     let spaces = shoal_store::spaces::ids(state).into_iter();
     let removed = shoal_store::removed_spaces::all(state).map(|removed| removed.space_id.clone());

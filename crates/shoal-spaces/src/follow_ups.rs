@@ -1,6 +1,3 @@
-//! What follows a committed change of the spaces' records, as values the
-//! change's writer returns and [`Spaces::follow_up`] runs after the commit.
-//! See `docs/design/daemon.md#transactions`.
 use std::collections::VecDeque;
 
 use anyhow::{Context, Result};
@@ -15,8 +12,6 @@ use crate::{
     opened_elsewhere::Followed,
 };
 
-/// The follow-ups of one or more changes, run in the order they were added,
-/// then the wakes. A call added twice runs once.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
@@ -24,44 +19,27 @@ pub struct FollowUps {
     calls: Vec<FollowUp>,
 }
 
-/// A call into another subsystem, or into the spaces' own memory, that a
-/// change causes.
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
     StopDemos(SpaceId),
-    /// Run what a change of coordination's records, such as closing
-    /// threads, causes.
     Coordination(shoal_coordination::follow_ups::FollowUps),
     TellOtherMachines(SpaceId, Followed),
-    /// Publish the space's progress to its draft PRs.
     PublishProgress(SpaceId),
-    /// Wake the writer of the blocker sections a change queued.
     WriteSections,
     SettleAgents(SpaceId),
     ForgetLastSessions(SpaceId),
     CancelStoppedRestores(SpaceId, EndCause),
-    /// End the `shoal run` commands that runners hold for the space.
     EndHandedRuns(SpaceId),
     Notify(Notice),
-    /// Pass the requests that a decider that ended released on to their
-    /// new deciders.
     PassOnReleased(Released),
-    /// Wake the follows of the user's alerts, which a change recorded.
     UserAlertsRecorded,
-    /// Tell the space's agent, waking it as the kind does by default.
+    /// Tells the space's agent, waking it as the kind does by default.
     TellAgent(SpaceId, AlertKind, String),
-    /// Tell the space's agent now, starting its next turn whatever the kind
-    /// does by default.
     WakeAgent(SpaceId, AlertKind, String),
-    /// Pass the pending requests of the space, which moved to another
-    /// place in the tree, and of those below it, up the tree they are in.
     PassOnMoved(SpaceId),
-    /// Tell the coordinators a space left and gained, but for the party
-    /// of the space that moved it.
     TellCoordinatorsOfMove(Box<crate::model::Reparented>, SpaceId),
 }
 
-/// An alert about a space to its coordinator, or else the user.
 #[derive(Debug, PartialEq)]
 pub struct Notice {
     pub name: SpaceName,
@@ -100,7 +78,6 @@ impl FollowUps {
         self
     }
 
-    /// `self`'s calls, then `later`'s.
     pub fn and(self, later: Self) -> Self {
         let Self { wakes, calls } = later;
         let joined = Self {
@@ -117,10 +94,8 @@ impl FollowUps {
 }
 
 impl Spaces {
-    /// Runs `follow_ups` after the commit of the change that returned them,
-    /// then those that the changes the calls make cause in turn. A failed
-    /// call is logged, and the change it follows stands. The first failure
-    /// of a call whose caller reports it, a demo stop, is returned once
+    /// A failed call is logged, and the change it follows stands. The first
+    /// failure of a call whose caller reports it, a demo stop, is returned once
     /// every call has run.
     pub async fn follow_up(&self, daemon: &dyn Daemon, follow_ups: FollowUps) -> Result<()> {
         let FollowUps { mut wakes, calls } = follow_ups;
@@ -139,8 +114,6 @@ impl Spaces {
         failed
     }
 
-    /// Sends `notice`, which follows an effect rather than a change of the
-    /// spaces' records, such as a hook's failure.
     pub(crate) async fn notify(&self, daemon: &dyn Daemon, notice: Notice) {
         let notified = self.follow_up(daemon, FollowUps::call(FollowUp::Notify(notice)));
         if let Err(error) = notified.await {
@@ -148,7 +121,6 @@ impl Spaces {
         }
     }
 
-    /// Returns what the changes the call made cause.
     async fn call(&self, daemon: &dyn Daemon, call: FollowUp) -> Result<FollowUps> {
         match call {
             FollowUp::StopDemos(id) => {

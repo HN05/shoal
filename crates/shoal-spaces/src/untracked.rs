@@ -1,5 +1,3 @@
-//! Git worktrees under a repository's Shoal directory that no workspace
-//! owns, which the user may adopt.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{
@@ -13,12 +11,10 @@ use crate::{git, log, model::UntrackedWorktree};
 
 pub struct OwnedWorktrees {
     pub tracked: HashSet<PathBuf>,
-    /// None unless the seed's worktree verifies as Shoal's.
     pub seed: Option<PathBuf>,
 }
 
 impl OwnedWorktrees {
-    /// Leaves out the checkout and Shoal's seed.
     pub fn untracked<'a>(
         &self,
         checkout: &Path,
@@ -38,8 +34,8 @@ impl OwnedWorktrees {
 }
 
 impl Spaces {
-    /// Leaves out a repository whose Git gate is busy, since its ownership
-    /// is changing.
+    /// Leaves out a repository whose Git gate is busy, since its ownership is
+    /// changing.
     pub async fn untracked_worktrees(&self, daemon: &dyn Daemon) -> Result<Vec<UntrackedWorktree>> {
         let mut untracked = Vec::new();
         for repo in daemon.repositories().all().await? {
@@ -68,8 +64,7 @@ impl Spaces {
         Ok(untracked)
     }
 
-    /// The caller holds the repository's Git gate so ownership stays
-    /// current.
+    /// The caller holds the repository's Git gate so ownership stays current.
     pub async fn owned_worktrees(
         &self,
         daemon: &dyn Daemon,
@@ -87,7 +82,6 @@ impl Spaces {
     }
 }
 
-/// Compares as Git lists the worktree and after resolving links.
 fn is_path(worktree: &Path, path: &Path) -> bool {
     path == worktree || std::fs::canonicalize(worktree).is_ok_and(|real| real == path)
 }

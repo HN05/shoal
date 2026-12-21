@@ -14,8 +14,6 @@ use crate::{
     removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck, changed_files_preview},
 };
 
-/// Fill in the changed files `check` lists; `repo` is the checkout of the
-/// workspace's repository.
 pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
     let status = match check.disowned {
         true => read_left(&check.workspace, repo).await?.status().await?,
@@ -25,9 +23,6 @@ pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result
     Ok(())
 }
 
-/// Gather state for a removal decision without deciding whether removal is
-/// safe. `running_commands` leaves out the `idle_restores`; `repo` is the
-/// checkout of the workspace's repository.
 pub async fn inspect(
     workspace: Workspace,
     running_commands: usize,
@@ -68,10 +63,9 @@ pub async fn inspect(
     Ok(inspection)
 }
 
-/// Fill in what removing the existing worktree would discard. Nothing in a
-/// disposable workspace is worth keeping, so nothing is inspected for
-/// unsaved work; which branch it is on, which removal may delete, still is,
-/// unless Git disowned it.
+/// Nothing in a disposable workspace is worth keeping, so nothing is inspected
+/// for unsaved work; its branch, which removal may delete, still is, unless Git
+/// disowned it.
 async fn inspect_git(
     check: &mut RemovalCheck,
     repo: &Path,
@@ -90,16 +84,13 @@ async fn inspect_git(
     }
 }
 
-/// Fill in what removing the files left of a worktree Git disowned would
-/// discard: those that differ from the commit it was read against. Git
-/// keeps no HEAD there to read a branch or commits of.
+/// Git keeps no HEAD in a disowned worktree to read a branch or commits of.
 async fn inspect_left(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
     let left = read_left(&check.workspace, repo).await?;
     check.dirty = !left.status().await?.is_empty();
     Ok(())
 }
 
-/// Fill in what Git says removing the worktree it knows would discard.
 async fn inspect_worktree(
     check: &mut RemovalCheck,
     default_branch: Option<&DefaultBranch>,
@@ -141,15 +132,10 @@ async fn inspect_worktree(
     Ok(())
 }
 
-/// What is left of the worktree of `workspace` when Git disowned it, so
-/// that removal deletes it without Git, once a checkpoint keeps what is
-/// worth keeping: as a removal Git could not finish leaves it, or, for a
-/// disposable workspace whose checkout never succeeded and so recorded no
-/// admin directory, as a checkout that failed leaves it. Nothing was at a
-/// workspace's path when Shoal recorded it but the worktree it adopted, so
-/// a `.git` link there naming an admin directory of its repository, checked
-/// out at `repo`, is Git's for this workspace; a directory without one is
-/// only once its identity proves it.
+/// Nothing was at a workspace's path when Shoal recorded it but the worktree it
+/// adopted, so a `.git` link there naming an admin directory of its repository,
+/// checked out at `repo`, is Git's for this workspace; a directory without one
+/// is only once its identity proves it.
 pub async fn disowned(workspace: &Workspace, repo: &Path) -> Result<Option<Leftover>> {
     match workspace.checkout.git_dir() {
         Some(admin_dir) => git::worktree::disowned(&workspace.path, admin_dir).await,
@@ -163,9 +149,9 @@ pub async fn disowned(workspace: &Workspace, repo: &Path) -> Result<Option<Lefto
     }
 }
 
-/// The files left of the worktree of `workspace`, which Git disowned, read
-/// against the commit its branch is at, or for a workspace at a commit, the
-/// one it started at: Git no longer records which the worktree had.
+/// Reads against the commit the workspace's branch is at, or for a workspace at
+/// a commit, the one it started at: Git no longer records which the worktree
+/// had.
 pub async fn read_left(workspace: &Workspace, repo: &Path) -> Result<LeftFiles> {
     let head: CommitId = match &workspace.head {
         Head::Branch(branch) => git::resolve_commit(repo, &git::local_ref(branch), git::run)
@@ -178,17 +164,12 @@ pub async fn read_left(workspace: &Workspace, repo: &Path) -> Result<LeftFiles> 
     LeftFiles::read(repo, &workspace.path, &head).await
 }
 
-/// Whether the workspace is a copy still at its starting HEAD with the
-/// index it started with and the files of its starting checkpoint, which
-/// are not its own work. A Git operation under way is the copy's own, and
-/// leaves an index that cannot have been its starting one.
+/// A Git operation under way is the copy's own, and leaves an index that cannot
+/// have been its starting one.
 pub async fn holds_starting_files(workspace: &Workspace) -> Result<bool> {
     holds_starting_files_with(workspace, None).await
 }
 
-/// [`holds_starting_files`], where `unmerged` says whether the index has
-/// conflicts, as a status the caller read listed them, or `None` to read
-/// them.
 async fn holds_starting_files_with(workspace: &Workspace, unmerged: Option<bool>) -> Result<bool> {
     let Some(copied) = &workspace.copied_from else {
         return Ok(false);
@@ -204,9 +185,6 @@ async fn holds_starting_files_with(workspace: &Workspace, unmerged: Option<bool>
     )
 }
 
-/// What in the worktree at `path` no checkpoint can keep: the untracked
-/// files too large for one, by name, or else a nested repository or a
-/// changed submodule.
 pub(crate) async fn unkept_files(path: &Path) -> Result<String> {
     let large = git::checkpoint::large_untracked_files(path).await?;
     Ok(match large.is_empty() {
@@ -218,11 +196,6 @@ pub(crate) async fn unkept_files(path: &Path) -> Result<String> {
     })
 }
 
-/// What keeps a workspace's commits besides the remotes: the local default
-/// branch, and for a workspace at a commit that is still `detached` the
-/// commit it started at, such as a fork PR's head or a local commit no
-/// remote has. Once its worktree is on a branch, that branch's commits need
-/// the usual proof.
 fn kept_refs<'a>(
     workspace: &'a Workspace,
     detached: bool,
@@ -237,8 +210,6 @@ fn kept_refs<'a>(
         .collect()
 }
 
-/// Whether the workspace is a copy whose commits that `kept` leaves out are
-/// all ones it started with, which its starting checkpoint keeps.
 async fn only_starting_commits(workspace: &Workspace, kept: &[&str]) -> Result<bool> {
     let Some(copied) = &workspace.copied_from else {
         return Ok(false);
@@ -248,8 +219,6 @@ async fn only_starting_commits(workspace: &Workspace, kept: &[&str]) -> Result<b
     Ok(git::status::unretained_commits(&workspace.path, "HEAD", &kept).await? == 0)
 }
 
-/// Whether the local branch the workspace builds on, unless it is the
-/// default branch, has HEAD's changes.
 async fn start_branch_retains_head(
     workspace: &Workspace,
     default_branch: Option<&str>,
@@ -264,8 +233,6 @@ async fn start_branch_retains_head(
     git::status::retains(&workspace.path, &[reference], "HEAD", tree).await
 }
 
-/// The branch the workspace builds on: its base worktree's branch,
-/// otherwise the local branch its recorded base names; never its own.
 fn start_branch(workspace: &Workspace) -> Option<&str> {
     let branch = match &workspace.base_worktree {
         Some(base) => base.worktree.branch.as_ref().map(BranchName::as_str)?,

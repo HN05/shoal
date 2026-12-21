@@ -1,5 +1,3 @@
-//! Starting the daemon's operations that work in a workspace, such as its
-//! preparation, opening a PR or a merge, in a worker of their own.
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Result, bail, ensure};
@@ -11,9 +9,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::{Spaces, daemon::Daemon, model::Workspace};
 
 impl Spaces {
-    /// The worker acts with `caller`'s scope. The scope check already
-    /// narrowed a scoped caller's workspace to an ID. A preparation, a merge
-    /// and an unmerge are recorded before their workers start.
+    /// The scope check already narrowed a scoped caller's workspace to an ID.
     pub async fn start_operation(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -48,10 +44,8 @@ impl Spaces {
         }
     }
 
-    /// Starts preparing the workspace `selector` names, or, when given,
-    /// `worktree` as that space reaches it through its write access, which
-    /// takes no agent or PR step, since neither belongs to a worktree the
-    /// space only holds.
+    /// Takes no agent or PR step for a worktree the space only holds, since
+    /// neither belongs to it.
     async fn start_preparation_at(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -73,9 +67,6 @@ impl Spaces {
         (self.start_preparation(daemon, prepared, steps, env, caller)).await
     }
 
-    /// Refuses a preparation that names the worktree its space works in,
-    /// which a preparation of the space's own workspace prepares, so that
-    /// the request's checks judge it as such.
     pub(crate) fn ensure_held(
         &self,
         workspace: &Workspace,

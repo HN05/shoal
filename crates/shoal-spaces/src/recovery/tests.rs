@@ -122,8 +122,6 @@ async fn failed_repair_restores_the_state_it_reserved_from() -> Result<()> {
     Ok(())
 }
 
-/// What an execution's processes show once none of them runs, with its
-/// launch identity recorded or not.
 fn gone(launch_recorded: bool) -> Processes {
     Processes {
         wrapper: None,

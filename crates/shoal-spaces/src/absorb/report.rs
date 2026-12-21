@@ -1,5 +1,3 @@
-//! What an absorb tells: each side's log, and the agent of the space that
-//! took the work when another caller absorbed it there.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -16,8 +14,6 @@ use shoal_protocol::{
 };
 
 impl Spaces {
-    /// Tells the agent of the space that took the work unless it is the
-    /// `caller`.
     pub(super) async fn report_absorb(
         &self,
         daemon: &dyn Daemon,
@@ -40,7 +36,6 @@ impl Spaces {
         }
     }
 
-    /// Records the merge method and what the space took over.
     async fn journal_absorb(&self, absorbed: &Absorbed) -> Result<()> {
         let method = absorbed.merge.as_ref().map(|merge| merge.method);
         let into = AbsorbEvent {
@@ -78,7 +73,6 @@ fn link_urls(links: &SpaceLinks) -> Vec<String> {
         .collect()
 }
 
-/// One sentence for what merged and one for what was taken over.
 fn taken_over(absorbed: &Absorbed) -> String {
     let mut sentences = vec![format!(
         "Shoal absorbed {} into this space.",

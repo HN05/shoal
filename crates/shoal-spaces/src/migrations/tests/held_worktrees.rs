@@ -1,5 +1,3 @@
-//! The migration that moves the worktrees a removal record kept as held
-//! into worktree removal records of their own.
 use anyhow::Result;
 use serde_json::{Value, json};
 use shoal_ids::space_ids::SpaceId;

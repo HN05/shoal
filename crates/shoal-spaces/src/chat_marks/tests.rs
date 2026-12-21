@@ -5,8 +5,6 @@ use shoal_protocol::references::WrittenIn;
 
 use super::{Mark, StoredMark};
 
-/// Marks as their records keep them, a post's and each shape of an
-/// alert's.
 pub(super) fn marks() -> Vec<StoredMark> {
     let samples = serde_json::json!([
         {"execution_id": "run-0", "alert": {"to": "up", "recipients": {"kind": "user"},
@@ -55,7 +53,6 @@ async fn only_the_agent_of_a_space_marks_its_turn() {
         false,
     );
     assert!(user.await.is_err());
-    // A process of the space that runs no agent.
     let command = Caller::of_space(parent.id.clone());
     let marked =
         (manager.spaces).mark_chat_alert(&*manager, &command, AlertTarget::Up, Vec::new(), false);
@@ -85,8 +82,6 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
         .await
         .unwrap();
     let execution = manager.run_agent(&parent.id).await;
-    // The child holds the thread, which its coordinator reads and posts in
-    // with `send`, but not from its chat.
     let holder = SpaceSelector::id(&child.id);
     let thread = manager.coordination.open_thread(
         &*manager,

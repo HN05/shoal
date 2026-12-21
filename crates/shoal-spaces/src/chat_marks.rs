@@ -1,7 +1,3 @@
-//! The mark `shoal send --in-chat` puts on an agent's turn: once the turn
-//! ends, its final message goes as a post in a thread or as an alert. A
-//! turn has one mark, which a later one replaces, and a prompt the user
-//! submits answers the turn instead and drops the mark.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -24,8 +20,8 @@ use crate::{
     scope::Caller,
 };
 
-/// Stands in for the agent's text when its hook does not pass the turn's
-/// final message.
+/// Stands in for the agent's text when its hook does not pass the turn's final
+/// message.
 pub const WROTE_IN_CHAT: &str = "The agent wrote in its chat; attach to its session to read it.";
 
 mod alerts;
@@ -35,8 +31,6 @@ use alerts::MarkedAlert;
 use unsent::unsent;
 
 shoal_store::stored_record! {
-    /// The mark on a turn, which goes with the execution that runs the
-    /// turn, and with the thread it posts in.
     pub(crate) MarkKind(StoredMark) kind chat_marks {
         const REFERENCES: &'static [Reference<StoredMark>] = &[
             Reference::kind::<RecordedExecutionKind>(
@@ -63,7 +57,6 @@ shoal_store::stored_record! {
     samples = tests::marks();
 }
 
-/// A turn's mark.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredMark {
     execution_id: ExecutionId,
@@ -74,12 +67,10 @@ pub(crate) struct StoredMark {
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Mark {
-    /// A post in the thread of this record ID.
     Post(i64),
     Alert(MarkedAlert),
 }
 
-/// Returns what the replaced mark showed.
 fn put(tx: &Write<'_>, execution: &ExecutionId, mark: &Mark) -> Result<Option<ChatMark>> {
     let replaced = match take(tx, execution) {
         Some(replaced) => Some(shown(&tx.state(), &replaced)?),
@@ -98,7 +89,6 @@ fn take(tx: &Write<'_>, execution: &ExecutionId) -> Option<Mark> {
     Some(marked)
 }
 
-/// Also returns what the mark shows the agent.
 fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMark)>> {
     let Some(mark) = take(tx, execution) else {
         return Ok(None);
@@ -107,9 +97,6 @@ fn taken(tx: &Write<'_>, execution: &ExecutionId) -> Result<Option<(Mark, ChatMa
     Ok(Some((mark, shown)))
 }
 
-/// The user's prompt answers the turn `execution` of the space `id` runs:
-/// it drops the turn's mark, and tells the agent of an alert that goes
-/// unsent. A post the turn marked has its answer in the prompt.
 fn answered(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId) -> Result<FollowUps> {
     Ok(match taken(tx, execution)? {
         Some((Mark::Alert(_), shown)) => {
@@ -120,7 +107,6 @@ fn answered(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId) -> Result<Fol
     })
 }
 
-/// The thread the post goes to, or whom the alert reaches.
 fn shown(state: &State, mark: &Mark) -> Result<ChatMark> {
     Ok(match mark {
         Mark::Post(id) => ChatMark::Post {
@@ -133,8 +119,6 @@ fn shown(state: &State, mark: &Mark) -> Result<ChatMark> {
 }
 
 impl Spaces {
-    /// Refuses an execution that runs no agent of the space, or one without
-    /// Shoal's hook that ends its turns.
     async fn marked_turn(
         &self,
         daemon: &dyn Daemon,
@@ -177,8 +161,8 @@ impl Spaces {
         self.mark_turn(turn, Mark::Post(thread.id)).await
     }
 
-    /// Consumes the mark. The turn ends either way, so a failure is logged
-    /// and told to the agent, which may send the message again.
+    /// The turn ends either way, so a failure is logged and told to the agent,
+    /// which may send the message again.
     pub async fn end_marked_turn(
         &self,
         daemon: &dyn Daemon,
@@ -235,10 +219,6 @@ impl Spaces {
         sent
     }
 
-    /// Records the user's interaction with the agent, drops the mark of a
-    /// turn under way, telling the agent of an alert it leaves unsent,
-    /// records the reply to the posts its agents made there, and marks read
-    /// the alerts they sent the user from there.
     pub async fn reply_in_chat(
         &self,
         daemon: &dyn Daemon,
@@ -257,8 +237,7 @@ impl Spaces {
                     Some(turn) => answered(tx, &id, turn)?,
                     None => FollowUps::default(),
                 };
-                // The user's prompt here reads the alerts this chat sent them.
-                // Alerts are one-way, so the prompt is no reply to them.
+                // Alerts are one-way, so the user's prompt is no reply to them.
                 shoal_daemon_base::alerts::mark_read_in_chat(tx, &id);
                 let replies = crate::threads::record_chat_replies(
                     tx,

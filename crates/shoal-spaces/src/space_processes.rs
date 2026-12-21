@@ -1,5 +1,3 @@
-//! Stopping the processes of a space that Shoal does not track, for `shoal
-//! stop` and removal alike.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -24,8 +22,6 @@ use shoal_protocol::events::COMMAND_LIMIT;
 pub use shoal_protocol::processes::{Selection, Stopped};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Operations on the client type [`Selection`] that only the `shoal`
-/// command uses.
 trait SelectionExt {
     fn takes(self, process: &Untracked) -> bool;
 }
@@ -39,12 +35,9 @@ impl SelectionExt for Selection {
     }
 }
 
-/// What a workspace's worktree ties to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorktreeTies {
-    /// Nothing, as for a worktree that is gone or not verified.
     None,
-    /// The programs built in it, wherever they run.
     Programs,
     All,
 }
@@ -55,16 +48,13 @@ impl WorktreeTies {
     }
 }
 
-/// Stopping a parent detaches the processes it started, which may start
-/// others meanwhile. Each round stops what the one before it left.
+/// Stopping a parent detaches the processes it started, which may start others
+/// meanwhile. Each round stops what the one before it left.
 const ROUNDS: usize = 3;
 
 impl Spaces {
-    /// Stops servers hooks or apps started, scripts a recording left, and
-    /// agents Shoal did not start under a wrapper: none outlives removal.
-    /// The worktree ties processes as `ties` says once the directory is
-    /// verified as its worktree still, of the repository whose shared Git
-    /// directory was `common_dir` when the removal read it.
+    /// None of these outlives removal: servers hooks or apps started, scripts a
+    /// recording left, and agents Shoal did not start under a wrapper.
     pub async fn stop_removed_processes(
         &self,
         daemon: &dyn Daemon,
@@ -84,9 +74,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Stops the processes `ties` binds to the worktree of `workspace`
-    /// alone, so those of the space acting in it stay, as a worktree removed
-    /// for every space leaves them.
     pub async fn stop_worktree_processes(
         &self,
         daemon: &dyn Daemon,
@@ -104,8 +91,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Spares the requesting process `requester` and the processes that
-    /// started it.
     pub async fn stop_space_processes(
         &self,
         daemon: &dyn Daemon,
@@ -124,8 +109,6 @@ impl Spaces {
         })
     }
 
-    /// Runs `first` before anything is signalled, under the reserved
-    /// lifecycle of a workspace. A `first` that fails signals nothing.
     pub async fn stop_space_untracked_after(
         &self,
         daemon: &dyn Daemon,
@@ -145,10 +128,8 @@ impl Spaces {
     }
 
     /// Runs under a reserved lifecycle, so no execution registers between
-    /// reading the tracked processes and signalling: its processes would
-    /// count as untracked. Nothing runs in a workspace whose preparation
-    /// waits. Runs `first` under the reserved lifecycle before anything is
-    /// signalled. A `first` that fails signals nothing.
+    /// reading the tracked processes and signalling: its processes would count
+    /// as untracked.
     async fn stop_workspace_untracked_after(
         &self,
         daemon: &dyn Daemon,
@@ -189,9 +170,6 @@ impl Spaces {
         self.stop_untracked(space, selection, requester).await
     }
 
-    /// Its identity, its temporary directory while that is the one Shoal
-    /// created, and its worktree as `ties` says. The caller verified the
-    /// worktree is the space's.
     pub async fn space_ties(
         &self,
         daemon: &dyn Daemon,
@@ -212,8 +190,6 @@ impl Spaces {
         })
     }
 
-    /// Every execution's wrapper and command, a chat's agent's among them,
-    /// and the daemon, which runs hooks.
     async fn tracked_processes(&self) -> Result<Vec<Identity>> {
         let executions = store::all_executions(&self.store.state())?;
         let mut tracked: Vec<Identity> = executions
@@ -225,8 +201,6 @@ impl Spaces {
         Ok(tracked)
     }
 
-    /// By space ID, leaving out `requester` and the processes that started
-    /// it.
     pub async fn untracked_processes(
         &self,
         spaces: Vec<Space>,
@@ -237,10 +211,7 @@ impl Spaces {
         self.inventories.survey(spaces, tracked).await
     }
 
-    /// Leaves out `requester` and the processes that started it, and returns
-    /// the stopped processes as they ran. Each is checked against its
-    /// identity before every signal, and gets SIGTERM, then SIGKILL after the
-    /// grace period. The error names those that survived.
+    /// Each process is checked against its identity before every signal.
     pub async fn stop_untracked(
         &self,
         space: Space,
@@ -285,8 +256,8 @@ impl Spaces {
     }
 }
 
-/// The processes `ties` binds to the worktree at `path`, under an identity
-/// no process carries, so no space's own processes are among them.
+/// Uses an identity no process carries, so no space's own processes are among
+/// them.
 fn worktree_ties(path: &std::path::Path, ties: WorktreeTies) -> Space {
     Space {
         id: SpaceId::generate(),
@@ -342,7 +313,6 @@ fn pids<'a>(processes: impl IntoIterator<Item = &'a Identity>) -> String {
         .join(", ")
 }
 
-/// None when it cannot be read.
 fn requester_identity(pid: Option<u32>) -> Option<Identity> {
     pid.and_then(|pid| identity::capture(pid).ok().flatten())
 }

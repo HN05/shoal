@@ -1,5 +1,3 @@
-//! Exclusive ownership of a state directory: its lock, which names the
-//! daemon holding it, and listening socket.
 use crate::paths::StateFiles;
 use std::{
     fs::{self, File, OpenOptions},
@@ -20,18 +18,14 @@ use crate::{
     paths::Paths,
 };
 
-/// Held from startup through shutdown or handoff. Dropping it removes the
-/// socket. Never unlink the lock file: waiters must all lock the same inode.
+/// Never unlink the lock file: waiters must all lock the same inode.
 pub struct Ownership {
     paths: Paths,
     lock: File,
-    /// The listener a handoff passed over, until `listen` adopts it.
     inherited: Option<StdListener>,
 }
 
 impl Ownership {
-    /// Takes over a handoff's lock and listener, or else opens the lock file
-    /// and clears a stale socket.
     pub fn acquire(paths: &Paths, managed: bool, handoff: Option<Handoff>) -> Result<Self> {
         let (lock, inherited) = match handoff {
             Some(handoff) => {
@@ -56,7 +50,6 @@ impl Ownership {
         })
     }
 
-    /// Uses the inherited listener or binds a new socket.
     pub fn listen(&mut self) -> Result<UnixListener> {
         let listener = match self.inherited.take() {
             Some(listener) => UnixListener::from_std(listener).context("inherit daemon socket")?,
@@ -66,8 +59,7 @@ impl Ownership {
         Ok(listener)
     }
 
-    /// Replaces this process with the daemon at `path`, passing it the lock
-    /// and listener. Returns only when exec fails.
+    /// Returns only when exec fails.
     pub fn hand_off(&self, path: &Path, listener: &UnixListener) -> Result<()> {
         daemon_handoff::exec(path, &self.paths, listener, &self.lock)
     }

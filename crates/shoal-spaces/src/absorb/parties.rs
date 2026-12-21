@@ -1,5 +1,3 @@
-//! Who an absorb involves and what becomes of the absorbed space's code,
-//! each refused before anything changes.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
@@ -24,9 +22,7 @@ pub(super) struct Parties {
     pub(super) target: Space,
     pub(super) into: Space,
     pub(super) code: Code,
-    /// The target is not done, and the request forces the absorb.
     pub(super) forced: bool,
-    /// The user holds the target and the caller may release the hold.
     pub(super) release_holds: bool,
 }
 
@@ -36,7 +32,6 @@ pub(super) enum Code {
         target: Box<Workspace>,
         into: Box<Workspace>,
     },
-    /// It has nowhere to go and is left behind, which its removal keeps.
     Discard,
 }
 
@@ -93,10 +88,8 @@ impl Spaces {
         })
     }
 
-    /// Read before the work moves: the target's files, which moved or its
-    /// checkpoint keeps, the commits of a detached HEAD, which a forced
-    /// absorb leaves behind. The spaces below it move up, so none goes with
-    /// it.
+    /// Reads before the work moves, since the spaces below the target move up
+    /// and none goes with it.
     pub(super) async fn removal_consent(&self, parties: &Parties) -> Result<UnsavedWork> {
         let detached_head = match parties.target.to_workspace() {
             Some(target) if target.branch().is_none() => Some(current_head(&target).await?),
@@ -110,8 +103,6 @@ impl Spaces {
         })
     }
 
-    /// No removal, stop or other lifecycle operation runs in the target
-    /// meanwhile.
     pub(super) async fn while_target_reserved<T>(
         &self,
         parties: &Parties,
@@ -156,7 +147,6 @@ impl Spaces {
         done
     }
 
-    /// A forced absorb takes the target as it is.
     pub(super) async fn stop_absorbed(&self, daemon: &dyn Daemon, parties: &Parties) -> Result<()> {
         let selector = SpaceSelector::id(&parties.target.id);
         (daemon
@@ -166,15 +156,12 @@ impl Spaces {
         Ok(())
     }
 
-    /// The one `into` names, else the caller's own, else, for the user, the
-    /// target's parent.
     async fn absorber(
         &self,
         target: &Space,
         into: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<Space> {
-        // Space 0, the root, takes no work.
         match (into, caller.space_id.clone().unless_root()) {
             (Some(into), _) => self.space(into).await,
             (None, Some(own)) => self.space(&SpaceSelector::id(&own)).await,
@@ -193,8 +180,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses absorbing the target into itself or a space below it, which
-    /// the absorb removes or moves.
     async fn ensure_outside(&self, target: &Space, into: &Space) -> Result<()> {
         let inside = self.within_subtree(&target.id, &into.id).await?;
         ensure!(
@@ -206,8 +191,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses while another lifecycle operation, such as a stop or a
-    /// removal, runs in either workspace.
     async fn ensure_settled(&self, target: &Space, into: &Space) -> Result<()> {
         for space in [target, into] {
             if space.worktree().is_some() {
@@ -217,7 +200,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Forced when the target is not done, which only `force` absorbs.
     async fn ensure_done(&self, target: &Space, force: bool) -> Result<bool> {
         if self.done_at_head(target).await? {
             return Ok(false);
@@ -226,9 +208,6 @@ impl Spaces {
         Ok(true)
     }
 
-    /// A workspace's branch merges into that of a workspace of its
-    /// repository. Code with nowhere else to go is refused unless `force`
-    /// leaves it behind.
     async fn code_of(
         &self,
         daemon: &dyn Daemon,
@@ -240,7 +219,6 @@ impl Spaces {
             return Ok(Code::None);
         };
         self.verify_worktree(daemon, &target).await?;
-        // A detached HEAD on either side leaves no branch to merge.
         let takes_branch = |into: &Workspace| {
             into.repository_id() == target.repository_id()
                 && into.branch().is_some()
@@ -274,8 +252,6 @@ impl Spaces {
         Ok(commits > 0 || !git::status::porcelain(path).await?.is_empty())
     }
 
-    /// A scoped `caller` may release only as its `user_holds` permission
-    /// allows, asked before anything moves.
     async fn absorb_holds(
         &self,
         daemon: &dyn Daemon,

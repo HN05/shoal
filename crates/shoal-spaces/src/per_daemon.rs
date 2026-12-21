@@ -1,6 +1,5 @@
-//! What fake workers record, kept apart by the state directory of the daemon
-//! they serve: `cargo test` runs many tests' daemons in one process, and
-//! each test reads only its own.
+//! `cargo test` runs many tests' daemons in one process, and each test reads
+//! only its own.
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 use crate::paths::Paths;
@@ -20,7 +19,6 @@ impl<T> PerDaemon<T> {
 
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Clone> PerDaemon<T> {
-    /// Oldest first.
     pub fn of(&self, paths: &Paths) -> Vec<T> {
         let values = self.0.lock().unwrap();
         values.get(&paths.state).cloned().unwrap_or_default()

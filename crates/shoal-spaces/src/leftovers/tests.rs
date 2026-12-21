@@ -49,7 +49,6 @@ fn an_agent_is_told_about_each_leftover_once_while_it_runs() {
     );
     assert_eq!(pids(leftovers.of(&SpaceId::from("w")).1), [1, 2]);
 
-    // The next sweep finds a new one, and another process under a reused PID.
     leftovers.record(HashMap::from([(
         "w".into(),
         vec![found(1, "a"), found(2, "reused"), found(3, "c")],
@@ -72,7 +71,6 @@ fn a_sweep_forgets_the_leftovers_it_no_longer_finds() {
     leftovers.record(HashMap::new());
     assert_eq!(leftovers.of(&SpaceId::from("w")), (0, Vec::new()));
 
-    // Once it is gone, the same process found again is new.
     leftovers.record(HashMap::from([("w".into(), vec![found(1, "a")])]));
     assert_eq!(
         pids(

@@ -11,9 +11,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Creates the temporary directory when it is missing. `repository` is
-    /// the space's own, the registered one a chat without one acts in, or
-    /// none.
     pub async fn hook_environment<P: RepositoryPart>(
         &self,
         daemon: &dyn Daemon,

@@ -1,6 +1,3 @@
-//! Carrying commits only this machine has to a start on another joined
-//! machine, as a Git bundle of the history the origin's branches lack. See
-//! `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::fsutil::off_runtime;
@@ -25,8 +22,6 @@ const BUNDLE: &str = "carried.bundle";
 const CHUNK: usize = 64 << 10;
 
 impl Spaces {
-    /// The bundle holds the history the origin's `branch` lacks. The start
-    /// there then names the commit by its ID.
     pub async fn carry_commit(
         &self,
         daemon: &dyn Daemon,
@@ -55,7 +50,6 @@ impl Spaces {
             })
     }
 
-    /// Waits for `machine`'s answer that it took the commits.
     async fn send_bundle(
         &self,
         daemon: &dyn Daemon,
@@ -72,9 +66,6 @@ impl Spaces {
             .map(drop)
     }
 
-    /// Answers `request_id` first, and again once `repository`, registered
-    /// from `origin`, has the commit. The commit is held for the launch it
-    /// is carried for. Holds `guard` until then.
     pub async fn receive_commits(
         &self,
         daemon: &dyn Daemon,
@@ -101,7 +92,7 @@ impl Spaces {
     }
 }
 
-/// Reads until the caller ends its side. `file` must be a new file.
+/// `file` must be a new file.
 pub async fn receive_file(stream: &mut UnixStream, file: &Path) -> Result<()> {
     let path = file.to_owned();
     let mut output = off_runtime::run_io(move || std::fs::File::create(path)).await?;
@@ -116,7 +107,6 @@ pub async fn receive_file(stream: &mut UnixStream, file: &Path) -> Result<()> {
     }
 }
 
-/// Reads the bundle until the caller ends its side.
 async fn take_bundle(
     stream: &mut UnixStream,
     repo: &Path,

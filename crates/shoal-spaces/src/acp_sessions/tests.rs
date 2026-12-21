@@ -6,7 +6,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
 use std::path::PathBuf;
 
-/// A chat whose ACP agent wrote the session file it returns.
 async fn chat_with_session_file(manager: &Fixture) -> (SpaceId, PathBuf) {
     let chat = manager.chat("talk", "chat", None, None).await;
     let sessions = manager.paths.acp_sessions(&chat.id);

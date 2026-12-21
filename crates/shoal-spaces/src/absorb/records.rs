@@ -1,7 +1,3 @@
-//! The records an absorbed space hands over: its links, attached files and
-//! open threads go to the space that takes its work, and the requests bound
-//! to its branch and commit are withdrawn. Issue proposals belong to the
-//! repository and stay.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -28,7 +24,6 @@ pub(super) struct TakenOver {
 }
 
 impl Spaces {
-    /// Links the target's items there as `caller` may.
     pub(super) async fn take_over(
         &self,
         daemon: &dyn Daemon,
@@ -54,7 +49,6 @@ impl Spaces {
         })
     }
 
-    /// The branch and commit bind them. Returns their numbers.
     async fn withdraw_branch_requests(
         &self,
         daemon: &dyn Daemon,
@@ -79,8 +73,6 @@ impl Spaces {
         Ok(withdrawn)
     }
 
-    /// Returns the items, with a warning for each that could not be linked
-    /// there.
     async fn move_links(
         &self,
         daemon: &dyn Daemon,

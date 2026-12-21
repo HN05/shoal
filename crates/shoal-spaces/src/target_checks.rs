@@ -6,8 +6,6 @@ use std::collections::HashSet;
 
 #[derive(Debug, Default)]
 pub struct Facts {
-    /// The spaces where work other than the caller's own execution runs,
-    /// which a setup must leave running.
     pub busy: Option<HashSet<SpaceId>>,
     pub sessions: HashSet<SpaceId>,
     pub directories: HashSet<SpaceId>,

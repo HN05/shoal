@@ -14,7 +14,6 @@ fn id() -> SpaceId {
     "s".to_owned().into()
 }
 
-/// A move of the record to the machine named `machine`, carrying `ticket`.
 fn to(ticket: &MoveTicket, machine: &str) -> RecordMove {
     RecordMove {
         ticket: ticket.clone(),
@@ -30,7 +29,6 @@ fn a_record_move_settles_once() {
     let ticket = "t".to_owned().into();
     delivering(&tx, &id(), &to(&ticket, "laptop"));
     settling(&tx, &id(), &ticket).unwrap();
-    // A second settle finds it settling already.
     settling(&tx, &id(), &ticket).unwrap();
     let [pending] = of_record(&tx.state(), &id()).unwrap().try_into().unwrap();
     assert_eq!(pending.step, Step::Move(RecordMoveState::Settling));
@@ -70,7 +68,6 @@ fn a_record_is_moved_by_its_pending_ticket_alone() {
     let (earlier, later) = ("earlier".to_owned().into(), "later".to_owned().into());
     delivering(&tx, &id(), &to(&earlier, "laptop"));
     assert!(moves(&tx.state(), &id(), &earlier).unwrap());
-    // As the record came back here, which forgot the earlier move.
     finish(&tx, &id()).unwrap();
     claiming(&tx, &id(), &later);
     assert!(!moves(&tx.state(), &id(), &earlier).unwrap());
@@ -82,7 +79,6 @@ fn a_claimed_import_ends_only_its_own_operation() {
     let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
     let (imported, onward) = ("imported".to_owned().into(), "onward".to_owned().into());
     claiming(&tx, &id(), &imported);
-    // As a move of the record onward that started meanwhile.
     delivering(&tx, &id(), &to(&onward, "desk"));
 
     finish_import(&tx, &id(), &imported).unwrap();
@@ -91,8 +87,6 @@ fn a_claimed_import_ends_only_its_own_operation() {
     assert_eq!(pending.step, Step::Move(RecordMoveState::Delivering));
 }
 
-/// Operations as their records keep them: an import's, a move's as it
-/// delivers and one a claim of this run carries out as it settles.
 pub(super) fn operations() -> Vec<RemovedOperationRecord> {
     let at = UnixTime::from_seconds(1);
     let import = RemovedOperation::Import(Import {

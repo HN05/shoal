@@ -1,5 +1,3 @@
-//! Holds: named claims that keep a space from cleanup. See
-//! `docs/design/cleanup.md`.
 use crate::Spaces;
 use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
@@ -32,7 +30,6 @@ use shoal_protocol::space_names::SpaceSelector;
 pub(crate) mod records;
 
 impl Spaces {
-    /// Repeating a held name keeps the hold as it was placed.
     pub async fn acquire_hold(
         &self,
         daemon: &dyn Daemon,
@@ -45,7 +42,6 @@ impl Spaces {
             .await
     }
 
-    /// Checks `authority` in the transaction that places the hold.
     pub async fn place_hold(
         &self,
         daemon: &dyn Daemon,
@@ -71,8 +67,7 @@ impl Spaces {
         Ok(hold)
     }
 
-    /// No resource hook runs in a workspace's worktree while the guard is
-    /// held, and the worktree must still be the workspace's own.
+    /// No resource hook runs in a workspace's worktree while the guard is held.
     async fn hold_guard(&self, daemon: &dyn Daemon, space: &Space) -> Result<Claim> {
         let guard = (self.claims).space_resources([&space.id], ClaimMode::Shared);
         let guard = guard.await?;
@@ -82,8 +77,6 @@ impl Spaces {
         Ok(guard)
     }
 
-    /// The space's coordinator, or the user without one, approves the
-    /// request, and approval places the hold. Asking again returns the hold.
     pub async fn request_hold(
         &self,
         daemon: &dyn Daemon,
@@ -94,7 +87,6 @@ impl Spaces {
         validate::name("hold", &name)?;
         let space = self.space(selector).await?;
         let id = &space.id;
-        // Acquiring returns the held one, with every check acquisition makes.
         if space.holds.iter().any(|hold| hold.name == name) {
             return Ok(Allocation::Granted(
                 self.place_hold(
@@ -148,8 +140,6 @@ impl Spaces {
         Ok(outcome)
     }
 
-    /// Approving the hold `request` holds the same as acquiring the hold
-    /// directly.
     pub async fn hold_decision_guard(
         &self,
         daemon: &dyn Daemon,
@@ -159,7 +149,6 @@ impl Spaces {
         self.hold_guard(daemon, &space).await
     }
 
-    /// An agent releases only the holds agents placed.
     pub async fn release_hold(
         &self,
         daemon: &dyn Daemon,
@@ -177,8 +166,6 @@ impl Spaces {
         self.follow_up(daemon, follow_ups).await
     }
 
-    /// The user releases their own holds; an agent releases a hold the user
-    /// placed only as its `user_holds` permission allows.
     pub async fn release_hold_as(
         &self,
         daemon: &dyn Daemon,
@@ -232,10 +219,7 @@ impl Spaces {
 
 #[derive(Clone, Copy)]
 pub enum Authority {
-    /// The caller may hold the space: the user, or an agent above it.
     Caller,
-    /// The space's own agent holds it only with approval: the hold already
-    /// placed, or an approved request. A release in between ends either.
     Approval,
 }
 
@@ -255,8 +239,6 @@ impl Authority {
     }
 }
 
-/// Returns the hold as it stands: a held name keeps the hold as it was
-/// placed.
 fn place(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -270,9 +252,6 @@ fn place(
     records::hold(&tx.state(), id, name).ok_or_else(|| anyhow!("hold {name} was not placed"))
 }
 
-/// An agent releases only the holds agents placed. Releasing ends the
-/// hold's approval, so holding it again needs another.
-/// Cleanup reads the space's holds.
 fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) -> Result<FollowUps> {
     let placed_by = records::hold(&tx.state(), id, name).map(|hold| hold.placed_by);
     ensure!(
@@ -284,8 +263,8 @@ fn release(tx: &Write<'_>, id: &SpaceId, name: &str, released_by: HoldPlacer) ->
     Ok(FollowUps::wake(Wake::Cleanup))
 }
 
-/// Runs in the transaction that approved `request`, and refuses where a new
-/// hold is refused: a decision never stands without its hold.
+/// Runs in the transaction that approved `request`. Refuses where a new hold is
+/// refused: a decision never stands without its hold.
 pub fn place_approved(
     tx: &Write<'_>,
     request: &ApprovalRequest,
@@ -300,7 +279,6 @@ pub fn place_approved(
     Ok(())
 }
 
-/// The spaces `among` covers that anything holds.
 pub fn held_among(state: &State, among: &Among) -> HashSet<SpaceId> {
     let ids = among.ids().iter();
     ids.filter(|id| !records::list(state, id).is_empty())
@@ -308,9 +286,6 @@ pub fn held_among(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// Refuses the removal of `worktree` for every space while a space that
-/// holds it has a hold the user placed, as such a hold refuses the removal
-/// of the space.
 pub(crate) fn ensure_no_user_held_holder(
     state: &State,
     worktree: &shoal_ids::worktree_ids::WorktreeId,
@@ -331,7 +306,6 @@ pub(crate) fn ensure_no_user_held_holder(
     Ok(())
 }
 
-/// By name.
 pub fn list(state: &State, id: &SpaceId) -> Vec<SpaceHold> {
     records::list(state, id)
 }

@@ -1,7 +1,5 @@
 use super::*;
 
-/// Accesses as their records keep them: a space's own worktree, which it
-/// writes and holds, and a space that reads it.
 pub(super) fn accesses() -> Vec<StoredAccess> {
     let accesses = serde_json::json!([
         {"space_id": "work", "worktree_id": "work", "access": "write", "hold": true},
@@ -23,7 +21,6 @@ fn a_removal_far_above_takes_every_space_below_it() {
     for child in [&first, &second] {
         shoal_store::test_support::seeds::parent(&tx, child, &middle).unwrap();
     }
-    // The removal of `top` waits; no removal holds `middle` yet.
     let removing = |id: &SpaceId| *id == top;
 
     let mut taken = taken_with(&tx.state(), &first, removing, true);

@@ -1,7 +1,3 @@
-//! Replays the traces of `specs/preparations.qnt` against the decisions of
-//! a preparation. The replay plays the workers, the workspace and the agent
-//! queue: a worker's report of a step reaches the decisions when the spec
-//! delivers it.
 use anyhow::{Context, Result, ensure};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_protocol::protocol::operations::preparation::PreparationEvent;
@@ -15,12 +11,10 @@ mod spec;
 
 use spec::Spec;
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 16] {
     [
         ("init", init),
@@ -42,21 +36,14 @@ pub fn actions() -> [(&'static str, Action<Code>); 16] {
     ]
 }
 
-/// A preparation's record, with the workers, the workspace and the agent
-/// queue the replay plays.
 #[derive(Debug, Clone)]
 pub struct Code {
-    /// Where the preparation stands; none once it ended.
     state: Option<PreparationState>,
     record: PreparationRecord,
     ending: Option<Ending>,
     working: bool,
-    /// The workers started for the preparation so far.
     workers: u64,
-    /// The worker's report, with the state whose step it is about.
     report: Option<(Option<PreparationState>, PreparationEvent)>,
-    /// The report a worker that no longer carries the preparation out
-    /// still holds, with that worker.
     stale: Option<(String, PreparationEvent)>,
     pending: bool,
     ready: bool,
@@ -65,7 +52,6 @@ pub struct Code {
     queued: i64,
     deferred: bool,
     gone: bool,
-    /// The disruptions the spec may still bring on the preparation.
     faults: i64,
 }
 
@@ -96,7 +82,6 @@ impl Code {
         self.state.context("no preparation runs")
     }
 
-    /// Apply what `event` decides, and end the worker with the preparation.
     fn decide(&mut self, event: &Event<'_>) -> Result<()> {
         let workspace = (!self.gone).then_some(Facts {
             pending: self.pending,
@@ -123,8 +108,6 @@ impl Code {
         }
     }
 
-    /// A new worker carries the preparation out, as its record names it,
-    /// and reports that it began.
     fn start_worker(&mut self) {
         self.workers += 1;
         self.record.worker = Some(format!("preparation/{}", self.workers));
@@ -132,16 +115,12 @@ impl Code {
         self.report = Some((None, PreparationEvent::Begun));
     }
 
-    /// The worker no longer carries the preparation out, and keeps the
-    /// report it held.
     fn leave_worker(&mut self) {
         let worker = self.record.worker.clone().unwrap_or_default();
         self.stale = (self.report.take()).map(|(_, event)| (worker, event));
         self.working = false;
     }
 
-    /// Decide how the preparation goes on after `loss`, and start the
-    /// worker that carries it on.
     fn recover(&mut self, loss: &Event<'_>) -> Result<()> {
         self.decide(loss)?;
         if self.state.is_some() {
@@ -154,7 +133,6 @@ impl Code {
         self.queued > 0
     }
 
-    /// The worker took the step the preparation stands at.
     fn took(&mut self) -> Result<()> {
         let state = self.state()?;
         let step = decide::step_of(state).context("the preparation has yet to begin")?;
@@ -163,7 +141,6 @@ impl Code {
         Ok(())
     }
 
-    /// The worker's step failed with `message`.
     fn failed(&mut self, message: &str) -> Result<()> {
         let state = self.state()?;
         let step = decide::step_of(state).context("the preparation has yet to begin")?;
@@ -295,7 +272,6 @@ fn worker_replaced(code: &mut Code, _: &Picks) -> Result<()> {
     code.recover(&Event::Lost { agent_taken })
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     let (report, reported_at) = match &code.report {
         None => (spec::Report::Nothing, None),

@@ -1,4 +1,3 @@
-//! Ready-for-review marks. See `docs/design/progress.md`.
 use crate::Spaces;
 use crate::config::hooks::HookCommand;
 use crate::daemon::Daemon;
@@ -34,28 +33,20 @@ pub fn list(state: &State, id: &SpaceId) -> Result<Vec<ReviewMark>> {
     records::list(state, id)
 }
 
-/// Mark the space `id` itself ready for review, for a test that reads its
-/// marks.
 #[cfg(any(test, feature = "test-support"))]
 pub fn mark_space(tx: &Write<'_>, id: &SpaceId) {
     records::mark(tx, id, None, None, crate::time::UnixTime::from_seconds(0)).unwrap();
 }
 
-/// Unlinking an item withdraws its mark in the same transaction.
 pub fn forget(tx: &Write<'_>, id: &SpaceId, urls: &[String]) -> Result<()> {
     records::delete(tx, id, urls);
     Ok(())
 }
 
 impl Spaces {
-    /// Marks the space itself when nothing is linked and nothing was
-    /// selected, and tells its coordinator. A workspace's linked PR is
-    /// marked only while it is open with HEAD as its head on the forge, a
-    /// chat's while it is open. Others are skipped, and an explicitly
-    /// selected one fails. With `[pr] undraft_on_ready`, marked draft PRs
-    /// leave draft before `hooks.post_ready` runs; a failure there keeps the
-    /// marks and runs the hook. `[review] require_for_ready` applies to a
-    /// workspace's HEAD where it holds `caller`.
+    /// With `[pr] undraft_on_ready`, marked draft PRs leave draft before
+    /// `hooks.post_ready` runs; a failure there keeps the marks and runs the
+    /// hook.
     pub async fn mark_ready(
         &self,
         daemon: &dyn Daemon,
@@ -72,8 +63,6 @@ impl Spaces {
         let command = HookKind::PostReady
             .command(&settings)
             .map(|path| origin.join(path));
-        // Like hooks.post_done, the hook excludes lifecycle and permit
-        // changes.
         let _resources = match command {
             Some(_) => Some(
                 (self.claims)
@@ -117,8 +106,7 @@ impl Spaces {
         Ok(ready)
     }
 
-    /// Checks `[review] require_for_ready` for `caller`. A chat has no HEAD:
-    /// it works on no branch of its own, so its linked PRs are marked
+    /// A chat works on no branch of its own, so its linked PRs are marked
     /// whatever their head, and no review covers it.
     async fn ready_head(
         &self,
@@ -139,8 +127,6 @@ impl Spaces {
         Ok(Some(head))
     }
 
-    /// A failure, or an environment that cannot be rendered, notifies and
-    /// keeps the marks.
     async fn run_post_ready(
         &self,
         daemon: &dyn Daemon,
@@ -191,8 +177,6 @@ impl Spaces {
                 require_ready_space(&tx.state(), &id)?;
                 let linked = records.links().assigned_items(&tx.state(), &id, kind)?;
                 let items = marked_items(linked, explicit, kind, &pulls)?;
-                // Linked-item marks replace a mark made while nothing was
-                // linked.
                 if items.iter().any(Option::is_some) {
                     records::delete(tx, &id, &[String::new()]);
                 }
@@ -215,9 +199,8 @@ impl Spaces {
             .await
     }
 
-    /// Withdraws every mark without a selection. `draft`, else `[pr]
-    /// draft_on_unready`, first returns their PRs to draft. A failure there
-    /// keeps the marks, so the withdrawal can be retried.
+    /// A failure to return PRs to draft keeps the marks, so the withdrawal can
+    /// be retried.
     pub async fn clear_ready(
         &self,
         daemon: &dyn Daemon,
@@ -256,7 +239,6 @@ impl Spaces {
         Ok(selected)
     }
 
-    /// Refuses an empty selection and an explicit item that is not marked.
     async fn selected_marks(
         &self,
         id: &SpaceId,
@@ -306,7 +288,6 @@ impl Spaces {
     }
 }
 
-/// The space itself when nothing is linked.
 fn marked_items(
     linked: Vec<ItemRef>,
     explicit: Option<ItemRef>,
@@ -364,7 +345,6 @@ fn ready_notice(marks: &[ReviewMark]) -> String {
     format!("marked ready for review: {items}")
 }
 
-/// CI runs take no marks.
 fn marked_kind(selection: &Selection) -> Result<Option<ItemKind>> {
     match selection.kind {
         Some(LinkKind::Ci) => bail!("CI runs are not marked ready for review"),
@@ -372,7 +352,6 @@ fn marked_kind(selection: &Selection) -> Result<Option<ItemKind>> {
     }
 }
 
-/// `marked_kind` has already refused a run.
 fn marked_item(explicit: Option<ItemRef>) -> Option<ItemRef> {
     explicit.filter(|item| item.kind().item().is_some())
 }

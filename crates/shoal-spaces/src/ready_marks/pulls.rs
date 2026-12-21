@@ -1,5 +1,3 @@
-//! Which linked PRs a ready mark may cover: open ones, and for a workspace
-//! only those whose head on the forge is its HEAD.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::forge::items::reference::ItemRef;
@@ -28,9 +26,6 @@ impl Pulls {
 }
 
 impl Spaces {
-    /// Reads each covered PR from the forge, and skips one that is not open
-    /// or, given the workspace's `head`, whose head on the forge is another
-    /// commit.
     pub(super) async fn markable_pulls(
         &self,
         daemon: &dyn Daemon,
@@ -59,7 +54,6 @@ impl Spaces {
         Ok(pulls)
     }
 
-    /// Leaves an unlinked one for marking to refuse.
     async fn covered_pulls(
         &self,
         space: &Space,

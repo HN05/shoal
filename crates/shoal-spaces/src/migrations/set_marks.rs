@@ -1,9 +1,8 @@
 use anyhow::{Result, bail};
 use rmpv::Value;
 
-/// Rewrite an in-chat alert mark to every agent the sender reached, which
-/// named no members, as one to a set with none: the build that marked it
-/// resolved its recipients only when the turn ended.
+/// The build that marked an alert to every agent the sender reached resolved
+/// its recipients only when the turn ended, so the mark named no members.
 pub(super) fn every_agent_as_no_members(record: &mut Value) -> Result<()> {
     let Some(alert) = field(record, "alert") else {
         return Ok(());

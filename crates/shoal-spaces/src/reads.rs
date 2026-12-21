@@ -1,6 +1,3 @@
-//! Read access to the worktrees of other spaces, which gives the reader's
-//! agent tool the worktree as a readable directory. See
-//! `docs/design/spaces.md#readers`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
@@ -18,9 +15,6 @@ use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 
 impl Spaces {
-    /// Give `reader` read access to the worktree of each of `targets`, and
-    /// return every access it has then. Refuses a worktree the reader
-    /// writes, and a target without a worktree here that agents may read.
     pub async fn read(
         &self,
         daemon: &dyn Daemon,
@@ -51,9 +45,7 @@ impl Spaces {
             .await
     }
 
-    /// Refuses before a start records anything unless each of `targets`
-    /// has a worktree here to read and `caller` reads that worktree.
-    /// Returns them by ID, which the start grants, so a number another
+    /// Returns the targets by ID, which the start grants, so a number another
     /// space takes meanwhile grants nothing the check did not reach.
     pub async fn check_reads(
         &self,
@@ -80,11 +72,9 @@ impl Spaces {
         Ok(checked)
     }
 
-    /// Make the space a start just recorded, `reader`, a reader of each of
-    /// `targets`, which the start checked, and return what it reads then,
-    /// unless it read none of them. A target removed or reserved since is
-    /// left out with a warning instead of failing the recorded start, as its
-    /// removal a moment later would end the reading and keep the reader.
+    /// A target removed or reserved since is left out with a warning instead of
+    /// failing the recorded start, as its removal a moment later would end the
+    /// reading and keep the reader.
     pub async fn read_for_start(
         &self,
         daemon: &dyn Daemon,
@@ -106,11 +96,9 @@ impl Spaces {
         (read, warnings)
     }
 
-    /// End `reader`'s read access to the worktree of each of `targets`,
-    /// and return the accesses it has then. Refuses a target whose
-    /// worktree it does not read, before it ends any, naming it as given:
-    /// the caller may reach the reader but not the target, so the refusal
-    /// tells nothing of a space the reader does not read.
+    /// Refuses a target by the name given: the caller may reach the reader but
+    /// not the target, so the refusal tells nothing of a space the reader does
+    /// not read.
     pub async fn unread(
         &self,
         reader: &SpaceId,
@@ -143,30 +131,25 @@ impl Spaces {
             .await
     }
 
-    /// The space `reader` as a reply to a change of what it reads shows it.
     pub async fn reads_of(&self, reader: &SpaceId) -> Result<Reads> {
         let reader = Box::new(self.space_by_id(reader).await?);
         Ok(Reads { reader })
     }
 
-    /// The spaces with read access to `worktree`, by name.
     pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {
         Ok(records::readers(&self.store.state(), worktree))
     }
 
-    /// The number of `worktree`, which must be on this machine.
     pub async fn worktree_number(&self, worktree: &WorktreeId) -> Result<WorktreeNumber> {
         let worktree = worktree.clone();
         crate::store::spaces::worktree_number(&self.store.state(), &worktree)
             .context("no such worktree here")
     }
 
-    /// Each space's access to `worktree`.
     pub fn worktree_accesses(&self, worktree: &WorktreeId) -> Vec<SpaceAccess> {
         records::accessors(&self.store.state(), worktree)
     }
 
-    /// The spaces with write access to the worktrees `reader` reads.
     pub async fn read_spaces(&self, reader: &SpaceId) -> Result<Vec<SpaceId>> {
         let state = self.store.state();
         let read = records::worktree_ids(&state, reader, Access::Read);
@@ -175,8 +158,6 @@ impl Spaces {
             .collect())
     }
 
-    /// The workspace `selector` names, once its worktree is ready, there and
-    /// verified as its own, so an agent may work in it or read it.
     pub async fn readable_worktree(
         &self,
         daemon: &dyn Daemon,
