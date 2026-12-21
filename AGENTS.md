@@ -306,13 +306,13 @@ unclear code, request a change to the code. Skip equivalent word choices.
 
 ### Checks
 
-Use the commands in `.shoal.toml`. For Rust, run `shoal run fmt -- --check`,
-`shoal run lint` and `shoal run test`. Add `shoal run doctest` for doctest
-changes. After changing the public API's methods or types, run `shoal run
-generate` and commit what it writes. Push without waiting for the full suite
-locally. CI verifies the branch. For a focused run, `shoal run test-affected`
-uses CI's nextest filter and workspace features. To debug local variables,
-build with `CARGO_PROFILE_DEV_DEBUG=full`.
+Use the commands in `.shoal.toml`. Before requesting a review of Rust
+changes, run `shoal run fmt -- --check`, `shoal run lint` and `shoal run
+test-affected`, which uses CI's nextest filter and workspace features. Add
+`shoal run doctest` for doctest changes. After changing the public API's
+methods or types, run `shoal run generate` and commit what it writes. Leave
+the full suite to CI. To debug local variables, build with
+`CARGO_PROFILE_DEV_DEBUG=full`.
 
 ### Isolation
 
@@ -451,7 +451,8 @@ File an issue for Shoal bugs and workflow improvements you discover.
    fixes added later. Include one `Closes #n` line per resolved issue.
    If main already fixes the assigned issue, verify it, comment with the
    commit or PR, close the issue and run `shoal done`. Skip the PR.
-3. Push the topic branch. Open or update the PR using
+3. Once the [review](#reviews) is clean, push the topic branch. Open or
+   update the PR using
    [the template](.forgejo/pull_request_template.md) and classification
    labels. Include [recordings](#terminal-recordings) for terminal changes.
 4. Watch CI, reviews and merge conflicts through completion. The user
@@ -459,9 +460,12 @@ File an issue for Shoal bugs and workflow improvements you discover.
 
 ### Reviews
 
-A Shoal reviewer reviews each commit of a branch. A push requests no
-review. Once the commits are ready, run `shoal review request`, and again
-after each change to them, including rebases. Use only
+A Shoal reviewer reviews each commit of a branch. Once the commits pass
+the [checks](#checks), run `shoal review request`. Push only after the
+review is clean: finished, with every finding resolved, as `shoal review ls`
+shows. Each push runs the full CI suite, so a push before a clean review
+spends CI on commits the findings will change. Request a review again after
+each change to the commits, including rebases. Use only
 classification labels at opening. Adding the `review` label requests a
 review from the forge.
 
@@ -469,8 +473,8 @@ Verify each finding against the code and callers. Run `shoal thread switch`
 for a valid finding, fix it with `git commit --fixup` into the commit that
 introduced it, and squash it with `git rebase --autosquash` onto the base,
 such as `origin/main`. Then resolve its thread as `fixed`. Settle other
-findings in their threads with evidence and the reviewer's agreement. Push
-the fixes and request a review again.
+findings in their threads with evidence and the reviewer's agreement.
+Request a review of the fixes and push them once that review is clean.
 
 When a fixed finding reopens, or findings keep hitting one code path, ask
 the reviewer in the thread whether the design causes them before patching
