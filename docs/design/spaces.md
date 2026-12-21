@@ -1378,7 +1378,11 @@ worktree here holds. A space reaches a worktree through its access to it:
 `read` or `write`, each with or without a hold, which keeps the worktree.
 A space has at most one access to a worktree, and a worktree is open to any
 number of spaces. A start gives its new space write access to the worktree
-it creates, with a hold, and the space's agent works there. A space's
+it creates, with a hold, and the space's agent works there. A reviewer's
+space gets read access with a hold instead, since the reviewer only reads.
+An agent works in a worktree its space reads or writes. Actions that change
+a worktree, such as pushing, `pr open`, `merge`, `refresh`, setup and
+restoring a checkpoint, need write access. A space's
 record names the one worktree its agent works in, whatever its access to
 it; its accesses hold the rest. A worktree belongs to its repository, not
 to a space. A start gives its worktree an ID of its own, which the owner

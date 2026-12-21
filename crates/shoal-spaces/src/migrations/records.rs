@@ -230,6 +230,31 @@ pub(super) fn grant_worktree_accesses(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// The daemon starts reviewers only in the `review` mode, so that mode
+/// finds them.
+pub(super) fn reviewers_read(db: &Connection) -> Result<()> {
+    let accesses = kept_moved::<Map<String, Value>>(db, "worktree_accesses")?;
+    for (key, space) in kept_moved::<Map<String, Value>>(db, "spaces")? {
+        let (Some("review"), Some(worktree)) = (
+            space.get("mode").and_then(Value::as_str),
+            space.get("worktree").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let id = key.as_str();
+        let written = (accesses.iter()).find(|(_, access)| {
+            access.get("space_id").and_then(Value::as_str) == Some(id)
+                && access.get("worktree_id").and_then(Value::as_str) == Some(worktree)
+                && access.get("access").and_then(Value::as_str) == Some("write")
+        });
+        if let Some((_, access)) = written {
+            let hold = access.get("hold").and_then(Value::as_bool) == Some(true);
+            put_access(db, id, worktree, "read", hold)?;
+        }
+    }
+    Ok(())
+}
+
 fn put_access(
     db: &Connection,
     space: &str,

@@ -201,7 +201,8 @@ impl Spaces {
             }
             AddedHead::Adopt(adopted) => {
                 let repository = crate::repository::Selector::from(repository);
-                let place = super::commits::NewPlace::of(None, new.held_by, new.parent);
+                let place =
+                    super::commits::NewPlace::of(None, new.held_by, (new.parent, new.access));
                 (self.adopt_worktree(daemon, repository, &adopted, place)).await?
             }
             AddedHead::CopyLinked { path, branch } => {

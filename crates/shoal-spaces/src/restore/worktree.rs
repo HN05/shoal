@@ -30,7 +30,7 @@ impl Spaces {
             id: Some(removed.space_id.clone()),
             worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
             path: None,
-            place: NewPlace::Below(parent),
+            place: NewPlace::below(parent),
         };
         let kept = Kept::of(removed, removed.kept_worktree()?)?;
         let opened = self.reopen_kept(daemon, kept, new, warnings).await;
@@ -392,21 +392,18 @@ fn restored_workspace(
     kept: Kept<'_>,
     new: NewRecord,
 ) -> super::super::workspace::NewWorkspace<'static> {
-    let (parent, held_by, converts) = new.place.into_parts();
+    let placed = new.place.into_new_workspace();
     super::super::workspace::NewWorkspace {
         options: crate::protocol::CreationOptions {
             name: Some(kept.name.clone()),
-            skip_setup: kept.worktree.setup_skipped || held_by.is_some(),
+            skip_setup: kept.worktree.setup_skipped || placed.held_by.is_some(),
             labels: kept.space_labels.cloned().unwrap_or_default(),
             disposable: kept.disposable,
             ..Default::default()
         },
         id: new.id,
         worktree: new.worktree,
-        parent,
-        held_by,
-        converts,
-        ..Default::default()
+        ..placed
     }
 }
 

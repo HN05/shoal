@@ -25,7 +25,7 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
             &*fixture,
             workspace,
             None,
-            Placement::Below(tree::Parent::root()),
+            Placement::Below(tree::Parent::root(), crate::model::Access::Write),
             (
                 WorktreePlan::Create(PendingWorktree::of(
                     (

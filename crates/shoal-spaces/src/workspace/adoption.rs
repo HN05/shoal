@@ -77,7 +77,7 @@ impl Spaces {
         let (commit, reference) = recorded_base(repo, &base).await?;
         let id = match &place {
             super::commits::NewPlace::HeldBy(holder) => holder.space.clone(),
-            super::commits::NewPlace::Below(_) | super::commits::NewPlace::Replacing(_) => {
+            super::commits::NewPlace::Below { .. } | super::commits::NewPlace::Replacing(_) => {
                 shoal_ids::space_ids::SpaceId::generate()
             }
         };
@@ -176,7 +176,8 @@ impl Spaces {
         // worktree.
         let mode = (new.converts.as_ref()).and_then(|converting| converting.mode().cloned());
         let pending = PendingWorktree::outside(source.to_owned(), new.git_profile, mode);
-        let place = super::commits::NewPlace::of(new.converts, new.held_by, new.parent);
+        let place =
+            super::commits::NewPlace::of(new.converts, new.held_by, (new.parent, new.access));
         let placement = self.placement(daemon, place).await?;
         let plan = (super::creation::WorktreePlan::Create(pending), chosen);
         let workspace = (self.insert_placed(daemon, workspace, None, placement, plan)).await?;

@@ -9,7 +9,7 @@ use crate::daemon::Daemon;
 use crate::{
     config::{Config, modes::ModeName},
     git::{self, default_branch::DefaultBranchLookup},
-    model::{Head, Repository, Workspace},
+    model::{Access, Head, Repository, Workspace},
     protocol::CreationOptions,
     state::WorkspaceState,
 };
@@ -50,6 +50,9 @@ pub struct NewWorkspace<'a> {
     pub pending: bool,
     pub files: Option<CommitId>,
     pub held_by: Option<Holder>,
+    /// The new space's access to the worktree it works in; a holder keeps
+    /// its own.
+    pub access: Access,
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +77,7 @@ impl Default for NewWorkspace<'_> {
             pending: false,
             files: None,
             held_by: None,
+            access: Access::Write,
         }
     }
 }
@@ -234,6 +238,7 @@ impl Spaces {
             pending,
             files,
             held_by,
+            access,
         } = new;
         let existing = match &source {
             WorkspaceSource::Existing { restores: None, .. } => Some(branch.as_str()),
@@ -285,7 +290,7 @@ impl Spaces {
                 workspace.builds_on = holder.builds_on;
                 Placement::Holding(holder.access)
             }
-            (None, None) => Placement::Below(self.parent_link(daemon, parent).await?),
+            (None, None) => Placement::Below(self.parent_link(daemon, parent).await?, access),
         };
         let record = Inserted {
             placement,

@@ -10,9 +10,10 @@ use crate::launches::workspace::pulls::fetch_pull_branch;
 use crate::{
     forge::PullRequest,
     git,
-    model::Workspace,
+    model::{Access, Workspace},
     protocol::{CommitStart, CreationOptions},
     scope::Caller,
+    workspace::NewWorkspace,
 };
 
 impl Spaces {
@@ -34,8 +35,16 @@ impl Spaces {
             priority: None,
         };
         let start = CommitStart::Revision(Some(commit.to_string()));
-        let parent = (parent, Caller::root());
-        (self.create_commit_workspace(daemon, repository.into(), parent, start, options)).await
+        // The reviewer only reads; the daemon still moves its worktree to each
+        // new head.
+        let new = NewWorkspace {
+            options,
+            parent,
+            access: Access::Read,
+            ..Default::default()
+        };
+        (self.create_commit_workspace_as(daemon, repository.into(), Caller::root(), start, new))
+            .await
     }
 
     pub async fn move_reviewer_workspace(
@@ -95,3 +104,6 @@ impl Spaces {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

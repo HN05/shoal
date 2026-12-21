@@ -29,7 +29,9 @@ The reviewer runs in a workspace of its own at the reviewed commit, without a
 branch or setup, below the workspace whose work it reviews. So it never sees
 or changes the agent's uncommitted work, and it goes with that workspace. Its
 mode denies pushes, merges and new issues and PRs; it only reads, and a
-suspicion only a run would settle goes into its finding.
+suspicion only a run would settle goes into its finding. Its space therefore
+has read access, with a hold, to its worktree, which the daemon moves to each
+new head.
 
 ### A request wakes the reviewer it has
 

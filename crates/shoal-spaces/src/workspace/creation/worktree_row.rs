@@ -25,8 +25,8 @@ fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result
 pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
-    base: Option<&WorktreeId>,
-    pending: Option<&PendingWorktree>,
+    access: Access,
+    (base, pending): (Option<&WorktreeId>, Option<&PendingWorktree>),
 ) -> Result<()> {
     let id = record.repository.worktree.id.clone();
     ensure_worktree_absent(&tx.state(), &id)?;
@@ -57,7 +57,7 @@ pub(super) fn record_worktree(
         rows::put(tx, &record.repository.worktree.id, plan);
     }
     let worktree = &record.repository.worktree.id;
-    crate::accesses::records::grant(tx, &record.id, worktree, Access::Write, true);
+    crate::accesses::records::grant(tx, &record.id, worktree, access, true);
     crate::worktree_removals::records::give_back(tx, worktree);
     Ok(())
 }

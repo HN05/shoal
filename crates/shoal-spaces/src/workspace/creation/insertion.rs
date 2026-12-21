@@ -2,7 +2,7 @@ use super::{PendingWorktree, ReplacedChat, worktree_row};
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::fsutil::off_runtime;
-use crate::model::Workspace;
+use crate::model::{Access, Workspace};
 use crate::workspace::{availability, ownership::claims_git_dir, stack};
 use crate::{Spaces, spaces, store, tree};
 use anyhow::{Context, Result, ensure};
@@ -34,7 +34,9 @@ impl Spaces {
     ) -> Result<Placement> {
         use crate::workspace::commits::NewPlace;
         Ok(match place {
-            NewPlace::Below(parent) => Placement::Below(self.parent_link(daemon, parent).await?),
+            NewPlace::Below { parent, access } => {
+                Placement::Below(self.parent_link(daemon, parent).await?, access)
+            }
             NewPlace::HeldBy(holder) => Placement::Holding(holder.access),
             NewPlace::Replacing(chat) => Placement::Replacing(chat),
         })
@@ -68,7 +70,7 @@ impl Spaces {
     ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(_) | Placement::TakingTask | Placement::Holding(_) => record,
+            Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => record,
         };
         ensure!(
             worktree.plan().is_some() == record.checkout.is_pending(),
@@ -134,7 +136,7 @@ fn record_workspace(
 ) -> Result<(Workspace, FollowUps)> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
-        Placement::Below(_) | Placement::TakingTask | Placement::Holding(_) => None,
+        Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => None,
     };
     availability::ensure_branch_available(
         &tx.state(),
@@ -166,14 +168,19 @@ fn record_workspace(
     };
     match &placement {
         // Recorded first, so the workspace's creation names it.
-        Placement::Below(parent) => {
+        Placement::Below(parent, _) => {
             tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
         }
         Placement::Holding(_) => ensure_holder_stays(&tx.state(), &record.id, held)?,
         Placement::Replacing(_) | Placement::TakingTask => {}
     }
+    let access = match placement {
+        Placement::Below(_, access) | Placement::Holding(access) => access,
+        Placement::Replacing(_) | Placement::TakingTask => Access::Write,
+    };
     let mut record = record;
-    worktree_row::record_worktree(tx, &mut record, base_worktree.as_ref(), worktree.plan())?;
+    let worktree_plan = (base_worktree.as_ref(), worktree.plan());
+    worktree_row::record_worktree(tx, &mut record, access, worktree_plan)?;
     let worktree = record.repository.worktree.id.clone();
     // Named first, so a conversion's event names the worktree. A
     // new space's record names it from the start.
@@ -181,8 +188,7 @@ fn record_workspace(
         spaces::records::work_in(tx, &record.id, Some(&worktree));
     }
     let (number, follow_ups) = match &placement {
-        Placement::Holding(access) => {
-            crate::accesses::records::grant(tx, &record.id, &worktree, *access, true);
+        Placement::Holding(_) => {
             let number = shoal_store::spaces::space(&tx.state(), &record.id)
                 .context("the space that holds the worktree went")?
                 .number
@@ -197,7 +203,7 @@ fn record_workspace(
             crate::tasks::take_for_workspace(tx, &record.id)?,
             FollowUps::default(),
         ),
-        Placement::Below(_) => spaces::records::record_opened(
+        Placement::Below(..) => spaces::records::record_opened(
             tx,
             records,
             &spaces::records::NewSpace {
@@ -244,10 +250,10 @@ pub(super) struct Inserted {
 }
 
 pub(in crate::workspace) enum Placement {
-    Below(tree::Parent),
+    Below(tree::Parent, Access),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
-    Holding(crate::model::Access),
+    Holding(Access),
 }
 
 pub(in crate::workspace) struct RecordedWorkspace {

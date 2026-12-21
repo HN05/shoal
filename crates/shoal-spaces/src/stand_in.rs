@@ -171,7 +171,7 @@ impl Fixture {
         repository: &shoal_ids::repository_ids::RepositoryId,
         path: &std::path::Path,
     ) -> anyhow::Result<crate::model::Workspace> {
-        let place = crate::workspace::commits::NewPlace::Below(SpaceId::root());
+        let place = crate::workspace::commits::NewPlace::below(SpaceId::root());
         (self
             .spaces
             .adopt_worktree(&**self, repository.into(), path, place))

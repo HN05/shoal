@@ -19,7 +19,8 @@ use super::super::workspace::{
 use crate::{
     git,
     model::{
-        Base, Checkout, Head, MadeFor, OpenedWorkspace, Repository, StartingCommit, Workspace,
+        Access, Base, Checkout, Head, MadeFor, OpenedWorkspace, Repository, StartingCommit,
+        Workspace,
     },
     protocol::{CommitStart, CreationOptions, PullHead},
     scope::Caller,
@@ -59,7 +60,11 @@ pub struct NewRecord {
 
 #[derive(Debug)]
 pub enum NewPlace {
-    Below(SpaceId),
+    /// A new space below `parent`, with `access` to the worktree it works in.
+    Below {
+        parent: SpaceId,
+        access: Access,
+    },
     HeldBy(super::creation::Holder),
     Replacing(Box<dyn super::creation::ReplacedChat>),
 }
@@ -68,26 +73,37 @@ impl NewPlace {
     pub(crate) fn of(
         converts: Option<Box<dyn super::creation::ReplacedChat>>,
         held_by: Option<super::creation::Holder>,
-        parent: SpaceId,
+        (parent, access): (SpaceId, Access),
     ) -> Self {
         match (converts, held_by) {
             (Some(chat), _) => Self::Replacing(chat),
             (None, Some(holder)) => Self::HeldBy(holder),
-            (None, None) => Self::Below(parent),
+            (None, None) => Self::Below { parent, access },
         }
     }
 
-    pub(crate) fn into_parts(
-        self,
-    ) -> (
-        SpaceId,
-        Option<super::creation::Holder>,
-        Option<Box<dyn super::creation::ReplacedChat>>,
-    ) {
+    pub(crate) fn below(parent: SpaceId) -> Self {
+        Self::Below {
+            parent,
+            access: Access::Write,
+        }
+    }
+
+    pub(crate) fn into_new_workspace(self) -> NewWorkspace<'static> {
         match self {
-            Self::Below(parent) => (parent, None, None),
-            Self::HeldBy(holder) => (SpaceId::root(), Some(holder), None),
-            Self::Replacing(chat) => (SpaceId::root(), None, Some(chat)),
+            Self::Below { parent, access } => NewWorkspace {
+                parent,
+                access,
+                ..Default::default()
+            },
+            Self::HeldBy(holder) => NewWorkspace {
+                held_by: Some(holder),
+                ..Default::default()
+            },
+            Self::Replacing(chat) => NewWorkspace {
+                converts: Some(chat),
+                ..Default::default()
+            },
         }
     }
 }
@@ -101,14 +117,25 @@ impl Spaces {
         start: CommitStart,
         options: CreationOptions,
     ) -> Result<Workspace> {
-        let priority = self
-            .given_priority(daemon, caller, options.priority)
-            .await?;
         let new = NewWorkspace {
             options,
             parent,
             ..Default::default()
         };
+        (self.create_commit_workspace_as(daemon, repository, caller, start, new)).await
+    }
+
+    pub(crate) async fn create_commit_workspace_as(
+        &self,
+        daemon: &dyn Daemon,
+        repository: crate::repository::Selector,
+        caller: &Caller,
+        start: CommitStart,
+        new: NewWorkspace<'_>,
+    ) -> Result<Workspace> {
+        let priority = self
+            .given_priority(daemon, caller, new.options.priority)
+            .await?;
         let workspace = self
             .create_at_commit_start(daemon, repository, start, new)
             .await?;
@@ -204,6 +231,7 @@ impl Spaces {
             git_profile,
             converts,
             held_by,
+            access,
             ..
         }: NewWorkspace<'_>,
         git: gates::Gate,
@@ -222,7 +250,7 @@ impl Spaces {
             id: None,
             worktree: None,
             path,
-            place: NewPlace::of(converts, held_by, parent),
+            place: NewPlace::of(converts, held_by, (parent, access)),
         };
         let plan = PendingWorktree::commit(head, git_profile, mode);
         let workspace = self
@@ -524,7 +552,7 @@ impl Spaces {
         let path = (self.new_workspace_path(daemon, repo, directory, new.path)).await?;
         let holder = match &new.place {
             NewPlace::HeldBy(holder) => Some(holder.space.clone()),
-            NewPlace::Below(_) | NewPlace::Replacing(_) => None,
+            NewPlace::Below { .. } | NewPlace::Replacing(_) => None,
         };
         let id = holder.or(new.id).unwrap_or_else(SpaceId::generate);
         let state = WorkspaceState::Preparing;

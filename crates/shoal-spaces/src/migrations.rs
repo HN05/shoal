@@ -35,7 +35,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 47,
+    version: 48,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -229,6 +229,11 @@ const MIGRATIONS: &[Migration] = &[
             kind: "chat_marks",
             rewrite: set_marks::every_agent_as_no_members,
         }])),
+    ),
+    (
+        48,
+        include_str!("migrations/0048_reviewers_read.sql"),
+        Some(Step::Before(records::reviewers_read)),
     ),
 ];
 
