@@ -93,6 +93,9 @@ pub struct AgentQueue {
     /// How the latest admission pass counted builds, by which `shoal
     /// queue` lists what each running build reserves as admission does.
     counting: StdMutex<running::Counting>,
+    /// How the latest admission pass counted the machine's memory, which
+    /// `shoal queue` lists.
+    memory_account: StdMutex<Option<shoal_protocol::model::MemoryAccount>>,
     /// The issues, PRs and CI runs that pooled starts wait for that this
     /// machine's forge lookups found cleared, for each start that waited
     /// for them then. No record keeps a pooled start's blockers here to

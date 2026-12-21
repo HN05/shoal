@@ -1,7 +1,11 @@
 //! The admitted commands and seed builds, with what admission reserves for
-//! each, which `shoal queue` lists.
+//! each, and how it counted the machine's memory, which `shoal queue` lists.
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{byte_counts::ByteCount, model::Reservation, time::UnixTime};
+use shoal_protocol::{
+    byte_counts::ByteCount,
+    model::{MemoryAccount, Reservation},
+    time::UnixTime,
+};
 
 use super::{AgentQueue, Measured, OneShot, OneShotWork, oneshot_id};
 use crate::capacity::MachineCap;
@@ -45,6 +49,14 @@ impl AgentQueue {
 
     pub fn counting(&self) -> Counting {
         *self.counting.lock().unwrap()
+    }
+
+    pub fn keep_memory_account(&self, account: Option<MemoryAccount>) {
+        *self.memory_account.lock().unwrap() = account;
+    }
+
+    pub fn memory_account(&self) -> Option<MemoryAccount> {
+        *self.memory_account.lock().unwrap()
     }
 
     pub fn running_oneshots(&self) -> Vec<RunningOneShot> {

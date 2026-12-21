@@ -1450,6 +1450,65 @@
   },
   {
     "entries": [],
+    "loads": [
+      {
+        "here": true,
+        "memory": {
+          "at": 1797818400,
+          "available": 22548578304,
+          "below_warning": 54760833024,
+          "bookings": {
+            "agent_start": 2147483648,
+            "builds": 3221225472,
+            "jobs": 0,
+            "margins": 1073741824,
+            "starting_agents": 2
+          },
+          "left": 0,
+          "outside": 31138512896,
+          "outside_margin": 2147483648,
+          "short": 2147483648,
+          "swap_covered": 0,
+          "total": 68719476736,
+          "unused": 6442450944,
+          "warning_percent": 80
+        }
+      },
+      {
+        "here": false,
+        "machine": {
+          "id": "desktop",
+          "name": "desktop"
+        },
+        "memory": {
+          "at": 1797818400,
+          "available": 21474836480,
+          "below_warning": 13958643712,
+          "bookings": {
+            "agent_start": 2147483648,
+            "builds": 0,
+            "jobs": 8589934592,
+            "margins": 0,
+            "starting_agents": 0
+          },
+          "left": 2147483648,
+          "limit_unused": 10737418240,
+          "outside_margin": 1073741824,
+          "short": 0,
+          "swap_covered": 1073741824,
+          "total": 34359738368,
+          "unused": 10737418240,
+          "warning_percent": 80
+        }
+      },
+      {
+        "here": false,
+        "machine": {
+          "id": "laptop",
+          "name": "laptop"
+        }
+      }
+    ],
     "running": [
       {
         "kind": "command",
@@ -1464,8 +1523,11 @@
         "space_id": "space 0"
       },
       {
-        "elsewhere": true,
         "kind": "job",
+        "machine": {
+          "id": "desktop",
+          "name": "desktop"
+        },
         "name": "rust",
         "repository": {
           "name": "shoal",

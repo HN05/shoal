@@ -9,6 +9,7 @@ use std::{
 use super::Entries;
 
 mod found;
+mod machine_loads;
 mod machines;
 mod pooled;
 mod queue_groups;
@@ -19,11 +20,12 @@ mod tree;
 
 pub use found::found_lines;
 pub(in crate::cli::ui) use found::judged_found_lines;
+pub use machine_loads::machine_load_lines;
 pub use machines::Machines;
 use pooled::{pooled_cells, pooled_repository};
 pub use queue_groups::{group_queue, queue_lines};
 pub use remote::{judged_remote_rows, remote_rows};
-pub use running_builds::running_build_lines;
+use running_builds::running_build_lines;
 pub use statuses::Statuses;
 pub use tree::{Elsewhere, Listing, space_tree_rows};
 

@@ -229,5 +229,7 @@ crate::output::one_of! {
     }
 }
 
+pub mod memory;
+
 #[cfg(test)]
 mod tests;

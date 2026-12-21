@@ -90,6 +90,7 @@ pub struct Limits {
 struct Measured {
     sample: capacity::HostSample,
     memory: capacity::MemoryRead,
+    reserve: capacity::Reserve,
 }
 
 /// A pooled start or CI job the hub granted this machine, which has yet to
@@ -1537,12 +1538,15 @@ impl Agents {
         let overload = &config.machine.overload;
         let activities = self.activities(slots, jobs);
         let (measured, cap, activities) = self.measure(daemon, overload, activities).await?;
-        let sample = measured.sample;
         let counted = || capacity::Agents::count(activities.iter().copied());
         self.agent_queue.keep_counting(Counting {
             cap,
             unestimated: counted().agent_memory(),
         });
+        let memory = (&measured.memory, measured.reserve);
+        let account = capacity::account(memory, counted(), overload, UnixTime::now());
+        self.agent_queue.keep_memory_account(account);
+        let sample = measured.sample;
         let room = capacity::room(&sample, counted(), overload);
         let max_jobs = config.machine.max_jobs;
         let mut limits = Limits {
@@ -1631,7 +1635,12 @@ impl Agents {
             outside: outside_memory::margin(&self.store.state(), UnixTime::now()),
         };
         let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.free_space);
-        Ok((Measured { sample, memory }, cap, activities))
+        let measured = Measured {
+            sample,
+            memory,
+            reserve,
+        };
+        Ok((measured, cap, activities))
     }
 
     fn covered_reserve(&self, daemon: &dyn Daemon, pool: u64) -> u64 {

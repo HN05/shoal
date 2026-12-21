@@ -8,9 +8,10 @@ use crate::{
     client::output::queue::reservation_label,
 };
 
-/// A heading, then a row for each of `running`, none where nothing runs.
+/// `heading`, then a row for each of `running`, none where nothing runs.
 pub fn running_build_lines(
-    running: &[RunningBuild],
+    heading: String,
+    running: &[&RunningBuild],
     numbers: &SpaceNumbers,
     palette: Palette,
 ) -> Vec<String> {
@@ -30,7 +31,7 @@ pub fn running_build_lines(
         ]
     });
     let rows = aligned(cells.collect(), palette);
-    std::iter::once("Running".to_owned()).chain(rows).collect()
+    std::iter::once(heading).chain(rows).collect()
 }
 
 #[cfg(test)]

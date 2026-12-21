@@ -77,6 +77,10 @@ impl Queue for Holding {
         Absent.running_builds()
     }
 
+    fn memory_account(&self) -> Option<shoal_protocol::model::MemoryAccount> {
+        Absent.memory_account()
+    }
+
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
         HashMap::new()
     }

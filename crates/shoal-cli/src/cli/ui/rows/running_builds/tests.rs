@@ -14,7 +14,7 @@ fn build(name: &str, kind: QueueKind, runs: Option<&str>) -> RunningBuild {
             reserves: ByteCount(1 << 30),
             predicted_from: Some(3),
         },
-        elsewhere: false,
+        machine: None,
         repository: None,
     }
 }
@@ -26,7 +26,8 @@ fn running_builds_list_under_a_heading_with_their_space_and_what_they_reserve() 
         build("seed", QueueKind::SeedBuild, None),
     ];
     let numbers = SpaceNumbers::from([("ui".into(), 12.into())]);
-    let lines = running_build_lines(&running, &numbers, Palette::stdout(true));
+    let running: Vec<&RunningBuild> = running.iter().collect();
+    let lines = running_build_lines("Running".into(), &running, &numbers, Palette::stdout(true));
     assert_eq!(
         lines,
         [
@@ -39,6 +40,11 @@ fn running_builds_list_under_a_heading_with_their_space_and_what_they_reserve() 
 
 #[test]
 fn nothing_running_lists_nothing() {
-    let lines = running_build_lines(&[], &SpaceNumbers::new(), Palette::stdout(true));
+    let lines = running_build_lines(
+        "Running".into(),
+        &[],
+        &SpaceNumbers::new(),
+        Palette::stdout(true),
+    );
     assert!(lines.is_empty());
 }

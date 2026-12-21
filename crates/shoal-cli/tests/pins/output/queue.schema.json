@@ -29,6 +29,43 @@
       ],
       "type": "string"
     },
+    "Bookings": {
+      "properties": {
+        "agent_start": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "builds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jobs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "margins": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "starting_agents": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "starting_agents",
+        "agent_start",
+        "jobs",
+        "builds",
+        "margins"
+      ],
+      "type": "object"
+    },
     "CommitId": {
       "type": "string"
     },
@@ -928,6 +965,37 @@
       ],
       "type": "object"
     },
+    "MachineLoad": {
+      "properties": {
+        "here": {
+          "type": "boolean"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Machine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MemoryAccount"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "here"
+      ],
+      "type": "object"
+    },
     "Margin": {
       "properties": {
         "errors": {
@@ -947,6 +1015,92 @@
     },
     "MemberId": {
       "type": "string"
+    },
+    "MemoryAccount": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "available": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "below_warning": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bookings": {
+          "$ref": "#/$defs/Bookings"
+        },
+        "left": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limit_unused": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "outside": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "outside_margin": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "short": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swap_covered": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unused": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warning_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "total",
+        "available",
+        "warning_percent",
+        "below_warning",
+        "swap_covered",
+        "outside_margin",
+        "unused",
+        "bookings",
+        "left",
+        "short"
+      ],
+      "type": "object"
     },
     "MemoryLevel": {
       "properties": {
@@ -1598,6 +1752,12 @@
             "null"
           ]
         },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/MachineLoad"
+          },
+          "type": "array"
+        },
         "pooled": {
           "items": {
             "$ref": "#/$defs/PooledEntry"
@@ -1706,11 +1866,18 @@
     },
     "RunningBuild": {
       "properties": {
-        "elsewhere": {
-          "type": "boolean"
-        },
         "kind": {
           "$ref": "#/$defs/QueueKind"
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Machine"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "$ref": "#/$defs/SpaceName"

@@ -642,6 +642,38 @@ instead. A disk hold names the filesystem with the least free space, that
 space, and the space at which admission opens again. The entries it holds then
 say only `held`.
 
+### What holds the memory
+
+Above the entries, the listing shows how admission counted each machine's
+memory at its latest reading, under `Memory, read <time>`, or `Memory on
+<machine>, read <time>` where it lists several machines. Admission reads memory
+on each pass that weighs waiting work, so on an idle queue the time shows how
+old the account is. It steps from RAM to the room for new work:
+
+```
+Memory, read 2026-12-20 14:02
+  21.0 GiB of 64.0 GiB RAM available, 43.0 GiB in use
+    51.0 GiB below the 80% warning, less the 43.0 GiB in use
+  - 2.0 GiB kept for memory outside Shoal, now 29.0 GiB, to grow
+  = 6.0 GiB unused
+  - 4.0 GiB booked by 2 starting agents, 2.0 GiB each
+  - 3.0 GiB that running commands and seed builds have yet to use
+  - 1.0 GiB for their margins, pooled, which they use last
+  = 0 B left for new work, bookings pass it by 2.0 GiB
+```
+
+Available RAM can pass what is left for new work by far. Admission plans
+below the warning threshold, keeps room for memory outside Shoal to grow,
+and counts the bookings: what running work is expected to use beyond what it
+holds now. Swap on disk that holds the running builds' margins adds them
+back. Where the memory limit on Shoal's work leaves less than RAM, its room
+replaces RAM's. A machine with memory protection off shows no section.
+
+Under `Running`, each command, seed build and CI job on that machine then
+shows what it holds and what admission reserves for it beyond that. A
+waiting entry's `left` is what this room leaves it once the work ranked
+above it took its share.
+
 ### Why an entry waits
 
 Each waiting entry is in one of four states:
@@ -779,6 +811,16 @@ Each `entry` gives:
   and tier with `serves` from the work that starts from its seed. One that no
   waiting work needs has `last` set to `seed_build`, which puts it after
   every priority.
+
+`running` lists the commands, seed builds and CI jobs each machine runs, each
+with its `reservation`, its `holds` and `reserves` bytes, and for another
+machine's, that `machine`. `loads` gives each listed machine's `memory`, as
+[What holds the memory](#what-holds-the-memory) shows it: the `total`,
+`available` and `below_warning` bytes of RAM at its `warning_percent`, the
+`swap_covered` margins, the `outside` memory and its `outside_margin`, the
+`limit_unused` bytes under the work's limit where they decide, the `unused`
+bytes, the `bookings` (`starting_agents` at `agent_start` bytes each, `jobs`,
+`builds` and pooled `margins`), and the `left` and `short` bytes.
 
 `shoal list --json` stays a list of workspaces.
 

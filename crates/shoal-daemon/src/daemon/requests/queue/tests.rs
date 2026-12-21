@@ -133,6 +133,23 @@ async fn join_with_fedora(
     (link, forwarded)
 }
 
+/// Fedora's answer to a listing of its own queue, which holds `entries`.
+fn fedora_queue(entries: Vec<QueueEntry>) -> Body {
+    let entries = (entries.into_iter())
+        .map(|entry| MachineEntry {
+            machine: None,
+            here: true,
+            repository: None,
+            entry,
+        })
+        .collect();
+    let queues = Queues {
+        entries,
+        ..Queues::default()
+    };
+    Body::QueuesEverywhere(queues.into_parts())
+}
+
 /// The space `id`, numbered `number`, as fedora reports it to the hub.
 fn on_fedora(id: &str, number: u32) -> Listed {
     serde_json::from_value(serde_json::json!({
@@ -182,7 +199,7 @@ async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positio
     (manager.store.write(move |tx| seeds::queue_entry(tx, &near)))
         .await
         .unwrap();
-    let fedora = Body::QueueEntries(vec![waiting("away", "shoal")]);
+    let fedora = fedora_queue(vec![waiting("away", "shoal")]);
     let (_link, forwarded) = join_with_fedora(&manager, fedora).await;
 
     let queues = listed_queues(&manager, QueueMethod::ListQueueEverywhere).await;
@@ -213,7 +230,7 @@ async fn the_queue_lists_every_machine_s_entries_with_their_machines_and_positio
     assert_eq!(unreachable, ["mac"]);
     assert_eq!(
         *forwarded.lock().unwrap(),
-        [serde_json::json!("list_queue")]
+        [serde_json::json!({"list_machine_queue": "here"})]
     );
 }
 
@@ -317,7 +334,7 @@ async fn a_space_of_another_machine_names_its_agent_entry_there() {
         waiting_in_away("tests", "command"),
         waiting_in_away("restore", "restore"),
     ];
-    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(entries)).await;
+    let (_link, _) = join_with_fedora(&manager, fedora_queue(entries)).await;
 
     let named = target(&manager, "s70", Caller::root()).await.unwrap();
 
@@ -336,7 +353,7 @@ async fn a_space_with_several_commands_elsewhere_is_ambiguous() {
         waiting_in_away("tests", "command"),
         waiting_in_away("lint", "command"),
     ];
-    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(entries)).await;
+    let (_link, _) = join_with_fedora(&manager, fedora_queue(entries)).await;
 
     let refused = target(&manager, "s70", Caller::root()).await.unwrap_err();
 
@@ -384,7 +401,7 @@ async fn a_space_names_its_launch_here_within_the_caller_s_scope() {
 #[tokio::test]
 async fn a_selector_that_names_nothing_waiting_is_refused() {
     let (_temp, manager) = manager().await;
-    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(Vec::new())).await;
+    let (_link, _) = join_with_fedora(&manager, fedora_queue(Vec::new())).await;
     // A picked entry that left the queue is named by its ID, which names
     // no space either.
     let gone = "0b5c3d64-8f53-4ad9-9a3c-2f3e7c1f8a01";

@@ -19,9 +19,9 @@ pub(super) async fn list(
     ui::group_queue(&mut queues);
     let rows = queued_agents::rows(ctx, &queues.entries, &queues.pooled, true).await?;
     let lines = ui::queue_lines(&queues, rows);
-    let running = running_lines(ctx, &queues).await?;
+    let machines = machine_lines(ctx, &queues).await?;
     ctx.show_listing(machine.as_ref(), queues, |queues| {
-        for line in running {
+        for line in machines {
             outln!("{line}");
         }
         if queues.entries.is_empty() && queues.pooled.is_empty() {
@@ -37,13 +37,13 @@ pub(super) async fn list(
     Ok(0)
 }
 
-/// The builds `queues` lists as running, which JSON output needs no lines
-/// for.
-async fn running_lines(ctx: &CommandContext<QueueArgs>, queues: &Queues) -> Result<Vec<String>> {
-    if ctx.json || queues.running.is_empty() {
+/// What holds each machine's memory in `queues`, which JSON output needs
+/// no lines for.
+async fn machine_lines(ctx: &CommandContext<QueueArgs>, queues: &Queues) -> Result<Vec<String>> {
+    if ctx.json {
         return Ok(Vec::new());
     }
     let numbers = queued_agents::space_numbers(ctx).await?;
     let palette = crate::cli::output::Palette::stdout(ctx.json);
-    Ok(ui::running_build_lines(&queues.running, &numbers, palette))
+    Ok(ui::machine_load_lines(queues, &numbers, palette))
 }

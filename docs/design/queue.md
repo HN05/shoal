@@ -1871,6 +1871,18 @@ memory warning running agents get, with how many entries it holds: an agent
 told that memory holds 18 entries knows its own work is what keeps them
 waiting.
 
+A wait for memory names what the entry needs and what is left, which
+says nothing about what holds the rest. RAM the kernel counts available can
+pass what admission leaves by many gigabytes, and the difference lies in
+bookings no reading shows. Each reading admission takes therefore keeps its
+memory account: the RAM below the warning threshold, what is in use, the
+margins swap holds, the margin outside memory keeps, the memory limit where
+it decides, and what starting agents, CI jobs, builds and their pooled
+margins book. The listing shows each machine's account beside its running
+builds, so whoever reads a stuck queue tells a real shortage from a booking
+without reading the store. Another machine of the hub answers with its own
+account and builds, as it answers with its entries.
+
 A coordinator hears nothing when a child's start is held or released. Holds
 change with every pass, and a coordinator can rarely act on one, so the
 alerts would be noise. A space's `session` section and `shoal list` show the state

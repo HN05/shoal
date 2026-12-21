@@ -8,7 +8,9 @@ use shoal_protocol::hub::{
     directory::{HubView, Listed, ListedRepository, RepositoryOrigin},
 };
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::model::{MachineEntry, PooledEntry, QueueEntry, Queues, UnreachableQueue};
+use shoal_protocol::model::{
+    MachineEntry, MachineLoad, PooledEntry, QueueEntry, QueuePart, Queues, UnreachableQueue,
+};
 use shoal_protocol::protocol::{Body, Operation, QueueMethod};
 
 use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
@@ -16,7 +18,7 @@ use crate::{Coordination, daemon::Daemon, scope::Caller, time::UnixTime};
 /// One slow machine holds up no listing.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
-type Answer = Result<Vec<QueueEntry>, String>;
+type Answer = Result<Queues, String>;
 
 mod targets;
 
@@ -29,10 +31,10 @@ impl Coordination {
     ) -> Result<Queues> {
         let Location::Other(id) = location else {
             let here = self.visible_queue(daemon).await?;
-            let running = daemon.queue().running_builds().await?;
             return Ok(Queues {
-                running,
-                ..listing(here, None, Vec::new(), &[])
+                running: daemon.queue().running_builds().await?,
+                loads: vec![load_here(daemon, None)],
+                ..listing(here, None, Vec::new())
             });
         };
         let view = hub_view(daemon)
@@ -43,48 +45,52 @@ impl Coordination {
             .directory
             .machine(&id)
             .with_context(|| format!("the hub lists no machine {id}"))?;
-        let list = QueueMethod::ListMachineQueue(Location::Here);
-        let parts = ask_queue(daemon, machine, caller, list)
-            .await
-            .map_err(anyhow::Error::msg)?;
-        let mut queues = Queues::from_parts(parts);
         let repositories = &view.directory.repositories;
-        queues.entries = queues
-            .entries
-            .into_iter()
-            .map(|listed| elsewhere(machine, listed.entry, repositories))
-            .collect();
-        for build in &mut queues.running {
-            build.elsewhere = true;
-            build.repository = origin(machine, &build.repository_id, repositories);
-        }
-        Ok(queues)
+        other_queue(daemon, machine, caller, repositories)
+            .await
+            .map_err(anyhow::Error::msg)
     }
 
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let running = daemon.queue().running_builds().await?;
         let here = self.visible_queue(daemon).await?;
-        let queues = with_others(daemon, caller, here).await;
-        Ok(Queues { running, ..queues })
+        let mut queues = with_others(daemon, caller, here).await;
+        queues.running.splice(0..0, running);
+        Ok(queues)
+    }
+}
+
+/// What holds this machine's memory, which a hub names `machine`.
+fn load_here(daemon: &dyn Daemon, machine: Option<Machine>) -> MachineLoad {
+    MachineLoad {
+        machine,
+        here: true,
+        memory: daemon.queue().memory_account(),
     }
 }
 
 async fn with_others(daemon: &dyn Daemon, caller: &Caller, here: Vec<QueueEntry>) -> Queues {
     let view = match hub_view(daemon).await {
         Ok(view) => view,
-        Err(error) => return without_hub(here, error),
+        Err(error) => return without_hub(daemon, here, error),
     };
     let Some(view) = view else {
-        return listing(here, None, Vec::new(), &[]);
+        return Queues {
+            loads: vec![load_here(daemon, None)],
+            ..listing(here, None, Vec::new())
+        };
     };
     let own = own_machine(&view);
-    let others = (view.directory.machines.iter()).filter(|member| member.id != view.machine);
-    let answers = join_all(
-        others.map(|member| async { (member.clone(), other_queue(daemon, member, caller).await) }),
-    );
-    let answers = answers.await;
     let repositories = &view.directory.repositories;
-    let mut queues = listing(here, own, answers, repositories);
+    let others = (view.directory.machines.iter()).filter(|member| member.id != view.machine);
+    let answers = join_all(others.map(|member| async {
+        let answer = other_queue(daemon, member, caller, repositories).await;
+        (member.clone(), answer)
+    }));
+    let answers = answers.await;
+    let load = load_here(daemon, own.clone());
+    let mut queues = listing(here, own, answers);
+    queues.loads.insert(0, load);
     queues.pooled = pooled_entries(view.directory.pooled);
     queues
 }
@@ -99,8 +105,34 @@ async fn hub_view(daemon: &dyn Daemon) -> Result<Option<HubView>, String> {
     }
 }
 
-async fn other_queue(daemon: &dyn Daemon, member: &Member, caller: &Caller) -> Answer {
-    ask_queue(daemon, member, caller, QueueMethod::ListQueue).await
+/// Another machine's queue, its running builds and its memory, each named
+/// after `member`.
+async fn other_queue(
+    daemon: &dyn Daemon,
+    member: &Member,
+    caller: &Caller,
+    repositories: &[ListedRepository],
+) -> Answer {
+    let list = QueueMethod::ListMachineQueue(Location::Here);
+    let parts: Vec<QueuePart> = ask_queue(daemon, member, caller, list).await?;
+    Ok(named_after(member, Queues::from_parts(parts), repositories))
+}
+
+/// The `queues` another machine, `member`, listed of its own, each part
+/// named after that machine, with its repositories as `repositories` tell
+/// them.
+fn named_after(member: &Member, mut queues: Queues, repositories: &[ListedRepository]) -> Queues {
+    queues.entries = (queues.entries.into_iter())
+        .map(|listed| elsewhere(member, listed.entry, repositories))
+        .collect();
+    for build in &mut queues.running {
+        build.machine = Some(Machine::from(member));
+        build.repository = origin(member, &build.repository_id, repositories);
+    }
+    for load in &mut queues.loads {
+        (load.machine, load.here) = (Some(Machine::from(member)), false);
+    }
+    queues
 }
 
 async fn ask_queue<T: TryFrom<Body, Error = anyhow::Error>>(
@@ -150,19 +182,15 @@ fn own_machine(view: &HubView) -> Option<Machine> {
         .map(Machine::from)
 }
 
-fn without_hub(here: Vec<QueueEntry>, error: String) -> Queues {
+fn without_hub(daemon: &dyn Daemon, here: Vec<QueueEntry>, error: String) -> Queues {
     Queues {
         hub_unreachable: Some(error),
-        ..listing(here, None, Vec::new(), &[])
+        loads: vec![load_here(daemon, None)],
+        ..listing(here, None, Vec::new())
     }
 }
 
-fn listing(
-    here: Vec<QueueEntry>,
-    own: Option<Machine>,
-    others: Vec<(Member, Answer)>,
-    repositories: &[ListedRepository],
-) -> Queues {
+fn listing(here: Vec<QueueEntry>, own: Option<Machine>, others: Vec<(Member, Answer)>) -> Queues {
     let mut queues = Queues {
         entries: (here.into_iter())
             .map(|entry| MachineEntry {
@@ -176,8 +204,11 @@ fn listing(
     };
     for (member, answer) in others {
         match answer {
-            Ok(entries) => (queues.entries)
-                .extend((entries.into_iter()).map(|entry| elsewhere(&member, entry, repositories))),
+            Ok(other) => {
+                queues.entries.extend(other.entries);
+                queues.running.extend(other.running);
+                queues.loads.extend(other.loads);
+            }
             Err(error) => queues.unreachable.push(UnreachableQueue {
                 machine: Machine::from(&member),
                 error,

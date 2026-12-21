@@ -64,23 +64,25 @@ fn registered(machine: &str, id: &str, origin: &str) -> ListedRepository {
 #[test]
 fn this_machine_s_entries_come_first_and_others_name_their_repository_by_origin() {
     let laptop = Machine::from(&member("laptop", true));
+    let repositories = [
+        registered("mac", "repo", "example.com/other"),
+        registered("fedora", "repo", "example.com/shoal"),
+    ];
+    let fedora = Queues {
+        entries: listing(vec![entry("away", "repo")], None, Vec::new()).entries,
+        ..Queues::default()
+    };
     let others = vec![
-        (member("fedora", true), Ok(vec![entry("away", "repo")])),
+        (
+            member("fedora", true),
+            Ok(named_after(&member("fedora", true), fedora, &repositories)),
+        ),
         (
             member("mac", true),
             Err("machine mac is offline".to_owned()),
         ),
     ];
-    let repositories = [
-        registered("mac", "repo", "example.com/other"),
-        registered("fedora", "repo", "example.com/shoal"),
-    ];
-    let queues = listing(
-        vec![entry("near", "repo")],
-        Some(laptop.clone()),
-        others,
-        &repositories,
-    );
+    let queues = listing(vec![entry("near", "repo")], Some(laptop.clone()), others);
     let listed: Vec<_> = (queues.entries.iter())
         .map(|listed| {
             let machine = listed.machine.as_ref().map(|machine| machine.name.as_str());
@@ -108,7 +110,7 @@ fn this_machine_s_entries_come_first_and_others_name_their_repository_by_origin(
 
 #[test]
 fn a_machine_in_no_hub_lists_its_own_entries_without_a_machine() {
-    let queues = listing(vec![entry("near", "repo")], None, Vec::new(), &[]);
+    let queues = listing(vec![entry("near", "repo")], None, Vec::new());
     assert_eq!(queues.entries.len(), 1);
     assert!(queues.entries[0].here && queues.entries[0].machine.is_none());
 }
@@ -116,7 +118,7 @@ fn a_machine_in_no_hub_lists_its_own_entries_without_a_machine() {
 #[tokio::test]
 async fn an_offline_machine_is_unreachable_without_being_asked() {
     let fixture = Fixture::new().await;
-    let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::root()).await;
+    let answer = other_queue(&*fixture.daemon, &member("mac", false), Caller::root(), &[]).await;
     let error = answer.unwrap_err();
     assert!(error.contains("machine mac is offline"), "{error}");
 }
@@ -180,7 +182,13 @@ impl Relay for Silent {
 async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
     let fixture = Fixture::supplying(|daemon| daemon.relay = Box::new(Silent)).await;
     tokio::time::pause();
-    let answer = other_queue(&*fixture.daemon, &member("fedora", true), Caller::root()).await;
+    let answer = other_queue(
+        &*fixture.daemon,
+        &member("fedora", true),
+        Caller::root(),
+        &[],
+    )
+    .await;
     let error = answer.unwrap_err();
     assert!(error.contains("fedora did not answer within 5"), "{error}");
 }
@@ -265,9 +273,14 @@ async fn a_hub_that_does_not_name_its_machines_in_time_is_unreachable() {
     assert!(error.contains("hub did not answer within 5"), "{error}");
 }
 
-#[test]
-fn without_the_hub_the_listing_keeps_this_machine_s_entries() {
-    let queues = without_hub(vec![entry("near", "repo")], "the hub is down".into());
+#[tokio::test]
+async fn without_the_hub_the_listing_keeps_this_machine_s_entries() {
+    let fixture = Fixture::new().await;
+    let queues = without_hub(
+        &*fixture.daemon,
+        vec![entry("near", "repo")],
+        "the hub is down".into(),
+    );
     assert!(queues.entries[0].here);
     assert_eq!(queues.hub_unreachable.as_deref(), Some("the hub is down"));
 }
@@ -306,6 +319,10 @@ impl crate::daemon::Queue for OneBuild {
         Box::pin(async move { Ok(vec![build.unwrap()]) })
     }
 
+    fn memory_account(&self) -> Option<shoal_protocol::model::MemoryAccount> {
+        Some(account())
+    }
+
     fn launch_parents(
         &self,
         _: &[QueueEntry],
@@ -321,8 +338,20 @@ impl crate::daemon::Queue for OneBuild {
     }
 }
 
+fn account() -> shoal_protocol::model::MemoryAccount {
+    serde_json::from_value(serde_json::json!({
+        "at": 0, "total": 64, "available": 21, "warning_percent": 80,
+        "below_warning": 51, "swap_covered": 0, "outside_margin": 0,
+        "unused": 8, "bookings": {
+            "starting_agents": 1, "agent_start": 2, "jobs": 0, "builds": 6, "margins": 1,
+        },
+        "left": 0, "short": 1,
+    }))
+    .unwrap()
+}
+
 #[tokio::test]
-async fn this_machine_s_listing_holds_its_running_builds() {
+async fn this_machine_s_listing_holds_its_running_builds_and_memory() {
     let fixture = Fixture::supplying(|daemon| daemon.queue = Box::new(OneBuild)).await;
     let queues = (fixture.coordination)
         .machine_queue(&*fixture.daemon, Caller::root(), Location::Here)
@@ -334,4 +363,43 @@ async fn this_machine_s_listing_holds_its_running_builds() {
         .map(|build| build.runs.as_deref())
         .collect();
     assert_eq!(runs, [Some("test")]);
+    let loads: Vec<_> = (queues.loads.iter())
+        .map(|load| (load.here, load.memory))
+        .collect();
+    assert_eq!(loads, [(true, Some(account()))]);
+}
+
+#[test]
+fn another_machine_s_builds_and_memory_name_that_machine() {
+    let fedora = member("fedora", true);
+    let build = serde_json::from_value(serde_json::json!({
+        "kind": "command", "repository_id": "repo", "space_id": "work",
+        "name": "work", "runs": "test",
+        "reservation": {"holds": 1024, "reserves": 2048},
+    }));
+    let listed = Queues {
+        running: vec![build.unwrap()],
+        loads: vec![MachineLoad {
+            machine: None,
+            here: true,
+            memory: Some(account()),
+        }],
+        ..Queues::default()
+    };
+    let repositories = [registered("fedora", "repo", "example.com/shoal")];
+    let queues = named_after(&fedora, listed, &repositories);
+    let build = &queues.running[0];
+    let origin = (build.repository.as_ref()).and_then(|repo| repo.origin.as_deref());
+    assert_eq!(
+        (build.machine.as_ref().map(|machine| &*machine.name), origin),
+        (Some("fedora"), Some("example.com/shoal"))
+    );
+    let load = &queues.loads[0];
+    assert_eq!(
+        (
+            load.machine.as_ref().map(|machine| &*machine.name),
+            load.here
+        ),
+        (Some("fedora"), false)
+    );
 }

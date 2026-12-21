@@ -26,7 +26,9 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
-use shoal_protocol::model::{Located, QueueEntry, Repository, RunningBuild, Space, Workspace};
+use shoal_protocol::model::{
+    Located, MemoryAccount, QueueEntry, Repository, RunningBuild, Space, Workspace,
+};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::ReviewId;
@@ -166,6 +168,9 @@ pub trait Queue: Send + Sync {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
+
+    /// How the latest admission pass counted this machine's memory.
+    fn memory_account(&self) -> Option<MemoryAccount>;
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId>;
 

@@ -107,6 +107,9 @@ pub struct Queues {
     /// The commands, seed builds and CI jobs this machine runs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running: Vec<RunningBuild>,
+    /// What holds each listed machine's memory.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loads: Vec<super::MachineLoad>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreachable: Vec<UnreachableQueue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,10 +129,10 @@ pub struct RunningBuild {
     /// A command's key, or a CI job's name.
     pub runs: Option<String>,
     pub reservation: super::Reservation,
-    /// Whether another machine runs it, whose repository ID is that
+    /// The other machine that runs it, whose repository ID is that
     /// machine's own.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub elsewhere: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Machine>,
     /// For another machine's build, its repository as every machine tells
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,6 +169,7 @@ pub enum QueuePart {
     HubUnreachable(String),
     Pooled(PooledEntry),
     Running(RunningBuild),
+    Load(super::MachineLoad),
 }
 
 impl Queues {
@@ -179,6 +183,7 @@ impl Queues {
                 QueuePart::HubUnreachable(error) => queues.hub_unreachable = Some(error),
                 QueuePart::Pooled(space) => queues.pooled.push(space),
                 QueuePart::Running(build) => queues.running.push(build),
+                QueuePart::Load(load) => queues.loads.push(load),
             }
         }
         queues
@@ -193,12 +198,14 @@ impl Queues {
             .map(QueuePart::HubUnreachable);
         let pooled = self.pooled.into_iter().map(QueuePart::Pooled);
         let running = self.running.into_iter().map(QueuePart::Running);
+        let loads = self.loads.into_iter().map(QueuePart::Load);
         entries
             .chain(self.disk.into_iter().map(QueuePart::Disk))
             .chain(unreachable)
             .chain(hub)
             .chain(pooled)
             .chain(running)
+            .chain(loads)
             .collect()
     }
 
@@ -209,6 +216,12 @@ impl Queues {
     pub fn find_pooled(&self, named: &str) -> Option<&PooledEntry> {
         let selector = crate::space_names::SpaceSelector::parse(named).ok()?;
         (self.pooled.iter()).find(|space| selector.selects(&space.id, space.number))
+    }
+}
+
+impl RunningBuild {
+    pub fn elsewhere(&self) -> bool {
+        self.machine.is_some()
     }
 }
 
