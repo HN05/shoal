@@ -1,5 +1,3 @@
-//! The worktree a repository's seed builds in, which Shoal creates, marks
-//! as its own and deletes with the seed.
 use std::fs;
 
 use anyhow::{Result, ensure};
@@ -12,9 +10,7 @@ use super::Layout;
 use crate::{Repositories, daemon::Daemon};
 
 impl Repositories {
-    /// Delete the repository's seed, with a step's container a build left
-    /// running in its worktree. The caller holds a [`SeedStop`] and the
-    /// repository's Git gate.
+    /// The caller holds a [`SeedStop`] and the repository's Git gate.
     pub(crate) async fn remove_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
         self.remove_seed_container(daemon, repo).await;
         let layout = Layout::of(repo);
@@ -51,8 +47,6 @@ pub(super) async fn check_out_seed(
     )
 }
 
-/// Refuse to change or delete a `.seed/worktree` unless it is the worktree
-/// Shoal created for this repository's seed.
 async fn ensure_seed_worktree(repo: &Repository, layout: &Layout) -> Result<()> {
     ensure!(
         is_seed_worktree(repo, layout).await?,
@@ -62,11 +56,8 @@ async fn ensure_seed_worktree(repo: &Repository, layout: &Layout) -> Result<()> 
     Ok(())
 }
 
-/// Whether `.seed` is this repository's marked directory,
-/// `.seed/worktree` is a real directory, Git run there reaches that
-/// worktree of this repository, and its admin directory carries Shoal's
-/// seed marker. Git keeps the marker across moves and drops it when the
-/// worktree is re-created.
+/// Git keeps the admin directory's seed marker across moves and drops it
+/// when the worktree is re-created.
 pub async fn is_seed_worktree(repo: &Repository, layout: &Layout) -> Result<bool> {
     let worktree = layout.worktree();
     let real = fs::symlink_metadata(&worktree).is_ok_and(|metadata| metadata.is_dir());

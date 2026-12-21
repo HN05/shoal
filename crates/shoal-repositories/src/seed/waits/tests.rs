@@ -102,8 +102,6 @@ fn a_consumer_nobody_looked_up_for_a_generation_is_forgotten() {
     assert_eq!(waits.lookup(consumer("old"), now), None);
 }
 
-/// A repository whose seed command, which names no build inputs, makes
-/// `out`.
 async fn script_seeded(fixture: &Fixture) -> Repository {
     let checkout = repository(fixture.root.path(), "repo");
     install_test_script(checkout.join("seed.sh"), "#!/bin/sh\nmkdir -p out\n");

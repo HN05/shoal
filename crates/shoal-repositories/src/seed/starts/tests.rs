@@ -14,8 +14,6 @@ use crate::{
     stand_in::Fixture,
 };
 
-/// Freeze a snapshot of `commit` under `plan` whose `target/commit` names
-/// it, keeping the snapshots older than it.
 async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
     let marker = layout.worktree().join("target/commit");
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
@@ -34,15 +32,12 @@ async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
     layout.remove_retired().unwrap();
 }
 
-/// Commit `Cargo.lock` holding `content` and return the commit.
 fn lock(checkout: &Path, content: &str) -> String {
     fs::write(checkout.join("Cargo.lock"), content).unwrap();
     commit(checkout, "Cargo.lock");
     git(checkout, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
-/// The commit whose snapshot the new workspace `name`, at `at`, starts
-/// from.
 async fn started_from(fixture: &Fixture, repo: &Repository, name: &str, at: &str) -> String {
     let workspace = fixture.record_workspace(repo, name, None).await;
     git(&workspace.path, &["reset", "-q", "--hard", at]);

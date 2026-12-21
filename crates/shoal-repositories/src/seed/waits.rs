@@ -1,7 +1,3 @@
-//! Whether work that starts from a repository's seed waits for the seed
-//! build that waits for admission or runs, as
-//! `docs/design/queue.md#work-that-waits-for-its-seed` says. Such work
-//! waits only for a build that brings it build inputs no snapshot has.
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
@@ -26,13 +22,10 @@ use super::{
 };
 use crate::{Repositories, daemon::Daemon};
 
-/// Where waiting work's worktree would start from a seed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkPlace {
     /// On the host, as a launch or a CI job without `[shoal, docker]`.
     Host,
-    /// In the containers of a CI job's workspace, as a `[shoal, docker]`
-    /// job.
     JobContainers,
 }
 
@@ -54,34 +47,28 @@ pub(crate) fn awaits_build(
     shares_inputs(from_pending) && !from_snapshots.iter().any(shares_inputs)
 }
 
-/// How long a decision stands while its seed's generation stays. A named
-/// revision may move meanwhile, which no generation follows.
+/// A named revision may move meanwhile, which no generation follows.
 const DECISION_LIFETIME: Duration = Duration::from_secs(60);
 
-/// What the daemon decided about a consumer.
 #[derive(Debug, Clone, Copy)]
 struct Decision {
-    /// The generation of the consumer's seed it was made under.
     generation: u64,
     decided_at: Instant,
     awaits: bool,
 }
 
-/// What the daemon decided about each consumer, by the generation of its
-/// repository's seed it decided under. A seed's generation moves whenever
-/// its snapshots or its pending build may have changed.
+/// A seed's generation moves whenever its snapshots or its pending build may
+/// have changed.
 #[derive(Debug, Default)]
 pub(crate) struct SeedWaits {
     decided: HashMap<Consumer, Decision>,
     generations: HashMap<RepositoryId, u64>,
-    /// The consumers to decide under their repository's current generation.
     due: HashSet<Consumer>,
 }
 
 impl SeedWaits {
-    /// Whether `consumer` waits, as last decided, marking it due at `now`
-    /// when that decision predates its seed's generation or outlived
-    /// [`DECISION_LIFETIME`]; none before any decision.
+    /// Marks it due at `now` when that decision predates its seed's generation
+    /// or outlived [`DECISION_LIFETIME`].
     pub(crate) fn lookup(&mut self, consumer: Consumer, now: Instant) -> Option<bool> {
         let generation = self.generation(&consumer.0);
         let decided = self.decided.get(&consumer).copied();
@@ -94,9 +81,8 @@ impl SeedWaits {
         decided.map(|decision| decision.awaits)
     }
 
-    /// Move the repository's generation on, so each consumer is decided
-    /// again once looked up, and forget the consumers nobody looked up
-    /// since the generation before.
+    /// Each consumer is decided again once looked up, and the consumers nobody
+    /// looked up since the generation before are forgotten.
     pub(crate) fn forget(&mut self, repository: &RepositoryId) {
         let generation = self.generations.entry(repository.clone()).or_default();
         *generation += 1;
@@ -105,7 +91,6 @@ impl SeedWaits {
             .retain(|(of, _, _), decision| of != repository || decision.generation + 1 >= current);
     }
 
-    /// The consumers due, each with the generation to decide it under.
     pub(crate) fn take_due(&mut self) -> Vec<(Consumer, u64)> {
         let due = std::mem::take(&mut self.due);
         (due.into_iter())
@@ -116,9 +101,8 @@ impl SeedWaits {
             .collect()
     }
 
-    /// Keep that `consumer` `awaits` under `generation` from `now`, unless
-    /// the generation moved on meanwhile. Returns whether that changes what
-    /// a lookup answers, where an undecided consumer waits.
+    /// Unless the generation moved on meanwhile. Returns whether that changes
+    /// what a lookup answers, where an undecided consumer waits.
     pub(crate) fn record(
         &mut self,
         consumer: Consumer,
@@ -150,8 +134,6 @@ impl SeedWaits {
     }
 }
 
-/// Decide the consumers that lookups found due, and wake the agent queue
-/// when a decision changed, until the daemon ends.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     loop {
         repositories.seeds.waits_due().await;
@@ -163,11 +145,8 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Repositories {
-    /// Whether work at `place` that checks out `revision` of `repository`,
-    /// its default branch where none, and starts from its seed waits for
-    /// the seed build that waits or runs. Without such a build nothing
-    /// waits. A consumer not yet decided waits until [`run`] decides it,
-    /// which this asks for.
+    /// Nothing waits without a seed build that waits or runs. A consumer not
+    /// yet decided waits until [`run`] decides it, which this asks for.
     pub fn awaits_seed_build(
         &self,
         repository: &RepositoryId,
@@ -178,24 +157,18 @@ impl Repositories {
         self.seeds.pending(repository) && self.seeds.lookup_wait(consumer)
     }
 
-    /// Whether the preparation of the workspace `space` waits for its
-    /// seed's pending build.
     pub fn prepares_for_seed_build(&self, space: &SpaceId) -> bool {
         self.seeds.is_preparing(space)
     }
 
-    /// End the wait of the workspace `space`'s preparation for its seed's
-    /// pending build, so the worktree starts without the seed. Its removal
-    /// would otherwise wait for the build.
+    /// The worktree then starts without the seed. Its removal would otherwise
+    /// wait for the build.
     pub fn stop_seed_wait(&self, space: &SpaceId) {
         self.seeds.stop_preparing(space);
     }
 
-    /// Wait while the seed's pending build brings the new worktree of
-    /// `workspace`, under its own `plan`, build inputs that no snapshot it
-    /// may use has, so the worktree starts from that build's snapshot.
-    /// Returns whether the worktree starts from the seed: a failed check
-    /// starts it at once, and [`Self::stop_seed_wait`] without the seed.
+    /// Returns whether the worktree starts from the seed: a failed check starts
+    /// it at once, and [`Self::stop_seed_wait`] without the seed.
     pub(super) async fn await_seed_build(
         &self,
         daemon: &dyn Daemon,
@@ -233,9 +206,6 @@ impl Repositories {
         }
     }
 
-    /// Whether the worktree at `worktree`, under its own `plan`, waits for
-    /// the seed's pending build, as [`Self::awaits_pending_build`] decides
-    /// for its HEAD.
     async fn preparation_awaits(
         &self,
         daemon: &dyn Daemon,
@@ -256,7 +226,7 @@ impl Repositories {
         self.awaits_pending_build(repo, (&seed, plan), &head).await
     }
 
-    /// Decide each consumer due. Returns whether a decision changed.
+    /// Returns whether a decision changed.
     async fn decide_seed_waits(&self, daemon: &dyn Daemon) -> bool {
         let mut changed = false;
         for ((repository, revision, place), generation) in self.seeds.take_due_waits() {
@@ -275,11 +245,8 @@ impl Repositories {
         changed
     }
 
-    /// Whether work at `place` and `revision` of `repository`, its default
-    /// branch where none, waits for its seed's pending build under the
-    /// seed's own settings, since its worktree is yet to be made. Work waits
-    /// only for a build where it would start from the snapshot: on the
-    /// host, or in an image for a job in its workspace's containers.
+    /// Work waits only for a build where it would start from the snapshot: on
+    /// the host, or in an image for a job in its workspace's containers.
     async fn seed_wait(
         &self,
         daemon: &dyn Daemon,
@@ -305,10 +272,7 @@ impl Repositories {
             .await
     }
 
-    /// Whether work at `target` under the `consumer` plan waits for the
-    /// pending build of the seed under the `seed` plan, as [`awaits_build`]
-    /// decides: never where the consumer's settings may not use what the
-    /// seed builds.
+    /// Never where the consumer's settings may not use what the seed builds.
     async fn awaits_pending_build(
         &self,
         repo: &Repository,
@@ -331,8 +295,7 @@ impl Repositories {
         ))
     }
 
-    /// The commit the seed's pending build builds: the running build's, or
-    /// the default branch's tip for one that waits; none without either.
+    /// The running build's, or the default branch's tip for one that waits.
     async fn pending_commit(&self, repo: &Repository, plan: &Plan) -> Result<Option<CommitId>> {
         Ok(match self.seeds.progress(&repo.id) {
             Some(Progress::Building { .. }) => self.seeds.building_commit(&repo.id),
@@ -343,9 +306,7 @@ impl Repositories {
         })
     }
 
-    /// The files `target` differs in from the commit of each snapshot that
-    /// work under `plan` may start from, leaving out those whose commit the
-    /// repository lost.
+    /// Leaves out those whose commit the repository lost.
     async fn changes_from_snapshots(
         &self,
         repo: &Repository,

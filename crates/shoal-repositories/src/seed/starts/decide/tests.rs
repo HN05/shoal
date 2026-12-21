@@ -6,8 +6,6 @@ use super::*;
 use crate::seed::build::Build;
 use shoal_core::presets::Preset;
 
-/// The settings of a Cargo build, which tracks its environment, under
-/// `CARGO_BUILD_JOBS=6`.
 fn cargo() -> Settings {
     Settings {
         build: Build::Presets(vec![Preset::Cargo]),
@@ -25,7 +23,6 @@ fn in_image(settings: Settings, id: &str) -> Settings {
     }
 }
 
-/// `settings` with `[env]` set to `env`.
 fn with_env(settings: Settings, env: &[(&str, &str)]) -> Settings {
     let environment = (env.iter())
         .map(|(key, value)| ((*key).to_owned(), (*value).into()))
@@ -103,8 +100,7 @@ fn a_difference_names_env_keys_and_never_their_values() {
     assert_eq!(Difference::Env(keys).to_string(), "[env] CI, NODE_ENV");
 }
 
-/// Settings over a few builds, paths and `[env]` values, so that two drawn
-/// ones often agree in some parts and differ in others.
+/// Two drawn ones often agree in some parts and differ in others.
 fn settings() -> impl proptest::strategy::Strategy<Value = Settings> {
     let builds = proptest::sample::select(vec![
         Build::Presets(vec![Preset::Cargo]),
@@ -132,15 +128,11 @@ fn settings() -> impl proptest::strategy::Strategy<Value = Settings> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A workspace starts from a snapshot built under its own settings.
     #[test]
     fn the_same_settings_never_differ(settings in settings()) {
         proptest::prop_assert_eq!(differences(&settings, &settings), []);
     }
 
-    /// The decision names the same parts whichever side is the workspace,
-    /// and a workspace starts from the snapshot exactly when the two agree
-    /// in every part besides an `[env]` their tool tracks.
     #[test]
     fn differences_are_symmetric_and_name_every_part_that_counts(
         workspace in settings(),

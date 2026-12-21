@@ -1,5 +1,3 @@
-//! Start a new workspace from its repository's seed snapshot, and give up
-//! the outputs it took from there when it goes.
 use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
@@ -27,10 +25,9 @@ mod choice;
 pub(super) mod decide;
 
 impl Repositories {
-    /// Start a new worktree from its repository's seed snapshot, as `start`
-    /// says, when the worktree's own settings may use the build that made
-    /// it. The caller holds the workspace's creation claim and not the repository's
-    /// Git gate.
+    /// Only when the worktree's own settings may use the build that made it. The
+    /// caller holds the workspace's creation claim and not the repository's Git
+    /// gate.
     pub async fn apply_seed(
         &self,
         daemon: &dyn Daemon,
@@ -72,11 +69,9 @@ impl Repositories {
         }
     }
 
-    /// The seed `workspace`, under `settings`, would start from: one built
-    /// on the host, or for a CI job that runs in the workspace's containers,
-    /// one built in the image the seed builds in. `None` when it starts
-    /// without one, such as for a job in containers where no seed builds in
-    /// an image.
+    /// For a CI job that runs in the workspace's containers, one built in the
+    /// image the seed builds in. `None` when it starts without one, such as for
+    /// a job in containers where no seed builds in an image.
     pub(super) async fn workspace_plan(
         &self,
         daemon: &dyn Daemon,
@@ -103,9 +98,8 @@ impl Repositories {
         Ok(None)
     }
 
-    /// Give the new `worktree` the `chosen` snapshot's outputs among
-    /// `paths`: the spare's, which the spare task then replaces, or else a
-    /// clone of them. The caller reads the snapshot under `slot`.
+    /// The spare's, which the spare task then replaces, or else a clone of them.
+    /// The caller reads the snapshot under `slot`.
     async fn start_from_snapshot(
         &self,
         slot: &SeedSlot,
@@ -148,11 +142,10 @@ impl Repositories {
         })
     }
 
-    /// Destroy the subvolumes among the seed outputs `workspace`'s settings
-    /// name, which a worktree started from the seed holds, so removing the
-    /// worktree need not delete their files one by one. An output holding a
-    /// tracked file stays, so Git still finds a clean worktree clean, and
-    /// settings or files it cannot read leave every output to that delete.
+    /// So removing the worktree need not delete their files one by one. An
+    /// output holding a tracked file stays, so Git still finds a clean worktree
+    /// clean, and settings or files it cannot read leave every output to that
+    /// delete.
     pub async fn destroy_seed_outputs(&self, daemon: &dyn Daemon, workspace: &Workspace) {
         self.seeds.forget_preparing(&workspace.id);
         let Ok(settings) = self.workspace_settings(daemon, workspace).await else {
@@ -172,17 +165,13 @@ impl Repositories {
     }
 }
 
-/// A snapshot a new worktree starts from, with the files its commit
-/// differs in from the worktree's.
 struct Chosen {
     snapshot: Snapshot,
     changed: HashSet<String>,
 }
 
-/// The snapshot among `snapshots`, current first, that best fits the new
-/// worktree of `workspace` under `plan`, as [`choice::best`] ranks those
-/// its settings may use and whose commit the repository has. Logs the
-/// choice, or why there is none.
+/// As [`choice::best`] ranks those its settings may use and whose commit the
+/// repository has. Logs the choice, or why there is none.
 async fn choose_snapshot(
     workspace: &Workspace,
     plan: &Plan,
@@ -215,8 +204,6 @@ async fn choose_snapshot(
     Some(chosen)
 }
 
-/// The `snapshots` whose settings a worktree under `plan` may use, in
-/// their order, or else how the first of them differs.
 fn compatible(
     plan: &Plan,
     snapshots: Vec<Snapshot>,
@@ -237,9 +224,7 @@ fn compatible(
     }
 }
 
-/// Each of `snapshots`, in their order, with the files its commit differs
-/// in from `worktree`'s HEAD, leaving out those whose commit the
-/// repository lost.
+/// Leaves out those whose commit the repository lost.
 async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Vec<Chosen> {
     let mut known = Vec::new();
     for snapshot in snapshots {
@@ -251,7 +236,6 @@ async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Vec<Chosen> 
     known
 }
 
-/// Log that `workspace` starts without the seed because of `differences`.
 fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]) {
     let parts: Vec<_> = differences.iter().map(ToString::to_string).collect();
     log!(

@@ -1,5 +1,3 @@
-//! What the daemon keeps in memory about each repository's seed builds,
-//! and the guards that keep them out of a repository.
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
@@ -15,57 +13,39 @@ use shoal_protocol::model::Repository;
 use super::waits::{Consumer, SeedWaits};
 use crate::{Repositories, daemon::Daemon};
 
-/// The build of a seed: the commit and the settings it was built with.
 pub type Build = (shoal_refs::CommitId, crate::seed::build::Settings);
 
-/// Where a repository's seed stands against its default branch's tip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Progress {
-    /// Its snapshot holds the tip's build under the current settings.
     Current,
-    /// Its snapshot holds another build, or none, and a build of the tip
-    /// waits for its admission.
     Behind,
-    /// A build of the tip runs, since `since`.
-    Building { since: UnixTime },
-    /// The tip's build failed, so the seed builds nothing until the branch
-    /// or the settings change.
+    Building {
+        since: UnixTime,
+    },
+    /// The seed builds nothing until the branch or the settings change.
     Failed,
 }
 
 #[derive(Default)]
 pub struct Seeds {
-    /// Where each repository's seed stood when its last refresh or build
-    /// looked, never `Building`.
+    /// Never `Building`.
     found: Mutex<HashMap<RepositoryId, Progress>>,
-    /// When each running build began, and the commit it builds.
     building: Mutex<HashMap<RepositoryId, (UnixTime, CommitId)>>,
-    /// The build that last failed, per repository.
     failures: Mutex<HashMap<RepositoryId, Build>>,
-    /// Running seed builds, which repository removal cancels and waits for.
+    /// Repository removal cancels them and waits for them.
     builds: Mutex<HashMap<RepositoryId, Arc<SeedSlot>>>,
-    /// The repositories whose last build protection stopped, which wait
-    /// for healthy readings to build again.
+    /// The repositories whose last build protection stopped, which wait for
+    /// healthy readings to build again.
     stopped: Mutex<std::collections::HashSet<RepositoryId>>,
-    /// Woken when a snapshot needs a spare.
     spares: tokio::sync::Notify,
-    /// Whether work that starts from a seed waits for its pending build.
     waits: Mutex<SeedWaits>,
-    /// Woken when a lookup found a consumer to decide.
     waits_due: tokio::sync::Notify,
-    /// Told whenever a seed's snapshots or pending build may have changed.
     moved: Moved,
-    /// The workspaces whose preparation checks or waits for their seed's
-    /// pending build.
     preparing: Mutex<HashMap<SpaceId, Preparation>>,
-    /// When a refresh last pulled the image of each repository's seed.
     pulled: Mutex<HashMap<RepositoryId, std::time::Instant>>,
-    /// The repositories whose seed this daemon has refreshed since it
-    /// started, which a step's container of an earlier daemon no longer
-    /// outlives.
+    /// A step's container of an earlier daemon no longer outlives them.
     refreshed: Mutex<std::collections::HashSet<RepositoryId>>,
-    /// The latest reading of the running step's container of each
-    /// repository's seed, which runs outside the work slice.
+    /// The containers run outside the work slice.
     containers: Mutex<HashMap<RepositoryId, ContainerReading>>,
 }
 
@@ -78,7 +58,6 @@ impl Default for Moved {
 }
 
 impl Seeds {
-    /// The repository's build slot.
     pub fn slot(&self, repository_id: &RepositoryId) -> Arc<SeedSlot> {
         self.builds
             .lock()
@@ -88,8 +67,6 @@ impl Seeds {
             .clone()
     }
 
-    /// Where the repository's seed stands, none where it has no seed or
-    /// no refresh looked yet.
     pub fn progress(&self, repository_id: &RepositoryId) -> Option<Progress> {
         let building = self.building.lock().expect("seed builds lock");
         if let Some((since, _)) = building.get(repository_id) {
@@ -99,9 +76,7 @@ impl Seeds {
         found.get(repository_id).copied()
     }
 
-    /// Remember where the repository's seed stands, none once it has none.
-    /// Its snapshots or its pending build may have changed, so the work
-    /// that starts from it is decided again.
+    /// The work that starts from it is decided again.
     pub(crate) fn record_progress(&self, repository_id: &RepositoryId, found: Option<Progress>) {
         let mut progress = self.found.lock().expect("seed progress lock");
         match found {
@@ -111,8 +86,6 @@ impl Seeds {
         self.forget_waits(repository_id);
     }
 
-    /// Count the repository's seed as building `commit` from `since` until
-    /// the returned guard drops.
     pub(crate) fn start_building(
         &self,
         repository_id: &RepositoryId,
@@ -128,7 +101,6 @@ impl Seeds {
         }
     }
 
-    /// The commit the repository's running build builds.
     pub(crate) fn building_commit(&self, repository_id: &RepositoryId) -> Option<CommitId> {
         let building = self.building.lock().expect("seed builds lock");
         building
@@ -136,9 +108,8 @@ impl Seeds {
             .map(|(_, commit)| commit.clone())
     }
 
-    /// Whether `consumer` waits for its seed's pending build, as last
-    /// decided, or until it is decided when it never was. A decision due
-    /// wakes [`Self::waits_due`].
+    /// A consumer never decided waits until it is. A decision due wakes
+    /// [`Self::waits_due`].
     pub(crate) fn lookup_wait(&self, consumer: Consumer) -> bool {
         let mut waits = self.waits.lock().expect("seed waits lock");
         let awaits = waits.lookup(consumer, std::time::Instant::now());
@@ -157,8 +128,6 @@ impl Seeds {
         waits.record(consumer, (generation, std::time::Instant::now()), awaits)
     }
 
-    /// Resolves once a lookup found a consumer to decide since the last
-    /// wait, or at once when one did.
     pub async fn waits_due(&self) {
         self.waits_due.notified().await;
     }
@@ -170,14 +139,10 @@ impl Seeds {
         self.moved.0.send_replace(());
     }
 
-    /// Changes each time a seed's snapshots or pending build may have
-    /// changed.
     pub(crate) fn moves(&self) -> watch::Receiver<()> {
         self.moved.0.subscribe()
     }
 
-    /// Whether a build of the repository's seed waits for admission or
-    /// runs.
     pub(crate) fn pending(&self, repository_id: &RepositoryId) -> bool {
         matches!(
             self.progress(repository_id),
@@ -185,9 +150,7 @@ impl Seeds {
         )
     }
 
-    /// Count the preparation of `space` as checking its seed's pending
-    /// build until the returned guard drops. A stop asked for before then
-    /// keeps the guard stopped.
+    /// A stop asked for before then keeps the guard stopped.
     pub(crate) fn preparing(&self, space: &SpaceId) -> Preparing<'_> {
         let mut preparing = self.preparing.lock().expect("seed preparations lock");
         let preparation = preparing.entry(space.clone()).or_default();
@@ -198,8 +161,6 @@ impl Seeds {
         }
     }
 
-    /// Whether the preparation of `space` waits for its seed's pending
-    /// build.
     pub(crate) fn is_preparing(&self, space: &SpaceId) -> bool {
         let preparing = self.preparing.lock().expect("seed preparations lock");
         preparing
@@ -207,8 +168,6 @@ impl Seeds {
             .is_some_and(|preparation| preparation.waiting)
     }
 
-    /// Have the preparation of `space` stop checking or waiting for its
-    /// seed's pending build, now or once it starts to.
     pub(crate) fn stop_preparing(&self, space: &SpaceId) {
         let mut preparing = self.preparing.lock().expect("seed preparations lock");
         preparing
@@ -218,59 +177,47 @@ impl Seeds {
             .notify_one();
     }
 
-    /// Forget a stop that no preparation of `space` took.
     pub(crate) fn forget_preparing(&self, space: &SpaceId) {
         let mut preparing = self.preparing.lock().expect("seed preparations lock");
         preparing.remove(space);
     }
 
-    /// The repository's build that last failed.
     pub(crate) fn failure(&self, repository_id: &RepositoryId) -> Option<Build> {
         let failures = self.failures.lock().expect("seed failures lock");
         failures.get(repository_id).cloned()
     }
 
-    /// Have the spare task refill spares: a workspace took one, or a new
-    /// snapshot has none.
     pub(crate) fn want_spare(&self) {
         self.spares.notify_one();
     }
 
-    /// Wait until [`Self::want_spare`] asks for a refill, or return at once
-    /// when it asked since the last wait.
     pub async fn spare_wanted(&self) {
         self.spares.notified().await;
     }
 
-    /// Whether a refresh of the repository's seed pulls its image again.
     pub(crate) fn pull_due(&self, repository_id: &RepositoryId) -> bool {
         let pulled = self.pulled.lock().expect("seed pulls lock");
         let last = pulled.get(repository_id).copied();
         super::image::pull_due(last, std::time::Instant::now())
     }
 
-    /// Remember that a refresh pulled the image of the repository's seed now.
     pub(crate) fn record_pull(&self, repository_id: &RepositoryId) {
         let mut pulled = self.pulled.lock().expect("seed pulls lock");
         pulled.insert(repository_id.to_owned(), std::time::Instant::now());
     }
 
-    /// Whether this is the first refresh of the repository's seed since the
-    /// daemon started, which counts it refreshed.
+    /// Records the refresh, so later calls return false.
     pub(crate) fn first_refresh(&self, repository_id: &RepositoryId) -> bool {
         let mut refreshed = self.refreshed.lock().expect("seed refreshes lock");
         refreshed.insert(repository_id.to_owned())
     }
 
-    /// The memory the running seed containers hold together at `now`, or
-    /// none while one of them has no reading newer than [`STALE_READING`].
+    /// None while one of them has no reading newer than [`STALE_READING`].
     pub fn container_memory(&self, now: Instant) -> Option<u64> {
         let containers = self.containers.lock().expect("seed containers lock");
         total_memory(containers.values(), now)
     }
 
-    /// The repositories whose running seed container has no reading newer
-    /// than [`STALE_READING`] at `now`, which leave the work unread.
     pub fn unread_containers(&self, now: Instant) -> Vec<RepositoryId> {
         let containers = self.containers.lock().expect("seed containers lock");
         (containers.iter())
@@ -279,20 +226,16 @@ impl Seeds {
             .collect()
     }
 
-    /// Keep the latest reading of the step's container of the repository's
-    /// seed, which runs from its launch until [`Self::forget_container`].
     pub(crate) fn record_container(&self, repository_id: &RepositoryId, reading: ContainerReading) {
         let mut containers = self.containers.lock().expect("seed containers lock");
         containers.insert(repository_id.to_owned(), reading);
     }
 
-    /// Forget the step's container of the repository's seed, which is gone.
     pub(crate) fn forget_container(&self, repository_id: &RepositoryId) {
         let mut containers = self.containers.lock().expect("seed containers lock");
         containers.remove(repository_id);
     }
 
-    /// Whether protection stopped the repository's last build.
     pub(crate) fn stopped_last(&self, repository_id: &RepositoryId) -> bool {
         self.stopped
             .lock()
@@ -300,7 +243,6 @@ impl Seeds {
             .contains(repository_id)
     }
 
-    /// Remember whether protection stopped the repository's last build.
     pub(crate) fn record_stop(&self, repository_id: &RepositoryId, stopped: bool) {
         let mut stops = self.stopped.lock().expect("seed stops lock");
         match stopped {
@@ -309,7 +251,6 @@ impl Seeds {
         };
     }
 
-    /// Remember the build that failed, or forget an earlier failure.
     pub(crate) fn record_result(&self, repository_id: &RepositoryId, failed: Option<Build>) {
         let mut failures = self.failures.lock().expect("seed failures lock");
         match failed {
@@ -319,7 +260,6 @@ impl Seeds {
     }
 }
 
-/// Counts a repository's seed as building until it drops.
 pub(crate) struct Building<'a> {
     seeds: &'a Seeds,
     repository_id: RepositoryId,
@@ -338,7 +278,6 @@ impl Drop for Building<'_> {
 /// which the work counts as unread, as a workspace's sample does.
 pub(crate) const STALE_READING: Duration = Duration::from_secs(30);
 
-/// What the latest read of a running seed container found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContainerReading {
     /// No read has succeeded since the container's launch or since the last
@@ -351,8 +290,6 @@ pub enum ContainerReading {
 }
 
 impl ContainerReading {
-    /// The bytes it read, none while it is unread or older than
-    /// [`STALE_READING`] at `now`.
     fn fresh_bytes(&self, now: Instant) -> Option<u64> {
         match self {
             Self::Read { bytes, at } if now.duration_since(*at) <= STALE_READING => Some(*bytes),
@@ -361,9 +298,8 @@ impl ContainerReading {
     }
 }
 
-/// The memory `readings` count together at `now`, or none while one is
-/// unread or older than [`STALE_READING`], since the work could then hold
-/// more than the sample says.
+/// None while one is unread or older than [`STALE_READING`], since the work
+/// could then hold more than the sample says.
 fn total_memory<'a>(
     readings: impl IntoIterator<Item = &'a ContainerReading>,
     now: Instant,
@@ -373,7 +309,7 @@ fn total_memory<'a>(
     })
 }
 
-/// One repository's seed build: held while a build runs, and set to cancel it.
+/// Held while a build runs, and set to cancel it.
 pub struct SeedSlot {
     gate: Arc<tokio::sync::Mutex<()>>,
     cancel: watch::Sender<bool>,
@@ -402,38 +338,32 @@ impl Default for SeedSlot {
 }
 
 impl SeedSlot {
-    /// Held while a build runs.
     pub(crate) fn gate(&self) -> &tokio::sync::Mutex<()> {
         &self.gate
     }
 
-    /// Whether the running build should stop.
     pub(crate) fn cancelled(&self) -> watch::Receiver<bool> {
         self.cancel.subscribe()
     }
 
-    /// Read while a clone of the snapshot's outputs runs, and written while
-    /// it is swapped or deleted.
+    /// Written while the snapshot is swapped or deleted.
     pub fn snapshot(&self) -> &Arc<RwLock<()>> {
         &self.snapshot
     }
 
-    /// Held while a new worktree takes the spare.
     pub(crate) fn spare(&self) -> &tokio::sync::Mutex<()> {
         &self.spare
     }
 }
 
-/// Keeps seed builds out of a repository; dropping it allows them again.
 pub struct SeedPause {
     _guard: OwnedMutexGuard<()>,
     slot: Arc<SeedSlot>,
 }
 
 impl SeedPause {
-    /// Keep spare refills and clones of the snapshot out too, once those
-    /// under way end. Only clones hold the snapshot while builds are
-    /// paused, so the Git gate may be held already.
+    /// Only clones hold the snapshot while builds are paused, so the Git gate may
+    /// be held already.
     pub async fn stop(self) -> SeedStop {
         let snapshot = self.slot.snapshot.clone().write_owned().await;
         SeedStop {
@@ -449,28 +379,22 @@ impl Drop for SeedPause {
     }
 }
 
-/// Keeps seed builds, spare refills and clones of the snapshot out of a
-/// repository; dropping it allows them again.
 pub struct SeedStop {
     _pause: SeedPause,
     _snapshot: OwnedRwLockWriteGuard<()>,
 }
 
 impl Repositories {
-    /// What the daemon keeps of the repositories' seed builds.
     pub fn seeds(&self) -> &Seeds {
         &self.seeds
     }
 
-    /// [`Self::pause_seed_build`], then [`SeedPause::stop`].
     pub async fn stop_seed_build(&self, repository_id: &RepositoryId) -> SeedStop {
         self.pause_seed_build(repository_id).await.stop().await
     }
 
-    /// Stop the repository's seed build, if one runs, and keep new ones out
-    /// until the returned guard drops, while new worktrees still clone the
-    /// snapshot. Take it before the Git gate, which a build takes while
-    /// holding its own.
+    /// New worktrees still clone the snapshot meanwhile. Take it before the Git
+    /// gate, which a build takes while holding its own.
     pub async fn pause_seed_build(&self, repository_id: &RepositoryId) -> SeedPause {
         let slot = self.seeds.slot(repository_id);
         slot.cancel.send_replace(true);
@@ -481,9 +405,8 @@ impl Repositories {
         }
     }
 
-    /// Keep the seed builds of `repo` from starting until the returned
-    /// guard drops, or `None` while one runs or a step's container that an
-    /// earlier daemon left may still run in its worktree.
+    /// `None` while one runs or a step's container that an earlier daemon left
+    /// may still run in its worktree.
     pub fn pause_idle_seed(&self, repo: &Repository) -> Option<OwnedMutexGuard<()>> {
         let gate = self
             .seeds
@@ -496,10 +419,8 @@ impl Repositories {
         (!launched).then_some(gate)
     }
 
-    /// Remove the step's container that a build in the seed worktree of
-    /// `repo` started and an earlier daemon's end left running, on the API
-    /// it recorded, before what the caller does with the worktree or the
-    /// caches. The caller holds the seed's gate.
+    /// Runs before what the caller does with the worktree or the caches. The
+    /// caller holds the seed's gate.
     pub(crate) async fn remove_seed_container(&self, daemon: &dyn Daemon, repo: &Repository) {
         let seed = (&repo.id, &super::Layout::of(repo));
         let runtime = (daemon.containers(), &self.seeds, &*self.notifications as _);
@@ -507,15 +428,12 @@ impl Repositories {
     }
 }
 
-/// A preparation that checks or waits for its seed's pending build.
 #[derive(Default)]
 struct Preparation {
     waiting: bool,
     stop: Arc<tokio::sync::Notify>,
 }
 
-/// Counts a workspace's preparation as checking its seed's pending build
-/// while it lives.
 pub(crate) struct Preparing<'a> {
     seeds: &'a Seeds,
     space: SpaceId,
@@ -523,7 +441,6 @@ pub(crate) struct Preparing<'a> {
 }
 
 impl Preparing<'_> {
-    /// Count the preparation as waiting for the build from now on.
     pub(crate) fn wait(&self) {
         let mut preparing = self.seeds.preparing.lock().expect("seed preparations lock");
         if let Some(preparation) = preparing.get_mut(&self.space) {
@@ -535,8 +452,7 @@ impl Preparing<'_> {
         self.seeds.is_preparing(&self.space)
     }
 
-    /// Resolves once something asks the preparation to stop, even before
-    /// this is awaited.
+    /// Resolves even when the stop came before this is awaited.
     pub(crate) async fn stopped(&self) {
         self.stop.notified().await;
     }
