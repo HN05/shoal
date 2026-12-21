@@ -1,6 +1,5 @@
 use super::*;
 
-/// Files of each source, which take every part of their record's shape.
 fn files() -> Vec<StoredSpaceFile> {
     let sources = [
         "message", "added", "result", "alert", "thread", "handoff", "pasted",
@@ -18,7 +17,6 @@ fn files() -> Vec<StoredSpaceFile> {
     files
 }
 
-/// Who attached files, which takes every part of its shape.
 fn attachers() -> Vec<StoredAttacher> {
     serde_json::from_value(serde_json::json!([
         {"kind": "user"},
@@ -28,8 +26,6 @@ fn attachers() -> Vec<StoredAttacher> {
     .unwrap()
 }
 
-/// The session files handoffs' copies copy, which take every part of their
-/// shape.
 fn session_copies() -> Vec<StoredSessionCopy> {
     serde_json::from_value(serde_json::json!([
         {"agent": "claude", "session": "s1", "integration": "claude",
@@ -43,8 +39,6 @@ fn session_copies() -> Vec<StoredSessionCopy> {
     .unwrap()
 }
 
-/// Attached files of each source, attacher and home, one with each session
-/// copy.
 pub(super) fn rows() -> Vec<SpaceFileRow> {
     let attachers = attachers();
     let sessions = session_copies();
@@ -63,7 +57,6 @@ pub(super) fn rows() -> Vec<SpaceFileRow> {
         .collect()
 }
 
-/// How long removed spaces' files stay.
 pub(super) fn removed() -> Vec<RemovedFiles> {
     vec![RemovedFiles {
         space_id: SpaceId::from("gone"),

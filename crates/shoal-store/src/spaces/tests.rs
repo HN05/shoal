@@ -33,8 +33,6 @@ fn a_new_space_skips_the_number_a_removed_space_s_proposal_keeps() -> Result<()>
     Ok(())
 }
 
-/// The workspaces `names`, each building on the next one's base as
-/// `bases` pairs them.
 fn stacked(names: &[&str], bases: &[(&str, &str)]) -> Result<Connection> {
     let mut db = migrated()?;
     crate::test_support::seeded(&mut db, |tx| {

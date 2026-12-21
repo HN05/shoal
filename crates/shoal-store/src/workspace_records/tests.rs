@@ -38,9 +38,6 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
     ]
 }
 
-/// Workspaces as their records keep them: on a branch, at a commit made for
-/// a ref and for a PR, pending with and without a base, stacked, set up,
-/// copied, and in each state.
 pub(super) fn workspace_rows() -> Vec<WorkspaceRow> {
     let a = "a".repeat(40);
     let b = "b".repeat(40);

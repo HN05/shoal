@@ -46,15 +46,13 @@ impl<K: Kind> Route for BySpace<K> {
     }
 }
 
-/// Maps the subjects a change of any kind affects, as its kind's
-/// `affects` declares them for subscriptions, to target keys. This runs on
-/// the store thread for every changed record and must perform no I/O.
+/// This runs on the store thread for every changed record and must perform
+/// no I/O.
 pub trait Declared: 'static {
     type Target: Kind;
 
-    /// Whether it maps the changes of the kind named `kind`, so a consumer
-    /// can route a kind whose declared subjects are too coarse for it
-    /// through a [`Route`] of its own.
+    /// So a consumer can route a kind whose declared subjects are too coarse for
+    /// it through a [`Route`] of its own.
     fn follows(_kind: &str) -> bool {
         true
     }
@@ -62,8 +60,6 @@ pub trait Declared: 'static {
     fn affected(before: &State, after: &State, affected: Vec<Affected>) -> Vec<Key>;
 }
 
-/// What depends on a space, as the owner of the dependency finds it, for
-/// a route from another kind's records of that space.
 pub trait SpaceDependents: 'static {
     type Target: Kind;
 
@@ -101,14 +97,11 @@ impl Interest {
         Self::one::<BySpace<K>>(Key::new(id.as_str()))
     }
 
-    /// Each change of a `K` record, as the spaces it belonged to before
-    /// and after the commit.
+    /// As the spaces a change belonged to before and after the commit.
     pub fn in_any_space<K: Kind>() -> Self {
         Self::all::<BySpace<K>>()
     }
 
-    /// Every change to a record of `K` reaches what `D` finds depending
-    /// on the record's space, before and after the commit.
     pub fn space_dependents<K: Kind, D: SpaceDependents>() -> Self {
         Self::all::<OfSpace<K, D>>()
     }
@@ -120,7 +113,6 @@ impl Interest {
         }
     }
 
-    /// Every change of every kind, mapped through `D`.
     pub fn declared<D: Declared>() -> Self {
         Self {
             mapping: Mapping::declared::<D>(),
@@ -143,7 +135,7 @@ pub enum Changes {
 }
 
 impl Changes {
-    /// Both sets of changes, as one drain would have returned them.
+    /// As one drain would have returned them.
     pub fn and(self, other: Self) -> Self {
         match (self, other) {
             (Self::Keys(mut first), Self::Keys(second)) => {
@@ -257,7 +249,7 @@ impl Watch {
             .take()
     }
 
-    /// Wait until changes are pending, and leave them for [`Self::drain`].
+    /// Leaves them for [`Self::drain`].
     pub async fn ready(&mut self) {
         loop {
             if self.pending() {

@@ -1,5 +1,3 @@
-//! The record of each space's row: its name, mode and creation time, which
-//! the journal and most subsystems read. `shoal-spaces` writes it.
 use rusqlite::Row;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,15 +53,11 @@ impl crate::watches::Route for ChangedNumbers {
 }
 
 crate::stored_record! {
-    /// What a space's row keeps beside its keys and where it runs.
     pub SpaceRecord(StoredSpace) in spaces.record;
     samples = tests::spaces();
 }
 
 crate::stored_record! {
-    /// A space: where it runs, the number people select it by, and its
-    /// record. Core keeps the spaces, which every subsystem's records name,
-    /// and `shoal-spaces` alone writes them.
     pub SpaceKind(SpaceRow) kind spaces {
         const REFERENCES: &'static [Reference<SpaceRow>] = &[REPOSITORY, WORKTREE, PARENT_LINK];
         const UNIQUE: &'static [Index<SpaceRow>] = &[BY_NUMBER];
@@ -96,7 +90,7 @@ crate::stored_record! {
     samples = tests::space_rows();
 }
 
-/// The built-in space `id`, which lists leave out.
+/// Lists leave it out.
 fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> SpaceRow {
     SpaceRow {
         id: SpaceId::from(id.to_owned()),
@@ -118,7 +112,6 @@ fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> Sp
     }
 }
 
-/// A space goes with its repository.
 const REPOSITORY: Reference<SpaceRow> = Reference::kind::<RepositoryKind>(
     "repository",
     |space| (space.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
@@ -135,7 +128,6 @@ const WORKTREE: Reference<SpaceRow> = Reference::kind_cleared::<WorkspaceKind>(
     },
 );
 
-/// The spaces whose agents work in each worktree.
 pub const BY_WORKTREE: Index<SpaceRow> = Index {
     name: "by_worktree",
     key: |space| (space.worktree.as_ref()).map(|id| Key::new(id.as_str())),
@@ -147,19 +139,16 @@ const PARENT_LINK: Reference<SpaceRow> = Reference::kind::<crate::parent_records
     OnRemove::Refuse,
 );
 
-/// The space each number selects.
 pub const BY_NUMBER: Index<SpaceRow> = Index {
     name: "by_number",
     key: |space| (space.number).map(|number| Key::new(number.get().to_string())),
 };
 
-/// The spaces of each repository.
 pub const BY_REPOSITORY: Index<SpaceRow> = Index {
     name: "by_repository",
     key: |space| (space.repository_id.as_ref()).map(|id| Key::new(id.as_str())),
 };
 
-/// A space as its record keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceRow {
     pub id: SpaceId,
@@ -169,7 +158,6 @@ pub struct SpaceRow {
     /// None for a built-in space.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<SpaceNumber>,
-    /// Each key its agents' `--permission` narrowing sets, with its value.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub narrowing: BTreeMap<String, String>,
     /// Where a space without a repository started.
@@ -188,7 +176,6 @@ pub struct SpaceRow {
     pub record: StoredSpace,
 }
 
-/// What a space's record holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredSpace {
     #[serde(
@@ -197,7 +184,7 @@ pub struct StoredSpace {
     )]
     pub labels: shoal_protocol::labels::Labels,
     pub name: SpaceName,
-    /// The mode its agents run in; none for a space without one.
+    /// None for a space without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ModeName>,
     pub created_at: UnixTime,
@@ -211,34 +198,28 @@ pub struct StoredSpace {
     pub agent_started: bool,
 }
 
-/// The record a query selected as `column`.
 pub fn stored(row: &Row<'_>, column: &str) -> rusqlite::Result<StoredSpace> {
     Ok(row.get::<_, Json<SpaceRecord>>(column)?.into_inner())
 }
 
-/// The name of the space whose record a query selected as `column`.
 pub fn name(row: &Row<'_>, column: &str) -> rusqlite::Result<SpaceName> {
     Ok(stored(row, column)?.name)
 }
 
-/// The name of the space whose record a query selected as `column`, none
-/// where an outer join found no space.
+/// None where an outer join found no space.
 pub fn name_if_any(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<SpaceName>> {
     let record = row.get::<_, Option<Json<SpaceRecord>>>(column)?;
     Ok(record.map(|record| record.into_inner().name))
 }
 
-/// The record of the space `id`; none for no space.
 pub fn of(state: &crate::State, id: &SpaceId) -> Option<StoredSpace> {
     Some(crate::spaces::space(state, id)?.record.clone())
 }
 
-/// The name of the space `id`; none for no space.
 pub fn name_of(state: &crate::State, id: &SpaceId) -> Option<SpaceName> {
     Some(crate::spaces::space(state, id)?.record.name.clone())
 }
 
-/// The number of the space `id`; none for no space.
 pub fn number_of(state: &crate::State, id: &SpaceId) -> Option<SpaceNumber> {
     crate::spaces::number(state, id)
 }

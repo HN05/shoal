@@ -1,6 +1,3 @@
-//! The walks of the tree of spaces that the parent links make, and the reads of it
-//! that more than one subsystem shares. Every subsystem that follows the
-//! tree builds its queries on these walks.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -12,8 +9,8 @@ use crate::workspace_records::StoredHead;
 
 use crate::{Read, State};
 
-/// The workspaces whose agent the daemon tracks. An agent counts whether it
-/// reports turn states from hooks or not, as custom and Happy agents do not.
+/// An agent counts whether it reports turn states from hooks or not, as
+/// custom and Happy agents do not.
 #[derive(Debug, Clone, Default)]
 pub struct TrackedAgents(Vec<SpaceId>);
 
@@ -22,9 +19,8 @@ impl TrackedAgents {
         Self(agents.to_vec())
     }
 
-    /// These agents, those whose agent reports its turn state in `state`
-    /// and those whose agent a queued restore starts, which [`has_agent`]
-    /// counts.
+    /// Counts those whose agent reports its turn state in `state` and those
+    /// whose agent a queued restore starts, as [`has_agent`] counts.
     pub fn with_reporting(&self, state: &State) -> AgentSpaces {
         let mut agents = self.0.clone();
         agents.extend(crate::agent_states::reporting_spaces(state));
@@ -32,19 +28,17 @@ impl TrackedAgents {
         AgentSpaces(agents)
     }
 
-    /// The JSON array of IDs that [`runs_agent`] reads as `?2`.
+    /// [`runs_agent`] reads it as `?2`.
     pub fn parameter(&self) -> String {
         ids_parameter(&self.0)
     }
 }
 
-/// The spaces with an agent that runs, reports its turn state or waits for
-/// its restore, which [`TrackedAgents::with_reporting`] alone makes.
+/// [`TrackedAgents::with_reporting`] alone makes it.
 #[derive(Debug, Clone)]
 pub struct AgentSpaces(Vec<SpaceId>);
 
 impl AgentSpaces {
-    /// Whether the space `id` has an agent, as [`has_agent`] counts one.
     pub fn has(&self, db: &Connection, id: &SpaceId) -> Result<bool> {
         crate::exists(
             db,
@@ -53,7 +47,7 @@ impl AgentSpaces {
         )
     }
 
-    /// The JSON array of IDs that [`has_agent`] reads as `?2`.
+    /// [`has_agent`] reads it as `?2`.
     pub fn parameter(&self) -> String {
         ids_parameter(&self.0)
     }
@@ -73,8 +67,6 @@ pub struct OwnAgents {
 }
 
 impl OwnAgents {
-    /// The spaces whose agents run, and those whose agent waits to run
-    /// again.
     pub fn new(
         running: impl IntoIterator<Item = SpaceId>,
         waiting: impl IntoIterator<Item = SpaceId>,
@@ -85,34 +77,31 @@ impl OwnAgents {
         }
     }
 
-    /// Whether the agent of the space `id` runs.
     pub fn runs(&self, id: &SpaceId) -> bool {
         self.running.contains(id)
     }
 
-    /// Whether the space `id` has an agent of its own.
     pub fn has(&self, id: &SpaceId) -> bool {
         self.runs(id) || self.waiting.contains(id)
     }
 
-    /// The JSON array of IDs that [`has_own_agent`] reads as `?2`.
+    /// [`has_own_agent`] reads it as `?2`.
     pub fn parameter(&self) -> String {
         let ids = self.running.union(&self.waiting).map(SpaceId::as_str);
         serde_json::Value::from(ids.collect::<Vec<_>>()).to_string()
     }
 }
 
-/// The spaces above the space `id`, nearest first, up to space 0 or the first
-/// space another machine runs. A link that leads back into the line ends the walk.
+/// Nearest first, up to space 0 or the first space another machine runs. A
+/// link that leads back into the line ends the walk.
 pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     line_above(id, |at| {
         crate::parent_records::link(state, at).map(|link| link.parent_id.clone())
     })
 }
 
-/// The path from the space `id` down to each space below it, `id`'s own
-/// first, nearest first and those of one depth by ID. The walk enters a
-/// space only while `enter` holds for it.
+/// `id`'s own first, nearest first and those of one depth by ID. The walk
+/// enters a space only while `enter` holds for it.
 pub fn below(
     state: &State,
     id: &SpaceId,
@@ -127,7 +116,6 @@ pub fn children(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
         .collect()
 }
 
-/// [`above`] over the links `parent_of` reads.
 fn line_above(id: &SpaceId, parent_of: impl Fn(&SpaceId) -> Option<SpaceId>) -> Vec<SpaceId> {
     let mut line: Vec<SpaceId> = Vec::new();
     let mut at = id.clone();
@@ -141,7 +129,6 @@ fn line_above(id: &SpaceId, parent_of: impl Fn(&SpaceId) -> Option<SpaceId>) -> 
     line
 }
 
-/// [`below`] over the links `children_of` reads.
 fn paths_below(
     id: &SpaceId,
     children_of: impl Fn(&SpaceId) -> Vec<SpaceId>,
@@ -170,46 +157,40 @@ fn paths_below(
     paths
 }
 
-/// `id` and every space below it, `id` first.
+/// `id` first.
 pub fn subtree(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     (below(state, id, |_| true).into_iter())
         .filter_map(|mut path| path.pop())
         .collect()
 }
 
-/// SQL true when the space in `column` has an agent: one among the
-/// [`AgentSpaces`] bound as `?2`, which count a queued restore, whose agent
-/// receives what arrived once it starts.
+/// One among the [`AgentSpaces`] bound as `?2`, which count a queued
+/// restore, whose agent receives what arrived once it starts.
 pub fn has_agent(column: &str) -> String {
     among_agents(column)
 }
 
-/// SQL true when the agent of the space in `column` runs: one among the
-/// tracked agents bound as parameter `?2`.
+/// One among the tracked agents bound as parameter `?2`.
 pub fn runs_agent(column: &str) -> String {
     among_agents(column)
 }
 
-/// SQL true when the space in `column` has an agent of its own: one among
-/// the [`OwnAgents`] bound as parameter `?2`.
+/// One among the [`OwnAgents`] bound as parameter `?2`.
 pub fn has_own_agent(column: &str) -> String {
     among_agents(column)
 }
 
-/// SQL true when the space in `column` is among the spaces bound as
-/// parameter `?2`.
 fn among_agents(column: &str) -> String {
     format!("({column} IN (SELECT value FROM json_each(?2)))")
 }
 
-/// The first space above the space `id` that this machine does not have,
-/// as when its parent runs on another joined machine. Every machine has
+/// As when its parent runs on another joined machine. Every machine has
 /// space 0, so this is never space 0.
 pub fn first_absent_above(state: &State, id: &SpaceId) -> Option<SpaceId> {
     (above(state, id).into_iter()).find(|space| !crate::spaces::exists(state, space))
 }
 
-/// The spaces above the space `id` that have an agent, nearest first.
+/// Nearest first.
 pub fn spaces_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
     let agents = agents.with_reporting(db.state());
     let mut found = Vec::new();
@@ -221,35 +202,32 @@ pub fn spaces_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Resu
     Ok(found)
 }
 
-/// Where an event a space passes up goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Receiver {
-    /// To this machine's party: a space's agent, or space 0, which stands
-    /// for the user.
+    /// A space's agent, or space 0, which stands for the user.
     Here(SpaceId),
-    /// To the machine of the space, the first above that this machine has
-    /// not, where the tree goes on.
+    /// The first space above that this machine has not, where the tree goes on.
     Elsewhere(SpaceId),
 }
 
-/// Where what the space `id` sends up goes: to the nearest party above it
-/// that takes it, a space with an agent or else space 0, or to the first
-/// space above that this machine has not, where the tree goes on first.
+/// The nearest party above it that takes it, a space with an agent or else
+/// space 0, or the first space above that this machine has not, where the
+/// tree goes on first.
 pub fn receiver_above(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
     receiver(db, id, agents, 1)
 }
 
-/// [`receiver_above`], counting the space `id` itself, one of this
-/// machine's, as the nearest party.
+/// Counts the space `id` itself, one of this machine's, as the nearest
+/// party.
 pub fn receiver_from(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
     receiver(db, id, agents, 0)
 }
 
-/// Where an event goes from the party `nearest` it reaches, or past that
-/// party when `past_acting`, as an agent's event in a space without an
-/// agent of its own goes past its coordinator, which acts there. Returns
-/// whether it still goes past the nearest party, which `nearest` leaves
-/// for the machine where the tree goes on.
+/// The party an event goes to from `nearest`, or the one above it when
+/// `past_acting`, as an agent's event in a space without an agent of its own
+/// goes past its coordinator, which acts there. Returns whether the event
+/// still goes past the nearest party, which `nearest` leaves for the machine
+/// where the tree goes on.
 pub fn past_acting(
     db: &Read<'_>,
     nearest: Receiver,
@@ -262,9 +240,7 @@ pub fn past_acting(
     }
 }
 
-/// The receiver from the space `id` up, from the depth `from`: the first
-/// space there with an agent, or above `id` that this machine has not. A
-/// space this machine no longer has leads nowhere but to space 0.
+/// A space this machine no longer has leads nowhere but to space 0.
 fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: usize) -> Result<Receiver> {
     let agents = agents.with_reporting(db.state());
     let line = std::iter::once(id.clone()).chain(above(db.state(), id));
@@ -280,7 +256,7 @@ fn receiver(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents, from: usize) ->
     Ok(Receiver::Here(SpaceId::root()))
 }
 
-/// The space `id` as a record names another space; none once it is gone.
+/// None once it is gone.
 pub fn space_ref_of(state: &State, id: &SpaceId) -> Option<SpaceRef> {
     let space = crate::spaces::space(state, id)?;
     let workspace = crate::spaces::workspace_row(state, id);
@@ -296,14 +272,13 @@ pub fn space_ref_of(state: &State, id: &SpaceId) -> Option<SpaceRef> {
     })
 }
 
-/// The spaces above the space `id`, nearest first.
+/// Nearest first.
 pub fn ancestors(state: &State, id: &SpaceId) -> Vec<SpaceRef> {
     let mut ancestors = ancestors_among(state, std::slice::from_ref(id));
     ancestors.remove(id).unwrap_or_default()
 }
 
-/// The spaces above each of `ids`, nearest first, as [`ancestors`] lists
-/// them; none for a space without any.
+/// None for a space without any.
 pub fn ancestors_among(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, Vec<SpaceRef>> {
     (ids.iter())
         .map(|id| {
@@ -315,7 +290,6 @@ pub fn ancestors_among(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, Vec<S
         .collect()
 }
 
-/// Each of `ids` that this machine has, as a record names it.
 pub fn space_refs(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, SpaceRef> {
     (ids.iter())
         .filter_map(|id| Some((id.clone(), space_ref_of(state, id)?)))

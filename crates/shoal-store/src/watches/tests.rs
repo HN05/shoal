@@ -296,7 +296,6 @@ async fn a_declared_route_maps_what_each_kind_declares_it_affects() -> Result<()
     Ok(())
 }
 
-/// Maps what hosts declare, but not notes.
 enum HostsAlone {}
 
 impl Declared for HostsAlone {
@@ -357,7 +356,6 @@ async fn a_panicking_route_only_forces_its_own_watches_to_rebuild() -> Result<()
     Ok(())
 }
 
-/// The notes whose text names a space.
 struct NotesOfSpace;
 
 impl SpaceDependents for NotesOfSpace {

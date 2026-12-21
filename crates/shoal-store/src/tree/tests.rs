@@ -3,12 +3,10 @@ use anyhow::Result;
 use super::*;
 use crate::test_support::{migrated, seeded, seeds};
 
-/// A read of `db`'s tables and records.
 fn read(db: &Connection) -> Read<'_> {
     crate::test_support::read_with(db, &[]).unwrap()
 }
 
-/// The spaces `child` below `parent`, which is top-level.
 fn child_below_parent(db: &mut Connection) -> Result<(SpaceId, SpaceId)> {
     let (parent, child) = (SpaceId::from("parent"), SpaceId::from("child"));
     seeded(db, |tx| {
@@ -154,8 +152,6 @@ mod walks {
 
     use super::super::{line_above, paths_below};
 
-    /// Links among eight spaces, each child below one parent, cycles and
-    /// spaces linked to themselves among them.
     fn links() -> impl Strategy<Value = HashMap<SpaceId, SpaceId>> {
         prop::collection::vec((0..8u8, 0..8u8), 0..12).prop_map(|pairs| {
             (pairs.into_iter())
@@ -180,7 +176,6 @@ mod walks {
     proptest! {
         #![proptest_config(shoal_core::test_support::properties::config())]
 
-        /// The walk up follows each link once, never back to its start.
         #[test]
         fn the_line_above_follows_each_link_once(links in links(), start in 0..8u8) {
             let id = space(start);
@@ -199,9 +194,6 @@ mod walks {
             }
         }
 
-        /// The walk down reaches each space whose line runs through the
-        /// start once, nearest first and by ID within a depth, each path a
-        /// chain of links from the start.
         #[test]
         fn the_paths_below_reach_each_space_whose_line_runs_through_the_start(
             links in links(),
@@ -227,8 +219,6 @@ mod walks {
             }
         }
 
-        /// The walk down enters no space `enter` refuses, nor what lies
-        /// below one.
         #[test]
         fn the_paths_below_enter_no_refused_space(
             links in links(),

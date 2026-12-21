@@ -1,6 +1,3 @@
-//! The records of attached files and of how long a removed space's files
-//! stay, which `shoal-spaces` writes and the journal and the crates that
-//! list sent files read.
 use std::path::PathBuf;
 
 use schemars::JsonSchema;
@@ -20,9 +17,7 @@ use crate::{Key, State};
 use shoal_protocol::subscriptions::changes::Affected;
 
 crate::stored_record! {
-    /// A file a space attached, which stays while the space or its removal
-    /// keeps it. Core keeps the files, which other subsystems list, and
-    /// `shoal-spaces` alone writes them.
+    /// Stays while the space or its removal keeps it.
     pub SpaceFileKind(SpaceFileRow) kind space_files {
         const UNIQUE: &'static [Index<SpaceFileRow>] = &[FILE_BY_PATH];
         const INDEXES: &'static [Index<SpaceFileRow>] = &[FILES_BY_SPACE, FILES_BY_PARENT];
@@ -45,7 +40,6 @@ crate::stored_record! {
 }
 
 crate::stored_record! {
-    /// How long the files of a removed space stay.
     pub RemovedFilesKind(RemovedFiles) kind removed_space_files {
         fn key(files: &RemovedFiles) -> Key {
             Key::new(files.space_id.as_str())
@@ -75,27 +69,22 @@ impl crate::watches::Route for ChangedPaths {
     }
 }
 
-/// The file each path holds.
 pub const FILE_BY_PATH: Index<SpaceFileRow> = Index {
     name: "by_path",
     key: |file| Some(Key::new(file.path.to_string_lossy())),
 };
 
-/// The files of each space.
 pub const FILES_BY_SPACE: Index<SpaceFileRow> = Index {
     name: "by_space",
     key: |file| Some(Key::new(file.space_id.as_str())),
 };
 
-/// The files of the spaces below each parent.
 pub const FILES_BY_PARENT: Index<SpaceFileRow> = Index {
     name: "by_parent",
     key: |file| Some(Key::new(file.parent_id.as_str())),
 };
 
-/// An attached file as its record keeps it: its space, under the parent and
-/// home it had as it attached the file, where its copy is, and who attached
-/// it.
+/// Under the parent and home its space had as it attached the file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceFileRow {
     pub id: i64,
@@ -115,14 +104,12 @@ pub struct SpaceFileRow {
     pub record: StoredSpaceFile,
 }
 
-/// Until when the files of the removed space `space_id` stay.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedFiles {
     pub space_id: SpaceId,
     pub expires_at: UnixTime,
 }
 
-/// Who attached a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StoredAttacher {
@@ -169,7 +156,6 @@ impl From<StoredAttacher> for Attacher {
     }
 }
 
-/// The session file a handoff's copy copies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredSessionCopy {
     agent: Agent,
@@ -218,7 +204,6 @@ impl From<StoredSessionCopy> for SessionCopy {
     }
 }
 
-/// What an attached file's record holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredSpaceFile {
     /// The name of its space: the one it has, or the last it had.
@@ -231,18 +216,18 @@ pub struct StoredSpaceFile {
     pub created_at: UnixTime,
 }
 
-/// The file `id`, while it is kept.
+/// While it is kept.
 pub fn file(state: &crate::State, id: i64) -> Option<&SpaceFileRow> {
     state.get::<SpaceFileKind>(&Key::new(id.to_string()))
 }
 
-/// The file whose copy is at `path`, while it is kept.
+/// While it is kept.
 pub fn file_at<'a>(state: &'a crate::State, path: &std::path::Path) -> Option<&'a SpaceFileRow> {
     let key = Key::new(path.to_string_lossy());
     state.find::<SpaceFileKind>(&FILE_BY_PATH, &key).next()
 }
 
-/// Every kept file, oldest first.
+/// Oldest first.
 pub fn files(state: &crate::State) -> Vec<&SpaceFileRow> {
     let mut files: Vec<&SpaceFileRow> = state.all::<SpaceFileKind>().collect();
     files.sort_by_key(|file| file.id);
@@ -256,7 +241,7 @@ pub(crate) fn has_files(state: &crate::State, space: &SpaceId) -> bool {
         .is_some()
 }
 
-/// The files of the space `space`, oldest first.
+/// Oldest first.
 pub fn files_of<'a>(state: &'a crate::State, space: &SpaceId) -> Vec<&'a SpaceFileRow> {
     let key = Key::new(space.as_str());
     let mut files: Vec<&SpaceFileRow> =
@@ -265,7 +250,6 @@ pub fn files_of<'a>(state: &'a crate::State, space: &SpaceId) -> Vec<&'a SpaceFi
     files
 }
 
-/// The files of the spaces below the space `parent`.
 pub fn files_below<'a>(state: &'a crate::State, parent: &SpaceId) -> Vec<&'a SpaceFileRow> {
     let key = Key::new(parent.as_str());
     state
@@ -273,13 +257,11 @@ pub fn files_below<'a>(state: &'a crate::State, parent: &SpaceId) -> Vec<&'a Spa
         .collect()
 }
 
-/// How long the files of the removed space `space` stay, while it has one.
 pub fn removed_files<'a>(state: &'a crate::State, space: &SpaceId) -> Option<&'a RemovedFiles> {
     state.get::<RemovedFilesKind>(&Key::new(space.as_str()))
 }
 
 impl SpaceFileRow {
-    /// The file as a message that sent it names it.
     pub fn sent(&self) -> SentFile {
         SentFile {
             id: self.id,

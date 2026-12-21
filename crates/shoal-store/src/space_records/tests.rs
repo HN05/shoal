@@ -10,8 +10,6 @@ pub(super) fn spaces() -> Vec<StoredSpace> {
     .unwrap()
 }
 
-/// Spaces as their records keep them: the built-in ones, a workspace's, a
-/// chat's in a repository and one without, and each task's.
 pub(super) fn space_rows() -> Vec<SpaceRow> {
     serde_json::from_value(serde_json::json!([
         {"id": "00000000-0000-0000-0000-000000000000", "number": 0,
