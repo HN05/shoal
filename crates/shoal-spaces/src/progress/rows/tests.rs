@@ -2,7 +2,6 @@ use super::*;
 use crate::state::BlockerKind;
 use shoal_protocol::progress::{PlanStep, StepState};
 
-/// Progress as its records keep it, which takes every part of its shape.
 pub(super) fn progress() -> Vec<StoredProgress> {
     let issue = "https://example.com/o/r/issues/1";
     let pr = "https://example.com/o/r/pulls/2";

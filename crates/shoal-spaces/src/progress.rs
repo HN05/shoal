@@ -1,5 +1,3 @@
-//! Each space's progress: its status line, plan steps and blockers. See
-//! `docs/design/progress.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -53,7 +51,7 @@ pub struct Plan {
     pub issue_waits: progress::IssueWaits,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub ignored_dependencies: std::collections::BTreeSet<String>,
-    /// The progress record keeps them, each beside its step.
+    /// The progress record keeps the blockers, each beside its step.
     #[serde(skip)]
     pub blockers: Vec<PlanBlocker>,
 }
@@ -70,8 +68,6 @@ enum Change {
     },
 }
 
-/// A change applied to a plan: the plan it makes, the blocker events to
-/// journal, and what a change of the steps did to their blockers.
 struct Applied {
     plan: Plan,
     events: Vec<(EventKind, BlockerEvent)>,
@@ -79,8 +75,6 @@ struct Applied {
 }
 
 impl Plan {
-    /// Keeps the first [`MAX_STEPS`] steps and the blockers of the steps it
-    /// keeps.
     fn applied(self, change: Change) -> Result<Applied> {
         let blocker = |plan: Plan, kind, event| Applied {
             plan,
@@ -115,14 +109,12 @@ impl Plan {
         })
     }
 
-    /// Keeps the first [`MAX_STEPS`] steps. Blocker changes need their
-    /// blockers looked up, so only [`Self::applied`] takes them.
+    /// Blocker changes need their blockers looked up, so only [`Self::applied`]
+    /// takes them.
     pub fn changed(self, change: ProgressChange) -> Self {
         self.replanned(change).0
     }
 
-    /// [`Self::changed`], which also returns what it did to the blockers of
-    /// the steps.
     fn replanned(mut self, change: ProgressChange) -> (Self, Followed) {
         let before = self.clone();
         let mut moved = Vec::new();
@@ -130,7 +122,6 @@ impl Plan {
         match change {
             ProgressChange::Status(status) => self.status = status,
             ProgressChange::Steps(mut steps) => {
-                // Compare the steps the plan keeps, as the stored ones are.
                 steps.truncate(MAX_STEPS);
                 moved = self.follow_renames(&replanning::renames(&self.steps, &steps));
                 self.steps = steps;
@@ -150,8 +141,6 @@ impl Plan {
         (self, followed)
     }
 
-    /// A key the plan already has starts a new plan, without the old plan's
-    /// step blockers, which it returns.
     fn create(&mut self, step: PlanStep) -> Vec<PlanBlocker> {
         let known = |known: &PlanStep| step.key.is_some() && known.key == step.key;
         let mut dropped = Vec::new();
@@ -164,7 +153,6 @@ impl Plan {
         dropped
     }
 
-    /// A key the plan lacks changes nothing.
     fn change(&mut self, key: &str, name: Option<String>, state: Option<StepState>, removed: bool) {
         let Some(at) = (self.steps.iter()).position(|step| step.key.as_deref() == Some(key)) else {
             return;
@@ -208,19 +196,16 @@ impl Plan {
     }
 }
 
-/// None before the agent reported any, and once it cleared all of it.
 pub fn current(state: &State, id: &SpaceId) -> Option<Progress> {
     stored(state, id).and_then(shown)
 }
 
-/// Each space's [`current`] progress, of every space that shows one.
 pub fn of_every_space(state: &State) -> Vec<(SpaceId, Progress)> {
     (rows::every(state).into_iter())
         .filter_map(|(space, plan)| Some((space, shown(plan)?)))
         .collect()
 }
 
-/// The spaces `among` covers whose [`current`] progress is blocked.
 pub fn blocked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
     let plans = rows::stored_among(state, among).into_iter();
     plans
@@ -228,12 +213,10 @@ pub fn blocked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The progress `plan` shows, none for an empty one.
 fn shown((plan, updated_at): (Plan, UnixTime)) -> Option<Progress> {
     (!plan.is_empty()).then(|| plan.progress(updated_at))
 }
 
-/// Records nothing when the plan changed after the PRs were written.
 fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     if stored(&tx.state(), id).is_some_and(|(stored, _)| stored == *plan) {
         rows::mark_published(tx, id);
@@ -241,8 +224,6 @@ fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-/// Runs in the caller's transaction and journals the change. Returns what
-/// follows it.
 fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<FollowUps> {
     let before = stored(&tx.state(), id)
         .map(|(plan, _)| plan)
@@ -257,10 +238,6 @@ fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<F
     Ok(written.and(told))
 }
 
-/// Runs in the caller's transaction and journals the change with the
-/// blocker `events`. Returns whether it changed anything, with what
-/// follows: the progress's publication in the space's draft PRs, and a
-/// notice once the space became blocked.
 fn write(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -303,8 +280,6 @@ fn journal(
     Ok(notice.into_iter().fold(published, FollowUps::then))
 }
 
-/// Tells the space's coordinator, or the user without one, what blocks the
-/// space.
 fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<Option<FollowUp>> {
     let Some(name) = shoal_store::space_records::name_of(&tx.state(), id) else {
         return Ok(None);
@@ -325,8 +300,6 @@ fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<O
     })))
 }
 
-/// Runs in the caller's transaction, as a completion's summary does.
-/// Returns whether the line changed, with what follows.
 pub fn record_status(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -347,8 +320,6 @@ fn blocked(progress: Option<&Progress>) -> bool {
     progress.is_some_and(Progress::blocked)
 }
 
-/// Runs in the caller's transaction, as completion does, and journals each
-/// removal. Returns whether any blocker went, with what follows.
 pub fn remove_blockers(tx: &Write<'_>, id: &SpaceId, now: UnixTime) -> Result<(bool, FollowUps)> {
     let Some((before, _)) = stored(&tx.state(), id) else {
         return Ok((false, FollowUps::default()));

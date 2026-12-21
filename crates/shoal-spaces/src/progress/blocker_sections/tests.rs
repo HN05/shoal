@@ -71,7 +71,6 @@ fn a_line_someone_deleted_stays_out_until_the_check_lifts_it() {
         "{}",
         again.body
     );
-    // Deleting the whole section deletes every line.
     assert_eq!(
         deleted("Intro", [pr(55).as_str()]),
         BTreeSet::from([pr(55)])

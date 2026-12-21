@@ -1,6 +1,3 @@
-//! An issue's forge as the account that changes it, with the reads the
-//! changes of its blockers share: which dependency names a blocker, what
-//! edit a change made, and whether another machine of the hub works it.
 use shoal_daemon_base::callers::reach::Question;
 
 use anyhow::{Context as _, Result};
@@ -15,7 +12,6 @@ use crate::daemon::Daemon;
 use crate::scope::Caller;
 use shoal_protocol::hub::directory::HubView;
 
-/// An issue's forge, as the account its changes act as.
 pub(in crate::progress) struct IssueForge {
     pub issue: ItemRef,
     pub number: IssueNumber,
@@ -47,9 +43,7 @@ impl Spaces {
     }
 }
 
-/// The edit of the issue of `target` that adding or removing `blocker`
-/// just made, under the URL the forge lists it by. A failed read, which
-/// only lets watches report it, is logged.
+/// A failed read, which only lets watches report it, is logged.
 pub(in crate::progress) async fn own_edit(
     target: &IssueForge,
     blocker: &ItemRef,
@@ -75,9 +69,8 @@ pub(in crate::progress) async fn own_edit(
     }
 }
 
-/// Whether a space of another machine of the hub works `issue`; never off
-/// a hub. A hub that cannot be reached fails, which keeps the removal
-/// queued until it can tell.
+/// A hub that cannot be reached fails, which keeps the removal queued until it
+/// can tell.
 pub(in crate::progress) async fn worked_elsewhere(
     daemon: &dyn Daemon,
     issue: &ItemRef,
@@ -89,8 +82,6 @@ pub(in crate::progress) async fn worked_elsewhere(
     Ok(view.is_some_and(|view| works_elsewhere(&view, issue)))
 }
 
-/// Whether a space of another machine than this one works `issue`, as
-/// `view` of the hub's directory lists the spaces.
 pub(super) fn works_elsewhere(view: &HubView, issue: &ItemRef) -> bool {
     let identity = issue.identity();
     (view.directory.spaces.iter())
@@ -99,9 +90,8 @@ pub(super) fn works_elsewhere(view: &HubView, issue: &ItemRef) -> bool {
         .any(|worked| worked.identity() == identity)
 }
 
-/// Whether the forge's `dependency` records `blocker`. A blocker's stored
-/// URL may take another route than the one the forge's listing builds, so
-/// they compare by the items they name.
+/// A blocker's stored URL may take another route than the one the forge's
+/// listing builds, so they compare by the items they name.
 pub(in crate::progress) fn blocks(dependency: &Dependency, blocker: &ItemRef) -> bool {
     dependency.blocker.identity() == blocker.identity()
 }

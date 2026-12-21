@@ -1,5 +1,3 @@
-//! The record of a space's progress: its plan's status and steps, with
-//! its blockers in order, each beside the step it blocks.
 use std::collections::HashMap;
 
 use anyhow::{Result, bail};
@@ -15,7 +13,6 @@ use crate::{state::BlockerKind, time::UnixTime};
 use shoal_protocol::progress::{PlanBlocker, RecordedBlocker, StepRef};
 
 shoal_store::stored_record! {
-    /// A space's progress, which goes with the space.
     pub(crate) ProgressKind(StoredProgress) kind space_progress {
         const REFERENCES: &'static [Reference<StoredProgress>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |progress| Some(Key::new(progress.space_id.as_str())),
@@ -35,7 +32,6 @@ shoal_store::stored_record! {
     samples = tests::progress();
 }
 
-/// A space's progress record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredProgress {
     space_id: SpaceId,
@@ -43,15 +39,12 @@ pub(crate) struct StoredProgress {
     plan: Plan,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     blockers: Vec<StoredBlocker>,
-    /// When the plan last changed.
     updated_at: UnixTime,
-    /// The PRs show the plan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     published: bool,
 }
 
 impl StoredProgress {
-    /// The plan with its blockers, and when it last changed.
     fn plan(&self) -> (Plan, UnixTime) {
         let mut plan = self.plan.clone();
         plan.blockers = self.blockers.iter().map(StoredBlocker::stored).collect();
@@ -59,7 +52,6 @@ impl StoredProgress {
     }
 }
 
-/// A blocker, with the step it blocks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "BlockerFields", into = "BlockerFields")]
 pub(super) struct StoredBlocker {
@@ -67,7 +59,6 @@ pub(super) struct StoredBlocker {
     step: Option<StepRef>,
 }
 
-/// A blocker as its record keeps it, naming its step by key or by name.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct BlockerFields {
     #[serde(flatten)]
@@ -125,7 +116,6 @@ impl StoredBlocker {
     }
 }
 
-/// What a blocker's record holds beside its step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(super) struct Blocker {
     kind: BlockerKind,
@@ -174,27 +164,23 @@ impl From<Blocker> for RecordedBlocker {
     }
 }
 
-/// The plan with its blockers, and when it last changed.
 pub(super) fn stored(state: &State, id: &SpaceId) -> Option<(Plan, UnixTime)> {
     let progress = state.get::<ProgressKind>(&Key::new(id.as_str()))?;
     Some(progress.plan())
 }
 
-/// The plans [`stored`] reads, of each space `among` covers that has one.
 pub(super) fn stored_among(state: &State, among: &Among) -> HashMap<SpaceId, (Plan, UnixTime)> {
     (among.ids().iter())
         .filter_map(|id| Some((id.clone(), stored(state, id)?)))
         .collect()
 }
 
-/// The plan of every space that has one.
 pub(super) fn every(state: &State) -> Vec<(SpaceId, (Plan, UnixTime))> {
     (state.all::<ProgressKind>())
         .map(|progress| (progress.space_id.clone(), progress.plan()))
         .collect()
 }
 
-/// Replaces the plan, which changed at `now` and is yet to be published.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) {
     let progress = StoredProgress {
         space_id: id.clone(),
@@ -209,7 +195,6 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &Plan, now: UnixTime) {
     db.put(&ProgressWriter::new(), progress);
 }
 
-/// Record that the PRs show the plan the space's record keeps.
 pub(super) fn mark_published(db: &Write<'_>, id: &SpaceId) {
     let Some(progress) = db
         .state()
@@ -228,7 +213,6 @@ pub(super) fn mark_published(db: &Write<'_>, id: &SpaceId) {
     );
 }
 
-/// The spaces whose PRs do not yet show their latest plan.
 pub(super) fn unpublished(state: &State) -> Vec<SpaceId> {
     (state.all::<ProgressKind>())
         .filter(|progress| !progress.published)

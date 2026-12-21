@@ -1,5 +1,3 @@
-//! Showing each space's progress in its open draft PRs. See
-//! `docs/design/progress.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::Records;
@@ -37,13 +35,10 @@ pub const INTERVAL: Duration = Duration::from_secs(60);
 pub struct Publications {
     requested: Mutex<HashSet<SpaceId>>,
     wake: Notify,
-    /// Wakes the writer of blocker sections, which reads the items queued
-    /// in the store.
     pub(super) sections: Notify,
 }
 
 impl Publications {
-    /// A change of progress may queue blocker sections too.
     pub fn request(&self, id: &SpaceId) {
         self.lock().insert(id.clone());
         self.wake.notify_one();
@@ -65,8 +60,6 @@ impl Publications {
     }
 }
 
-/// When each space's PRs, or each item, are next written: at once, or
-/// [`INTERVAL`] after the last write.
 pub struct Schedule<K> {
     due: HashMap<K, Instant>,
     published: HashMap<K, Instant>,
@@ -82,7 +75,6 @@ impl<K> Default for Schedule<K> {
 }
 
 impl<K: Clone + Eq + std::hash::Hash> Schedule<K> {
-    /// A key already due keeps its time, and publishes what it has then.
     pub fn request(&mut self, id: K, now: Instant) {
         let earliest =
             (self.published.get(&id)).map_or(now, |published| now.max(*published + INTERVAL));
@@ -108,7 +100,6 @@ impl<K: Clone + Eq + std::hash::Hash> Schedule<K> {
     }
 }
 
-/// Publishes what changed while the daemon was down first.
 pub async fn run(daemon: Arc<dyn Daemon>) {
     match daemon.spaces().unpublished_progress().await {
         Ok(spaces) => {
@@ -147,7 +138,6 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// They show the progress while they are open drafts.
 fn publishing_pulls(state: &State, records: &dyn Records, id: &SpaceId) -> Result<Vec<ItemRef>> {
     let assigned = records
         .links()
@@ -163,9 +153,6 @@ fn publishing_pulls(state: &State, records: &dyn Records, id: &SpaceId) -> Resul
 }
 
 impl Spaces {
-    /// Removes the section from the space's PRs that are not drafts. Does
-    /// nothing while `[pr] progress` is off. Records the progress as
-    /// published once every PR shows it.
     pub async fn publish_progress(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         // A space removed since its progress changed has no PRs to show it.
         if !crate::spaces::records::exists(&self.store.state(), id) {
@@ -201,9 +188,7 @@ impl Spaces {
             .await
     }
 
-    /// `None` removes the section from every PR. Logs each PR that fails
-    /// without stopping at it, and returns whether every one succeeded. The
-    /// caller holds the gates [`crate::daemon::Links::claim_change_items`]
+    /// The caller holds the gates [`crate::daemon::Links::claim_change_items`]
     /// takes for the space.
     async fn write_sections(
         &self,
@@ -226,10 +211,8 @@ impl Spaces {
         Ok(super::rows::unpublished(&self.store.state()))
     }
 
-    /// Writes only to a draft, and removes the section for `None` or a PR out
-    /// of draft, as the agent account. Skips a PR that is no longer open or
-    /// already shows it. The caller holds the gates
-    /// [`crate::daemon::Links::claim_change_items`] takes for the space.
+    /// The caller holds the gates [`crate::daemon::Links::claim_change_items`]
+    /// takes for the space.
     async fn write_section(
         &self,
         daemon: &dyn Daemon,

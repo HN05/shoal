@@ -1,6 +1,3 @@
-//! Looking up the blockers a progress change names: a space by its ID, an
-//! issue, PR or CI run by its URL, and an issue by its number in the blocked
-//! space's repository.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
@@ -77,9 +74,7 @@ impl Spaces {
         })
     }
 
-    /// Matches by what `blocker` says, and by what that looks up to while it
-    /// still does: a removed space no longer looks up, but its ID still
-    /// names it.
+    /// A removed space no longer looks up, but its ID still names it.
     async fn named_blocker(&self, daemon: &dyn Daemon, space: &Space, blocker: Blocker) -> Named {
         let (kind, input) = match &blocker {
             Blocker::Space(input) => (BlockerKind::Space, input.clone()),
@@ -95,7 +90,6 @@ impl Spaces {
         Named { kind, names }
     }
 
-    /// A number is read in the repository of `space`.
     async fn issue_url(
         &self,
         daemon: &dyn Daemon,

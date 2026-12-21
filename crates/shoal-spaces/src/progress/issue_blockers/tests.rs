@@ -22,7 +22,6 @@ fn pull(number: u64) -> ItemRef {
     format!("{REPO}/pulls/{number}").parse().unwrap()
 }
 
-/// A blocker of the space on `blocker`.
 fn blocker(blocker: &ItemRef) -> RecordedBlocker {
     RecordedBlocker {
         kind: BlockerKind::Pr,

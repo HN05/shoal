@@ -77,7 +77,6 @@ fn sections_are_added_replaced_and_removed_leaving_the_body_as_it_was() {
         assert_eq!(replaced, PROGRESS.with_section(body, Some(&second)));
         assert_eq!(PROGRESS.with_section(&replaced, None), body);
     }
-    // Manual edits inside the markers are replaced; text after them stays.
     let edited = "Intro\n\n<!-- shoal:progress -->\nmine\n<!-- /shoal:progress -->\nOutro\n";
     assert_eq!(
         PROGRESS.with_section(edited, Some(&first)),

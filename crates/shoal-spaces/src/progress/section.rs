@@ -1,16 +1,12 @@
-//! The sections Shoal keeps at the end of an item's body, each between two
-//! markers, and the progress section of draft PRs. A section is Shoal's, so
-//! an update replaces what anyone wrote between its markers; the rest of
-//! the body stays as it was, byte for byte.
+//! A section is Shoal's, so an update replaces what anyone wrote between its
+//! markers; the rest of the body stays as it was, byte for byte.
 use shoal_protocol::progress::{Progress, RecordedBlocker};
 
-/// The two lines that open and close one kind of section.
 pub struct Markers {
     pub start: &'static str,
     pub end: &'static str,
 }
 
-/// The progress section of draft PRs.
 pub const PROGRESS: Markers = Markers {
     start: "<!-- shoal:progress -->",
     end: "<!-- /shoal:progress -->",
@@ -45,13 +41,11 @@ fn blocked_by(blocker: &RecordedBlocker) -> String {
     escaped(&format!("{}: {}", blocker.cause(), blocker.reason))
 }
 
-/// Keeps `text` from ending a section early or opening another.
 pub fn escaped(text: &str) -> String {
     text.replace("<!--", "&lt;!--")
 }
 
 impl Markers {
-    /// Adds the section at the end when `body` has none. `None` removes it.
     pub fn with_section(&self, body: &str, section: Option<&str>) -> String {
         let (before, after) = match self.find(body) {
             Some(range) => (
@@ -69,17 +63,14 @@ impl Markers {
         format!("{before}{separator}{section}{after}")
     }
 
-    /// What lies between the markers of the section of `body`; none
-    /// without one.
     pub fn contents<'a>(&self, body: &'a str) -> Option<&'a str> {
         let range = self.find(body)?;
         let section = &body[range];
         Some(&section[self.start.len()..section.len() - self.end.len()])
     }
 
-    /// From the start marker to the end of the end marker. Takes the last
-    /// start marker outside a fenced code block, since Shoal appends its
-    /// section last and a description may quote the markers.
+    /// Takes the last start marker outside a fenced code block, since Shoal
+    /// appends its section last and a description may quote the markers.
     fn find(&self, body: &str) -> Option<std::ops::Range<usize>> {
         let start = (body.match_indices(self.start))
             .map(|(start, _)| start)
@@ -90,8 +81,6 @@ impl Markers {
     }
 }
 
-/// True after an odd number of lines that open or close a fenced code
-/// block.
 fn in_code_block(before: &str) -> bool {
     let fences = (before.lines())
         .filter(|line| line.trim_start().starts_with("```"))

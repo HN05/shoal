@@ -1,7 +1,3 @@
-//! Clearing the blockers of each space's progress: those the forge says
-//! cleared, spaces done at their current HEAD or removed, and issues done in
-//! a workspace of the space's repository that links them, as admission
-//! decides for a launch. A failed lookup keeps its blocker and records why.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_store::{State, Write};
@@ -47,19 +43,16 @@ impl Spaces {
             .collect())
     }
 
-    /// The issues spaces' blockers name, each with those spaces. A blocker
-    /// goes once its issue closes, so each was open at the last lookup.
+    /// A blocker goes once its issue closes, so each was open at the last
+    /// lookup.
     pub async fn blocking_issues(&self) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
         self.blocking(&[BlockerKind::Issue]).await
     }
 
-    /// The issues and PRs spaces' blockers name, each with those spaces.
     pub async fn blocking_items(&self) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
         self.blocking(&[BlockerKind::Issue, BlockerKind::Pr]).await
     }
 
-    /// The items of `kinds` that spaces' blockers name, each with those
-    /// spaces.
     async fn blocking(&self, kinds: &[BlockerKind]) -> Result<HashMap<ItemRef, Vec<SpaceId>>> {
         let mut items: HashMap<ItemRef, Vec<SpaceId>> = HashMap::new();
         for (space, progress) in super::of_every_space(&self.store.state()) {
@@ -79,8 +72,6 @@ impl Spaces {
         Ok(items)
     }
 
-    /// Journals each, and returns what changed of the spaces where any
-    /// cleared. Also forgets the issues' own lines someone deleted.
     pub async fn clear_progress_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -117,8 +108,6 @@ impl Spaces {
         failure.map_or(Ok(changed), Err)
     }
 
-    /// Forget the issues' own lines that someone deleted, as `deleted`
-    /// names them, with what writes the sections they leave.
     async fn forget_deleted_lines(&self, deleted: &DeletedLines) -> Result<FollowUps> {
         if deleted.is_empty() {
             return Ok(FollowUps::default());
@@ -129,7 +118,6 @@ impl Spaces {
             .await
     }
 
-    /// What cleared, none unless any did, with what follows.
     async fn clear_space_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -171,7 +159,6 @@ pub(super) fn blocked_plans(state: &State) -> Vec<Blocked> {
         .collect()
 }
 
-/// Journals each. None unless any cleared, with what follows.
 fn clear(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -185,9 +172,6 @@ fn clear(
     record_cleared(tx, id, &before, after, cleared, now)
 }
 
-/// Runs in the caller's transaction: replaces the plan `before` with
-/// `after`, from which the blockers `cleared` journals went. None unless
-/// any did, with what follows.
 fn record_cleared(
     tx: &Write<'_>,
     id: &SpaceId,

@@ -1,6 +1,3 @@
-//! What blocks a space or a step of its plan. A step's blocker follows the
-//! step by the key its plan tool gave it, or by name without one, and goes
-//! with the step. [`super::replanning`] says how it follows a renamed step.
 use anyhow::{Context as _, Result, bail};
 
 use super::Plan;
@@ -11,8 +8,6 @@ use shoal_protocol::{
     progress::{PlanBlocker, PlanStep, RecordedBlocker, Step, StepNumber, StepRef},
 };
 
-/// The blockers a removal names: those of `kind` whose target, a space's ID
-/// or an item's URL, is one of `names`.
 pub struct Named {
     pub kind: BlockerKind,
     pub names: Vec<String>,
@@ -27,8 +22,6 @@ impl Named {
 }
 
 impl Plan {
-    /// None for `step` puts the blocker on the space. Replaces the reason of
-    /// the same blocker there.
     pub fn with_blocker(
         mut self,
         blocker: RecordedBlocker,
@@ -46,7 +39,6 @@ impl Plan {
         Ok((self, added))
     }
 
-    /// None for `step` takes the blocker off the space.
     pub fn without_blocker(
         mut self,
         named: &Named,
@@ -66,12 +58,10 @@ impl Plan {
         (self, removed)
     }
 
-    /// Keeps the space's own blockers. Returns those it dropped.
     pub(super) fn drop_step_blockers(&mut self) -> Vec<PlanBlocker> {
         dropped(&mut self.blockers, |stored| stored.step.is_none())
     }
 
-    /// Drops the blockers of steps the plan no longer has, and returns them.
     pub(super) fn prune_blockers(&mut self) -> Vec<PlanBlocker> {
         let steps = &self.steps;
         dropped(&mut self.blockers, |stored| {
@@ -79,9 +69,6 @@ impl Plan {
         })
     }
 
-    /// Moves the blockers of each step `renames` names, by its name, to
-    /// that step's new name. Returns the blockers it moved, each with its
-    /// step's old name.
     pub(super) fn follow_renames(
         &mut self,
         renames: &[(String, String)],
@@ -100,9 +87,6 @@ impl Plan {
         moved
     }
 
-    /// Clears the blockers `found` says cleared, and records each failed
-    /// lookup on its blocker. Also returns the journal records of the
-    /// blockers it removed.
     pub(super) fn cleared(mut self, found: &Lookups) -> (Self, Vec<BlockerEvent>) {
         let mut cleared = Vec::new();
         let mut kept = Vec::new();
@@ -130,7 +114,6 @@ impl Plan {
         (self.blockers.iter()).map(|stored| (stored.blocker.kind, stored.blocker.target.clone()))
     }
 
-    /// None for `step` names the space.
     fn step_ref(&self, step: Option<StepNumber>) -> Result<Option<StepRef>> {
         let Some(number) = step else {
             return Ok(None);
@@ -170,7 +153,6 @@ impl Plan {
     }
 }
 
-/// Keeps the `blockers` that `keep` keeps, and returns the others.
 fn dropped(
     blockers: &mut Vec<PlanBlocker>,
     keep: impl Fn(&PlanBlocker) -> bool,

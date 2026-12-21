@@ -1,6 +1,3 @@
-//! The background writer of the queued items' blocker sections, which
-//! edits an item at most once an interval and writes its latest sections
-//! in the end, as the progress of draft PRs is written.
 use std::sync::Arc;
 
 use shoal_daemon_base::slow_record::Unit;
@@ -10,9 +7,6 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::progress::publish::Schedule;
 
-/// Writes what was queued while the daemon was down first. An item still
-/// queued after its write, because the write failed or a change queued it
-/// again, is written again an interval later.
 pub async fn run(daemon: Arc<dyn Daemon>) {
     let mut schedule = Schedule::default();
     loop {
@@ -39,7 +33,6 @@ pub async fn run(daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// Schedule each item the store holds queued.
 fn request_queued(daemon: &dyn Daemon, schedule: &mut Schedule<String>, now: Instant) {
     let items = daemon.spaces().queued_sections();
     (items.into_iter()).for_each(|item| schedule.request(item, now));

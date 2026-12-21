@@ -33,7 +33,6 @@ fn issue(number: u64) -> RecordedBlocker {
     }
 }
 
-/// `plan` with `blocker` on the space, or on its step numbered `step`.
 fn blocked(plan: Plan, blocker: RecordedBlocker, step: Option<usize>) -> Plan {
     let step = step.map(step_number);
     plan.with_blocker(blocker, step).unwrap().0
@@ -55,7 +54,6 @@ fn a_step_blocker_follows_its_step_by_key_and_goes_with_it() {
         .changed(created("Reproduce", "1"))
         .changed(created("Fix", "2"));
     let plan = blocked(plan, issue(7), Some(2));
-    // A rename keeps the key, and the blocker with it.
     let plan = plan.changed(ProgressChange::StepChanged {
         key: "2".into(),
         name: Some("Fix the timeout".into()),
@@ -66,7 +64,6 @@ fn a_step_blocker_follows_its_step_by_key_and_goes_with_it() {
         step_blockers(&plan),
         [("Reproduce".into(), 0), ("Fix the timeout".into(), 1)]
     );
-    // Deleting the step drops its blocker.
     let plan = plan.changed(ProgressChange::StepChanged {
         key: "2".into(),
         name: None,
@@ -84,7 +81,6 @@ fn a_new_plan_that_reuses_a_key_drops_the_old_steps_blockers() {
     let plan = Plan::default().changed(created("Fix", "1"));
     let plan = blocked(plan, issue(7), Some(1));
     let plan = blocked(plan, issue(8), None);
-    // A new task list numbers its tasks from 1 again, for other work.
     let plan = plan.changed(created("Write the docs", "1"));
     assert_eq!(step_blockers(&plan), [("Write the docs".into(), 0)]);
     assert_eq!(plan.space_blockers().len(), 1);
@@ -120,11 +116,9 @@ fn a_space_is_blocked_by_its_own_blocker_or_one_on_every_open_step() {
     let is_blocked = |plan: &Plan| plan.progress(UnixTime::EPOCH).blocked();
     assert!(!is_blocked(&plan));
     let plan = blocked(plan, issue(7), Some(2));
-    // Other work remains.
     assert!(!is_blocked(&plan));
     let plan = blocked(plan, issue(8), Some(3));
     assert!(is_blocked(&plan));
-    // A space blocker blocks a plan without steps too.
     assert!(is_blocked(&blocked(Plan::default(), issue(9), None)));
 }
 
@@ -145,7 +139,6 @@ fn adding_a_blocker_again_replaces_its_reason_and_removal_names_it() {
         kind: BlockerKind::Issue,
         names: vec![issue(7).target],
     };
-    // A step's removal leaves the space's blocker alone.
     assert!(
         plan.clone()
             .without_blocker(&named, Some(step_number(1)))
@@ -241,7 +234,6 @@ async fn forge_blockers_clear_as_their_lookups_say_and_failures_keep_them() {
     let kept = blockers(&manager, &blocked).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].lookup_failed.as_deref(), Some("forge unreachable"));
-    // A later lookup that succeeds forgets the failure.
     let open: Lookups = [((BlockerKind::Pr, PR.into()), Lookup::Open)].into();
     assert!(
         manager
@@ -270,8 +262,6 @@ async fn forge_blockers_clear_as_their_lookups_say_and_failures_keep_them() {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A blocker of the step numbered `number` lands on the step that
-    /// `shoal progress` prints under that number, and on no other.
     #[test]
     fn a_step_blocker_lands_on_the_step_of_its_number(
         (steps, number) in (1..12usize).prop_flat_map(|steps| (Just(steps), 1..=steps)),

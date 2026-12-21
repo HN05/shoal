@@ -28,8 +28,6 @@ fn a_listed_dependency_matches_its_blocker_by_repository_and_number() {
     ));
 }
 
-/// What this machine, `laptop`, sees of the hub: the spaces of `desktop`
-/// and of itself that work the issues `works` lists.
 fn hub_view(works: &[(&str, &str)]) -> shoal_protocol::hub::directory::HubView {
     let spaces: Vec<_> = (works.iter())
         .map(|(machine, issue)| {

@@ -1,8 +1,5 @@
-//! The sections Shoal keeps in issue and PR bodies for the issue blockers
-//! no dependency records: "Blocked by" in the body of the blocked issue,
-//! whose lines deleting drops, and "Blocks" in the body of a blocking issue
-//! or PR of that issue's repository, a notice of what it holds back.
-//! `docs/design/progress.md` says why.
+//! `docs/design/progress.md` says why Shoal keeps these sections for the issue
+//! blockers no dependency records.
 use std::collections::BTreeSet;
 
 use super::issue_blockers::lines::IssueLine;
@@ -26,31 +23,21 @@ pub const BLOCKS: Markers = Markers {
     end: "<!-- /shoal:blocks -->",
 };
 
-/// The lines of "Blocked by" sections someone deleted, each by its issue's
-/// identity and its blocker's target.
 pub type DeletedLines = BTreeSet<(String, String)>;
 
-/// A line of a "Blocked by" section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
-    /// The target of the blockers it lists, by which a deleted line is
-    /// found.
     pub target: String,
     pub text: String,
-    /// Whether a section Shoal wrote showed it.
     pub listed: bool,
 }
 
-/// What the sections of one item show.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Sections {
     pub blocked_by: Vec<Line>,
-    /// The URLs of the issues the item blocks.
     pub blocks: Vec<String>,
 }
 
-/// What the sections of the item whose identity is `item` show, as the
-/// issues' own `lines` list them.
 pub fn sections(item: &str, lines: &[IssueLine]) -> Sections {
     let mut sections = Sections::default();
     for issue_line in lines {
@@ -65,8 +52,6 @@ pub fn sections(item: &str, lines: &[IssueLine]) -> Sections {
 }
 
 impl Sections {
-    /// List the line of `target` unless a line lists it already; `listed`
-    /// says whether a section Shoal wrote showed it.
     fn list(&mut self, target: &str, listed: bool) {
         match (self.blocked_by.iter_mut()).find(|line| line.target == target) {
             Some(line) => line.listed |= listed,
@@ -78,7 +63,6 @@ impl Sections {
         }
     }
 
-    /// Name `issue` among the issues the item blocks.
     fn blocks(&mut self, issue: &ItemRef) {
         let url = issue.url().to_owned();
         if !self.blocks.contains(&url) {
@@ -87,7 +71,6 @@ impl Sections {
     }
 }
 
-/// The "Blocked by" section of `lines`; none without any.
 fn blocked_by(lines: &[&Line]) -> Option<String> {
     if lines.is_empty() {
         return None;
@@ -102,7 +85,6 @@ fn blocked_by(lines: &[&Line]) -> Option<String> {
     Some(text.join("\n"))
 }
 
-/// The "Blocks" section of `issues`; none without any.
 fn blocks(issues: &[String]) -> Option<String> {
     if issues.is_empty() {
         return None;
@@ -117,17 +99,14 @@ fn blocks(issues: &[String]) -> Option<String> {
     Some(text.join("\n"))
 }
 
-/// What Shoal writes to an item's body.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Rewritten {
     pub body: String,
-    /// The targets whose lines the "Blocked by" section shows.
     pub shown: BTreeSet<String>,
 }
 
-/// The body `current` with its sections showing `sections`. A line a
-/// section showed that `current` lacks stays out: someone deleted it, and
-/// the blocker check lifts its blockers.
+/// A line a section showed that `current` lacks stays out: someone deleted it,
+/// and the blocker check lifts its blockers.
 pub fn rewritten(current: &str, sections: &Sections) -> Rewritten {
     let contents = BLOCKED_BY.contents(current);
     let kept: Vec<&Line> = (sections.blocked_by.iter())
@@ -141,8 +120,6 @@ pub fn rewritten(current: &str, sections: &Sections) -> Rewritten {
     }
 }
 
-/// The targets among `targets`, of blockers whose lines a section of
-/// `body` showed, that it no longer shows.
 pub fn deleted<'a>(body: &str, targets: impl IntoIterator<Item = &'a str>) -> BTreeSet<String> {
     let contents = BLOCKED_BY.contents(body);
     (targets.into_iter())
@@ -151,9 +128,6 @@ pub fn deleted<'a>(body: &str, targets: impl IntoIterator<Item = &'a str>) -> BT
         .collect()
 }
 
-/// `body` without the list items of its "Blocked by" section that name
-/// `target`, whoever wrote them, keeping its other lines; none where no
-/// item names it. A section left without list items goes.
 pub fn without_line(body: &str, target: &str) -> Option<String> {
     let contents = BLOCKED_BY.contents(body)?;
     if !shows(Some(contents), target) {
@@ -168,8 +142,6 @@ pub fn without_line(body: &str, target: &str) -> Option<String> {
     Some(BLOCKED_BY.with_section(body, section.as_deref()))
 }
 
-/// The issues and PRs the "Blocked by" section of `body` lists, each once,
-/// whoever wrote their lines.
 pub fn listed_items(body: &str) -> Vec<ItemRef> {
     let mut items: Vec<ItemRef> = Vec::new();
     for line in list_items(BLOCKED_BY.contents(body)) {
@@ -185,7 +157,6 @@ pub fn listed_items(body: &str) -> Vec<ItemRef> {
     items
 }
 
-/// The list items of the section `contents`, each from its marker.
 fn list_items(contents: Option<&str>) -> impl Iterator<Item = &str> {
     (contents.into_iter())
         .flat_map(str::lines)
@@ -198,8 +169,6 @@ fn is_list_item(line: &str) -> bool {
     line.starts_with("- ") || line.starts_with("* ")
 }
 
-/// Whether a list item of the section `contents` names `target`, as a word
-/// of its own.
 fn shows(contents: Option<&str>, target: &str) -> bool {
     list_items(contents).any(|line| names(line, target))
 }

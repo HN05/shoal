@@ -1,8 +1,5 @@
-//! The forge's side of an issue's own blockers: adding and removing its
-//! dependencies and the lines of its "Blocked by" section, as the account
-//! that edits the issue. Each change holds the issue's `IssueDependencies`
-//! claim, which a watch's poll reads as Shoal's own change under way, and
-//! records the change as the acting space's own.
+//! Each change holds the issue's `IssueDependencies` claim, which a watch's
+//! poll reads as Shoal's own change under way.
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::blockers::{ChangedBlockers, IssueBlockerEdit};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -20,22 +17,19 @@ use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::progress::issue_forge::{IssueForge, blocks, own_edit};
 
-/// What a change of one blocker did.
 struct Done {
     blocker: IssueBlocker,
     follow_ups: FollowUps,
 }
 
-/// One blocker to add or to remove.
 enum Step<'a> {
     Add(&'a ItemRef),
     Remove(&'a ItemRef),
 }
 
 impl Spaces {
-    /// Add the blockers `edit` names to its issue, then remove those it
-    /// names to remove. A failure stops the rest, and the changes made
-    /// before it still take their follow-ups.
+    /// A failure stops the rest, and the changes made before it still take
+    /// their follow-ups.
     pub async fn change_issue_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -92,8 +86,6 @@ impl Spaces {
         }
     }
 
-    /// Record `blocker` as a dependency of the issue of `target`, or else
-    /// as a line of its section, and hand it over to the issue.
     async fn add_issue_blocker(
         &self,
         daemon: &dyn Daemon,
@@ -123,8 +115,6 @@ impl Spaces {
         })
     }
 
-    /// Remove each dependency of the issue of `target` on `blocker`, and
-    /// each line of its section that names it, whoever wrote them.
     async fn remove_issue_blocker(
         &self,
         daemon: &dyn Daemon,
@@ -158,8 +148,6 @@ impl Spaces {
         })
     }
 
-    /// Remove each dependency of the issue of `target` on `blocker`.
-    /// Returns whether there was any.
     async fn remove_dependencies_on(
         &self,
         daemon: &dyn Daemon,
@@ -181,9 +169,8 @@ impl Spaces {
     }
 }
 
-/// Record `edited`, a change of the issue of `target`, as the acting
-/// `space`'s own edit; the user's own needs none. A failure only lets the
-/// space's watch report it.
+/// The user's own edit needs no record. A failure only lets the space's watch
+/// report it.
 async fn record_edit(
     daemon: &dyn Daemon,
     space: Option<&SpaceId>,

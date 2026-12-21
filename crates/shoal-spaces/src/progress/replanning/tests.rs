@@ -31,8 +31,6 @@ fn issue(number: u64) -> RecordedBlocker {
     }
 }
 
-/// A plan of steps named `names`, with the blocker of issue 7 on step
-/// `blocked`.
 fn plan(names: &[&str], blocked: usize) -> Plan {
     let plan = Plan::default().changed(ProgressChange::Steps(steps(names)));
     let step = Some(step_number(blocked));
@@ -74,7 +72,6 @@ fn a_renamed_step_keeps_its_blocker_and_the_agent_hears_where_it_went() {
 #[test]
 fn a_step_dropped_with_its_blocker_wakes_the_agent_with_the_blocker_to_add_again() {
     let before = plan(&["Build", "Ship"], 2);
-    // Another step besides the new name: a rename cannot be told apart.
     let (after, followed) = replanned(before, &["Build", "Test", "Release"]);
     assert!(after.blockers.is_empty());
     let dropped: Vec<_> = (followed.dropped.iter())
@@ -137,9 +134,7 @@ fn only_a_name_that_changed_in_place_reads_as_a_rename() {
     let renamed = |before: &[&str], after: &[&str]| renames(&steps(before), &steps(after));
     let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
     assert_eq!(renamed(&["A", "B"], &["A", "C"]), [pair("B", "C")]);
-    // Steps that swap places keep their names, and their blockers by them.
     assert_eq!(renamed(&["A", "B"], &["B", "A"]), []);
-    // A step that took a name the plan had is that step moved.
     assert_eq!(renamed(&["A", "B", "C"], &["A", "C", "D"]), []);
     assert_eq!(renamed(&["A", "B"], &["A", "B", "C"]), []);
     let mut keyed = steps(&["A", "B"]);
@@ -154,9 +149,6 @@ fn names(names: &[String]) -> Vec<&str> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A change of the steps keeps, moves or drops each step blocker,
-    /// tells the agent of each it moved or dropped, and leaves none on a
-    /// step the plan lacks.
     #[test]
     fn a_step_blocker_stays_moves_or_goes_and_the_agent_hears_of_each_change(
         before in proptest::collection::vec("[a-d]", 1..5),

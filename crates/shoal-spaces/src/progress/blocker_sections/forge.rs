@@ -1,9 +1,7 @@
-//! The forge's side of the blocker sections: writing the sections of each
-//! queued item, and reading which lines of the "Blocked by" sections Shoal
-//! wrote someone deleted. Shoal writes as the agent account, as it adds
-//! assignees, and reads as the user. Both hold the item's
-//! `BlockerSections` claim, which a watch's poll reads as Shoal's own
-//! change under way, and a write records its edit as Shoal's.
+//! Shoal writes as the agent account, as it adds assignees, and reads as the
+//! user. Both hold the item's `BlockerSections` claim, which a watch's poll
+//! reads as Shoal's own change under way, and a write records its edit as
+//! Shoal's.
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
@@ -25,19 +23,15 @@ use crate::progress::issue_blockers::lines::{self, IssueLine};
 use crate::progress::issue_forge::{IssueForge, worked_elsewhere};
 
 impl Spaces {
-    /// The items whose sections wait to be written.
     pub fn queued_sections(&self) -> Vec<String> {
         queue::all(&self.store.state())
     }
 
-    /// Write the sections of the queued item at the URL `item` as the
-    /// issues' own lines list them, and record which lines it shows. One
-    /// that fails stays queued.
     pub async fn write_item_sections(&self, daemon: &dyn Daemon, item: &str) -> Result<()> {
         let target: ItemRef = item.parse().context("read the item's URL")?;
         let identity = target.identity();
-        // The body's claim keeps other rewrites of it off the read, the
-        // sections' tells watches the change is Shoal's.
+        // The body's claim keeps other rewrites of it off the read; the
+        // sections' claim tells watches the change is Shoal's.
         let _body = self.claims.item_body(&identity).await?;
         let _claim = self.claim_sections([identity.clone()]).await?;
         let lines = self.start_sections(item).await?;
@@ -46,8 +40,6 @@ impl Spaces {
         self.finish_sections(item, shown).await
     }
 
-    /// Start the write of the queued item `item`, and read the lines its
-    /// sections list.
     async fn start_sections(&self, item: &str) -> Result<Vec<IssueLine>> {
         let item = item.to_owned();
         (self.store)
@@ -58,9 +50,6 @@ impl Spaces {
             .await
     }
 
-    /// Give the body of `target` the sections `sections`, as the agent
-    /// account, recording the edit as Shoal's. Returns the targets whose
-    /// lines its "Blocked by" section shows.
     async fn rewrite_body(
         &self,
         daemon: &dyn Daemon,
@@ -84,9 +73,6 @@ impl Spaces {
         Ok(rewritten.shown)
     }
 
-    /// Record which lines of the section of the queued item `item` now
-    /// shows, as `shown` names their targets, and forget the item unless a
-    /// change queued it again meanwhile.
     async fn finish_sections(&self, item: &str, shown: BTreeSet<String>) -> Result<()> {
         let item = item.to_owned();
         (self.store)
@@ -99,9 +85,6 @@ impl Spaces {
             .await
     }
 
-    /// Claim the body and the sections of `issue`, for an edit of its
-    /// "Blocked by" section outside the writer, which the caller records
-    /// before it drops them.
     pub(in crate::progress) async fn claim_section_edit(
         &self,
         issue: &ItemRef,
@@ -112,10 +95,6 @@ impl Spaces {
         Ok([body, sections])
     }
 
-    /// Take the lines that name `blocker` out of the "Blocked by" section
-    /// of the issue of `target`, whoever wrote them, as the account that
-    /// edits the issue, leaving the section's other lines. Returns the
-    /// edit; none where the section has no such line.
     pub(in crate::progress) async fn remove_line(
         &self,
         target: &IssueForge,
@@ -135,20 +114,16 @@ impl Spaces {
         Ok(Some(acted.edited))
     }
 
-    /// Claim the sections of the items whose identities are `items`.
     async fn claim_sections(&self, items: impl IntoIterator<Item = String>) -> Result<Claim> {
         let wanted = Wanted::exclusive(ClaimKind::BlockerSections, items);
         self.claims.take(wanted).await
     }
 
-    /// The lines of "Blocked by" sections that someone deleted, by their
-    /// issue's identity and their blocker's target, among the issues' own
-    /// `lines` that the sections showed, reading each issue once, with the
-    /// claim on those issues' sections, which the caller holds until it
-    /// has forgotten those lines. An issue whose read fails counts as
-    /// showing them all, and is logged. So does one a space of another
-    /// machine of the hub works, whose section that machine writes with
-    /// its own lines, and one the hub cannot tell of.
+    /// The caller holds the claim on those issues' sections until it has
+    /// forgotten the deleted lines. An issue whose read fails counts as showing
+    /// them all, and is logged. So does one a space of another machine of the
+    /// hub works, whose section that machine writes with its own lines, and one
+    /// the hub cannot tell of.
     pub(crate) async fn deleted_lines(
         &self,
         daemon: &dyn Daemon,
@@ -183,9 +158,8 @@ impl Spaces {
         Ok((lines, Some(claim)))
     }
 
-    /// The open issues and PRs the "Blocked by" section of `issue` lists.
-    /// An item that cannot be read, such as one deleted since, is left out
-    /// and logged, and holds nothing.
+    /// An item that cannot be read, such as one deleted since, is left out and
+    /// logged, and holds nothing.
     pub async fn section_blockers(&self, issue: &ItemRef) -> Result<Vec<ItemRef>> {
         let body = self.issue_body(issue).await?;
         let mut open = Vec::new();
@@ -219,8 +193,6 @@ impl Spaces {
     }
 }
 
-/// The targets of the issues' own `lines` that a section showed, by their
-/// issue's identity, with the issue.
 fn listed_by_issue(lines: &[IssueLine]) -> BTreeMap<String, (ItemRef, BTreeSet<String>)> {
     let listed = (lines.iter())
         .filter(|line| line.listed)

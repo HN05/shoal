@@ -65,7 +65,6 @@ fn tasks_change_by_key_and_a_known_key_starts_a_new_plan() {
             ("Fix the timeout", StepState::Active)
         ]
     );
-    // An unknown key changes nothing.
     let unknown = ProgressChange::StepChanged {
         key: "9".into(),
         name: Some("Other".into()),
@@ -73,7 +72,6 @@ fn tasks_change_by_key_and_a_known_key_starts_a_new_plan() {
         removed: false,
     };
     assert_eq!(plan.clone().changed(unknown), plan);
-    // A new task list numbers its tasks from the start again.
     let restarted = plan.changed(created("Plan again", "1"));
     assert_eq!(names(&restarted), [("Plan again", StepState::Pending)]);
 }
@@ -135,7 +133,6 @@ async fn workspaces<const N: usize>(
     created.try_into().unwrap()
 }
 
-/// As the space and its status line.
 async fn progress_events(manager: &Fixture) -> Vec<(SpaceId, Option<String>)> {
     (manager.space_events(None, 100).await.unwrap().into_iter())
         .filter_map(|item| match item {
@@ -174,7 +171,6 @@ async fn changes_are_journaled_once_and_outlive_a_restart() {
         .unwrap()
         .unwrap();
     assert_eq!(set.status.as_deref(), Some("Reproduced"));
-    // Setting the same value again is not a change.
     manager
         .spaces
         .set_progress(&*manager, &selector, status("Reproduced"))
@@ -192,7 +188,6 @@ async fn changes_are_journaled_once_and_outlive_a_restart() {
         progress_events(&manager).await,
         [(id.clone(), reproduced.clone()), (id, reproduced)]
     );
-    // An invalid line is refused before anything changes.
     assert!(
         manager
             .spaces
@@ -218,7 +213,6 @@ async fn changes_are_journaled_once_and_outlive_a_restart() {
         }]
     );
 
-    // Clearing everything leaves no progress to show.
     for change in [ProgressChange::Status(None), ProgressChange::Steps(vec![])] {
         reopened
             .spaces
@@ -253,7 +247,6 @@ async fn a_done_summary_sets_the_status_line_with_the_completion_it_records() {
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
-    // A summary at the same HEAD is a change, and becomes the status line.
     manager
         .spaces
         .mark_space_done(&*manager, &selector, done("Fix merged"), &Attacher::User)
@@ -264,7 +257,6 @@ async fn a_done_summary_sets_the_status_line_with_the_completion_it_records() {
         progress.and_then(|progress| progress.status)
     };
     assert_eq!(status().await.as_deref(), Some("Fix merged"));
-    // A done refused before it records anything leaves the line alone.
     let removed = workspace.path.join(".git");
     std::fs::remove_file(&removed).unwrap();
     let refused = manager
@@ -280,7 +272,6 @@ async fn a_done_summary_sets_the_status_line_with_the_completion_it_records() {
     assert_eq!(status().await.as_deref(), Some("Fix merged"));
 }
 
-/// As their kind and cause.
 async fn blocker_events(manager: &Fixture) -> Vec<(EventKind, String)> {
     (manager.space_events(None, 100).await.unwrap().into_iter())
         .filter_map(|item| match item {
@@ -324,7 +315,6 @@ async fn blockers_name_spaces_and_forge_items_and_are_journaled() {
             .await
             .unwrap();
     }
-    // A step it does not have, and the space itself, are refused.
     let refused = [
         add(Blocker::Pr(pr.parse().unwrap()), Some(1)),
         add(Blocker::Space(blocked.id.to_string()), None),
@@ -364,7 +354,6 @@ async fn blockers_name_spaces_and_forge_items_and_are_journaled() {
         .unwrap()
         .unwrap();
     assert_eq!(persisted, progress);
-    // A removal names a space by its ID, as it was added.
     let remove = ProgressChange::RemoveBlocker {
         blocker: Blocker::Space(api.id.to_string()),
         step: None,
@@ -465,7 +454,6 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
         .filter(|notification| notification.kind == AlertKind::SpaceBlocked)
         .count()
     };
-    // Other work remains.
     manager
         .spaces
         .set_progress(&*manager, &selector, add(1, Some(1)))
@@ -478,7 +466,6 @@ async fn becoming_blocked_notifies_once_until_the_space_clears() {
         .await
         .unwrap();
     assert_eq!(notified().await, 1);
-    // Still blocked: no further notice.
     manager
         .spaces
         .set_progress(&*manager, &selector, add(3, None))
@@ -633,7 +620,6 @@ async fn blocking_items_name_the_issues_and_prs_spaces_wait_for() {
     assert_eq!(issues, [(issue, spaces)].into());
 }
 
-/// What follows adding the blocker of PR `number` to `space`.
 async fn block(manager: &Fixture, space: &crate::model::Space, number: u32) -> FollowUps {
     let pr = format!("https://github.com/team/app/pull/{number}");
     let change = ProgressChange::AddBlocker {
