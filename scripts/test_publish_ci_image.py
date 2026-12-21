@@ -13,8 +13,19 @@ CALLER = (WORKFLOWS / "ci-image.yml").read_text()
 BUILD, PUSH = [textwrap.dedent(step.split("\n      - name:")[0])
                for step in PUBLISH.split("        run: |\n")[1:]]
 
-DOCKER = """#!/bin/bash
-set -eu
+
+def workflow_bash():
+    check = "((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404))"
+    for directory in os.get_exec_path():
+        bash = shutil.which("bash", path=directory)
+        if bash and subprocess.run([bash, "-c", check]).returncode == 0:
+            return bash
+    return None
+
+
+BASH = workflow_bash()
+
+DOCKER = f"#!{BASH}\n" + """set -eu
 [[ ! -v CI_IMAGE_TOKEN ]]
 echo "$DOCKER_CONFIG" >> "$TMPDIR/configs"
 echo "$@" >> "$TMPDIR/calls"
@@ -33,6 +44,7 @@ esac
 """
 
 
+@unittest.skipUnless(BASH, "bash 4.4 or newer is not installed")
 class PublishImage(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -68,7 +80,7 @@ class PublishImage(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
 
     def step(self, script, **env):
-        return subprocess.run(["bash", "-c", script], cwd=self.repo, env=self.env | env,
+        return subprocess.run([BASH, "-c", script], cwd=self.repo, env=self.env | env,
                               capture_output=True, text=True)
 
     def test_shoal_context_and_tag(self):
