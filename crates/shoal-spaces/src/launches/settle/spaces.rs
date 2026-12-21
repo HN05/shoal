@@ -1,7 +1,6 @@
-//! The spaces a start copies, starts in or forks from, which it settles
-//! before anything that reads settings: its repository and settings follow
-//! from them. A bare flag names the space the start was made in, else the
-//! caller picks one.
+//! The spaces a start copies, starts in or forks from are settled before
+//! anything that reads settings, since the start's repository and settings
+//! follow from them.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
@@ -19,10 +18,8 @@ mod fork;
 mod made_in;
 
 impl Spaces {
-    /// Refuses together the spaces outside `caller`'s scope that the start
-    /// names to run in, to copy, to go below and to fork from, so that its
-    /// command asks to reach them all at once. Any other refusal waits for
-    /// the step that settles its space.
+    /// Refuses them together, so that its command asks to reach them all at
+    /// once. Any other refusal waits for the step that settles its space.
     pub async fn refuse_named_outsiders(
         &self,
         daemon: &dyn Daemon,
@@ -47,9 +44,7 @@ impl Spaces {
         OutsideReach::together(checks.into_iter().map(outside_only))
     }
 
-    /// Refuses the workspace the start names to copy unless `caller`'s scope
-    /// reaches it, as the copy confines it: a chat sees the workspace it runs
-    /// in, which its scope may not reach.
+    /// A chat sees the workspace it runs in, which its scope may not reach.
     async fn named_copy_reached(
         &self,
         daemon: &dyn Daemon,
@@ -65,9 +60,6 @@ impl Spaces {
         (self.copy_within(daemon, caller, &mut copied.creation.source)).await
     }
 
-    /// Puts the spaces in `launch` by name, with the session and agent a
-    /// fork starts from and the space it goes below. `picks` says whether
-    /// the caller picks a space the start's directory does not give.
     pub(super) async fn settle_given_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -97,8 +89,6 @@ impl Spaces {
         self.settle_fork(daemon, launch, picks, caller).await
     }
 
-    /// The space a start was made in, which a bare flag for `purpose`
-    /// names, among those the caller's scope reaches.
     async fn made_in(
         &self,
         daemon: &dyn Daemon,
@@ -127,9 +117,6 @@ impl Spaces {
         Ok(made_in.space_for(purpose))
     }
 
-    /// A copy goes into the copied workspace's repository unless the launch
-    /// names one, as a number does beside a branch or issue, so its modes
-    /// and settings are that repository's.
     async fn take_copied_repository(
         &self,
         daemon: &dyn Daemon,
@@ -145,8 +132,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// As a launch settles them, which nobody answers, refusing what the
-    /// start's directory does not give.
     pub(in crate::launches) async fn launch_given_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -162,8 +147,6 @@ impl Spaces {
         }
     }
 
-    /// A fork that goes below the space it forks from names that space as
-    /// its parent, and takes its agent unless it names one.
     async fn settle_fork(
         &self,
         daemon: &dyn Daemon,
@@ -198,7 +181,6 @@ impl Spaces {
     }
 }
 
-/// `result`'s refusal of spaces outside the scope, and nothing of any other.
 fn outside_only(result: Result<()>) -> Result<()> {
     match result {
         Err(error) if error.is::<OutsideReach>() => Err(error),
@@ -206,8 +188,6 @@ fn outside_only(result: Result<()>) -> Result<()> {
     }
 }
 
-/// Refuses the space the start names to go below unless `caller`'s scope
-/// reaches it.
 async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> Result<()> {
     if launch.parent.is_none() {
         return Ok(());
@@ -217,8 +197,6 @@ async fn named_parent_reached(daemon: &dyn Daemon, launch: &Launch, caller: &Cal
     (coordination.parent_below(daemon.coordination_daemon(), caller, &mut parent)).await
 }
 
-/// Refuses the space `choice` names unless `caller` meets `need` there; a
-/// bare flag names one the start was made in.
 async fn named_space_reached(
     daemon: &dyn Daemon,
     choice: Option<&SpaceChoice>,

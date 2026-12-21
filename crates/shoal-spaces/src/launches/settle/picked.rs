@@ -1,10 +1,7 @@
-//! The issue, PR or CI run a launch asks its caller to pick, and the
-//! refusals of a pick nobody makes.
 use shoal_protocol::launches::{ItemChoice, Launch};
 
 use crate::forge::items::link::ItemKind;
 
-/// The first item the launch asks for without naming it.
 pub(super) fn picked_item(launch: &Launch) -> Option<Picked> {
     let picks = |choice: &Option<ItemChoice>| *choice == Some(ItemChoice::Pick);
     if picks(&launch.issue) {
@@ -16,7 +13,6 @@ pub(super) fn picked_item(launch: &Launch) -> Option<Picked> {
     }
 }
 
-/// What a launch asks for without naming it, which a terminal picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Picked {
     Item(ItemKind),
@@ -24,8 +20,6 @@ pub(super) enum Picked {
 }
 
 impl Picked {
-    /// The refusal of a pick that no terminal makes, naming the flag that
-    /// names the item.
     pub(super) fn unpicked(self) -> anyhow::Error {
         let (what, flag) = match self {
             Self::Item(ItemKind::Pr) => ("pr", "--pr <PR>"),
@@ -35,7 +29,6 @@ impl Picked {
         anyhow::anyhow!("missing {what}; pass {flag} in non-interactive mode")
     }
 
-    /// The refusal of a pick without a repository to pick in.
     pub(super) fn without_repository(self) -> anyhow::Error {
         let noun = match self {
             Self::Item(ItemKind::Pr) => "pull requests",

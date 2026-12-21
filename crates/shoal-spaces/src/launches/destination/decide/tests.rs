@@ -27,7 +27,6 @@ fn unreached(space: &str, machine: Machine) -> Located {
     }
 }
 
-/// The machine the start goes to: `here`, a machine's name, or `placed`.
 fn going(facts: Facts) -> String {
     match destination(&facts).expect("goes") {
         Destination::Fixed(Machine::Here) => "here".to_owned(),

@@ -1,5 +1,3 @@
-//! A launch that starts its agent in a new space: where it works, then the
-//! one sequence every new space's start takes. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
@@ -29,8 +27,6 @@ use crate::{
 };
 use shoal_core::launches;
 
-/// Where the space works: its repository, or none, the worktree its start
-/// asks for, and the issue it starts on, read.
 pub(super) struct Placement {
     pub repository: Option<RepositoryId>,
     pub worktree: Option<crate::start_plan::Opening>,
@@ -38,7 +34,6 @@ pub(super) struct Placement {
 }
 
 impl Placement {
-    /// Whether it reopens an existing workspace, which keeps its place.
     pub(super) fn reopens(&self) -> bool {
         matches!(
             &self.worktree,
@@ -47,8 +42,6 @@ impl Placement {
     }
 }
 
-/// Below the space the launch names, which `caller`'s scope must reach,
-/// else below the caller's own. A reopened workspace keeps its place.
 async fn place_parent(
     daemon: &dyn Daemon,
     launch: &mut Launch,
@@ -64,8 +57,6 @@ async fn place_parent(
         .await
 }
 
-/// The agent it queues, if any, with what holds it, and whether nothing
-/// follows its preparation, which may then wait for disk space.
 pub(super) struct Follows {
     pub agent: Option<LaunchRequest>,
     pub blockers: WorkerBlockers,
@@ -74,7 +65,6 @@ pub(super) struct Follows {
 
 pub(super) enum Placed {
     New(Box<Placement>),
-    /// The worker of the existing workspace that has the branch it names.
     Worker(Box<Launch>),
 }
 
@@ -105,8 +95,6 @@ impl Spaces {
         Ok(started.await?.launched())
     }
 
-    /// Its agent, held by what blocks the work it starts on in its
-    /// `placement`.
     async fn agent_follows(
         &self,
         daemon: &dyn Daemon,
@@ -143,7 +131,6 @@ impl Spaces {
         self.start_space(daemon, start, caller).await
     }
 
-    /// Keeps the workspace's Git profile in `profile`.
     async fn launch_start<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -193,8 +180,6 @@ impl Spaces {
         })
     }
 
-    /// A workspace copies only one `caller` reaches, and reopens only one
-    /// below its own.
     async fn confine_launch(
         &self,
         daemon: &dyn Daemon,
@@ -210,9 +195,8 @@ impl Spaces {
             .await
     }
 
-    /// Read as `caller` reads it. Where the place takes an unread issue
-    /// `by_url`, as a chat does, which needs no title, an issue it cannot
-    /// read is taken by the URL its number has in the repository, which the
+    /// An issue it cannot read is taken by the URL its number has in the
+    /// repository where the place takes an unread issue `by_url`, which the
     /// agent's start reads again. One without even that is refused, since
     /// nothing could read it, and so is a closed one.
     pub(super) async fn launch_issue(
@@ -252,9 +236,6 @@ impl Spaces {
     }
 }
 
-/// Keeps a worktree's Git profile in `profile`. Also returns the PR a
-/// worktree links once it is ready, and the name of the space: the one the
-/// launch `named`, or for a worktree on a PR, the title its placement read.
 fn placed_home(
     (repository, worktree): (Option<RepositoryId>, Option<crate::start_plan::Opening>),
     named: Option<SpaceName>,

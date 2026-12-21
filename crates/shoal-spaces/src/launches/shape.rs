@@ -1,5 +1,3 @@
-//! The shape of a launch: its mode, and whether the space it starts has a
-//! worktree and a repository.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -17,9 +15,7 @@ use shoal_core::launches::{
 };
 
 pub struct Shape {
-    /// Whether it opens a worktree for its space.
     pub worktree: bool,
-    /// Whether a new worktree is on a branch, rather than at a commit.
     pub branch: bool,
     pub mode: ModeName,
     pub repository: bool,
@@ -38,13 +34,11 @@ impl Shape {
         Ok(modes::get(&settings.modes, &self.mode)?.implements)
     }
 
-    /// Rather than a new space.
     pub(super) fn starts_worker(&self, launch: &Launch) -> bool {
         self.worktree && launch.in_workspace.is_some()
     }
 
-    /// Whether `launch` takes an issue it cannot read by its URL: a chat
-    /// its launch names needs no title from the issue, which its agent's
+    /// A chat its launch names needs no title from the issue, which its agent's
     /// start reads again.
     pub(super) fn takes_unread_issue(&self, launch: &Launch) -> bool {
         !self.worktree && launch.name.is_some()
@@ -52,8 +46,6 @@ impl Shape {
 }
 
 impl Spaces {
-    /// In its [`Self::launch_mode`], refused where the labels of its item
-    /// call for several modes.
     pub async fn launch_shape(
         &self,
         daemon: &dyn Daemon,
@@ -64,8 +56,6 @@ impl Spaces {
         self.shape_in(daemon, launch, mode, caller).await
     }
 
-    /// None where the labels of its item call for several modes, which a
-    /// terminal's picker chooses among.
     pub(super) async fn checked_shape(
         &self,
         daemon: &dyn Daemon,
@@ -78,9 +68,6 @@ impl Spaces {
         }
     }
 
-    /// The one it names, else the one the labels of the issue or PR it names
-    /// call for, else the [`launches::default_mode`]. Returns the modes the
-    /// labels call for where they call for several.
     async fn launch_mode(
         &self,
         daemon: &dyn Daemon,
@@ -118,8 +105,6 @@ impl Spaces {
         })
     }
 
-    /// `mode` must exist. In the existing workspace the launch names, it
-    /// must open a worktree, so the agent is the workspace's own.
     pub(super) async fn launch_mode_space(
         &self,
         daemon: &dyn Daemon,
@@ -142,8 +127,6 @@ impl Spaces {
         }
     }
 
-    /// [`Self::launch_modes`] for a client's start, which reads those of the
-    /// machine its destination fixes.
     pub async fn requested_launch_modes(
         &self,
         daemon: &dyn Daemon,
@@ -157,10 +140,6 @@ impl Spaces {
         self.launch_modes(daemon, &launch, caller).await
     }
 
-    /// As the machine it starts on defines them: through the hub for another
-    /// joined machine it names, else here. Where this machine does not have
-    /// the repository, reads the config that repository tracks, as a
-    /// forwarded launch carries it or as the parent's machine reads it.
     pub async fn launch_modes(
         &self,
         daemon: &dyn Daemon,
@@ -188,8 +167,6 @@ impl Spaces {
         self.local_launch_modes(daemon, &launch, caller).await
     }
 
-    /// From the settings of the target
-    /// [`crate::launches::repository::settings_target`] finds.
     pub(super) async fn local_launch_modes(
         &self,
         daemon: &dyn Daemon,

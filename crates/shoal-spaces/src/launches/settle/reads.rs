@@ -1,5 +1,3 @@
-//! What settling a start reads for its steps: the repository the launch
-//! names, links or inherits, and the options of what it leaves open.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -24,9 +22,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The repository the arguments name, if they name one, whatever
-    /// spaces the start copies, starts in or forks from. A checkout or URL
-    /// that no registered repository is comes back as such.
     pub(super) async fn named_repository(
         &self,
         daemon: &dyn Daemon,
@@ -40,10 +35,6 @@ impl Spaces {
         named_repository(&repos, selector).await.map(Some)
     }
 
-    /// The repository of the workspace `--in` names, else the one the
-    /// launch names, else the copied workspace's, else the one its link or
-    /// issue URL belongs to, else the one it inherits. A checkout or URL it
-    /// names or links that no registered repository is comes back as such.
     pub(super) async fn settling_repository(
         &self,
         daemon: &dyn Daemon,
@@ -70,8 +61,6 @@ impl Spaces {
         Ok(Found::Repository(inherited.map(|repository| repository.id)))
     }
 
-    /// The open issues or PRs of `repository`, those carrying the label of
-    /// the launch's mode where it has one, or its failing CI runs.
     pub(super) async fn item_options(
         &self,
         daemon: &dyn Daemon,
@@ -102,8 +91,6 @@ impl Spaces {
         })
     }
 
-    /// The branches of `repository`, each with the workspace on it that
-    /// `caller` sees.
     pub(super) async fn branch_options(
         &self,
         daemon: &dyn Daemon,
@@ -118,8 +105,8 @@ impl Spaces {
     }
 }
 
-/// A local branch as the launch names it is its name, and a remote's its
-/// whole ref, which keeps the remote it was picked from.
+/// A remote's branch keeps its whole ref, which keeps the remote it was picked
+/// from.
 fn branch_option(
     branch: Branch,
     repository: &RepositoryId,
@@ -142,20 +129,16 @@ fn branch_option(
     }
 }
 
-/// The agents installed on the search path of the caller's environment,
-/// else of the daemon's.
 pub(super) fn installed_agents(settings: &Effective, launch: &Launch) -> Vec<Agent> {
     let path = (caller_path(launch)).unwrap_or_else(|| shoal_core::env::inherited_path().into());
     crate::agents::installed_agents(settings, &path)
 }
 
-/// The search path of the caller whose environment the launch carries.
 pub(super) fn caller_path(launch: &Launch) -> Option<std::ffi::OsString> {
     let env = launch.setup_env.as_ref()?;
     env.get("PATH").map(std::ffi::OsString::from)
 }
 
-/// The repository `--repo` or the positional argument names.
 fn named(launch: &Launch) -> Option<String> {
     let positional = match &launch.target {
         Some(StartTarget::Repository(named)) => Some(named.clone()),
@@ -164,7 +147,6 @@ fn named(launch: &Launch) -> Option<String> {
     launch.repository.clone().or(positional)
 }
 
-/// Only a checkout or URL that could be registered is offered.
 async fn named_repository(repos: &[crate::model::Repository], selector: Selector) -> Result<Found> {
     let error =
         match crate::repository::select(repos, selector.clone(), &shoal_git::origins()).await {
@@ -180,9 +162,6 @@ async fn named_repository(repos: &[crate::model::Repository], selector: Selector
     }
 }
 
-/// The forge repository of the PR, branch or CI run the launch links, else
-/// of the issue it names by URL, with the spelling that selects one among
-/// several registered repositories of it.
 fn linked_repository(launch: &Launch) -> Option<(ForgeRepo, &'static str)> {
     let flagged = [&launch.pr, &launch.ci]
         .into_iter()

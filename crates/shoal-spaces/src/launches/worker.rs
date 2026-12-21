@@ -1,5 +1,3 @@
-//! A launch that starts the worker of an existing workspace, with no space
-//! created, in place of its stopped agent where the launch replaces that.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
@@ -42,11 +40,9 @@ impl Shape {
 }
 
 impl Spaces {
-    /// On the workspace's issue unless the launch names a task, once what
-    /// blocks it is done. The agent it names, else `agents.default`, refused
-    /// without either. A launch that replaces the workspace's stopped agent
-    /// discards it as it queues. The workspace reads what the launch names
-    /// before its agent queues, so the agent starts with those worktrees.
+    /// A launch that replaces the workspace's stopped agent discards it as it
+    /// queues. The workspace reads what the launch names before its agent
+    /// queues, so the agent starts with those worktrees.
     pub(super) async fn launch_worker(
         &self,
         daemon: &dyn Daemon,
@@ -77,9 +73,6 @@ impl Spaces {
         Ok(queued(workspace, entry))
     }
 
-    /// Refuses short of queuing: a workspace outside a scoped caller's tree,
-    /// permissions it does not hold, blockers no one knows, and an agent of
-    /// the workspace's own it does not replace. Returns the workspace.
     pub(super) async fn check_worker(
         &self,
         daemon: &dyn Daemon,
@@ -113,8 +106,6 @@ impl Spaces {
         Ok(workspace)
     }
 
-    /// Refuses while the workspace has an agent of its own that the launch
-    /// does not replace, as queuing it refuses it.
     pub(super) async fn check_takes_worker(
         &self,
         daemon: &dyn Daemon,
@@ -128,8 +119,6 @@ impl Spaces {
         }
     }
 
-    /// Also refuses starting regardless of the limits where the caller may
-    /// not.
     async fn ensure_worker_allowed(
         &self,
         daemon: &dyn Daemon,
@@ -170,8 +159,6 @@ fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
     }
 }
 
-/// The workspace whose own agent the launch starts. Refuses
-/// `--disposable`, which applies to a new space.
 fn worker_selector(launch: &Launch) -> Result<SpaceSelector> {
     anyhow::ensure!(
         !launch.disposable,

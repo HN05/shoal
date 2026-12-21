@@ -37,7 +37,6 @@ fn only_a_picking_caller_picks_a_mode_nothing_else_settles_before_placement() {
         ..issue.clone()
     };
     assert!(!picks_before_placement(&named, &picking()));
-    // An item the caller picks later may carry the labels that settle it.
     let picked_item = Launch {
         issue: Some(ItemChoice::Pick),
         ..issue

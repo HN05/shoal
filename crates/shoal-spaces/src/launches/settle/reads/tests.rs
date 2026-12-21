@@ -1,14 +1,11 @@
 use super::*;
 use shoal_protocol::test_support;
 
-/// A workspace `name` of repository `repo` on branch `topic`.
 fn on_topic(repo: &str) -> Workspace {
     let directory = std::path::Path::new("/tmp/topic");
     test_support::workspace("w1", repo, "topic", directory)
 }
 
-/// A local branch is named by its name, a remote's by its whole ref, and
-/// each names the workspace of its repository on it.
 #[test]
 fn a_branch_option_names_the_branch_as_the_launch_takes_it() {
     let repository: RepositoryId = "repo".into();

@@ -1,7 +1,5 @@
-//! The repositories a start may go in that only other machines of the hub
-//! register, which the start names by the URL of their origin. The machine
-//! the start goes to registers one it lacks as it launches the start. See
-//! `docs/design/hub.md` (Starting on another machine).
+//! The machine the start goes to registers one it lacks as it launches the
+//! start. See `docs/design/hub.md` (Starting on another machine).
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
@@ -14,24 +12,18 @@ use shoal_selectors::Kind;
 use crate::repository::NotRegistered;
 use crate::scope::Caller;
 
-/// A repository another machine registers, as the hub lists it.
 #[derive(Debug, Clone)]
 pub(super) struct Listed {
     pub machine: String,
     pub machine_id: MemberId,
-    /// The key machines match its origin by.
     pub origin: Option<String>,
-    /// The URL its origin is fetched from.
     pub url: Option<String>,
     pub name: String,
-    /// The number the hub gave it.
     pub number: RepositoryNumber,
     pub shared: bool,
 }
 
 impl Spaces {
-    /// The repositories the other machines register that `caller` sees, as
-    /// `shoal repo ls` lists them; none while the hub cannot be asked.
     pub(super) async fn listed_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -62,9 +54,6 @@ impl Spaces {
             .collect()
     }
 
-    /// The URL of the origin of the repository the launch names, where
-    /// this machine has not registered it: the one of the other machine's
-    /// repository it names by name or origin, else the URL it names.
     pub(super) async fn origin_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -101,7 +90,6 @@ impl Spaces {
     }
 }
 
-/// With `--repo` or as its positional argument.
 pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
     let positional = match &launch.target {
         Some(StartTarget::Repository(named)) => Some(named.as_str()),
@@ -110,9 +98,8 @@ pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
     launch.repository.as_deref().or(positional)
 }
 
-/// The one among `listed`, other machines' repositories, that `named`
-/// names by its number, its name or its origin's URL. A name that several
-/// origins carry names none of them, so the start names one by its origin.
+/// A name that several origins carry names none of them, so the start names one
+/// by its origin.
 pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<Option<&'a Listed>> {
     let key = url_key(named);
     // Digits too many for a number name none, rather than a name.

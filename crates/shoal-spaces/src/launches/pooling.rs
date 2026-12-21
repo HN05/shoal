@@ -1,7 +1,6 @@
-//! A heavy start that no machine of the hub starts now waits in the hub's
-//! pool. This machine names and numbers its space and sends the start to
-//! the hub, keeping nothing of it: the pool's row is its only record until
-//! a machine claims it. See `docs/design/hub.md#the-pool`.
+//! This machine names and numbers the pooled start's space and sends the start
+//! to the hub, keeping nothing of it: the pool's row is its only record until a
+//! machine claims it. See `docs/design/hub.md#the-pool`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::starts::StartIssue;
@@ -27,9 +26,6 @@ use crate::{
 
 mod by_id;
 
-/// A start that waits in the pool: the launch as the machine that claims it
-/// runs it, its profile as placement reads it, and the repository it starts
-/// in, by its origin.
 pub(super) struct PoolPlan {
     launch: Launch,
     request: Request,
@@ -37,29 +33,22 @@ pub(super) struct PoolPlan {
     origin: String,
 }
 
-/// What became of a start sent to the pool.
 pub(super) enum Pooling {
-    /// The pool keeps it.
     Pooled(Box<PooledLaunch>),
-    /// The call never reached the hub, so it starts on this machine, as
-    /// with no hub, for the reason given.
     Here(String),
 }
 
-/// Whether placement may leave a start unplaced: one that skips the queue
-/// goes to its machine at once, and so does a copy or a fork, whose files
-/// and session only this machine has. Its destination already kept the
-/// starts that need this machine here, and sent a copy of a pooled space
-/// to the pool after that space.
+/// A launch that skips the queue goes to its machine at once, and so does a
+/// copy or a fork, whose files and session only this machine has. The launch's
+/// destination already kept the starts that need this machine here, and sent a
+/// copy of a pooled space to the pool after that space.
 pub fn poolable(launch: &Launch) -> bool {
     !launch.now && launch.copy.is_none() && launch.fork.is_none()
 }
 
 impl Spaces {
-    /// The plan of `launch`, which waits in the pool for a machine to claim
-    /// it, carrying its `source` to the claimer; none where another machine
-    /// could not start it from what the hub keeps, as for a base only this
-    /// machine has, so it goes where placement put it.
+    /// None where another machine could not start it from what the hub keeps,
+    /// as for a base only this machine has.
     pub(super) async fn pool_plan(
         &self,
         daemon: &dyn Daemon,
@@ -104,10 +93,8 @@ impl Spaces {
         }))
     }
 
-    /// Send the start of `plan`, made of `launch`, to the hub's pool for
-    /// `caller`, once its issue's claim lets a new space take it. Where the
-    /// call never reached the hub, the start goes on here, as with no hub.
-    /// Any other failure fails the start, which the hub may have kept.
+    /// Where the call never reached the hub, the start goes on here, as with no
+    /// hub. Any other failure fails the start, which the hub may have kept.
     pub(super) async fn pool_start(
         &self,
         daemon: &dyn Daemon,
@@ -148,11 +135,6 @@ impl Spaces {
         }
     }
 
-    /// The task the pool keeps of `plan`, made of `launch`: a new space
-    /// named and below its parent as `caller` starts it, working its
-    /// issue, which no other space may work unless its claim shares it,
-    /// and waiting for what holds its agent, each named as every machine
-    /// reads it.
     async fn pooled_task(
         &self,
         daemon: &dyn Daemon,
@@ -221,8 +203,6 @@ impl Spaces {
         })
     }
 
-    /// The space `launch` goes below, as its start would confine it for
-    /// `caller`: the caller's own space when it names none.
     async fn pooled_parent(
         &self,
         daemon: &dyn Daemon,
@@ -238,9 +218,6 @@ impl Spaces {
         self.parent_space_id(daemon, parent.as_ref()).await
     }
 
-    /// The issue `launch` starts on, with its title, as `caller` reads it
-    /// in `repository`. One it cannot read is taken by its URL where the
-    /// start's shape takes it so, as a start here does.
     async fn pooled_issue(
         &self,
         daemon: &dyn Daemon,
@@ -262,9 +239,8 @@ impl Spaces {
     }
 }
 
-/// The name of a pooled start's space: the one `launch` names, which reads
-/// as the request sent it and so is checked as a new space's is, else its
-/// issue's `title`, else its branch.
+/// A name the launch gives reads as the request sent it and so is checked as a
+/// new space's is.
 fn pooled_name(launch: &Launch, title: Option<&str>) -> Result<SpaceName> {
     if let Some(name) = &launch.name {
         return name.checked();

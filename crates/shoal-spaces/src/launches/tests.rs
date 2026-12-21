@@ -25,9 +25,6 @@ fn a_launch_holds_each_commit_it_carried_once() {
     assert_eq!(held(&commit), std::slice::from_ref(&commit));
 }
 
-/// A repository whose origin no fetch reaches, on a machine that starts
-/// `claude` and has a chat mode without a repository that reaches every
-/// space.
 async fn offline_machine(manager: &Fixture) -> crate::model::Repository {
     crate::stand_in::configure(
         manager,
@@ -44,8 +41,6 @@ async fn offline_machine(manager: &Fixture) -> crate::model::Repository {
     repo
 }
 
-/// The launch of a workspace in `repo` on `branch`, as a start's pickers
-/// leave it.
 fn launch_on_branch(repo: &crate::model::Repository, branch: Option<&str>) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -54,8 +49,6 @@ fn launch_on_branch(repo: &crate::model::Repository, branch: Option<&str>) -> La
     }
 }
 
-/// A start of a chat with `--in` is refused before anything starts, naming
-/// `--read`, which starts a new space that reads the workspace.
 #[tokio::test]
 async fn a_chat_check_with_in_is_refused_naming_read() {
     let manager = Fixture::new().await;
@@ -79,8 +72,6 @@ async fn a_chat_check_with_in_is_refused_naming_read() {
     assert!(format!("{refused:#}").contains("--read"), "{refused:#}");
 }
 
-/// A check of a plan that asks for its issue leaves it to a picker, which
-/// a start without one refuses.
 #[tokio::test]
 async fn a_chat_check_leaves_a_plan_issue_to_a_picker() {
     let manager = Fixture::new().await;
@@ -112,9 +103,6 @@ async fn a_chat_check_leaves_a_plan_issue_to_a_picker() {
     assert!(error.contains("missing issue"), "{error}");
 }
 
-/// A check of a launch on the branch a workspace has answers with that
-/// workspace, which the start goes into, and refuses what only a new
-/// workspace takes, as the start does.
 #[tokio::test]
 async fn a_check_answers_the_workspace_that_has_the_branch() {
     let manager = Fixture::new().await;
@@ -147,9 +135,6 @@ async fn a_check_answers_the_workspace_that_has_the_branch() {
     );
 }
 
-/// A launch forwarded from another machine names the caller's own space
-/// as its parent when the caller named none, which is no `--parent` that
-/// a start into an existing workspace refuses. Another space is one.
 #[tokio::test]
 async fn a_check_takes_the_callers_own_space_as_no_named_parent() {
     let manager = Fixture::new().await;
@@ -186,8 +171,6 @@ async fn a_check_takes_the_callers_own_space_as_no_named_parent() {
     assert!(format!("{refused:#}").contains("--parent"), "{refused:#}");
 }
 
-/// A check refuses what creating its workspace would refuse, and creates
-/// nothing.
 #[tokio::test]
 async fn a_check_refuses_what_creation_would_and_creates_nothing() {
     let manager = Fixture::new().await;
@@ -207,9 +190,6 @@ async fn a_check_refuses_what_creation_would_and_creates_nothing() {
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
 
-/// A check leaves open what a picker has yet to choose: a launch that
-/// names only a base, which its start would begin as a chat and refuse,
-/// passes until a branch is picked.
 #[tokio::test]
 async fn a_check_leaves_the_branch_to_a_picker() {
     let manager = Fixture::new().await;

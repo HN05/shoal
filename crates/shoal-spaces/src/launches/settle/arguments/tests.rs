@@ -2,8 +2,6 @@ use super::super::fixtures::{creating, open};
 use super::*;
 use shoal_protocol::launches::settling::Answers;
 
-/// A creation asks again for a branch name it was given that Git refuses,
-/// saying why; a start refuses it.
 #[test]
 fn a_refused_typed_branch_name_is_asked_again() {
     let mut launch = Launch {

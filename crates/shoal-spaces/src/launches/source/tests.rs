@@ -25,8 +25,6 @@ fn a_start_another_machine_sent_keeps_the_source_it_carries() {
     assert_eq!(source, nightly());
 }
 
-/// A client's start that another machine passed on as the client sent it,
-/// such as one in an existing workspace there, carries no source.
 #[test]
 fn a_start_without_a_carried_source_is_manual() {
     for (launch, from_elsewhere) in [

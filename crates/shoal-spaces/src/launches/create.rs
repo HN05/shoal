@@ -1,6 +1,3 @@
-//! A workspace a start creates without an agent, as `shoal create` asks:
-//! placed as a launch's new workspace is, or the existing workspace that has
-//! the branch it names, reopened.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{collections::BTreeMap, sync::Arc};
@@ -21,9 +18,6 @@ use crate::{
 use shoal_core::launches;
 
 impl Spaces {
-    /// A new workspace goes below the space the launch names, else below
-    /// `below`. Only a parent the launch names refuses the existing
-    /// workspace of the branch it names.
     pub async fn create_placed_workspace(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -73,8 +67,6 @@ impl Spaces {
         Ok(started)
     }
 
-    /// Used when the launch names no repository: that of the space it goes
-    /// below, else that of `below`, where a child goes.
     async fn default_repository(
         &self,
         daemon: &dyn Daemon,
@@ -90,9 +82,7 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses to reopen the workspace that links the placement's issue below
-    /// `parent` when `parent` is that workspace or below it, which the tree
-    /// would refuse without naming the issue.
+    /// The tree would refuse it without naming the issue.
     async fn ensure_issue_workspace_moves(
         &self,
         daemon: &dyn Daemon,
@@ -116,7 +106,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The workspace on the existing branch the placement opens.
     async fn reopened_branch_owner(
         &self,
         daemon: &dyn Daemon,
@@ -156,7 +145,6 @@ impl Spaces {
     }
 }
 
-/// Refuses what only an agent's start takes: a creation starts none.
 fn ensure_creates(launch: &Launch) -> Result<()> {
     let agent_flags = [
         ("--agent", launch.agent.is_some()),

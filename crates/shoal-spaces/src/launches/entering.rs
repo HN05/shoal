@@ -1,5 +1,3 @@
-//! How the caller of a creation without an agent enters the workspace it
-//! made, which the daemon decides from what the caller's terminal reports.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -17,8 +15,6 @@ use crate::{
     scope::{Caller, Requester as _},
 };
 
-/// A workspace a creation recorded, `reused` where it reopened one, with
-/// the launch that made it and what its caller's terminal reports.
 pub struct Created<'a> {
     pub workspace: &'a SpaceSelector,
     pub reused: bool,
@@ -27,8 +23,6 @@ pub struct Created<'a> {
 }
 
 impl Spaces {
-    /// How the caller of `created` enters its workspace, as a start without
-    /// an agent would place it.
     pub async fn entering(
         &self,
         daemon: &dyn Daemon,
@@ -44,8 +38,8 @@ impl Spaces {
     }
 }
 
-/// A new workspace's worktree may not exist yet, so its repository's
-/// settings place it, as they place a start's.
+/// A new workspace's worktree may not exist yet, so its repository's settings
+/// place it, as they place a start's.
 fn settings_target(workspace: &Workspace, reused: bool) -> ConfigTarget {
     match reused {
         true => ConfigTarget::Space(SpaceSelector::id(&workspace.id)),
@@ -53,8 +47,8 @@ fn settings_target(workspace: &Workspace, reused: bool) -> ConfigTarget {
     }
 }
 
-/// A workspace's shell leaves nothing to the daemon's background start, so
-/// no host is probed for one.
+/// A workspace's shell leaves nothing to the daemon's background start, so no
+/// host is probed for one.
 fn entering_placing(
     settings: &Effective,
     created: &Created<'_>,

@@ -24,7 +24,6 @@ pub(super) struct AgentWork<'a> {
 }
 
 impl<'a> AgentWork<'a> {
-    /// On the `issue` a new space of `repository` starts on, read.
     pub fn on(repository: Option<&'a RepositoryId>, issue: Option<&'a StartIssue>) -> Self {
         Self {
             repository,
@@ -122,10 +121,8 @@ impl Spaces {
         Ok(forge)
     }
 
-    /// The open issues and PRs the "Blocked by" section of `issue` lists,
-    /// which hold its agent on any machine of the hub. A body that cannot
-    /// be read leaves them out, as a forge that cannot list dependencies
-    /// does.
+    /// A body that cannot be read leaves them out, as a forge that cannot list
+    /// dependencies does.
     async fn listed_blockers(&self, issue: &ItemRef) -> Vec<Blocker> {
         match self.section_blockers(issue).await {
             Ok(items) => items.into_iter().map(Blocker::from).collect(),
@@ -138,8 +135,6 @@ impl Spaces {
         }
     }
 
-    /// An issue is named by its URL, which a space without a `repository`
-    /// takes as given. Refused when it names no item of `repository`.
     pub(crate) async fn named_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -178,9 +173,9 @@ impl Spaces {
         Ok(blockers)
     }
 
-    /// `blockers`, of which the machine that claims a pooled start leaves
-    /// out those its admission found cleared, such as the spaces completed
-    /// while it waited in the pool.
+    /// The machine that claims a pooled start leaves out the blockers its
+    /// admission found cleared, such as the spaces completed while it waited in
+    /// the pool.
     async fn claim_left(
         &self,
         daemon: &dyn Daemon,
@@ -201,7 +196,6 @@ impl Spaces {
         }
     }
 
-    /// The blocker the `kind` item `input` names in `context`, by its URL.
     async fn selected_item(
         &self,
         daemon: &dyn Daemon,
@@ -226,8 +220,8 @@ impl Spaces {
         Ok(Blocker::from(item.url))
     }
 
-    /// Open ones only. A forge that cannot list them, such as a repository
-    /// with blocking issues turned off, leaves them out.
+    /// A forge that cannot list them, such as a repository with blocking issues
+    /// turned off, leaves them out.
     async fn forge_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -247,8 +241,6 @@ impl Spaces {
         }
     }
 
-    /// In the caller's own space when that is of the repository, else in the
-    /// checkout.
     pub async fn launch_read_context(
         &self,
         repository: &RepositoryId,
@@ -266,8 +258,8 @@ impl Spaces {
     }
 }
 
-/// The blockers of `found` that the `given` ones leave out. A pooled start
-/// carries those its first record found, which its claim judged with them.
+/// A pooled start carries those its first record found, which its claim judged
+/// with them.
 fn added_blockers(
     given: &[Blocker],
     found: Vec<Blocker>,

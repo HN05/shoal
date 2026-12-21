@@ -1,5 +1,3 @@
-//! The mode a launch that names none takes from the labels of the issue or
-//! PR it names, with the item read from the forge as its caller reads it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -11,10 +9,6 @@ use crate::scope::Caller;
 use shoal_core::launches::{self, labels};
 
 impl Spaces {
-    /// The labels of the PR, else of the issue, choose among the
-    /// [`labels::labelled`] modes it may start in. Unlabelled without such an
-    /// item, a mode with a label it may take, or a registered repository to
-    /// read the item in.
     pub async fn labelled_launch_mode(
         &self,
         daemon: &dyn Daemon,
@@ -43,8 +37,6 @@ impl Spaces {
         )
     }
 
-    /// The PR it names, else the issue, as refusals name it, read as
-    /// `caller` reads it. None where it names neither.
     pub(super) async fn launch_item_labels(
         &self,
         daemon: &dyn Daemon,
@@ -71,7 +63,6 @@ impl Spaces {
     }
 }
 
-/// The PR `launch` names, else its issue, as refusals name it.
 fn named_item(launch: &Launch) -> Result<Option<String>> {
     if let Some(pull) = launches::named_pull(launch) {
         return Ok(Some(shoal_protocol::entities::item_text(

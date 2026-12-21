@@ -33,7 +33,6 @@ fn a_name_several_origins_carry_names_none_of_them() {
     ];
     let refused = named_elsewhere("app", &listed).unwrap_err().to_string();
     assert!(refused.contains("other/app.git"), "{refused}");
-    // Its origin's URL names one.
     let named = named_elsewhere("https://forge.test/other/app.git", &listed).unwrap();
     assert_eq!(
         named.and_then(|listed| listed.url.as_deref()),

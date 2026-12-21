@@ -1,8 +1,6 @@
 use super::super::super::fixtures::open;
 use super::*;
 
-/// A bare flag takes the space the start was made in, else the caller
-/// picks one, else it is refused, naming the flag.
 #[test]
 fn a_bare_space_flag_takes_the_space_made_in_or_asks() {
     let made_in: SpaceId = "w1".into();
@@ -28,8 +26,6 @@ fn a_bare_space_flag_takes_the_space_made_in_or_asks() {
     }
 }
 
-/// A `--checkpoint` alone copies the workspace the start was made in, as a
-/// bare `--copy` does; a named copy keeps its name.
 #[test]
 fn a_checkpoint_alone_copies_the_workspace_made_in() {
     let checkpoint = Launch {
@@ -46,8 +42,6 @@ fn a_checkpoint_alone_copies_the_workspace_made_in() {
     assert_eq!(copy_source(&Launch::default()), None);
 }
 
-/// The space a start was made in is the caller's own, where it reaches it;
-/// the user's makes it in none, and only a fork takes a chat.
 #[test]
 fn the_space_made_in_is_the_caller_s_own() {
     let own: SpaceId = "own".into();

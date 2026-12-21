@@ -1,5 +1,3 @@
-//! The space a bare `--copy`, `--in` or `--fork` names: the one the start
-//! was made in, else one the caller picks.
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{
@@ -10,24 +8,17 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::super::step::Step;
 
-/// The copy a launch asks for: the one `--copy` names, else, for a
-/// `--checkpoint` alone, the workspace it is made in.
 pub(super) fn copy_source(launch: &Launch) -> Option<SpaceChoice> {
     (launch.copy.clone()).or_else(|| launch.checkpoint.as_ref().map(|_| SpaceChoice::Current))
 }
 
-/// Where a start was made: the `spaces` its caller's scope reaches, each
-/// with whether it is a workspace, and the caller's `own` space. The
-/// user's terminal makes a start in no space, whatever its directory.
+/// The user's terminal makes a start in no space, whatever its directory.
 pub(super) struct MadeIn<'a> {
     pub spaces: &'a [(SpaceId, bool)],
     pub own: &'a SpaceId,
 }
 
 impl MadeIn<'_> {
-    /// The space a bare flag for `purpose` names: the caller's own space,
-    /// as a command's target falls back. `--in` and `--copy` take only a
-    /// workspace; `--fork` forks any space's session, a chat's too.
     pub(super) fn space_for(&self, purpose: SpacePurpose) -> Option<SpaceId> {
         let takes = |workspace: bool| purpose == SpacePurpose::Fork || workspace;
         (self.spaces.iter())
@@ -36,8 +27,6 @@ impl MadeIn<'_> {
     }
 }
 
-/// The space a bare flag for `purpose` names: the one the start was
-/// `made_in`, else one the caller picks, else refused, naming the flag.
 pub(super) fn made_in_space(
     made_in: Option<SpaceId>,
     purpose: SpacePurpose,

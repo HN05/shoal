@@ -1,8 +1,7 @@
-//! Launches on another joined machine, which `shoal start --machine` names.
 //! What this machine reads for the launch goes along in a form the other
-//! machine reads alike: the parent by its ID, the repository by the URL of
-//! its origin, and the base as a branch or commit of that origin, or as a
-//! commit this machine carries there. See `docs/design/hub.md`.
+//! machine reads alike: the parent by its ID, the repository by the URL of its
+//! origin, and the base as a branch or commit of that origin, or as a commit
+//! this machine carries there. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
@@ -23,9 +22,6 @@ use crate::{git::clone_base::CloneBase, model::Repository, scope::Caller};
 use shoal_core::launches;
 
 impl Spaces {
-    /// Carries `source` there, which that machine records as what made the
-    /// start. None when the launch names no machine, or this one, where it
-    /// starts here.
     pub(super) async fn launch_on_machine(
         &self,
         daemon: &dyn Daemon,
@@ -61,8 +57,6 @@ impl Spaces {
         Ok(Some(launched))
     }
 
-    /// Whether `launch` copies a workspace of `machine`, which that machine
-    /// copies as its own, so its files need not travel.
     pub(super) async fn copies_there(
         &self,
         daemon: &dyn Daemon,
@@ -80,12 +74,6 @@ impl Spaces {
         Ok(found.is_some_and(|(owner, listed)| owner.id == machine.id && !listed.space.pooled))
     }
 
-    /// Another machine starts a copy from a new branch, the one it names or
-    /// else one named after the copied workspace's, at that workspace's HEAD
-    /// as its base, with a commit that keeps the files the copy starts with.
-    /// Those go there with the base's history. Also returns the copied
-    /// workspace, whose agent's session a fork of the copy starts from. A
-    /// scoped caller copies only what it copies here.
     async fn copy_as_carried(
         &self,
         daemon: &dyn Daemon,
@@ -114,9 +102,6 @@ impl Spaces {
         Ok(Some(copied.creation.source.workspace))
     }
 
-    /// `origin` is the URL of the repository the start goes in, if any. The
-    /// session is that of the agent of the `copied` workspace, else of the
-    /// space the launch goes below, as a fork here takes it.
     async fn carry_forked(
         &self,
         daemon: &dyn Daemon,
@@ -132,9 +117,6 @@ impl Spaces {
         (self.carry_session(daemon, machine, (forked, session), origin, caller)).await
     }
 
-    /// Asks `machine` through the hub. The repository the launch starts in
-    /// goes along by its origin's URL and the config it tracks, which that
-    /// machine reads where it has none.
     pub(super) async fn modes_on_machine(
         &self,
         daemon: &dyn Daemon,
@@ -170,9 +152,8 @@ impl Spaces {
         ModeShapes::try_from(body)
     }
 
-    /// For `caller`, the space it goes below is its own when it names none,
-    /// and it waits for the queued agents here by their spaces. Waits until
-    /// the hub lists the space it goes below for the other machine to find.
+    /// Waits until the hub lists the space it goes below for the other machine
+    /// to find.
     pub(super) async fn forwarded_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -189,10 +170,9 @@ impl Spaces {
         self.parent_listed(daemon, &SpaceId::or_root(parent)).await
     }
 
-    /// Names each queued launch here that `launch` waits for by the space
-    /// it starts its agent in, which every machine finds in the hub's
-    /// directory, while a queue entry's ID means something only here. One
-    /// that has no space yet keeps its ID, which another machine refuses.
+    /// A queue entry's ID means something only here, while every machine finds
+    /// a space in the hub's directory. One that has no space yet keeps its ID,
+    /// which another machine refuses.
     async fn blockers_on_spaces(&self, launch: &mut Launch) -> Result<()> {
         let state = self.store.state();
         let named = std::mem::take(&mut launch.blockers);
@@ -207,7 +187,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// None when the launch names none, or this one.
     pub(super) async fn machine_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -245,9 +224,6 @@ impl Spaces {
         Launched::try_from(body)
     }
 
-    /// Names the repository its origin names where this machine registered
-    /// it, which it reads without cloning; else the config that repository
-    /// tracks, which the modes are read under instead.
     pub(super) async fn read_carried(
         &self,
         daemon: &dyn Daemon,
@@ -270,9 +246,6 @@ impl Spaces {
         Ok(None)
     }
 
-    /// Registers the repository its origin names as a URL clone where this
-    /// machine has none, and fetches the origin's branch that holds the
-    /// base. The launch then starts there.
     pub(super) async fn take_carried(
         &self,
         daemon: &dyn Daemon,
@@ -298,11 +271,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Only where the launch names no repository and starts in one: the
-    /// parent runs on another machine in a repository this one has not
-    /// registered, so this clones the origin that machine reports. A parent
-    /// outside `caller`'s scope is refused before anything is cloned, as is
-    /// what the launch would refuse there.
+    /// A parent outside `caller`'s scope is refused before anything is cloned,
+    /// as is what the launch would refuse there.
     pub(super) async fn take_parent_repository(
         &self,
         daemon: &dyn Daemon,
@@ -340,9 +310,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// As the parent's machine reads it for `caller`, where the launch names
-    /// no repository and the parent runs on another machine in a repository
-    /// this one has not registered.
     pub(super) async fn inherited_tracked_config(
         &self,
         daemon: &dyn Daemon,
@@ -368,10 +335,7 @@ impl Spaces {
         )?))
     }
 
-    /// Refuses the agent the launch starts, the one it names or else
-    /// `agents.default`, and its model, where the settings read from the
-    /// config the parent's repository tracks cannot start them. Runs before
-    /// this machine clones the repository.
+    /// Runs before this machine clones the repository.
     async fn ensure_inherited_agent(
         &self,
         daemon: &dyn Daemon,
@@ -393,9 +357,8 @@ impl Spaces {
         crate::agents::check_model(&settings, &agent, &model)
     }
 
-    /// The URL of its origin and the config it tracks, which this machine
-    /// reads for `caller`: that machine never asks a third one for a caller
-    /// it only vouches for.
+    /// The parent's machine never asks a third one for a caller it only vouches
+    /// for.
     async fn inherited_carried(
         &self,
         daemon: &dyn Daemon,
@@ -421,8 +384,6 @@ impl Spaces {
         }))
     }
 
-    /// Whether it names no repository and goes below a parent in one this
-    /// machine has not registered.
     pub(super) async fn inherits_unregistered(
         &self,
         daemon: &dyn Daemon,
@@ -434,13 +395,6 @@ impl Spaces {
         )
     }
 
-    /// The URL of the origin of the repository it starts in, which then names
-    /// that repository, and its base as that machine fetches it, or with the
-    /// commits it carries there. A parent that takes no space of that
-    /// repository refuses it first. Nothing for a launch whose mode, as that
-    /// machine defines it, starts it without a repository. For one that takes
-    /// a repository this machine has not registered, what
-    /// [`Self::inherited_carried`] says.
     async fn carried(
         &self,
         daemon: &dyn Daemon,
@@ -504,10 +458,6 @@ impl Spaces {
         })
     }
 
-    /// `base` as a clone of the origin on `machine` fetches it, or else,
-    /// where only this machine has its commits, its commit, which this
-    /// machine carries there for `caller` with the history the origin's
-    /// default branch lacks. Returns it as carried.
     async fn clone_base(
         &self,
         daemon: &dyn Daemon,
@@ -532,8 +482,6 @@ impl Spaces {
         Ok((base, Some(commit)))
     }
 
-    /// Carries the history the origin's default branch lacks, as a copy's
-    /// files go there.
     async fn carry_files(
         &self,
         daemon: &dyn Daemon,
@@ -547,11 +495,6 @@ impl Spaces {
         (self.carry_commit(daemon, machine, (repository, origin), carried, caller)).await
     }
 
-    /// The one it names, refused when this machine has not registered it,
-    /// else the one an item it names, its parent or its directory belongs
-    /// to. None where this machine finds none, as for a parent elsewhere in
-    /// a repository it has not registered, which the other machine finds on
-    /// its own.
     pub(super) async fn found_repository(
         &self,
         daemon: &dyn Daemon,
@@ -582,7 +525,6 @@ impl Spaces {
     }
 }
 
-/// A URL then names the repository for another machine.
 pub(super) fn unname_repository(launch: &mut Launch) {
     if matches!(launch.target, Some(StartTarget::Repository(_))) {
         launch.target = None;
@@ -590,8 +532,6 @@ pub(super) fn unname_repository(launch: &mut Launch) {
     launch.repository = None;
 }
 
-/// Refuses what `machine` starts the launch without: this terminal, or the
-/// existing workspace `--in` names, whose own machine starts its agents.
 pub fn ensure_carried(launch: &Launch, machine: &str) -> Result<()> {
     let local = [
         ("--here", launch.here, "it runs the agent in this terminal"),

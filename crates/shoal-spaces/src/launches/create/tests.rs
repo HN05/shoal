@@ -4,9 +4,6 @@ use shoal_core::test_support::{global_config, repository};
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository and an agent that starts without limits, which
-/// `agents.default` names, with a chat mode without a repository that
-/// reaches every space.
 async fn machine(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::Repository {
     manager.config.publish(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
@@ -19,7 +16,6 @@ async fn machine(manager: &Fixture, temp: &tempfile::TempDir) -> crate::model::R
     manager.register_repository(path, None, None).await.unwrap()
 }
 
-/// A creation in `repo` on `branch`.
 fn on_branch(repo: &crate::model::Repository, branch: &str) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -28,8 +24,6 @@ fn on_branch(repo: &crate::model::Repository, branch: &str) -> Launch {
     }
 }
 
-/// A creation that names what only an agent takes, or nothing a branch
-/// comes from, is refused before anything is recorded.
 #[tokio::test]
 async fn a_creation_refuses_an_agent_and_a_start_without_a_branch() {
     let manager = Fixture::new().await;
@@ -56,8 +50,6 @@ async fn a_creation_refuses_an_agent_and_a_start_without_a_branch() {
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
 
-/// A creation that names no repository goes below the space it was made
-/// in and in that space's repository, wherever the start was made.
 #[tokio::test]
 async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
     let manager = Fixture::new().await;
@@ -90,8 +82,6 @@ async fn a_creation_goes_below_where_it_was_made_in_that_repository() {
     assert_eq!(child.repository_id(), &repo.id);
 }
 
-/// `--parent 0` names space 0, so the user's creation made in a workspace
-/// goes top-level instead of below it.
 #[tokio::test]
 async fn a_creation_below_space_zero_is_top_level() {
     let manager = Fixture::new().await;
@@ -121,7 +111,6 @@ async fn a_creation_below_space_zero_is_top_level() {
     );
 }
 
-/// An agent's scope stops at its own space, so it cannot name space 0.
 #[tokio::test]
 async fn an_agent_is_refused_space_zero_as_parent() {
     let manager = Fixture::new().await;
@@ -150,9 +139,6 @@ async fn an_agent_is_refused_space_zero_as_parent() {
     assert_eq!(workspaces.len(), 1, "{workspaces:?}");
 }
 
-/// A creation goes below its caller's space unless it names another: a
-/// chat whose `control_any_space` permission reaches space 0 creates a
-/// top-level workspace with `--parent 0`.
 #[tokio::test]
 async fn a_creation_goes_below_its_caller_unless_it_names_space_zero() {
     let manager = Fixture::new().await;

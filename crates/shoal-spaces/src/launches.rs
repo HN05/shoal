@@ -1,5 +1,3 @@
-//! Launches: starting an agent as a [`Launch`] asks, for a client such as
-//! `shoal start` or for the daemon itself. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -60,7 +58,6 @@ impl Spaces {
         launched
     }
 
-    /// [`Self::launch`] of `launch`, which starts no new reviewer.
     async fn launch_given(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -142,8 +139,8 @@ impl Spaces {
         Ok(launched)
     }
 
-    /// Only the user's own start, made by hand, counts. A scoped caller's
-    /// start is not theirs.
+    /// Only the user's own start, made by hand, counts. A scoped caller's start
+    /// is not theirs.
     async fn record_launch_interaction(
         &self,
         daemon: &dyn Daemon,
@@ -157,7 +154,6 @@ impl Spaces {
             .await;
     }
 
-    /// The space it goes below, here or on another joined machine, by ID.
     /// A bare `--in` stays bare for settling, which resolves it within the
     /// caller's scope.
     pub async fn select_launch_spaces(
@@ -172,10 +168,7 @@ impl Spaces {
     }
 }
 
-/// For a launch another joined machine forwarded: the URL of the origin it
-/// carried commits of, with those commits, each once, which this machine
-/// holds until the launch ends. They are its base's and the one that keeps a
-/// copy's files.
+/// This machine holds the carried commits until the launch ends.
 pub fn carried_commits(launch: &Launch) -> Option<(String, Vec<shoal_refs::CommitId>)> {
     let carried = launch.forwarded.as_ref()?;
     let origin = carried.origin.clone()?;

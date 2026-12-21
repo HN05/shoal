@@ -26,8 +26,6 @@ fn a_copy_or_a_fork_is_not_pooled() {
     assert!(!poolable(&copy) && !poolable(&fork));
 }
 
-/// A name reads as the request sent it, so a pooled start checks it as the
-/// creation of a space here would.
 #[test]
 fn a_pooled_start_refuses_a_name_no_space_takes() {
     for name in ["", "two\nlines", "\u{1b}[31mred"] {

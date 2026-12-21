@@ -1,9 +1,5 @@
 use super::*;
 
-/// A fork starts from the space it names, else the one it copies, else the
-/// one it is made in where it starts in an existing workspace, else the one
-/// it goes below; only a new space that copies nothing goes below the
-/// space it forks.
 #[test]
 fn a_fork_starts_from_the_space_the_start_relates_to() {
     let space = |name: &str| -> SpaceSelector { name.parse().unwrap() };

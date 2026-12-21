@@ -1,6 +1,3 @@
-//! The worktree a launch's new space asks for: what it is created from, or
-//! the existing workspace that has the branch it names, whose own agent
-//! starts instead.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -23,8 +20,6 @@ pub mod pulls;
 pub(super) mod target;
 
 impl Spaces {
-    /// Refuses what only a new workspace takes when the branch an existing
-    /// workspace has is named.
     pub(super) async fn settle_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -69,7 +64,6 @@ impl Spaces {
         })))
     }
 
-    /// Used when nothing else names a branch.
     async fn issue_creation(
         &self,
         workspaces: &[Workspace],
@@ -81,7 +75,6 @@ impl Spaces {
         branch::issue_settled(workspaces, repo, creation, titled).await
     }
 
-    /// A copy's repository comes with it.
     async fn launch_creation(
         &self,
         daemon: &dyn Daemon,
@@ -102,7 +95,6 @@ impl Spaces {
     }
 }
 
-/// Its target settles the rest.
 fn named_creation(launch: &Launch, copy: Option<crate::start_plan::CopyCreation>) -> Creation {
     Creation {
         path: launch.path.clone(),
@@ -121,9 +113,6 @@ fn named_creation(launch: &Launch, copy: Option<crate::start_plan::CopyCreation>
     }
 }
 
-/// The first flag only a new workspace takes, which a start into the
-/// workspace that has its branch refuses. `issue` and `parent` say whether
-/// the launch names its own issue and a parent.
 fn new_space_flag(creation: &Creation, issue: bool, parent: bool) -> Option<&'static str> {
     // A copy carried from another machine names its base itself.
     let new_space = [
@@ -146,9 +135,8 @@ fn new_space_flag(creation: &Creation, issue: bool, parent: bool) -> Option<&'st
         .map(|(flag, _)| flag)
 }
 
-/// The launch goes into the existing `workspace` that has the branch it
-/// names. A parent that is the caller's `own` space is where a new space
-/// would go anyway, as a launch another machine forwards names it.
+/// A parent that is the caller's `own` space is where a new space would go
+/// anyway, as a launch another machine forwards names it.
 fn ensure_takes_existing(
     launch: &Launch,
     creation: &Creation,
@@ -173,7 +161,6 @@ fn ensure_takes_existing(
     )
 }
 
-/// As `--in` starts it.
 pub(super) fn on_branch(launch: &Launch, workspace: &Workspace) -> Launch {
     Launch {
         target: None,

@@ -1,5 +1,3 @@
-//! Refusing a start whose agent this machine's queue would never admit,
-//! before anything is recorded. See `docs/design/queue.md#limits`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -27,8 +25,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses `launch`, of `shape`, where [`ensure_admits`] does
-    /// under this machine's limit and its mode's weight.
     pub(super) async fn ensure_machine_admits(
         &self,
         daemon: &dyn Daemon,
@@ -53,11 +49,8 @@ impl Spaces {
     }
 }
 
-/// Refuse the start of an agent of `weight` that would wait in the queue of
-/// a machine whose `max_heavy_agents` is `limit`, where it never starts: a
-/// heavy agent where the limit is 0. One that skips the queue never waits
-/// here, nor one this machine claimed from the hub's pool, as it claims only
-/// with room.
+/// A launch that skips the queue never waits here, nor one this machine claimed
+/// from the hub's pool, as it claims only with room.
 fn ensure_admits(launch: &Launch, limit: MachineLimit, weight: Weight) -> Result<()> {
     let queued_here = !launch.now && launch.pooled.is_none();
     ensure!(

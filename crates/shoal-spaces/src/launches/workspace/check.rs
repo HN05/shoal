@@ -1,6 +1,3 @@
-//! Checking the worktree a launch's new space asks for before a start's
-//! pickers, as its start settles it, short of fetching a PR's branches or
-//! creating anything.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
@@ -16,9 +13,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The existing workspace the launch goes into, the one with the branch
-    /// it names or that its issue reopens, without checking the workspace it
-    /// would otherwise create.
     pub(in crate::launches) async fn opened_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -37,8 +31,6 @@ impl Spaces {
         }
     }
 
-    /// Such as the one an issue's earlier work left, found as opening the
-    /// branch finds it.
     pub(in crate::launches) async fn reopened_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -51,8 +43,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses what creating it below its parent would refuse. A scoped
-    /// `caller`'s copy is confined to its scope as the start confines it.
     pub(in crate::launches) async fn check_new_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -81,8 +71,7 @@ impl Spaces {
     }
 }
 
-/// Whether the start checks its `--base` before it records anything. A base
-/// another machine settles the start for arrives only with its launch,
+/// A base another machine settles the start for arrives only with its launch,
 /// which carries the commits that machine has alone. A blocked start's base
 /// resolves once its worktree is created, after its blockers clear.
 fn checks_base_now(launch: &Launch) -> bool {

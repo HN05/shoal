@@ -1,5 +1,3 @@
-//! The workspace a launch's new workspace copies: a live one, or with a
-//! checkpoint of its own a removed one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::spaces::location::Lookup;
@@ -17,9 +15,6 @@ pub(in crate::launches) struct Copied {
 }
 
 impl Spaces {
-    /// The workspace `--copy` names by number or ID, else the one the start
-    /// was made in: live, or removed for a copy of one of its checkpoints.
-    /// `None` when it asks for no copy.
     pub(in crate::launches) async fn launch_copy(
         &self,
         daemon: &dyn Daemon,
@@ -88,10 +83,6 @@ impl Spaces {
         }))
     }
 
-    /// Confine the copy `caller` starts of `source` to the workspaces its
-    /// scope reaches, naming the copied one by ID. A live workspace this
-    /// machine does not hold waits in the hub's pool, where
-    /// [`Self::launch_copy`] found it within reach.
     pub(in crate::launches) async fn copy_within(
         &self,
         daemon: &dyn Daemon,
@@ -105,10 +96,6 @@ impl Spaces {
         (coordination.copy_within(daemon.coordination_daemon(), caller, source)).await
     }
 
-    /// The workspace `selector` names that waits in the hub's pool, where
-    /// `caller`'s scope reaches it: its ID, this machine's repository of its
-    /// origin, and its name. The start waits in the pool after it, and
-    /// copies it on the machine that claims it.
     async fn pooled_copy(
         &self,
         daemon: &dyn Daemon,
@@ -143,7 +130,6 @@ impl Spaces {
         )))
     }
 
-    /// Its ID, its repository, and its branch or else its name.
     async fn removed_copy(
         &self,
         daemon: &dyn Daemon,

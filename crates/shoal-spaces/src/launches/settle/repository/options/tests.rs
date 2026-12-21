@@ -28,8 +28,6 @@ fn listed(machine: &str, url: &str) -> Listed {
 const APP: &str = "https://forge.test/team/app.git";
 const LIB: &str = "https://forge.test/team/lib.git";
 
-/// The hub's repositories: this machine's first, then each origin only
-/// other machines have, with the machines that have it.
 #[test]
 fn a_picker_offers_the_hub_s_repositories() {
     let here = vec![registered("app", Some(APP))];
@@ -51,8 +49,6 @@ fn a_picker_offers_the_hub_s_repositories() {
     assert_eq!(elsewhere, [(LIB, "desk,laptop".to_owned())]);
 }
 
-/// `--machine` narrows the picker to that machine's repositories and those
-/// shared with every machine.
 #[test]
 fn a_start_on_a_named_machine_offers_that_machine_s_repositories() {
     let mut shared = registered("shared", None);

@@ -1,7 +1,5 @@
-//! Checking a launch before a start's pickers ask for the rest, as
-//! [`Spaces::launch`] settles it, short of recording or fetching anything.
-//! A launch whose shape is decided checks its whole placement; one whose
-//! mode a terminal has yet to pick checks what every space shares.
+//! A launch whose shape is decided checks its whole placement; one whose mode a
+//! terminal has yet to pick checks what every space shares.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -14,10 +12,8 @@ use crate::{model::Workspace, scope::Caller};
 use shoal_core::launches;
 
 impl Spaces {
-    /// Refuses before anything is created. Returns the existing workspace the
-    /// start goes into: the one `--in` names, or that has the branch it
-    /// names. A launch that names another joined machine passes, since that
-    /// machine checks it as it starts it.
+    /// A launch that names another joined machine passes, since that machine
+    /// checks it as it starts it.
     pub async fn check_launch(
         &self,
         daemon: &dyn Daemon,
@@ -29,8 +25,7 @@ impl Spaces {
             .await
     }
 
-    /// As [`Self::check_launch`] checks a worker's start, except that a
-    /// creation starts no agent, so the agent of an existing workspace it
+    /// A creation starts no agent, so the agent of an existing workspace it
     /// opens refuses nothing.
     pub async fn check_creation_launch(
         &self,
@@ -90,8 +85,6 @@ impl Spaces {
         Ok(repository)
     }
 
-    /// As [`Self::launch`] places it. `starts` says what it starts in the
-    /// existing workspace it goes into.
     async fn check_placement(
         &self,
         daemon: &dyn Daemon,
@@ -110,9 +103,6 @@ impl Spaces {
             .await
     }
 
-    /// The parent it goes below, the issue it starts on and what holds its
-    /// agent, which every space reads. Returns the workspace it names
-    /// with `--in`.
     async fn check_shared(
         &self,
         daemon: &dyn Daemon,
@@ -137,8 +127,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses an issue no space could read, as one its launch names reads
-    /// it by its URL.
     async fn check_launch_issue(
         &self,
         daemon: &dyn Daemon,
@@ -154,9 +142,6 @@ impl Spaces {
         read.await.map(drop)
     }
 
-    /// Refuses a parent outside the caller's scope, and one that cannot
-    /// take the space now. The space goes
-    /// below the caller's own unless it names another.
     pub(super) async fn check_launch_parent(
         &self,
         daemon: &dyn Daemon,
@@ -174,10 +159,6 @@ impl Spaces {
         (self.ensure_parent_takes(daemon, repository.as_ref(), &parent)).await
     }
 
-    /// As far as the launch names or implies one without a picker: the
-    /// repository of the workspace `--in` names, the one it names, refused
-    /// when none is registered, else as
-    /// [`crate::launches::repository::launch_repository`] finds it.
     pub(super) async fn checked_repository(
         &self,
         daemon: &dyn Daemon,
@@ -209,7 +190,6 @@ impl Spaces {
     }
 }
 
-/// Once named by ID.
 fn named_workspace(launch: &Launch) -> Option<&shoal_protocol::space_names::SpaceSelector> {
     launch.in_workspace.as_ref().and_then(SpaceChoice::named)
 }

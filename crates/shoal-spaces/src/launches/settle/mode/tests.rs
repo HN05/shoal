@@ -1,7 +1,6 @@
 use super::super::fixtures::{modes, open};
 use super::*;
 
-/// The names of the modes a mode choice offers, in its order.
 fn offered(step: Step<ModeName>) -> Vec<String> {
     let OpenChoice::Mode { options } = open(step) else {
         panic!("no mode choice");
@@ -20,8 +19,6 @@ fn a_named_or_labelled_mode_needs_no_pick() {
     assert_eq!(labelled, ModeChoice::Named(ModeName::PLAN));
 }
 
-/// A caller that picks chooses the mode; without one an unlabelled start
-/// takes the default, and several labelled modes refuse it.
 #[test]
 fn a_caller_without_a_terminal_takes_the_default_mode_or_is_refused() {
     let unlabelled = |picks| choice(None, LabelledMode::Unlabelled, picks);
@@ -46,8 +43,6 @@ fn a_caller_without_a_terminal_takes_the_default_mode_or_is_refused() {
     assert!(error.to_string().contains("name the mode"), "{error}");
 }
 
-/// The usual mode of the kind the arguments fit comes first, so it stays
-/// the default.
 #[test]
 fn a_mode_pick_offers_the_fitting_modes_with_the_usual_one_first() {
     let modes = modes();
@@ -65,8 +60,6 @@ fn a_mode_pick_offers_the_fitting_modes_with_the_usual_one_first() {
     assert_eq!(offered(chats), ["chat", "plan"]);
 }
 
-/// A start that names or places a branch is offered no mode whose
-/// workspace is at a commit, which would refuse it.
 #[test]
 fn a_mode_pick_for_a_branch_offers_no_mode_at_a_commit() {
     let mut modes = modes();
@@ -90,8 +83,6 @@ fn a_mode_pick_for_a_branch_offers_no_mode_at_a_commit() {
     assert_eq!(offered(picked), ["worker", "hotfix"]);
 }
 
-/// A reviewer's mode is never offered, so a start whose arguments fit only
-/// the default and it settles on the default.
 #[test]
 fn a_mode_pick_never_offers_the_review_mode() {
     let mut modes = modes();
@@ -115,8 +106,6 @@ fn a_mode_pick_never_offers_the_review_mode() {
     assert!(matches!(only, Step::Settled(mode) if mode == ModeName::DEFAULT));
 }
 
-/// Labels that call for several modes offer those alone, and one fitting
-/// mode needs no pick.
 #[test]
 fn a_mode_pick_among_labelled_modes_offers_those() {
     let modes = modes();

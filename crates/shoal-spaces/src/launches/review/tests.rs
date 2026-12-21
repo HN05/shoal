@@ -1,7 +1,6 @@
 use super::*;
 use shoal_protocol::launches::SpaceChoice;
 
-/// A start in the review mode with every control a caller gives its agent.
 fn controlled() -> Launch {
     serde_json::from_value(serde_json::json!({
         "mode": "review",
@@ -59,8 +58,6 @@ fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
         launch.here,
     );
     assert_eq!(kept, expected);
-    // It starts in the reviewer's workspace, not a new space the start
-    // names.
     assert_eq!(
         launch.in_workspace,
         Some(SpaceChoice::Space(SpaceSelector::id(&"reviewer".into())))

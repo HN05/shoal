@@ -16,8 +16,6 @@ fn the_issue_is_picked_before_the_pr_and_the_run() {
     assert_eq!(picked_item(&Launch::default()), None);
 }
 
-/// Without a terminal, a pick is refused naming the flag that names the
-/// item.
 #[test]
 fn an_unpicked_item_names_its_flag() {
     let issue = Picked::Item(ItemKind::Issue).unpicked().to_string();

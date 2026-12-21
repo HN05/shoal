@@ -5,8 +5,6 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, SpaceChoice, StartTarget};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository whose remote is a forge's, which Shoal never
-/// reaches, and an agent that starts without limits.
 pub(super) async fn offline_machine(
     manager: &Fixture,
     temp: &tempfile::TempDir,
@@ -23,8 +21,6 @@ pub(super) async fn offline_machine(
     manager.register_repository(path, None, None).await.unwrap()
 }
 
-/// The launch of a workspace named `fix` in `repo` on issue 316, which
-/// nothing reads, on `branch` when given.
 fn launch_on_issue(repo: &crate::model::Repository, branch: Option<&str>) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -36,8 +32,6 @@ fn launch_on_issue(repo: &crate::model::Repository, branch: Option<&str>) -> Lau
     }
 }
 
-/// A launch on a PR `--pr` names refuses what a PR link refuses beside it,
-/// a copy included, before it reads the PR.
 #[tokio::test]
 async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     let manager = Fixture::new().await;
@@ -89,16 +83,11 @@ async fn a_pr_launch_refuses_another_branch_issue_or_repository() {
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
 
-/// Under `control_any_space = "propose"`, a copy of a live workspace outside
-/// the caller's subtree, named by its number, is refused as one the command may
-/// ask to reach, by its ID, not as missing.
 #[tokio::test]
 async fn a_copy_of_an_outside_workspace_asks_to_reach_it() {
     copy_of_an_outside_workspace(None).await;
 }
 
-/// A copy of a checkpoint of a live outside workspace asks to reach it too,
-/// rather than looking for a removed one.
 #[tokio::test]
 async fn a_checkpoint_copy_of_an_outside_workspace_asks_to_reach_it() {
     copy_of_an_outside_workspace(Some(shoal_ids::checkpoint_numbers::CheckpointNumber::new(
@@ -107,8 +96,6 @@ async fn a_checkpoint_copy_of_an_outside_workspace_asks_to_reach_it() {
     .await;
 }
 
-/// Refuse a copy of a live workspace outside a proposing chat's subtree,
-/// of `checkpoint` when given, as one to ask to reach.
 async fn copy_of_an_outside_workspace(
     checkpoint: Option<shoal_ids::checkpoint_numbers::CheckpointNumber>,
 ) {
@@ -122,9 +109,6 @@ async fn copy_of_an_outside_workspace(
     assert_eq!(outside_spaces(copied.map(drop)), vec![outside[0].0.clone()]);
 }
 
-/// A copy needs to control its source, so a caller that may only ask to
-/// read a workspace outside its subtree is refused it as missing, not asked
-/// for a read that could not let the copy go ahead.
 #[tokio::test]
 async fn a_copy_asks_to_reach_its_source_only_for_control() {
     let (manager, outside, _) = outside_of_proposing_chat(&["source"]).await;
@@ -150,9 +134,6 @@ async fn a_copy_asks_to_reach_its_source_only_for_control() {
     );
 }
 
-/// A start that copies one workspace outside the caller's subtree and goes
-/// below another is refused naming both, so that its command asks to reach
-/// them together.
 #[tokio::test]
 async fn a_start_refuses_an_outside_copy_and_parent_together() {
     refuses_both(|copied, other| Launch {
@@ -163,8 +144,6 @@ async fn a_start_refuses_an_outside_copy_and_parent_together() {
     .await;
 }
 
-/// So is a start that copies one outside workspace and forks another's
-/// session.
 #[tokio::test]
 async fn a_start_refuses_an_outside_copy_and_fork_source_together() {
     refuses_both(|copied, other| Launch {
@@ -175,7 +154,6 @@ async fn a_start_refuses_an_outside_copy_and_fork_source_together() {
     .await;
 }
 
-/// So is a start in one outside workspace below another.
 #[tokio::test]
 async fn a_start_refuses_an_outside_workspace_and_parent_together() {
     refuses_both(|within, other| Launch {
@@ -186,8 +164,6 @@ async fn a_start_refuses_an_outside_workspace_and_parent_together() {
     .await;
 }
 
-/// A reader sees the workspace it reads, which its scope does not reach: a
-/// copy of it below another outside workspace is refused naming both.
 #[tokio::test]
 async fn a_reader_s_copy_of_the_workspace_it_reads_and_parent_are_refused_together() {
     let (manager, outside, _) = outside_of_proposing_chat(&["host", "parent"]).await;
@@ -214,8 +190,6 @@ async fn a_reader_s_copy_of_the_workspace_it_reads_and_parent_are_refused_togeth
     assert_eq!(outside_spaces(refused.await), ids);
 }
 
-/// Check the start `launch` makes of two workspaces outside a proposing
-/// chat's subtree, and expect one refusal that names both.
 async fn refuses_both(launch: impl FnOnce(SpaceSelector, SpaceSelector) -> Launch) {
     let (manager, outside, lead) = outside_of_proposing_chat(&["first", "second"]).await;
     let number = |at: usize| SpaceSelector::Number(outside[at].1);
@@ -227,14 +201,10 @@ async fn refuses_both(launch: impl FnOnce(SpaceSelector, SpaceSelector) -> Launc
     assert_eq!(outside_spaces(refused.await), ids);
 }
 
-/// Workspaces of `names`, by ID and number, and a chat that proposes to
-/// reach any space, whose subtree holds none of them.
 async fn outside_of_proposing_chat(
     names: &[&str],
 ) -> (Fixture, Vec<(SpaceId, SpaceNumber)>, Caller) {
     let manager = Fixture::new().await;
-    // A repository without a remote, whose workspaces start from its own
-    // branch.
     let path = repository(manager.root.path(), "repo");
     let path = path.to_str().unwrap().into();
     let repo = manager.register_repository(path, None, None).await.unwrap();
@@ -253,7 +223,6 @@ async fn outside_of_proposing_chat(
     (manager, outside, Caller::of_space(lead.id))
 }
 
-/// The spaces `result` refuses as ones to ask to reach.
 fn outside_spaces(result: anyhow::Result<()>) -> Vec<SpaceId> {
     let refused = result.expect_err("expected a refusal");
     match refused.downcast_ref::<shoal_protocol::approvals::OutsideReach>() {

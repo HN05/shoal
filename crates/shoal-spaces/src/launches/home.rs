@@ -1,7 +1,5 @@
-//! Where a launch's new space works: its repository, or none, the worktree
-//! the start asks for, and the issue it starts on. A launch that names no
-//! branch or issue starts without a worktree, and its agent adds one once it
-//! knows the work.
+//! A launch that names no branch or issue starts without a worktree, and its
+//! agent adds one once it knows the work.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -22,24 +20,17 @@ use shoal_core::launches;
 
 pub mod check;
 
-/// Its repository, none for a space without one, what its worktree is
-/// created from where the shape opens one, and the issue it starts on,
-/// read.
 pub(super) struct Settled {
     pub repo: Option<Repository>,
     pub creation: Option<Creation>,
     pub issue: Option<StartIssue>,
 }
 
-/// A new space, or the existing workspace that has the branch the launch
-/// names.
 pub(super) enum Settling {
     New(Box<Settled>),
     Existing(Box<Workspace>),
 }
 
-/// How far settling reads: a start fetches a PR's branches and refuses an
-/// item a picker has yet to choose, which a check leaves open.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reading {
     Start,
@@ -57,9 +48,6 @@ impl Reading {
 }
 
 impl Spaces {
-    /// The existing workspace that has the branch the launch names starts
-    /// its own agent instead. A start whose worktree has no branch or issue
-    /// to start on begins without one.
     pub(super) async fn place_space(
         &self,
         daemon: &dyn Daemon,
@@ -97,7 +85,6 @@ impl Spaces {
         })))
     }
 
-    /// Settles the worktree where the shape opens one.
     pub(super) async fn settle_home(
         &self,
         daemon: &dyn Daemon,
@@ -133,8 +120,6 @@ impl Spaces {
         })))
     }
 
-    /// For a shape whose worktree is at a commit: the repository and issue
-    /// as a chat's, with a worktree at the launch's base.
     async fn settle_at_commit(
         &self,
         daemon: &dyn Daemon,
@@ -158,9 +143,6 @@ impl Spaces {
         })))
     }
 
-    /// For a shape that opens no worktree: the repository it names, or that
-    /// of its issue or of where it was made, and the issue, which it takes
-    /// only as the launch names it.
     async fn settle_checkout(
         &self,
         daemon: &dyn Daemon,
@@ -185,8 +167,7 @@ impl Spaces {
     }
 }
 
-/// Only one the launch names, since a pick needs a terminal. It stays open
-/// where the launch `picks`.
+/// Only one the launch names, since a pick needs a terminal.
 fn named_issue(issue: Option<ItemChoice>, picks: bool) -> Result<Option<ItemInput>> {
     match issue {
         Some(ItemChoice::Pick) => {

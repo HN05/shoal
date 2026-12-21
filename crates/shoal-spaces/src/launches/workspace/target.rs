@@ -1,6 +1,3 @@
-//! Where a launch's new space starts: its repository, and for a worktree
-//! what the positional argument starts on, an issue or a PR's or branch
-//! link's branch.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -23,10 +20,6 @@ pub(in crate::launches) struct Target {
 }
 
 impl Spaces {
-    /// The positional argument classifies as a repository, an issue, or a PR
-    /// or branch link, which completes `creation`. Fetches a PR's branches
-    /// where it `fetches`. A copy goes in the copied workspace's repository
-    /// unless the launch names one.
     pub(super) async fn workspace_target(
         &self,
         daemon: &dyn Daemon,
@@ -82,7 +75,6 @@ impl Spaces {
         Ok(Target { repo, issue: None })
     }
 
-    /// Completes `creation` as a positional PR link does.
     async fn flagged_pull_target(
         &self,
         daemon: &dyn Daemon,
@@ -104,8 +96,6 @@ impl Spaces {
         Ok(Target { repo, issue: None })
     }
 
-    /// The one `launch` names, else that of the PR's URL, else as for an
-    /// issue number. A URL must be a PR's in it.
     async fn flagged_pull_repository(
         &self,
         daemon: &dyn Daemon,
@@ -131,9 +121,6 @@ impl Spaces {
         Ok(repo)
     }
 
-    /// The repository `named` names, else that of `issue`'s URL, else that of
-    /// the space the launch goes below, which a child shares, else that of
-    /// the checkout or worktree the start was made in.
     pub(in crate::launches) async fn target(
         &self,
         daemon: &dyn Daemon,
@@ -172,7 +159,6 @@ impl Spaces {
         Ok(Target { repo, issue })
     }
 
-    /// The one `--repo` names, else its remote's, else the current one.
     async fn linked_repository(
         &self,
         daemon: &dyn Daemon,
@@ -209,7 +195,6 @@ impl Spaces {
         }
     }
 
-    /// Refused with `hint` when there is none.
     async fn current_repository(
         &self,
         daemon: &dyn Daemon,
@@ -227,8 +212,6 @@ impl Spaces {
             .await
     }
 
-    /// Reads the PR as `caller`, among the `workspaces` it sees. Fetches its
-    /// branches where it `fetches`.
     async fn pull_target(
         &self,
         daemon: &dyn Daemon,
@@ -249,9 +232,6 @@ impl Spaces {
     }
 }
 
-/// As [`crate::launches::workspace::pulls::pull_creation`] does, short of fetching its branches: a
-/// fork's head refuses what only a branch takes, and another PR opens its
-/// head branch, in the workspace that owns it if any.
 fn pull_settled(
     workspaces: &[Workspace],
     repo: &Repository,
@@ -265,7 +245,6 @@ fn pull_settled(
     Ok(())
 }
 
-/// Refuses unless exactly one registered repository's origin has the issue.
 async fn item_repository<'a>(repos: &'a [Repository], item: &ItemRef) -> Result<&'a Repository> {
     item.of_kind(crate::forge::items::link::ItemKind::Issue.into())?;
     let retry = "shoal start <repository> --issue <url>";

@@ -1,9 +1,6 @@
-//! Sending a launch to the machine its [destination](super::destination)
-//! names, or that the hub's placement policy chooses where no fact fixes
-//! one. A placed launch stays here where its arguments need a repository
-//! this machine has not registered or that has no origin, since placement
-//! never clones one, and when the hub cannot be asked. See
-//! `docs/design/hub.md`.
+//! A placed launch stays here where its arguments need a repository this
+//! machine has not registered or that has no origin, since placement never
+//! clones one, and when the hub cannot be asked. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -24,13 +21,10 @@ use crate::{
 
 pub(super) enum Placed {
     Elsewhere(Launched),
-    /// It waits in the hub's pool, which keeps its only record.
     Pooled(Box<PooledLaunch>),
     Here(PlacedHere),
 }
 
-/// The hub's decision, and why the launch starts here where the hub placed
-/// it elsewhere or in its pool.
 #[derive(Default)]
 pub(super) struct PlacedHere {
     decision: Option<Decision>,
@@ -38,8 +32,6 @@ pub(super) struct PlacedHere {
 }
 
 impl PlacedHere {
-    /// The launch never reached the machine `decision` placed it on, as
-    /// `why` says, which the daemon's log records.
     fn instead(decision: Option<Decision>, why: &str) -> Self {
         let name = (decision.as_ref()).map_or_else(String::new, |decision| decision.name.clone());
         let warning = format!(
@@ -59,11 +51,10 @@ impl PlacedHere {
 }
 
 impl Spaces {
-    /// Otherwise reports its placement as it starts here. A launch placed on
-    /// a machine that is no longer connected, or whose call this machine
-    /// never sent, never reached that machine, so it starts here as before
-    /// its placement, saying why. Any other failure there fails it, since
-    /// that machine may have started it.
+    /// A launch placed on a machine that is no longer connected, or whose call
+    /// this machine never sent, never reached that machine, so it starts here
+    /// as before its placement, saying why. Any other failure there fails it,
+    /// since that machine may have started it.
     pub(super) async fn launch_where_placed(
         &self,
         daemon: &dyn Daemon,
@@ -123,8 +114,6 @@ impl Spaces {
         }
     }
 
-    /// Send the start of `plan`, made of `launch`, to the hub's pool, which
-    /// placement chose as `pool` says.
     async fn launch_in_pool(
         &self,
         daemon: &dyn Daemon,
@@ -144,9 +133,8 @@ impl Spaces {
         })
     }
 
-    /// Send `launch`, which copies a space that waits in the hub's pool, to
-    /// the pool after it, where it fits no machine until one claims that
-    /// space, and then only that one.
+    /// The launch fits no machine until one claims the copied space, and then
+    /// only that one.
     async fn launch_after_copied(
         &self,
         daemon: &dyn Daemon,
@@ -173,10 +161,6 @@ impl Spaces {
         Ok(machine.is_some_and(|machine| machine.connected))
     }
 
-    /// Where the hub sends `launch`: to a machine, which it names in
-    /// `launch` where that is another, with the hub's decision, none for a
-    /// launch that is not placed; or to the hub's pool, with the plan of
-    /// the start the pool keeps.
     async fn place_launch(
         &self,
         daemon: &dyn Daemon,
@@ -220,8 +204,6 @@ impl Spaces {
         Ok(Routed::Machine(decision))
     }
 
-    /// Made on the machine `this`, of what the start names whatever machine
-    /// it goes to. None where it starts here whatever the policy.
     pub(in crate::launches) async fn placement_request(
         &self,
         daemon: &dyn Daemon,
@@ -252,8 +234,6 @@ impl Spaces {
         }))
     }
 
-    /// What it names of its agent, with the labels of the issue or PR it
-    /// starts on, read in `repository`, where it names no mode.
     async fn agent_start(
         &self,
         daemon: &dyn Daemon,
@@ -276,10 +256,8 @@ impl Spaces {
         })
     }
 
-    /// The repository it finds here, which machines match by its origin,
-    /// else the one only other machines register that it names. One
-    /// without an origin matches none, so the start goes as one without a
-    /// repository.
+    /// A repository without an origin matches none, so the start goes as one
+    /// without a repository.
     async fn placed_repository(
         &self,
         daemon: &dyn Daemon,
@@ -304,9 +282,8 @@ impl Spaces {
         })
     }
 
-    /// Its own when it names none. `this` machine where it holds that space,
-    /// and none for space 0, which no machine's hub listing names, or for a
-    /// space that waits in the hub's pool.
+    /// None for space 0, which no machine's hub listing names, or for a space
+    /// that waits in the hub's pool.
     async fn parent_machine(
         &self,
         daemon: &dyn Daemon,
@@ -333,23 +310,15 @@ impl Spaces {
     }
 }
 
-/// The repository a placed start goes to.
 enum PlacedIn {
-    /// None, so the start stays here: its arguments need a repository with
-    /// an origin, which this machine has not registered.
     Here,
-    /// None, for the modes that start without one.
     Outside,
-    /// The repository machines match by `origin`, which this machine
-    /// registers as `id`, if it does.
     Repository {
         id: Option<RepositoryId>,
         origin: String,
     },
 }
 
-/// Where a start that brings no repository with an origin goes: here where
-/// its arguments need one, else among the machines, in a mode without one.
 fn without_repository(launch: &Launch) -> Result<PlacedIn> {
     Ok(match launches::fit::requires_repository(launch)? {
         true => PlacedIn::Here,
@@ -357,24 +326,16 @@ fn without_repository(launch: &Launch) -> Result<PlacedIn> {
     })
 }
 
-/// The refusal of a start whose `machine` dropped out before the start
-/// reached it.
 fn dropped_out(machine: &str) -> anyhow::Error {
     let message = format!("machine {machine} dropped out before the start reached it");
     Refusal::new(Reason::DroppedOut, message).into()
 }
 
-/// Where the hub sends a start this machine places.
 enum Routed {
-    /// To the machine `launch` names, else here, with the hub's decision.
     Machine(Option<Decision>),
-    /// To the hub's pool, which keeps the start of the plan.
     Pool(Unplaced, Box<PoolPlan>),
 }
 
-/// Where the hub sends a start of `request`, to its pool only where it is
-/// `poolable`; none where no machine can take it or the hub cannot be
-/// asked, so it starts here.
 async fn placed(daemon: &dyn Daemon, request: Request, poolable: bool) -> Option<Placing> {
     match daemon.machines().place_start(request, poolable).await {
         Ok(placing) => {
@@ -390,8 +351,6 @@ async fn placed(daemon: &dyn Daemon, request: Request, poolable: bool) -> Option
     }
 }
 
-/// The machine the hub places a start of `request` on, which the pool
-/// cannot start; none where it starts here.
 async fn placed_on_machine(daemon: &dyn Daemon, request: Request) -> Option<Decision> {
     match placed(daemon, request, false).await {
         Some(Placing::Machine(decision)) => Some(decision),
@@ -399,14 +358,11 @@ async fn placed_on_machine(daemon: &dyn Daemon, request: Request) -> Option<Deci
     }
 }
 
-/// Record that the hub could not place a start, failing with `error`, so
-/// it starts here.
 fn log_unplaced(error: &anyhow::Error) {
     log!("could not place a start among the hub's machines, so it starts here: {error:#}");
 }
 
-/// Record why each machine `placing` skipped could not launch the start's
-/// agent, since that machine's user has to install it.
+/// Each skipped machine's user has to install the agent.
 fn log_missing_agents(placing: &Placing) {
     let missing: Vec<(&str, String)> = match placing {
         Placing::Machine(decision) => decision.missing_agents().collect(),
@@ -417,9 +373,8 @@ fn log_missing_agents(placing: &Placing) {
     }
 }
 
-/// What `launch` uses that exists only on its caller's machine. A copy or a
-/// fork may still go to another machine, which receives the files and the
-/// session the launch carries.
+/// A copy or a fork may still go to another machine, which receives the files
+/// and the session the launch carries.
 pub(super) fn caller_only(launch: &Launch) -> Vec<CallerOnly> {
     let copies = launch.copy.is_some() || launch.checkpoint.is_some();
     let forks = launch.fork.is_some() || launch.fork_from.is_some();
@@ -434,8 +389,6 @@ pub(super) fn caller_only(launch: &Launch) -> Vec<CallerOnly> {
     .collect()
 }
 
-/// Disposable for a workspace that `disposable` marks, whose every removal
-/// deletes it.
 pub fn lifetime(disposable: bool) -> Lifetime {
     match disposable {
         true => Lifetime::Disposable,

@@ -1,4 +1,3 @@
-//! What resolving a launch reads of the daemon's state.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -9,8 +8,6 @@ use crate::{model::Workspace, scope::Caller};
 use shoal_core::launches::{LaunchState, SpaceRepository};
 
 impl Spaces {
-    /// The registered repositories, the workspaces `caller` sees and the
-    /// repository of the space the launch goes below.
     pub(super) async fn launch_state(
         &self,
         daemon: &dyn Daemon,
@@ -46,7 +43,6 @@ impl Spaces {
             .collect())
     }
 
-    /// Such as a local branch of its name that does not track it.
     pub(super) async fn check_opens(
         &self,
         daemon: &dyn Daemon,

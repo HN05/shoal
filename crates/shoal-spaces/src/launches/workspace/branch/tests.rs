@@ -27,8 +27,6 @@ async fn reading_the_branches_of_a_repository_removed_meanwhile_says_so() {
 #[tokio::test]
 async fn a_failed_read_of_a_repository_s_branches_names_it_by_its_id() {
     let root = tempfile::tempdir().unwrap();
-    // Its checkout is there, though its Git files are gone, as while a
-    // removal deletes them.
     let repo = Repository {
         id: "repo-id".into(),
         number: 1.into(),

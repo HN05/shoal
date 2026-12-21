@@ -1,6 +1,3 @@
-//! Whose settings a start runs under, which every step of settling that
-//! reads settings reads, by one rule: that of the launch's own
-//! `home_settings`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -19,18 +16,14 @@ use crate::{
 };
 use shoal_core::launches;
 
-/// What the start settled so far that its settings follow from.
 pub(super) struct SoFar<'a> {
     pub found: Option<&'a RepositoryId>,
     pub modes: &'a ModeShapes,
-    /// The definition of its mode, once settled.
     pub mode: Option<&'a ModeShape>,
-    /// The existing workspace it goes into, once checked.
     pub workspace: Option<&'a Workspace>,
 }
 
 impl Spaces {
-    /// The settings `launch` runs under, as far as it is settled.
     pub(super) async fn start_settings(
         &self,
         daemon: &dyn Daemon,
@@ -89,19 +82,12 @@ fn space_of(target: ConfigTarget) -> Option<SpaceSelector> {
     }
 }
 
-/// Whose settings a start runs under, as its launch's `home_settings`
-/// reads them, or that the branch it names decides.
 #[derive(Debug)]
 enum StartTarget {
     Settled(ConfigTarget),
-    /// The existing workspace that has the branch the launch names, else
-    /// its repository's, else the global config.
     OfBranch,
 }
 
-/// The global config for a mode `without_repository`; the repository's for
-/// a chat `hosted` in a workspace's worktree; else the `workspace`'s the
-/// start goes into; else what its branch decides.
 fn start_target(
     without_repository: bool,
     hosted: bool,
@@ -123,8 +109,6 @@ fn start_target(
     }
 }
 
-/// Whether `launch` starts a chat in the worktree of the existing workspace
-/// it names, in the mode it names, which `modes` define.
 fn hosts_chat(launch: &Launch, modes: &ModeShapes) -> bool {
     let mode = (launch.mode.as_ref()).and_then(|mode| modes.get(mode.as_str()));
     launch.in_workspace.is_some() && mode.is_some_and(|mode| !mode.worktree)

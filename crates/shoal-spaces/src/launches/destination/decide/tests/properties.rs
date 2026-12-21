@@ -1,11 +1,9 @@
-//! Rules the destination decision keeps for every set of facts.
 use proptest::{collection::vec, option, prelude::*, test_runner::TestRunner};
 use shoal_core::test_support::properties::config;
 use shoal_protocol::hub::Member;
 
 use super::super::{Destination, Facts, Located, Machine, destination};
 
-/// This machine, two connected machines and one that is not.
 fn machine() -> impl Strategy<Value = Machine> {
     prop_oneof![
         Just(Machine::Here),
@@ -33,7 +31,6 @@ fn located_on(machine: impl Strategy<Value = Machine>) -> impl Strategy<Value = 
     })
 }
 
-/// A copied workspace, which may also wait in the hub's pool.
 fn copied() -> impl Strategy<Value = Located> {
     located_on(prop_oneof![machine(), Just(Machine::Pool)])
 }
@@ -60,8 +57,6 @@ fn facts() -> impl Strategy<Value = Facts> {
         )
 }
 
-/// The outcome as a reader of the start sees it: where it goes, or the
-/// refusal's text.
 fn outcome(facts: &Facts) -> String {
     match destination(facts) {
         Ok(Destination::Fixed(Machine::Here)) => "here".to_owned(),
@@ -72,7 +67,6 @@ fn outcome(facts: &Facts) -> String {
     }
 }
 
-/// The facts without the spaces the caller's scope does not reach.
 fn reached_only(facts: &Facts) -> Facts {
     let reached = |located: &Located| located.reached.then(|| located.clone());
     Facts {
@@ -85,7 +79,6 @@ fn reached_only(facts: &Facts) -> Facts {
     }
 }
 
-/// The machines the reached facts point to, by name.
 fn pointed(facts: &Facts) -> Vec<String> {
     let name = |machine: &Machine| match machine {
         Machine::Here => "here".to_owned(),

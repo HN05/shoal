@@ -46,8 +46,6 @@ fn an_unregistered_repository_is_offered_only_to_a_caller_that_registers() {
     assert_eq!(error.to_string(), "no repository ../app");
 }
 
-/// A start that needs a repository and has none asks for one where its
-/// caller picks, and is refused naming the flag where it does not.
 #[test]
 fn a_missing_repository_is_picked_or_refused() {
     let missing = |picks, stays| repository(None, (true, picks, stays), options(2, 1));
@@ -62,13 +60,10 @@ fn a_missing_repository_is_picked_or_refused() {
             && !refused.contains("checkout"),
         "{refused}"
     );
-    // Only a start that stays here could be made in a checkout here.
     let here = format!("{:#}", missing(false, true).unwrap_err());
     assert!(here.contains("run it in a registered checkout"), "{here}");
 }
 
-/// The caller's answer names the repository in the launch, so even the
-/// only one is offered.
 #[test]
 fn a_picking_caller_is_offered_its_only_repository() {
     let here = repository(None, (true, true, false), options(1, 0)).unwrap();
@@ -76,7 +71,6 @@ fn a_picking_caller_is_offered_its_only_repository() {
         matches!(&here, Step::Open(OpenChoice::Repository { options, .. }) if options.len() == 1),
         "{here:?}"
     );
-    // A caller without a terminal names it, whatever there is.
     assert!(repository(None, (true, false, false), options(1, 0)).is_err());
 }
 
@@ -89,8 +83,6 @@ fn a_start_that_found_or_needs_no_repository_settles_it() {
     assert!(matches!(unneeded, Step::Settled(None)));
 }
 
-/// The machine that settles the rest never looks for a repository of its
-/// own: it takes the one the start found, or the origin it carries.
 #[test]
 fn the_machine_that_settles_the_rest_takes_the_repository_it_is_given() {
     let id: RepositoryId = "r1".into();

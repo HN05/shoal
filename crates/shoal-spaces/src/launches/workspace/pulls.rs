@@ -10,16 +10,12 @@ use crate::{
     start_plan::Creation,
 };
 
-/// Reopen the workspace that owns the PR's head branch, or open the pushed
-/// branch compared against the PR's base; either way the PR is linked.
-/// `workspaces` are those the caller sees.
 pub async fn pull_creation(
     workspaces: &[Workspace],
     repo: &Repository,
     pull: PullRequest,
     creation: &mut Creation,
 ) -> Result<()> {
-    // Without a name of its own, a new workspace takes the PR's title.
     (creation.options.name).get_or_insert_with(|| {
         shoal_protocol::space_names::SpaceName::derive(&pull.title, "workspace")
     });
@@ -38,10 +34,6 @@ pub async fn pull_creation(
     Ok(())
 }
 
-/// Settle `creation` on the head branch of `pull`, a PR from `repo`'s own
-/// origin, without fetching: the local branch of the one of `workspaces`
-/// that owns it, which reopens, else the pushed branch; returns whether a
-/// workspace owns it.
 pub fn pull_head_settled(
     workspaces: &[Workspace],
     repo: &Repository,
@@ -59,9 +51,6 @@ pub fn pull_head_settled(
     owned
 }
 
-/// The head of `pull`, a PR from a fork in `repo`, which only the ref the
-/// forge serves it under reaches, with its base branch fetched for its
-/// workspace's diff to compare with.
 pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead> {
     let reference = pull.head_ref.clone().with_context(|| {
         format!(
@@ -82,8 +71,6 @@ pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead
     })
 }
 
-/// Fetch the PR's `role` branch, such as its base, into the checkout at
-/// `path`, returning the ref it is fetched to.
 pub async fn fetch_pull_branch(
     path: &std::path::Path,
     role: &str,

@@ -1,4 +1,3 @@
-//! The agent a start runs: what refuses it, and the one it settles on.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -8,9 +7,6 @@ use super::{Round, reads, settings::SoFar, step::Step};
 use crate::{agent::Agent, config::Effective};
 
 impl Spaces {
-    /// Refuses an agent that is off or that no command starts, a model it
-    /// cannot take, and an agent that cannot start from the fork the launch
-    /// names, under the settings of where it goes so far.
     pub(super) async fn check_agent(
         &self,
         daemon: &dyn Daemon,
@@ -32,9 +28,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The agent the start runs: the one it names, else the default under
-    /// `settings`, else one the caller picks. A start without any leaves
-    /// its agent to the launch.
     pub(super) fn settled_agent(
         &self,
         launch: &Launch,
@@ -53,10 +46,9 @@ impl Spaces {
     }
 }
 
-/// The agent picked among the `installed` ones, for a start that names
-/// none and that no default here names one for. Without any, as for a
-/// caller that does not pick, it stays unnamed for the launch, which the
-/// machine it goes to resolves or refuses, naming `--agent`.
+/// Without any installed agent, as for a caller that does not pick, it stays
+/// unnamed for the launch, which the machine it goes to resolves or refuses,
+/// naming `--agent`.
 fn agent_choice(installed: Vec<Agent>) -> Step<Option<Agent>> {
     match installed.is_empty() {
         true => Step::Settled(None),

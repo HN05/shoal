@@ -1,6 +1,4 @@
-//! The machine a start goes to, decided before anything machine-specific is
-//! read for it: the facts each rule reads, and [`decide::destination`]
-//! over them. `docs/design/hub.md` (Placement) states the rules.
+//! `docs/design/hub.md` (Placement) states the rules.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -21,8 +19,6 @@ pub(crate) use decide::{Destination, Machine};
 use decide::{Facts, Located};
 
 impl Spaces {
-    /// Where `launch` goes. A launch another machine forwarded here, or one
-    /// of the hub's pool, starts here.
     pub(in crate::launches) async fn launch_destination(
         &self,
         daemon: &dyn Daemon,
@@ -57,9 +53,8 @@ impl Spaces {
         decide::destination(&facts)
     }
 
-    /// Names in `launch` the other machine its facts fix it on, which
-    /// settles and checks the rest there. A launch that placement sends
-    /// elsewhere stays as it is until it launches.
+    /// A launch that placement sends elsewhere stays as it is until it
+    /// launches.
     pub(in crate::launches) async fn route_to_destination(
         &self,
         daemon: &dyn Daemon,
@@ -73,9 +68,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Whether the start stays on the caller's machine whatever else it
-    /// names: it names that machine, needs it, or no other machine could
-    /// take it.
     pub(in crate::launches) async fn stays_on_caller(
         &self,
         daemon: &dyn Daemon,
@@ -89,7 +81,6 @@ impl Spaces {
         Ok(matches!(named, Some(Machine::Here)) || needs_here(launch, caller).is_some())
     }
 
-    /// The machine `--machine` names.
     pub(in crate::launches) async fn named_destination(
         &self,
         daemon: &dyn Daemon,
@@ -105,7 +96,6 @@ impl Spaces {
         }))
     }
 
-    /// The workspace `--in` names, once it names one.
     async fn located_in(
         &self,
         daemon: &dyn Daemon,
@@ -119,9 +109,6 @@ impl Spaces {
             .await
     }
 
-    /// The workspace `--copy` names: here, on another machine as the hub
-    /// lists it, or in the hub's pool. A copy of the caller's own
-    /// workspace, or of a checkpoint, is made here.
     async fn located_copy(
         &self,
         daemon: &dyn Daemon,
@@ -153,8 +140,6 @@ impl Spaces {
         }))
     }
 
-    /// Each workspace `--read` names that runs here or, as the hub lists
-    /// it, on another machine.
     async fn located_reads(
         &self,
         daemon: &dyn Daemon,
@@ -171,8 +156,6 @@ impl Spaces {
         Ok(located)
     }
 
-    /// Where the space `selector` names runs, `named` so: here, else where
-    /// the hub lists it. A hub that cannot be asked lists none.
     async fn space_located(
         &self,
         daemon: &dyn Daemon,
@@ -204,9 +187,6 @@ impl Spaces {
         }))
     }
 
-    /// The workspace the launch would reopen, by the branch it names or its
-    /// issue: here, as this machine opens it, else one of another machine
-    /// that the caller's view of the hub lists.
     async fn located_reopen(
         &self,
         daemon: &dyn Daemon,
@@ -253,8 +233,6 @@ impl Spaces {
         }))
     }
 
-    /// Whether this machine's modes start the launch as a chat, which
-    /// reopens no workspace. A mode only another machine defines does not.
     async fn starts_chat(&self, daemon: &dyn Daemon, launch: &Launch, caller: &Caller) -> bool {
         let mut here = Launch {
             machine: None,
@@ -272,11 +250,9 @@ impl Spaces {
         matches!(shape, Ok(Some(shape)) if !shape.worktree)
     }
 
-    /// The one this machine opens, unless its modes start the launch as a
-    /// chat. A mode only another machine defines still reopens the
-    /// workspace with its branch here. This machine's refusal of the
-    /// workspace refuses the start, as it would one that stays. A launch in
-    /// a repository this machine has not registered reopens none here.
+    /// A mode only another machine defines still reopens the workspace with its
+    /// branch here. This machine's refusal of the workspace refuses the start,
+    /// as it would one that stays.
     async fn reopened_here(
         &self,
         daemon: &dyn Daemon,
@@ -319,8 +295,6 @@ impl Spaces {
         }))
     }
 
-    /// The key every machine matches the launch's repository by; none for
-    /// one this machine does not find, or without an origin.
     async fn launch_origin(
         &self,
         daemon: &dyn Daemon,
@@ -336,9 +310,6 @@ impl Spaces {
     }
 }
 
-/// Whether another machine's `listed` space is the workspace in the
-/// repository `origin` keys that has `branch`, or, for a start that names
-/// none, that works `issue`, as a new workspace reopens its issue's.
 fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u64>) -> bool {
     let space = &listed.space;
     let in_origin = (space.repository.as_ref())
@@ -356,8 +327,6 @@ fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u6
     on_branch || works
 }
 
-/// A launch a fact fixes on a machine other than the one its caller named
-/// starts its agent there detached, as placement's would.
 pub(super) fn fix_on(launch: &mut Launch, machine: &Member) {
     if launch.machine.is_none() {
         launch.here = false;
@@ -365,7 +334,6 @@ pub(super) fn fix_on(launch: &mut Launch, machine: &Member) {
     launch.machine = Some(machine.id.to_string());
 }
 
-/// The branch the launch names, with `--branch` or a branch link.
 fn named_branch(launch: &Launch) -> Option<String> {
     if let Some(branch) = &launch.branch {
         return Some(branch.clone());
@@ -376,7 +344,6 @@ fn named_branch(launch: &Launch) -> Option<String> {
     }
 }
 
-/// What needs the caller's machine, as the launch records it.
 fn needs_here(launch: &Launch, caller: &Caller) -> Option<&'static str> {
     if launch.needs_this_machine {
         Some("the agent its caller runs")

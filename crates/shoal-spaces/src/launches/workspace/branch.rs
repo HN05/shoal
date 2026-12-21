@@ -1,5 +1,3 @@
-//! The branch a launch's new workspace starts on: the one it names as typed,
-//! a branch link's, or the one earlier work on its issue left.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -20,9 +18,7 @@ pub(super) async fn branch_creation(branch: &str, creation: &mut Creation) -> Re
 }
 
 impl Spaces {
-    /// The workspace that already has the branch, which the start goes into
-    /// instead, else the existing branch, else a new branch. A name already
-    /// taken would get a suffix, so it is refused.
+    /// A name already taken would get a suffix, so it is refused.
     pub(super) async fn settle_branch(
         &self,
         daemon: &dyn Daemon,
@@ -67,7 +63,6 @@ impl Spaces {
     }
 }
 
-/// Also returns the names a new branch must not take.
 pub async fn branches(
     repo: &Repository,
     name: &str,
@@ -97,8 +92,6 @@ pub async fn branches(
     )))
 }
 
-/// The branch, or the workspace, earlier work on the issue left, else a new
-/// branch named after it.
 pub(super) async fn issue_settled(
     workspaces: &[Workspace],
     repo: &Repository,
@@ -114,9 +107,6 @@ pub(super) async fn issue_settled(
     }
 }
 
-/// The local branch or workspace earlier work on the issue left reopens
-/// rather than getting a suffixed new branch, and is refused here when it
-/// cannot. Else the new branch `name`.
 async fn issue_creation(
     workspaces: &[Workspace],
     repo: &Repository,

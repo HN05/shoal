@@ -1,5 +1,3 @@
-//! The mode of a start: the one it names or its labels call for, else the
-//! one its caller picks among those that fit, and what that mode refuses.
 use anyhow::{Result, bail};
 use shoal_protocol::launches::{
     LabelledMode, Launch, SeveralModes,
@@ -13,8 +11,6 @@ use shoal_core::launches::{
     fit::{self, ModeFit},
 };
 
-/// The mode of the start: the named one, which `modes` must define, else
-/// one the caller picks among those that fit.
 pub(super) fn chosen(
     launch: &Launch,
     choice: ModeChoice,
@@ -29,10 +25,6 @@ pub(super) fn chosen(
     }
 }
 
-/// The mode a start takes before the daemon checks the rest: the one it
-/// names, else the one its item's labels call for, else one picked where
-/// the caller picks, else the default. Several labelled modes refuse a
-/// start whose caller does not pick.
 pub(super) fn choice(
     named: Option<ModeName>,
     labelled: LabelledMode,
@@ -50,12 +42,9 @@ pub(super) fn choice(
     })
 }
 
-/// The mode a start takes, or the modes the caller picks among.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ModeChoice {
     Named(ModeName),
-    /// Among those that fit, only those of the labels that call for
-    /// several where they do.
     Pick(Option<SeveralModes>),
 }
 
@@ -68,10 +57,8 @@ impl ModeChoice {
     }
 }
 
-/// The mode among `modes` that fit `fit`, and the labelled ones of
-/// `several`: the only one without asking, else open in [`usual_first`]
-/// order. `shoal-schedule`'s `open_modes` offers the hub's machines' modes
-/// by the same rule.
+/// `shoal-schedule`'s `open_modes` offers the hub's machines' modes by the same
+/// rule.
 fn picked_mode(
     modes: &ModeShapes,
     fit: ModeFit,
@@ -98,8 +85,7 @@ fn picked_mode(
     }
 }
 
-/// `options` with the usual mode of the space `fit` calls for first, so the
-/// default stays the picker's first entry.
+/// The default stays the picker's first entry.
 pub(super) fn usual_first(mut options: Vec<ModeOption>, fit: ModeFit) -> Vec<ModeOption> {
     let usual = match fit.worktree {
         Some(false) => ModeName::CHAT,
@@ -109,18 +95,14 @@ pub(super) fn usual_first(mut options: Vec<ModeOption>, fit: ModeFit) -> Vec<Mod
     options
 }
 
-/// The definition of `mode` among `modes`.
 pub(super) fn configured<'a>(mode: &ModeName, modes: &'a ModeShapes) -> Result<&'a ModeShape> {
     crate::config::modes::get(modes, mode)
 }
 
-/// Whether a mode so defined starts a new workspace on a branch, which the
-/// caller may pick, rather than at a commit.
 pub(super) fn picks_branch(configured: &ModeShape) -> bool {
     configured.worktree && configured.branch
 }
 
-/// Refuse what the space `mode` starts cannot take.
 pub(super) fn ensure_fits(launch: &Launch, mode: &ModeName, modes: &ModeShapes) -> Result<()> {
     let configured = configured(mode, modes)?;
     let space = (configured.worktree, configured.branch);

@@ -1,6 +1,4 @@
-//! The mode a caller picks before its start's repository, where that mode
-//! decides whether the start needs one. `docs/design/spaces.md` (Settling a
-//! start) describes the order.
+//! `docs/design/spaces.md` (Settling a start) describes the order.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -12,10 +10,8 @@ use crate::scope::Caller;
 use shoal_core::launches::{fit, labels};
 
 impl Spaces {
-    /// Puts the mode the caller picks in the launch as a named one, which
-    /// the machine the start goes to refuses where it does not define it,
-    /// where [`picks_first`] says so. The modes offered are those that
-    /// decide whether the start needs a repository.
+    /// The machine the start goes to refuses a named mode where it does not
+    /// define it.
     pub(super) async fn mode_before_repository(
         &self,
         daemon: &dyn Daemon,
@@ -39,10 +35,6 @@ impl Spaces {
     }
 }
 
-/// Whether the caller picks the mode of a start's agent before its
-/// repository: it picks, the start `found` no repository, and only its mode
-/// decides whether it needs one, since it names none, takes none from an
-/// item's labels, and its arguments call for no repository.
 pub(super) fn picks_first(
     launch: &Launch,
     found: bool,

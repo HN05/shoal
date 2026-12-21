@@ -1,7 +1,3 @@
-//! Starts in the `review` mode, which a review request carries out: the
-//! request makes a new reviewer's workspace, and the start begins its agent
-//! there. A trigger's later firing of such a start requests a review of the
-//! reviewer it has. See `docs/design/reviews.md`.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -16,10 +12,8 @@ use crate::scope::Caller;
 use crate::{Spaces, log};
 
 impl Spaces {
-    /// The launch that carries out `launch`, a start of a new reviewer, as
-    /// a review request for one: of its agent in the workspace the request
-    /// made, which the daemon starts since the request checked the caller,
-    /// with the review it asked for. A trigger's review publishes itself.
+    /// The daemon starts the reviewer's agent since the request checked the
+    /// caller. A trigger's review publishes itself.
     pub(super) async fn reviewer_launch(
         &self,
         daemon: &dyn Daemon,
@@ -63,12 +57,7 @@ impl Spaces {
         Ok((reviewer_start(launch, start), review))
     }
 
-    /// Request a review of what `launch`, a trigger's start of a new
-    /// reviewer, names, as `shoal review request` does, and start the
-    /// reviewer's agent where none runs, with what `launch` gives it but its
-    /// task, which the trigger sends on its own. The request comes from the
-    /// user, as a trigger acts. The review publishes itself, as a trigger's
-    /// does. The reviewer's space.
+    /// The request comes from the user, as a trigger acts.
     pub async fn request_trigger_review(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -94,10 +83,6 @@ impl Spaces {
         Ok(requested.reviewer)
     }
 
-    /// The review request `shoal review request` makes of what `launch`, a
-    /// start in the `review` mode, names: of the reviewer it already has,
-    /// at its current head, else of a new one. With `publish`, the review
-    /// publishes itself to its PR once finished.
     async fn review_request(
         &self,
         daemon: &dyn Daemon,
@@ -114,16 +99,12 @@ impl Spaces {
         })
     }
 
-    /// Cancel `review`, whose reviewer's launch failed.
     pub(super) async fn drop_reviewer_request(&self, daemon: &dyn Daemon, review: ReviewId) {
         if let Err(error) = daemon.reviews().drop_reviewer_request(review).await {
             log!("cancelling review {review}, whose reviewer did not start: {error:#}");
         }
     }
 
-    /// What `launch` asks to review: the PR it names, by `--pr` or a link,
-    /// in the context of the space `--parent` names, else the one it is
-    /// made in, else its repository's checkout; else that space's work.
     async fn review_target(
         &self,
         daemon: &dyn Daemon,
@@ -158,9 +139,6 @@ impl Spaces {
     }
 }
 
-/// The start of the agent of the new reviewer `start` names, with what
-/// `launch`, the start it carries out, gives that agent: its task,
-/// permissions, blockers, priority and terminal.
 fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
     let (prompt, args) = match launch.prompt {
         Some(prompt) => (Some(format!("{}\n\n{prompt}", start.task)), launch.task),
@@ -182,9 +160,6 @@ fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
     }
 }
 
-/// The start of the agent of the reviewer `start` names, which a trigger's
-/// later firing of `launch` asks for: what `launch` gives that agent but its
-/// task and prompt.
 fn continued_reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
     let given = Launch {
         prompt: None,

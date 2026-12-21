@@ -11,9 +11,6 @@ use crate::{
     protocol::ConfigTarget,
 };
 
-/// The target whose settings' modes decide the space of `launch`, from
-/// what `state` holds: that of [`workspace_target`], else of
-/// [`repository_target`] in the repository [`launch_repository`] finds.
 pub async fn settings_target(state: &LaunchState, launch: &Launch) -> Result<ConfigTarget> {
     if let Some(target) = shape::workspace_target(launch) {
         return Ok(target);
@@ -22,11 +19,6 @@ pub async fn settings_target(state: &LaunchState, launch: &Launch) -> Result<Con
     repository_target(launch, repository, &state.workspaces).await
 }
 
-/// The target whose settings' modes decide the space of `launch`, which
-/// names no existing workspace, in `repository`: the one of `workspaces`
-/// that already has the branch it names, which it goes into as `--in`
-/// does, else `repository`, else the global config. Only a launch that
-/// names a branch reads `workspaces`.
 pub async fn repository_target(
     launch: &Launch,
     repository: Option<Repository>,
@@ -43,8 +35,6 @@ pub async fn repository_target(
     )
 }
 
-/// The registered repository `launch` starts in, from what `state` holds:
-/// the one it names or links, else the one it inherits.
 pub async fn launch_repository(state: &LaunchState, launch: &Launch) -> Result<Option<Repository>> {
     match named_repository(&state.repositories, launch).await {
         Some(repo) => Ok(Some(repo)),
@@ -52,8 +42,6 @@ pub async fn launch_repository(state: &LaunchState, launch: &Launch) -> Result<O
     }
 }
 
-/// The repository among `repos` that `launch` names, else the one an issue
-/// or item URL it names belongs to.
 pub async fn named_repository(repos: &[Repository], launch: &Launch) -> Option<Repository> {
     let named = (launch.repository.as_deref()).or(launches::positional_repository(launch));
     let directory = launch.directory.as_deref();
@@ -73,10 +61,7 @@ pub async fn named_repository(repos: &[Repository], launch: &Launch) -> Option<R
     None
 }
 
-/// The repository among those `state` holds that `launch`, naming none,
-/// inherits: that of the space it goes below, which a child shares, else
-/// that of the checkout or worktree the start was made in; none below
-/// another machine's space in a repository this machine has not
+/// None below another machine's space in a repository this machine has not
 /// registered, which no other repository stands in for.
 pub async fn inherited_repository(
     state: &LaunchState,
@@ -91,8 +76,6 @@ pub async fn inherited_repository(
     Ok(id.and_then(|id| repos.iter().find(|repo| repo.id == id).cloned()))
 }
 
-/// The ID of the repository among `repos` of the checkout or worktree the
-/// start of `launch` was made in, or of one of `workspaces` there.
 pub async fn directory_repository(
     launch: &Launch,
     repos: &[Repository],
@@ -107,8 +90,6 @@ pub async fn directory_repository(
     Ok(crate::repository::at_root(&root, repos, workspaces).cloned())
 }
 
-/// The one of `workspaces` in `repo` that already has the branch `launch`
-/// names, if any.
 async fn branch_workspace(
     workspaces: &[Workspace],
     launch: &Launch,
@@ -120,8 +101,6 @@ async fn branch_workspace(
     owning_workspace(workspaces, repo, branch).await
 }
 
-/// Refuse a link that is not of `repo`, the repository of its checkout's
-/// origin.
 pub async fn ensure_link_in(repo: &Repository, linked: Option<&ForgeRepo>) -> Result<()> {
     let remote = shoal_git::origin_url(&repo.path)
         .await?
@@ -133,8 +112,6 @@ pub async fn ensure_link_in(repo: &Repository, linked: Option<&ForgeRepo>) -> Re
     Ok(())
 }
 
-/// The one of `workspaces` in `repo` that already has the branch `name`
-/// selects, as typed or as a remote's, which a start on it goes into.
 async fn owning_workspace(
     workspaces: &[Workspace],
     repo: &Repository,

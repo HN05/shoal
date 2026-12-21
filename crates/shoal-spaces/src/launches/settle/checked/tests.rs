@@ -10,8 +10,6 @@ fn only_a_stopped_agent_asks_whether_to_resume_or_replace_it() {
     assert!(!asks_about_stopped(&other, true));
 }
 
-/// The checks take a parent the launch names, and leave out one settling
-/// took from a scoped caller's own space.
 #[test]
 fn the_checks_take_only_a_named_parent() {
     let launch = Launch {

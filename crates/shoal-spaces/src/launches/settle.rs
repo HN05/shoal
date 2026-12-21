@@ -1,12 +1,10 @@
-//! Settling a start's launch with its caller, one round at a time. Each
-//! round runs the steps on the launch with the answers so far, and ends at
+//! Each round runs the steps on the launch with the answers so far, and ends at
 //! the first refusal or open choice, else with the settled start. What the
 //! arguments refuse comes first, a repository they name included, then the
-//! spaces the start copies, starts in or forks from, then its repository,
-//! after the mode where only the mode decides whether it needs one, and the
-//! machine it goes to, after the mode where the hub places it, which
-//! settles what its settings refuse or leave open; the mode comes before
-//! the choices it decides.
+//! spaces the start copies, starts in or forks from, then its repository, after
+//! the mode where only the mode decides whether it needs one, and the machine
+//! it goes to, after the mode where the hub places it, which settles what its
+//! settings refuse or leave open; the mode comes before the choices it decides.
 //! `docs/design/spaces.md` (Settling a start) describes the dialogue.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -52,8 +50,6 @@ mod source;
 mod spaces;
 mod step;
 
-/// The value a step settles, or the end of the round with the choice it
-/// leaves open.
 macro_rules! settled {
     ($step:expr) => {
         match $step {
@@ -63,35 +59,22 @@ macro_rules! settled {
     };
 }
 
-/// What the caller's machine settled of a start whose rest it settles.
 struct Here {
     found: Option<RepositoryId>,
-    /// The hub's pool would keep the start.
     pooled: bool,
 }
 
-/// What every step of a round reads of the round so far.
 struct Round<'a> {
     dialogue: &'a Dialogue,
-    /// The launch as its caller sent it, with its arguments decided.
     given: &'a Launch,
     asks: Asks,
-    /// The launch carries the origin of a repository this machine has not
-    /// registered, which it registers as it launches the start.
     carries_origin: bool,
-    /// The launch names the space it goes below, or forks it, rather than
-    /// taking a scoped caller's own.
     names_parent: bool,
     caller: &'a Caller,
-    /// The environment the daemon inherited.
     inherited: &'a shoal_core::env::Environment,
 }
 
 impl Spaces {
-    /// One round of the dialogue that settles `launch` with its caller. The
-    /// caller's machine settles what every machine reads alike, the spaces
-    /// the start names and its repository, then the machine the start goes
-    /// to, which settles the rest.
     pub async fn settle_launch(
         &self,
         daemon: &dyn Daemon,
@@ -163,9 +146,6 @@ impl Spaces {
         self.settle_here(daemon, launch, here, &round).await
     }
 
-    /// The rest of a start this machine settles. One the hub's pool would
-    /// keep that this machine refuses goes to the machine placement
-    /// chooses, which settles it under its own config.
     async fn settle_here(
         &self,
         daemon: &dyn Daemon,
@@ -189,11 +169,8 @@ impl Spaces {
         }
     }
 
-    /// Refuses a mode the named repository does not define, or whose kind
-    /// refuses the launch, before a picker opens for a space the start
-    /// copies or forks, which leaves that repository's modes as they are.
-    /// Only a start that stays here reads this machine's modes; the
-    /// workspace `--in` names defines its own.
+    /// Only a start that stays here reads this machine's modes; the workspace
+    /// `--in` names defines its own.
     async fn check_named_mode(
         &self,
         daemon: &dyn Daemon,
@@ -211,10 +188,7 @@ impl Spaces {
         mode::ensure_fits(launch, mode, &modes)
     }
 
-    /// The start's repository, then the machine that settles the rest: here,
-    /// which goes on with the repository, else another machine, whose
-    /// answer ends the round. A creation starts no agent, so it stays with
-    /// its caller.
+    /// A creation starts no agent, so it stays with its caller.
     async fn settle_on_caller(
         &self,
         daemon: &dyn Daemon,
@@ -272,8 +246,6 @@ impl Spaces {
         )
     }
 
-    /// The space a new space goes below, which is the caller's own unless it
-    /// names another, and its spaces by ID.
     async fn place_below(
         &self,
         daemon: &dyn Daemon,
@@ -289,8 +261,6 @@ impl Spaces {
         self.select_launch_spaces(daemon, launch).await
     }
 
-    /// Whether the launch goes below a space in a repository, whose
-    /// children take that repository; a master session takes them in any.
     async fn below_repository(&self, daemon: &dyn Daemon, launch: &Launch) -> Result<bool> {
         Ok(match &launch.parent {
             Some(parent) => {
@@ -300,8 +270,6 @@ impl Spaces {
         })
     }
 
-    /// A start's agent: the items it picks, its mode, the existing
-    /// workspace it goes into, its repository, its source and its agent.
     async fn settle_agent_start(
         &self,
         daemon: &dyn Daemon,
@@ -362,8 +330,6 @@ impl Spaces {
         })))
     }
 
-    /// A workspace without an agent, in the worker's mode: its repository,
-    /// what the daemon refuses of it, and its source.
     async fn settle_created(
         &self,
         daemon: &dyn Daemon,
@@ -400,9 +366,6 @@ impl Spaces {
         })))
     }
 
-    /// The issue, PR or CI run the launch asks for without naming it, which
-    /// what its named mode, and a start's agent, refuse comes before. Only a caller that
-    /// picks gets it, in the repository the launch has or it picks first.
     async fn open_item(
         &self,
         daemon: &dyn Daemon,
@@ -437,7 +400,6 @@ impl Spaces {
         Ok(Settling::Open(open))
     }
 
-    /// The labels of its item read only where the launch names no mode.
     async fn mode_choice(
         &self,
         daemon: &dyn Daemon,
@@ -455,10 +417,6 @@ impl Spaces {
         mode::choice(named, labelled, round.asks.picks)
     }
 
-    /// A named mode refuses what it cannot take and puts the mode in the
-    /// launch, whose checks then read no labels again; the repository is
-    /// then the one that mode needs. A mode the caller picks later needs
-    /// the one the arguments call for.
     async fn chosen_repository(
         &self,
         daemon: &dyn Daemon,
@@ -478,10 +436,8 @@ impl Spaces {
         (self.mode_repository(daemon, launch, configured, found, round)).await
     }
 
-    /// None for a mode without a repository. A chat in an existing
-    /// workspace's worktree takes the workspace's. A mode that needs one
-    /// takes the origin the launch carries, which this machine registers
-    /// now, since the start's checks read the repository.
+    /// A mode that needs one takes the origin the launch carries, which this
+    /// machine registers now, since the start's checks read the repository.
     async fn mode_repository(
         &self,
         daemon: &dyn Daemon,

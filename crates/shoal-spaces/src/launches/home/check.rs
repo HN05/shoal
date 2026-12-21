@@ -1,6 +1,3 @@
-//! Checking a launch's new space before a start's pickers, as its start
-//! settles it, short of fetching a PR's branches or recording anything, with
-//! what a picker has yet to choose left open.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -10,11 +7,6 @@ use super::{Reading, Settled, Settling};
 use crate::{launches::shape::Shape, model::Workspace, scope::Caller};
 
 impl Spaces {
-    /// Settles as [`Self::place_space`] does, and where its start `queues`
-    /// an agent, what holds that agent. Returns the existing workspace the
-    /// start goes into instead, the one with the branch it names or that
-    /// its issue reopens, and refuses one with an agent of its own the
-    /// launch does not replace.
     pub(in crate::launches) async fn check_home(
         &self,
         daemon: &dyn Daemon,
@@ -42,7 +34,6 @@ impl Spaces {
         Ok(workspace)
     }
 
-    /// Returns the existing workspace `settling` opens.
     async fn check_settling(
         &self,
         daemon: &dyn Daemon,

@@ -1,8 +1,6 @@
-//! The repository a start goes in, which its caller's machine settles
-//! before the machine the start goes to, as a value every machine reads
-//! alike: this machine's repository, or the origin of one only other
-//! machines register. `docs/design/spaces.md` (Settling a start) describes
-//! it.
+//! The caller's machine settles the repository before the machine the start
+//! goes to, as a value every machine reads alike. `docs/design/spaces.md`
+//! (Settling a start) describes it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, anyhow};
@@ -26,10 +24,8 @@ mod options;
 pub(super) use chosen::{Chosen, Found, names_repository, needed_repository, registration};
 
 impl Spaces {
-    /// The repository the arguments name: this machine's, else one only
-    /// other machines register, else one to register. Only a name no
-    /// registration here matches is looked for on other machines, so a
-    /// name several registrations here carry stays refused.
+    /// Only a name no registration here matches is looked for on other
+    /// machines, so a name several registrations here carry stays refused.
     pub(super) async fn start_named_repository(
         &self,
         daemon: &dyn Daemon,
@@ -55,11 +51,6 @@ impl Spaces {
         }
     }
 
-    /// The repository the start goes in: the one its arguments name, the
-    /// space it starts in, copies or goes below, or its directory, else one
-    /// the caller picks among the hub's, where the start needs one. Where
-    /// none is found, a mode the caller picks first decides whether it
-    /// does.
     pub(super) async fn settle_start_repository(
         &self,
         daemon: &dyn Daemon,
@@ -85,8 +76,6 @@ impl Spaces {
             .await
     }
 
-    /// The repository of a start that found `found`, else one the caller
-    /// picks where the start needs one.
     async fn picked_start_repository(
         &self,
         daemon: &dyn Daemon,
@@ -106,9 +95,6 @@ impl Spaces {
         chosen::repository(found, (needs, asks.picks, stays), options)
     }
 
-    /// The repository of the space it starts in, copies or goes below, or
-    /// of its link or directory. A parent another machine runs in a
-    /// repository this machine has not registered gives its origin.
     async fn unnamed_repository(
         &self,
         daemon: &dyn Daemon,
@@ -137,10 +123,8 @@ impl Spaces {
         Ok(Found::Elsewhere(url))
     }
 
-    /// Whether a start that found no repository needs one: its arguments
-    /// do, or the mode it names, else its default mode, as the machine its
-    /// facts fix defines it, else this machine. A mode that machine does
-    /// not define leaves it to the machine the start goes to.
+    /// A mode the machine its facts fix does not define leaves it to the
+    /// machine the start goes to.
     async fn needs_repository(
         &self,
         daemon: &dyn Daemon,
@@ -155,9 +139,6 @@ impl Spaces {
         Ok(modes.get(mode.as_str()).is_some_and(|mode| mode.repository))
     }
 
-    /// The modes that decide whether a start that found no repository
-    /// needs one: as the machine its facts fix defines them, else this
-    /// machine, from the global and shared config.
     pub(super) async fn repository_modes(
         &self,
         daemon: &dyn Daemon,
@@ -173,8 +154,6 @@ impl Spaces {
         }
     }
 
-    /// This machine's repositories and the other machines', or only those
-    /// of the machine the start names.
     async fn repository_options(
         &self,
         daemon: &dyn Daemon,
@@ -190,9 +169,6 @@ impl Spaces {
         Ok(options::repository_options(here, listed, only.as_ref()))
     }
 
-    /// The repository of a start that this machine settles the rest of. One
-    /// only other machines register is this machine's to clone where the
-    /// start goes below a space of it, else the user's to register here.
     pub(super) async fn chosen_here(
         &self,
         daemon: &dyn Daemon,
@@ -225,9 +201,6 @@ impl Spaces {
         })
     }
 
-    /// The repository a launch another machine forwarded here goes in: the
-    /// one of the origin it carries, where this machine registered it, else
-    /// as this machine finds it.
     pub(super) async fn carried_repository(
         &self,
         daemon: &dyn Daemon,
@@ -249,9 +222,6 @@ impl Spaces {
         }
     }
 
-    /// [`Self::carried_repository`], registering the origin it carries where
-    /// this machine has none and a step needs it now, as the start's checks
-    /// read the repository.
     pub(super) async fn carried_here(
         &self,
         daemon: &dyn Daemon,
@@ -287,9 +257,6 @@ impl Spaces {
         Ok(found)
     }
 
-    /// Whether the start needs the repository it carries: it names no
-    /// mode, as its labels or a picker leave it, or a mode this machine
-    /// defines with a repository.
     async fn carried_needed(
         &self,
         daemon: &dyn Daemon,
@@ -303,8 +270,6 @@ impl Spaces {
         Ok(modes.get(mode.as_str()).is_none_or(|mode| mode.repository))
     }
 
-    /// Registers the origin a forwarded launch carries, as the launch would,
-    /// where a step needs the repository now, and names it in the launch.
     pub(super) async fn register_carried(
         &self,
         daemon: &dyn Daemon,
@@ -315,7 +280,6 @@ impl Spaces {
         Ok(id)
     }
 
-    /// Registers the origin a forwarded launch carries as a URL clone.
     async fn registered_origin(
         &self,
         daemon: &dyn Daemon,
@@ -329,15 +293,12 @@ impl Spaces {
     }
 }
 
-/// Names the repository `found` in a forwarded launch that names none.
 pub(super) fn name_carried(launch: &mut Launch, found: Option<&RepositoryId>) {
     if let (None, Some(id)) = (&launch.repository, found) {
         launch.repository = Some(id.to_string());
     }
 }
 
-/// `repositories`, each with the key of its origin, all read at once. One
-/// whose origin cannot be read in time matches no other machine's.
 async fn registered(repositories: Vec<crate::model::Repository>) -> Vec<Registered> {
     let read = crate::git::origins();
     let origins = (repositories.iter()).map(|repository| read.identity_in_time(&repository.source));

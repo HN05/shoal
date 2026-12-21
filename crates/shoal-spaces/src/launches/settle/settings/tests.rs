@@ -20,9 +20,6 @@ fn a_chat_mode_in_an_existing_workspace_hosts_a_chat_there() {
     assert!(!hosts_chat(&new, &modes()));
 }
 
-/// A start runs under the global config in a mode without a repository,
-/// under its repository's as a chat in a worktree, and under the
-/// workspace's it goes into; otherwise its branch decides.
 #[test]
 fn a_start_runs_under_the_settings_its_mode_and_workspace_decide() {
     let repository: RepositoryId = "repo".into();

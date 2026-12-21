@@ -11,9 +11,6 @@ fn shape(worktree: bool) -> Shape {
     }
 }
 
-/// A named chat takes an issue it cannot read by its URL, whether it starts
-/// here or waits in the hub's pool. A workspace, or a chat named after its
-/// issue, needs the issue's title.
 #[test]
 fn only_a_named_chat_takes_an_issue_it_cannot_read() {
     let named = Launch {

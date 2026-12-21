@@ -1,6 +1,4 @@
-//! A launch on a CI run: reading the run before the start is placed settles
-//! the launch into the start the run names, its PR's, its branch's, or one
-//! without a worktree. The run is linked to the space once the start has one.
+//! The run is linked to the space once the start has one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -28,9 +26,6 @@ use shoal_core::launches::{
 };
 
 impl Spaces {
-    /// The run is read in its registered repository, which the launch must
-    /// not name otherwise. A mode that opens no worktree starts without one;
-    /// otherwise [`RunStart`] says where it starts.
     pub(super) async fn settle_launch_run(
         &self,
         daemon: &dyn Daemon,
@@ -55,8 +50,6 @@ impl Spaces {
         launches::run::settle(launch, (url, &run), start, repo.id.to_string())
     }
 
-    /// The one it names with `--repo` or positionally, else that of the
-    /// run's URL, or for the number in it the one the start inherits.
     async fn run_repository(
         &self,
         daemon: &dyn Daemon,
@@ -100,9 +93,6 @@ impl Spaces {
         }
     }
 
-    /// From the caller's own space, whose repository decides whether the run
-    /// is its own to link, acting in `repo` where that space has none. For
-    /// the user, from `repo`'s checkout.
     async fn run_context(&self, repo: &Repository, caller: &Caller) -> Result<ItemContext> {
         // Space 0, the root, has no items of its own.
         let Some(id) = caller.space_id.clone().unless_root() else {
@@ -116,7 +106,6 @@ impl Spaces {
         })
     }
 
-    /// The default mode opens one.
     async fn mode_opens_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -130,8 +119,8 @@ impl Spaces {
         Ok(launched.space.worktree)
     }
 
-    /// Links it as related. The space started whatever happens here, so a
-    /// failure joins the start's `warnings`.
+    /// The space started whatever happens here, so a failure joins the start's
+    /// `warnings`.
     pub(super) async fn link_launch_run(
         &self,
         daemon: &dyn Daemon,
@@ -159,8 +148,7 @@ fn named_repository(launch: &Launch) -> Option<&String> {
     launch.repository.as_ref().or(positional)
 }
 
-/// Only where it ran for no PR and the remote has the branch. None for a
-/// tag, which a forge reports in a branch's place.
+/// None for a tag, which a forge reports in a branch's place.
 async fn pushed_branch(repo: &Repository, run: &Run) -> Result<Option<String>> {
     let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
     let Some(other) = RunStart::other_ref(run, default.as_str()) else {

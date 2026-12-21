@@ -1,5 +1,3 @@
-//! How the caller of a settled start runs or attaches to its agent, which
-//! the daemon decides from what the caller's terminal reports.
 //! `docs/design/spaces.md` (What the CLI keeps) describes the split.
 use anyhow::Result;
 use shoal_protocol::launches::placing::Placing;
@@ -12,10 +10,9 @@ use crate::{
 };
 use shoal_terminal::placing::{Calling, Start, leaves, placing};
 
-/// Placed from the launch as its caller sent it. An agent the caller runs
-/// must be installed on the caller's search path. A launch another machine
-/// forwarded here starts its agent here in the background, whatever that
-/// machine's caller can run.
+/// An agent the caller runs must be installed on the caller's search path. A
+/// launch another machine forwarded here starts its agent here in the
+/// background, whatever that machine's caller can run.
 pub(super) fn settled_placing(
     settings: &Effective,
     (mode, agent): (&ModeName, Option<&Agent>),
@@ -48,9 +45,6 @@ pub(super) fn settled_placing(
     Ok(placed)
 }
 
-/// Why no host the daemon reaches would start the agent of `round`'s launch
-/// in the background, from the place its caller's terminal runs in, which
-/// the launch records.
 fn background_refused(settings: &Effective, round: &Round<'_>) -> Option<String> {
     let env = round.given.env.clone().unwrap_or_default();
     let refused =
@@ -58,8 +52,6 @@ fn background_refused(settings: &Effective, round: &Round<'_>) -> Option<String>
     refused.map(|refused| format!("{refused:#}"))
 }
 
-/// Refuse an agent the caller runs whose programs, its session host's
-/// among them, the caller's search path lacks.
 fn ensure_installed_for_caller(
     settings: &Effective,
     agent: &Agent,
@@ -73,8 +65,6 @@ fn ensure_installed_for_caller(
     crate::agents::ensure_installed_on(agent, settings, launcher, &path)
 }
 
-/// Whether the existing workspace a start goes into links an issue, which
-/// prompts its agent where the launch names nothing to start on.
 pub(super) fn links_issue(workspace: Option<&crate::model::Workspace>) -> bool {
     workspace.is_some_and(|workspace| workspace.links.issue().is_some())
 }

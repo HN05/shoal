@@ -1,4 +1,3 @@
-//! What the tests of settling's steps share.
 use shoal_protocol::launches::settling::{Answers, Dialogue, OpenChoice, PickedSource, Starts};
 
 use super::step::Step;
@@ -24,8 +23,6 @@ fn shape(worktree: bool, repository: bool) -> ModeShape {
     }
 }
 
-/// The worker and a hotfix mode start workspaces, chat and plan chats, and
-/// master a chat without a repository.
 pub(super) fn modes() -> ModeShapes {
     [
         ("chat", shape(false, true)),
@@ -46,7 +43,6 @@ pub(super) fn open<T: std::fmt::Debug>(step: Step<T>) -> OpenChoice {
     }
 }
 
-/// A repository this machine registers, checked out under `/work`.
 pub(super) fn repository(id: &str) -> Repository {
     Repository {
         id: id.into(),

@@ -1,5 +1,3 @@
-//! What a new workspace starts from where the launch names nothing: a new
-//! branch, an existing one, an issue or a PR, which the caller picks.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -13,8 +11,6 @@ use super::{Round, step::Step};
 use shoal_core::launches::source;
 
 impl Spaces {
-    /// What a new workspace starts from, which the caller picks where the
-    /// launch names nothing and `asks` holds.
     pub(super) async fn open_source(
         &self,
         daemon: &dyn Daemon,
@@ -38,9 +34,6 @@ impl Spaces {
     }
 }
 
-/// What a new workspace starts from where the launch names nothing: what
-/// the caller picks, else a start begins as a chat and a creation is
-/// refused. A creation whose caller picked a new branch asks its name.
 fn source(launch: &Launch, dialogue: &Dialogue, asks: bool) -> Result<Source> {
     let creates = dialogue.starts == Starts::Workspace;
     let unnamed = match creates {
@@ -58,19 +51,14 @@ fn source(launch: &Launch, dialogue: &Dialogue, asks: bool) -> Result<Source> {
     }
 }
 
-/// What the source step leaves to the caller.
 #[derive(Debug, PartialEq, Eq)]
 enum Source {
     Settled,
-    /// The source: a new branch, an existing one, an issue or a PR.
     Pick,
-    /// The existing branch the caller picked to start on.
     Branch,
-    /// The name of the new branch the caller picked.
     Name,
 }
 
-/// A start that names no branch begins as a chat, and a creation needs one.
 fn settled_source(launch: &Launch, creates: bool) -> Result<Source> {
     match creates {
         true => anyhow::ensure!(

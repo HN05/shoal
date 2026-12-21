@@ -1,7 +1,5 @@
-//! The machine that settles the rest of a start, once its caller's machine
-//! settled its repository, and the rounds that machine settles: the caller's
-//! machine forwards them through the hub, carrying what only it has. See
-//! `docs/design/hub.md` (Starting on another machine).
+//! The caller's machine forwards the rounds through the hub, carrying what only
+//! it has. See `docs/design/hub.md` (Starting on another machine).
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
@@ -25,35 +23,25 @@ use crate::log;
 use crate::protocol::ConfigTarget;
 use crate::scope::{Caller, Requester};
 
-/// The machine that settles the rest of a start.
 pub(super) enum Settles {
     Here,
-    /// The hub's pool would keep the start, which this machine settles,
-    /// under its own config, as the claimer's may differ.
+    /// The claimer's config may differ, so this machine settles it under its
+    /// own.
     Pooled,
-    /// The hub's placement chose this other machine, which the caller
-    /// names from the next round on.
     Placed(Box<Decision>),
     Elsewhere(Elsewhere),
-    /// The machine placement chose in an earlier round dropped out.
     DroppedOut(MemberId),
-    /// What the caller answers before placement, such as the mode the
-    /// start runs in, which placement weighs.
     Open(OpenChoice),
 }
 
-/// Another machine that settles the rest of a start, and whether the hub's
-/// placement chose it.
 pub(super) struct Elsewhere {
     machine: Box<Member>,
     placement: Option<Box<Decision>>,
 }
 
 impl Spaces {
-    /// Where placement chose it in an earlier round, while that machine
-    /// stays connected, so the answers that machine offered settle there,
-    /// else where the start's facts fix it, else where placement chooses
-    /// it now, among the machines that have the repository it `chose`.
+    /// A machine placement chose in an earlier round keeps the start while it
+    /// stays connected, so the answers that machine offered settle there.
     pub(super) async fn settling_machine(
         &self,
         daemon: &dyn Daemon,
@@ -94,9 +82,7 @@ impl Spaces {
         }
     }
 
-    /// Whether the caller would run the agent the start names in its own
-    /// terminal, outside Shoal's terminal hosts, as this machine's settings
-    /// define it. Nothing attaches to such an agent from another machine.
+    /// Nothing attaches to such an agent from another machine.
     async fn runs_own_way(
         &self,
         daemon: &dyn Daemon,
@@ -118,9 +104,8 @@ impl Spaces {
         Ok(integration.launch().is_detached())
     }
 
-    /// The machine placement chose in an earlier round. One that dropped
-    /// out since answers so, for the caller to take back the answers it
-    /// offered before placement chooses again.
+    /// A machine that dropped out since answers so, for the caller to take back
+    /// the answers it offered before placement chooses again.
     async fn still_placed(
         &self,
         daemon: &dyn Daemon,
@@ -147,11 +132,9 @@ impl Spaces {
         })
     }
 
-    /// Asks the hub's placement, leaving out the machines the dialogue
-    /// skips. Its choice, this machine too, settles the later rounds and the
-    /// launch. A start the pool would hold, or that the hub cannot place,
-    /// settles here, as far as this machine does not refuse it. One in a repository only other machines register is
-    /// refused where none of them is connected.
+    /// A start the pool would hold, or that the hub cannot place, settles here,
+    /// as far as this machine does not refuse it. One in a repository only
+    /// other machines register is refused where none of them is connected.
     async fn place_settling(
         &self,
         daemon: &dyn Daemon,
@@ -177,9 +160,6 @@ impl Spaces {
         }
     }
 
-    /// Where the hub places the start, made on the machine `this`, without
-    /// the machines the dialogue skips; none where the hub cannot be asked,
-    /// as its launch would leave it here.
     async fn settling_placement(
         &self,
         daemon: &dyn Daemon,
@@ -210,10 +190,9 @@ impl Spaces {
         }
     }
 
-    /// The round of a start the hub's pool would keep, which this machine
-    /// refused with `refusal`: the machine placement chooses for it among
-    /// the others settles it under its own config, as one placed there
-    /// would. The refusal stands where placement chooses none of them.
+    /// The machine placement chooses settles it under its own config, as one
+    /// placed there would. The refusal stands where placement chooses none of
+    /// them.
     pub(super) async fn settle_unpooled(
         &self,
         daemon: &dyn Daemon,
@@ -240,9 +219,6 @@ impl Spaces {
         }
     }
 
-    /// A connected machine that registers the origin of `url`, where a
-    /// start placement found no room for waits in that machine's queue;
-    /// refused where none is connected.
     async fn registering_machine(
         &self,
         daemon: &dyn Daemon,
@@ -272,9 +248,6 @@ impl Spaces {
         }
     }
 
-    /// The placement request of the start, by what its arguments ask, which
-    /// matches machines by the origin of the repository it chose, whatever
-    /// gave it, such as the space it goes below.
     pub(super) async fn chosen_request(
         &self,
         daemon: &dyn Daemon,
@@ -303,9 +276,6 @@ impl Spaces {
             .await
     }
 
-    /// The URL of the origin of the repository the start chose, and
-    /// whether only other machines register it; none for one without an
-    /// origin.
     async fn chosen_origin(
         &self,
         daemon: &dyn Daemon,
@@ -324,9 +294,6 @@ impl Spaces {
         })
     }
 
-    /// Forwards the round to the machine that settles the rest, carrying
-    /// the repository by its origin, and a copy as the files it starts
-    /// from. Its settled start names that machine.
     pub(super) async fn settle_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -382,8 +349,6 @@ impl Spaces {
         Ok(settling)
     }
 
-    /// Refuses a repository the space the start goes below takes no space
-    /// of, before that machine registers anything for it.
     async fn ensure_parent_takes_chosen(
         &self,
         daemon: &dyn Daemon,
@@ -403,10 +368,8 @@ impl Spaces {
         .await
     }
 
-    /// The repository by the URL of its origin, with the config it tracks
-    /// where this machine has it. One the start does not name and that has
-    /// no origin, as its checkout gave it, goes as none, which a mode
-    /// without a repository needs none of there.
+    /// A repository the start does not name and that has no origin goes as
+    /// none, which a mode without a repository needs none of there.
     async fn settling_carried(
         &self,
         daemon: &dyn Daemon,
@@ -443,8 +406,6 @@ impl Spaces {
         })
     }
 
-    /// A copy settles there as the copy its launch carries, from the copied
-    /// workspace's HEAD, whose files the launch carries once it is sent.
     async fn copy_settling(
         &self,
         daemon: &dyn Daemon,
@@ -463,8 +424,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// A settled start the hub's placement kept on this machine names it,
-    /// so its launch goes nowhere else.
     pub(super) async fn placed_here(
         &self,
         daemon: &dyn Daemon,
@@ -488,7 +447,6 @@ impl Spaces {
     }
 }
 
-/// The URL of the origin a launch another machine forwarded here carries.
 pub(super) fn carried_origin(launch: &Launch) -> Option<&str> {
     launch.forwarded.as_ref()?.origin.as_deref()
 }
