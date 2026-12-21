@@ -1,4 +1,3 @@
-//! Registering a repository.
 use shoal_daemon_base::forge_access::ForgeAccess;
 use shoal_selectors::Kind;
 use std::{
@@ -22,11 +21,10 @@ use crate::{
     root::{ConfiguredRoot, Recorded, prepare_root, reserve_directory},
 };
 
-/// Directory name of a URL clone inside its repository directory. Derived
-/// workspace names never contain `.`, so no workspace can collide with it.
+/// Derived workspace names never contain `.`, so no workspace can collide
+/// with it.
 const CHECKOUT_DIR: &str = ".checkout";
 
-/// What a registration is for.
 #[derive(Clone, Copy)]
 enum Registration {
     Regular,
@@ -36,8 +34,8 @@ enum Registration {
 }
 
 impl Repositories {
-    /// Register a local checkout in place, or clone a URL. Re-registering a
-    /// known source returns (and optionally renames) the existing record.
+    /// Re-registering a known source returns, and optionally renames, the
+    /// existing record.
     pub async fn register(
         &self,
         source: repository::Selector,
@@ -48,9 +46,6 @@ impl Repositories {
         (self.register_locked(source, name, clone_path, Registration::Regular)).await
     }
 
-    /// Register a clone of `url`, which another machine of the hub has as
-    /// `name`, under that name where no repository here has it and it is
-    /// valid.
     pub async fn register_clone(&self, url: String, name: String) -> Result<Repository> {
         let _guard = self.claims.registry().await?;
         let repositories = self.list();
@@ -59,10 +54,8 @@ impl Repositories {
         (self.register_locked(url.into(), name, None, Registration::Regular)).await
     }
 
-    /// `shoal contribute`: clone a repository URL as a contribution, which
-    /// pushes to the user's fork when the user cannot push to the repository.
-    /// An existing registration is returned as it is. The hold keeps it
-    /// from cleanup from the moment it is registered.
+    /// An existing registration is returned as it is. The hold keeps it from
+    /// cleanup from the moment it is registered.
     pub async fn register_contribution(
         &self,
         source: String,
@@ -75,7 +68,6 @@ impl Repositories {
         Ok((repo, hold))
     }
 
-    /// [`Self::register`] under the registry claim the caller holds.
     async fn register_locked(
         &self,
         source: repository::Selector,
@@ -206,8 +198,6 @@ impl Repositories {
     }
 }
 
-/// The URL of the user's fork of `source` to push to, created when the
-/// user cannot push to `source` itself.
 async fn contribution_fork(forges: &ForgeAccess, source: &str) -> Result<Option<String>> {
     ensure!(
         !Path::new(source).exists(),
@@ -222,8 +212,6 @@ async fn contribution_fork(forges: &ForgeAccess, source: &str) -> Result<Option<
     fork.remote_like(source).map(Some)
 }
 
-/// Whether `selector` names `existing` itself, by its number, ID, source
-/// or name, rather than a checkout or origin that leads to it.
 fn names_itself(existing: &Repository, selector: &repository::Selector) -> bool {
     let value = selector.value();
     // Digits select by number alone, so a repository they select is the one they name.
@@ -253,8 +241,6 @@ fn selectable_name(source: &str, repositories: &[Repository]) -> Option<String> 
         .find(|name| !taken(name))
 }
 
-/// A registration with the same source string or the same remote identity,
-/// reading the checkouts' origins through `origins`.
 async fn find_existing<'a>(
     repositories: &'a [Repository],
     source: &str,
@@ -266,8 +252,6 @@ async fn find_existing<'a>(
     repository::find_by_identity(repositories, source, origins).await
 }
 
-/// Locate a local checkout and retain its existing repository directory when
-/// it is already placed under the configured root.
 async fn local_checkout_location(
     source: &str,
     root: &ConfiguredRoot,
@@ -300,8 +284,6 @@ async fn local_checkout_location(
     Ok((path, workspaces_dir))
 }
 
-/// A checkout at `path` would not lie where a repository's local config
-/// belongs.
 fn outside_local_configs(path: &Path, repositories: &[Repository]) -> Result<()> {
     for directory in repositories
         .iter()
@@ -317,16 +299,12 @@ fn outside_local_configs(path: &Path, repositories: &[Repository]) -> Result<()>
     Ok(())
 }
 
-/// The URL a registration clones, the fork it pushes to, and an exact
-/// directory requested for the clone.
 struct Cloning<'a> {
     source: &'a str,
     fork: Option<&'a str>,
     path: Option<PathBuf>,
 }
 
-/// Reserve a repository directory, clone into it, and release the reservation
-/// when any part of the clone attempt fails.
 async fn clone_into_reserved_directory(
     cloning: Cloning<'_>,
     root: &ConfiguredRoot,
@@ -371,8 +349,6 @@ async fn clone_into_reserved_directory(
     }
 }
 
-/// The canonical form of an explicit clone path, which the daemon can write
-/// and no repository's local config holds.
 async fn requested_clone_path(
     path: Option<&Path>,
     repositories: &[Repository],
@@ -388,9 +364,6 @@ async fn requested_clone_path(
     Ok(Some(path))
 }
 
-/// Reserve the repository directory for a clone to `requested`, or into the
-/// directory itself, releasing it when the clone would land where its local
-/// config belongs.
 fn reserve_clone_directory(
     root: &Path,
     name: &str,

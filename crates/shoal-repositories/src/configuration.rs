@@ -1,5 +1,3 @@
-//! The configuration layers of a repository's spaces, and where its local
-//! config file lives.
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -34,16 +32,14 @@ mod upgrade;
 pub(crate) use rejected::RejectedConfigs;
 
 impl Repositories {
-    /// The repository's local config file.
     pub async fn local_config_path(&self, selector: impl Into<Selector>) -> Result<PathBuf> {
         let repo = self.repository(selector).await?;
         self.local_config_outside_checkouts(&repo.workspaces_dir)
             .await
     }
 
-    /// Apply `changes` to the repository's local config, saving only a valid
-    /// result. It holds the gate moves and removal take, so the file stays
-    /// where the edit found it.
+    /// Saves only a valid result. It holds the gate moves and removal take, so
+    /// the file stays where the edit found it.
     pub async fn edit_local_config(
         &self,
         daemon: &dyn Daemon,
@@ -83,9 +79,6 @@ impl Repositories {
         Ok(LocalConfigEdit { config, backup })
     }
 
-    /// [`Self::workspace_settings`] with the mode and rule files beside the
-    /// global config, which a review's instructions and a launch's mode read,
-    /// over the daemon's current global config.
     pub async fn workspace_settings_with_templates(
         &self,
         daemon: &dyn Daemon,
@@ -165,8 +158,6 @@ impl Repositories {
         }
     }
 
-    /// The secrets the webhook triggers of `repository`'s checkout file sign
-    /// with, which fire whatever a workspace's own file says.
     async fn checkout_signing_secrets(
         &self,
         repository: &RepositoryId,
@@ -211,9 +202,6 @@ impl Repositories {
         }
     }
 
-    /// Where the repository layers of `target` live, as
-    /// [`Self::config_layers_for`] reads them, for a caller that checks them
-    /// itself.
     pub async fn config_files_for(
         &self,
         daemon: &dyn Daemon,
@@ -257,8 +245,6 @@ impl Repositories {
         }
     }
 
-    /// The layers of a space outside a worktree in the repository `id`, with
-    /// the file in its registered checkout; none for a space without one.
     async fn repository_layers_in(
         &self,
         id: Option<&RepositoryId>,
@@ -270,8 +256,6 @@ impl Repositories {
         }
     }
 
-    /// The settings of `target` with the mode and rule files beside the
-    /// global config, which a launch's mode may come from.
     pub async fn target_settings_with_templates(
         &self,
         daemon: &dyn Daemon,
@@ -282,16 +266,12 @@ impl Repositories {
         resolution::with_templates(&config, layers, &self.paths).await
     }
 
-    /// The settings of `space` after every layer of [`Self::space_layers`],
-    /// over the daemon's current global config.
     pub async fn space_settings(&self, daemon: &dyn Daemon, space: &Space) -> Result<Effective> {
         self.space_settings_from(daemon, &self.config(), space, None)
             .await
     }
 
-    /// [`Self::space_settings`] with the mode and rule files beside the
-    /// global config, which a launch's mode may come from; `repository` is
-    /// the one an action is in.
+    /// `repository` is the one an action is in.
     pub async fn space_settings_with_templates(
         &self,
         daemon: &dyn Daemon,
@@ -305,9 +285,8 @@ impl Repositories {
         resolution::with_templates(&config, layers, &self.paths).await
     }
 
-    /// The settings of `space` after every layer of [`Self::space_layers`],
-    /// over a global snapshot the caller also reads, so one operation never
-    /// combines two versions; `repository` is the one an action is in.
+    /// Reads a global snapshot the caller also reads, so one operation never
+    /// combines two versions. `repository` is the one an action is in.
     pub async fn space_settings_from(
         &self,
         daemon: &dyn Daemon,
@@ -322,30 +301,23 @@ impl Repositories {
         .await
     }
 
-    /// The settings of a space outside a worktree in the repository `id`, or
-    /// the global config's alone for a space without one.
     pub async fn space_settings_in(&self, id: Option<&RepositoryId>) -> Result<Effective> {
         let config = self.config();
         resolution::settings(&config, self.repository_layers_in(id, &config).await?).await
     }
 
-    /// The layers of the repository `selector` names, with the file in its
-    /// registered checkout.
     async fn checkout_layers(&self, selector: Selector, config: &Config) -> Result<ConfigLayers> {
         let repo = self.repository(&selector).await?;
         let file = self.worktree_file(&repo.path).await?;
         self.config_layers(config, &repo.id, &repo.path, file).await
     }
 
-    /// The config file the checkout of `repository` tracks, as TOML, which
-    /// another machine reads it by before it has the repository.
+    /// Another machine reads it before it has the repository.
     pub async fn tracked_config(&self, repository: &Repository) -> Result<String> {
         let (file, _, _, _) = self.worktree_file(&repository.path).await?;
         Ok(toml::to_string(&file)?)
     }
 
-    /// The config file the repository of the space `selector` tracks, as
-    /// [`Self::tracked_config`] reads it.
     pub async fn space_tracked_config(
         &self,
         daemon: &dyn Daemon,
@@ -357,8 +329,6 @@ impl Repositories {
         self.tracked_config(&self.repository(&id).await?).await
     }
 
-    /// The settings of a repository this machine has none of, whose
-    /// `tracked` config another machine sent, over the global config.
     pub fn tracked_settings(&self, tracked: &str) -> Result<Effective> {
         let worktree_file = toml::from_str::<RepoConfig>(tracked)
             .context("the repository's config does not fit this machine's Shoal")?;
@@ -369,17 +339,14 @@ impl Repositories {
         (self.config()).resolve_with_template_files(&layers, &self.paths)
     }
 
-    /// The config file and template files of the checkout or worktree at
-    /// `path`, read under `FileAccess::checked`, since reading them waits
-    /// on any privacy prompt for its volume.
+    /// Read under `FileAccess::checked`, since reading them waits on any privacy
+    /// prompt for its volume.
     async fn worktree_file(&self, path: &Path) -> Result<LoadedFile> {
         self.file_access
             .checked(&self.notifications, path, load_worktree_file(path))
             .await
     }
 
-    /// The local config file in the repository directory `directory`, unless
-    /// a checkout or worktree lies where that file's directory belongs.
     async fn local_config_outside_checkouts(&self, directory: &Path) -> Result<PathBuf> {
         if let Some(occupant) = self.local_config_occupant(directory).await? {
             bail!(
@@ -390,9 +357,8 @@ impl Repositories {
         Ok(config::repo::local_config_path(directory))
     }
 
-    /// A checkout or worktree, recorded or not, that lies where the local
-    /// config of the repository directory `directory` belongs: its tracked
-    /// files are never local settings.
+    /// A checkout or worktree that lies where the local config belongs. Its
+    /// tracked files are never local settings.
     async fn local_config_occupant(&self, directory: &Path) -> Result<Option<PathBuf>> {
         let local = directory.join(config::repo::LOCAL_DIR);
         let git = local.join(".git");
@@ -405,10 +371,9 @@ impl Repositories {
         ))
     }
 
-    /// The directory whose local config is a layer of `repository`'s
-    /// spaces. Registration and workspace creation keep checkouts out of the
-    /// local config's directory, so one there predates the local config,
-    /// which therefore has nothing to hold, and edits refuse.
+    /// Registration and workspace creation keep checkouts out of the local
+    /// config's directory, so one there predates the local config, which
+    /// therefore has nothing to hold, and edits refuse.
     async fn local_config_directory(&self, repository: Repository) -> Result<Option<PathBuf>> {
         let directory = repository.workspaces_dir;
         let occupant = self.local_config_occupant(&directory).await?;
@@ -440,8 +405,6 @@ impl Repositories {
         Ok(layers.parsed)
     }
 
-    /// The workspace's settings after every layer: the local config, the
-    /// worktree file and the global config.
     pub async fn workspace_settings(
         &self,
         daemon: &dyn Daemon,
@@ -451,8 +414,8 @@ impl Repositories {
             .await
     }
 
-    /// [`Self::workspace_settings`] over a global snapshot the caller also
-    /// reads, so one operation never combines two versions.
+    /// Reads a global snapshot the caller also reads, so one operation never
+    /// combines two versions.
     pub async fn workspace_settings_from(
         &self,
         daemon: &dyn Daemon,
@@ -465,22 +428,18 @@ impl Repositories {
         resolution::settings(config, layers).await
     }
 
-    /// The repository's settings after every layer, with the file in its
-    /// registered checkout.
     pub async fn repository_settings(&self, id: &RepositoryId) -> Result<Effective> {
         self.repository_settings_from(&self.config(), id).await
     }
 
-    /// [`Self::repository_settings`] with the mode and rule files beside the
-    /// global config, which a launch's mode may come from.
     pub async fn repository_settings_with_templates(&self, id: &RepositoryId) -> Result<Effective> {
         let config = self.config();
         let layers = self.checkout_layers(id.into(), &config).await?;
         resolution::with_templates(&config, layers, &self.paths).await
     }
 
-    /// [`Self::repository_settings`] over a global snapshot the caller also
-    /// reads, so one operation never combines two versions.
+    /// Reads a global snapshot the caller also reads, so one operation never
+    /// combines two versions.
     pub async fn repository_settings_from(
         &self,
         config: &Config,

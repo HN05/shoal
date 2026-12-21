@@ -1,5 +1,3 @@
-//! The holds that keep a contribution from cleanup while `shoal contribute`
-//! runs, kept in memory for as long as the connection that placed them.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -18,23 +16,21 @@ pub const RESUME_WINDOW: Duration = Duration::from_secs(60);
 
 type Counts = Arc<Mutex<HashMap<RepositoryId, usize>>>;
 
-/// The open holds on each contribution.
 #[derive(Default)]
 pub struct ContributionHolds {
     counts: Counts,
-    /// Until when every contribution counts as held.
     resumes_until: Mutex<Option<Instant>>,
 }
 
-/// Keeps a contribution from cleanup while it lives.
+/// Kept in memory for as long as the connection that placed it.
 pub struct ContributionHold {
     counts: Counts,
     repository: RepositoryId,
 }
 
 impl ContributionHolds {
-    /// Hold the contribution `id`. The caller holds the registry claim, which
-    /// the sweep's final check takes too.
+    /// The caller holds the registry claim, which the sweep's final check takes
+    /// too.
     pub(crate) fn hold(&self, id: &RepositoryId) -> ContributionHold {
         *self.counts.lock().unwrap().entry(id.clone()).or_default() += 1;
         ContributionHold {
@@ -43,8 +39,6 @@ impl ContributionHolds {
         }
     }
 
-    /// Count every contribution as held until `until`, while the holds a
-    /// restart closed are resumed.
     pub fn await_resumes(&self, until: Instant) {
         *self.resumes_until.lock().unwrap() = Some(until);
     }
@@ -69,15 +63,12 @@ impl Drop for ContributionHold {
 }
 
 impl Repositories {
-    /// Hold the registered repository `id` again, as its registration did
-    /// before the daemon restarted.
     pub async fn hold_contribution(&self, id: &RepositoryId) -> Result<ContributionHold> {
         let _registry = self.claims.registry().await?;
         let repo = self.repository(id).await?;
         Ok(self.contribution_holds.hold(&repo.id))
     }
 
-    /// The holds on the contributions.
     pub fn contribution_holds(&self) -> &ContributionHolds {
         &self.contribution_holds
     }

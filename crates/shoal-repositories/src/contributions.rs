@@ -1,5 +1,3 @@
-//! Contribution repositories, which Shoal removes once nothing of them is
-//! left.
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context, Result, ensure};
@@ -23,7 +21,6 @@ use crate::{Repositories, daemon::Daemon};
 pub mod holds;
 
 shoal_store::stored_record! {
-    /// A contribution's grace period, which goes with it.
     pub(crate) GraceKind(Grace) kind contribution_grace {
         const REFERENCES: &'static [Reference<Grace>] = &[Reference::kind::<RepositoryKind>(
             "repository",
@@ -40,8 +37,6 @@ shoal_store::stored_record! {
     samples = tests::graces();
 }
 
-/// When a contribution's grace period ends, and whether the sweep pass
-/// under way claimed it.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Grace {
     repository: RepositoryId,
@@ -51,9 +46,8 @@ pub(crate) struct Grace {
 }
 
 impl Repositories {
-    /// Remove every contribution repository nothing has been left of for a
-    /// grace period. A failure in one does not skip the others; the grace
-    /// period of one no longer left alone ends.
+    /// A failure in one does not skip the others; the grace period of one no
+    /// longer left alone ends.
     pub async fn sweep_contributions(&self, daemon: &dyn Daemon) -> Result<()> {
         let repositories = self.list();
         self.begin_grace_pass().await?;
@@ -70,9 +64,8 @@ impl Repositories {
         Ok(())
     }
 
-    /// Start or continue the contribution's grace period while nothing of it
-    /// is left, and remove it once the period ends. Checking before removal
-    /// takes its gates leaves the seed build of a contribution in use alone.
+    /// Checking before removal takes its gates leaves the seed build of a
+    /// contribution in use alone.
     async fn sweep_contribution(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
         if self.contribution_in_use(&repo.id)? {
             return Ok(());
@@ -99,9 +92,8 @@ impl Repositories {
         Ok(())
     }
 
-    /// Whether the contribution's checkout holds work no remote keeps now,
-    /// such as what a chat in it left; a missing checkout holds none. Remotes
-    /// are asked which branches they have, since tracking refs can be stale.
+    /// A missing checkout holds none. Remotes are asked which branches they have,
+    /// since tracking refs can be stale.
     pub(crate) async fn checkout_has_work(&self, repo: &Repository) -> Result<bool> {
         if !repo.path.is_dir() {
             return Ok(false);
@@ -118,10 +110,9 @@ impl Repositories {
         crate::uses::in_use(&self.store.state(), &*self.records, id)
     }
 
-    /// Record the removal of a contribution nothing is left of, in the
-    /// transaction that checks it, so new work is either seen here or refused
-    /// afterwards; `false` when something is left. The caller holds the
-    /// `registry` claim, under which a running `shoal contribute` holds it.
+    /// Records it in the transaction that checks it, so new work is either seen
+    /// here or refused afterwards. The caller holds the `registry` claim, under
+    /// which a running `shoal contribute` holds it.
     pub async fn begin_contribution_removal(
         &self,
         repo: &Repository,
@@ -144,8 +135,6 @@ impl Repositories {
             .await
     }
 
-    /// When the contribution `id`'s grace period ends, starting it now when
-    /// none runs, and recording that this pass still wants to remove it.
     async fn claim_grace(&self, id: &RepositoryId, grace: Duration) -> Result<UnixTime> {
         let started = Grace {
             repository: id.to_owned(),
@@ -169,8 +158,6 @@ impl Repositories {
             .await
     }
 
-    /// Start a sweep pass: each contribution in it claims its grace period
-    /// again.
     async fn begin_grace_pass(&self) -> Result<()> {
         self.store
             .write(|tx| {
@@ -180,8 +167,8 @@ impl Repositories {
             .await
     }
 
-    /// End the grace periods no contribution in this pass claimed: those
-    /// stopped qualifying, so a later pass starts a new one.
+    /// A grace period no pass claimed stopped qualifying, so a later pass starts
+    /// a new one.
     async fn end_unclaimed_grace(&self) -> Result<()> {
         self.store
             .write(|tx| {
@@ -192,7 +179,6 @@ impl Repositories {
     }
 }
 
-/// Record each grace period as no pass's yet.
 fn unclaim_graces(tx: &Write<'_>) {
     for grace in tx.state().all::<GraceKind>() {
         let unclaimed = Grace {
@@ -203,7 +189,6 @@ fn unclaim_graces(tx: &Write<'_>) {
     }
 }
 
-/// Remove each grace period that no pass claimed.
 fn end_unclaimed(tx: &Write<'_>) {
     for grace in tx.state().all::<GraceKind>() {
         if !grace.claimed {
@@ -212,8 +197,6 @@ fn end_unclaimed(tx: &Write<'_>) {
     }
 }
 
-/// Fetch every remote of the checkout, pruning branches they deleted; a
-/// missing checkout has nothing to fetch.
 async fn fetch_remotes(checkout: &Path) -> Result<()> {
     if !checkout.is_dir() {
         return Ok(());
@@ -226,8 +209,6 @@ async fn fetch_remotes(checkout: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The URL of the user's fork the checkout pushes to, if it has one; a
-/// missing checkout has none.
 async fn fork_url(checkout: &Path) -> Result<Option<String>> {
     if !checkout.is_dir() {
         return Ok(None);
@@ -235,8 +216,7 @@ async fn fork_url(checkout: &Path) -> Result<Option<String>> {
     git::configured_remote_url(checkout, git::FORK_REMOTE).await
 }
 
-/// The notice of a removed contribution, naming the fork it leaves on the
-/// forge, which a later `shoal contribute` reuses.
+/// A later `shoal contribute` reuses the fork.
 fn removal_notice(repo: &Repository, path: &Path, fork: Option<&str>) -> String {
     let removed = format!(
         "Removed contribution repository {} at {}",
@@ -251,7 +231,6 @@ fn removal_notice(repo: &Repository, path: &Path, fork: Option<&str>) -> String 
     }
 }
 
-/// The branches and tags every remote of the checkout advertises now.
 async fn advertised_refs(checkout: &Path) -> Result<Vec<git::RemoteHead>> {
     let mut advertised = Vec::new();
     for remote in &git::remote_names(checkout).await? {

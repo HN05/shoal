@@ -4,7 +4,6 @@ use shoal_protocol::{alerts::AlertKind, model::Repository};
 use super::Grace;
 use crate::stand_in::{self, Fixture};
 
-/// A grace period a pass claimed, and one it has yet to.
 pub(super) fn graces() -> Vec<Grace> {
     let cleanup_at = shoal_protocol::time::UnixTime::from_seconds(60);
     vec![
@@ -21,15 +20,13 @@ pub(super) fn graces() -> Vec<Grace> {
     ]
 }
 
-/// A fixture whose contributions go as soon as nothing keeps them.
 async fn fixture() -> Fixture {
     let fixture = Fixture::supplying(stand_in::unused).await;
     fixture.configure("[cleanup]\ngrace_minutes = 0\n");
     fixture
 }
 
-/// A clone registered in place and then marked as a contribution. Its
-/// path is canonical, as a clone's under `root_dir` is.
+/// Its path is canonical, as a clone's under `root_dir` is.
 async fn contribution(fixture: &Fixture) -> Repository {
     let root = fixture.root.path();
     let upstream = repository(root, "upstream");
@@ -117,8 +114,7 @@ async fn a_restarted_daemon_keeps_contributions_while_their_holds_resume() {
     assert!(!registered(&fixture, &repo).await);
 }
 
-/// Cleanup's removal of `repo` recorded, as a daemon that stopped right
-/// after cleanup began it leaves it.
+/// As a daemon that stopped right after cleanup began the removal leaves it.
 async fn removal_begun(fixture: &Fixture, repo: &Repository) {
     let repositories = &fixture.repositories;
     let registry = repositories.claims.registry().await.unwrap();

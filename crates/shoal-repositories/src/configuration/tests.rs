@@ -106,7 +106,6 @@ async fn a_workspace_in_a_stalled_directory_refuses_its_layers_without_reading_t
     assert_eq!(ignored_configs(&fixture).await.len(), 1);
 }
 
-/// The unread notifications that a workspace's config file is ignored.
 async fn ignored_configs(fixture: &Fixture) -> Vec<String> {
     let unread = fixture.repositories.notifications.list(true, 50).await;
     (unread.unwrap().into_iter())
@@ -183,9 +182,6 @@ async fn a_chats_layers_are_its_repositorys() {
     assert_eq!(workspace.worktree_file.sleep.enabled, Some(true));
 }
 
-/// A check reads the files the layers come from: a workspace's own
-/// worktree, a chat's registered checkout, and their repository's local
-/// config.
 #[tokio::test]
 async fn the_files_of_a_target_are_those_its_layers_read() {
     let fixture = Fixture::new().await;

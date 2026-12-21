@@ -1,5 +1,3 @@
-//! A repository's shared config as the hub's copies of it replace
-//! it, as the shared files are replaced.
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
