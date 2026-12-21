@@ -192,5 +192,71 @@
     "sender": "shoal",
     "text": "Postgres?",
     "thread_id": 1
+  },
+  {
+    "created_at": 1795721037,
+    "id": 8,
+    "number": 8,
+    "reactions": [
+      {
+        "by": {
+          "id": "work",
+          "name": "worker",
+          "number": 3
+        },
+        "reaction": "+1"
+      },
+      {
+        "by": {
+          "id": "00000000-0000-0000-0000-000000000000"
+        },
+        "reaction": "-1"
+      },
+      {
+        "by": {
+          "id": "work",
+          "name": "worker",
+          "number": 3
+        },
+        "reaction": "laugh"
+      },
+      {
+        "by": {
+          "id": "00000000-0000-0000-0000-000000000000"
+        },
+        "reaction": "hooray"
+      },
+      {
+        "by": {
+          "id": "work",
+          "name": "worker",
+          "number": 3
+        },
+        "reaction": "confused"
+      },
+      {
+        "by": {
+          "id": "00000000-0000-0000-0000-000000000000"
+        },
+        "reaction": "heart"
+      },
+      {
+        "by": {
+          "id": "work",
+          "name": "worker",
+          "number": 3
+        },
+        "reaction": "rocket"
+      },
+      {
+        "by": {
+          "id": "00000000-0000-0000-0000-000000000000"
+        },
+        "reaction": "eyes"
+      }
+    ],
+    "sender": "shoal",
+    "text": "Postgres?",
+    "thread_id": 1
   }
 ]

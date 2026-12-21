@@ -383,6 +383,7 @@ impl StandInRecords {
             in_chat: false,
             forwarded_to: None,
             invited: Vec::new(),
+            reactions: Vec::new(),
             alert: None,
         }
     }

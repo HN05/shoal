@@ -19,6 +19,45 @@ pub const MAX_POST_LEN: usize = crate::validate::MAX_AGENT_MESSAGE_LEN;
 pub const MAX_THREAD_BYTES: usize = crate::protocol::MAX_FRAME - 8 * 1024;
 
 states!(
+    /// A reaction a party gives a post of a Shoal thread, by the name
+    /// every forge with reactions gives it.
+    ReactionName: Variants {
+        PlusOne => "+1",
+        MinusOne => "-1",
+        Laugh => "laugh",
+        Hooray => "hooray",
+        Confused => "confused",
+        Heart => "heart",
+        Rocket => "rocket",
+        Eyes => "eyes",
+    }
+);
+
+impl FromStr for ReactionName {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> Result<Self> {
+        match Self::ALL.iter().find(|reaction| reaction.as_str() == name) {
+            Some(reaction) => Ok(*reaction),
+            None => {
+                let names: Vec<&str> = Self::ALL.iter().map(|reaction| reaction.as_str()).collect();
+                bail!(
+                    "a Shoal thread's post takes the reaction {}, not {name}",
+                    names.join(", ")
+                )
+            }
+        }
+    }
+}
+
+/// The reaction `reaction` that the party `by` gave a post.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PostReaction {
+    pub reaction: ReactionName,
+    pub by: Holder,
+}
+
+states!(
     ThreadKind: ValueEnum {
         Question => "question",
         Request => "request",
@@ -344,6 +383,9 @@ pub struct Post {
     /// the note that says why.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invited: Vec<Holder>,
+    /// The parties' reactions, in the order they gave them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<PostReaction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert: Option<crate::alerts::MarkedAlert>,
 }

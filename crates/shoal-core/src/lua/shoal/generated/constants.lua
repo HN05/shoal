@@ -690,6 +690,16 @@ return {
             STARTING = "starting",
             FAILED = "failed",
         },
+        reaction_name = {
+            PLUS_1 = "+1",
+            MINUS_1 = "-1",
+            LAUGH = "laugh",
+            HOORAY = "hooray",
+            CONFUSED = "confused",
+            HEART = "heart",
+            ROCKET = "rocket",
+            EYES = "eyes",
+        },
         reference_target = {
             ENTITIES = "entities",
             CODE = "code",

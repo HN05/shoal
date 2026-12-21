@@ -30,6 +30,7 @@ fn on(id: i64, side: Option<Side>) -> Post {
         in_chat: false,
         forwarded_to: None,
         invited: Vec::new(),
+        reactions: Vec::new(),
         alert: None,
     }
 }

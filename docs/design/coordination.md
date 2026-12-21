@@ -384,6 +384,12 @@ its number, so replies that name it still point at it, and records when it was
 amended. An amendment sends no alert: an agent acted on the first text, and a
 correction that matters goes in a new post.
 
+Each party that may post in a thread reacts to any of its posts with one of the
+reactions forges share, such as `+1` or `eyes`, and removes only its own
+reactions. A party gives each reaction to a post once, so adding it again or
+removing an absent one changes nothing. A reaction sends no alert either; the
+parties see it where they next read the thread.
+
 ### How a post arrives
 
 Each post reaches the other side's current party as an alert. It also reaches

@@ -85,6 +85,19 @@
     "Query": {
       "type": "string"
     },
+    "ReactionName": {
+      "enum": [
+        "+1",
+        "-1",
+        "laugh",
+        "hooray",
+        "confused",
+        "heart",
+        "rocket",
+        "eyes"
+      ],
+      "type": "string"
+    },
     "Selector": {
       "type": "string"
     },
@@ -165,6 +178,21 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "StoredReaction": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/StoredParty"
+        },
+        "reaction": {
+          "$ref": "#/$defs/ReactionName"
+        }
+      },
+      "required": [
+        "reaction",
+        "by"
       ],
       "type": "object"
     },
@@ -268,6 +296,12 @@
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
+    },
+    "reactions": {
+      "items": {
+        "$ref": "#/$defs/StoredReaction"
+      },
+      "type": "array"
     },
     "sender": {
       "$ref": "#/$defs/Sender"

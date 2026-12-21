@@ -134,6 +134,18 @@ pub(super) async fn handle(
             );
             thread(manager, &acting, amended.await?)
         }
+        ThreadMethod::ReactToPost {
+            thread: number,
+            post,
+            reaction,
+            remove,
+            from,
+        } => {
+            let acting = acting(manager, caller, from).await?;
+            let reacted = (manager.coordination)
+                .react_to_post(&**manager, &acting, number, post, reaction, remove);
+            thread(manager, &acting, reacted.await?)
+        }
         ThreadMethod::PostInChat {
             space,
             thread: number,
@@ -333,6 +345,7 @@ impl Checked for ThreadMethod {
             Self::OpenThread { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::ForwardThread { .. }
             | Self::InviteToThread { .. }
             | Self::HoldThread { .. }
@@ -359,6 +372,7 @@ impl Scoped for ThreadMethod {
         if let ThreadMethod::OpenThread { from, .. }
         | ThreadMethod::Post { from, .. }
         | ThreadMethod::AmendPost { from, .. }
+        | ThreadMethod::ReactToPost { from, .. }
         | ThreadMethod::ForwardThread { from, .. }
         | ThreadMethod::InviteToThread { from, .. }
         | ThreadMethod::ResolveThread { from, .. }
@@ -395,6 +409,7 @@ impl Scoped for ThreadMethod {
             // checks.
             ThreadMethod::Post { .. }
             | ThreadMethod::AmendPost { .. }
+            | ThreadMethod::ReactToPost { .. }
             | ThreadMethod::InviteToThread { .. }
             | ThreadMethod::HoldThread { .. }
             | ThreadMethod::ReleaseThread { .. }
@@ -416,6 +431,7 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::OpenComment { .. }
             | ThreadMethod::Post { .. }
             | ThreadMethod::AmendPost { .. }
+            | ThreadMethod::ReactToPost { .. }
             | ThreadMethod::PostInChat { .. }
             | ThreadMethod::RepliedInChat { .. }
             | ThreadMethod::ForwardThread { .. }

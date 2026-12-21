@@ -813,6 +813,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "reactions": {
+          "items": {
+            "$ref": "#/$defs/PostReaction"
+          },
+          "type": "array"
+        },
         "references": {
           "items": {
             "$ref": "#/$defs/Reference"
@@ -862,6 +868,21 @@
         "created_at",
         "sender",
         "text"
+      ],
+      "type": "object"
+    },
+    "PostReaction": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Holder"
+        },
+        "reaction": {
+          "$ref": "#/$defs/ReactionName"
+        }
+      },
+      "required": [
+        "reaction",
+        "by"
       ],
       "type": "object"
     },
@@ -921,6 +942,19 @@
       ]
     },
     "Query": {
+      "type": "string"
+    },
+    "ReactionName": {
+      "enum": [
+        "+1",
+        "-1",
+        "laugh",
+        "hooray",
+        "confused",
+        "heart",
+        "rocket",
+        "eyes"
+      ],
       "type": "string"
     },
     "Reference": {

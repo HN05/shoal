@@ -3221,12 +3221,18 @@
 ---@field in_chat? boolean
 ---@field invited? shoal.Holder[] The parties it brought into the thread as participants, its text the note that says why.
 ---@field number integer Its number in the thread, from 1, which `post3` selects.
+---@field reactions? shoal.PostReaction[] The parties' reactions, in the order they gave them.
 ---@field references? shoal.Reference[] The entities its text names and the places in code it points at.
 ---@field sender shoal.Sender
 ---@field side? shoal.Side The side it came from; none for a participant's post, from a space on neither side, which leaves whose turn it is as it was.
 ---@field space? shoal.ThreadSpace
 ---@field text string
 ---@field ui? shoal.Surface
+
+---The reaction `reaction` that the party `by` gave a post.
+---@class shoal.PostReaction
+---@field by shoal.Holder
+---@field reaction shoal.ReactionName
 
 ---@class shoal.PrStatus
 ---@field checks shoal.CheckResult[]
@@ -3455,6 +3461,8 @@
 ---@field name shoal.SpaceName
 ---@field number shoal.SpaceNumber
 ---@field worktree boolean
+
+---@alias shoal.ReactionName "+1"|"-1"|"laugh"|"hooray"|"confused"|"heart"|"rocket"|"eyes"
 
 ---Whom an alert goes to.
 ---@alias shoal.Recipients shoal.RecipientsUp|shoal.RecipientsSpace|shoal.RecipientsSpaces

@@ -461,6 +461,7 @@ coverage! {
         OpenComment => Planned,
         Post => Exposed(&["shoal/threads/post"]),
         AmendPost => Planned,
+        ReactToPost => Planned,
         PostInChat => Excluded(HOOKS),
         RepliedInChat => Excluded(HOOKS),
         ForwardThread => Exposed(&["shoal/threads/forward"]),

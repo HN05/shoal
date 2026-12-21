@@ -312,6 +312,7 @@ const REQUESTS: &[&str] = &[
     r#"{"open_comment":{"workspace":"part","name":"Unclear name","body":"Call it retries","severity":"should-fix"}}"#,
     r#"{"post":{"thread":4,"post":{"text":"Ada, large","answer":{"post":31,"action":"submit","values":{"name":"Ada"}}},"edits":[12,14],"expected":40}}"#,
     r#"{"amend_post":{"thread":4,"post":2,"text":"Use port 8081","from":"fix","written_in":"plain_text"}}"#,
+    r#"{"react_to_post":{"thread":4,"post":2,"reaction":"+1","remove":true,"from":"fix"}}"#,
     r#"{"post_in_chat":{"space":"fix","thread":6}}"#,
     r#"{"alert_in_chat":{"to":{"space":{"space":"part"}},"attachments":[{"path":"/fix/log.txt"}]}}"#,
     r#"{"replied_in_chat":{"space":"fix","prompt":"Use SQLite"}}"#,

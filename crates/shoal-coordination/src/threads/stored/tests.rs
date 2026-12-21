@@ -174,6 +174,7 @@ pub(super) fn posts() -> Vec<StoredPost> {
         forwards: false,
         forwarded_to: None,
         invited: Vec::new(),
+        reactions: Vec::new(),
         forwarded_name: None,
         forwarded_number: None,
         alert_id: None,
@@ -247,6 +248,26 @@ pub(super) fn posts() -> Vec<StoredPost> {
         StoredPost {
             amended_at: Some(UnixTime::from_seconds(1_795_721_100)),
             ..bare(7)
+        },
+        StoredPost {
+            reactions: (ReactionName::ALL.iter().enumerate())
+                .map(|(index, reaction)| StoredReaction {
+                    reaction: *reaction,
+                    by: match index % 2 {
+                        0 => StoredParty {
+                            id: SpaceId::from("work"),
+                            name: Some(SpaceName::from("worker")),
+                            number: Some(SpaceNumber::new(3)),
+                        },
+                        _ => StoredParty {
+                            id: SpaceId::root(),
+                            name: None,
+                            number: None,
+                        },
+                    },
+                })
+                .collect(),
+            ..bare(8)
         },
     ]
 }

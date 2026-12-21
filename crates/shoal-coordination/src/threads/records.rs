@@ -6,8 +6,8 @@ use shoal_protocol::{
     edits::MAX_ENTRIES_BYTES,
     space_names::SpaceName,
     threads::{
-        Finding, Holder, MAX_THREAD_BYTES, NewPost, PartyNumber, Post, Resolution, Sender, Side,
-        Thread, ThreadHold, ThreadKeeper, ThreadKind, ThreadSpace,
+        Finding, Holder, MAX_THREAD_BYTES, NewPost, PartyNumber, Post, PostReaction, Resolution,
+        Sender, Side, Thread, ThreadHold, ThreadKeeper, ThreadKind, ThreadSpace,
     },
 };
 use shoal_store::thread_numbers::{self, ThreadNumber, ThreadNumberWriter};
@@ -15,7 +15,9 @@ use shoal_store::{Key, Read, State, Write, kind_ids};
 
 use super::holds::{self, Keeper};
 use super::journal::{self, Posted, Subject};
-use super::stored::{self, StoredParty, StoredPost, StoredResolution, StoredThread};
+use super::stored::{
+    self, StoredParty, StoredPost, StoredReaction, StoredResolution, StoredThread,
+};
 use super::{lifetime, party_numbers, post_columns, post_files};
 use crate::code::NewCode;
 use crate::item_numbers::{self, ItemKind, ItemNumber};
@@ -206,13 +208,14 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
         )?)),
     };
     let invited = (stored.invited.iter())
-        .map(|party| match party.id.clone().unless_root() {
-            None => Ok(Holder::User),
-            Some(id) => Ok(Holder::Space(spaces.party(
-                &id,
-                &party.name,
-                party.number,
-            )?)),
+        .map(|party| holder(spaces, party))
+        .collect::<Result<_>>()?;
+    let reactions = (stored.reactions.iter())
+        .map(|given| {
+            Ok(PostReaction {
+                reaction: given.reaction,
+                by: holder(spaces, &given.by)?,
+            })
         })
         .collect::<Result<_>>()?;
     Ok(Post {
@@ -236,10 +239,18 @@ fn post(spaces: &mut Spaces<'_>, stored: &StoredPost) -> Result<Post> {
         in_chat: stored.in_chat,
         forwarded_to,
         invited,
+        reactions,
         alert: match (stored.alert_id, stored.alert_seq) {
             (Some(id), Some(seq)) => Some(MarkedAlert { id, seq }),
             _ => None,
         },
+    })
+}
+
+fn holder(spaces: &mut Spaces<'_>, party: &StoredParty) -> Result<Holder> {
+    Ok(match party.id.clone().unless_root() {
+        None => Holder::User,
+        Some(id) => Holder::Space(spaces.party(&id, &party.name, party.number)?),
     })
 }
 
@@ -681,6 +692,7 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
             forwarded_name: forwarded_to.and_then(|space| space.name.clone()),
             forwarded_number: forwarded_to.and_then(|space| space.number),
             invited: new.invited.iter().map(stored_party).collect(),
+            reactions: Vec::new(),
             alert_id: None,
             alert_seq: None,
         },
@@ -688,7 +700,7 @@ fn insert_post_record(tx: &Write<'_>, new: &NewRecord<'_>) -> i64 {
     id
 }
 
-fn stored_party(party: &Holder) -> StoredParty {
+pub(super) fn stored_party(party: &Holder) -> StoredParty {
     let space = party.space();
     StoredParty {
         id: SpaceId::or_root(space.map(|space| &space.id)),
@@ -724,6 +736,22 @@ pub(super) fn amend_text(
             text: text.to_owned(),
             mentions: mentions.to_vec(),
             amended_at: Some(at),
+            ..stored
+        },
+    );
+    Ok(())
+}
+
+pub(super) fn set_reactions(
+    tx: &Write<'_>,
+    post: i64,
+    reactions: Vec<StoredReaction>,
+) -> Result<()> {
+    let stored = stored::post(&tx.state(), post)?;
+    stored::put_post(
+        tx,
+        StoredPost {
+            reactions,
             ..stored
         },
     );

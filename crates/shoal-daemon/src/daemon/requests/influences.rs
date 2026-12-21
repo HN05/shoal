@@ -145,6 +145,7 @@ impl Influencing for ThreadMethod {
             | Self::OpenComment { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::HoldThread { .. }

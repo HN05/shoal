@@ -6,7 +6,9 @@ use crate::code::NewCodeRef;
 use crate::item_numbers::ItemNumber;
 use crate::references::WrittenIn;
 use crate::space_names::SpaceSelector;
-use crate::threads::{NewPost, Resolving, ThreadKind, ThreadNumber, ThreadOpening, ThreadState};
+use crate::threads::{
+    NewPost, ReactionName, Resolving, ThreadKind, ThreadNumber, ThreadOpening, ThreadState,
+};
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +74,19 @@ pub enum ThreadMethod {
         from: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "WrittenIn::is_default")]
         written_in: WrittenIn,
+    },
+    /// Add the caller's reaction `reaction` to the post `post` of the
+    /// thread, or remove it. Answered with the thread.
+    ReactToPost {
+        thread: ThreadNumber,
+        post: u32,
+        reaction: ReactionName,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        remove: bool,
+        /// The space the user acts as, as a session in it that Shoal did
+        /// not start does; a scoped caller acts as its own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<SpaceSelector>,
     },
     /// The caller's agent posts in the thread in its conversation this
     /// turn: the turn's final message becomes the post. Answered with the
@@ -210,6 +225,7 @@ impl ThreadMethod {
             | Self::OpenComment { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -241,6 +257,7 @@ impl ThreadMethod {
             | Self::OpenComment { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -268,6 +285,7 @@ impl ThreadMethod {
             | Self::OpenComment { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::PostInChat { .. }
             | Self::RepliedInChat { .. }
             | Self::ForwardThread { .. }
@@ -299,6 +317,7 @@ impl ThreadMethod {
             | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::AmendPost { .. }
+            | Self::ReactToPost { .. }
             | Self::ListThreads { .. }
             | Self::ShowThread { .. }
             | Self::AnsweredOffer { .. }
@@ -321,6 +340,7 @@ impl ThreadMethod {
             Self::OpenThread { from: Some(_), .. } => None,
             Self::Post { thread, .. }
             | Self::AmendPost { thread, .. }
+            | Self::ReactToPost { thread, .. }
             | Self::ForwardThread { thread, .. }
             | Self::InviteToThread { thread, .. }
             | Self::HoldThread { thread, .. }

@@ -6,7 +6,7 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::subscriptions::changes::Affected;
-use shoal_protocol::threads::{OutcomeKind, Sender, Side, ThreadKind};
+use shoal_protocol::threads::{OutcomeKind, ReactionName, Sender, Side, ThreadKind};
 use shoal_protocol::{space_names::SpaceName, threads::Resolution};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write, kind_ids};
@@ -264,6 +264,9 @@ pub(crate) struct StoredPost {
     pub(crate) forwarded_number: Option<SpaceNumber>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) invited: Vec<StoredParty>,
+    /// In the order the parties gave them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) reactions: Vec<StoredReaction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) alert_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -277,6 +280,12 @@ pub(crate) struct StoredParty {
     pub(crate) name: Option<SpaceName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) number: Option<SpaceNumber>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct StoredReaction {
+    pub(crate) reaction: ReactionName,
+    pub(crate) by: StoredParty,
 }
 
 shoal_store::stored_record! {

@@ -5790,6 +5790,7 @@ class Post:
     in_chat: Optional[bool] = _runtime.field(absent=None)
     forwarded_to: Optional[Holder] = _runtime.field(absent=None)
     invited: Optional[List[Holder]] = _runtime.field(absent=None)
+    reactions: Optional[List[PostReaction]] = _runtime.field(absent=None)
     alert: Optional[MarkedAlert] = _runtime.field(absent=None)
 
 
@@ -5797,6 +5798,12 @@ class Post:
 class PostLine:
     from_: Party = _runtime.field(json="from")
     text: str
+
+
+@dataclass(frozen=True)
+class PostReaction:
+    reaction: ReactionName
+    by: Holder
 
 
 @dataclass(frozen=True)
@@ -9464,6 +9471,7 @@ Queue = Union[ListingOfQueues, QueueEntry, PooledEntry, Granted]
 QueueEntryId = str
 QueueKind = Literal["launch", "restore", "job", "command", "seed_build"]
 QueueState = Literal["queued", "starting", "failed"]
+ReactionName = Literal["+1", "-1", "laugh", "hooray", "confused", "heart", "rocket", "eyes"]
 Reference = Union[ReferenceEntities, ReferenceCode]
 RefusalCode = Literal["resource_busy", "simulator_busy", "approval_pending", "approval_denied"]
 Relation = Literal["assigned", "opened", "related"]

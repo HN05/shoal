@@ -1017,6 +1017,17 @@ class QueueState(str, enum.Enum):
     FAILED = "failed"
 
 
+class ReactionName(str, enum.Enum):
+    PLUS_1 = "+1"
+    MINUS_1 = "-1"
+    LAUGH = "laugh"
+    HOORAY = "hooray"
+    CONFUSED = "confused"
+    HEART = "heart"
+    ROCKET = "rocket"
+    EYES = "eyes"
+
+
 class RecipientsKind(str, enum.Enum):
     UP = "up"
     SPACE = "space"
@@ -5495,6 +5506,8 @@ class Post:
     invited: Optional[List[Holder]] = None
     """The parties it brought into the thread as participants, its text
     the note that says why."""
+    reactions: Optional[List[PostReaction]] = None
+    """The parties' reactions, in the order they gave them."""
     references: Optional[List[Reference]] = None
     """The entities its text names and the places in code it points at."""
     side: Optional[Side] = None
@@ -5502,6 +5515,13 @@ class Post:
     on neither side, which leaves whose turn it is as it was."""
     space: Optional[ThreadSpace] = None
     ui: Optional[Surface] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class PostReaction:
+    """The reaction `reaction` that the party `by` gave a post."""
+    by: Holder
+    reaction: ReactionName
 
 
 @dataclasses.dataclass(frozen=True)

@@ -8919,6 +8919,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "reactions": {
+            "description": "The parties' reactions, in the order they gave them.",
+            "items": {
+              "$ref": "#/components/schemas/PostReaction"
+            },
+            "type": "array"
+          },
           "references": {
             "description": "The entities its text names and the places in code it points at.",
             "items": {
@@ -8961,6 +8968,22 @@
           "created_at",
           "sender",
           "text"
+        ],
+        "type": "object"
+      },
+      "PostReaction": {
+        "description": "The reaction `reaction` that the party `by` gave a post.",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/Holder"
+          },
+          "reaction": {
+            "$ref": "#/components/schemas/ReactionName"
+          }
+        },
+        "required": [
+          "reaction",
+          "by"
         ],
         "type": "object"
       },
@@ -9918,6 +9941,19 @@
           "worktree"
         ],
         "type": "object"
+      },
+      "ReactionName": {
+        "enum": [
+          "+1",
+          "-1",
+          "laugh",
+          "hooray",
+          "confused",
+          "heart",
+          "rocket",
+          "eyes"
+        ],
+        "type": "string"
       },
       "Recipients": {
         "description": "Whom an alert goes to.",

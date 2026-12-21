@@ -8,8 +8,8 @@ use shoal_protocol::{
     references::WrittenIn,
     space_names::SpaceSelector,
     threads::{
-        Answer, Listing, NewPost, Post, Resolving, Thread, ThreadKind, ThreadNumber, ThreadOpening,
-        ThreadState,
+        Answer, Listing, NewPost, Post, ReactionName, Resolving, Thread, ThreadKind, ThreadNumber,
+        ThreadOpening, ThreadState,
     },
 };
 
@@ -81,6 +81,26 @@ pub async fn amend(
         text,
         from,
         written_in,
+    };
+    Ok(*request::<Box<Thread>>(daemon, method).await?)
+}
+
+/// Add the reaction `reaction` of the caller, or of the space `from` it
+/// acts as, to the post `post` of `thread`, or remove it.
+pub async fn react(
+    daemon: &impl Daemon,
+    thread: ThreadNumber,
+    post: u32,
+    reaction: ReactionName,
+    remove: bool,
+    from: Option<SpaceSelector>,
+) -> Result<Thread> {
+    let method = ThreadMethod::ReactToPost {
+        thread,
+        post,
+        reaction,
+        remove,
+        from,
     };
     Ok(*request::<Box<Thread>>(daemon, method).await?)
 }

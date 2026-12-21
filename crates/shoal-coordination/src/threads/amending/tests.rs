@@ -85,6 +85,7 @@ fn post_by(sender: Sender, space: Option<&str>) -> Post {
         in_chat: false,
         forwarded_to: None,
         invited: Vec::new(),
+        reactions: Vec::new(),
         alert: None,
     }
 }
