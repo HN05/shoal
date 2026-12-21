@@ -2,7 +2,7 @@ use std::fs;
 
 use shoal_protocol::transcripts::ReadTo;
 
-use super::{BLOCK, CHUNK, read_from, read_on, read_range, tail_start};
+use super::{CHUNK, LINE_SEARCH_BYTES, read_from, read_on, read_range, tail_start};
 
 fn read(path: &std::path::Path, offset: u64) -> (u64, Vec<u8>) {
     let gained = read_from(
@@ -100,7 +100,12 @@ fn a_tail_as_long_as_the_file_starts_at_its_start() {
 
 #[test]
 fn a_tail_inside_one_line_starts_at_that_line_s_start() {
-    let long = [b"first\n".as_slice(), &[b'x'; 3 * BLOCK as usize], b"\n"].concat();
+    let long = [
+        b"first\n".as_slice(),
+        &[b'x'; 3 * LINE_SEARCH_BYTES as usize],
+        b"\n",
+    ]
+    .concat();
     assert_eq!(tail_of(&long, 10), 6);
     assert_eq!(tail_of(&[b'x'; 100], 10), 0);
 }

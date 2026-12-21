@@ -3,7 +3,7 @@ use std::{collections::HashMap, time::Duration};
 use shoal_ids::space_ids::SpaceId;
 use tokio::time::Instant;
 
-pub const NUDGE_ABOVE: u64 = 2 << 30;
+pub const NUDGE_ABOVE_BYTES: u64 = 2 << 30;
 
 pub const NUDGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
@@ -37,7 +37,7 @@ impl AgentPeaks {
         held.base = Some(held.latest);
         held.peak = held.latest;
         let told_lately = (held.told).is_some_and(|told| now.duration_since(told) < NUDGE_INTERVAL);
-        let rise = rise.filter(|rise| *rise > NUDGE_ABOVE && !told_lately)?;
+        let rise = rise.filter(|rise| *rise > NUDGE_ABOVE_BYTES && !told_lately)?;
         held.told = Some(now);
         Some(rise)
     }

@@ -70,8 +70,8 @@ pub struct Sample {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Oneshots {
-    pub memory: u64,
-    pub in_work_slice: u64,
+    pub memory_bytes: u64,
+    pub work_slice_bytes: u64,
 }
 
 impl Oneshots {
@@ -85,9 +85,10 @@ impl Oneshots {
             let Some(reading) = reading(identity.pid)? else {
                 continue;
             };
-            oneshots.memory = oneshots.memory.saturating_add(reading.memory);
+            oneshots.memory_bytes = oneshots.memory_bytes.saturating_add(reading.memory);
             if in_slice(identity.pid) {
-                oneshots.in_work_slice = oneshots.in_work_slice.saturating_add(reading.memory);
+                oneshots.work_slice_bytes =
+                    oneshots.work_slice_bytes.saturating_add(reading.memory);
             }
         }
         Ok(oneshots)
@@ -236,9 +237,9 @@ impl WorkspaceUsages {
         let spaces = (self.usage.values()).fold(0u64, |total, usage| {
             total.saturating_add(usage.memory_bytes)
         });
-        let all = spaces.saturating_add(latest.oneshots.memory);
+        let all = spaces.saturating_add(latest.oneshots.memory_bytes);
         let in_slice =
-            (latest.in_work_slice_memory()).saturating_add(latest.oneshots.in_work_slice);
+            (latest.in_work_slice_memory()).saturating_add(latest.oneshots.work_slice_bytes);
         Some(SampledWork {
             all,
             outside_slice: all.saturating_sub(in_slice),

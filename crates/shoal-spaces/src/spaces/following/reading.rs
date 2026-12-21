@@ -11,7 +11,7 @@ use shoal_protocol::{protocol::MAX_FRAME, transcripts::ReadTo};
 /// file's path.
 pub const CHUNK: usize = (MAX_FRAME - (8 << 10)) / 4 * 3;
 
-const BLOCK: u64 = 64 << 10;
+const LINE_SEARCH_BYTES: u64 = 64 << 10;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Gained {
@@ -80,7 +80,7 @@ fn first_newline(file: &mut File, start: u64, end: u64) -> std::io::Result<Optio
     let mut block = Vec::new();
     let mut at = start;
     while at < end {
-        read_block(file, at, (end - at).min(BLOCK), &mut block)?;
+        read_block(file, at, (end - at).min(LINE_SEARCH_BYTES), &mut block)?;
         if let Some(index) = block.iter().position(|&byte| byte == b'\n') {
             return Ok(Some(at + index as u64));
         }
@@ -96,7 +96,7 @@ fn last_newline(file: &mut File, end: u64) -> std::io::Result<Option<u64>> {
     let mut block = Vec::new();
     let mut end = end;
     while end > 0 {
-        let start = end.saturating_sub(BLOCK);
+        let start = end.saturating_sub(LINE_SEARCH_BYTES);
         read_block(file, start, end - start, &mut block)?;
         if let Some(index) = block.iter().rposition(|&byte| byte == b'\n') {
             return Ok(Some(start + index as u64));

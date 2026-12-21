@@ -544,8 +544,8 @@ async fn one_shot_runs_count_in_the_work_memory_in_the_slice_or_beside_it() {
     assert_eq!(
         oneshots,
         Oneshots {
-            memory: 2048,
-            in_work_slice: 1024
+            memory_bytes: 2048,
+            work_slice_bytes: 1024
         }
     );
     let start = Instant::now();

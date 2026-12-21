@@ -31,8 +31,8 @@ pub fn actions() -> [(&'static str, Action<Code>); 12] {
     ]
 }
 
-const REPLAYED: &str = "eeee";
-const ELSEWHERE: &str = "ffff";
+const REPLAYED_COMMIT: &str = "eeee";
+const COMMIT_MOVED_ELSEWHERE: &str = "ffff";
 
 #[derive(Debug, Clone)]
 pub struct Code {
@@ -139,7 +139,7 @@ fn worker_asks(code: &mut Code, _: &Picks) -> Result<()> {
 
 fn replayed(code: &mut Code, _: &Picks) -> Result<()> {
     code.took(Took::Replayed {
-        target: REPLAYED.into(),
+        target: REPLAYED_COMMIT.into(),
         replayed: 1,
     })
 }
@@ -176,7 +176,7 @@ fn cancel(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn main_moves_elsewhere(code: &mut Code, _: &Picks) -> Result<()> {
-    code.main = ELSEWHERE.into();
+    code.main = COMMIT_MOVED_ELSEWHERE.into();
     Ok(())
 }
 

@@ -21,7 +21,7 @@ use crate::{
     time::UnixTime,
 };
 
-const REPORTED_AFTER: u32 = 3;
+const REPORTED_AFTER_ATTEMPTS: u32 = 3;
 
 shoal_store::stored_record! {
     pub(crate) StartedKind(StartedRemoval) kind started_removals {
@@ -196,7 +196,7 @@ fn report_due(tx: &Write<'_>, id: &SpaceId) -> bool {
     let Some(started) = read_started(&tx.state(), id) else {
         return false;
     };
-    if started.reported || started.attempts < REPORTED_AFTER {
+    if started.reported || started.attempts < REPORTED_AFTER_ATTEMPTS {
         return false;
     }
     let reported = StartedRemoval {

@@ -232,7 +232,7 @@ async fn a_hold_placed_after_a_failure_keeps_the_space() {
 async fn the_user_hears_once_that_a_removal_keeps_failing() {
     let (manager, workspace) = failing_until_passed().await;
     remove(&manager, &workspace).await.unwrap_err();
-    for _ in 1..REPORTED_AFTER + 2 {
+    for _ in 1..REPORTED_AFTER_ATTEMPTS + 2 {
         make_due(&manager, &workspace).await;
         manager
             .spaces
@@ -331,7 +331,7 @@ async fn a_retry_that_fails_its_first_checks_waits_and_is_reported() {
     remove(&manager, &workspace).await.unwrap_err();
     let admin_dir = workspace.checkout.git_dir().unwrap();
     std::fs::write(admin_dir.join("HEAD"), "garbage\n").unwrap();
-    for _ in 1..REPORTED_AFTER {
+    for _ in 1..REPORTED_AFTER_ATTEMPTS {
         make_due(&manager, &workspace).await;
         manager
             .spaces
