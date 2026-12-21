@@ -1,6 +1,3 @@
-//! The checks each schema's crate runs on its schema with
-//! [`schema_tests!`](crate::schema_tests), and the databases they start
-//! from.
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -15,9 +12,8 @@ pub mod samples;
 #[cfg(feature = "test-support")]
 pub mod writes;
 
-/// Give the crate that invokes it the tests of `$schema`: that a new
-/// database takes the schema its migrations make, and that its records'
-/// pins and migration samples hold.
+/// The tests check that a new database takes the schema its migrations
+/// make, and that its records' pins and migration samples hold.
 #[macro_export]
 macro_rules! schema_tests {
     ($schema:expr) => {
@@ -41,15 +37,13 @@ macro_rules! schema_tests {
     };
 }
 
-/// A database of [`FLOOR_RELEASE`] with core and `schema`.
 pub fn at_floor(schema: &'static Schema) -> Result<Connection> {
     floor_of(&checked(schema))
 }
 
-/// A database of [`FLOOR_RELEASE`] with each of `schemas`, which start
-/// with core: the schema the release wrote of each, from the fixture of the
-/// package that declares it, at its floor's version. It lacks a schema the
-/// release lacked.
+/// `schemas` start with core. Each is the schema the release wrote, from
+/// the fixture of the package that declares it, at its floor's version. It
+/// lacks a schema the release lacked.
 pub fn floor_of(schemas: &[&Schema]) -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     db.pragma_update(None, "foreign_keys", true)?;
@@ -66,8 +60,7 @@ pub fn floor_of(schemas: &[&Schema]) -> Result<Connection> {
     Ok(db)
 }
 
-/// The schemas a check of `schema` migrates: core, and `schema` when it is
-/// another.
+/// Core, and `schema` when it is another.
 pub fn checked(schema: &'static Schema) -> Vec<&'static Schema> {
     match schema.name == CORE.name {
         true => vec![&CORE],
@@ -75,7 +68,7 @@ pub fn checked(schema: &'static Schema) -> Vec<&'static Schema> {
     }
 }
 
-/// A new database with each of `schemas`, which start with core.
+/// `schemas` start with core.
 pub fn created(schemas: &[&Schema]) -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     db.pragma_update(None, "foreign_keys", true)?;
@@ -83,21 +76,20 @@ pub fn created(schemas: &[&Schema]) -> Result<Connection> {
     Ok(db)
 }
 
-/// Bring `db`, such as a [`samples::quiet_floor`], to `version` of
-/// `schema`, core to its end before it, as a test of one of the schema's
+/// Core goes to its end before it, as a test of one of the schema's
 /// migrations does.
 pub fn migrate_to(db: &mut Connection, schema: &'static Schema, version: i64) -> Result<()> {
     samples::reach(db, &checked(schema), schema.name, version)
 }
 
-/// The tables and views of `db`, as the objects of its schema name them.
+/// As the objects of its schema name them.
 pub fn objects(db: &Connection) -> Result<BTreeSet<String>> {
     let mut statement = db.prepare("SELECT DISTINCT tbl_name FROM sqlite_schema")?;
     let names = statement.query_map([], |row| row.get(0))?;
     Ok(names.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The tables and views of `schema`: those its generated schema makes.
+/// Those its generated schema makes.
 pub fn owned(schema: &'static Schema) -> Result<BTreeSet<String>> {
     let with_core = objects(&created(&checked(schema))?)?;
     if schema.name == CORE.name {
@@ -107,8 +99,7 @@ pub fn owned(schema: &'static Schema) -> Result<BTreeSet<String>> {
     Ok(with_core.difference(&core).cloned().collect())
 }
 
-/// The directory of the package that declares `schema`, found from the
-/// testing package's, which lies in the same workspace.
+/// Found from the testing package's, which lies in the same workspace.
 pub fn package_dir(schema: &Schema) -> Result<PathBuf> {
     // Read at run time: a test binary a workspace keeps from its seed build
     // was compiled in the seed's checkout.
@@ -122,14 +113,14 @@ pub fn package_dir(schema: &Schema) -> Result<PathBuf> {
     Ok(package)
 }
 
-/// Records of each kind, encoded as an upgrade keeps them, which a test
-/// hands a [`Derive`](crate::schema::Derive) as its sources.
+/// Encoded as an upgrade keeps them, which a test hands a
+/// [`Derive`](crate::schema::Derive) as its sources.
 pub struct SourceRecords(
     std::collections::BTreeMap<String, std::collections::BTreeMap<crate::Key, Vec<u8>>>,
 );
 
 impl SourceRecords {
-    /// Each kind's records, as JSON, keyed by their position.
+    /// Keyed by their position.
     pub fn new(kinds: &[(&str, Vec<serde_json::Value>)]) -> Result<Self> {
         let mut records = std::collections::BTreeMap::new();
         for (kind, values) in kinds {

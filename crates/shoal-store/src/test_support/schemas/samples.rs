@@ -25,8 +25,6 @@ const LATER: &str = "-- At ";
 /// of their own, as the rows of a table that holds one row must.
 const ANOTHER_DATABASE: &str = "-- In another database:";
 
-/// Check that each migration sample of a column of `schema` migrates into
-/// the column's golden samples.
 pub fn check(schema: &'static Schema) -> Result<()> {
     let schemas = checked(schema);
     let dir = records_dir(schema)?;
@@ -58,8 +56,6 @@ pub fn check(schema: &'static Schema) -> Result<()> {
     Ok(())
 }
 
-/// Check that the migration sample of `column` in `dir` migrates into its
-/// golden samples through `schemas`.
 fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) -> Result<()> {
     let name = format!("{table}.{column}");
     let sample = std::fs::read_to_string(dir.join(format!("{name}{MIGRATION_SAMPLE}")))?;
@@ -73,8 +69,7 @@ fn migrated_sample(schemas: &[&Schema], dir: &Path, (table, column): &Column) ->
     matches_golden(migrated, &golden)
 }
 
-/// Refuse `migrated` unless it holds the `golden` samples, no more and no
-/// fewer.
+/// No more and no fewer.
 fn matches_golden(migrated: Vec<Value>, golden: &Value) -> Result<()> {
     let migrated = sorted(migrated);
     let golden = sorted(golden.as_array().cloned().unwrap_or_default());
@@ -99,10 +94,8 @@ fn matches_golden(migrated: Vec<Value>, golden: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Check that the migration sample of the record kind `kind` in `dir`,
-/// rows in the shape of the tables it came from at the floor, migrates
-/// through `schemas` and an upgrade of the records into its golden
-/// samples.
+/// The sample holds rows in the shape of the tables it came from at the
+/// floor.
 fn migrated_kind_sample(schemas: &[&Schema], dir: &Path, kind: &str) -> Result<()> {
     let name = format!("{kind}.{KIND}");
     let sample = std::fs::read_to_string(dir.join(format!("{name}{MIGRATION_SAMPLE}")))?;
@@ -124,8 +117,7 @@ fn migrated_kind_sample(schemas: &[&Schema], dir: &Path, kind: &str) -> Result<(
     matches_golden(migrated, &golden)
 }
 
-/// The JSON of each record of `kind` that `db` keeps, once an upgrade to
-/// `schemas` migrated them.
+/// Once an upgrade to `schemas` migrated them.
 fn kind_values(db: &Connection, schemas: &[&Schema], kind: &str) -> Result<Vec<Value>> {
     let kinds: Vec<_> = (schemas.iter())
         .flat_map(|schema| schema.kinds.iter().copied())
@@ -141,8 +133,6 @@ fn kind_values(db: &Connection, schemas: &[&Schema], kind: &str) -> Result<Vec<V
         .collect()
 }
 
-/// The values of `column` in `table` once the rows of the migration
-/// sample `rows`, which one database holds, are migrated through `schemas`.
 fn migrated_rows(schemas: &[&Schema], table: &str, column: &str, rows: &str) -> Result<Vec<Value>> {
     let mut db = holding(schemas, table)?;
     for (later, rows) in stages(rows)? {
@@ -160,12 +150,10 @@ fn migrated_rows(schemas: &[&Schema], table: &str, column: &str, rows: &str) -> 
     column_values(&db, table, column)
 }
 
-/// A migration, as its schema's name and its version.
 type At = (String, i64);
 
-/// The rows of a migration `sample`, each with the later migration it
-/// waits for: a line [`LATER`], a schema and a version begins rows of a
-/// shape that migration first allowed.
+/// A [`LATER`] line, a schema and a version begins rows of a shape that
+/// migration first allowed.
 fn stages(sample: &str) -> Result<Vec<(Option<At>, String)>> {
     let mut stages = vec![(None, String::new())];
     for line in sample.lines() {
@@ -180,8 +168,6 @@ fn stages(sample: &str) -> Result<Vec<(Option<At>, String)>> {
     Ok(stages)
 }
 
-/// The schema and version that `later`, a [`LATER`] line after its start,
-/// names.
 fn later_migration(later: &str) -> Result<At> {
     let named = || format!("{LATER}{later} names no schema's migration");
     let (schema, version) = later.split_once(" migration ").with_context(named)?;
@@ -190,8 +176,7 @@ fn later_migration(later: &str) -> Result<At> {
     Ok((schema.to_owned(), version))
 }
 
-/// Bring `db` to `version` of the schema `name`, each of `schemas` before
-/// it to its end.
+/// Each of `schemas` before it goes to its end.
 pub(super) fn reach(
     db: &mut Connection,
     schemas: &[&Schema],
@@ -207,11 +192,10 @@ pub(super) fn reach(
     migrate_until(db, schemas[position], version)
 }
 
-/// A database at the first version that has `table`: the floor, or the
-/// migration of `schemas` that created it. Its triggers journal nothing,
-/// so the sample's rows are all its columns hold. A record of the change
-/// log starts at the floor, where its sample's rows go into the table that
-/// kept the record before the log.
+/// The floor, or the migration of `schemas` that created it. Its triggers
+/// journal nothing, so the sample's rows are all its columns hold. A record
+/// of the change log starts at the floor, where its sample's rows go into
+/// the table that kept the record before the log.
 fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
     let mut db = quiet(floor_of(schemas)?)?;
     if table == LOG {
@@ -236,20 +220,19 @@ fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
     Ok(db)
 }
 
-/// A database of the floor of `schema` whose triggers journal nothing, so
-/// the rows a test inserts are all its tables hold.
+/// Its triggers journal nothing, so the rows a test inserts are all its
+/// tables hold.
 pub fn quiet_floor(schema: &'static Schema) -> Result<Connection> {
     quiet(at_floor(schema)?)
 }
 
-/// `db`, whose triggers then journal nothing.
 fn quiet(db: Connection) -> Result<Connection> {
     crate::journal::register_quiet(&db)?;
     Ok(db)
 }
 
-/// The JSON of each row's `column` that holds a value, or of each body of
-/// the change log's class `column` names.
+/// For a class of the change log, the JSON of each body of the class `column`
+/// names.
 fn column_values(db: &Connection, table: &str, column: &str) -> Result<Vec<Value>> {
     if table == LOG {
         return log_bodies(db, column);
@@ -263,7 +246,6 @@ fn column_values(db: &Connection, table: &str, column: &str) -> Result<Vec<Value
         .collect()
 }
 
-/// The body of each entry of the change log's class `class` as JSON.
 fn log_bodies(db: &Connection, class: &str) -> Result<Vec<Value>> {
     let class: crate::log::EntryClass = serde_json::from_value(class.into())?;
     let all = crate::log::Query {

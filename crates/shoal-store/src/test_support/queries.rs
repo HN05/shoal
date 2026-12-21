@@ -1,5 +1,3 @@
-//! A database with many owners, where a query of one owner's rows shows
-//! whether it reads only that owner's or every owner's.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -9,13 +7,11 @@ use rusqlite::{Connection, StatementStatus};
 
 use crate::Schema;
 
-/// A database with the current core schema holding ten owners, each a
-/// ready workspace.
+/// Ten owners, each a ready workspace.
 pub fn populated_database() -> Result<Connection> {
     populated_database_with(&[])
 }
 
-/// [`populated_database`] with core and `schemas`.
 pub fn populated_database_with(schemas: &[&'static Schema]) -> Result<Connection> {
     let db = super::migrated_with(schemas)?;
     db.execute_batch("PRAGMA foreign_keys=ON;")?;
@@ -93,7 +89,6 @@ pub fn check_query_growth(
     Ok(())
 }
 
-/// How many statements `read` runs on `db`, with what it returns.
 pub fn statements_run<T>(db: &mut Connection, read: impl FnOnce(&Connection) -> T) -> (T, usize) {
     let count = Arc::new(AtomicUsize::new(0));
     let counter = count.clone();

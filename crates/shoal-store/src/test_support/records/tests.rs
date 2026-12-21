@@ -6,8 +6,6 @@ fn kinds(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// The files of kinds `a` and `b`, all present, but with `sampled` as the
-/// kinds that have a migration sample.
 fn files(sampled: &[&str]) -> KindFiles {
     KindFiles {
         listed: kinds(&["a", "b"]),

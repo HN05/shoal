@@ -1,6 +1,6 @@
-//! The rows of the shared tables a test records, each holding what its
-//! record gives and else the least the schema accepts, so that no test
-//! writes the columns of another subsystem's table itself.
+//! Each row holds what its record gives and else the least the schema
+//! accepts, so that no test writes the columns of another subsystem's table
+//! itself.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -27,8 +27,8 @@ use crate::space_records::{SpaceRow, SpaceWriter};
 use crate::workspace_records::{StoredCheckout, StoredHead, WorkspaceRow, WorkspaceWriter};
 use crate::{Key, Write};
 
-/// Record `repository`, unless a repository of its ID is recorded, under
-/// the smallest number free in place of the record's.
+/// Skips a repository whose ID is recorded. The smallest number free
+/// replaces the record's number.
 pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
     let state = tx.state();
     if crate::repository(&state, &repository.id).is_some() {
@@ -43,8 +43,6 @@ pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
     Ok(())
 }
 
-/// Record that the registered repository `id` stands at `state`, as one
-/// whose move or removal has begun.
 pub fn repository_standing(
     tx: &Write<'_>,
     id: &RepositoryId,
@@ -59,20 +57,14 @@ pub fn repository_standing(
     Ok(())
 }
 
-/// Record `claim` as a daemon run holds it, for a test of a record that
-/// refers to it.
 pub fn claim(tx: &Write<'_>, claim: crate::claims::StoredClaim) {
     tx.put(&crate::claims::ClaimsWriter::new(), claim);
 }
 
-/// Release the claim `id`, as its daemon run does, for a test of what its
-/// release clears.
 pub fn release_claim(tx: &Write<'_>, id: crate::claims::ClaimId) {
     tx.remove(&crate::claims::ClaimsWriter::new(), &crate::claims::key(id));
 }
 
-/// Record that the agent of the space `id`, which Shoal did not launch,
-/// reports `state`.
 pub fn agent_state(tx: &Write<'_>, id: &SpaceId, state: shoal_protocol::state::AgentState) {
     let reported = crate::agent_states::StoredAgentState {
         space_id: id.clone(),
@@ -82,9 +74,8 @@ pub fn agent_state(tx: &Write<'_>, id: &SpaceId, state: shoal_protocol::state::A
     tx.put(&crate::agent_states::AgentStateWriter::new(), reported);
 }
 
-/// Record `workspace`, whose worktree Git created and whose setup has yet
-/// to finish, and return the number the store gives it in place of the
-/// record's.
+/// Git created its worktree and its setup has yet to finish. Returns the
+/// number the store gives it in place of the record's.
 pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
     let Checkout::Created { base, git_dir } = &workspace.checkout else {
         bail!("a seeded workspace has its worktree");
@@ -121,9 +112,7 @@ pub fn worker(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
     Ok(number)
 }
 
-/// Record a ready workspace `id` on the branch `branch` at `/work/<id>`, of
-/// the repository `repository` at `/<repository>`, which it records unless
-/// it is recorded.
+/// Records the repository unless it is recorded.
 pub fn ready_workspace(
     tx: &Write<'_>,
     repository: &str,
@@ -140,22 +129,19 @@ pub fn ready_workspace(
     Ok(recorded)
 }
 
-/// The number the store gave the worktree of `workspace`, which a seed
-/// numbers as the smallest free.
+/// A seed numbers it as the smallest free.
 pub fn worktree_number(db: &Write<'_>, workspace: &Workspace) -> Result<WorktreeNumber> {
     let row = crate::spaces::workspace_row(&db.state(), &workspace.id).cloned();
     Ok(row.context("the workspace is recorded")?.worktree_number)
 }
 
-/// Record `chat` and return the number the store gives it in place of the
-/// record's.
+/// Returns the number the store gives it in place of the record's.
 pub fn chat(db: &Write<'_>, chat: &Space) -> Result<SpaceNumber> {
     let number = space(db, chat, chat.workdir.root_dir())?;
     accesses(chat)?;
     Ok(number)
 }
 
-/// Record a top-level chat named by its ID for a test whose records name it.
 pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let row = SpaceRow {
         id: id.clone(),
@@ -172,7 +158,6 @@ pub fn bare_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     crate::journal::created(db, id)
 }
 
-/// The record of a space named `name`, without a mode, created at 0.
 pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
     Json::new(crate::space_records::StoredSpace {
         labels: Default::default(),
@@ -184,9 +169,8 @@ pub fn space_record(name: &str) -> Json<crate::space_records::SpaceRecord> {
     })
 }
 
-/// Refuse a seeded space that lists accesses to worktrees, which
-/// shoal-spaces records as its own records: a test records them through
-/// it.
+/// shoal-spaces records accesses to worktrees as its own records: a test
+/// records them through it.
 fn accesses<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Result<()> {
     ensure!(
         space.accesses.is_empty(),
@@ -195,8 +179,6 @@ fn accesses<P: shoal_protocol::model::RepositoryPart>(space: &Space<P>) -> Resul
     Ok(())
 }
 
-/// The record of `space`, with the `root_dir` of a space without a
-/// repository.
 fn space<P: shoal_protocol::model::RepositoryPart>(
     db: &Write<'_>,
     space: &Space<P>,
@@ -226,8 +208,8 @@ fn space<P: shoal_protocol::model::RepositoryPart>(
     Ok(number)
 }
 
-/// Record `execution` in place of its earlier record, or else after the
-/// executions recorded before it.
+/// Replaces its earlier record, or else goes after the executions recorded
+/// before it.
 pub fn execution(tx: &Write<'_>, execution: &Execution) -> Result<()> {
     record_execution(tx, execution, false)
 }
@@ -248,13 +230,11 @@ fn record_execution(tx: &Write<'_>, execution: &Execution, shoal_run: bool) -> R
     Ok(())
 }
 
-/// Forget the execution `id`, as its finish does.
 pub fn ended_execution(tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
     tx.remove(&ExecutionWriter::new(), &crate::Key::new(id.as_str()));
     Ok(())
 }
 
-/// Forget the executions of the space `space`, as their ends do.
 pub fn ended_space_executions(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     let state = tx.state();
     for execution in crate::executions::of_space(&state, space) {
@@ -263,8 +243,7 @@ pub fn ended_space_executions(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Record the execution `id` of the space `space` in `state`, which
-/// registered nothing of its processes or agent.
+/// Registers nothing of its processes or agent.
 pub fn bare_execution(
     tx: &Write<'_>,
     id: &str,
@@ -276,8 +255,7 @@ pub fn bare_execution(
     execution(tx, &recorded)
 }
 
-/// Record the space `child` below `parent`, or top-level below space 0,
-/// which the journal records as a move when the space had another.
+/// The journal records it as a move when the space had another.
 pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
     let before = crate::parent_records::parent_id(&db.state(), child)?;
     link(
@@ -291,8 +269,7 @@ pub fn parent(db: &Write<'_>, child: &SpaceId, parent: &SpaceId) -> Result<()> {
     crate::journal::relinked(db, child, &before)
 }
 
-/// Record `link` as it is, which journals nothing, for a test of what the
-/// journal makes of a link.
+/// Journals nothing, for a test of what the journal makes of a link.
 pub fn link(db: &Write<'_>, link: crate::parent_records::ParentLink) {
     db.put(&crate::parent_records::ParentWriter::new(), link);
 }
@@ -313,8 +290,7 @@ fn put_space(db: &Write<'_>, row: SpaceRow) {
     db.put(&SpaceWriter::new(), row);
 }
 
-/// Have the request `request` of the repository `repository`, as a proposed
-/// issue of a removed space, keep the space's number `number`.
+/// As a proposed issue of a removed space does.
 pub fn number_hold(db: &Write<'_>, request: &str, repository: &str, number: SpaceNumber) {
     let hold = crate::number_holds::NumberHold {
         request_id: request.to_owned(),
@@ -324,8 +300,7 @@ pub fn number_hold(db: &Write<'_>, request: &str, repository: &str, number: Spac
     db.put(&crate::number_holds::NumberHoldWriter::new(), hold);
 }
 
-/// Record a file named `name` that the user attached to the space `space`
-/// with a thread's post, kept at `path`; its record's ID.
+/// Attached with a thread's post. Returns its record's ID.
 pub fn space_file(db: &Write<'_>, space: &SpaceId, name: &str, path: &Path) -> Result<i64> {
     let record = crate::space_files::StoredSpaceFile {
         space: space.as_str().to_owned().into(),
@@ -352,7 +327,6 @@ pub fn space_file(db: &Write<'_>, space: &SpaceId, name: &str, path: &Path) -> R
     Ok(id)
 }
 
-/// Let the files of every removed space go now.
 pub fn expire_removed_files(db: &Write<'_>) {
     let writer = crate::space_files::RemovedFilesWriter::new();
     let removed: Vec<_> = (db.state().all::<crate::space_files::RemovedFilesKind>())
@@ -364,7 +338,6 @@ pub fn expire_removed_files(db: &Write<'_>) {
     }
 }
 
-/// Keep the files of the removed space `id` until `expires_at`.
 pub fn removed_files(db: &Write<'_>, id: &SpaceId, expires_at: shoal_protocol::time::UnixTime) {
     let files = crate::space_files::RemovedFiles {
         space_id: id.clone(),
@@ -373,30 +346,26 @@ pub fn removed_files(db: &Write<'_>, id: &SpaceId, expires_at: shoal_protocol::t
     db.put(&crate::space_files::RemovedFilesWriter::new(), files);
 }
 
-/// Forget how long the files of the removed space `id` stay.
 pub fn forget_removed_files(db: &Write<'_>, id: &SpaceId) {
     let writer = crate::space_files::RemovedFilesWriter::new();
     db.remove(&writer, &Key::new(id.as_str()));
 }
 
-/// Record `file` as a space attached it, under its own ID.
 pub fn attached_file(db: &Write<'_>, file: crate::space_files::SpaceFileRow) {
     db.put(&crate::space_files::SpaceFileWriter::new(), file);
 }
 
-/// Forget the file `id`, as `shoal files rm` does.
 pub fn forget_file(db: &Write<'_>, id: i64) {
     let writer = crate::space_files::SpaceFileWriter::new();
     db.remove(&writer, &Key::new(id.to_string()));
 }
 
-/// Journal `details` as the journal stores an event, whether or not its
-/// space is still recorded, and return its sequence number.
+/// Journals the event whether or not its space is still recorded. Returns its
+/// sequence number.
 pub fn space_event(db: &Connection, details: &EventDetails) -> Result<i64> {
     Ok(crate::journal::store_space_event(db, details)?.get())
 }
 
-/// [`space_event`] as an event recorded `at`.
 pub fn space_event_at(
     db: &Connection,
     details: &EventDetails,
@@ -408,9 +377,7 @@ pub fn space_event_at(
 #[cfg(test)]
 mod tests;
 
-/// Record that the space `id` of the repository `repository`, if any, was
-/// removed, with the part of a removal record core keeps, which expires
-/// in a minute.
+/// With the part of a removal record core keeps, which expires in a minute.
 pub fn removal_record(db: &Write<'_>, id: &SpaceId, repository: Option<&str>) {
     let writer = crate::removed_spaces::RemovedSpaceWriter::new();
     let removed = crate::removed_spaces::RemovedSpaceRow {
@@ -422,7 +389,6 @@ pub fn removal_record(db: &Write<'_>, id: &SpaceId, repository: Option<&str>) {
     db.put(&writer, removed);
 }
 
-/// Have every removal record expire.
 pub fn expire_removal_records(db: &Write<'_>) {
     let state = db.state();
     for removed in crate::removed_spaces::all(&state) {
@@ -434,7 +400,6 @@ pub fn expire_removal_records(db: &Write<'_>) {
     }
 }
 
-/// Have the removal record of the space `id` expire at `at`.
 pub fn expire_removal_record(db: &Write<'_>, id: &SpaceId, at: shoal_protocol::time::UnixTime) {
     let state = db.state();
     let Some(removed) = crate::removed_spaces::removed(&state, id) else {
@@ -447,19 +412,16 @@ pub fn expire_removal_record(db: &Write<'_>, id: &SpaceId, at: shoal_protocol::t
     db.put(&crate::removed_spaces::RemovedSpaceWriter::new(), removed);
 }
 
-/// Give the workspace `id` the error `error`, or none.
 pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) -> Result<()> {
     update_workspace(db, id, |row| row.record.error = error.map(str::to_owned))
 }
 
-/// Forget the worktree `id`, as its removal does, which leaves the spaces
-/// that worked there.
+/// Leaves the spaces that worked there.
 pub fn forget_worktree(db: &Write<'_>, id: &shoal_ids::worktree_ids::WorktreeId) {
     db.remove(&WorkspaceWriter::new(), &Key::new(id.as_str()));
 }
 
-/// Forget the space `id` and its workspace, as a removal that keeps no
-/// removal record leaves them.
+/// As a removal that keeps no removal record leaves them.
 pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let worktree = crate::spaces::space(&db.state(), id).and_then(|space| space.worktree.clone());
     if let Some(worktree) = worktree {
@@ -469,30 +431,24 @@ pub fn forget_space(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Record that the worktree of the workspace `id` builds on the worktree
-/// of the workspace `base`.
 pub fn stack(db: &Write<'_>, id: &SpaceId, base: &SpaceId) -> Result<()> {
     let base = crate::spaces::space(&db.state(), base).and_then(|base| base.worktree.clone());
     let base = base.context("the base has no worktree")?;
     update_workspace(db, id, |row| row.base_worktree_id = Some(base))
 }
 
-/// Record that the workspace `id` builds on no workspace.
 pub fn unstack(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     update_workspace(db, id, |row| row.base_worktree_id = None)
 }
 
-/// Record the worktree of the workspace `id` at `path`.
 pub fn worktree_path(db: &Write<'_>, id: &SpaceId, path: &Path) -> Result<()> {
     update_workspace(db, id, |row| row.path = path.to_owned())
 }
 
-/// Record whether the setup of the workspace `id` finished.
 pub fn setup_finished(db: &Write<'_>, id: &SpaceId, finished: bool) -> Result<()> {
     update_workspace(db, id, |row| row.setup_finished = finished)
 }
 
-/// Record `reference` as the ref the workspace `id` took its base from.
 pub fn base_ref(db: &Write<'_>, id: &SpaceId, reference: &str) -> Result<()> {
     update_workspace(db, id, |row| {
         if let Some(base) = row.base_mut() {
@@ -501,7 +457,6 @@ pub fn base_ref(db: &Write<'_>, id: &SpaceId, reference: &str) -> Result<()> {
     })
 }
 
-/// Change the record of the workspace `id` as `change` does.
 fn update_workspace(
     db: &Write<'_>,
     id: &SpaceId,
@@ -514,8 +469,7 @@ fn update_workspace(
     Ok(())
 }
 
-/// Put the records of every row of `spaces` and `workspaces`, for a test
-/// that writes the rows in SQL, as an earlier version kept them.
+/// For a test that writes the rows in SQL, as an earlier version kept them.
 pub fn rows_recorded(db: &Write<'_>) -> Result<()> {
     // Number the worktrees a test left unnumbered, as migration 462 does.
     db.execute(
@@ -532,9 +486,8 @@ pub fn rows_recorded(db: &Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Put the records of the space `id` and its workspace as their rows hold
-/// them, as `shoal-spaces` does after each write of the rows until the
-/// records alone keep the spaces.
+/// As `shoal-spaces` does after each write of the rows until the records
+/// alone keep the spaces.
 pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     let (space, workspace) = row_records(db, id)?;
     let key = crate::Key::new(id.as_str());
@@ -549,9 +502,7 @@ pub(super) fn put_row_records(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The records the rows of the space `id` and its workspace hold, as a
-/// test that writes the rows in SQL reads them: none for a row that is
-/// gone.
+/// None for a row that is gone.
 fn row_records(
     db: &Connection,
     id: &SpaceId,
@@ -615,8 +566,7 @@ fn row_records(
     Ok((space, workspace))
 }
 
-/// A workspace's branch, or the commit it started at without one, from its
-/// row, which holds exactly one of them.
+/// The row holds exactly one of them.
 fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
     let conversion = |error: Box<dyn std::error::Error + Send + Sync>| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, error)
@@ -638,9 +588,8 @@ fn head(row: &Row<'_>) -> rusqlite::Result<Head> {
     }
 }
 
-/// What a workspace's row records of its worktree: pending while it holds
-/// the plan of its creation, else created, which the table refuses without
-/// a base and admin directory.
+/// Pending while it holds the plan of its creation, else created, which the
+/// table refuses without a base and admin directory.
 fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
     let base = match row.get::<_, Option<CommitId>>("base_commit")? {
         Some(commit) => Some(Base {
@@ -661,8 +610,7 @@ fn checkout(row: &Row<'_>) -> rusqlite::Result<Checkout> {
     }
 }
 
-/// Number the thread `id` as item `number` of space 0, as a test of what
-/// refers to a thread needs.
+/// As item `number` of space 0.
 pub fn thread_number(db: &Write<'_>, id: i64, number: u32) {
     let writer = crate::thread_numbers::ThreadNumberWriter::new();
     let thread = crate::thread_numbers::ThreadNumber {

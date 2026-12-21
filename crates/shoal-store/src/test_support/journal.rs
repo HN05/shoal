@@ -1,4 +1,3 @@
-//! The journal's events as tests read them back from the change log.
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 use shoal_ids::space_ids::SpaceId;
@@ -9,7 +8,6 @@ use crate::journal::JournalRecord;
 use crate::journal::retention::{self, Deletion};
 use crate::log::{self, EntryClass, Sequence};
 
-/// A journal entry of the log.
 #[derive(Debug, Clone)]
 pub struct Journaled {
     pub sequence: Sequence,
@@ -20,8 +18,7 @@ pub struct Journaled {
 }
 
 impl Journaled {
-    /// The event of a space the entry records; none for a file's or
-    /// Shoal's.
+    /// None for a file's or Shoal's.
     pub fn space_event(&self) -> Option<&EventDetails> {
         match &self.record {
             JournalRecord::Space(details) => Some(details),
@@ -30,7 +27,7 @@ impl Journaled {
     }
 }
 
-/// Every journal entry `db`'s log keeps, oldest first.
+/// Oldest first.
 pub fn entries(db: &Connection) -> Result<Vec<Journaled>> {
     let all = log::Query {
         class: Some(EntryClass::Journal),
@@ -51,7 +48,7 @@ pub fn entries(db: &Connection) -> Result<Vec<Journaled>> {
         .collect()
 }
 
-/// The events of the space `id` the journal keeps, oldest first.
+/// Oldest first.
 pub fn space_events(db: &Connection, id: &SpaceId) -> Result<Vec<EventDetails>> {
     let entries = entries(db)?.into_iter();
     let of_space = entries.filter(|entry| entry.space.as_ref() == Some(id));
@@ -60,8 +57,7 @@ pub fn space_events(db: &Connection, id: &SpaceId) -> Result<Vec<EventDetails>> 
         .collect())
 }
 
-/// The kind of each event of the space `id` the journal keeps, with its
-/// record as JSON, oldest first.
+/// Oldest first.
 pub fn records(db: &Connection, id: &SpaceId) -> Result<Vec<(String, serde_json::Value)>> {
     let entries = entries(db)?.into_iter();
     entries
@@ -70,8 +66,7 @@ pub fn records(db: &Connection, id: &SpaceId) -> Result<Vec<(String, serde_json:
         .collect()
 }
 
-/// The kinds of the events of the space `id` the journal keeps, oldest
-/// first.
+/// Oldest first.
 pub fn kinds(db: &Connection, id: &SpaceId) -> Result<Vec<String>> {
     let entries = entries(db)?.into_iter();
     Ok(entries
@@ -103,8 +98,7 @@ pub fn retime_deletion(tx: &crate::Write<'_>, id: &SpaceId, at: UnixTime) -> Res
     Ok(())
 }
 
-/// Give the log's newest entry, which a test just journaled, the time `at`,
-/// for a test of what reads by time find.
+/// For a test of what reads by time find.
 pub fn retime_newest(db: &Connection, at: UnixTime) -> Result<()> {
     db.execute(
         "UPDATE log SET at=?1 WHERE sequence=(SELECT MAX(sequence) FROM log)",
@@ -113,7 +107,7 @@ pub fn retime_newest(db: &Connection, at: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// Forget every event the journal keeps, so a test reads only those it
+/// Forgets every event the journal keeps, so a test reads only those it
 /// records.
 pub fn clear(db: &Connection) -> Result<()> {
     db.execute("DELETE FROM log WHERE class='journal'", [])?;

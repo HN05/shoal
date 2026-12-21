@@ -1,6 +1,5 @@
-//! The pins of stored records: each JSON column's golden files and
-//! migration sample in its schema's `tests/fixtures/records`, named
-//! `<table>.<column>`, and the columns the schema marks as JSON.
+//! Each JSON column's golden files and migration sample live in its
+//! schema's `tests/fixtures/records`, named `<table>.<column>`.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -14,23 +13,19 @@ use crate::log::EntryClass;
 use crate::records::StoredRecord;
 use crate::schema::{LOG, Schema};
 
-/// The SQL function whose `CHECK` marks a column as JSON.
+/// A `CHECK` with it marks a column as JSON.
 const MARK: &str = "json_valid";
 
-/// What the records directory names a record kind's files after, in
-/// place of a column, as `<kind>.kind`.
+/// As `<kind>.kind`.
 pub(crate) const KIND: &str = "kind";
 
-/// What the records directory holds of a column.
 const SCHEMA_FILE: &str = ".schema.json";
 pub(crate) const SAMPLES_FILE: &str = ".samples.json";
 pub(crate) const MIGRATION_SAMPLE: &str = ".sql";
 
-/// A table's column, as `(table, column)`.
 pub type Column = (String, String);
 
-/// Pin the record `R`'s schema and `samples` for each of its columns, which
-/// the tables of `schema` hold and mark.
+/// The tables of `schema` must hold and mark each column.
 pub fn pin<R: StoredRecord>(schema: &'static Schema, samples: &[R::Value]) -> Result<()>
 where
     R::Value: JsonSchema,
@@ -58,14 +53,12 @@ where
     Ok(())
 }
 
-/// Whether `column` names a class of the change log's entries, which a
-/// record of the log names as its column.
+/// A record of the log names the class as its column.
 fn is_log_class(column: &str) -> bool {
     serde_json::from_value::<EntryClass>(column.into()).is_ok()
 }
 
-/// Pin the record kind `K`'s schema and `samples`, which its schema must
-/// list among its kinds.
+/// Its schema must list it among its kinds.
 pub fn pin_kind<K: Kind>(samples: &[K::Record]) -> Result<()>
 where
     K::Record: JsonSchema,
@@ -84,13 +77,11 @@ where
     )
 }
 
-/// The `tests/fixtures/records` of the package that declares `schema`.
 pub fn records_dir(schema: &Schema) -> Result<PathBuf> {
     Ok(package_dir(schema)?.join("tests/fixtures/records"))
 }
 
-/// Each column of a table of `schema` that it marks as JSON with a `CHECK`
-/// on the column alone.
+/// With a `CHECK` on the column alone.
 pub fn marked_columns(schema: &'static Schema) -> Result<BTreeSet<Column>> {
     let db = created(&checked(schema))?;
     let owned = owned(schema)?;
@@ -110,8 +101,7 @@ pub fn marked_columns(schema: &'static Schema) -> Result<BTreeSet<Column>> {
     Ok(marked)
 }
 
-/// The columns whose file in `dir` ends in `suffix`: none before the first
-/// pin.
+/// None before the first pin.
 pub(crate) fn columns_with(dir: &Path, suffix: &str) -> Result<BTreeSet<Column>> {
     let mut columns = BTreeSet::new();
     let entries = match std::fs::read_dir(dir) {
@@ -135,7 +125,6 @@ pub(crate) fn columns_with(dir: &Path, suffix: &str) -> Result<BTreeSet<Column>>
     Ok(columns)
 }
 
-/// The kinds whose file in `dir` ends in `suffix`.
 pub(crate) fn kinds_with(dir: &Path, suffix: &str) -> Result<BTreeSet<String>> {
     let kind_suffix = format!(".{KIND}{suffix}");
     let entries = match std::fs::read_dir(dir) {
@@ -211,8 +200,6 @@ pub fn check_columns(schema: &'static Schema) -> Result<()> {
     Ok(())
 }
 
-/// What keeps the kinds `schema` lists, those pinned in `dir` and those
-/// with a migration sample there from being one set.
 fn kind_problems(schema: &Schema, dir: &Path) -> Result<Vec<String>> {
     let listed = (schema.kinds.iter())
         .map(|info| info.name().to_owned())
@@ -226,8 +213,6 @@ fn kind_problems(schema: &Schema, dir: &Path) -> Result<Vec<String>> {
     Ok(kinds.problems())
 }
 
-/// The kinds a schema lists, and those with each file of the records
-/// directory.
 struct KindFiles {
     listed: BTreeSet<String>,
     pinned: BTreeSet<String>,
@@ -236,7 +221,7 @@ struct KindFiles {
 }
 
 impl KindFiles {
-    /// What keeps these sets from being one, a line for each problem.
+    /// A line for each problem.
     fn problems(&self) -> Vec<String> {
         let Self {
             listed,

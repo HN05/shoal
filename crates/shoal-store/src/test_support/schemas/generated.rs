@@ -1,5 +1,3 @@
-//! The check that a schema's generated schema is what its migrations make,
-//! which also writes it anew.
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -16,9 +14,7 @@ const WRITE_SCHEMA: &str = "SHOAL_WRITE_SCHEMA";
 /// empty: the store records the versions as it creates each schema.
 const VERSIONS: &str = "schema_versions";
 
-/// Check that a new database takes the schema the migrations of `schema`
-/// make from the floor, and with [`WRITE_SCHEMA`] set, write its generated
-/// schema anew first.
+/// With [`WRITE_SCHEMA`] set, it writes the generated schema anew first.
 pub fn check(schema: &'static Schema) -> Result<()> {
     let last = schema.migrations.last().map(|(version, ..)| *version);
     ensure!(
@@ -43,8 +39,7 @@ pub fn check(schema: &'static Schema) -> Result<()> {
     Ok(())
 }
 
-/// Check that a new database with `schemas`, which start with core, takes
-/// all that their migrations make from the floor together.
+/// `schemas` start with core.
 pub fn check_together(schemas: &[&'static Schema]) -> Result<()> {
     let mut migrated = floor_of(schemas)?;
     migrate(&mut migrated, schemas)?;
@@ -56,14 +51,11 @@ pub fn check_together(schemas: &[&'static Schema]) -> Result<()> {
     Ok(())
 }
 
-/// The command that writes the generated schema of `schema` anew.
 fn command(schema: &Schema) -> String {
     let package = schema.package.rsplit('/').next().unwrap_or(schema.package);
     format!("{WRITE_SCHEMA}=1 cargo nextest run -p {package} -E 'test(a_new_database_takes)'")
 }
 
-/// Write the generated schema of `schema` from `migrated`, which took the
-/// migrations from the floor.
 fn write(schema: &'static Schema, migrated: &Connection) -> Result<()> {
     let mut core_only = at_floor(&CORE)?;
     migrate(&mut core_only, &[&CORE])?;
@@ -76,8 +68,7 @@ fn write(schema: &'static Schema, migrated: &Connection) -> Result<()> {
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// The statements that made `db`'s schema objects of `kind` on the tables
-/// `owns` accepts, in the order it made them.
+/// In the order it made them.
 fn statements(db: &Connection, kind: &str, owns: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
     let mut statement = db.prepare(
         "SELECT tbl_name,sql FROM sqlite_schema WHERE type=?1 AND sql IS NOT NULL
@@ -91,7 +82,7 @@ fn statements(db: &Connection, kind: &str, owns: &dyn Fn(&str) -> bool) -> Resul
         .collect())
 }
 
-/// The names of `db`'s tables that `owns` accepts, SQLite's own included.
+/// SQLite's own included.
 fn tables(db: &Connection, owns: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
     let mut statement =
         db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY rowid")?;
@@ -100,7 +91,7 @@ fn tables(db: &Connection, owns: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
     Ok(names.into_iter().filter(|name| owns(name)).collect())
 }
 
-/// The rows of `table`, each as the SQL values that insert it.
+/// Each as the SQL values that insert it.
 pub fn rows(db: &Connection, table: &str) -> Result<Vec<String>> {
     let mut statement = db.prepare(&format!("SELECT * FROM \"{table}\""))?;
     let columns = statement.column_count();
@@ -113,7 +104,6 @@ pub fn rows(db: &Connection, table: &str) -> Result<Vec<String>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// `value` as an SQL literal.
 fn literal(value: Value) -> String {
     match value {
         Value::Null => "NULL".to_owned(),
@@ -124,9 +114,8 @@ fn literal(value: Value) -> String {
     }
 }
 
-/// The SQL that makes the objects of `db` on the tables `owns` accepts, with
-/// the rows they hold: tables first, so that each index finds its table,
-/// then the rows, before the triggers that inserting them would set off.
+/// Tables come first, so that each index finds its table, then the rows,
+/// before the triggers that inserting them would set off.
 fn schema_of(schema: &Schema, db: &Connection, owns: impl Fn(&str) -> bool) -> Result<String> {
     let mut sql = statements(db, "table", &owns)?;
     sql.extend(statements(db, "index", &owns)?);
@@ -158,7 +147,6 @@ fn schema_of(schema: &Schema, db: &Connection, owns: impl Fn(&str) -> bool) -> R
 /// sorted order.
 pub type Contents = Vec<(String, Option<String>, Vec<String>)>;
 
-/// The [`Contents`] of `db` on the tables `compared` accepts.
 pub fn contents(db: &Connection, compared: impl Fn(&str) -> bool) -> Result<Contents> {
     let mut statement = db.prepare(
         "SELECT type || ' ' || name, sql, type='table', name, tbl_name FROM sqlite_schema

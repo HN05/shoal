@@ -1,4 +1,3 @@
-//! Fixtures the tests of the store and of the crates over it share.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -15,15 +14,13 @@ pub mod schemas;
 pub mod seeds;
 pub mod watches;
 
-/// Skip the syncs to disk that carry `db`'s commits through a power loss,
-/// which no test outlives: where `TMPDIR`'s disk syncs slowly, they take
-/// seconds of a test that migrates a database.
+/// No test outlives a power loss: where `TMPDIR`'s disk syncs slowly, the
+/// syncs take seconds of a test that migrates a database.
 pub fn skip_syncs(db: &Connection) -> rusqlite::Result<()> {
     db.pragma_update(None, "synchronous", "OFF")
 }
 
-/// The database at `path` as a test's fixture opens it, with [`skip_syncs`]
-/// and the functions the store's triggers call.
+/// With [`skip_syncs`] and the functions the store's triggers call.
 pub fn open_database(path: impl AsRef<Path>) -> rusqlite::Result<Connection> {
     let db = Connection::open(path)?;
     skip_syncs(&db)?;
@@ -31,13 +28,12 @@ pub fn open_database(path: impl AsRef<Path>) -> rusqlite::Result<Connection> {
     Ok(db)
 }
 
-/// A database in memory with the current core schema.
 pub fn migrated() -> Result<Connection> {
     migrated_with(&[])
 }
 
-/// A database in memory with the current core schema and `schemas`, and
-/// what opening the store adds.
+/// A database in memory with the current core schema, `schemas` and what
+/// opening the store adds.
 pub fn migrated_with(schemas: &[&'static Schema]) -> Result<Connection> {
     let mut db = Connection::open_in_memory()?;
     crate::schema::migrate::migrate(&mut db, &crate::schema::with_core(schemas))?;
@@ -47,16 +43,13 @@ pub fn migrated_with(schemas: &[&'static Schema]) -> Result<Connection> {
     Ok(db)
 }
 
-/// A write transaction on a test's own connection, for a test that calls
-/// functions that write. Dropping it rolls its changes back. Its commit
-/// refuses the records of kinds outside core, which
-/// [`write_with`] writes.
+/// Dropping it rolls its changes back. Its commit refuses the records of
+/// kinds outside core, which [`write_with`] writes.
 pub fn write(db: &mut Connection) -> Result<Write<'_>> {
     Write::begin(db)
 }
 
-/// Run `seed`, such as a seed of [`seeds`], in a [`write`] on a test's own
-/// connection and commit it, so that the test reads what it recorded.
+/// Commits it, so that the test reads what it recorded.
 pub fn seeded<T>(db: &mut Connection, seed: impl FnOnce(&Write<'_>) -> Result<T>) -> Result<T> {
     let tx = write(db)?;
     let seeded = seed(&tx)?;
@@ -64,33 +57,30 @@ pub fn seeded<T>(db: &mut Connection, seed: impl FnOnce(&Write<'_>) -> Result<T>
     Ok(seeded)
 }
 
-/// [`write`] over a database of a test's own tables, without the store's
-/// log, which holds no records.
+/// Over a test's own tables, without the store's log, which holds no
+/// records.
 #[cfg(test)]
 pub(crate) fn write_tables(db: &mut Connection) -> Result<Write<'_>> {
     let live = std::sync::Arc::new(crate::store::Live::loaded(db, &[])?);
     Write::begin_live(db, live)
 }
 
-/// [`write`], over the records of the kinds of `schemas` as well as
-/// core's, which the database holds.
+/// Over the records of the kinds of `schemas` as well as core's.
 pub fn write_with<'c>(db: &'c mut Connection, schemas: Schemas) -> Result<Write<'c>> {
     let all = crate::schema::with_core(schemas);
     let live = std::sync::Arc::new(crate::store::Live::loaded(db, &all)?);
     Write::begin_live(db, live)
 }
 
-/// A read of `db`'s tables, with the records of the kinds of `schemas`
-/// and of core's that the database holds, for a test that reads on its own
-/// connection.
+/// For a test that reads on its own connection.
 pub fn read_with(db: &Connection, schemas: Schemas) -> Result<Read<'_>> {
     let all = crate::schema::with_core(schemas);
     let live = crate::store::Live::loaded(db, &all)?;
     Ok(Read::new(db, (*live.state()).clone()))
 }
 
-/// The keys of the records of `kind` the store in `db` keeps, read
-/// without their types, for a test whose package links none of the kind's.
+/// Read without their types, for a test whose package links none of the
+/// kind's.
 pub fn kept_keys(db: &Connection, kind: &str) -> Result<Vec<String>> {
     let kept = crate::state::load::kept(db)?;
     let records = kept
@@ -101,9 +91,8 @@ pub fn kept_keys(db: &Connection, kind: &str) -> Result<Vec<String>> {
     Ok(records.map(|key| key.as_str().to_owned()).collect())
 }
 
-/// The records of `kind` the store in `db` keeps, each by its key as
-/// JSON, read without their types, for a test whose package links none of
-/// the kind's.
+/// Read without their types, for a test whose package links none of the
+/// kind's.
 pub fn kept_records(db: &Connection, kind: &str) -> Result<Vec<(String, serde_json::Value)>> {
     let kept = crate::state::load::kept(db)?;
     let records = kept.records.get(kind).into_iter().flatten();
@@ -112,9 +101,8 @@ pub fn kept_records(db: &Connection, kind: &str) -> Result<Vec<(String, serde_js
         .collect()
 }
 
-/// Put `record` as the record `key` of `kind`, in `space`, into the store
-/// in `db`, which no store holds open, for a test whose package links none
-/// of the kind's types. Nothing checks the record against its kind.
+/// For a test whose package links none of the kind's types, while no store
+/// holds `db` open. Nothing checks the record against its kind.
 pub fn put_kept(
     db: &Connection,
     kind: &str,
@@ -126,28 +114,24 @@ pub fn put_kept(
     crate::kinds::put_moved(db, kind, &crate::Key::new(key), space.as_ref(), record)
 }
 
-/// Remove the record `key` of `kind` from the store in `db`, which no
-/// store holds open, for a test whose package links none of the kind's
-/// types. Nothing checks what refers to the record.
+/// For a test whose package links none of the kind's types, while no store
+/// holds `db` open. Nothing checks what refers to the record.
 pub fn remove_kept(db: &Connection, kind: &str, key: &str) -> Result<()> {
     let now = shoal_protocol::time::UnixTime::now();
     crate::log::append_state(db, now, None, kind, key, crate::log::Packed::Remove)?;
     Ok(())
 }
 
-/// The store at `path` with core alone, as [`Store::open`] opens it but
-/// with [`skip_syncs`] on its connection.
+/// As [`Store::open`] opens it, with [`skip_syncs`] on its connection.
 pub async fn unsynced_store(path: PathBuf) -> Result<Store> {
     unsynced_store_with(path, &[]).await
 }
 
-/// [`unsynced_store`] with core and `schemas`.
 pub async fn unsynced_store_with(path: PathBuf, schemas: Schemas) -> Result<Store> {
     Store::open_with(path, schemas, crate::store::Syncs::Skipped).await
 }
 
-/// Each execution's ID and state, each as `text_rows` prints a row of
-/// them.
+/// Each as `text_rows` prints a row of them.
 pub fn execution_states(state: &crate::State) -> Result<Vec<String>> {
     (crate::executions::all(state).into_iter())
         .map(|execution| {
@@ -159,8 +143,7 @@ pub fn execution_states(state: &crate::State) -> Result<Vec<String>> {
         .collect()
 }
 
-/// Each workspace's ID, state and error, each as `text_rows` prints a row
-/// of them.
+/// Each as `text_rows` prints a row of them.
 pub fn workspace_states(state: &crate::State) -> Result<Vec<String>> {
     (crate::spaces::workspace_rows(state))
         .map(|workspace| {
@@ -174,8 +157,7 @@ pub fn workspace_states(state: &crate::State) -> Result<Vec<String>> {
         .collect()
 }
 
-/// Each row that one of `queries` selects, as the JSON array of its
-/// columns, each text or null, sorted.
+/// Each as the JSON array of its columns, each text or null, sorted.
 pub fn text_rows(db: &Connection, queries: &[&str]) -> Result<Vec<String>> {
     let mut rows = Vec::new();
     for query in queries {

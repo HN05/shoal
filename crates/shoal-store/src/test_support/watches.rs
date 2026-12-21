@@ -44,9 +44,8 @@ pub fn wait(watch: &mut Watch) -> Waiting<'_> {
     Waiting { _wait: wait, wakes }
 }
 
-/// Every commit that changes a record, for a test that waits for a
-/// condition no narrower watch names. A daemon loop watches only its
-/// inputs instead.
+/// For a test that waits for a condition no narrower watch names. A daemon
+/// loop watches only its inputs instead.
 pub struct Commits(tokio::sync::broadcast::Receiver<Arc<crate::Batch>>);
 
 impl Commits {
@@ -56,7 +55,7 @@ impl Commits {
         Self(store.batches())
     }
 
-    /// Wait for the next commit, or return at once after missed ones.
+    /// Returns at once after missed ones.
     pub async fn next(&mut self) {
         use tokio::sync::broadcast::error::RecvError;
         match self.0.recv().await {
