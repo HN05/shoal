@@ -1,4 +1,3 @@
-//! No approval request.
 use std::path::Path;
 
 use anyhow::Result;
@@ -7,7 +6,6 @@ use shoal_store::{State, Write};
 
 use crate::daemon::ApprovalRecords;
 
-/// No request is active, and no proposal keeps a file.
 pub(super) struct NoRequests;
 
 impl ApprovalRecords for NoRequests {

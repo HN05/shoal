@@ -1,11 +1,9 @@
-//! No CI runner.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::model::Repository;
 
 use crate::daemon::Runner;
 
-/// No repository has a runner to delete.
 pub(super) struct NoRunners;
 
 impl Runner for NoRunners {

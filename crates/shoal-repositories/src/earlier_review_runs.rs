@@ -9,8 +9,6 @@ use shoal_protocol::model::Repository;
 use crate::Repositories;
 
 impl Repositories {
-    /// Delete every repository's `.reviews` directory, with the checkouts
-    /// of the runs an upgrade interrupted.
     pub async fn delete_earlier_review_runs(&self) {
         for repo in self.list() {
             let shown = repo.workspaces_dir.display().to_string();
@@ -37,7 +35,6 @@ struct EarlierReviewRuns {
 }
 
 impl EarlierReviewRuns {
-    /// None unless Shoal created the repository's `.reviews` directory.
     fn of(workspaces_dir: &Path, id: &RepositoryId) -> Result<Option<Self>> {
         let dir = ShoalDir::new(workspaces_dir, id, Contents::ReviewRuns);
         if !dir.check_own()? {

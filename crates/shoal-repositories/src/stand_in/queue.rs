@@ -1,5 +1,3 @@
-//! An agent queue that admits every seed build at once, keeping its runs,
-//! until a test holds its repository's builds or stops it.
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex},
@@ -15,10 +13,6 @@ use shoal_protocol::scope_tokens::ScopeToken;
 use super::Recorded;
 use crate::daemon::{Queue, SeedAdmission, SeedJobs};
 
-/// The seed builds the agent queue admitted: whether protection stops the
-/// running one, the repositories whose builds wait to be let go, the builds
-/// that asked for an admission, the process groups they said they ran in,
-/// and the runs they reported.
 #[derive(Clone)]
 pub(crate) struct SeedBuilds {
     pub(crate) stop: Arc<tokio::sync::watch::Sender<bool>>,
@@ -27,10 +21,8 @@ pub(crate) struct SeedBuilds {
     pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
     pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
     pub(crate) scope_token: ScopeToken,
-    /// None where the daemon leaves builds' jobs to their tools.
     pub(crate) jobserver_grants: Arc<Mutex<Option<tokio::sync::watch::Sender<u32>>>>,
     pub(crate) jobserver_holds: Arc<Mutex<Vec<shoal_protocol::runs::Tokens>>>,
-    /// How many jobs each build that asked for an admission runs at once.
     pub(crate) jobs: Arc<Mutex<Vec<SeedJobs>>>,
 }
 
@@ -51,8 +43,6 @@ impl Default for SeedBuilds {
 }
 
 impl SeedBuilds {
-    /// Keep the builds of `repository` waiting for their admission until
-    /// [`Self::release`].
     pub(crate) fn hold(&self, repository: &RepositoryId) {
         self.held.send_modify(|held| {
             held.insert(repository.clone());
@@ -65,7 +55,6 @@ impl SeedBuilds {
         });
     }
 
-    /// The admission of a build of the seed of `repository`.
     pub(crate) fn admission(&self, repository: &RepositoryId) -> Admission {
         Admission {
             builds: self.clone(),
@@ -73,14 +62,12 @@ impl SeedBuilds {
         }
     }
 
-    /// Wait until `count` builds have asked for an admission.
     pub(crate) async fn asked_for(&self, count: usize) {
         let mut asked = self.asked.subscribe();
         asked.wait_for(|asked| *asked >= count).await.unwrap();
     }
 }
 
-/// One build's admission, which waits while its repository is held.
 pub(crate) struct Admission {
     builds: SeedBuilds,
     repository: RepositoryId,

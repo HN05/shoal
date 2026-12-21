@@ -41,8 +41,6 @@ pub mod worktree_owner;
 pub struct Repositories {
     store: Store,
     gates: Arc<Gates>,
-    /// The slow units of work the daemon keeps, which this service's
-    /// units join.
     slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
@@ -50,15 +48,11 @@ pub struct Repositories {
     file_access: Arc<FileAccess>,
     forges: Arc<ForgeAccess>,
     paths: Paths,
-    /// What the inventories of this user's processes remember.
     inventories: process::identity::Inventories,
     records: Arc<dyn daemon::Records>,
     contribution_holds: contributions::holds::ContributionHolds,
-    /// The config files of worktrees the current format rejects, which the
-    /// daemon ignores.
     rejected_configs: configuration::RejectedConfigs,
     seeds: seed::state::Seeds,
-    /// What the syncs of each checkout's default branch found.
     syncs: sync::Syncs,
 }
 
@@ -99,7 +93,6 @@ impl Repositories {
         }
     }
 
-    /// The global config as it stands.
     fn config(&self) -> Arc<config::Config> {
         self.config.current()
     }

@@ -1,10 +1,8 @@
-//! An empty agent queue.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::State;
 
 use crate::daemon::QueueRecords;
 
-/// No agent or job waits in the queue.
 pub(super) struct Empty;
 
 impl QueueRecords for Empty {

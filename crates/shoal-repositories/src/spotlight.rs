@@ -10,10 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// How preparing `root_dir` treats it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
-    /// An existing root as it is, a missing one in the default layout.
     AsFound,
     /// The configured directory itself, replacing a link to the excluded
     /// directory.
@@ -24,9 +22,8 @@ pub enum Layout {
 }
 
 impl Layout {
-    /// What a new root gets and `repo move` applies unless told otherwise:
-    /// excluded on macOS, where development builds leave the user's root to
-    /// the installed Shoal.
+    /// Excluded on macOS, where development builds leave the user's root to the
+    /// installed Shoal.
     pub fn default_layout() -> Self {
         if cfg!(target_os = "macos") && shoal_core::build::changes_user_files() {
             Self::Excluded
@@ -35,8 +32,6 @@ impl Layout {
         }
     }
 
-    /// What `repo move` applies: a regular directory when `regular_dir`
-    /// asks for one, otherwise the default.
     pub fn migration(regular_dir: bool) -> Self {
         if regular_dir {
             Self::Regular
@@ -46,11 +41,10 @@ impl Layout {
     }
 }
 
-/// What preparing a root changes, worked out before anything changes so that
-/// every location can be checked first.
+/// Worked out before anything changes so that every location can be checked
+/// first.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
-    /// Holds repository directories.
     directory: PathBuf,
     /// The root that becomes a link to `directory` once it is empty.
     link: Option<PathBuf>,
@@ -67,8 +61,6 @@ impl Plan {
         }
     }
 
-    /// The canonical directory that holds repository directories once the
-    /// plan is applied.
     pub(crate) fn destination(&self) -> Result<PathBuf> {
         if self.unlink {
             // Resolving the link would name the directory it replaces.
@@ -77,7 +69,6 @@ impl Plan {
         canonical_with_missing_tail(&self.directory)
     }
 
-    /// Every location the plan creates or changes, as named and as resolved.
     pub(crate) fn locations(&self) -> Result<Vec<PathBuf>> {
         let mut locations = Vec::new();
         for location in std::iter::once(&self.directory).chain(&self.link) {
@@ -132,7 +123,6 @@ impl Plan {
     }
 }
 
-/// Plan the absolute root `root` in `layout`.
 pub(crate) fn plan(root: &Path, layout: Layout) -> Result<Plan> {
     let root = &with_canonical_parent(root)?;
     let resolved = canonical_with_missing_tail(root)?;
@@ -164,7 +154,6 @@ fn with_canonical_parent(root: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Whether Spotlight skips `path` because of its name or an ancestor's.
 fn skips(path: &Path) -> bool {
     path.iter().any(|name| {
         let name = name.to_string_lossy();
@@ -172,7 +161,6 @@ fn skips(path: &Path) -> bool {
     })
 }
 
-/// `<parent>/.<name>.noindex`, which holds `root`'s contents.
 fn excluded_directory(root: &Path) -> Result<PathBuf> {
     let name = root.file_name().context("root_dir has no name")?;
     let mut hidden = OsString::from(".");
@@ -181,8 +169,6 @@ fn excluded_directory(root: &Path) -> Result<PathBuf> {
     Ok(root.with_file_name(hidden))
 }
 
-/// Replace a missing or empty `root` with a symlink to its sibling
-/// `directory`, keeping one that holds files.
 fn link_root(root: &Path, directory: &Path) -> Result<()> {
     if entries(root)?.iter().all(|path| is_finder_metadata(path)) {
         let _ = fs::remove_file(root.join(".DS_Store"));
@@ -197,7 +183,6 @@ fn link_root(root: &Path, directory: &Path) -> Result<()> {
     }
 }
 
-/// The paths in the directory `root`, none when it is missing.
 fn entries(root: &Path) -> Result<Vec<PathBuf>> {
     match fs::read_dir(root) {
         Ok(entries) => entries

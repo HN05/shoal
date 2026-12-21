@@ -97,8 +97,7 @@ fn a_root_spotlight_already_skips_keeps_its_place() {
     assert!(fs::symlink_metadata(&root).unwrap().is_dir());
 }
 
-/// A canonical temporary directory whose path Spotlight does not skip, kept
-/// until the test ends. It lies in `/tmp` and avoids `tempfile`'s default
+/// The temporary directory lies in `/tmp` and avoids `tempfile`'s default
 /// `.tmp` prefix, since `$TMPDIR` can lie in a hidden directory such as a
 /// Shoal workspace's.
 fn parent() -> Parent {
@@ -121,7 +120,6 @@ impl Parent {
     }
 }
 
-/// Plan and apply `root` in `layout`, returning where repositories go.
 fn prepare(root: &Path, layout: Layout) -> PathBuf {
     let plan = plan(root, layout).unwrap();
     plan.apply().unwrap();

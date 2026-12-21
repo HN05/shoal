@@ -1,4 +1,3 @@
-//! The spaces a test records.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -8,7 +7,6 @@ use super::Recorded;
 use crate::daemon::Spaces;
 
 impl Recorded {
-    /// The recorded space `selector` names.
     fn recorded(&self, selector: &SpaceSelector) -> Option<Space> {
         let spaces = self.spaces.lock().unwrap();
         (spaces.iter())

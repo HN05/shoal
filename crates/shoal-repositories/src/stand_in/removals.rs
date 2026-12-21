@@ -1,4 +1,3 @@
-//! Removals during which no conversion hands a space over.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -7,7 +6,6 @@ use shoal_protocol::model::{RepositoryRemoval, Workspace};
 
 use crate::daemon::Removals;
 
-/// No converted space waits for its handover.
 pub(super) struct NoHandovers;
 
 impl Removals for NoHandovers {

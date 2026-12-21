@@ -1,4 +1,3 @@
-//! The workspaces the store holds.
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -10,7 +9,6 @@ use shoal_store::{Read, State, Write};
 
 use crate::daemon::SpaceRecords;
 
-/// The workspaces as the store records them.
 pub(super) struct Stored;
 
 impl SpaceRecords for Stored {
@@ -76,9 +74,6 @@ impl SpaceRecords for Stored {
     }
 }
 
-/// The store's workspaces, as a repository nothing else uses sees them: no
-/// other space, chat or kept record of it, and none of its workspaces in
-/// another lifecycle operation.
 pub(super) struct Unused;
 
 impl SpaceRecords for Unused {

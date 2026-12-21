@@ -1,4 +1,3 @@
-//! The `root_dir` that holds repository directories.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -9,14 +8,12 @@ use shoal_protocol::model::{Repository, Workspace};
 
 use crate::{Repositories, spotlight};
 
-/// The configured `root_dir` and how preparing it treats it.
 pub struct ConfiguredRoot {
     pub path: PathBuf,
     pub layout: spotlight::Layout,
 }
 
 impl Repositories {
-    /// The configured `root_dir`, taken as registration finds it.
     pub(crate) fn configured_root(&self) -> Result<ConfiguredRoot> {
         Ok(ConfiguredRoot {
             path: self.config().root_dir(&self.paths)?,
@@ -24,9 +21,8 @@ impl Repositories {
         })
     }
 
-    /// The configured `root_dir`, where a chat without a repository runs,
-    /// prepared as registering a repository prepares it, so a root the
-    /// chat creates first takes the layout registration would give it.
+    /// Prepared as registering a repository prepares it, so a root the chat
+    /// creates first takes the layout registration would give it.
     pub async fn prepare_chat_root(&self) -> Result<PathBuf> {
         let _registry = self.claims.registry().await?;
         let repositories = self.list();
@@ -42,7 +38,6 @@ impl Repositories {
     }
 }
 
-/// What Shoal records, which a root must stay out of.
 pub struct Recorded<'a> {
     pub repositories: &'a [Repository],
     pub workspaces: &'a [Workspace],
@@ -65,8 +60,6 @@ pub async fn prepare_root(
     plan.destination()
 }
 
-/// What [`prepare_root`] would change, refused as it would refuse, without
-/// changing anything.
 pub(crate) async fn plan_root(
     root: &ConfiguredRoot,
     state: &Path,
@@ -81,8 +74,6 @@ pub(crate) async fn plan_root(
     Ok(plan)
 }
 
-/// Refuse a root `location` inside Shoal's state, a checkout, a repository
-/// directory or a workspace.
 fn ensure_outside(
     location: &Path,
     state: &Path,

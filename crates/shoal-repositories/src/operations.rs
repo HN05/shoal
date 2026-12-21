@@ -1,6 +1,3 @@
-//! The operations on repositories, each of which records where a
-//! multi-step operation on a repository stands, so that it resumes after a
-//! restart.
 use schemars::JsonSchema;
 use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
@@ -13,8 +10,6 @@ use crate::moves::intent::MoveRecord;
 use crate::removal::RemovalRecord;
 
 shoal_store::operations_kind! {
-    /// The operations on repositories, each of which goes with its
-    /// repository.
     pub RepositoryOperations(RepositoryId, RepositoryOperationKind, RepositoryOperation)
         kind repository_operations;
     subjects = kind(RepositoryKind);
@@ -23,12 +18,11 @@ shoal_store::operations_kind! {
     samples = tests::operations();
 }
 
-/// An operation on a repository, as its kind holds it.
 pub type RepositoryOperationRecord =
     StoredOperation<RepositoryId, RepositoryOperationKind, RepositoryOperation>;
 
-/// What an operation on a repository carries. Its operation keeps its
-/// kind beside it, and its record tells the kinds apart by their fields.
+/// Its operation keeps its kind beside it, and its record tells the kinds
+/// apart by their fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum RepositoryOperation {
@@ -37,7 +31,6 @@ pub enum RepositoryOperation {
 }
 
 impl RepositoryOperation {
-    /// The kind of its operation.
     pub fn kind(&self) -> RepositoryOperationKind {
         match self {
             Self::Move(_) => RepositoryOperationKind::Move,

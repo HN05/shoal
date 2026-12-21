@@ -1,5 +1,3 @@
-//! The registered repository a worktree outside Shoal belongs to, which
-//! adopting it records it in.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -38,8 +36,6 @@ pub async fn worktree_repository(
     Ok(sharing_origin(remote.as_deref(), repositories, &origins))
 }
 
-/// The repository whose checkout's Git directory, in `checkouts` beside
-/// `repositories`, is the worktree's `common` one.
 fn owner(
     common: &Path,
     repositories: &[Repository],
@@ -50,9 +46,6 @@ fn owner(
         .map(|(repository, _)| repository.id.clone())
 }
 
-/// The only repository whose origin, in `origins` beside `repositories`,
-/// is the worktree's `remote`; else those that share it, or every one
-/// when none does.
 fn sharing_origin(
     remote: Option<&str>,
     repositories: Vec<Repository>,

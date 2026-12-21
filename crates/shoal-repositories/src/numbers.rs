@@ -1,4 +1,3 @@
-//! The numbers the hub gives this machine's repositories.
 use std::collections::{BTreeSet, HashMap};
 
 use anyhow::Result;
@@ -8,7 +7,6 @@ use shoal_store::{State, Write};
 use crate::Repositories;
 
 impl Repositories {
-    /// Give each repository of `given` the number the hub gave it.
     pub async fn take_numbers(&self, given: Vec<(RepositoryId, RepositoryNumber)>) -> Result<()> {
         self.store
             .write(move |tx| {
@@ -19,7 +17,6 @@ impl Repositories {
     }
 }
 
-/// The number of each repository here.
 fn held(state: &State) -> Vec<(RepositoryId, RepositoryNumber)> {
     (shoal_store::repositories(state).into_iter())
         .map(|repository| (repository.id, repository.number))
@@ -62,8 +59,8 @@ fn renumbering(
     changed
 }
 
-/// Give each repository of `changed` its new number. The commit checks
-/// that no two hold one number once all of them have theirs.
+/// The commit checks that no two hold one number once all of them have
+/// theirs.
 fn apply(
     tx: &Write<'_>,
     state: &State,

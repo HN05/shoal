@@ -1,4 +1,3 @@
-//! Agents' tools that trust no repository's paths.
 use std::path::PathBuf;
 
 use futures_util::future::BoxFuture;
@@ -7,7 +6,6 @@ use shoal_protocol::model::Repository;
 
 use crate::daemon::Agents;
 
-/// No agent's config trusts a path, and none was read.
 pub(super) struct Untrusted;
 
 impl Agents for Untrusted {

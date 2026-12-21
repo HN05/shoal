@@ -1,5 +1,3 @@
-//! A machine without a container runtime, and one whose runtime records
-//! the containers removed from it.
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, bail};
@@ -9,7 +7,6 @@ use shoal_daemon_base::containers::{JobRuntime, RuntimeAnswer};
 
 use crate::daemon::Containers;
 
-/// No runtime serves its API on this machine.
 pub(crate) struct NoRuntime;
 
 impl Containers for NoRuntime {
@@ -95,11 +92,8 @@ impl Containers for Unanswering {
     }
 }
 
-/// The ID of every image [`Removing`] has.
 pub(crate) const IMAGE_ID: &str = "sha256:1";
 
-/// A runtime that has every image, as [`IMAGE_ID`], and removes every
-/// container a test asks it to, recording each name.
 #[derive(Clone, Default)]
 pub(crate) struct Removing {
     pub(crate) removed: Arc<Mutex<Vec<String>>>,

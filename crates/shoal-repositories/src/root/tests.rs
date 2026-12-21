@@ -3,9 +3,8 @@ use std::path::PathBuf;
 use super::{ConfiguredRoot, Recorded, prepare_root, reserve_directory};
 use crate::spotlight::Layout;
 
-/// A canonical temporary directory whose path Spotlight does not skip, and
-/// an excluded `root_dir` named `shoal` in it. It lies in `/tmp`, since
-/// `$TMPDIR` can lie in a hidden directory such as a Shoal workspace's.
+/// The temporary directory lies in `/tmp`, since `$TMPDIR` can lie in a
+/// hidden directory such as a Shoal workspace's.
 pub(crate) fn excluded_root() -> (tempfile::TempDir, PathBuf, ConfiguredRoot) {
     let temp = tempfile::Builder::new()
         .prefix("registry")

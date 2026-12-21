@@ -11,9 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests drive of the service directly: the steps of a
-# move and the alerts about failing syncs; and the `Absent` stand-in of
-# each interface.
 test-support = []
 
 [dependencies]

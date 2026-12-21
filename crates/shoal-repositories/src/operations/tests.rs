@@ -4,9 +4,6 @@ use super::*;
 use crate::moves::intent::tests::states;
 use crate::removal::tests::workspace_paths;
 
-/// A move for each set of states its workspaces return to, and a removal
-/// for each set of workspace paths, with and without the checkout's
-/// identity.
 pub(crate) fn samples() -> Vec<RepositoryOperation> {
     let removals = (workspace_paths().into_iter().enumerate()).map(|(n, workspace_paths)| {
         RepositoryOperation::Removal(RemovalRecord {
@@ -27,8 +24,6 @@ pub(crate) fn samples() -> Vec<RepositoryOperation> {
     moves.chain(removals).collect()
 }
 
-/// Each operation of [`samples`] on a repository of its own, in each state
-/// its kind has, the last one claimed.
 pub(super) fn operations() -> Vec<RepositoryOperationRecord> {
     let states = [
         "moving",
