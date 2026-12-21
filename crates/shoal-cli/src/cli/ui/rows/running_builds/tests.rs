@@ -1,6 +1,6 @@
 use shoal_protocol::{
     byte_counts::ByteCount,
-    model::{PredictedEnd, Reservation},
+    model::{CountedAt, PredictedEnd, Reservation},
     state::QueueKind,
     time::UnixTime,
 };
@@ -17,7 +17,7 @@ fn build(name: &str, kind: QueueKind, runs: Option<&str>) -> RunningBuild {
         reservation: Reservation {
             holds: ByteCount(2 << 30),
             reserves: ByteCount(1 << 30),
-            predicted_from: Some(3),
+            counted_at: CountedAt::Prediction { runs: 3 },
         },
         end: None,
         machine: None,
@@ -42,7 +42,8 @@ fn running_builds_list_under_a_heading_with_their_space_end_and_what_they_reserv
     let numbers = SpaceNumbers::from([("ui".into(), 12.into())]);
     let running: Vec<&RunningBuild> = running.iter().collect();
     let lines = running_build_lines("Running".into(), &running, &numbers, Palette::stdout(true));
-    let reserves = "holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs";
+    let reserves =
+        "holds 2.0 GiB, reserves 1.0 GiB more, counted at its prediction from 3 earlier runs";
     let ends = format!("ends by {}", ends.local_minutes());
     let unknown = "no predicted end";
     let width = ends.len().max(unknown.len());

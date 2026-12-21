@@ -7,7 +7,7 @@ use shoal_daemon_base::run_usage::{RunKey, earlier_curves, earlier_shortfalls};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
-    model::{PredictedEnd, QueuedJob, Reservation, RunningBuild},
+    model::{CountedAt, PredictedEnd, QueuedJob, Reservation, RunningBuild},
     rank::Band,
     state::QueueKind,
 };
@@ -161,8 +161,7 @@ fn running_build(
     let reservation = Reservation {
         holds: ByteCount(holds),
         reserves: ByteCount(load.cost.memory().unwrap_or(0).saturating_sub(holds)),
-        predicted_from: (load.prediction)
-            .map(|prediction| u32::try_from(prediction.neighbours).unwrap_or(u32::MAX)),
+        counted_at: counted_at(&load),
     };
     Some(RunningBuild {
         kind: QueueKind::Job,
@@ -175,6 +174,18 @@ fn running_build(
         machine: None,
         repository: None,
     })
+}
+
+/// What admission counts the job `load` at, before it reads how the job runs
+/// under a jobserver.
+fn counted_at(load: &JobLoad) -> CountedAt {
+    match (load.cost.estimate, &load.prediction) {
+        (Some(_), Some(prediction)) => CountedAt::Prediction {
+            runs: u32::try_from(prediction.neighbours).unwrap_or(u32::MAX),
+        },
+        (Some(_), None) => CountedAt::Estimate,
+        (None, _) => CountedAt::AgentStart,
+    }
 }
 
 /// How long until the job `load` is predicted to end, none while how long it

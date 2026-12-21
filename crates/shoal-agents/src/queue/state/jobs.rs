@@ -5,10 +5,16 @@ use std::time::{Duration, Instant};
 use shoal_daemon_base::run_usage::predicted;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
+use shoal_curves::Prediction;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::runs::Tokens;
+use shoal_protocol::{
+    model::CountedAt,
+    runs::{Estimate, Tokens},
+};
 
-use super::{AgentQueue, OneShot, OneShotAdmission, OneShotWork, oneshot_id, oneshot_number};
+use super::{
+    AgentQueue, Measured, OneShot, OneShotAdmission, OneShotWork, oneshot_id, oneshot_number,
+};
 use crate::queue::concurrency::{
     Build, Controlled, JOB_SHOWS_ITS_SIZE_AFTER, Memory, PerJob, Starting, would_run_more,
 };
@@ -161,34 +167,74 @@ impl OneShot {
     /// A command waiting for a jobserver or for its jobs at start counts at
     /// one job. A running one with neither known counts at what its
     /// prediction says, else at its whole estimate.
-    pub(super) fn expected(&self) -> Option<u64> {
+    fn basis(&self) -> Option<(&Measured, Basis)> {
         let OneShotWork::Measured(measured) = &self.work else {
             return None;
         };
         if let Some(held) = self.jobs_held() {
-            return Some(held.expected());
+            return Some((measured, Basis::Jobs(held)));
         }
-        match (measured.per_job, measured.estimate, self.prediction()) {
-            (Some(per_job), ..) if self.waits() => Some(per_job.expected(1, 0, 0)),
-            (_, Some(estimate), Some(prediction)) => Some(predicted(&estimate, &prediction).memory),
-            _ => measured.expected(),
+        let basis = match (measured.per_job, measured.estimate, self.prediction()) {
+            (Some(per_job), ..) if self.waits() => Basis::OneJob(per_job),
+            (_, Some(estimate), Some(prediction)) => Basis::Prediction(estimate, prediction),
+            _ => Basis::Estimate,
+        };
+        Some((measured, basis))
+    }
+
+    /// The bytes it is expected to use, as its [`Basis`] counts them.
+    pub(super) fn expected(&self) -> Option<u64> {
+        let (measured, basis) = self.basis()?;
+        match basis {
+            Basis::Jobs(held) => Some(held.expected()),
+            Basis::OneJob(per_job) => Some(per_job.expected(1, 0, 0)),
+            Basis::Prediction(estimate, prediction) => {
+                Some(predicted(&estimate, &prediction).memory)
+            }
+            Basis::Estimate => measured.expected(),
+        }
+    }
+
+    /// What [`OneShot::expected`] counts it at.
+    pub(super) fn counted_at(&self) -> CountedAt {
+        let Some((measured, basis)) = self.basis() else {
+            return CountedAt::AgentStart;
+        };
+        match basis {
+            Basis::Jobs(held) => CountedAt::Jobs { jobs: held.jobs() },
+            Basis::OneJob(_) => CountedAt::Jobs { jobs: 1 },
+            Basis::Prediction(_, prediction) => CountedAt::Prediction {
+                runs: u32::try_from(prediction.neighbours).unwrap_or(u32::MAX),
+            },
+            Basis::Estimate if measured.estimate.is_some() => CountedAt::Estimate,
+            Basis::Estimate => CountedAt::AgentStart,
         }
     }
 
     /// What [`OneShot::expected`] adds for how far its predictions miss.
     pub(super) fn margin(&self) -> u64 {
-        let OneShotWork::Measured(measured) = &self.work else {
+        let Some((measured, basis)) = self.basis() else {
             return 0;
         };
-        if let Some(held) = self.jobs_held() {
-            return held.margin();
-        }
-        match (measured.per_job, measured.estimate, self.prediction()) {
-            (Some(per_job), ..) if self.waits() => per_job.margin(1),
-            (_, Some(estimate), Some(prediction)) => predicted(&estimate, &prediction).margin,
-            _ => measured.margin(),
+        match basis {
+            Basis::Jobs(held) => held.margin(),
+            Basis::OneJob(per_job) => per_job.margin(1),
+            Basis::Prediction(estimate, prediction) => predicted(&estimate, &prediction).margin,
+            Basis::Estimate => measured.margin(),
         }
     }
+}
+
+/// What admission counts a running command by.
+enum Basis {
+    /// The jobs its clients and tools hold.
+    Jobs(Controlled),
+    /// One job, while it waits for its jobserver or its jobs at start.
+    OneJob(PerJob),
+    /// What its prediction from earlier runs says.
+    Prediction(Estimate, Prediction),
+    /// Its whole estimate, where it has one.
+    Estimate,
 }
 
 /// A running CI job, as its runner counts it.

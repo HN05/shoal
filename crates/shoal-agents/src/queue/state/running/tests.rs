@@ -1,4 +1,7 @@
-use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, ExpectedDuration};
+use shoal_protocol::{
+    model::CountedAt,
+    runs::{CommandKey, Estimate, EstimateSource, ExpectedDuration},
+};
 
 use super::super::MeasuredKind;
 use super::*;
@@ -58,7 +61,7 @@ fn a_running_build_reserves_what_admission_counts_it_at_under_the_machines_cap()
     let [running] = queue.running_oneshots().try_into().ok().unwrap();
     assert_eq!(running.reservation.holds, ByteCount(GIB));
     assert_eq!(running.reservation.reserves, ByteCount(3 * GIB));
-    assert_eq!(running.reservation.predicted_from, None);
+    assert_eq!(running.reservation.counted_at, CountedAt::Estimate);
 }
 
 #[test]
@@ -66,7 +69,9 @@ fn a_running_build_without_an_estimate_reserves_an_agents_start_beyond_the_cap()
     let queue = AgentQueue::default();
     let _admission = running(&queue, None);
     queue.keep_counting(counting(Some(GIB)));
-    assert_eq!(reserves(&queue), GIB);
+    let [running] = queue.running_oneshots().try_into().ok().unwrap();
+    assert_eq!(running.reservation.reserves, ByteCount(GIB));
+    assert_eq!(running.reservation.counted_at, CountedAt::AgentStart);
 }
 
 #[test]

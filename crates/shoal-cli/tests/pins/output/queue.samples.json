@@ -1533,8 +1533,11 @@
         "name": "fix-login",
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
+          "counted_at": {
+            "by": "prediction",
+            "runs": 3
+          },
           "holds": 2147483648,
-          "predicted_from": 3,
           "reserves": 1073741824
         },
         "runs": "test",
@@ -1554,6 +1557,9 @@
         },
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
+          "counted_at": {
+            "by": "estimate"
+          },
           "holds": 4294967296,
           "reserves": 8589934592
         },
@@ -1568,11 +1574,43 @@
         "name": "fix-login",
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "reservation": {
+          "counted_at": {
+            "by": "estimate"
+          },
           "holds": 1073741824,
           "reserves": 0
         },
         "runs": "lint",
         "space_id": "space 0"
+      },
+      {
+        "kind": "command",
+        "name": "fix-login",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "reservation": {
+          "counted_at": {
+            "by": "jobs",
+            "jobs": 4
+          },
+          "holds": 1073741824,
+          "reserves": 1073741824
+        },
+        "runs": "lint",
+        "space_id": "space 2"
+      },
+      {
+        "kind": "command",
+        "name": "fix-login",
+        "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+        "reservation": {
+          "counted_at": {
+            "by": "agent_start"
+          },
+          "holds": 1073741824,
+          "reserves": 0
+        },
+        "runs": "docs",
+        "space_id": "space 3"
       }
     ]
   }

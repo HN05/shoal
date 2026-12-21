@@ -60,10 +60,22 @@ pub struct QueueEntry {
 pub struct Reservation {
     pub holds: crate::byte_counts::ByteCount,
     pub reserves: crate::byte_counts::ByteCount,
-    /// How many earlier runs of its key its prediction read; none where it
-    /// reserves by its estimate.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub predicted_from: Option<u32>,
+    pub counted_at: CountedAt,
+}
+
+/// What admission counts a running build at, which its reservation reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum CountedAt {
+    /// What its prediction, from its curve so far matched against `runs`
+    /// earlier runs of its key, says it needs.
+    Prediction { runs: u32 },
+    /// Its whole estimate, which no prediction narrowed.
+    Estimate,
+    /// The `jobs` jobs it runs under a jobserver.
+    Jobs { jobs: u32 },
+    /// An agent's start, since it has no estimate.
+    AgentStart,
 }
 
 /// Why a waiting entry has not started, as the last admission pass and its

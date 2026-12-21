@@ -681,12 +681,16 @@ Use
 ```
 
 Under `Running`, each command, seed build and CI job on that machine then
-shows when it is predicted to end, what it holds and what admission
-reserves for it beyond that. A booking waits for those ends: a build with no
-predicted end, whose length is unknown or which ran past its prediction,
-leaves the booking of a build that needs its memory unknown. A paused
-command shows `paused` instead: it waits to resume as waiting work, so no
-booking waits for its end. A waiting entry's `left` is what this room leaves it once the work
+shows when it is predicted to end, what it holds, what admission reserves for
+it beyond that, and what admission counts it at: its prediction from its key's
+earlier runs once its curve matches them, its whole estimate until then, its
+jobs under a jobserver, or an agent's start without an estimate. Its reserve
+includes its margin, which the memory account above pools with the other
+builds' margins. A booking waits for those ends: a build with no predicted
+end, whose length is unknown or which ran past its prediction, leaves the
+booking of a build that needs its memory unknown. A paused command shows
+`paused` instead: it waits to resume as waiting work, so no booking waits for
+its end. A waiting entry's `left` is what this room leaves it once the work
 ranked above it took its share.
 
 ### Why an entry waits
@@ -829,10 +833,12 @@ Each `entry` gives:
   every priority.
 
 `running` lists the commands, seed builds and CI jobs each machine runs, each
-with its `reservation`, its `holds` and `reserves` bytes, its predicted
-`end`, either `{"state": "by", "at": <Unix seconds>}` or `{"state":
-"paused"}` and absent where it has no predicted end, and for another
-machine's, that `machine`. `loads` gives each listed machine's
+with its `reservation`, its `holds` and `reserves` bytes and the `counted_at`
+it reads, whose `by` is `prediction` with the earlier `runs` it read,
+`estimate`, `jobs` with their number, or `agent_start`, its predicted `end`,
+either `{"state": "by", "at": <Unix seconds>}` or `{"state": "paused"}` and
+absent where it has no predicted end, and for another machine's, that
+`machine`. `loads` gives each listed machine's
 `memory`, as [What holds the memory](#what-holds-the-memory) shows it: the
 `total`, `available` and `below_warning` bytes of RAM at its
 `warning_percent`, the `swap_covered` margins, the `outside` memory and its

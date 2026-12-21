@@ -42,7 +42,7 @@ fn a_task_space_reports_its_queued_seed_build_until_the_build_runs() {
     .unwrap();
     let build: RunningBuild = serde_json::from_value(serde_json::json!({
         "kind": "seed_build", "repository_id": "repo", "space_id": "task", "name": "seed build",
-        "reservation": {"holds": 0, "reserves": 0},
+        "reservation": {"holds": 0, "reserves": 0, "counted_at": {"by": "estimate"}},
     }))
     .unwrap();
     let status = |builds: Vec<RunningBuild>| {

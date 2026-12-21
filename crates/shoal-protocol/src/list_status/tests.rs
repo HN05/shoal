@@ -232,7 +232,7 @@ fn a_task_space_shows_its_queued_entry_until_its_build_runs() {
     .expect("a queue entry");
     let running: RunningBuild = serde_json::from_value(serde_json::json!({
         "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
-        "reservation": {"holds": 0, "reserves": 0},
+        "reservation": {"holds": 0, "reserves": 0, "counted_at": {"by": "estimate"}},
     }))
     .expect("a running build");
     let (queued, running) = (

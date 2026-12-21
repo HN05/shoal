@@ -167,7 +167,31 @@ async fn a_job_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
 /// A job that has run for `age` and is estimated to take `seconds`, none
 /// while unknown.
 fn aged(age: Duration, seconds: Option<u64>) -> JobLoad {
-    let estimate = shoal_protocol::runs::Estimate {
+    JobLoad {
+        cost: JobCost {
+            estimate: Some(estimate(seconds)),
+            ..JobCost::default()
+        },
+        ..unestimated(age)
+    }
+}
+
+/// A job that has run for `age` without an estimate.
+fn unestimated(age: Duration) -> JobLoad {
+    JobLoad {
+        space: None,
+        age,
+        cost: JobCost::default(),
+        prediction: None,
+        memory: None,
+        outlasting: None,
+        band: None,
+    }
+}
+
+/// An estimate of 1 GiB that a run takes `seconds`, none while unknown.
+fn estimate(seconds: Option<u64>) -> shoal_protocol::runs::Estimate {
+    shoal_protocol::runs::Estimate {
         memory: 1 << 30,
         source: shoal_protocol::runs::EstimateSource::Own,
         margin: None,
@@ -177,18 +201,6 @@ fn aged(age: Duration, seconds: Option<u64>) -> JobLoad {
             source: shoal_protocol::runs::EstimateSource::Own,
             errors: shoal_protocol::runs::EstimateSource::Own,
         }),
-    };
-    JobLoad {
-        space: None,
-        age,
-        cost: JobCost {
-            estimate: Some(estimate),
-            ..JobCost::default()
-        },
-        prediction: None,
-        memory: None,
-        outlasting: None,
-        band: None,
     }
 }
 
@@ -201,4 +213,13 @@ fn a_job_ends_once_its_expected_duration_passes_its_age() {
     );
     assert_eq!(ends_in(&aged(minutes(40), Some(30 * 60))), None);
     assert_eq!(ends_in(&aged(minutes(10), None)), None);
+}
+
+#[test]
+fn a_job_counts_at_its_whole_estimate_or_without_one_at_an_agents_start() {
+    assert_eq!(counted_at(&aged(Duration::ZERO, None)), CountedAt::Estimate);
+    assert_eq!(
+        counted_at(&unestimated(Duration::ZERO)),
+        CountedAt::AgentStart
+    );
 }

@@ -44,7 +44,7 @@ fn job(age: Duration, cost: JobCost) -> Activity {
     }
 }
 
-fn counted_memory(activity: Activity) -> Option<u64> {
+fn counted_memory((activity, _): (Activity, Option<CountedAt>)) -> Option<u64> {
     let Activity::Job { cost, .. } = activity else {
         panic!("{activity:?} is no job");
     };
@@ -118,7 +118,7 @@ fn a_running_job_its_runs_fit_counts_the_margin_of_its_jobs() {
         memory: 2 * GIB,
         errors: EstimateSource::Repository,
     };
-    assert_eq!(counted_margin(&counted), Some(margin));
+    assert_eq!(counted_margin(&counted.0), Some(margin));
     assert_eq!(counted_memory(counted), Some(8 * GIB + 2 * GIB));
 }
 
@@ -145,24 +145,36 @@ fn a_job_under_a_jobserver_counts_by_the_jobs_it_was_granted() {
         ends_in: None,
     };
     let running = job(Duration::from_secs(90), cost(true));
-    assert_eq!(
-        counted_memory(counted(running, Some(&controlled))),
-        Some(9 * GIB)
-    );
+    let counted = counted(running, Some(&controlled));
+    assert_eq!(counted.1, Some(CountedAt::Jobs { jobs: 4 }));
+    assert_eq!(counted_memory(counted), Some(9 * GIB));
 }
 
 #[test]
 fn a_job_starting_under_a_jobserver_counts_at_one_job() {
-    let starting = job(Duration::ZERO, cost(true));
-    assert_eq!(counted_memory(counted(starting, None)), Some(3 * GIB));
+    let starting = counted(job(Duration::ZERO, cost(true)), None);
+    assert_eq!(starting.1, Some(CountedAt::Jobs { jobs: 1 }));
+    assert_eq!(counted_memory(starting), Some(3 * GIB));
 }
 
 #[test]
 fn a_running_job_the_daemon_has_not_heard_from_counts_at_its_whole_estimate() {
-    let unreported = job(Duration::from_secs(90), cost(true));
-    assert_eq!(counted_memory(counted(unreported, None)), Some(20 * GIB));
-    let uncontrolled = job(Duration::ZERO, cost(false));
-    assert_eq!(counted_memory(counted(uncontrolled, None)), Some(20 * GIB));
+    let unreported = counted(job(Duration::from_secs(90), cost(true)), None);
+    assert_eq!(unreported.1, None, "as its runner counts it");
+    assert_eq!(counted_memory(unreported), Some(20 * GIB));
+    let uncontrolled = counted(job(Duration::ZERO, cost(false)), None);
+    assert_eq!(uncontrolled.1, None, "as its runner counts it");
+    assert_eq!(counted_memory(uncontrolled), Some(20 * GIB));
+}
+
+#[test]
+fn a_job_without_an_estimate_counts_at_an_agents_start() {
+    let unestimated = JobCost {
+        estimate: None,
+        ..cost(false)
+    };
+    let (_, at) = counted(job(Duration::from_secs(90), unestimated), None);
+    assert_eq!(at, Some(CountedAt::AgentStart));
 }
 
 #[test]
@@ -206,7 +218,7 @@ fn a_reported_job_counts_with_its_prediction_margin() {
         ends_in: None,
     };
     let running = job(Duration::from_secs(90), predicted);
-    let Activity::Job { cost, .. } = counted(running, Some(&controlled)) else {
+    let (Activity::Job { cost, .. }, _) = counted(running, Some(&controlled)) else {
         panic!("a job counts as a job");
     };
     assert_eq!(cost.memory(), Some(4 * GIB + GIB / 4));

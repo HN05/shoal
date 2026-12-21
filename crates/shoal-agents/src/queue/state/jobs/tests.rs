@@ -43,6 +43,8 @@ fn a_controlled_command_waits_at_one_job_and_runs_at_the_jobs_granted() {
     assert_eq!(*granted.lock().unwrap(), [2]);
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, 3 * GIB);
+    let [running] = queue.running_oneshots().try_into().ok().unwrap();
+    assert_eq!(running.reservation.counted_at, CountedAt::Jobs { jobs: 3 });
     let [(id, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
     assert_eq!(id, Build::Run(admission.id()));
     assert_eq!(controlled.young_jobs, 2);

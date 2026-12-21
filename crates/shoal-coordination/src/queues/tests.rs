@@ -314,7 +314,7 @@ impl crate::daemon::Queue for OneBuild {
         let build = serde_json::from_value(serde_json::json!({
             "kind": "command", "repository_id": "repo", "space_id": "work",
             "name": "work", "runs": "test",
-            "reservation": {"holds": 1024, "reserves": 2048},
+            "reservation": {"holds": 1024, "reserves": 2048, "counted_at": {"by": "estimate"}},
         }));
         Box::pin(async move { Ok(vec![build.unwrap()]) })
     }
@@ -379,7 +379,7 @@ fn another_machine_s_builds_and_memory_name_that_machine() {
     let build = serde_json::from_value(serde_json::json!({
         "kind": "command", "repository_id": "repo", "space_id": "work",
         "name": "work", "runs": "test",
-        "reservation": {"holds": 1024, "reserves": 2048},
+        "reservation": {"holds": 1024, "reserves": 2048, "counted_at": {"by": "estimate"}},
     }));
     let listed = Queues {
         running: vec![build.unwrap()],

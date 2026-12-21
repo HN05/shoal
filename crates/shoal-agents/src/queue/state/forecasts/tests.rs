@@ -1,6 +1,9 @@
 use shoal_curves::{Curve, FifoUse, READ_STEP, Recording};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, Margin, Tokens};
+use shoal_protocol::{
+    model::CountedAt,
+    runs::{CommandKey, Estimate, EstimateSource, Margin, Tokens},
+};
 
 use super::super::{AgentQueue, JobserverKnown, Measured, MeasuredKind};
 use super::*;
@@ -82,6 +85,12 @@ fn a_command_past_its_predicted_peak_counts_at_its_predicted_rest() {
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, GIB + 2 * GIB);
     assert_eq!(admission.kept().estimate, Some(10 * GIB));
+    assert_eq!(counted_at(&queue), CountedAt::Prediction { runs: 3 });
+}
+
+fn counted_at(queue: &AgentQueue) -> CountedAt {
+    let [running] = queue.running_oneshots().try_into().ok().unwrap();
+    running.reservation.counted_at
 }
 
 #[test]
@@ -116,6 +125,7 @@ fn a_command_without_a_prediction_counts_at_its_estimate() {
     admission.forecasts_with(forecast(1, None));
     admission.admit_now();
     assert_eq!(queue.running_measured()[0].expected, 10 * GIB);
+    assert_eq!(counted_at(&queue), CountedAt::Estimate);
 }
 
 #[test]

@@ -114,8 +114,7 @@ impl OneShot {
         Reservation {
             holds: ByteCount(self.using),
             reserves: ByteCount(reserves),
-            predicted_from: (self.prediction())
-                .map(|prediction| u32::try_from(prediction.neighbours).unwrap_or(u32::MAX)),
+            counted_at: self.counted_at(),
         }
     }
 }

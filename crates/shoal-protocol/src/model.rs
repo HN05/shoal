@@ -51,9 +51,9 @@ pub use merges::{
 };
 pub use ports::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion};
 pub use queue::{
-    CONTAINER_LABEL, EntryWait, HeldBy, HoldCause, MemoryLevel, MissingReading, NativePressure,
-    OpenLevels, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan, QueuedStart,
-    Reservation, RunnerLabels, StoppedSpace, WORKSPACE_LABEL, in_workspace_containers,
+    CONTAINER_LABEL, CountedAt, EntryWait, HeldBy, HoldCause, MemoryLevel, MissingReading,
+    NativePressure, OpenLevels, QueueAdmission, QueueEntry, QueueRequest, QueuedJob, QueuedPlan,
+    QueuedStart, Reservation, RunnerLabels, StoppedSpace, WORKSPACE_LABEL, in_workspace_containers,
 };
 pub use queues::{
     DiskProblem, DiskStatus, MachineEntry, PooledEntry, PredictedEnd, QueuePart, QueueTarget,

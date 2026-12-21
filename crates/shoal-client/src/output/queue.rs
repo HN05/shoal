@@ -1,6 +1,7 @@
 use shoal_protocol::{
     model::{
-        EntryWait, HeldBy, HoldCause, NativePressure, PredictedEnd, QueueEntry, Queues, Reservation,
+        CountedAt, EntryWait, HeldBy, HoldCause, NativePressure, PredictedEnd, QueueEntry, Queues,
+        Reservation,
     },
     queue::holds::{held_by_label, reading_label, size_label},
     runs::{Estimate, EstimateSource, ExpectedDuration},
@@ -135,16 +136,19 @@ pub fn running_end_label(end: Option<PredictedEnd>) -> String {
 }
 
 /// What a running build holds and reserves, and what that reservation
-/// reads, as in `holds 2.1 GiB, reserves 1.0 GiB more, predicted from 3
-/// earlier runs`.
+/// counts it at, as in `holds 2.1 GiB, reserves 1.0 GiB more, counted at
+/// its prediction from 3 earlier runs`.
 pub fn reservation_label(reservation: &Reservation) -> String {
-    let by = match reservation.predicted_from {
-        Some(1) => "predicted from 1 earlier run".to_owned(),
-        Some(runs) => format!("predicted from {runs} earlier runs"),
-        None => "by its estimate".to_owned(),
+    let at = match reservation.counted_at {
+        CountedAt::Prediction { runs: 1 } => "its prediction from 1 earlier run".to_owned(),
+        CountedAt::Prediction { runs } => format!("its prediction from {runs} earlier runs"),
+        CountedAt::Estimate => "its whole estimate".to_owned(),
+        CountedAt::Jobs { jobs: 1 } => "its 1 job".to_owned(),
+        CountedAt::Jobs { jobs } => format!("its {jobs} jobs"),
+        CountedAt::AgentStart => "an agent's start, having no estimate".to_owned(),
     };
     format!(
-        "holds {}, reserves {} more, {by}",
+        "holds {}, reserves {} more, counted at {at}",
         size_label(reservation.holds.0),
         size_label(reservation.reserves.0)
     )

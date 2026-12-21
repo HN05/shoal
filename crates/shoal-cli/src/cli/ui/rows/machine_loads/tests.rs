@@ -1,7 +1,7 @@
 use shoal_protocol::{
     byte_counts::ByteCount,
     hub::Machine,
-    model::{Bookings, MemoryAccount, Reservation, UseStep},
+    model::{Bookings, CountedAt, MemoryAccount, Reservation, UseStep},
     state::QueueKind,
     time::UnixTime,
 };
@@ -54,7 +54,7 @@ fn build(name: &str, on: Option<&str>) -> RunningBuild {
         reservation: Reservation {
             holds: ByteCount(GIB),
             reserves: ByteCount(GIB),
-            predicted_from: None,
+            counted_at: CountedAt::Estimate,
         },
         end: None,
         machine: on.map(machine),

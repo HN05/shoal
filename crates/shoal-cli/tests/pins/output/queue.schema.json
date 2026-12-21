@@ -69,6 +69,70 @@
     "CommitId": {
       "type": "string"
     },
+    "CountedAt": {
+      "oneOf": [
+        {
+          "properties": {
+            "by": {
+              "const": "prediction",
+              "type": "string"
+            },
+            "runs": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "by",
+            "runs"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "estimate",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "jobs",
+              "type": "string"
+            },
+            "jobs": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "by",
+            "jobs"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "agent_start",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Dependency": {
       "enum": [
         "blocked",
@@ -1884,18 +1948,13 @@
     },
     "Reservation": {
       "properties": {
+        "counted_at": {
+          "$ref": "#/$defs/CountedAt"
+        },
         "holds": {
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
-        },
-        "predicted_from": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
         },
         "reserves": {
           "format": "uint64",
@@ -1905,7 +1964,8 @@
       },
       "required": [
         "holds",
-        "reserves"
+        "reserves",
+        "counted_at"
       ],
       "type": "object"
     },

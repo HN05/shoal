@@ -78,7 +78,7 @@ fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
         reservation: shoal_protocol::model::Reservation {
             holds: shoal_protocol::byte_counts::ByteCount(0),
             reserves: shoal_protocol::byte_counts::ByteCount(0),
-            predicted_from: None,
+            counted_at: shoal_protocol::model::CountedAt::Estimate,
         },
         end: None,
         machine: None,

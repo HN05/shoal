@@ -86,17 +86,28 @@ fn an_estimate_without_a_margin_names_its_runs_alone() {
 }
 
 #[test]
-fn a_running_build_names_what_it_reserves_and_what_set_that() {
-    let reservation = |predicted_from| Reservation {
+fn a_running_build_names_what_it_reserves_and_what_admission_counts_it_at() {
+    let reservation = |counted_at| Reservation {
         holds: shoal_protocol::byte_counts::ByteCount(2 << 30),
         reserves: shoal_protocol::byte_counts::ByteCount(1 << 30),
-        predicted_from,
+        counted_at,
     };
     assert_eq!(
-        reservation_label(&reservation(Some(3))),
-        "holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs"
+        reservation_label(&reservation(CountedAt::Prediction { runs: 3 })),
+        "holds 2.0 GiB, reserves 1.0 GiB more, counted at its prediction from 3 earlier runs"
     );
-    assert!(reservation_label(&reservation(None)).ends_with("by its estimate"));
+    let ends = [
+        (CountedAt::Estimate, "its whole estimate"),
+        (CountedAt::Jobs { jobs: 4 }, "its 4 jobs"),
+        (
+            CountedAt::AgentStart,
+            "an agent's start, having no estimate",
+        ),
+    ];
+    for (counted_at, end) in ends {
+        let label = reservation_label(&reservation(counted_at));
+        assert!(label.ends_with(end), "{label}");
+    }
 }
 
 fn waiting(blockers: &[&str]) -> QueueEntry {

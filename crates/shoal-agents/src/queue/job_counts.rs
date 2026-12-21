@@ -4,7 +4,11 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{byte_counts::ByteCount, model::RunningBuild, rank::Band};
+use shoal_protocol::{
+    byte_counts::ByteCount,
+    model::{CountedAt, RunningBuild},
+    rank::Band,
+};
 
 use super::concurrency::{Build, Controlled, PerJob};
 use super::held_jobs::HeldJob;
@@ -45,8 +49,8 @@ impl Agents {
                 jobs.bands.insert(Build::Job(space.clone()), band);
             }
             let controlled = self.controlled_job(&job);
-            jobs.activities
-                .push(counted(job.activity, controlled.as_ref()));
+            let (activity, _) = counted(job.activity, controlled.as_ref());
+            jobs.activities.push(activity);
             jobs.controlled.extend(
                 controlled
                     .zip(job.space)
@@ -61,21 +65,26 @@ impl Agents {
     /// it counts the job at less what the job holds.
     pub async fn running_job_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
         let counting = self.agent_queue.counting();
-        let counted: HashMap<SpaceId, Option<u64>> = (daemon.jobs().job_activities().await?)
+        type Counted = (Option<u64>, Option<CountedAt>);
+        let counted: HashMap<SpaceId, Counted> = (daemon.jobs().job_activities().await?)
             .into_iter()
             .filter_map(|job| {
                 let controlled = self.controlled_job(&job);
-                let Activity::Job { cost, .. } = counted(job.activity, controlled.as_ref()) else {
+                let (Activity::Job { cost, .. }, at) = counted(job.activity, controlled.as_ref())
+                else {
                     return None;
                 };
-                Some((job.space?, cost.memory()))
+                Some((job.space?, (cost.memory(), at)))
             })
             .collect();
         let mut running = daemon.jobs().running_builds().await?;
         for build in &mut running {
-            if let Some(counted) = counted.get(&build.space_id) {
+            if let Some((memory, at)) = counted.get(&build.space_id) {
                 let holds = build.reservation.holds.0;
-                build.reservation.reserves = ByteCount(counting.reserves(*counted, holds));
+                build.reservation.reserves = ByteCount(counting.reserves(*memory, holds));
+                if let Some(at) = at {
+                    build.reservation.counted_at = *at;
+                }
             }
         }
         Ok(running)
@@ -100,8 +109,10 @@ impl Agents {
 /// `activity` as admission counts it: a job by its jobs where it runs
 /// under a jobserver, `controlled`, at one job while it starts under one,
 /// else at its whole estimate. A job the daemon has yet to hear from after
-/// a restart may run many jobs, as its earlier grant let it.
-fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
+/// a restart may run many jobs, as its earlier grant let it. Also returns
+/// the [`CountedAt`] where it differs from the runner's own count at the
+/// estimate, else `None`.
+fn counted(activity: Activity, controlled: Option<&Controlled>) -> (Activity, Option<CountedAt>) {
     let Activity::Job {
         age,
         cost,
@@ -109,23 +120,28 @@ fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
         outlasting,
     } = activity
     else {
-        return activity;
+        return (activity, None);
     };
     let starting = age.is_zero();
-    let cost = match (controlled, PerJob::of_job(&cost, cores())) {
+    let (cost, jobs) = match (controlled, PerJob::of_job(&cost, cores())) {
         (Some(controlled), _) => {
             let counted = (controlled.expected(), controlled.margin());
-            counted_by(cost, &controlled.per_job, counted)
+            let cost = counted_by(cost, &controlled.per_job, counted);
+            (cost, controlled.jobs())
         }
-        (None, Some(per_job)) if starting => at_one_job(cost, &per_job),
-        (None, _) => return activity,
+        (None, Some(per_job)) if starting => (at_one_job(cost, &per_job), 1),
+        (None, _) => {
+            let at = cost.memory().is_none().then_some(CountedAt::AgentStart);
+            return (activity, at);
+        }
     };
-    Activity::Job {
+    let activity = Activity::Job {
         age,
         cost,
         memory,
         outlasting,
-    }
+    };
+    (activity, Some(CountedAt::Jobs { jobs }))
 }
 
 /// What admission counts a waiting CI job at: one job where it will run
