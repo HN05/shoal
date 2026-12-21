@@ -15,6 +15,7 @@ def add(
     skip_setup: bool = False,
     yes: bool = False,
     space: Optional[Text] = None,
+    repo: Optional[Text] = None,
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Space:
     return _runtime.call(
@@ -25,6 +26,7 @@ def add(
             _runtime.switch("--skip-setup", skip_setup),
             _runtime.switch("--yes", yes),
             _runtime.value("--space", space),
+            _runtime.value("--repo", repo),
         ],
         [branch],
         stdin=stdin,

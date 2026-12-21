@@ -203,3 +203,35 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
     );
     reopened.store.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_space_without_a_repository_takes_on_an_issue_in_the_one_it_acts_in() {
+    let (root, manager) = manager().await;
+    let path = repository(root.path(), "repo");
+    git(&path, &["config", "protocol.allow", "never"]);
+    git(
+        &path,
+        &["remote", "add", "origin", "https://github.com/team/repo"],
+    );
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let user = shoal_ids::space_ids::SpaceId::root();
+    let url = "https://github.com/team/repo/issues/316";
+
+    manager
+        .links
+        .set_issue_in(
+            &*manager,
+            (&user, &repo.id),
+            &url.parse().unwrap(),
+            shoal_links::issue::Assignment::sole(Actor::User),
+        )
+        .await
+        .unwrap();
+
+    let links = manager.spaces.acting_space(&user).await.unwrap().links;
+    assert_eq!(links.issue().map(|issue| issue.url.url()), Some(url));
+}

@@ -26,6 +26,11 @@ impl Spaces for StandIn {
         Box::pin(async { Ok(space) })
     }
 
+    fn acting_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        let space = self.recorded_space(id);
+        Box::pin(async move { space.with_context(|| format!("no space {id}")) })
+    }
+
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
         let verified = self.ensure_in_place(&space.id);
         Box::pin(async { verified })

@@ -16,6 +16,7 @@ use super::super::{
 use crate::config::permissions::PermissionKey;
 use crate::protocol::{Body, WorkspaceMethod};
 use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::refusal::Reason;
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
 pub(super) async fn handle(
@@ -158,6 +159,8 @@ pub(super) async fn handle(
         ),
         WorkspaceMethod::AddWorktree {
             space,
+            repository,
+            directory,
             branch,
             base,
             issue,
@@ -168,7 +171,13 @@ pub(super) async fn handle(
             // A chat's preparation runs in an operation, whose worker an
             // exit would cut off.
             manager.gates.admit()?;
+            let repository = match repository {
+                Some(named) => Some(manager.repositories.repository(named).await?.id),
+                None => None,
+            };
             let added = shoal_spaces::workspace::added::AddedWorktree {
+                repository,
+                sent_from: directory_repository(manager, caller, directory).await?,
                 branch,
                 base,
                 issue: issue.map(|issue| (issue, claim)),
@@ -176,7 +185,7 @@ pub(super) async fn handle(
             };
             Body::WorkspaceStarted(
                 (manager.spaces)
-                    .add_worktree_for(&manager.daemon(), &space, added, env, caller)
+                    .add_worktree_for(&manager.daemon(), space.as_ref(), added, env, caller)
                     .await?,
             )
         }
@@ -300,6 +309,29 @@ pub(super) async fn handle(
     }))
 }
 
+/// The registered repository whose checkout `directory`, the one a request
+/// was sent from, lies in, if any.
+async fn directory_repository(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    directory: Option<std::path::PathBuf>,
+) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
+    let Some(directory) = directory else {
+        return Ok(None);
+    };
+    let current = shoal_selectors::Current::Repository;
+    let resolved = shoal_resolver::resolve_current(&**manager, caller, Some(&directory), current);
+    let resolved = match resolved.await {
+        Ok(resolved) => resolved,
+        Err(error) if Reason::of(&error) == Some(Reason::NotFound) => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let shoal_protocol::entities::Entity::Repository { id, .. } = resolved.entity else {
+        anyhow::bail!("{} is no repository", resolved.selector);
+    };
+    Ok(Some(id))
+}
+
 impl Checked for WorkspaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
@@ -371,6 +403,8 @@ impl Scoped for WorkspaceMethod {
             OutsideReach::together([copied, placed])?;
         }
         Ok(match self {
+            // A worktree for the caller's own space.
+            WorkspaceMethod::AddWorktree { space: None, .. } => None,
             // A copy's source is confined as a copy that starts a space is,
             // which tells a scoped caller what to do about a removed one.
             WorkspaceMethod::CopyOrigin { source } => {
@@ -400,7 +434,8 @@ impl Scoped for WorkspaceMethod {
                 parent: workspace, ..
             }
             | WorkspaceMethod::AddWorktree {
-                space: workspace, ..
+                space: Some(workspace),
+                ..
             }
             | WorkspaceMethod::InspectWorkspace { workspace, .. }
             | WorkspaceMethod::VerifyWorkspace { workspace, .. }
@@ -539,3 +574,6 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::WorkspaceHook { .. } => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -54,8 +54,9 @@ pub enum WorktreeCommand {
     ///
     /// The worktree's setup runs before the command returns. A space that
     /// works in a worktree writes and holds the new one, and its agent goes
-    /// on working where it does. A chat works in the new worktree, and its
-    /// agent restarts there after its turn.
+    /// on working where it does, as space 0 does from your terminal. A chat
+    /// works in the new worktree, and its agent restarts there after its
+    /// turn.
     Add(WorktreeAddArgs),
     /// Remove a worktree for every space with access to it.
     ///
@@ -72,8 +73,8 @@ pub struct WorktreeAddArgs {
     /// Git branch name; without one, --issue names it, else the space's
     /// linked issue.
     pub branch: Option<String>,
-    /// Link and claim a forge issue, by number or URL, which names the
-    /// branch.
+    /// A forge issue, by number or URL, which names the branch and which
+    /// the space links and claims.
     #[arg(short = 'i', long, value_parser = super::issue_input)]
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     /// Starting Git ref of the new branch, or a space whose branch it starts
@@ -87,9 +88,15 @@ pub struct WorktreeAddArgs {
     /// Assign the issue even while another space works it.
     #[arg(short = 'y', long)]
     pub yes: bool,
-    /// The space that adds it; defaults to your own, else a picker.
+    /// The space that adds it; defaults to your own, which is space 0 in
+    /// your terminal.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
+    /// The repository of the new worktree, by name, number or path, for a
+    /// space without a repository of its own, such as space 0; defaults to
+    /// the one the current directory is in.
+    #[arg(short = 'r', long, value_name = "REPOSITORY")]
+    pub repo: Option<String>,
 }
 
 #[derive(Debug, Args)]

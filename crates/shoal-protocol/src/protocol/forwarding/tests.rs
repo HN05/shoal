@@ -209,3 +209,34 @@ fn a_move_and_the_read_of_its_package_reach_the_machine_that_keeps_a_removed_rec
     let stopping = Operation::Removal(RemovalMethod::CheckStop { space });
     assert_eq!(stopping.kept(), None);
 }
+
+#[test]
+fn an_added_worktree_goes_to_the_space_it_names_without_the_callers_directory() {
+    let added = |space: Option<SpaceSelector>| {
+        Operation::Workspace(crate::protocol::WorkspaceMethod::AddWorktree {
+            space,
+            repository: None,
+            directory: Some("/home/user/app".into()),
+            branch: Some("fix".into()),
+            base: None,
+            issue: None,
+            claim: Default::default(),
+            options: Default::default(),
+            env: Some(Default::default()),
+        })
+    };
+    assert_eq!(added(None).target(), None);
+    let space = SpaceSelector::Number(3.into());
+    let mut named = added(Some(space.clone()));
+    assert_eq!(named.target(), Some(Target::Space(&space)));
+
+    named.leave_caller_machine();
+
+    let Operation::Workspace(crate::protocol::WorkspaceMethod::AddWorktree {
+        directory, env, ..
+    }) = named
+    else {
+        unreachable!("the request stays an added worktree");
+    };
+    assert_eq!((directory, env), (None, None));
+}

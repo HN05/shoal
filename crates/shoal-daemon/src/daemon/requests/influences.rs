@@ -59,9 +59,9 @@ impl Influencing for Operation {
             Self::Agent(method) => method.influence(),
             Self::Conversion(method) => method.influence(),
             // A chat's agent moves into the worktree it adds.
-            Self::Workspace(WorkspaceMethod::AddWorktree { space, .. }) => {
-                Some(Influenced::of(space, InfluenceKind::Conversion))
-            }
+            Self::Workspace(WorkspaceMethod::AddWorktree {
+                space: Some(space), ..
+            }) => Some(Influenced::of(space, InfluenceKind::Conversion)),
             Self::Daemon(_)
             | Self::Repository(_)
             | Self::Workspace(_)

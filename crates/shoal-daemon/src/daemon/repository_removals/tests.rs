@@ -62,7 +62,9 @@ async fn a_preview_lists_a_held_worktree_under_its_holder_with_its_work() {
         .await
         .unwrap();
     let added = shoal_spaces::workspace::added::AddedWorktree {
-        branch: "second".into(),
+        repository: None,
+        sent_from: None,
+        branch: Some("second".into()),
         base: None,
         issue: None,
         options: crate::protocol::CreationOptions {
@@ -73,7 +75,7 @@ async fn a_preview_lists_a_held_worktree_under_its_holder_with_its_work() {
     let held = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&holder.id),
+            Some(&SpaceSelector::id(&holder.id)),
             added,
             None,
             Caller::root(),

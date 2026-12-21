@@ -68,8 +68,10 @@ async fn an_agent_adds_worktrees_for_the_spaces_its_scope_reaches() {
 
     for (chat, allowed) in [(&lead, true), (&talk, true), (&other, false)] {
         let mut convert = crate::protocol::WorkspaceMethod::AddWorktree {
-            space: SpaceSelector::id(&chat.id),
-            branch: "fix-login".into(),
+            space: Some(SpaceSelector::id(&chat.id)),
+            repository: None,
+            directory: None,
+            branch: Some("fix-login".into()),
             base: None,
             issue: None,
             claim: Default::default(),

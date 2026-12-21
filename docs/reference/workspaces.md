@@ -261,22 +261,33 @@ shoal worktree add fix-login        # A new branch from the default branch
 shoal worktree add --issue 42       # Take on issue 42, which names the branch
 shoal worktree add                  # The space's linked issue names the branch
 shoal worktree add part --base fix  # From another ref or space's branch
+shoal worktree add fix -r app       # From your terminal, in repository app
 ```
 
 `shoal worktree add [BRANCH]` adds a worktree on a new branch for your space.
 The branch takes a suffix when the name is taken, as `shoal create` gives one.
 Its setup runs before the command returns, unless `--skip-setup`, after which
-`shoal setup w12` runs it. `--space` names the space that adds it.
+`shoal setup w12` runs it. `--space` names the space that adds it, by default
+your own: an agent's space, or space 0, which stands for you, from your
+terminal.
 
-A space that works in a worktree writes and holds the new one, while its
-agent goes on working where it does. A chat works in the new worktree from
-then on: its agent restarts there once its turn ends, resuming its session
-in the mode and agent tool it has. `shoal convert agent` changes the tool.
+A space with a repository adds the worktree in that repository. One that
+works in a worktree writes and holds the new one, while its agent goes on
+working where it does. A chat works in the new worktree from then on: its
+agent restarts there once its turn ends, resuming its session in the mode and
+agent tool it has. `shoal convert agent` changes the tool.
 
-`--issue` links the issue to the space and assigns it, as `shoal link` does,
-before the worktree is made. Another space that works the issue refuses it
-until a terminal confirms or `--yes` shares it. Without a branch or `--issue`,
-the issue the space links names the branch.
+A space without a repository of its own, such as space 0 or an
+orchestrator's chat, may add a worktree in any repository: the one
+`-r`/`--repo` names, else the one the current directory is in. It holds the
+new worktree. A space with a repository refuses another `--repo`.
+
+`--issue` names the branch. It also links the issue to the space and assigns
+it, as `shoal link` does, before the worktree is made. Another space that
+works the issue refuses it until a terminal confirms or `--yes` shares it.
+A space without a repository takes the issue on in the new worktree's
+repository. Without a branch or `--issue`, the issue the space links names
+the branch.
 
 ## Read another space's worktree
 

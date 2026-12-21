@@ -9,7 +9,9 @@ use super::AddedWorktree;
 
 fn branch(name: &str, options: CreationOptions) -> AddedWorktree {
     AddedWorktree {
-        branch: name.into(),
+        repository: None,
+        sent_from: None,
+        branch: Some(name.into()),
         base: None,
         issue: None,
         options,
@@ -27,7 +29,7 @@ async fn a_workspace_adds_a_worktree_it_writes_and_holds_waiting_for_its_setup()
     let added = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&space.id),
+            Some(&SpaceSelector::id(&space.id)),
             branch("second", CreationOptions::default()),
             None,
             Caller::root(),
@@ -61,7 +63,7 @@ async fn a_chat_works_in_the_worktree_it_adds_in_the_mode_it_has() {
     let started = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&chat.id),
+            Some(&SpaceSelector::id(&chat.id)),
             branch("second", CreationOptions::default()),
             None,
             Caller::root(),
@@ -95,7 +97,7 @@ async fn a_space_being_removed_adds_no_worktree() {
     let refused = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&space.id),
+            Some(&SpaceSelector::id(&space.id)),
             branch("second", CreationOptions::default()),
             None,
             Caller::root(),
@@ -128,7 +130,7 @@ async fn a_space_adds_two_worktrees_at_once() {
         };
         (manager.spaces).add_worktree_for(
             &daemon,
-            &selector,
+            Some(&selector),
             branch(name, options),
             None,
             Caller::root(),
@@ -167,7 +169,7 @@ async fn a_held_worktree_takes_its_seed_at_once_and_an_own_one_after_the_build()
     let added = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&space.id),
+            Some(&SpaceSelector::id(&space.id)),
             branch("second", options),
             None,
             Caller::root(),
@@ -226,7 +228,13 @@ async fn a_space_takes_on_the_issue_it_adds_a_worktree_for() {
     };
 
     (manager.spaces)
-        .add_worktree_for(&manager.daemon(), &selector, added, None, Caller::root())
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&selector),
+            added,
+            None,
+            Caller::root(),
+        )
         .await
         .unwrap();
 
@@ -250,7 +258,7 @@ async fn an_issue_the_space_cannot_take_on_adds_no_worktree() {
     let refused = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&space.id),
+            Some(&SpaceSelector::id(&space.id)),
             added,
             None,
             Caller::root(),
@@ -265,4 +273,212 @@ async fn an_issue_the_space_cannot_take_on_adds_no_worktree() {
             [own] if own.worktree.id == space.repository.worktree.id),
         "{accesses:?}"
     );
+}
+
+#[tokio::test]
+async fn space_0_holds_a_worktree_it_adds_in_the_repository_it_names() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let options = CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        ..branch("second", options)
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    let worktree = &started.workspace.repository.worktree.id;
+    assert_eq!(started.workspace.id, root);
+    assert_eq!(started.workspace.repository_id(), &repository.id);
+    let state = manager.store.state();
+    let accesses = crate::accesses::records::accessors(&state, worktree);
+    assert!(
+        matches!(accesses.as_slice(),
+            [access] if access.space == root && access.hold && access.access == Access::Write),
+        "{accesses:?}"
+    );
+}
+
+#[tokio::test]
+async fn space_0_adds_no_worktree_without_a_repository() {
+    let manager = Fixture::new().await;
+
+    let refused = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            None,
+            branch("second", CreationOptions::default()),
+            None,
+            Caller::root(),
+        )
+        .await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("--repo"), "{error}");
+}
+
+#[tokio::test]
+async fn a_space_without_a_repository_adds_in_the_one_it_was_sent_from() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let added = AddedWorktree {
+        sent_from: Some(repository.id.clone()),
+        ..branch("second", skipping())
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    assert_eq!(started.workspace.repository_id(), &repository.id);
+}
+
+#[tokio::test]
+async fn a_chat_without_a_repository_holds_the_worktree_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("lead", "orchestrate", None, None).await;
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        ..branch("second", skipping())
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert!(started.operation.is_none(), "the chat moves nowhere");
+    assert_eq!(started.workspace.id, chat.id);
+    let state = manager.store.state();
+    assert_eq!(shoal_store::spaces::worktree_of(&state, &chat.id), None);
+}
+
+#[tokio::test]
+async fn a_workspace_adds_no_worktree_in_another_repository() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let other = manager.repository("other").await;
+    let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let added = AddedWorktree {
+        repository: Some(other.id.clone()),
+        ..branch("second", skipping())
+    };
+
+    let refused = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&space.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await;
+
+    let error = format!("{:#}", refused.unwrap_err());
+    assert!(error.contains("leave out --repo"), "{error}");
+}
+
+fn skipping() -> CreationOptions {
+    CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn the_issue_a_space_takes_on_names_the_branch_it_adds() {
+    use shoal_protocol::links::issue::Claim;
+    let (manager, _) = taking_issues(false).await;
+    let repository = manager.repository("repo").await;
+    let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let added = AddedWorktree {
+        branch: None,
+        issue: Some((issue_url().into(), Claim::Sole)),
+        ..branch("unused", CreationOptions::default())
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&space.id)),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    let title = format!("Issue {}", issue_url());
+    let named = shoal_core::launches::workspace::issue_branch(7, &title);
+    let branch = started.workspace.branch().map(|branch| branch.as_str());
+    assert_eq!(branch, Some(named.as_str()));
+}
+
+#[test]
+fn the_issue_taken_on_else_the_linked_one_names_the_branch() {
+    use shoal_protocol::links::issue::Claim;
+    use shoal_protocol::model::{LinkedItem, SpaceLinks};
+    let linked: crate::forge::items::reference::ItemRef =
+        "http://127.0.0.1:1/team/repo/issues/3".parse().unwrap();
+    let links = SpaceLinks {
+        issues: vec![LinkedItem {
+            url: linked.clone(),
+            title: None,
+        }],
+        ..Default::default()
+    };
+    let taken = (issue_url().into(), Claim::Sole);
+
+    let named = |taken, links| super::naming_issue(taken, links).map_err(|error| error.to_string());
+
+    assert_eq!(named(Some(&taken), &links), Ok(issue_url().into()));
+    assert_eq!(named(None, &links), Ok(linked.into()));
+    let none = SpaceLinks::default();
+    let unlinked = named(None, &none).unwrap_err();
+    assert!(unlinked.contains("link the space's issue"), "{unlinked}");
+}
+
+#[tokio::test]
+async fn space_0_takes_on_the_issue_that_names_its_branch() {
+    use shoal_protocol::links::issue::Claim;
+    let (manager, issues) = taking_issues(false).await;
+    let repository = manager.repository("repo").await;
+    let root = shoal_ids::space_ids::SpaceId::root();
+    let added = AddedWorktree {
+        repository: Some(repository.id.clone()),
+        branch: None,
+        issue: Some((issue_url().into(), Claim::Sole)),
+        ..branch("unused", skipping())
+    };
+
+    let started = (manager.spaces)
+        .add_worktree_for(&manager.daemon(), None, added, None, Caller::root())
+        .await
+        .unwrap();
+
+    let title = format!("Issue {}", issue_url());
+    let named = shoal_core::launches::workspace::issue_branch(7, &title);
+    let branch = started.workspace.branch().map(|branch| branch.as_str());
+    assert_eq!(branch, Some(named.as_str()));
+    let taken = (SpaceSelector::id(&root), issue_url().into(), Claim::Sole);
+    assert_eq!(*issues.lock().unwrap(), [taken]);
 }

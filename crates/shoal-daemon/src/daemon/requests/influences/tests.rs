@@ -103,8 +103,10 @@ fn a_conversion_influences_the_agent_it_restarts() {
 #[test]
 fn an_added_worktree_influences_the_agent_it_may_restart() {
     let added = Operation::Workspace(WorkspaceMethod::AddWorktree {
-        space: reviewer(),
-        branch: "fix-login".into(),
+        space: Some(reviewer()),
+        repository: None,
+        directory: None,
+        branch: Some("fix-login".into()),
         base: None,
         issue: None,
         claim: Default::default(),

@@ -14,7 +14,9 @@ async fn every_worktree_lists_a_held_worktree_as_its_holder_acts_in_it() {
         .await
         .unwrap();
     let added = AddedWorktree {
-        branch: "second".into(),
+        repository: None,
+        sent_from: None,
+        branch: Some("second".into()),
         base: None,
         issue: None,
         options: CreationOptions::default(),
@@ -22,7 +24,7 @@ async fn every_worktree_lists_a_held_worktree_as_its_holder_acts_in_it() {
     let held = (manager.spaces)
         .add_worktree_for(
             &manager.daemon(),
-            &SpaceSelector::id(&space.id),
+            Some(&SpaceSelector::id(&space.id)),
             added,
             None,
             Caller::root(),

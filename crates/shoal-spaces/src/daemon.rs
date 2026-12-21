@@ -239,6 +239,16 @@ pub trait Links: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
 
+    /// As [`Self::set_issue`] does for the space `id`, found by its ID,
+    /// acting in `repository` when the space has no repository of its own.
+    fn set_issue_in<'a>(
+        &'a self,
+        space_in: (&'a SpaceId, &'a RepositoryId),
+        input: &'a ItemInput,
+        title_and_claim: (Option<String>, Claim),
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<String>>>;
+
     fn check_new_plan<'a>(
         &'a self,
         url: &'a ItemRef,

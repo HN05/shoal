@@ -3,6 +3,7 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
 use shoal_protocol::model::{Relation, SpaceLinks};
@@ -90,6 +91,29 @@ impl Links for NothingLinked {
             }
             TakenIssues::Recorded(issues) => {
                 let set = (selector.clone(), input.clone(), title_and_claim.1);
+                issues.lock().unwrap().push(set);
+                Box::pin(async { Ok(Vec::new()) })
+            }
+            TakenIssues::Refused => {
+                Box::pin(async { anyhow::bail!("another space works the issue") })
+            }
+        }
+    }
+
+    fn set_issue_in<'a>(
+        &'a self,
+        (id, repository): (&'a SpaceId, &'a RepositoryId),
+        input: &'a ItemInput,
+        title_and_claim: (Option<String>, Claim),
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
+        match &self.issues {
+            TakenIssues::Unsupplied => {
+                let space_in = (id, repository);
+                Links::set_issue_in(&Absent, space_in, input, title_and_claim, caller)
+            }
+            TakenIssues::Recorded(issues) => {
+                let set = (SpaceSelector::id(id), input.clone(), title_and_claim.1);
                 issues.lock().unwrap().push(set);
                 Box::pin(async { Ok(Vec::new()) })
             }

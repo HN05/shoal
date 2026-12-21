@@ -30,6 +30,10 @@ impl Spaces for Manager {
         Box::pin(self.spaces.find_space(id))
     }
 
+    fn acting_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
+        Box::pin(self.spaces.acting_space(id))
+    }
+
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.verify_space(self, space))
     }

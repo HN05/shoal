@@ -123,6 +123,23 @@ impl Spaces {
         here_else_listed(daemon, selector, here, with_task_elsewhere).await
     }
 
+    /// The space `id` as it acts for itself, a built-in one such as space 0
+    /// included, which no selector names.
+    pub async fn acting_space(&self, id: &SpaceId) -> Result<Space> {
+        if let Some(space) = self.find_space(id).await? {
+            return Ok(space);
+        }
+        let (owner, records) = (self.root_dir_owner(), self.records.clone());
+        let workdir = self.config.current().root_dir(&self.paths)?;
+        let built_in = (self.store)
+            .read(move |db| crate::chats::built_in_spaces(db, &*records, &owner, &workdir))
+            .await?;
+        match built_in.into_iter().find(|space| space.id == *id) {
+            Some(space) => Ok(space),
+            None => Err(self.missing_space(&SpaceSelector::id(id)).await),
+        }
+    }
+
     pub async fn space_by_id(&self, id: &SpaceId) -> Result<Space> {
         match self.find_space(id).await? {
             Some(space) => Ok(space),

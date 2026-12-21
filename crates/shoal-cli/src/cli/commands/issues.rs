@@ -2,7 +2,7 @@ use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 
 use crate::{
-    cli::{client, context::Context, ui},
+    cli::{context::Context, ui},
     forge::{
         ForgeRepo,
         items::{link::ItemKind, reference::ItemInput},
@@ -131,17 +131,6 @@ pub(super) async fn item_repository(
     )
 }
 
-pub(in crate::cli) struct Issue {
-    pub(in crate::cli) number: u64,
-    pub(in crate::cli) title: String,
-}
-
-impl Issue {
-    pub fn branch_name(&self) -> String {
-        crate::launches::workspace::issue_branch(self.number, &self.title)
-    }
-}
-
 /// Where a command reads from the forge of `repo`: the workspace or chat
 /// this runs in, whose scope reads only there, when it is of `repo`, else
 /// the repository's registered checkout.
@@ -158,24 +147,6 @@ pub(in crate::cli) async fn read_context(ctx: &Context, repo: &Repository) -> Re
         return Ok(ItemContext::space(SpaceSelector::id(&space.id)));
     }
     Ok(ItemContext::Checkout(repo.id.clone()))
-}
-
-pub(in crate::cli) async fn load(
-    ctx: &Context,
-    context: ItemContext,
-    input: impl Into<ItemInput>,
-) -> Result<Issue> {
-    let issue = client::issue_details(&ctx.paths, context, input.into()).await?;
-    Ok(Issue::from(issue))
-}
-
-impl From<crate::forge::items::issue::IssueDetails> for Issue {
-    fn from(issue: crate::forge::items::issue::IssueDetails) -> Self {
-        Self {
-            number: issue.number.get(),
-            title: issue.title,
-        }
-    }
 }
 
 #[cfg(test)]

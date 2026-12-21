@@ -284,6 +284,22 @@ impl shoal_spaces::daemon::Links for Manager {
         Box::pin(self.links.set_issue(self, selector, input, assignment))
     }
 
+    fn set_issue_in<'a>(
+        &'a self,
+        space_in: (&'a SpaceId, &'a RepositoryId),
+        input: &'a ItemInput,
+        (title, claim): (Option<String>, Claim),
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<Vec<String>>> {
+        let assignment = Assignment {
+            title,
+            assigner: caller.actor(),
+            origin: shoal_links::assignment::Origin::Existing,
+            sharing: Sharing::Asked(claim),
+        };
+        Box::pin(self.links.set_issue_in(self, space_in, input, assignment))
+    }
+
     fn check_new_plan<'a>(
         &'a self,
         url: &'a ItemRef,

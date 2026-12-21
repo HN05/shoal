@@ -151,7 +151,7 @@ impl Links {
         found.map(Some)
     }
 
-    async fn space_acting_in(
+    pub(crate) async fn space_acting_in(
         &self,
         daemon: &dyn Daemon,
         space: Space,

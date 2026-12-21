@@ -54,8 +54,10 @@ impl Spaces {
         let warnings = match &conversion.issue {
             Some(input) => {
                 let chat = &converting.chat;
+                let checkout = self.chat_checkout_path(&**daemon, chat).await?;
                 let issue = (input.clone(), conversion.claim);
-                (self.take_on_issue(&**daemon, chat, &issue, caller)).await?
+                let space_in = (&chat.id, &repository);
+                (self.take_on_issue(&**daemon, space_in, &checkout, &issue, caller)).await?
             }
             None => Vec::new(),
         };

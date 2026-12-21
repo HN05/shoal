@@ -24,6 +24,7 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
     },
 };
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     links::issue::{Claim, Registration},
@@ -95,6 +96,21 @@ impl Links {
             .await
     }
 
+    /// As [`Self::set_issue`] does for the space `id`, found by its ID,
+    /// acting in `repository` when the space has no repository of its own.
+    pub async fn set_issue_in(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        (id, repository): (&SpaceId, &RepositoryId),
+        input: &ItemInput,
+        assignment: Assignment,
+    ) -> Result<Vec<String>> {
+        let _claim = self.claims.space_items([id]).await?;
+        let space = daemon.spaces().acting_space(id).await?;
+        let space = self.space_acting_in(daemon, space, repository).await?;
+        self.assign_issue(daemon, space, input, assignment).await
+    }
+
     pub async fn set_issue_gated(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -103,6 +119,18 @@ impl Links {
         assignment: Assignment,
     ) -> Result<Vec<String>> {
         let space = self.link_space(daemon, selector).await?;
+        self.assign_issue(daemon, space, input, assignment).await
+    }
+
+    /// Links and assigns the issue `input` names to `space`, under the
+    /// claim on its items the caller holds.
+    async fn assign_issue(
+        self: &Arc<Self>,
+        daemon: &dyn Daemon,
+        space: crate::space::LinkSpace,
+        input: &ItemInput,
+        assignment: Assignment,
+    ) -> Result<Vec<String>> {
         daemon.spaces().verify_space(&space).await?;
         let (forge, url) = self.issue_forge(space.origin_path(), input).await?;
         let elsewhere = (self.claim_elsewhere(daemon, &space.id, &url, &assignment)).await?;

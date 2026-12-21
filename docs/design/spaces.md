@@ -1402,6 +1402,15 @@ it did. `shoal worktree add` is that creation on a new branch, whose setup
 then runs as the space's in the new worktree. The creation's steps act on
 that worktree, not on the one the space works in.
 
+A space without a repository of its own may act in any repository, so it
+holds a worktree `shoal worktree add` makes in the repository the request
+names, or in the one whose registered checkout the request was sent from.
+Space 0, which stands for the user, is such a space, as is an orchestrator's
+chat, so a worktree the user adds from a terminal has a holder from the
+start, as every worktree has a space with access to it. The rule follows
+from the space's repository, never from which space it is, so a request
+without `--space` reads the caller's own space by its ID.
+
 A worktree that stays loses its worker when the removal takes that space,
 and stays for its holders. The removal still stops the worker's processes
 and takes its containers, simulators and leases down. It holds the

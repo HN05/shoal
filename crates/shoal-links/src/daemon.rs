@@ -72,6 +72,10 @@ pub trait Spaces: Send + Sync {
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
+    /// The space `id` as it acts for itself, a built-in one such as space 0
+    /// included.
+    fn acting_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
+
     fn verify_space<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<()>>;
 
     fn select_items<'a>(

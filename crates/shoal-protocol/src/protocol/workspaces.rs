@@ -71,16 +71,25 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    /// Add a worktree on a new branch `branch`, from `base`, for `space`,
-    /// which takes on `issue` first, as `claim` says. A space that works in
+    /// Add a worktree on a new branch for `space`, else for the caller's
+    /// own space. The branch is `branch`, else the one `issue` names, else
+    /// the one the space's linked issue names, and starts from `base`. The
+    /// space takes on `issue` first, as `claim` says. A space that works in
     /// a worktree writes and holds the new one while its agent goes on
-    /// working where it does. A chat works in it, preparing it with `env`
-    /// as [`super::OperationMethod::StartOperation`] takes it, and its
-    /// agent restarts there once its turn ends. Answers with
-    /// [`super::Body::WorkspaceStarted`].
+    /// working where it does. A space without a repository holds it too, in
+    /// `repository`, else in the registered one `directory` lies in. A chat works in it,
+    /// preparing it with `env` as [`super::OperationMethod::StartOperation`]
+    /// takes it, and its agent restarts there once its turn ends. Answers
+    /// with [`super::Body::WorkspaceStarted`].
     AddWorktree {
-        space: SpaceSelector,
-        branch: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::repository::Selector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        directory: Option<std::path::PathBuf>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
         base: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         issue: Option<crate::forge::items::reference::ItemInput>,
@@ -337,10 +346,9 @@ impl WorkspaceMethod {
             | Self::RefreshWorkspace { workspace }
             | Self::KeepAgentEnvironment { workspace, .. }
             | Self::CreatePendingWorktree { workspace, .. }
-            | Self::WorkspaceHook { workspace, .. }
-            | Self::AddWorktree {
-                space: workspace, ..
-            } => Some(Target::Space(workspace)),
+            | Self::WorkspaceHook { workspace, .. } => Some(Target::Space(workspace)),
+            // A worktree for the caller's own space is added where it runs.
+            Self::AddWorktree { space, .. } => space.as_ref().map(Target::Space),
             // A creation names the space it goes below, which a start below
             // another machine's space takes where the caller runs.
             Self::OpenBranch { .. }

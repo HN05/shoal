@@ -106,8 +106,12 @@ impl Operation {
             Self::Operations(
                 OperationMethod::StartMove { env, .. }
                 | OperationMethod::StartOperation { env, .. },
-            )
-            | Self::Workspace(WorkspaceMethod::AddWorktree { env, .. }) => *env = None,
+            ) => *env = None,
+            // A directory of the caller's machine, and its environment.
+            Self::Workspace(WorkspaceMethod::AddWorktree { env, directory, .. }) => {
+                *env = None;
+                *directory = None;
+            }
             // A process of this machine, which that machine has none of.
             Self::Removal(RemovalMethod::StopProcesses { requester, .. }) => *requester = None,
             // Its references, which the caller's machine wrote out.

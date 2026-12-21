@@ -167,6 +167,8 @@ pub async fn keep_agent_environment(
 pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
     let AddedWorktree {
         space,
+        repository,
+        directory,
         branch,
         base,
         issue,
@@ -176,6 +178,8 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
     } = added;
     Prepared::new(WorkspaceMethod::AddWorktree {
         space,
+        repository,
+        directory,
         branch,
         base,
         issue,
@@ -185,12 +189,18 @@ pub fn add_worktree(added: AddedWorktree) -> Prepared<StartedWorkspace> {
     })
 }
 
-/// A worktree on a new branch `branch`, from `base`, for `space`, which
-/// takes on `issue` as `claim` says. A chat prepares it with `env`.
+/// A worktree on a new branch for `space`, else for the caller's own
+/// space. The branch is `branch`, else the one an issue names, and starts
+/// from `base`. The space takes on `issue` as `claim` says. A space without
+/// a repository adds it in `repository`, else in the one `directory` lies
+/// in. A chat prepares it
+/// with `env`.
 #[derive(Debug, Clone)]
 pub struct AddedWorktree {
-    pub space: SpaceSelector,
-    pub branch: String,
+    pub space: Option<SpaceSelector>,
+    pub repository: Option<Selector>,
+    pub directory: Option<PathBuf>,
+    pub branch: Option<String>,
     pub base: Option<String>,
     pub issue: Option<shoal_protocol::forge::items::reference::ItemInput>,
     pub claim: shoal_protocol::links::issue::Claim,
