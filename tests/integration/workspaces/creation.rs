@@ -700,7 +700,7 @@ fn work_setup_skip_accepts_a_failed_setup() {
     let path = fixture.space(&fixture.id("skipped"))["path"].clone();
     assert!(
         !fixture
-            .run(&["adopt", path.as_str().unwrap()])
+            .run(&["worktree", "add", "--adopt", path.as_str().unwrap()])
             .status
             .success()
     );

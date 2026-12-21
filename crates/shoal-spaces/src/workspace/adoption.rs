@@ -17,36 +17,9 @@ use shoal_refs::BranchName;
 use std::path::{Path, PathBuf};
 
 impl Spaces {
-    pub async fn adopt_workspace(
-        &self,
-        daemon: &dyn Daemon,
-        repository: impl Into<crate::repository::Selector>,
-        path: &Path,
-        copy: bool,
-    ) -> Result<Workspace> {
-        let (repo, git) = daemon
-            .repositories()
-            .lock_repository(repository.into())
-            .await?;
-        let (path, branch) = self.linked_worktree(daemon, &repo, path).await?;
-        if copy {
-            let copied = (path.as_path(), branch.as_str());
-            return (self.copy_and_adopt(
-                daemon,
-                &repo,
-                copied,
-                (None, NewWorkspace::default()),
-                git,
-            ))
-            .await;
-        }
-        let place = super::commits::NewPlace::Below(shoal_ids::space_ids::SpaceId::root());
-        self.adopt_linked_worktree(daemon, &repo, (path, &branch), place)
-            .await
-    }
-
-    /// Adopts the linked worktree at `path` of `repository` where `place`
-    /// puts it, as [`Self::adopt_workspace`] adopts one in place.
+    /// Adopts the linked worktree at `path` of `repository` in place, where
+    /// `place` puts it, keeping its files and Git settings. Its setup is
+    /// skipped.
     pub(crate) async fn adopt_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -55,20 +28,8 @@ impl Spaces {
         place: super::commits::NewPlace,
     ) -> Result<Workspace> {
         let (repo, _git) = daemon.repositories().lock_repository(repository).await?;
-        self.adopt_worktree_in(daemon, &repo, path, place).await
-    }
-
-    /// As [`Self::adopt_worktree`] does, in `repo`, whose Git gate the
-    /// caller holds.
-    pub(crate) async fn adopt_worktree_in(
-        &self,
-        daemon: &dyn Daemon,
-        repo: &crate::model::Repository,
-        path: &Path,
-        place: super::commits::NewPlace,
-    ) -> Result<Workspace> {
-        let (path, branch) = self.linked_worktree(daemon, repo, path).await?;
-        self.adopt_linked_worktree(daemon, repo, (path, &branch), place)
+        let (path, branch) = self.linked_worktree(daemon, &repo, path).await?;
+        self.adopt_linked_worktree(daemon, &repo, (path, &branch), place)
             .await
     }
 
@@ -98,8 +59,7 @@ impl Spaces {
         Ok((path, branch.into()))
     }
 
-    /// A worktree a workspace already records is reopened for a new space,
-    /// and refused for any other place.
+    /// Refuses a worktree Shoal already records, held or worked in.
     async fn adopt_linked_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -107,27 +67,11 @@ impl Spaces {
         (path, branch): (PathBuf, &BranchName),
         place: super::commits::NewPlace,
     ) -> Result<Workspace> {
-        if let Some(workspace) = self
-            .list_workspaces()
-            .await?
-            .into_iter()
-            .find(|w| w.path == path)
-        {
-            ensure!(
-                matches!(place, super::commits::NewPlace::Below(_)),
-                "{} is already the worktree of {}",
-                path.display(),
-                workspace.name
-            );
-            ensure!(
-                workspace.repository_id() == &repo.id
-                    && workspace.branch().map(BranchName::as_str) == Some(branch.as_str()),
-                "worktree no longer matches its recorded repository or branch"
-            );
-            self.reopen_owned_workspace(daemon, &workspace, Some(branch.as_str()))
-                .await?;
-            return Ok(workspace);
-        }
+        ensure!(
+            !shoal_store::spaces::has_worktree_at(&self.store.state(), &path),
+            "{} is already a worktree Shoal records",
+            path.display()
+        );
         let git_dir = git::git_dir(&path).await?;
         let base = existing_base(repo, branch).await?;
         let (commit, reference) = recorded_base(repo, &base).await?;
@@ -294,10 +238,11 @@ impl Spaces {
         )?;
         ensure!(
             head == started,
-            "{} moved from {started}, where {} started, to {head}; `shoal rm {}` removes the workspace, and `shoal adopt --copy` copies it again",
+            "{} moved from {started}, where {} started, to {head}; `shoal rm {}` removes the workspace, and `shoal worktree add --copy {}` copies it again",
             source.display(),
             workspace.name,
-            shoal_selectors::Selector::from(workspace.number)
+            shoal_selectors::Selector::from(workspace.number),
+            source.display()
         );
         Ok(())
     }

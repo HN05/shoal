@@ -823,8 +823,7 @@ async fn copy_adoption_records_ownership_and_finishes_ready() {
     fs::write(source.path.join("copied"), "copied files\n").unwrap();
     let copied = f
         .manager
-        .spaces
-        .adopt_workspace(&*f.manager, &f.repo_id, &source.path, true)
+        .copy_linked(&f.repo_id, &source.path)
         .await
         .unwrap();
 
@@ -859,12 +858,7 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
         (path, marker)
     };
     let (path, marker) = marked("adopt/stale", "forgotten-workspace");
-    let w = f
-        .manager
-        .spaces
-        .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-        .await
-        .unwrap();
+    let w = f.manager.adopt(&f.repo_id, &path).await.unwrap();
     let worktree = &w.repository.worktree.id;
     assert_eq!(
         fs::read_to_string(&marker).unwrap(),
@@ -881,11 +875,7 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
     );
     assert_ne!(w.number, 0);
     let (path, marker) = marked("adopt/owned", worktree.as_str());
-    f.manager
-        .spaces
-        .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-        .await
-        .unwrap_err();
+    f.manager.adopt(&f.repo_id, &path).await.unwrap_err();
     assert_eq!(
         fs::read_to_string(&marker).unwrap(),
         format!("{worktree}\n")
@@ -895,52 +885,26 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
 #[tokio::test]
 async fn adoption_refuses_invalid_roots_and_moved_owned_worktrees() {
     let f = Fixture::new().await;
-    assert!(
-        f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &f.repo, false)
-            .await
-            .is_err()
-    );
+    assert!(f.manager.adopt(&f.repo_id, &f.repo).await.is_err());
     let path = f.manager.root.path().join("external");
     git(
         &f.repo,
         &["worktree", "add", "--detach", path.to_str().unwrap()],
     );
-    assert!(
-        f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-            .await
-            .is_err()
-    );
+    assert!(f.manager.adopt(&f.repo_id, &path).await.is_err());
     git(&path, &["switch", "-c", "adopt/topic"]);
     git(&f.repo, &["worktree", "lock", path.to_str().unwrap()]);
-    assert!(
-        f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-            .await
-            .is_err()
-    );
+    assert!(f.manager.adopt(&f.repo_id, &path).await.is_err());
     git(&f.repo, &["worktree", "unlock", path.to_str().unwrap()]);
     fs::create_dir(path.join("child")).unwrap();
     assert!(
         f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &path.join("child"), false)
+            .adopt(&f.repo_id, &path.join("child"))
             .await
             .is_err()
     );
     let other = Fixture::new().await;
-    assert!(
-        other
-            .manager
-            .spaces
-            .adopt_workspace(&*other.manager, &other.repo_id, &path, false)
-            .await
-            .is_err()
-    );
+    assert!(other.manager.adopt(&other.repo_id, &path).await.is_err());
     let owned = f.add("owned").await;
     let moved = f.manager.root.path().join("moved");
     git(
@@ -953,13 +917,7 @@ async fn adoption_refuses_invalid_roots_and_moved_owned_worktrees() {
         ],
     );
     git(&moved, &["switch", "-c", "renamed"]);
-    assert!(
-        f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &moved, false)
-            .await
-            .is_err()
-    );
+    assert!(f.manager.adopt(&f.repo_id, &moved).await.is_err());
     assert_eq!(f.manager.spaces.list_workspaces().await.unwrap().len(), 1);
     assert!(path.join("tracked").exists());
 }
@@ -985,12 +943,7 @@ async fn adoption_of_default_branch_uses_opening_commit_and_retains_branch() {
             "refs/remotes/origin/main",
         ],
     );
-    let w = f
-        .manager
-        .spaces
-        .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-        .await
-        .unwrap();
+    let w = f.manager.adopt(&f.repo_id, &path).await.unwrap();
     assert!(w.checkout.base_ref().is_none());
     assert_eq!(
         w.checkout.base().map(|base| base.commit.as_str()),

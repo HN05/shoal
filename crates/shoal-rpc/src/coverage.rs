@@ -135,7 +135,6 @@ coverage! {
         AddWorktree => Planned,
         CreateCommitWorkspace => Planned,
         OpenPullHead => Planned,
-        AdoptWorkspace => Planned,
         RenameBranch => Planned,
         CreateBranch => Planned,
         UntrackedWorktrees => Planned,

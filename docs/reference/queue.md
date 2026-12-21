@@ -233,13 +233,13 @@ commands:
 ### Failed worktrees
 
 Some commands create a workspace at once: `shoal create`, `convert`, a
-restore, a copy and `adopt --copy`. A workspace whose worktree fails there
+restore, a copy and a linked worktree's copy. A workspace whose worktree fails there
 also stays `failed`. `shoal setup <space>` creates the worktree again from
 what the workspace was made from:
 
 - a restore's checkpoint, or
-- the outside worktree that `adopt --copy` copies. The retry names it when it
-  is gone.
+- the linked worktree that `worktree add --copy PATH` copies. The retry names
+  it when it is gone.
 
 The retry keeps what an earlier try left there in a checkpoint before it
 writes files over it. It refuses files that a cut-short `git worktree add`

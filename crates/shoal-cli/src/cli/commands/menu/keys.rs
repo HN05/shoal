@@ -16,7 +16,7 @@ use crate::cli::{
         sessions::{AttachArgs, DemoCommand, DemoHelpArgs, DemoOpenArgs, SessionsCommand},
         space::{SpaceCommand, StatusArgs},
         space_arg::{ItemSpace, SpaceArg},
-        workspace::{AdoptArgs, CdArgs, WorkspaceCommand},
+        workspace::{CdArgs, WorkspaceCommand, WorktreeAddArgs, WorktreeCommand},
     },
     context::Context,
     ui::Key,
@@ -233,11 +233,12 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 by_item: ItemSpace::default(),
             })),
         }),
-        Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Adopt(AdoptArgs {
-            path,
-            repository: None,
-            copy: false,
-        })),
+        Row::Untracked(path) => Command::Workspace(WorkspaceCommand::Worktree {
+            command: WorktreeCommand::Add(Box::new(WorktreeAddArgs {
+                adopt: Some(path),
+                ..WorktreeAddArgs::default()
+            })),
+        }),
         Row::Disk | Row::Cleanup => {
             let ctx = ctx.reporting().typed(&super::Menu);
             return Ok(Choice::Done(service::shoal_status(&ctx).await?));

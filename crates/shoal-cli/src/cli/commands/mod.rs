@@ -2,7 +2,6 @@ use crate::paths::PathsExt;
 mod absorb;
 mod acquisition;
 mod acting;
-mod adopt;
 mod alerts;
 mod api;
 mod approvals;

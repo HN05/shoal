@@ -1167,11 +1167,7 @@ async fn automatic_removal_keeps_branch_when_default_branch_is_unknown() {
         .register_repository(path.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let workspace = manager
-        .spaces
-        .adopt_workspace(&*manager, &repo.id, &worktree, false)
-        .await
-        .unwrap();
+    let workspace = manager.adopt(&repo.id, &worktree).await.unwrap();
     let removed = manager
         .spaces
         .remove_selected(

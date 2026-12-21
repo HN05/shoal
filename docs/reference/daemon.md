@@ -417,7 +417,7 @@ shoal stop 3                        # Stop survivors; asks before forgetting an 
 shoal setup 3 --skip                # Accept a failed setup
 shoal branch rename 3 topic         # Finish an interrupted rename, then rename
 shoal branch create 7 topic         # Finish an interrupted branch creation
-shoal adopt <path>                  # Reclaim a worktree at its recorded path after checking it
+shoal worktree add --adopt <path>   # Reclaim a worktree at its recorded path after checking it
 ```
 
 Each problem shows where you look and names the command that resolves it.
@@ -464,7 +464,7 @@ its ownership. Other failures, such as a failed setup, wait for you.
 
 ### Repair
 
-`shoal adopt` and `shoal setup --skip` request a repair. Repair restores
+`shoal worktree add --adopt` and `shoal setup --skip` request a repair. Repair restores
 verified worktrees to ready and clears executions proven stopped. It keeps
 work and leases.
 

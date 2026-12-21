@@ -595,7 +595,7 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     fixture.restart();
     assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "failed");
     git(path, &["switch", "-q", "-c", "elsewhere"]);
-    let refused = fixture.run(&["adopt", path_arg]);
+    let refused = fixture.run(&["worktree", "add", "--adopt", path_arg]);
     assert!(!refused.status.success());
     git(path, &["switch", "-q", "reclaimed"]);
     fs::write(
@@ -603,22 +603,15 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
         format!("{}\n", other["worktree_id"].as_str().unwrap()),
     )
     .unwrap();
-    let refused = fixture.run(&["adopt", path_arg]);
+    let refused = fixture.run(&["worktree", "add", "--adopt", path_arg]);
     assert!(!refused.status.success());
     fs::remove_file(&marker).unwrap();
-    let refused = fixture.run(&["adopt", path_arg, "--repo", "missing"]);
+    let refused = fixture.run(&["worktree", "add", "--adopt", path_arg, "--repo", "missing"]);
     assert!(!refused.status.success());
     assert_eq!(fixture.space(&fixture.id("reclaimed"))["state"], "failed");
 
-    let directive = fixture.root.path().join("directive");
-    let output = fixture
-        .command()
-        .env("SHOAL_SHELL_DIRECTIVE", &directive)
-        .args(["adopt", path_arg])
-        .output()
-        .unwrap();
+    let output = fixture.run(&["worktree", "add", "--adopt", path_arg]);
     assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(fs::read_to_string(&directive).unwrap().trim(), path_arg);
     let reclaimed = fixture.space(&fixture.id("reclaimed")).clone();
     assert_eq!(reclaimed["id"], workspace["id"]);
     assert_eq!(reclaimed["state"], "ready");

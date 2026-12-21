@@ -21,8 +21,6 @@ pub enum WorkspaceCommand {
     ///
     /// Runs the configured `edit` command, otherwise `$VISUAL` or `$EDITOR` with the workspace path.
     Edit(EditArgs),
-    /// Bring an existing worktree under Shoal management, including cleanup.
-    Adopt(AdoptArgs),
     /// Run or retry workspace setup and the post-setup hook.
     ///
     /// Creates the worktree first when creating it failed. The agent waiting for a failed setup
@@ -70,7 +68,7 @@ pub enum WorktreeCommand {
     Rm(WorktreeRmArgs),
 }
 
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub struct WorktreeAddArgs {
     /// Git branch name; without one, --issue names it, else the space's
     /// linked issue.
@@ -197,18 +195,6 @@ pub struct EditArgs {
     /// Arguments forwarded to the editor.
     #[arg(last = true)]
     pub args: Vec<OsString>,
-}
-
-#[derive(Debug, Args)]
-pub struct AdoptArgs {
-    /// Existing worktree root; files and Git settings are preserved, setup is skipped.
-    pub path: PathBuf,
-    /// Registered repository; defaults to the one whose checkout or origin remote the worktree shares.
-    #[arg(short = 'r', long = "repo")]
-    pub repository: Option<String>,
-    /// Copy the work into a new worktree under the repository's Shoal directory.
-    #[arg(long)]
-    pub copy: bool,
 }
 
 #[derive(Debug, Args)]

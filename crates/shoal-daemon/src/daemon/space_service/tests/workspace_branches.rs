@@ -12,7 +12,7 @@ use crate::{
         workspace::NewWorktreeOptions,
     },
     paths::Paths,
-    protocol::{DaemonMethod, ExecutionMethod, Operation, RemovalMethod, WorkspaceMethod},
+    protocol::{DaemonMethod, ExecutionMethod, Operation, RemovalMethod},
     removal::InspectionPolicy,
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -1169,6 +1169,7 @@ async fn all_refuses_the_users_merge_before_asking_about_it() {
 #[tokio::test]
 async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness() {
     let f = Fixture::new().await;
+    let holder = f.add("holder").await;
     let path = f.root.path().join("external");
     git(
         &f.repo,
@@ -1187,12 +1188,22 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
     )
     .unwrap();
     let before = git(&path, &["status", "--porcelain"]);
-    let w = f
-        .manager
-        .spaces
-        .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
+    let adopting = || shoal_spaces::workspace::added::AddedWorktree {
+        repository: None,
+        sent_from: None,
+        linked_from: None,
+        start: crate::protocol::WorktreeStart::Adopt(path.clone()),
+        path: None,
+        git_profile: None,
+        issue: None,
+        options: Default::default(),
+    };
+    let (daemon, selector) = (f.manager.daemon(), SpaceSelector::id(&holder.id));
+    let w = (f.manager.spaces)
+        .add_worktree_for(&daemon, Some(&selector), adopting(), None, Caller::root())
         .await
-        .unwrap();
+        .unwrap()
+        .workspace;
     assert_eq!(w.name, "adopt/topic");
     assert_eq!(w.state, crate::state::WorkspaceState::Ready);
     assert_eq!(w.checkout.base_ref(), Some("refs/heads/main"));
@@ -1202,16 +1213,15 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
         format!("{}\n", w.repository.worktree.id)
     );
     assert_eq!(git(&path, &["status", "--porcelain"]), before);
-    assert_eq!(
-        f.manager
-            .spaces
-            .adopt_workspace(&*f.manager, &f.repo_id, &path, false)
-            .await
-            .unwrap()
-            .id,
-        w.id
+    let again = (f.manager.spaces)
+        .add_worktree_for(&daemon, Some(&selector), adopting(), None, Caller::root())
+        .await
+        .unwrap_err();
+    let again = format!("{again:#}");
+    assert!(
+        again.contains("already a worktree Shoal records"),
+        "{again}"
     );
-    assert_eq!(f.manager.spaces.usage.activity(&w.id), 1);
     let restored = Manager::open(
         Paths::for_test(f.root.path()),
         Default::default(),
@@ -1222,56 +1232,21 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
     assert_eq!(
         restored
             .spaces
-            .workspace_by_id(&w.id)
+            .workspace_in(&w.id, &w.repository.worktree.id)
             .await
             .unwrap()
             .checkout
             .git_dir(),
         w.checkout.git_dir()
     );
-    assert!(
-        restored
-            .spaces
-            .verify_worktree(&*restored, &w)
-            .await
-            .is_ok()
-    );
-    assert!(
-        f.manager
-            .spaces
-            .verify_worktree(&*f.manager, &w)
-            .await
-            .is_ok()
-    );
-    let mut method = WorkspaceMethod::AdoptWorkspace {
-        repository: f.repo_id.clone().into(),
-        path,
-        copy: false,
-    };
-    f.manager
-        .agents
-        .executions()
-        .issue_scope(
-            "adoption-test".into(),
-            scope::Caller {
-                space_id: w.id,
-                execution: Some(scope::ScopedExecution {
-                    id: "test".into(),
-                    kind: ExecutionKind::Command,
-                    agent_execution: None,
-                }),
-                granted: None,
-                access: Access::Full,
-                vouched: None,
-                device: None,
-            },
-        )
-        .await;
-    assert!(
-        scope::authorize(&f.manager, Some(&"adoption-test".into()), &mut method)
-            .await
-            .is_err()
-    );
+    (restored.spaces)
+        .verify_worktree(&*restored, &w)
+        .await
+        .unwrap();
+    (f.manager.spaces)
+        .verify_worktree(&*f.manager, &w)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

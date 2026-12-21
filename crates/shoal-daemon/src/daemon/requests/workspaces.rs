@@ -192,16 +192,6 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        WorkspaceMethod::AdoptWorkspace {
-            repository,
-            path,
-            copy,
-        } => Body::Workspace(
-            manager
-                .spaces
-                .adopt_workspace(&**manager, &repository, &path, copy)
-                .await?,
-        ),
         WorkspaceMethod::RenameBranch { workspace, branch } => Body::Workspace(
             manager
                 .spaces
@@ -399,7 +389,6 @@ impl Checked for WorkspaceMethod {
             | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
-            | Self::AdoptWorkspace { .. }
             | Self::UntrackedWorktrees => None,
         }
     }
@@ -439,7 +428,7 @@ impl Scoped for WorkspaceMethod {
         }
         Ok(match self {
             // Adopting or copying a worktree Shoal does not own takes the
-            // admin permission, as `shoal adopt` did.
+            // admin permission.
             WorkspaceMethod::AddWorktree {
                 start:
                     crate::protocol::WorktreeStart::Adopt(_)
@@ -497,9 +486,7 @@ impl Scoped for WorkspaceMethod {
                     .await?;
                 None
             }
-            WorkspaceMethod::ReopenWorkspace { .. } | WorkspaceMethod::AdoptWorkspace { .. } => {
-                administer(manager, caller, self).await?
-            }
+            WorkspaceMethod::ReopenWorkspace { .. } => administer(manager, caller, self).await?,
         })
     }
 
@@ -516,7 +503,6 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::AddWorktree { .. }
             | WorkspaceMethod::CreateCommitWorkspace { .. }
             | WorkspaceMethod::OpenPullHead { .. }
-            | WorkspaceMethod::AdoptWorkspace { .. }
             | WorkspaceMethod::RenameBranch { .. }
             | WorkspaceMethod::CreateBranch { .. }
             | WorkspaceMethod::SetBaseWorkspace { .. }
@@ -531,57 +517,21 @@ impl Scoped for WorkspaceMethod {
     }
 }
 
-/// Let `caller` send `method`, which the `admin` permission governs, in its
-/// own repository where it adopts a worktree there, returning the space it
-/// acts on, which its scope must reach before it asks approval.
+/// Let `caller` send `method`, which the `admin` permission governs in the
+/// repository of the space it acts on, returning that space, which its scope
+/// must reach before it asks approval.
 async fn administer<'a>(
     manager: &Manager,
     caller: &Caller,
     method: &'a mut WorkspaceMethod,
 ) -> Result<Option<&'a mut SpaceSelector>> {
-    let repository = match method {
-        WorkspaceMethod::AdoptWorkspace { repository, .. } => {
-            const REFUSAL: &str = "scoped processes adopt worktrees only in their own repository";
-            *repository = manager
-                .coordination
-                .own_repository(manager, caller, repository, REFUSAL)
-                .await?;
-            Some(manager.repositories.repository(&*repository).await?.id)
-        }
-        WorkspaceMethod::OpenBranch { .. }
-        | WorkspaceMethod::CreateWorkspace { .. }
-        | WorkspaceMethod::ReopenWorkspace { .. }
-        | WorkspaceMethod::CreateChild { .. }
-        | WorkspaceMethod::AddWorktree { .. }
-        | WorkspaceMethod::CreateCommitWorkspace { .. }
-        | WorkspaceMethod::OpenPullHead { .. }
-        | WorkspaceMethod::RenameBranch { .. }
-        | WorkspaceMethod::CreateBranch { .. }
-        | WorkspaceMethod::UntrackedWorktrees
-        | WorkspaceMethod::CheckBaseWorkspace { .. }
-        | WorkspaceMethod::SetBaseWorkspace { .. }
-        | WorkspaceMethod::InspectWorkspace { .. }
-        | WorkspaceMethod::CopyOrigin { .. }
-        | WorkspaceMethod::VerifyWorkspace { .. }
-        | WorkspaceMethod::FastForwardWorkspace { .. }
-        | WorkspaceMethod::RevertMerge { .. }
-        | WorkspaceMethod::RefreshWorkspace { .. }
-        | WorkspaceMethod::KeepAgentEnvironment { .. }
-        | WorkspaceMethod::CreatePendingWorktree { .. }
-        | WorkspaceMethod::WorkspaceHook { .. } => None,
-    };
     manager
         .coordination
         .ensure_selected_reached(manager, caller, administered(method), Question::Control)
         .await?;
-    let repository = match (administered(method), repository) {
-        (Some(space), None) => {
-            manager
-                .coordination
-                .space_repository(manager, space)
-                .await?
-        }
-        (_, repository) => repository,
+    let repository = match administered(method) {
+        Some(space) => (manager.coordination.space_repository(manager, space)).await?,
+        None => None,
     };
     manager
         .coordination
@@ -659,7 +609,6 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::AddWorktree { .. }
         | WorkspaceMethod::CreateCommitWorkspace { .. }
         | WorkspaceMethod::OpenPullHead { .. }
-        | WorkspaceMethod::AdoptWorkspace { .. }
         | WorkspaceMethod::RenameBranch { .. }
         | WorkspaceMethod::CreateBranch { .. }
         | WorkspaceMethod::UntrackedWorktrees

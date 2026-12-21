@@ -1953,7 +1953,7 @@ fn inbox_lists_untracked_worktrees_until_they_are_adopted() {
         printed(&scoped)
     );
 
-    fixture.ok(&["adopt", stray.to_str().unwrap()]);
+    fixture.ok(&["worktree", "add", "--adopt", stray.to_str().unwrap()]);
     assert!(untracked(&fixture).is_empty());
 }
 

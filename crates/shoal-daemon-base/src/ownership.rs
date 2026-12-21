@@ -53,7 +53,7 @@ pub fn verify_owner(git_dir: &Path, owner: &str) -> Result<()> {
 /// worktree `owner`.
 pub fn verify_marked(marked: Option<String>, owner: &str) -> Result<()> {
     let marked = marked.context(
-        "Git worktree ownership is unverified; check the worktree, then reclaim it with shoal adopt <its path>",
+        "Git worktree ownership is unverified; check the worktree, then reclaim it with shoal worktree add --adopt <its path>",
     )?;
     ensure!(
         marked == owner,

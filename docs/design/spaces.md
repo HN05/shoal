@@ -1005,8 +1005,7 @@ finishes it.
 Every other creation records the plan of its worktree with the workspace and
 creates it through the same path, only at once. That covers a split, a
 conversion, a restore, a copy, a workspace at a commit, a CI job's workspace
-and `adopt --copy`. A
-failure at any step thus leaves a workspace that `shoal setup` retries.
+and a linked worktree's copy. A failure at any step thus leaves a workspace that `shoal setup` retries.
 
 A restore whose worktree fails still opens the space with its links and agents,
 and the workspace is failed. The retry thus needs nothing of the removal
@@ -1088,21 +1087,26 @@ agent's start makes.
 
 ## Adoption
 
-Adoption takes ownership of an existing linked worktree in place. It keeps the
-worktree's files and Git settings, and records the workspace ready without
-setup or hooks. [Adopting a
+`shoal worktree add --adopt` takes over an existing linked worktree in place
+for the adding space, which holds it. It keeps the worktree's files and Git
+settings, and records it ready without setup or hooks. [Adopting a
 worktree](../reference/workspaces.md#adopting-a-worktree) says which worktrees
-it accepts. The workspace takes normal cleanup ownership. Without a named
-repository, the daemon finds the one whose checkout owns the worktree, else the
-only one sharing its origin, and otherwise offers those the caller picks among.
+it accepts. The worktree lives as long as its holder, as any held worktree
+does, and automatic cleanup leaves it alone. A space with a repository
+adopts only in that repository. A space without one adopts in the
+repository the request names, else the one whose checkout owns the worktree,
+else the only one sharing its origin, which the daemon finds, else the one
+the request was sent from; the `admin` permission is checked in that
+repository. A chat with a repository adopts none, since a conversion that
+fails takes its new worktree down.
 
-Reopening an adopted workspace verifies its record. Adoption cannot repair a
-moved managed worktree. It repairs one whose metadata was replaced only by
-reclaiming it at its recorded path, as [Lost worktrees](cleanup.md#lost-worktrees)
-says.
+Adoption refuses a worktree Shoal records, held or worked in, and a marker
+naming one. It cannot repair a moved managed worktree. It repairs one whose
+metadata was replaced only by reclaiming it at its recorded path, as [Lost
+worktrees](cleanup.md#lost-worktrees) says.
 
-`adopt --copy` records a preparing workspace before it creates the copy's
-worktree, so a failure keeps its plan, as [One path for every
+`worktree add --copy PATH` records a preparing worktree before it creates the
+copy, so a failure keeps its plan, as [One path for every
 worktree](#one-path-for-every-worktree) says. Its retry copies the source again,
 and fails naming the source once it is gone. The copy also drops the checkout
 files that the source deleted, at any depth.

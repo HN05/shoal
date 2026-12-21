@@ -284,7 +284,7 @@ impl Spaces {
                     )),
                 },
                 Err(error) => report.issues.push(format!(
-                    "Shoal could not verify worktree ownership ({error:#}). If {path} still belongs to this workspace, run shoal adopt {path}",
+                    "Shoal could not verify worktree ownership ({error:#}). If {path} still belongs to this workspace, run shoal worktree add --adopt {path}",
                     path = workspace.path.display()
                 )),
             }

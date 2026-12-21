@@ -211,7 +211,7 @@ impl Spaces {
         if let Err(error) = self.verify_worktree(daemon, workspace).await {
             ensure!(
                 reclaim,
-                "unfinished branch change's ownership cannot be verified: {error:#}; check the worktree at {}, then reclaim it with shoal adopt {}",
+                "unfinished branch change's ownership cannot be verified: {error:#}; check the worktree at {}, then reclaim it with shoal worktree add --adopt {}",
                 workspace.path.display(),
                 workspace.path.display()
             );

@@ -78,7 +78,7 @@ fn one_off_workspace_paths_reject_existing_and_protected_directories() {
 }
 
 #[test]
-fn adopt_cli_preserves_work_and_uses_normal_lifecycle() {
+fn an_adopted_worktree_keeps_its_work_and_goes_with_worktree_rm() {
     let mut fixture = Fixture::new();
     let path = fixture.root.path().join("existing worktree");
     git(
@@ -100,7 +100,7 @@ fn adopt_cli_preserves_work_and_uses_normal_lifecycle() {
     let output = fixture
         .command()
         .current_dir(fixture.root.path())
-        .args(["--json", "adopt", "existing worktree"])
+        .args(["--json", "worktree", "add", "--adopt", "existing worktree"])
         .output()
         .unwrap();
     assert!(
@@ -116,48 +116,27 @@ fn adopt_cli_preserves_work_and_uses_normal_lifecycle() {
         w["checkout"]["base"]["commit"],
         git(&fixture.repo, &["rev-parse", "main"]).trim()
     );
+    assert_eq!(
+        fs::read_to_string(path.join("tracked")).unwrap(),
+        "work in progress\n"
+    );
     fixture.restart();
-    let again = fixture.ok(&[
-        "adopt",
+    let again = fixture.run(&[
+        "worktree",
+        "add",
+        "--adopt",
         "~/existing worktree",
         "--repo",
         fixture.repo.to_str().unwrap(),
     ]);
-    assert_eq!(again["id"], w["id"]);
-    let output = fixture.run(&[
-        "run",
-        "--workspace",
-        &fixture.id("adopt/topic"),
-        "--",
-        "cat",
-        "tracked",
-    ]);
-    assert!(output.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "work in progress\n"
-    );
-    let diff = fixture.run(&["diff", &fixture.id("adopt/topic")]);
-    assert!(diff.status.success());
-    assert!(
-        String::from_utf8_lossy(&diff.stdout).contains("+work in progress"),
-        "{}",
-        printed(&diff)
-    );
-    fixture.ok(&[
-        "acquire",
-        "port",
-        "test",
-        "--space",
-        &fixture.id("adopt/topic"),
-    ]);
-    fixture.ok(&["repo", "rm", fixture.repo.to_str().unwrap(), "--yes"]);
+    assert!(!again.status.success(), "{}", printed(&again));
+    let worktree = format!("w{}", w["worktree_number"]);
+    fixture.ok(&["worktree", "rm", &worktree]);
     assert!(!path.exists());
-    assert!(fixture.ok(&["list"]).as_array().unwrap().is_empty());
 }
 
 #[test]
-fn adopt_copy_copies_dirty_and_untracked_work_to_the_default_directory() {
+fn a_linked_copy_takes_dirty_and_untracked_work_to_the_default_directory() {
     let fixture = Fixture::new();
     let source = fixture.root.path().join("external worktree");
     let repo = fixture.repo.to_str().unwrap();
@@ -180,7 +159,14 @@ fn adopt_copy_copies_dirty_and_untracked_work_to_the_default_directory() {
     fs::write(source.join("tracked"), "changed\n").unwrap();
     fs::write(source.join("untracked"), "new\n").unwrap();
     fs::remove_file(source.join(".gitignore")).unwrap();
-    let output = fixture.ok(&["adopt", source.to_str().unwrap(), "--repo", repo, "--copy"]);
+    let output = fixture.ok(&[
+        "worktree",
+        "add",
+        "--copy",
+        source.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     assert_eq!(output["branch"], "copy/topic-2");
     let destination = PathBuf::from(output["path"].as_str().unwrap());
     assert!(destination.starts_with(fixture.shoal_dir()));
@@ -207,7 +193,7 @@ fn adopt_copy_copies_dirty_and_untracked_work_to_the_default_directory() {
 }
 
 #[test]
-fn adopt_copy_refuses_a_dangling_symlink_at_the_default_directory() {
+fn a_linked_copy_refuses_a_dangling_symlink_at_the_default_directory() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
     let add = |branch: &str, name: &str| {
@@ -219,16 +205,29 @@ fn adopt_copy_refuses_a_dangling_symlink_at_the_default_directory() {
         path
     };
     let first = add("copy/first", "first worktree");
-    let output = fixture.ok(&["adopt", first.to_str().unwrap(), "--repo", repo, "--copy"]);
+    let output = fixture.ok(&[
+        "worktree",
+        "add",
+        "--copy",
+        first.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     assert_eq!(output["branch"], "copy/first-2", "{output}");
-    assert_eq!(output["name"], "copy/first", "{output}");
     let path = PathBuf::from(output["path"].as_str().unwrap());
     assert_eq!(path.file_name().unwrap(), "copy-first");
     let directory = path.parent().unwrap();
     let source = add("copy/second", "second worktree");
     let planted = directory.join("copy-second");
     std::os::unix::fs::symlink(fixture.root.path().join("missing"), &planted).unwrap();
-    let output = fixture.run(&["adopt", source.to_str().unwrap(), "--repo", repo, "--copy"]);
+    let output = fixture.run(&[
+        "worktree",
+        "add",
+        "--copy",
+        source.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     assert!(!output.status.success());
     assert!(planted.is_symlink());
     let branches = git(&fixture.repo, &["branch", "--list", "copy/second-2"]);
@@ -236,7 +235,7 @@ fn adopt_copy_refuses_a_dangling_symlink_at_the_default_directory() {
 }
 
 #[test]
-fn adopt_copy_refuses_a_default_directory_that_resolves_into_the_source() {
+fn a_linked_copy_refuses_a_default_directory_that_resolves_into_the_source() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
     let add = |branch: &str, name: &str| {
@@ -248,16 +247,31 @@ fn adopt_copy_refuses_a_default_directory_that_resolves_into_the_source() {
         fs::canonicalize(path).unwrap()
     };
     let first = add("copy/first", "first worktree");
-    let output = fixture.ok(&["adopt", first.to_str().unwrap(), "--repo", repo, "--copy"]);
+    let output = fixture.ok(&[
+        "worktree",
+        "add",
+        "--copy",
+        first.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     let directory = PathBuf::from(output["path"].as_str().unwrap())
         .parent()
         .unwrap()
         .to_owned();
-    fixture.ok(&["rm", "--wait", output["id"].as_str().unwrap(), "--yes"]);
+    let worktree = format!("w{}", output["worktree_number"]);
+    fixture.ok(&["worktree", "rm", &worktree]);
     let source = add("copy/second", "second worktree");
     fs::remove_dir_all(&directory).unwrap();
     std::os::unix::fs::symlink(&source, &directory).unwrap();
-    let output = fixture.run(&["adopt", source.to_str().unwrap(), "--repo", repo, "--copy"]);
+    let output = fixture.run(&[
+        "worktree",
+        "add",
+        "--copy",
+        source.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     assert!(!output.status.success());
     assert!(!source.join("copy-second-2").exists());
 }
@@ -287,7 +301,7 @@ fn adopt_infers_a_checkout_with_a_separate_git_directory() {
         &checkout,
         &["worktree", "add", "-b", "topic", path.to_str().unwrap()],
     );
-    let adopted = fixture.ok(&["adopt", path.to_str().unwrap()]);
+    let adopted = fixture.ok(&["worktree", "add", "--adopt", path.to_str().unwrap()]);
     assert_eq!(adopted["name"], "topic");
 }
 
@@ -303,7 +317,7 @@ fn adopt_infers_the_repository_from_the_worktree_remote() {
             &clone,
             &["worktree", "add", "-b", "topic", path.to_str().unwrap()],
         );
-        let output = fixture.run(&["adopt", path.to_str().unwrap()]);
+        let output = fixture.run(&["worktree", "add", "--adopt", path.to_str().unwrap()]);
         assert!(!output.status.success());
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
@@ -313,7 +327,7 @@ fn adopt_infers_the_repository_from_the_worktree_remote() {
         "{error}"
     );
     let error = adopt("other", "git@github.com:team/other.git");
-    assert!(error.contains("--repo <repository>"), "{error}");
+    assert!(error.contains("with --repo"), "{error}");
     assert!(fixture.ok(&["list"]).as_array().unwrap().is_empty());
 }
 
@@ -346,7 +360,14 @@ fn explicit_locations_do_not_require_unrelated_checkouts_to_be_readable() {
             adopted.to_str().unwrap(),
         ],
     );
-    fixture.ok(&["adopt", adopted.to_str().unwrap(), "--repo", repo]);
+    fixture.ok(&[
+        "worktree",
+        "add",
+        "--adopt",
+        adopted.to_str().unwrap(),
+        "--repo",
+        repo,
+    ]);
     for protected in [
         offline.join("nested"),
         Path::new(registration["workspaces_dir"].as_str().unwrap()).join("nested"),
@@ -365,5 +386,5 @@ fn explicit_locations_do_not_require_unrelated_checkouts_to_be_readable() {
                 .success()
         );
     }
-    assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 2);
+    assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 1);
 }

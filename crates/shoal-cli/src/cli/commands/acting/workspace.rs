@@ -13,6 +13,6 @@ pub(super) fn acting(command: &WorkspaceCommand) -> Option<Acting> {
         WorkspaceCommand::Checkpoint(_) => restore::taking(),
         // An adoption names a directory, and a worktree command a worktree,
         // not a space.
-        WorkspaceCommand::Adopt(_) | WorkspaceCommand::Worktree { .. } => return None,
+        WorkspaceCommand::Worktree { .. } => return None,
     })
 }

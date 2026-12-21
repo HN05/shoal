@@ -133,7 +133,6 @@ OUTPUTS = {
     "acquire resource": ResourceAcquired,
     "acquire secret": SecretAcquired,
     "acquire sim": SimulatorAcquired,
-    "adopt": Space,
     "alert clear": Cleared,
     "alert list": AlertListing,
     "alert withdraw": Alert,

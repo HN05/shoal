@@ -2,7 +2,7 @@ use anyhow::{Result, ensure};
 
 use crate::cli::{
     args::workspace::{SetupTarget, WorkspaceCommand, WorktreeCommand},
-    commands::{adopt, cd, edit, home, refresh, restore, setup, worktree_add, worktree_rm},
+    commands::{cd, edit, home, refresh, restore, setup, worktree_add, worktree_rm},
     context::Context,
     ui,
 };
@@ -21,10 +21,6 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
         WorkspaceCommand::Edit(args) => {
             let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
             edit::edit(&ctx, workspace, args.args).await
-        }
-        WorkspaceCommand::Adopt(args) => {
-            let ctx = ctx.typed(&args);
-            adopt::adopt(&ctx, args.path, args.repository, args.copy).await
         }
         WorkspaceCommand::Setup(args) => {
             let ctx = ctx.typed(&args);

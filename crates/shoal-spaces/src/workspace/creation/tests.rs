@@ -111,10 +111,7 @@ async fn a_failed_outside_copy_is_retried_from_its_source() {
     let source = fs::canonicalize(source).unwrap();
     fs::write(source.join("unsaved"), "copied").unwrap();
     let blocked = block_worktrees(&path);
-    let failed = manager
-        .spaces
-        .adopt_workspace(&*manager, &repo.id, &source, true)
-        .await;
+    let failed = manager.copy_linked(&repo.id, &source).await;
     assert!(failed.is_err(), "{failed:?}");
     drop(blocked);
     let workspace = (manager.spaces.list_workspaces().await.unwrap().into_iter())
@@ -162,10 +159,7 @@ async fn a_retried_outside_copy_keeps_what_the_earlier_try_left() {
     let unreadable = source.join("unreadable");
     fs::write(&unreadable, "secret").unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
-    let failed = manager
-        .spaces
-        .adopt_workspace(&*manager, &repo.id, &source, true)
-        .await;
+    let failed = manager.copy_linked(&repo.id, &source).await;
     assert!(failed.is_err(), "{failed:?}");
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o644)).unwrap();
     let workspace = (manager.spaces.list_workspaces().await.unwrap().into_iter())
@@ -209,10 +203,7 @@ async fn a_retried_copy_refuses_the_branch_an_earlier_try_made_where_the_source_
     );
     let source = fs::canonicalize(source).unwrap();
     let blocked = block_worktrees(&path);
-    let failed = manager
-        .spaces
-        .adopt_workspace(&*manager, &repo.id, &source, true)
-        .await;
+    let failed = manager.copy_linked(&repo.id, &source).await;
     assert!(failed.is_err(), "{failed:?}");
     drop(blocked);
     let workspace = (manager.spaces.list_workspaces().await.unwrap().into_iter())
@@ -259,10 +250,7 @@ async fn a_retried_outside_copy_refuses_a_source_that_moved_past_its_worktree() 
     let unreadable = source.join("unreadable");
     fs::write(&unreadable, "secret").unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
-    let failed = manager
-        .spaces
-        .adopt_workspace(&*manager, &repo.id, &source, true)
-        .await;
+    let failed = manager.copy_linked(&repo.id, &source).await;
     assert!(failed.is_err(), "{failed:?}");
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o644)).unwrap();
     fs::write(source.join("later"), "later").unwrap();

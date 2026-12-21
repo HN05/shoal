@@ -163,6 +163,34 @@ impl Fixture {
             .await
             .unwrap()
     }
+
+    /// Adopts the linked worktree at `path` of `repository` as a new
+    /// top-level workspace.
+    pub(crate) async fn adopt(
+        &self,
+        repository: &shoal_ids::repository_ids::RepositoryId,
+        path: &std::path::Path,
+    ) -> anyhow::Result<crate::model::Workspace> {
+        let place = crate::workspace::commits::NewPlace::Below(SpaceId::root());
+        (self
+            .spaces
+            .adopt_worktree(&**self, repository.into(), path, place))
+        .await
+    }
+
+    /// Copies the linked worktree at `path` of `repository` into a new
+    /// top-level workspace.
+    pub(crate) async fn copy_linked(
+        &self,
+        repository: &shoal_ids::repository_ids::RepositoryId,
+        path: &std::path::Path,
+    ) -> anyhow::Result<crate::model::Workspace> {
+        let new = crate::workspace::NewWorkspace::default();
+        (self
+            .spaces
+            .copy_worktree(&**self, repository.into(), (path, None), new))
+        .await
+    }
 }
 
 impl Deref for Fixture {

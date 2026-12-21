@@ -529,7 +529,7 @@ impl ItemExt for Item {
                 need: Need::Thread(thread),
                 ..
             } => thread_note(thread),
-            Self::Untracked { .. } => "adopt it with shoal adopt".to_owned(),
+            Self::Untracked { .. } => "adopt it with shoal worktree add --adopt".to_owned(),
             Self::SyncFailed { .. } => "retry with shoal repo sync".to_owned(),
             Self::Asleep { workspace } => ui::wake_now(workspace.number, workspace.sleep),
             Self::ChatAsleep { chat } => ui::wake_now(chat.number, chat.sleep),

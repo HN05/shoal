@@ -2,7 +2,7 @@
 
 This file says how `shoal start` opens workspaces from links and branches, how
 commands select a space, and what `list`, `inbox`, `status`, `set`,
-`branch rename`, `branch create`, `adopt` and `branch base` do.
+`branch rename`, `branch create`, `worktree add` and `branch base` do.
 
 ```sh
 shoal start my-project --branch fix-login
@@ -22,7 +22,7 @@ shoal set s3 --request-name              # Ask its agent to choose the name
 shoal branch rename 3 fix/login          # Rename its branch; its name stays
 shoal branch create 7 fix/pr-12          # Give a workspace at a commit a branch
 shoal branch create --head 7             # Push to its fork PR's head instead
-shoal adopt ../existing-worktree         # Take ownership of a linked worktree
+shoal worktree add --adopt ../existing   # Take ownership of a linked worktree
 shoal branch base set feature-a          # Record the workspace this one builds on
 ```
 
@@ -278,27 +278,19 @@ your own: an agent's space, or space 0, which stands for you, from your
 terminal.
 
 `--at` checks out a branch, tag or commit instead, with no branch of its
-own, for comparisons and research. `--copy` starts the new branch from a
-copy of a workspace's files, uncommitted and untracked ones included: the
-current workspace's without a value, else one picked, or with
-`--checkpoint` one of its checkpoints, even a removed workspace's. The copy's
-branch is the one named, else the one `--issue` names, else one named after
-the copied workspace's, and space 0 adds it in the copied workspace's
-repository. A value with a `/`, or one that starts with `.` or `~`, is the
-path of a linked worktree Shoal does not own instead, which `--copy` copies
-onto a new branch named after the worktree's, leaving it where it is.
-
-`--adopt PATH` takes over a linked worktree that Shoal does not own, in
-place: it keeps its branch, files and Git settings, and its setup is
-skipped. Space 0 adopts it in the repository whose Git directory or origin
-it shares, unless `--repo` names one. A chat adopts no worktree, since a
-chat that cannot move into its new worktree has that worktree removed;
-`--copy PATH` gives it a copy, or adopt it from your terminal or a
-workspace. For a worktree Shoal records
-but whose ownership it cannot verify, `--adopt` checks the worktree and
-reclaims it instead. `--path` makes the worktree at a new
+own, for comparisons and research. `--path` makes the worktree at a new
 directory instead of the repository's default, and `--git-profile` applies
 a named [Git profile](repo.md#git-profiles) instead of the repository's.
+
+`--copy` starts the new branch from a copy of a workspace's files,
+uncommitted and untracked ones included: the current workspace's without a
+value, else one picked, or with `--checkpoint` one of its checkpoints, even
+a removed workspace's. The copy's branch is the one named, else the one
+`--issue` names, else one named after the copied workspace's, and a space
+without a repository adds it in the copied workspace's repository. A value
+with a `/`, or one that starts with `.` or `~`, names a linked worktree
+Shoal does not own instead, which `--copy` copies and `--adopt` takes over
+in place; see [Adopting a worktree](#adopting-a-worktree).
 
 A space with a repository adds the worktree in that repository. One that
 works in a worktree writes and holds the new one, while its agent goes on
@@ -657,7 +649,7 @@ Enter acts on the item:
   on the workspace itself;
 - a demo: opens it;
 - an untracked worktree: adopts it with
-  [`shoal adopt`](#adopting-a-worktree);
+  [`shoal worktree add --adopt`](#adopting-a-worktree);
 - failing cleanup: shows Shoal's status, as `shoal status` outside a space
   does;
 - a failed sync: retries it with `shoal repo sync`.
@@ -984,34 +976,44 @@ the fork's. The fork's PR then becomes `related`, as above.
 
 ## Adopting a worktree
 
-`shoal adopt <path>` registers an existing linked worktree in place and enters
-it with shell integration. The path is relative to the current directory, with
-`~/` allowed, and names the worktree's root. The repository is the one
-`--repo` names, else the one whose checkout owns the worktree, else the only
-one that shares its `origin` remote, else one a terminal picks. The workspace
-is named after its local branch.
+`shoal worktree add --adopt <path>` takes over an existing linked worktree in
+place, for your space, which holds it. The path is relative to the current
+directory, with `~/` allowed, and names the worktree's root. A space with a
+repository adopts only a worktree of that repository. A space without one,
+such as space 0 from your terminal or an orchestrator's chat, adopts it in
+the repository `--repo` names, else the one whose checkout owns the worktree,
+else the only one that shares its `origin` remote, else the one the current
+directory is in. The worktree is named after its local branch. Adopting takes
+the [`admin` permission](modes.md#permitted-actions) in the repository the
+worktree goes in.
 
-Adoption refuses an ownership conflict, a main checkout, a detached or locked
-worktree, and a path that overlaps a protected location. Adopting a verified
-ready workspace again reopens it. Adoption cannot repair a moved managed
-worktree.
+A chat with a repository adopts no worktree: a chat that cannot move into
+its new worktree has that worktree removed, which must never be yours. `--copy <path>` gives it a
+copy instead, or adopt the worktree from your terminal or a workspace.
 
-At a workspace's recorded path, adoption reclaims a worktree that exists but
+Adoption refuses a worktree a workspace records, an ownership conflict, a
+main checkout, a detached or locked worktree, and a path that overlaps a
+protected location. Adoption cannot repair a moved managed worktree.
+
+At a workspace's recorded path, `--adopt` reclaims a worktree that exists but
 that Shoal cannot verify it owns. Check the worktree yourself first: adopting
 re-marks a linked worktree of the recorded repository on the recorded branch
 that no other workspace owns, then restores it to ready. A failed setup is no
 ownership failure, and adoption refuses it.
 
 Adoption keeps commits, uncommitted files and Git settings, and runs no fetch,
-setup or post-setup hook. Shoal takes full ownership, with normal cleanup that
-includes the pre-remove hook. To keep adopted work indefinitely, turn off
-automatic cleanup in the repository's config first. Run `shoal setup` when you
-want setup.
+setup or post-setup hook; `shoal setup w12` runs setup when you want it. The
+space that adopts the worktree holds it, and the worktree lives as long as
+that space: automatic cleanup leaves it alone, and removing the space removes
+the worktree, with its pre-remove hook, after a checkpoint keeps its files.
+`shoal restore w12` brings back one that went. A worktree space 0 holds stays
+until `shoal worktree rm` removes it.
 
-`--copy` creates a new branch worktree in the repository's Shoal directory,
-copies the source worktree's files into it, and leaves the source in place.
-Shoal adopts the copy without setup. Its branch takes the next free suffix when
-the source branch is checked out.
+`shoal worktree add --copy <path>` creates a new branch worktree in the
+repository's Shoal directory instead, copies the linked worktree's files into
+it, and leaves the source in place. The copy needs no setup. Its branch is
+the one named, else the source's, with the next free suffix when the source
+branch is checked out.
 
 ## Stacked workspaces
 

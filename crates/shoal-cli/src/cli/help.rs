@@ -22,7 +22,6 @@ const GROUPS: &[(&str, &[&str])] = &[
             "reparent",
             "read",
             "unread",
-            "adopt",
             "setup",
             "refresh",
             "checkpoint",

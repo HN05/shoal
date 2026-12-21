@@ -52,20 +52,6 @@ pub async fn create_at_commit(
     request(daemon, method).await
 }
 
-pub async fn adopt(
-    daemon: &impl Daemon,
-    repository: Selector,
-    path: PathBuf,
-    copy: bool,
-) -> Result<Workspace> {
-    let method = WorkspaceMethod::AdoptWorkspace {
-        repository,
-        path,
-        copy,
-    };
-    request(daemon, method).await
-}
-
 pub fn rename_branch(workspace: SpaceSelector, branch: String) -> Prepared<Workspace> {
     Prepared::new(WorkspaceMethod::RenameBranch { workspace, branch })
 }

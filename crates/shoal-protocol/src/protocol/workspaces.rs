@@ -104,11 +104,6 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         env: Option<std::collections::BTreeMap<String, String>>,
     },
-    AdoptWorkspace {
-        repository: crate::repository::Selector,
-        path: std::path::PathBuf,
-        copy: bool,
-    },
     RenameBranch {
         workspace: SpaceSelector,
         branch: String,
@@ -296,7 +291,6 @@ impl WorkspaceMethod {
             | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
-            | Self::AdoptWorkspace { .. }
             | Self::RenameBranch { .. }
             | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
@@ -324,7 +318,6 @@ impl WorkspaceMethod {
             | Self::AddWorktree { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
-            | Self::AdoptWorkspace { .. }
             | Self::RenameBranch { .. }
             | Self::CreateBranch { .. }
             | Self::SetBaseWorkspace { .. }
@@ -358,7 +351,6 @@ impl WorkspaceMethod {
             | Self::CreateChild { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
-            | Self::AdoptWorkspace { .. }
             | Self::UntrackedWorktrees
             | Self::CopyOrigin { .. }
             | Self::VerifyWorkspace { .. }
@@ -395,7 +387,6 @@ impl WorkspaceMethod {
             | Self::CreateChild { .. }
             | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
-            | Self::AdoptWorkspace { .. }
             | Self::UntrackedWorktrees => None,
         }
     }

@@ -608,9 +608,9 @@ names the command that resolves it:
 - the daemon checks its environment when it starts or reloads its config, and
   records an alert for each problem.
 
-Repair is a request the commands that need it send, such as `adopt` and
-`setup --skip`. Every command reports an unreachable or mismatched daemon
-itself. [Recovery](../reference/daemon.md#recovery) gives the checks and the
+Repair is a request the commands that need it send, such as
+`worktree add --adopt` and `setup --skip`. Every command reports an
+unreachable or mismatched daemon itself. [Recovery](../reference/daemon.md#recovery) gives the checks and the
 repairs.
 
 ## Shell integration

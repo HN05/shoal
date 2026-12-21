@@ -88,21 +88,6 @@ def absorb(
     )
 
 
-def adopt(
-    path: PathArg,
-    *,
-    repo: Optional[Text] = None,
-    copy: bool = False,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Space:
-    return _runtime.call(
-        "adopt",
-        [_runtime.value("--repo", repo), _runtime.switch("--copy", copy)],
-        [path],
-        stdin=stdin,
-    )
-
-
 def amend(
     post: Text,
     new_text: Optional[Text] = None,

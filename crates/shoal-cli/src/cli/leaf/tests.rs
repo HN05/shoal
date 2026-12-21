@@ -69,7 +69,6 @@ pins! {
     acquire_resource: resources::AcquireResourceArgs,
     acquire_secret: resources::AcquireSecretArgs,
     acquire_sim: resources::AcquireSimArgs,
-    adopt: workspace::AdoptArgs,
     alert_clear: coordination::AlertClearArgs,
     alert_list: coordination::AlertListArgs,
     alert_withdraw: coordination::AlertWithdrawArgs,
