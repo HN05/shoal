@@ -3,7 +3,7 @@
 //! says why the inhibitor lasts only as long as a pipe the daemon holds open.
 use std::{sync::Arc, time::Duration};
 
-use shoal_protocol::hub::packages::Leaving;
+use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
 use tokio::sync::watch;
 
 use crate::{Agents, caffeine, daemon::Daemon, log};
@@ -20,7 +20,7 @@ mod inputs;
 pub use inputs::watch as watch_inputs;
 mod lock;
 
-use contributions::Following;
+use contributions::{Contributions, Following};
 use hold::{Hold, lost, update};
 pub(crate) use lock::Lock;
 use lock::{Wants, wants};
@@ -55,7 +55,11 @@ async fn follow(
                 return (hold, caffeinated);
             };
             let asleep = *machine_sleep.borrow_and_update();
+            let held = hold.lock();
             let hold = update(agents, daemon, hold, (wanted, asleep), &config, inhibitor).await;
+            if hold.lock() != held {
+                log_lock(level, hold.lock(), work.kept());
+            }
             agents.applied(caffeinated, hold.lock());
             (hold, caffeinated)
         };
@@ -74,6 +78,17 @@ async fn follow(
             let asleep = *machine_sleep.borrow();
             hold = lost(agents, daemon, (hold, error), config, asleep).await;
         }
+    }
+}
+
+/// Record that the loop now holds `lock` under `level`, for the spaces
+/// that `contributions` names when the level reads them.
+fn log_lock(level: KeepAwake, lock: Lock, contributions: Option<&Contributions>) {
+    match contributions {
+        Some(contributions) => {
+            log!("keep awake: {lock} under \"{level}\", for {contributions}");
+        }
+        None => log!("keep awake: {lock} under \"{level}\""),
     }
 }
 

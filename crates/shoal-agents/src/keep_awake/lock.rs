@@ -20,6 +20,16 @@ pub enum Lock {
     Full,
 }
 
+impl std::fmt::Display for Lock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::None => "no lock",
+            Self::Lid => "the lid lock",
+            Self::Full => "the full lock",
+        })
+    }
+}
+
 /// What decides the lock under a level, before the loop reads what it
 /// depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

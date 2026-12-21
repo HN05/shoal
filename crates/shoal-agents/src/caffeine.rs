@@ -125,7 +125,7 @@ impl Agents {
         if let Some(spent) =
             standing.filter(|standing| standing.caffeine.ends == CaffeineEnd::NextWake)
         {
-            self.end_caffeine(spent).await;
+            self.end_caffeine(spent, Ended::Woke).await;
         }
     }
 
@@ -143,8 +143,9 @@ impl Agents {
         }
     }
 
-    /// End the caffeine `spent`, unless another replaced it meanwhile.
-    async fn end_caffeine(&self, spent: Standing) {
+    /// End the caffeine `spent` for `cause`, unless another replaced it
+    /// meanwhile.
+    async fn end_caffeine(&self, spent: Standing, cause: Ended) {
         let _changing = self.caffeine.changes.lock().await;
         if *self.caffeine.standing.borrow() != Some(spent) {
             return;
@@ -158,6 +159,24 @@ impl Agents {
             return;
         }
         self.caffeine.standing.send_replace(None);
+        let level = spent.caffeine.level;
+        log!("caffeine: keep_awake = \"{level}\" ended as {cause}");
+    }
+}
+
+/// Why a caffeine ended.
+#[derive(Debug, Clone, Copy)]
+enum Ended {
+    Due,
+    Woke,
+}
+
+impl std::fmt::Display for Ended {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Due => "its time came",
+            Self::Woke => "the machine woke",
+        })
     }
 }
 
@@ -193,7 +212,7 @@ impl Following {
         let ends = standing.map(|standing| standing.caffeine.ends);
         match (standing, ends) {
             (Some(due), Some(CaffeineEnd::At(until))) if until <= UnixTime::now() => {
-                agents.end_caffeine(due).await;
+                agents.end_caffeine(due, Ended::Due).await;
                 *self.changes.borrow_and_update()
             }
             _ => standing,

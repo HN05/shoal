@@ -128,3 +128,25 @@ async fn a_change_rereads_only_the_spaces_it_affects() {
     let refreshed = fixture.agents.store.read(read).await.unwrap();
     assert_eq!(refreshed.working, [changed, other].into());
 }
+
+#[test]
+fn the_log_names_the_spaces_of_each_contribution() {
+    let mut contributions = Contributions::default();
+    assert_eq!(contributions.to_string(), "no space");
+    let watching = Contribution {
+        watching: true,
+        ..Contribution::default()
+    };
+    contributions.set("b".into(), watching);
+    contributions.set("c".into(), watching);
+    let working = Contribution {
+        working: true,
+        handing: true,
+        ..Contribution::default()
+    };
+    contributions.set("a".into(), working);
+    assert_eq!(
+        contributions.to_string(),
+        "working a; watching b, c; handing a"
+    );
+}

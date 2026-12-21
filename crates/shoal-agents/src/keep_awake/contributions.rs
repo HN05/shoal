@@ -57,6 +57,11 @@ impl Following {
         Ok(self.contributions.insert(contributions))
     }
 
+    /// The contributions it keeps, none while nothing reads them.
+    pub(super) fn kept(&self) -> Option<&Contributions> {
+        self.contributions.as_ref()
+    }
+
     /// Stop keeping the contributions while nothing reads them, so that
     /// the next read reads every space.
     pub(super) fn forget(&mut self) {
@@ -143,6 +148,15 @@ impl Contributions {
         Ok(())
     }
 
+    /// Each kind of contribution with the spaces that contribute it.
+    fn by_kind(&self) -> [(&'static str, &BTreeSet<SpaceId>); 3] {
+        [
+            ("working", &self.working),
+            ("watching", &self.watching),
+            ("handing", &self.handing),
+        ]
+    }
+
     fn set(&mut self, id: SpaceId, contribution: Contribution) {
         let sets = [
             (&mut self.working, contribution.working),
@@ -155,6 +169,22 @@ impl Contributions {
                 false => set.remove(&id),
             };
         }
+    }
+}
+
+impl std::fmt::Display for Contributions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kinds = self.by_kind().into_iter();
+        let mut held = kinds.filter(|(_, spaces)| !spaces.is_empty()).peekable();
+        if held.peek().is_none() {
+            return f.write_str("no space");
+        }
+        for (index, (kind, spaces)) in held.enumerate() {
+            let spaces: Vec<&str> = spaces.iter().map(SpaceId::as_str).collect();
+            let separator = if index == 0 { "" } else { "; " };
+            write!(f, "{separator}{kind} {}", spaces.join(", "))?;
+        }
+        Ok(())
     }
 }
 

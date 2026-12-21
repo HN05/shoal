@@ -67,7 +67,7 @@ async fn a_replaced_caffeines_end_leaves_the_new_one_of_the_same_second() {
         .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
         .await
         .unwrap();
-    agents.end_caffeine(first).await;
+    agents.end_caffeine(first, Ended::Due).await;
     assert_eq!(agents.caffeine(), Some(second));
     restart(agents).await;
     assert_eq!(agents.caffeine(), Some(second));
