@@ -1,4 +1,4 @@
-use shoal_protocol::keep_awake::KeepAwake::{Finish, Handover, Off, On};
+use shoal_protocol::keep_awake::KeepAwake::{Always, Finish, Handover, Off, Work as Working};
 
 use super::*;
 
@@ -33,11 +33,19 @@ fn off_holds_nothing_whatever_the_presence() {
 }
 
 #[test]
-fn finish_and_on_hold_for_the_work_of_agents() {
+fn finish_and_work_hold_for_the_work_of_agents() {
     let here = presence(false, false, false);
     let away = presence(true, false, false);
     let watches = Wants::Work(Work::TurnsAndWatches);
     assert_eq!(wants(Finish, here), watches);
     assert_eq!(wants(Finish, away), Wants::Work(Work::Turns));
-    assert_eq!(wants(On, away), watches);
+    assert_eq!(wants(Working, away), watches);
+}
+
+#[test]
+fn always_holds_the_full_lock_whatever_the_presence() {
+    for (away, handing_over, handed_over) in [(false, false, false), (true, false, true)] {
+        let presence = presence(away, handing_over, handed_over);
+        assert_eq!(wants(Always, presence), Wants::Lock(Lock::Full));
+    }
 }

@@ -129,7 +129,7 @@ def attach(
 
 
 def caffeinate(
-    level: Optional[Literal["off", "handover", "finish", "on"]] = None,
+    level: Optional[Literal["off", "handover", "finish", "work", "always"]] = None,
     *,
     machine: Optional[Union[bool, Text]] = None,
     for_: Optional[Text] = None,

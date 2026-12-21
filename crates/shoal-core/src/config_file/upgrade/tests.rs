@@ -4,12 +4,14 @@ use crate::paths::Paths;
 use shoal_protocol::keep_awake::KeepAwake;
 
 #[test]
-fn a_boolean_keep_awake_becomes_its_level_keeping_the_comment() {
+fn a_boolean_or_on_keep_awake_becomes_its_level_keeping_the_comment() {
     let text = "[machine]\nkeep_awake = true # while agents work\nload = 'light'\n";
     assert_eq!(
         upgrade(text).unwrap(),
-        "[machine]\nkeep_awake = \"on\" # while agents work\nload = 'light'\n"
+        "[machine]\nkeep_awake = \"always\" # while agents work\nload = 'light'\n"
     );
+    let on = upgrade("[machine]\nkeep_awake = 'on'\n").unwrap();
+    assert_eq!(on, "[machine]\nkeep_awake = \"always\"\n");
     let dotted = upgrade("machine.keep_awake = false\n").unwrap();
     assert_eq!(dotted, "machine.keep_awake = \"off\"\n");
     assert_eq!(upgrade("[machine]\nkeep_awake = 'finish'\n"), None);
@@ -51,7 +53,7 @@ fn runtime_loading_applies_existing_migrations_without_changing_files() {
     let shared = "[machine]\nkeep_awake = false\n";
     crate::test_support::write_beside_global_config(&paths, "shared/config.toml", shared);
     let machine = Config::load(&paths).unwrap().machine;
-    assert_eq!(machine.keep_awake, KeepAwake::On);
+    assert_eq!(machine.keep_awake, KeepAwake::Always);
     let saved = |path| std::fs::read_to_string(path).unwrap();
     assert_eq!(saved(Config::path(&paths)), own);
     assert_eq!(saved(Shared::path(&paths)), shared);
@@ -60,9 +62,11 @@ fn runtime_loading_applies_existing_migrations_without_changing_files() {
 #[test]
 fn a_file_left_unwritten_fails_to_load_naming_the_levels() {
     let paths = Paths::for_test("/home/test");
-    let error = Config::parse("[machine]\nkeep_awake = true\n", &paths).unwrap_err();
-    let error = format!("{error:#}");
-    assert!(error.contains("\"handover\""), "{error}");
+    for unwritten in ["true", "'on'"] {
+        let text = format!("[machine]\nkeep_awake = {unwritten}\n");
+        let error = format!("{:#}", Config::parse(&text, &paths).unwrap_err());
+        assert!(error.contains("\"always\""), "{error}");
+    }
 }
 
 #[test]
@@ -72,7 +76,7 @@ fn a_load_under_the_edit_locks_applies_existing_migrations_in_memory() {
     let own = "[machine]\nkeep_awake = true\n";
     crate::test_support::write_beside_global_config(&paths, "config.toml", own);
     let machine = Config::load_settled(&paths).unwrap().machine;
-    assert_eq!(machine.keep_awake, KeepAwake::On);
+    assert_eq!(machine.keep_awake, KeepAwake::Always);
 }
 
 #[test]

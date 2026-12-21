@@ -177,7 +177,7 @@ fn keep_awake_is_a_machine_setting() {
         .unwrap()
         .machine;
     assert_eq!(machine.keep_awake, KeepAwake::Handover);
-    assert!(crate::config::repo::parse("keep_awake = 'on'").is_err());
+    assert!(crate::config::repo::parse("keep_awake = 'work'").is_err());
 }
 
 #[test]

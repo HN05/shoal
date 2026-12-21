@@ -109,7 +109,7 @@ max_heavy_agents = "dynamic" # Or a number from 0
 max_jobs = "dynamic"     # Or a number from 0
 load = "balanced"        # "light", "balanced" or "full"
 memory_limit = "24GiB"   # Or a share of RAM, such as "75%", or "none"; on Linux, load sets it
-keep_awake = "handover"  # "off", "handover", "finish" or "on"
+keep_awake = "handover"  # "off", "handover", "finish", "work" or "always"
 availability = "auto"    # "auto", "always_on" or "intermittent"
 takeover_after_minutes = 15 # How long the hub waits for this machine once it is gone
 ```
@@ -167,8 +167,10 @@ limit in effect.
 - `handover`: it admits nothing new, hands work over to other machines of the
   network, then sleeps.
 - `finish`: it admits nothing new, lets running turns end, then sleeps.
-- `on`: it carries on, and stays awake while an agent works or waits on a
-  watched PR.
+- `work`: it carries on, and stays awake while an agent works on a turn, or
+  is idle or asleep while it waits on a watched PR not yet seen merged or
+  closed.
+- `always`: it carries on, and stays awake whatever the agents do.
 
 See [keeping the machine awake](../../../../../../docs/reference/machine.md#keeping-the-machine-awake).
 [`shoal caffeinate`](../../../../../../docs/reference/machine.md#caffeinating-a-machine)

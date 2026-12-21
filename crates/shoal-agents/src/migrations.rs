@@ -42,7 +42,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 34,
+    version: 35,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -179,7 +179,22 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0034_no_cpu_stops.sql"),
         Some(Step::Records(CPU_STOP_RECORDS)),
     ),
+    (
+        35,
+        include_str!("migrations/0035_always_awake.sql"),
+        Some(Step::Records(ALWAYS_AWAKE_RECORDS)),
+    ),
 ];
+
+/// A caffeine of the level `on`, which became `always`.
+const ALWAYS_AWAKE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
+    kind: "machine_caffeine",
+    path: &["level"],
+    change: FieldChange::Value {
+        from: "on",
+        to: "always",
+    },
+}];
 
 /// The load of each stop cause CPU protection recorded, at the top or
 /// within an unrecorded stop or a CI job's rerun, as memory.

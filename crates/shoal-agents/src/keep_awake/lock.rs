@@ -47,13 +47,14 @@ pub(super) enum Wants {
 pub(super) fn wants(level: KeepAwake, presence: Presence) -> Wants {
     match level {
         KeepAwake::Off => Wants::Lock(Lock::None),
+        KeepAwake::Always => Wants::Lock(Lock::Full),
         KeepAwake::Handover if presence.handing_over => Wants::Lock(Lock::Full),
         // Once a hand-over finished, what stayed, such as a space no machine
         // could take, must not hold a laptop awake in a bag.
         KeepAwake::Handover if presence.handed_over || !LID_LOCK => Wants::Lock(Lock::None),
         KeepAwake::Handover => Wants::LidUntilHandedOver,
         KeepAwake::Finish if presence.away => Wants::Work(Work::Turns),
-        KeepAwake::Finish | KeepAwake::On => Wants::Work(Work::TurnsAndWatches),
+        KeepAwake::Finish | KeepAwake::Work => Wants::Work(Work::TurnsAndWatches),
     }
 }
 

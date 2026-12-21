@@ -18,8 +18,9 @@ use crate::{
     time::UnixTime,
 };
 
-const PICKED: [KeepAwake; 4] = [
-    KeepAwake::On,
+const PICKED: [KeepAwake; 5] = [
+    KeepAwake::Always,
+    KeepAwake::Work,
     KeepAwake::Finish,
     KeepAwake::Handover,
     KeepAwake::Off,
@@ -82,7 +83,8 @@ fn level_label(level: KeepAwake, state: &KeepAwakeState) -> String {
 
 fn does(level: KeepAwake) -> &'static str {
     match level {
-        KeepAwake::On => "stays awake while agents have work",
+        KeepAwake::Always => "stays awake whatever agents do",
+        KeepAwake::Work => "stays awake while agents work or wait on watched PRs",
         KeepAwake::Finish => "once you walk away, lets running turns end, then sleeps",
         KeepAwake::Handover => "once you walk away, hands work to other machines, then sleeps",
         KeepAwake::Off => "sleeps as usual",

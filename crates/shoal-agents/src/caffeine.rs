@@ -247,7 +247,12 @@ shoal_store::stored_record! {
     writer = CaffeineWriter;
     samples = vec![
         StoredCaffeine {
-            level: KeepAwake::On,
+            level: KeepAwake::Always,
+            since: UnixTime::from_seconds(1_795_721_037),
+            until: None,
+        },
+        StoredCaffeine {
+            level: KeepAwake::Work,
             since: UnixTime::from_seconds(1_795_721_037),
             until: None,
         },

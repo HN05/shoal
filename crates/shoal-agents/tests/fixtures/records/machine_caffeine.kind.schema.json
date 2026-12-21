@@ -5,7 +5,8 @@
         "off",
         "handover",
         "finish",
-        "on"
+        "work",
+        "always"
       ],
       "type": "string"
     },

@@ -80,9 +80,10 @@ pub(crate) fn upgrade(text: &str) -> Option<String> {
 
 fn level_keep_awake(document: &mut DocumentMut) -> Option<()> {
     let value = (document.get_mut("machine")?.get_mut("keep_awake")?).as_value_mut()?;
-    let level = match value.as_bool()? {
-        true => "on",
-        false => "off",
+    let level = match (value.as_bool(), value.as_str()) {
+        (Some(true), _) | (_, Some("on")) => "always",
+        (Some(false), _) => "off",
+        _ => return None,
     };
     let decor = value.decor().clone();
     *value = Value::from(level);

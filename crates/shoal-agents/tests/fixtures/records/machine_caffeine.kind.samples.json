@@ -1,6 +1,10 @@
 [
   {
-    "level": "on",
+    "level": "always",
+    "since": 1795721037
+  },
+  {
+    "level": "work",
     "since": 1795721037
   },
   {

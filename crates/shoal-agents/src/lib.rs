@@ -124,8 +124,8 @@ pub struct Agents {
     agent_queue: queue::AgentQueue,
     /// Whether the user is away, as `keep_awake` acts on it.
     presences: away::Presences,
-    /// The user's caffeine, which keeps this machine awake as
-    /// `keep_awake = "on"` would.
+    /// The user's caffeine, a `keep_awake` level in effect whatever the
+    /// config says.
     caffeine: caffeine::Caffeinated,
     /// The caffeine the keep-awake loop last applied.
     applied: keep_awake::Applied,

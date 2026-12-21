@@ -63,7 +63,7 @@
           "level": "finish",
           "since": 1795900000
         },
-        "configured": "on"
+        "configured": "always"
       },
       "managed": false,
       "paused": 6,
@@ -98,7 +98,7 @@
       "keep_awake": {
         "caffeine": {
           "ends": "next_wake",
-          "level": "on",
+          "level": "always",
           "since": 1795900100
         },
         "configured": "off"
@@ -222,7 +222,7 @@
         "role": "hub"
       },
       "keep_awake": {
-        "configured": "on"
+        "configured": "work"
       },
       "managed": false,
       "pid": 22,
@@ -1346,7 +1346,7 @@
           "level": "finish",
           "since": 1795900000
         },
-        "configured": "on"
+        "configured": "always"
       },
       "managed": false,
       "paused": 6,

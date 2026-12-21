@@ -9,13 +9,13 @@ fn the_picker_marks_the_level_in_effect_and_the_configs() {
         configured: KeepAwake::Finish,
         caffeine: Some(Caffeine {
             since: SINCE,
-            level: KeepAwake::On,
+            level: KeepAwake::Work,
             ends: CaffeineEnd::At(until),
         }),
     };
-    let on = level_label(KeepAwake::On, &state);
-    assert!(on.contains("in effect"), "{on}");
-    assert!(on.contains(&until.local_minutes()), "{on}");
+    let work = level_label(KeepAwake::Work, &state);
+    assert!(work.contains("in effect"), "{work}");
+    assert!(work.contains(&until.local_minutes()), "{work}");
     let finish = level_label(KeepAwake::Finish, &state);
     assert!(finish.ends_with("(keep_awake)"), "{finish}");
     let off = level_label(KeepAwake::Off, &state);

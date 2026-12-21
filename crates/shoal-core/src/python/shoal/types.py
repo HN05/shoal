@@ -9148,7 +9148,7 @@ JournaledSpaceEvent = Union[
     JournaledSpaceEventNoMergeRuns,
     JournaledSpaceEventCiCancelled,
 ]
-KeepAwake = Literal["off", "handover", "finish", "on"]
+KeepAwake = Literal["off", "handover", "finish", "work", "always"]
 KeptKind = Literal["simulator", "containers", "resource"]
 KeptWorktree = Union[KeptWorktreeBranch, KeptWorktreeAt]
 Kind = Literal[

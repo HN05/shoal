@@ -25,10 +25,17 @@ When Shoal cannot read the platform, the user counts as present.
 
 ## Keeping the machine awake
 
-Under `on`, the daemon keeps the machine from sleeping while an agent has work.
-Under `finish`, it does so while the user is there. Once they walk away, only a
-working turn keeps the machine awake. Once no agent has work, the machine may
-sleep again.
+Under `always`, the daemon keeps the machine from sleeping whatever the
+agents do. A suspend the user asks for, such as `systemctl suspend`, still
+sleeps it.
+
+Under `work`, the daemon keeps the machine from sleeping while an agent has
+work, with no time limit. Once no agent has work, the machine may sleep
+again. Under `finish`, it does so while the user is there. Once they walk
+away, only a working turn keeps the machine awake.
+
+Under each of these, a closed lid still sleeps a Mac that is not in
+closed-display mode, as [a closed lid](#a-closed-lid) says.
 
 Under `handover`, only a [hand-over](#handing-work-over) keeps the machine
 awake, and [a closed lid](#a-closed-lid) waits for one. Under `off`, nothing
@@ -44,9 +51,10 @@ PR may be its own space's or a [child](create.md)'s without an agent.
 
 ```sh
 shoal caffeinate                    # Choose a level, the one in effect marked
-shoal caffeinate on                 # Awake while agents have work, until it next wakes
-shoal caffeinate off --for 2h       # Or --until 07:00
-shoal caffeinate on --machine desk  # Another machine of the network, by name or ID
+shoal caffeinate work                 # Awake while agents have work, until it next wakes
+shoal caffeinate always --until 07:00 # Awake until 07:00 or a suspend you ask for
+shoal caffeinate off --for 2h         # Sleeps as usual for two hours
+shoal caffeinate work --machine desk  # Another machine of the network, by name or ID
 ```
 
 `shoal caffeinate` puts a `keep_awake` level in effect for a while, whatever
@@ -135,7 +143,8 @@ What closing the lid does depends on the level in effect:
 - `finish`: the inhibitor holds the lid switch while agents have work. Once
   the lid closes, only working turns hold it, and the machine sleeps once
   they end.
-- `on`: the inhibitor holds the lid switch while agents have work.
+- `work`: the inhibitor holds the lid switch while agents have work.
+- `always`: the inhibitor holds the lid switch.
 
 A suspend the daemon does not hold off gives a hand-over only logind's
 `InhibitDelayMaxSec`, 5 seconds by default. Such a suspend comes from

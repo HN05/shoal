@@ -36,7 +36,7 @@ async fn a_caffeine_with_a_time_outlasts_a_wake_until_then() {
     let mut following = Following::new(agents);
     let later = UnixTime::now() + Duration::from_secs(3600);
     let caffeine = agents
-        .caffeinate(KeepAwake::On, CaffeineEnd::At(later))
+        .caffeinate(KeepAwake::Always, CaffeineEnd::At(later))
         .await
         .unwrap();
     agents.caffeine_woke().await;
@@ -45,7 +45,7 @@ async fn a_caffeine_with_a_time_outlasts_a_wake_until_then() {
         Some(caffeine)
     );
     agents
-        .caffeinate(KeepAwake::On, CaffeineEnd::At(UnixTime::EPOCH))
+        .caffeinate(KeepAwake::Always, CaffeineEnd::At(UnixTime::EPOCH))
         .await
         .unwrap();
     assert_eq!(following.current(agents).await, None);
@@ -131,7 +131,7 @@ async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
-    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'on'\n").await;
+    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'work'\n").await;
     let agents = fixture.agents.clone();
     // Hold the agents' lock, which the loop's first pass reads its work
     // under, so that pass stays open until released.
@@ -202,7 +202,7 @@ async fn a_wake_leaves_a_caffeine_requested_while_it_ends_the_last() {
         let agents = agents.clone();
         async move {
             agents
-                .caffeinate(KeepAwake::On, CaffeineEnd::NextWake)
+                .caffeinate(KeepAwake::Always, CaffeineEnd::NextWake)
                 .await
         }
     });

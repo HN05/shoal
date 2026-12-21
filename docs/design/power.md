@@ -24,6 +24,14 @@ the machine wakes. The machine sleeps once its work has been handed over. On
 a machine in no hub, the default only stops new work once the user walks
 away.
 
+### A watched PR holds the machine under `work`
+
+Under `work`, a watched PR not yet seen merged or closed holds the machine
+with no time limit, also with its lid closed. Its activity starts the next
+turn of the agent that receives it, and an asleep machine would deliver it
+only once something woke it. `always` holds the machine whatever the agents
+do, for a user who wants it to stay reachable.
+
 ### A closed lid waits for the hand-over
 
 Logind suspends a laptop as its lid closes, and gives a program only its
@@ -88,11 +96,14 @@ as a night of work or a single sleep, without editing the config. It takes
 the config's levels, so it means what they mean.
 
 Every caffeine ends at its time, or once the machine next wakes from sleep.
-One rule covers every level. Under `on`, the inhibitor drops once the agents
-run out of work, the machine sleeps, and its wake ends the caffeine. So one
-the user forgets never holds a laptop awake in a bag days later. Under `off`,
-the config's level returns after the sleep it was for. The store keeps a
-caffeine, so a daemon update in the night does not end it.
+One rule covers every level. Under `work`, the inhibitor drops once the
+agents have no [work that holds the machine](#a-watched-pr-holds-the-machine-under-work),
+the machine sleeps, and its wake ends the caffeine. So one the user forgets
+never holds a laptop awake in a bag days later. Under `always`, the
+inhibitor holds whatever the agents do, so a suspend the user asks for or
+the caffeine's time ends it. Under `off`, the config's level returns
+after the sleep it was for. The store keeps a caffeine, so a daemon update
+in the night does not end it.
 
 ### A caffeine answers once it applies
 
@@ -112,7 +123,7 @@ inhibitor never outlives a daemon that crashes or is killed.
 
 Once logind announces a sleep, it refuses a new blocking lock, and its
 refusal would only raise an alert. So from the announcement until the wake,
-the daemon starts no inhibitor. One it already holds stays, as under `on`.
+the daemon starts no inhibitor. One it already holds stays, as under `work`.
 A hand-over before the sleep relies on the sleep delay lock alone.
 
 ### A failed inhibitor waits

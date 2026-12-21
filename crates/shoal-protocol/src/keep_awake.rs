@@ -7,7 +7,8 @@ shoal_states::states! {
         #[default]
         Handover => "handover",
         Finish => "finish",
-        On => "on",
+        Work => "work",
+        Always => "always",
     }
 }
 

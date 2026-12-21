@@ -127,7 +127,7 @@ async fn pass(
 
 #[tokio::test]
 async fn a_turn_holds_the_machine_awake_until_it_ends() {
-    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'on'\n").await;
+    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'work'\n").await;
     let workspace = fixture.workspace("agent").await;
     let (looping, mut applied) = looping(&fixture, holds);
     report(&fixture, &workspace.id, AgentState::Working).await;
@@ -138,13 +138,21 @@ async fn a_turn_holds_the_machine_awake_until_it_ends() {
 }
 
 #[tokio::test]
+async fn always_holds_the_full_lock_without_agents() {
+    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'always'\n").await;
+    let (looping, mut applied) = looping(&fixture, holds);
+    pass(&mut applied, |applying| applying.lock == Lock::Full).await;
+    looping.abort();
+}
+
+#[tokio::test]
 async fn a_wake_starts_the_lock_that_the_sleep_held_back() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("agent").await;
     report(&fixture, &workspace.id, AgentState::Working).await;
     // Unlike the loop's start, its first pass applies the caffeine.
     (fixture.agents)
-        .caffeinate(KeepAwake::On, CaffeineEnd::NextWake)
+        .caffeinate(KeepAwake::Work, CaffeineEnd::NextWake)
         .await
         .unwrap();
     fixture.agents.machine_asleep(true);
@@ -158,7 +166,7 @@ async fn a_wake_starts_the_lock_that_the_sleep_held_back() {
 
 #[tokio::test]
 async fn a_lost_inhibitor_raises_an_alert_and_waits() {
-    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'on'\n").await;
+    let fixture = Fixture::with_config("[machine]\nkeep_awake = 'work'\n").await;
     let workspace = fixture.workspace("agent").await;
     report(&fixture, &workspace.id, AgentState::Working).await;
     let (looping, mut applied) = looping(&fixture, ends);
@@ -180,7 +188,7 @@ async fn a_caffeine_answers_once_the_loop_holds_its_level() {
     let (looping, mut applied) = looping(&fixture, holds);
     pass(&mut applied, |_| true).await;
     (fixture.agents)
-        .caffeinate(KeepAwake::On, CaffeineEnd::NextWake)
+        .caffeinate(KeepAwake::Work, CaffeineEnd::NextWake)
         .await
         .unwrap();
     let applying = (*applied.borrow()).unwrap();

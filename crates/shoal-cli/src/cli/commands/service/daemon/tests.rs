@@ -111,13 +111,13 @@ fn status_names_the_keep_awake_level_in_effect_and_what_sets_it() {
     let caffeinated = KeepAwakeState {
         caffeine: Some(Caffeine {
             since: crate::time::UnixTime::from_seconds(1_800_000_000),
-            level: KeepAwake::On,
+            level: KeepAwake::Always,
             ends: CaffeineEnd::At(until),
         }),
         ..configured
     };
     let line = keep_awake_line(&caffeinated);
-    assert!(line.contains(": on until"), "{line}");
+    assert!(line.contains(": always until"), "{line}");
     assert!(line.contains(&until.local_minutes()), "{line}");
     assert!(line.contains("caffeinate"), "{line}");
 }

@@ -1,7 +1,7 @@
 [
   {
     "ends": "next_wake",
-    "level": "on",
+    "level": "always",
     "since": 1795900000
   },
   {
@@ -22,5 +22,10 @@
     "ends": "next_wake",
     "level": "handover",
     "since": 1795900300
+  },
+  {
+    "ends": "next_wake",
+    "level": "work",
+    "since": 1795900400
   }
 ]
