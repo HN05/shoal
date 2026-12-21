@@ -9,7 +9,7 @@ use super::{
         daemon_client,
         fixture::{Base, home},
         shoal_binary,
-        wait::wait_for,
+        wait::{try_wait_for, wait_for},
     },
 };
 
@@ -206,7 +206,12 @@ fn a_sender_that_moved_withdraws_its_alert_from_the_machine_that_keeps_it() {
         "{refused}"
     );
     reroute(&laptop, None);
-    let withdrawn = hub.request(withdraw);
+    // The laptop sees its link up before the hub serves calls on it.
+    let mut withdrawn = Value::Null;
+    try_wait_for(|| {
+        withdrawn = hub.request(withdraw.clone());
+        (withdrawn["data"]["code"] != "not_ready").then_some(())
+    });
     assert_eq!(withdrawn["data"]["id"], id, "{withdrawn}");
     own_once(&laptop, "from the sender", |own| own.is_none());
 }
