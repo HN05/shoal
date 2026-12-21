@@ -1,5 +1,3 @@
-//! The last check of each worktree against its default conflict target,
-//! which merging reads instead of checking again.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -12,8 +10,6 @@ use shoal_store::{Key, State, Write};
 use crate::model::{ChangedOnBothSides, ConflictCheck};
 
 shoal_store::stored_record! {
-    /// A worktree's last check against its default conflict target, which
-    /// goes with the worktree.
     pub(crate) CheckKind(StoredCheck) kind changed_on_both_sides {
         const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("worktree",
             |check| Some(Key::new(check.worktree_id.as_str())),
@@ -29,14 +25,12 @@ shoal_store::stored_record! {
     samples = tests::checks();
 }
 
-/// A worktree's check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCheck {
     worktree_id: WorktreeId,
     target: String,
     target_commit: CommitId,
     head: CommitId,
-    /// The files changed on both sides, empty when the check found none.
     files: Vec<String>,
 }
 
@@ -58,8 +52,6 @@ impl From<StoredCheck> for ChangedOnBothSides {
     }
 }
 
-/// Recorded for the worktree the checked workspace works in. Does nothing
-/// once that worktree is gone.
 pub(super) fn save(db: &Write<'_>, check: &ConflictCheck) -> Result<()> {
     let state = db.state();
     let Some(worktree_id) = shoal_store::spaces::worktree_of(&state, &check.workspace_id) else {
@@ -81,8 +73,6 @@ pub fn get(state: &State, worktree_id: &WorktreeId) -> Option<ChangedOnBothSides
     Some(check.clone().into())
 }
 
-/// The checks that found files changed on both sides, by the ID of the
-/// workspace working in each checked worktree.
 pub fn listing_files(state: &State) -> Vec<(SpaceId, ChangedOnBothSides)> {
     let mut checks: Vec<_> = (state.all::<CheckKind>())
         .filter_map(|check| {
@@ -95,7 +85,6 @@ pub fn listing_files(state: &State) -> Vec<(SpaceId, ChangedOnBothSides)> {
     finding_files(checks)
 }
 
-/// Of `checks`, those that found files changed on both sides.
 fn finding_files(checks: Vec<(SpaceId, ChangedOnBothSides)>) -> Vec<(SpaceId, ChangedOnBothSides)> {
     (checks.into_iter())
         .filter(|(_, check)| !check.files.is_empty())

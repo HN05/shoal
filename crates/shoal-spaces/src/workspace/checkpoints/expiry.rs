@@ -8,12 +8,9 @@ use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 impl Spaces {
-    /// Deletes expired checkpoints and removal records, the checkpoints and
-    /// imported session files no workspace or removal record owns, and refs
-    /// without a checkpoint. Keeps only the file versions code references
-    /// still point at, then prunes unreachable loose objects as `git gc`
-    /// would. A failure keeps what it concerns for the next pass and does
-    /// not skip the rest.
+    /// Keeps only the file versions code references still point at, then prunes
+    /// unreachable loose objects as `git gc` would. A failure keeps what it
+    /// concerns for the next pass and does not skip the rest.
     pub async fn expire_checkpoints(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
         if let Err(error) = self.store.write(delete_expired_removals).await {
@@ -31,15 +28,14 @@ impl Spaces {
         Ok(())
     }
 
-    /// Deletes those of chats that neither exist nor have a removal record.
     async fn expire_outside_sessions(&self) -> Result<()> {
         let home = HomeKey::Root(self.config.current().root_dir(&self.paths)?);
         let _refs = self.gates.lock_checkpoints().await;
         self.expire_imported_sessions(&home).await
     }
 
-    /// A busy repository, or one being moved or removed, keeps its refs
-    /// until a later pass rather than holding up the others.
+    /// A busy repository, or one being moved or removed, keeps its refs until a
+    /// later pass rather than holding up the others.
     async fn expire_repository_checkpoints(
         &self,
         daemon: &dyn Daemon,
@@ -111,7 +107,7 @@ impl Spaces {
     }
 
     /// Deleted checkpoints leave such refs, and so does a write that failed
-    /// between the record and the ref. True when one was deleted.
+    /// between the record and the ref.
     async fn delete_unowned_refs(&self, repo: &Repository, kept: &HashSet<String>) -> Result<bool> {
         let mut deleted = false;
         for (reference, commit) in git::checkpoint::saved_refs(&repo.path).await? {
@@ -123,16 +119,12 @@ impl Spaces {
     }
 }
 
-/// Also deletes the numbering of worktrees that neither exist nor have a
-/// removal record or checkpoint left.
 fn delete_expired_removals(db: &Write<'_>) -> Result<()> {
     crate::restore::records::forget_expired(db)?;
     crate::worktree_removals::records::forget_expired(db, crate::time::UnixTime::now());
     delete_unowned_numbering(db)
 }
 
-/// Deletes the checkpoint numbering of worktrees that neither exist nor
-/// have a removal record or checkpoint left.
 fn delete_unowned_numbering(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     numbers::forget_unless(tx, |id| {

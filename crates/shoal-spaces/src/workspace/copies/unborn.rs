@@ -12,9 +12,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The live workspace that `request` copies, while its worktree is
-    /// still to be created, which only a copy that reads its files once its
-    /// own worktree is created takes.
     pub(super) async fn unborn_source(
         &self,
         request: &CopySource,
@@ -31,8 +28,7 @@ impl Spaces {
         Ok(unborn.then_some(workspace))
     }
 
-    /// Records a copy of `source`, whose worktree is still to be created,
-    /// on a new branch: its HEAD and base are unknown until then.
+    /// The copy's HEAD and base are unknown until its worktree is created.
     pub(super) async fn record_unborn_copy(
         &self,
         daemon: &dyn Daemon,
@@ -69,9 +65,6 @@ impl Spaces {
         (self.insert_copy(daemon, repo, (requested, None), copied, new)).await
     }
 
-    /// Records the base of the copy `workspace`, which its source had yet
-    /// to read as the copy was recorded: the source's base, or else its
-    /// HEAD, and the workspace its source builds on.
     pub(super) async fn record_unborn_copy_base(
         &self,
         workspace: &Workspace,

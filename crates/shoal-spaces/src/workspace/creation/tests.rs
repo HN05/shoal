@@ -6,7 +6,6 @@ use crate::workspace::creation::*;
 use shoal_protocol::space_names::SpaceSelector;
 use std::fs;
 
-/// The one workspace `manager` records.
 async fn only_workspace(manager: &Fixture) -> Workspace {
     let workspaces = manager.spaces.list_workspaces().await.unwrap();
     let [workspace] = workspaces.as_slice() else {
@@ -19,7 +18,6 @@ async fn existing_base_falls_back_only_when_the_default_ref_is_missing() {
     let manager = Fixture::new().await;
     let root = &manager.root;
     let path = crate::stand_in::repository(root.path(), "repo");
-    // The cached remote HEAD names the default branch without reading it.
     crate::stand_in::git(&path, &["switch", "-c", "topic"]);
     crate::stand_in::git(&path, &["remote", "add", "origin", "/missing"]);
     crate::stand_in::git(
@@ -124,7 +122,6 @@ async fn a_failed_outside_copy_is_retried_from_its_source() {
         .unwrap();
     assert!(workspace.checkout.is_pending());
     let selector = SpaceSelector::id(&workspace.id);
-    // A retry while the source is gone names it.
     let moved = root.path().join("moved");
     fs::rename(&source, &moved).unwrap();
     let gone = manager
@@ -162,7 +159,6 @@ async fn a_retried_outside_copy_keeps_what_the_earlier_try_left() {
         &["worktree", "add", "-b", "outside", source.to_str().unwrap()],
     );
     let source = fs::canonicalize(source).unwrap();
-    // A file it cannot read fails the copy once Git created the worktree.
     let unreadable = source.join("unreadable");
     fs::write(&unreadable, "secret").unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
@@ -223,7 +219,6 @@ async fn a_retried_copy_refuses_the_branch_an_earlier_try_made_where_the_source_
         .find(|workspace| workspace.path != source)
         .unwrap();
     let branch = workspace.branch().unwrap().to_string();
-    // The source moves on past the commit the earlier try made the branch at.
     fs::write(source.join("later"), "later").unwrap();
     commit(&source, "later");
     let selector = SpaceSelector::id(&workspace.id);
@@ -261,7 +256,6 @@ async fn a_retried_outside_copy_refuses_a_source_that_moved_past_its_worktree() 
         &["worktree", "add", "-b", "outside", source.to_str().unwrap()],
     );
     let source = fs::canonicalize(source).unwrap();
-    // A file it cannot read fails the copy once Git created the worktree.
     let unreadable = source.join("unreadable");
     fs::write(&unreadable, "secret").unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
@@ -453,7 +447,6 @@ async fn manual_removal_waits_through_seeding() -> anyhow::Result<()> {
         result = &mut reserving => anyhow::bail!("removal reserved a seeding workspace: {result:?}"),
         _ = fixture.spaces.claims.refused.notified() => {}
     }
-    // The removal asked to end the seed wait before it waited.
     assert_eq!(
         *paused.stopped.lock().unwrap(),
         std::slice::from_ref(&workspace.id)
@@ -479,7 +472,6 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
         .create_workspace(&repo.id, "holder".into(), None, None, None)
         .await
         .unwrap();
-    // The holder's access is recorded with the worktree, before Git runs.
     let read = crate::model::Access::Read;
     let new = NewWorkspace {
         held_by: Some(crate::workspace::Holder {

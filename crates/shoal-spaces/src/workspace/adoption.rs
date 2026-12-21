@@ -1,4 +1,3 @@
-//! Adopting a linked worktree into Shoal's lifecycle.
 use super::creation::{
     Configured, PendingWorktree, creates_branch_at, existing_base, recorded_base,
 };
@@ -17,8 +16,6 @@ use shoal_refs::BranchName;
 use std::path::{Path, PathBuf};
 
 impl Spaces {
-    /// With `copy`, creates a new worktree with its files on a branch of its
-    /// own instead.
     pub async fn adopt_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -116,7 +113,6 @@ impl Spaces {
         .map(|recorded| recorded.workspace)
     }
 
-    /// Creates the worktree as a pending one's is.
     async fn copy_and_adopt(
         &self,
         daemon: &dyn Daemon,
@@ -158,10 +154,8 @@ impl Spaces {
             .await
     }
 
-    /// Creates the worktree at the source's HEAD, or verifies the one an
-    /// earlier try created, then copies the source's files into it and
-    /// records its base. It takes no seed build and needs no setup: the
-    /// copied files hold their outputs.
+    /// The copy takes no seed build and needs no setup: the copied files hold
+    /// their outputs.
     pub(super) async fn create_outside_copy(
         &self,
         daemon: &dyn Daemon,
@@ -194,9 +188,8 @@ impl Spaces {
         })
     }
 
-    /// Keeps what it holds in a checkpoint first. Refuses a worktree whose
-    /// HEAD is no longer the source's, which the files copied now would not
-    /// fit.
+    /// Refuses a worktree whose HEAD is no longer the source's, which the files
+    /// copied now would not fit.
     async fn reuse_copied_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -218,7 +211,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Owns the worktree before its files are copied.
     async fn add_copied_worktree(
         &self,
         repo: &crate::model::Repository,

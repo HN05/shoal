@@ -24,8 +24,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A workspace `topic` with a staged, an unstaged, an untracked, a
-    /// deleted and an ignored file.
     async fn new() -> Self {
         let manager = stand_in::Fixture::new().await;
         let root = &manager.root;
@@ -75,10 +73,8 @@ impl Fixture {
             .await
     }
 
-    /// Record a copy of the source's files, or of its `checkpoint`, on a new
-    /// branch with the Git profile `work`, which no config defines yet, and
-    /// fail to create its worktree, which Git creates before the profile is
-    /// looked up.
+    /// Git creates the worktree before the profile is looked up, so its
+    /// creation fails after that.
     async fn failed_pending_copy(&self, checkpoint: Option<CheckpointNumber>) -> Workspace {
         let source = CopySource {
             workspace: SpaceSelector::id(&self.source.id),
@@ -110,7 +106,6 @@ impl Fixture {
         let copy = self.manager.spaces.workspace_by_id(&copy.id).await.unwrap();
         assert_eq!(copy.state, WorkspaceState::Failed);
         assert!(copy.checkout.is_pending() && copy.path.exists());
-        // Work done in the failed copy before its retry.
         fs::write(copy.path.join("mine"), "mine\n").unwrap();
         self.manager.config.publish(global_config(
             "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n",
@@ -118,8 +113,6 @@ impl Fixture {
         copy
     }
 
-    /// The text of `mine` in the checkpoint a retry of `copy` took before
-    /// it replaced its files.
     async fn kept_before_retry(&self, copy: &Workspace) -> String {
         let checkpoints = (self
             .manager
@@ -242,7 +235,6 @@ async fn a_retry_of_a_failed_copy_switched_to_another_branch_is_refused() {
     let copy = f.failed_pending_copy(None).await;
     let recorded = git(&copy.path, &["rev-parse", "HEAD"]);
     git(&copy.path, &["switch", "-q", "-c", "other"]);
-    // A refill would move a branch to the source's new HEAD.
     git(&f.source.path, &["add", "--all"]);
     git(&f.source.path, &["commit", "-q", "-m", "later"]);
     let selector = SpaceSelector::id(&copy.id);
@@ -314,7 +306,6 @@ async fn a_retried_copy_of_a_checkpoint_writes_its_files_again() {
 async fn a_copy_s_name_stays_its_requested_one() {
     let f = Fixture::new().await;
     let path = &f.source.path;
-    // Branches only Git has, which no workspace owns.
     git(path, &["branch", "topic-copy"]);
     git(path, &["branch", "named"]);
     let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
@@ -322,7 +313,6 @@ async fn a_copy_s_name_stays_its_requested_one() {
         (copy.name.as_str(), copy.branch().map(BranchName::as_str)),
         ("topic-copy", Some("topic-copy-2"))
     );
-    // The branch's suffix leaves the directory, which is free, unsuffixed.
     assert_eq!(copy.path.file_name().unwrap(), "topic-copy");
     let named = f
         .copy(None, CopyPlace::Branch(Some("named".into())))
@@ -366,7 +356,6 @@ async fn a_copy_takes_the_suffix_its_branch_takes_on_a_parent_component() {
         .create_workspace(&repository, "fix/thing".into(), None, None, None)
         .await
         .unwrap();
-    // A remote branch named after the first component takes that name.
     let head = git(&source.path, &["rev-parse", "HEAD"]);
     git(
         &source.path,
@@ -496,7 +485,6 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
     assert_eq!(copied.workspace, None, "the source is removed");
     assert_eq!(copied.checkpoint, Some(checkpoint.number));
     assert_eq!(removed.checkout.base_ref(), f.source.checkout.base_ref());
-    // A removed workspace's current files are gone.
     assert!(f.copy(None, CopyPlace::Branch(None)).await.is_err());
 }
 
@@ -543,7 +531,6 @@ async fn only_a_copy_s_own_commits_and_changes_are_its_work() {
     fs::write(copy.path.join("untracked"), "untracked\n").unwrap();
     assert_eq!(f.unsaved_work(&copy).await, Vec::<String>::new());
 
-    // A version only the index holds is the copy's own too.
     fs::write(copy.path.join("untracked"), "staged only\n").unwrap();
     git(&copy.path, &["add", "untracked"]);
     fs::write(copy.path.join("untracked"), "untracked\n").unwrap();
@@ -693,7 +680,6 @@ async fn a_copy_with_a_conflict_is_inspected_as_changed() {
     let stages: String = (1..=3)
         .map(|stage| format!("100644 {} {stage}\tconflicted\n", blob.trim()))
         .collect();
-    // Unmerged stages, as a conflicting merge leaves them.
     let mut command = std::process::Command::new("git");
     for (name, _) in std::env::vars_os() {
         if name.to_str().is_some_and(|name| name.starts_with("GIT_")) {

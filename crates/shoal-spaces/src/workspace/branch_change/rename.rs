@@ -1,4 +1,3 @@
-//! Renaming a workspace's branch.
 use super::intent::{BranchIntent, ChangeKind};
 use super::{super::super::target_checks, branch_name};
 use crate::Spaces;

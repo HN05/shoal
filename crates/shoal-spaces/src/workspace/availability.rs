@@ -1,5 +1,3 @@
-//! Whether what a new workspace takes is free: its branch, the name of its
-//! directory, and its path apart from where a repository directory moves.
 use shoal_store::State;
 use std::{
     collections::HashSet,
@@ -13,8 +11,6 @@ use shoal_protocol::space_names;
 
 use crate::refusal::{Reason, Refusal};
 
-/// Unique across every repository's workspaces, each cut to the longest
-/// name allowed.
 pub fn free_directory(state: &State, base: &str) -> String {
     let taken: HashSet<&OsStr> = (shoal_store::spaces::workspace_rows(state))
         .filter_map(|workspace| workspace.path.file_name())
@@ -25,9 +21,8 @@ pub fn free_directory(state: &State, base: &str) -> String {
     free.expect("an unused suffix exists")
 }
 
-/// Refuses a directory Shoal named for a new workspace when another
-/// workspace's directory took its name since, as a start in another
-/// repository may have done.
+/// Another workspace's directory may have taken the name since, as a start in
+/// another repository may have done.
 pub fn ensure_directory_free(state: &State, path: &Path) -> Result<()> {
     let name = path.file_name().unwrap_or_default();
     let taken = shoal_store::spaces::workspace_rows(state)
@@ -52,8 +47,6 @@ pub fn ensure_path_outside_moves(destinations: &[PathBuf], path: &Path) -> Resul
     Ok(())
 }
 
-/// Checked in a transaction, before inserting a workspace or reserving a
-/// rename.
 pub fn ensure_branch_available(
     state: &State,
     repository_id: &RepositoryId,

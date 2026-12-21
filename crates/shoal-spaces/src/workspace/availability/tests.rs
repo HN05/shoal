@@ -22,7 +22,6 @@ fn a_branch_belongs_to_one_workspace_of_its_repository() -> Result<()> {
     ensure_branch_available(&tx.state(), &"other".into(), Some("topic"), None)?;
     ensure_branch_available(&tx.state(), &"repo".into(), Some("unused"), None)?;
     ensure_branch_available(&tx.state(), &"repo".into(), None, None)?;
-    // A rename keeps its own branch.
     let owner = SpaceId::from("owner");
     ensure_branch_available(&tx.state(), &"repo".into(), Some("topic"), Some(&owner))?;
     Ok(())
@@ -32,7 +31,6 @@ fn a_branch_belongs_to_one_workspace_of_its_repository() -> Result<()> {
 fn a_chosen_directory_name_belongs_to_one_workspace_of_any_repository() -> Result<()> {
     let db = database()?;
     let db = shoal_store::test_support::read_with(&db, crate::migrations::TESTED)?;
-    // The owner's directory, `/work/owner`, has the name in another repository's directory too.
     let error = ensure_directory_free(db.state(), Path::new("/other/owner")).unwrap_err();
     assert!(
         error.to_string().contains("run the command again"),

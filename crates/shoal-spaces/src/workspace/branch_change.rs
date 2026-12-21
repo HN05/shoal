@@ -1,6 +1,5 @@
-//! Moving a workspace to a branch through a stored branch intent, which a
-//! retry reconciles with Git instead of repeating the ref change: renaming
-//! its branch, or giving a workspace at a commit a new one.
+//! A stored branch intent lets a retry reconcile the change with Git instead of
+//! repeating the ref change.
 mod creation;
 mod intent;
 
@@ -27,8 +26,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What a branch change holds while it runs: the workspace's item claim, its
-/// repository's Git gate and its resources claim.
 struct Held {
     _pr: Claim,
     _git: Gate,
@@ -36,9 +33,7 @@ struct Held {
 }
 
 impl Spaces {
-    /// The workspace `selector` names, with an unfinished change of its
-    /// branch finished, its repository, and the gates the change holds. A
-    /// workspace process shares the resources claim with its own operations.
+    /// A workspace process shares the resources claim with its own operations.
     async fn lock_branch_change(
         &self,
         daemon: &dyn Daemon,
@@ -67,9 +62,8 @@ impl Spaces {
         Ok((workspace, repo, held))
     }
 
-    /// Move `workspace` to the intent's branch by `change`, the Git
-    /// commands that do it, under the stored intent. A change whose end
-    /// cannot be told fails the workspace until its command runs again.
+    /// A change whose end cannot be told fails the workspace until its command
+    /// runs again.
     async fn change_branch(
         &self,
         daemon: &dyn Daemon,
@@ -132,8 +126,8 @@ impl Spaces {
             .await
     }
 
-    /// The caller holds the repository's Git gate and the workspace's
-    /// resources claim, so the lifecycle is reserved in the store directly.
+    /// The caller holds the repository's Git gate and the workspace's resources
+    /// claim, so the lifecycle is reserved in the store directly.
     async fn finish_pending_change(
         &self,
         daemon: &dyn Daemon,
@@ -194,9 +188,8 @@ impl Spaces {
     }
 
     /// The caller holds the repository's Git gate and has reserved the
-    /// lifecycle. A worktree still on the recorded head cancels the
-    /// intent; one on the intended branch commits it. Other HEADs and
-    /// unverifiable ownership keep the intent for a person to repair.
+    /// lifecycle. Other HEADs and unverifiable ownership keep the intent for a
+    /// person to repair.
     pub async fn finish_branch_change(
         &self,
         daemon: &dyn Daemon,
@@ -249,7 +242,6 @@ impl Spaces {
     }
 }
 
-/// The head a workspace records, as a branch change's repair names it.
 fn recorded_head(head: &Head) -> String {
     match head {
         Head::Branch(branch) => format!("branch {branch}"),

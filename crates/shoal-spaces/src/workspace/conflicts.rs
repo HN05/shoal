@@ -1,4 +1,3 @@
-//! Merge conflict checks for `shoal conflicts` and workspace watches.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result};
@@ -18,8 +17,6 @@ pub mod between_spaces;
 pub mod recorded;
 
 impl Spaces {
-    /// `target` defaults to the base workspace's branch, then the default
-    /// branch.
     pub async fn check_conflicts(
         &self,
         daemon: &dyn Daemon,
@@ -52,7 +49,6 @@ impl Spaces {
         recorded::get(&self.store.state(), &workspace.repository.worktree.id)
     }
 
-    /// None unless the last check covered the committed HEAD.
     pub async fn current_changed_on_both_sides(
         &self,
         workspace: &Workspace,
@@ -69,11 +65,8 @@ impl Spaces {
         self.store.write(move |db| recorded::save(db, &check)).await
     }
 
-    /// None when the target already has HEAD's changes, as
-    /// [`Self::conflicts_settled`] decides, or with `only_sensitive` when
-    /// the repository lists no sensitive files. Every read of the worktree,
-    /// its configuration included, runs under the file-access guard, so a
-    /// stalled worktree fails at once.
+    /// Every read of the worktree, its configuration included, runs under the
+    /// file-access guard, so a stalled worktree fails at once.
     pub async fn watched_conflicts(
         &self,
         daemon: &dyn Daemon,
@@ -110,8 +103,6 @@ impl Spaces {
         Ok(Some(check))
     }
 
-    /// Also true when the assignment is done at `head` with its work
-    /// integrated elsewhere.
     async fn conflicts_settled(
         &self,
         workspace: &Workspace,
@@ -126,8 +117,6 @@ impl Spaces {
         Ok(integrated || git::status::merged_into(&workspace.path, head_rev, target_rev).await?)
     }
 
-    /// Changed since their merge base. Empty when the conflicts are
-    /// settled.
     async fn sensitive_changes(
         &self,
         daemon: &dyn Daemon,

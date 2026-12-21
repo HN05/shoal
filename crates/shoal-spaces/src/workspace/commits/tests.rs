@@ -68,7 +68,6 @@ async fn a_workspace_at_a_commit_has_no_branch_and_is_named_after_its_start() {
         (main.as_str(), Some(MadeFor::Ref("main".into())))
     );
     assert_eq!(head(&at_main.path), (main.clone(), String::new()));
-    // Its diff base is where it started.
     assert_eq!(
         manager
             .spaces
@@ -126,7 +125,6 @@ async fn a_tag_only_origin_has_is_fetched_with_its_tags() {
         temp.path(),
         &["clone", "-q", origin.to_str().unwrap(), "clone"],
     );
-    // A branch origin deleted since the clone fetched it, and a local tag.
     git(&origin, &["branch", "gone"]);
     git(&checkout, &["fetch", "-q", "origin"]);
     git(&origin, &["branch", "-D", "gone"]);
@@ -148,8 +146,6 @@ async fn a_tag_only_origin_has_is_fetched_with_its_tags() {
     .await
     .unwrap();
     assert_eq!(head(&workspace.path).0, released);
-    // The fetch drops the stale tracking ref, which would count as pushed,
-    // and keeps the local tag.
     assert!(git(&checkout, &["branch", "-r", "--list", "origin/gone"]).is_empty());
     assert!(!git(&checkout, &["tag", "--list", "local"]).is_empty());
     assert!(
@@ -203,7 +199,6 @@ async fn a_pr_head_is_fetched_from_the_ref_its_forge_serves() {
         Some(MadeFor::Pr(PullNumber::new(812)))
     );
     assert_eq!(head(&workspace.path), (fork, String::new()));
-    // No ref keeps the fetched head; the worktree's HEAD does.
     assert!(git(&repo.path, &["for-each-ref", "refs/shoal"]).is_empty());
 }
 
@@ -236,7 +231,6 @@ async fn a_child_at_its_parents_branch_starts_at_the_parents_commit_without_stac
         Some(parent.id.clone())
     );
     assert_eq!(child.base_worktree, None);
-    // The parent's own worktree stays on its branch.
     assert_eq!(head(&parent.path).1, "parent");
 }
 
@@ -260,7 +254,6 @@ async fn its_starting_commit_counts_as_kept_and_later_commits_do_not() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
     let checkout = repository(temp.path(), "repo");
-    // A commit no remote or branch has, as a fork PR's head would be.
     git(&checkout, &["checkout", "-q", "--detach"]);
     std::fs::write(checkout.join("local"), "local\n").unwrap();
     commit(&checkout, "local");
@@ -322,7 +315,6 @@ async fn a_removed_workspace_at_a_commit_is_restored_without_a_branch() {
     commit(&workspace.path, "later");
     let removed_head = head(&workspace.path).0;
     std::fs::write(workspace.path.join("draft"), "draft\n").unwrap();
-    // Its name, which nothing is built from, changes before it goes.
     let selector = SpaceSelector::id(&workspace.id);
     (manager
         .spaces
@@ -402,7 +394,6 @@ async fn a_prs_workspace_is_reused_and_moved_to_its_new_head_unless_it_has_work(
     let first = push_head("first");
     let opened = open(first.clone()).await.unwrap();
     assert!(!opened.reused);
-    // Its diff shows the PR's changes against the PR's base.
     let base = git(&repo.path, &["rev-parse", "origin/main"])
         .trim()
         .to_owned();
@@ -415,7 +406,6 @@ async fn a_prs_workspace_is_reused_and_moved_to_its_new_head_unless_it_has_work(
             .commit,
         base
     );
-    // Reusing it counts as activity, which an idle period starts over from.
     manager
         .spaces
         .set_active_at(&opened.workspace.id, crate::time::UnixTime::from_seconds(1))
@@ -480,7 +470,6 @@ async fn removing_one_switched_onto_a_branch_leaves_that_branch() {
         )
         .await
         .unwrap();
-    // On a branch, its starting commit no longer counts as kept.
     assert_eq!(check.unpushed_commits, 1, "{check:?}");
     let removed = manager
         .spaces
@@ -494,7 +483,6 @@ async fn removing_one_switched_onto_a_branch_leaves_that_branch() {
         .unwrap();
     assert!(!removed.branch_outcome.is_deleted(), "{removed:?}");
     assert!(!git(&checkout, &["branch", "--list", "topic"]).is_empty());
-    // Nor does cleanup delete it later as a branch the workspace kept.
     assert!(
         manager
             .spaces
@@ -677,7 +665,6 @@ async fn a_parent_of_another_repository_is_refused_before_any_fetch() {
         &["clone", "-q", origin.to_str().unwrap(), "other"],
     );
     let other = temp.path().join("other");
-    // A tag only origin has would make resolving it fetch the other clone.
     git(&origin, &["tag", "remote-only"]);
     let own = manager
         .register_repository(own.to_str().unwrap().into(), None, None)
@@ -732,7 +719,6 @@ async fn a_workspace_at_a_commit_goes_below_the_chat_or_workspace_it_names() {
     );
 }
 
-/// The caller acting in `space`, or the user for none.
 fn acting_in(space: Option<&SpaceId>) -> Caller {
     Caller {
         space_id: SpaceId::or_root(space),
@@ -762,7 +748,6 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
     let first = manager.chat("first", "chat", Some(&repo), None).await;
     let second = manager.chat("second", "chat", Some(&repo), None).await;
     let (manager, repo) = (&manager, &repo);
-    // The chat's own agent opens it `by_agent`, and the user otherwise.
     let open = |chat: Option<SpaceId>, by_agent: bool| {
         let caller = acting_in(chat.as_ref().filter(|_| by_agent));
         let head = crate::protocol::PullHead {
@@ -791,7 +776,6 @@ async fn reopening_a_prs_workspace_gives_it_to_its_opener() {
     let parent_of = |workspace: Workspace| workspace.parent.map(|parent| parent.id);
     let opened = open(Some(first.id.clone()), true).await.unwrap().workspace;
     assert_eq!(parent_of(opened.clone()), Some(first.id.clone()));
-    // Another chat's own agent cannot take it from the first.
     open(Some(second.id.clone()), true).await.unwrap_err();
     let kept = manager.spaces.workspace_by_id(&opened.id).await.unwrap();
     assert_eq!(parent_of(kept), Some(first.id.clone()));
@@ -836,6 +820,5 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
     let opened =
         (manager.spaces).open_pull_head(&*manager, (&other.id).into(), url, head, new, &caller);
     opened.await.unwrap_err();
-    // Refused before anything was created.
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }

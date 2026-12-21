@@ -1,5 +1,3 @@
-//! Workspaces at a commit: worktrees at a detached HEAD with no branch of
-//! their own. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::forge::numbers::PullNumber;
@@ -35,11 +33,9 @@ pub(super) struct Start {
     pub(super) at: StartingCommit,
     directory: String,
     name: SpaceName,
-    /// None compares with `at`.
     diff_ref: Option<String>,
 }
 
-/// Recorded before its worktree is checked out at the job's commit.
 pub struct RecordedJobWorkspace {
     repo: Repository,
     workspace: RecordedWorkspace,
@@ -52,29 +48,20 @@ impl RecordedJobWorkspace {
     }
 }
 
-/// New IDs for the space and its worktree unless a restore keeps their
-/// own.
 pub struct NewRecord {
     pub id: Option<SpaceId>,
     pub worktree: Option<WorktreeId>,
     pub place: NewPlace,
 }
 
-/// The space the worktree is for.
 #[derive(Debug)]
 pub enum NewPlace {
-    /// A new space, below the space with this ID.
     Below(SpaceId),
-    /// The space that holds it without working there, as
-    /// [`super::NewWorkspace::held_by`] says.
     HeldBy(super::creation::Holder),
-    /// The chat that becomes the workspace, as
-    /// [`super::NewWorkspace::converts`] says.
     Replacing(Box<dyn super::creation::ReplacedChat>),
 }
 
 impl NewPlace {
-    /// The parent, holder and replaced chat a new workspace takes.
     pub(crate) fn into_parts(
         self,
     ) -> (
@@ -91,8 +78,6 @@ impl NewPlace {
 }
 
 impl Spaces {
-    /// The priority is at most the caller's own. Setup runs as for any workspace unless
-    /// the caller skips it.
     pub async fn create_commit_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -116,7 +101,6 @@ impl Spaces {
         Ok(workspace)
     }
 
-    /// A pending `new` waits for its preparation to create its worktree.
     pub(crate) async fn create_at_commit_start(
         &self,
         daemon: &dyn Daemon,
@@ -136,10 +120,9 @@ impl Spaces {
         self.create_at_start(daemon, &repo, start, new, git).await
     }
 
-    /// Reuses the workspace made for or linked to the PR, moved to `head`
-    /// when the PR's head moved unless it is a branch workspace, so there is
-    /// at most one per PR. A scoped
-    /// `caller` takes over no workspace outside its scope.
+    /// Moves a reused workspace to `head` when the PR's head moved unless it is
+    /// a branch workspace, so there is at most one per PR. A scoped `caller`
+    /// takes over no workspace outside its scope.
     pub async fn open_pull_head(
         &self,
         daemon: &dyn Daemon,
@@ -154,7 +137,6 @@ impl Spaces {
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
         if let Some(workspace) = self.pull_workspace(&repo.id, &url, head.number).await? {
             (self.ensure_takes_over(daemon, &workspace, caller)).await?;
-            // A branch workspace pushes to the PR's head, which it keeps.
             match workspace.branch() {
                 Some(branch) => {
                     // Writes refs through the worktree only once it is the
@@ -194,8 +176,6 @@ impl Spaces {
         })
     }
 
-    /// Runs under the Git gate `git`. A pending workspace's worktree waits in
-    /// its record for its preparation.
     async fn create_at_start(
         &self,
         daemon: &dyn Daemon,
@@ -242,14 +222,10 @@ impl Spaces {
             .await
     }
 
-    /// Fetches `commit` under `reference` from `origin`, else by itself.
-    /// The workspace takes the job's own space `space`, which waited as
-    /// its task space, keeping its ID, number and name, below the system
-    /// space as the machine's own work. It is made for nothing, so no PR
-    /// reuses it, and is disposable, without setup.
-    /// [`Self::check_out_job_workspace`] creates its worktree. A workspace
-    /// an earlier claim recorded in `space` before a crash cut it off, which
-    /// is still pending, is taken again, so the claim can be repeated.
+    /// The job's workspace is made for nothing, so no PR reuses it, and is
+    /// disposable, without setup. A workspace an earlier claim recorded in
+    /// `space` before a crash cut it off, which is still pending, is taken
+    /// again, so the claim can be repeated.
     pub async fn record_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -286,8 +262,6 @@ impl Spaces {
         })
     }
 
-    /// The workspace of `repository` in the job's space `space` whose
-    /// worktree is still pending, if any.
     async fn pending_job_workspace(
         &self,
         space: &SpaceId,
@@ -298,7 +272,7 @@ impl Spaces {
         pending.then_some(workspace)
     }
 
-    /// The seed clone still happens. One that fails stays `failed`.
+    /// The seed clone still happens.
     pub async fn check_out_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -313,9 +287,6 @@ impl Spaces {
             .await
     }
 
-    /// The repository's workspace for a fork's PR: the one at a commit
-    /// made for or linked to it, or the branch workspace that pushes to its
-    /// head, as `shoal branch create --head` leaves one.
     pub async fn pull_workspace(
         &self,
         repository_id: &RepositoryId,
@@ -347,9 +318,8 @@ impl Spaces {
         Ok(None)
     }
 
-    /// The caller holds the Git gate. Does nothing when the workspace is
-    /// there already. The lifecycle reservation excludes removal, restores
-    /// and new commands meanwhile.
+    /// The caller holds the Git gate. The lifecycle reservation excludes
+    /// removal, restores and new commands meanwhile.
     async fn move_to_pull_head(
         &self,
         daemon: &dyn Daemon,
@@ -375,8 +345,6 @@ impl Spaces {
         result
     }
 
-    /// Refuses a workspace running commands, or with commits or changes of
-    /// its own, as a branch workspace that diverged from its PR is refused.
     async fn replace_pull_head(
         &self,
         repo: &Repository,
@@ -401,9 +369,7 @@ impl Spaces {
         self.move_to_start(workspace, fetched.at.commit).await
     }
 
-    /// Runs before the job's first step. Fetches from `origin` under
-    /// `reference` when given. Does nothing when the checkout is there
-    /// already. The lifecycle reservation excludes removal meanwhile.
+    /// The lifecycle reservation excludes removal meanwhile.
     pub async fn move_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -426,7 +392,6 @@ impl Spaces {
         result
     }
 
-    /// Requires the worktree proven as the workspace's own.
     async fn move_reserved_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -453,7 +418,6 @@ impl Spaces {
         self.record_starting_commit(&workspace.id, commit).await
     }
 
-    /// The diff compares with it too.
     pub(super) async fn record_starting_commit(
         &self,
         id: &SpaceId,
@@ -474,7 +438,6 @@ impl Spaces {
             .await
     }
 
-    /// Such as the base branch a PR now targets.
     async fn record_diff_ref(&self, id: &SpaceId, reference: String) -> Result<()> {
         let id = id.to_owned();
         self.store
@@ -490,8 +453,6 @@ impl Spaces {
             .await
     }
 
-    /// Without a branch, at the removed HEAD with the unsaved files its
-    /// checkpoint keeps. It keeps the commit it started `at`.
     pub(crate) async fn restore_commit_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -528,8 +489,7 @@ impl Spaces {
             .await
     }
 
-    /// The diff compares with `diff_ref`, else with `at`. The caller holds
-    /// the repository's Git gate.
+    /// The caller holds the repository's Git gate.
     async fn record_commit_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -573,7 +533,6 @@ impl Spaces {
         }
     }
 
-    /// Writes a restore's `files` into the worktree.
     pub(super) async fn materialize_commit_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -598,9 +557,8 @@ impl Spaces {
         }
     }
 
-    /// Resolves as a branch workspace's `--base` does, fetching a remote
-    /// branch it names. A tag or commit that does not resolve makes `origin`
-    /// fetch with its tags once before trying again.
+    /// A tag or commit that does not resolve makes `origin` fetch with its tags
+    /// once before trying again.
     pub(super) async fn resolve_revision(
         &self,
         repo: &Repository,
@@ -622,8 +580,8 @@ impl Spaces {
     }
 }
 
-/// A deleted ref, such as a merged PR's base branch, leaves the diff
-/// comparing with the starting commit.
+/// A deleted ref, such as a merged PR's base branch, leaves the diff comparing
+/// with the starting commit.
 async fn surviving_ref(repo: &Repository, reference: Option<&str>) -> Result<Option<String>> {
     let Some(reference) = reference else {
         return Ok(None);
@@ -633,8 +591,6 @@ async fn surviving_ref(repo: &Repository, reference: Option<&str>) -> Result<Opt
         .then(|| reference.to_owned()))
 }
 
-/// Fetches with `reference`, which may have moved past `commit` since, and
-/// else by itself.
 async fn fetch_job_commit(
     repo: &Repository,
     commit: &CommitId,
@@ -664,9 +620,8 @@ async fn fetch_job_commit(
     Ok(())
 }
 
-/// Checks that the fetched head is the commit the forge reported.
-/// Fetch the PR's head and record it as the fork's where `branch` of the
-/// worktree at `path` pushes, so a review of the PR reads that head.
+/// Checks that the fetched head is the commit the forge reported. Records it as
+/// the fork's where `branch` pushes, so a review of the PR reads that head.
 async fn record_fork_head(
     repo: &Repository,
     path: &std::path::Path,
@@ -695,10 +650,6 @@ pub(super) async fn pull_head(repo: &Repository, head: &PullHead) -> Result<Star
     })
 }
 
-/// A tag is named by its name. A branch, or the default branch when `base`
-/// named none, is named as the branch at the short commit, such as `main at
-/// 84d4405`, in a directory such as `main-84d4405`. A bare commit is made
-/// for nothing and named by its short commit.
 fn named_start(commit: CommitId, base: Option<&str>, reference: &str) -> Start {
     let short = commit.abbreviated(7).to_owned();
     let branch = reference.strip_prefix(git::LOCAL_REFS).or_else(|| {
@@ -727,9 +678,6 @@ fn named_start(commit: CommitId, base: Option<&str>, reference: &str) -> Start {
     }
 }
 
-/// The workspace of a CI job at `commit`, in the job's space `space` named
-/// `name`, at `path`: made for nothing, disposable and without setup, and
-/// pending its checkout.
 fn job_workspace(
     (space, name): (&SpaceId, SpaceName),
     repository_id: &RepositoryId,

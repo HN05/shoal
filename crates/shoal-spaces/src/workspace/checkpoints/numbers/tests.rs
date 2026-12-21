@@ -1,6 +1,5 @@
 use super::*;
 
-/// Numberings as their records keep them.
 pub(super) fn numberings() -> Vec<Numbering> {
     let numberings = serde_json::json!([{"worktree_id": "work", "last": 3}]);
     serde_json::from_value(numberings).unwrap()

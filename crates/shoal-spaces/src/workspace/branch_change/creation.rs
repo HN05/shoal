@@ -1,6 +1,3 @@
-//! Giving a workspace at a commit a new branch at its HEAD, which makes it
-//! a branch workspace: one of its own, or one that pushes to the head of
-//! the fork PR it is at. See `docs/design/git.md`.
 use super::intent::{BranchIntent, ChangeKind};
 use super::{super::super::target_checks, branch_name};
 use crate::Spaces;
@@ -18,14 +15,12 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{protocol::NewBranch, space_names::SpaceSelector};
 use shoal_refs::BranchName;
 
-/// How an agent goes on where the fork's head takes no pushes.
 const OWN_BRANCH: &str =
     "shoal branch create <name> gives the workspace a branch of its own, for a new PR";
 
 impl Spaces {
-    /// Creating the branch the workspace is on already, as a retry after
-    /// an interrupted creation does, returns it as it is. A PR's head is
-    /// read as `caller`.
+    /// Creating the branch the workspace is on already, as a retry after an
+    /// interrupted creation does, returns it as it is.
     pub async fn create_branch(
         &self,
         daemon: &dyn Daemon,
@@ -50,9 +45,8 @@ impl Spaces {
         }
     }
 
-    /// The workspace `selector` names, with an interrupted change of its
-    /// branch finished first, so a retry recovers what Git completed
-    /// without asking the forge anything.
+    /// An interrupted change of its branch is finished first, so a retry
+    /// recovers what Git completed without asking the forge anything.
     async fn settled_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -133,9 +127,7 @@ impl Spaces {
             .await
     }
 
-    /// Where a branch of `workspace` pushes for the fork PR it is at, read
-    /// from the forge as `caller` before any gate is held. A PR that takes
-    /// no pushes from maintainers is refused.
+    /// Read from the forge before any gate is held.
     async fn fork_head(
         &self,
         daemon: &dyn Daemon,
@@ -157,8 +149,6 @@ impl Spaces {
         })
     }
 
-    /// The worktree must be the workspace's own, at a detached HEAD, or on
-    /// a branch that pushes to a fork PR's head.
     async fn verify_creation_source(
         &self,
         daemon: &dyn Daemon,
@@ -184,19 +174,16 @@ impl Spaces {
     }
 }
 
-/// Whether the workspace's branch pushes to the head of a fork's PR.
 async fn pushes_to_fork_head(workspace: &Workspace) -> Result<bool> {
     Ok(git::fork_head::pull_pushed_to(workspace).await?.is_some())
 }
 
-/// The branch `pr-<number>` that pushes to a fork PR's head.
 struct PullHeadBranch {
     number: PullNumber,
     branch: BranchName,
     fork: ForkHead,
 }
 
-/// The fork PR a workspace at a commit is at.
 fn pull_head_number(workspace: &Workspace) -> Result<PullNumber> {
     match workspace.at().and_then(|at| at.made_for.as_ref()) {
         Some(MadeFor::Pr(number))
@@ -219,9 +206,8 @@ fn pull_head_number(workspace: &Workspace) -> Result<PullNumber> {
     }
 }
 
-/// Where `branch` pushes for `pull`, whose head the fork had at `commit`:
-/// the fork's head branch, which takes pushes from the base repository's
-/// maintainers only where the PR allows them.
+/// The fork's head branch takes pushes from the base repository's maintainers
+/// only where the PR allows them.
 fn fork_head(
     pull: &PullRequest,
     branch: &BranchName,
@@ -251,8 +237,7 @@ fn fork_head(
     })
 }
 
-/// Refuse a name that a local branch or a remote's branch already has, so
-/// the new branch pushes to a branch of its own.
+/// The new branch then pushes to a branch of its own.
 async fn ensure_branch_unused(repo: &Repository, name: &BranchName) -> Result<()> {
     ensure!(
         !git::branch::names_in_use(&repo.path).await?.contains(name),

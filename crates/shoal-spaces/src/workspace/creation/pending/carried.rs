@@ -1,6 +1,3 @@
-//! What a package of a workspace still preparing carries of its preparation,
-//! which the machine the package goes to carries out as a new start's.
-//! `docs/design/hub.md#hand-over` says when a package carries it.
 use anyhow::Result;
 use shoal_protocol::model::{Head, KeptPreparation, PreparedBranch, Space};
 use shoal_store::State;
@@ -12,10 +9,9 @@ use crate::daemon::Daemon;
 use crate::state::WorkspaceState;
 
 impl PendingWorktree {
-    /// Where its branch comes from, with its base, for another machine to
-    /// create it from: none for a worktree made from what only this machine
-    /// has, such as another space's branch, a copy, files, a checkpoint or
-    /// a local branch, or with a Git profile, or one that converts a chat.
+    /// None for a worktree made from what only this machine has, such as
+    /// another space's branch, a copy, files, a checkpoint or a local branch,
+    /// or with a Git profile, or one that converts a chat.
     fn carried(&self) -> Option<(PreparedBranch, Option<String>)> {
         if self.git_profile.is_some() || self.mode.is_some() {
             return None;
@@ -44,11 +40,8 @@ impl PendingWorktree {
 }
 
 impl Spaces {
-    /// What a package of `space` carries in place of its worktree: the
-    /// inputs of its preparation, while it prepares from what another
-    /// machine has too. A base names that only while the remote has it: the
-    /// default branch or a remote's branch, not a local branch that may hold
-    /// unpushed commits. None for any other space.
+    /// A base names that only while the remote has it: the default branch or a
+    /// remote's branch, not a local branch that may hold unpushed commits.
     pub(crate) async fn kept_preparation(
         &self,
         daemon: &dyn Daemon,
@@ -68,8 +61,6 @@ impl Spaces {
     }
 }
 
-/// What a package of `space` carries in place of its worktree by its
-/// preparation's plan, whatever its base names.
 fn planned_preparation(state: &State, space: &Space) -> Result<Option<KeptPreparation>> {
     let Some(worktree) = space.worktree() else {
         return Ok(None);

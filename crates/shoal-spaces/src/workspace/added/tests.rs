@@ -184,8 +184,6 @@ async fn a_held_worktree_takes_its_seed_at_once_and_an_own_one_after_the_build()
     assert_eq!(*recorded.starts.lock().unwrap(), [own, held]);
 }
 
-/// A fixture whose spaces take on issues, which the returned list records,
-/// unless `refusing`.
 async fn taking_issues(refusing: bool) -> (Fixture, crate::stand_in::links::SetIssues) {
     use crate::stand_in::{
         Supplied,

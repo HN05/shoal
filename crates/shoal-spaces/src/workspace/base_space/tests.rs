@@ -89,8 +89,6 @@ mod start_on {
     use crate::stand_in::Fixture;
     use crate::workspace::{NewWorkspace, stack};
 
-    /// `api`, ready, and `ui`, still to get its worktree from `api`'s
-    /// branch.
     async fn pending_on_a_base_space(manager: &Fixture) -> (Workspace, Workspace) {
         let repo = manager.repository("repo").await;
         let api = manager

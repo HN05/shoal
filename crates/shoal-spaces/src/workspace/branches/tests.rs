@@ -77,7 +77,6 @@ impl Fixture {
         author
     }
 
-    /// Merges locally, without pushing the default branch.
     async fn merge_workspace(&self, selector: &str) -> anyhow::Result<crate::model::MergedBranch> {
         let selector = self.manager.named(selector).await;
         let workspace = self.manager.spaces.workspace(&selector).await?;
@@ -98,12 +97,6 @@ impl Fixture {
     }
 }
 
-/// Allocate a workspace for each case's name, remove it, then open the
-/// existing branch of that name: a reserved name gets a suffixed branch and
-/// cannot be opened as is, and the others open at the allocated path. The
-/// workspace takes the name as given, and a directory named as the case
-/// says. The cases' branches and directories differ, so they share one
-/// repository.
 async fn check_branch_compatibility(cases: &[(String, String, bool)]) {
     let f = Fixture::new().await;
     for (name, workspace_name, reserved) in cases {
@@ -169,9 +162,8 @@ async fn check_branch_compatibility(cases: &[(String, String, bool)]) {
     }
 }
 
-/// A name of `len` repetitions of `digit`, bare and nested: a bare hex name
-/// of an object ID's length is reserved, and workspace names are cut to 64
-/// characters.
+/// A bare hex name of an object ID's length is reserved, and workspace names
+/// are cut to 64 characters.
 fn digit_run(digit: &str, len: usize) -> [(String, String, bool); 2] {
     let name = digit.repeat(len);
     [
@@ -257,7 +249,6 @@ async fn names_suffix_only_conflicts_and_serialize_concurrent_adds() {
         f.add("main").await.branch().map(BranchName::as_str),
         Some("main-2")
     );
-    // Unpushed work keeps the branch, and with it the suffix.
     fs::write(workspace.path.join("work"), "work\n").unwrap();
     commit(&workspace.path, "work");
     f.manager
@@ -303,7 +294,6 @@ async fn a_typed_name_is_refused_rather_than_suffixed() {
     for name in ["taken", "taken/below", "HEAD"] {
         typed(name).await.unwrap_err();
     }
-    // The two of a race take one name: one creates it, the other is refused.
     let (first, second) = tokio::join!(typed("raced"), typed("raced"));
     assert_ne!(first.is_ok(), second.is_ok());
 }
@@ -390,7 +380,6 @@ async fn nested_branch_conflicts_suffix_the_blocked_component() {
         git(&workspace.path, &["symbolic-ref", "HEAD"]).trim(),
         "refs/heads/henrik-3/topic-3"
     );
-    // A sibling can share an existing namespace without renaming its prefix.
     assert_eq!(
         f.add("henrik-3/other")
             .await
@@ -530,7 +519,6 @@ async fn existing_branch_refuses_other_checkouts_and_takes_a_free_directory() {
     assert!(f.manager.spaces.list_workspaces().await.unwrap().is_empty());
     git(&f.repo, &["branch", "topic/one"]);
     f.add("topic-one").await;
-    // Its directory would be another workspace's, so it takes a suffix.
     let opened = f
         .manager
         .spaces
@@ -572,7 +560,6 @@ async fn creation_check_asks_the_remote_for_a_new_branch_base_only() {
     let f = Fixture::new().await;
     let author = f.remote();
     git(&author, &["push", "origin", "HEAD:refs/heads/unfetched"]);
-    // A tracking ref the remote no longer has.
     git(
         &f.repo,
         &["update-ref", "refs/remotes/origin/stale", "HEAD"],
@@ -586,12 +573,8 @@ async fn creation_check_asks_the_remote_for_a_new_branch_base_only() {
         (Some("new"), None, base("origin/unfetched")),
         (None, None, base("origin/unfetched")),
         (None, Some("topic"), base("origin/main")),
-        // An unsettled branch may still open a local branch, which uses the
-        // stale ref without fetching.
         (None, None, base("origin/stale")),
         (None, Some("topic"), base("origin/stale")),
-        // Opening a remote branch fetches and creates it before resolving the
-        // base, which may name it in any form.
         (None, Some("origin/unfetched"), base("origin/unfetched")),
         (None, Some("origin/unfetched"), base("unfetched~1")),
     ] {
@@ -605,7 +588,6 @@ async fn creation_check_asks_the_remote_for_a_new_branch_base_only() {
         (Some("new"), None, base("origin/missing")),
         (Some("new"), None, base("origin/stale")),
         (None, None, base("origin/missing")),
-        // Opening an existing branch compares against the base without fetching it.
         (None, Some("topic"), base("origin/unfetched")),
     ] {
         f.manager
@@ -708,7 +690,6 @@ async fn existing_remote_branch_rejects_ambiguity_and_unrelated_local_branch() {
             .is_err()
     );
     assert!(f.manager.spaces.list_workspaces().await.unwrap().is_empty());
-    // Explicit local selection remains usable with unavailable remotes.
     git(
         &f.repo,
         &[
@@ -877,7 +858,6 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
         fs::write(&marker, format!("{owner}\n")).unwrap();
         (path, marker)
     };
-    // A marker outliving its record, e.g. after a state reset, is replaced.
     let (path, marker) = marked("adopt/stale", "forgotten-workspace");
     let w = f
         .manager
@@ -890,7 +870,6 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
         fs::read_to_string(&marker).unwrap(),
         format!("{worktree}\n")
     );
-    // It reports the number it took.
     assert_eq!(
         w.number,
         f.manager
@@ -901,7 +880,6 @@ async fn adoption_replaces_markers_of_forgotten_workspaces_only() {
             .number
     );
     assert_ne!(w.number, 0);
-    // One naming a recorded workspace refuses adoption and stays in place.
     let (path, marker) = marked("adopt/owned", worktree.as_str());
     f.manager
         .spaces
@@ -995,7 +973,6 @@ async fn adoption_of_default_branch_uses_opening_commit_and_retains_branch() {
         &f.repo,
         &["worktree", "add", path.to_str().unwrap(), "main"],
     );
-    // A symbolic remote HEAD lets default discovery work from the detached main checkout.
     git(
         &f.repo,
         &["remote", "add", "origin", "https://example.invalid/repo"],
@@ -1057,7 +1034,6 @@ async fn merge_fast_forwards_merges_and_aborts_conflicts_without_a_remote() {
         fs::read_to_string(f.repo.join("feature")).unwrap(),
         "work\n"
     );
-    // Diverged histories get a merge commit in the default checkout.
     fs::write(f.repo.join("tracked"), "main side\n").unwrap();
     commit(&f.repo, "tracked");
     fs::write(workspace.path.join("feature"), "more\n").unwrap();
@@ -1073,7 +1049,6 @@ async fn merge_fast_forwards_merges_and_aborts_conflicts_without_a_remote() {
         "more\n"
     );
     assert_eq!(git(&f.repo, &["status", "--porcelain"]), "");
-    // Merged work counts as retained, and the merged branch is redundant.
     let check = f
         .manager
         .spaces
@@ -1086,7 +1061,6 @@ async fn merge_fast_forwards_merges_and_aborts_conflicts_without_a_remote() {
         .unwrap();
     assert_eq!(check.unpushed_commits, 0);
     assert!(check.branch_preserved());
-    // A conflicting merge is aborted and leaves the default checkout untouched.
     fs::write(f.repo.join("tracked"), "main again\n").unwrap();
     commit(&f.repo, "tracked");
     let main = git(&f.repo, &["rev-parse", "main"]);
@@ -1121,7 +1095,6 @@ async fn unpushed_commits_count_against_a_remapped_upstream() {
     let author = f.remote();
     fs::write(workspace.path.join("feature"), "work\n").unwrap();
     commit(&workspace.path, "feature");
-    // main tracks origin's main as origin/cache-main, and origin/main is gone.
     git(
         &f.repo,
         &[
@@ -1137,7 +1110,6 @@ async fn unpushed_commits_count_against_a_remapped_upstream() {
         &["branch", "--set-upstream-to=origin/cache-main", "main"],
     );
     git(&f.repo, &["merge", "--ff-only", "origin/cache-main"]);
-    // main takes a commit that only another of origin's branches has.
     fs::write(author.join("other"), "other\n").unwrap();
     commit(&author, "other");
     git(&author, &["push", "origin", "HEAD:other"]);
@@ -1202,22 +1174,18 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
             .await
             .is_err()
     };
-    // The merge asks for another method than the one confirmed.
     let mut options = confirmed().await;
     options.method = Some(crate::forge::items::action::MergeMethod::Squash);
     assert!(refused(&options).await);
-    // An agent commits while the question is open.
     let options = confirmed().await;
     fs::write(workspace.path.join("feature"), "more\n").unwrap();
     commit(&workspace.path, "feature");
     assert!(refused(&options).await);
-    // Another workspace merges locally into main, which the push would publish.
     let options = confirmed().await;
     fs::write(f.repo.join("other"), "other\n").unwrap();
     commit(&f.repo, "other");
     assert!(refused(&options).await);
     git(&f.repo, &["reset", "--hard", "HEAD~1"]);
-    // A sync that brings main up to its upstream publishes nothing new.
     let options = confirmed().await;
     let author = f.manager.root.path().join("author");
     fs::write(author.join("upstream"), "upstream\n").unwrap();
@@ -1236,7 +1204,6 @@ async fn a_confirmed_merge_refuses_a_moved_branch_or_destination() {
             .await
             .is_ok()
     );
-    // The default branch's upstream moves to another branch.
     let options = confirmed().await;
     git(&f.repo, &["push", "origin", "main:release"]);
     git(&f.repo, &["fetch", "origin"]);
@@ -1281,8 +1248,6 @@ async fn squash_merge_on_the_remote_default_branch_counts_as_retained() {
     };
     assert_eq!(check().await.unpushed_commits, 2);
     assert!(!check().await.branch_preserved());
-    // The forge squashes the branch onto main, which only the remote-tracking
-    // branch has; the workspace's own commits are never pushed.
     git(&author, &["pull", "-q", "--no-rebase", "origin", "main"]);
     git(
         &author,
@@ -1307,7 +1272,6 @@ async fn squash_merge_on_the_remote_default_branch_counts_as_retained() {
     let merged = check().await;
     assert_eq!(merged.unpushed_commits, 0);
     assert!(merged.branch_preserved());
-    // A clone may keep only the remote-tracking default branch.
     git(&f.repo, &["remote", "set-head", "origin", "main"]);
     git(&f.repo, &["checkout", "-q", "--detach"]);
     git(&f.repo, &["branch", "-q", "-D", "main"]);
@@ -1338,7 +1302,6 @@ async fn creation_check_refuses_what_creation_refuses_without_creating() {
         ),
         (None, Some("topic"), options(Some("main"), None, None)),
         (None, Some("owned"), none),
-        // The branch is unknown, so it may reopen the workspace at its path.
         (None, None, options(None, None, Some(&*owned.path))),
     ] {
         f.manager
@@ -1384,7 +1347,6 @@ async fn creation_check_refuses_what_creation_refuses_without_creating() {
             None,
             options(None, None, Some(&*f.repo)),
         ),
-        // A path that no workspace can use is refused before the branch is known.
         (
             f.repo_id.as_str(),
             None,
@@ -1411,7 +1373,6 @@ async fn creation_check_refuses_what_creation_refuses_without_creating() {
             .is_err()
     );
 
-    // A record keeps its path after its directory and worktree are gone.
     let gone = f.add("gone").await;
     fs::remove_dir_all(&gone.path).unwrap();
     git(&f.repo, &["worktree", "prune"]);
@@ -1450,8 +1411,6 @@ async fn default_branch_has_the_changes_of_a_branch_rebased_after_its_merge() {
     forge(&["add", "other"]);
     forge(&["commit", "-q", "-m", "other"]);
     forge(&["push", "-q", "origin", "main"]);
-    // The agent rebases onto that main while the forge merges the PR's
-    // original commit, which only the remote has.
     git(&workspace.path, &["fetch", "-q", "origin"]);
     git(&workspace.path, &["rebase", "-q", "origin/main"]);
     forge(&[
@@ -1470,7 +1429,6 @@ async fn default_branch_has_the_changes_of_a_branch_rebased_after_its_merge() {
             .await
             .unwrap()
     );
-    // A change the default branch lacks keeps the workspace.
     fs::write(workspace.path.join("two"), "two\n").unwrap();
     commit(&workspace.path, "two");
     assert!(

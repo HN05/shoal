@@ -1,5 +1,3 @@
-//! What each pair's last check covered, kept for the workspace of this
-//! machine it reports to.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -11,8 +9,6 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 shoal_store::stored_record! {
-    /// What a pair's last check covered, which goes with the space it
-    /// reports to.
     pub(crate) PairKind(StoredCheck) kind conflicts_between_spaces {
         const REFERENCES: &'static [Reference<StoredCheck>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |check| Some(Key::new(check.workspace_id.as_str())),
@@ -36,8 +32,6 @@ fn key(id: &SpaceId, other: &SpaceId) -> Key {
     Key::of(&[id.as_str(), other.as_str()])
 }
 
-/// A pair's check: the workspace that reports it, the other side, and
-/// what the check covered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCheck {
     workspace_id: SpaceId,
@@ -81,17 +75,14 @@ pub(super) struct Check {
     pub(super) sensitive: String,
 }
 
-/// The last check of each pair, by its workspace and the other.
 pub(super) type Covered = HashMap<(SpaceId, SpaceId), Check>;
 
-/// The last check of each recorded pair.
 pub(super) fn covered(state: &State) -> Covered {
     let checks = state.all::<PairKind>();
     let pair = |check: &StoredCheck| (check.workspace_id.clone(), check.other_id.clone());
     checks.map(|check| (pair(check), check.check())).collect()
 }
 
-/// Does nothing once the workspace is gone.
 pub(super) fn save(db: &Write<'_>, id: &SpaceId, other: &SpaceId, check: &Check) -> Result<()> {
     if shoal_store::spaces::is_workspace(&db.state(), id) {
         db.put(&PairWriter::new(), StoredCheck::of(id, other, check));

@@ -19,10 +19,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Answers `request_id` first, then again with the checkpoint of
-    /// `workspace` it kept of the work its copy on the machine named `from`
-    /// held, which `sent` describes and whose bundle follows on `stream`,
-    /// holding `guard` until then. Tells the workspace's agent of it.
     pub async fn receive_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -47,9 +43,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads the bundle until the caller ends its side, fetches its commits
-    /// and keeps them as a checkpoint of the workspace `selector` names,
-    /// or finds the one an earlier try of the same work kept.
     async fn keep_sent(
         &self,
         daemon: &dyn Daemon,
@@ -88,10 +81,8 @@ impl Spaces {
         Ok((workspace, Kept::New(checkpoint)))
     }
 
-    /// The checkpoint an earlier try kept of the work `returned` keeps: from
-    /// the same machine, at the same HEAD, with the same files. A retried
-    /// retirement takes a new snapshot of the same files, under another
-    /// commit. The caller holds the checkpoint gate.
+    /// A retried retirement takes a new snapshot of the same files, under
+    /// another commit. The caller holds the checkpoint gate.
     async fn earlier_return(
         &self,
         repo: &Path,
@@ -117,8 +108,6 @@ impl Spaces {
         Ok(None)
     }
 
-    /// Tell the agent of `workspace` that `checkpoint` keeps the work the
-    /// copy on the machine named `from` held. A failure is only logged.
     async fn tell_returned(
         &self,
         daemon: &dyn Daemon,
@@ -140,15 +129,11 @@ impl Spaces {
     }
 }
 
-/// A checkpoint a machine's retired copy sent: a new one, or the one an
-/// earlier try of the same work kept.
 enum Kept {
     New(Checkpoint),
     Earlier(Checkpoint),
 }
 
-/// A checkpoint of `workspace`, created `now` and kept for `retention`,
-/// named for the machine `from` whose copy held the work `sent` keeps.
 fn returned(
     workspace: &Workspace,
     (from, sent): (&str, &SentCheckpoint),
@@ -170,7 +155,6 @@ fn returned(
     }
 }
 
-/// `checkpoint` of the workspace `space` under the worktree's next number.
 /// Refused once the space is no longer here, as after it moved to another
 /// machine while the bundle arrived.
 fn keep_returned(tx: &Write<'_>, space: &SpaceId, checkpoint: Checkpoint) -> Result<Checkpoint> {
@@ -185,9 +169,6 @@ fn keep_returned(tx: &Write<'_>, space: &SpaceId, checkpoint: Checkpoint) -> Res
     })
 }
 
-/// What the agent reads of `checkpoint`, which keeps the work the copy of
-/// its space on the machine named `from` held beyond the package it was
-/// taken over from.
 fn returned_message(checkpoint: &Checkpoint, from: &str) -> String {
     let (number, short) = (checkpoint.number, checkpoint.commit.abbreviated(7));
     format!(

@@ -1,5 +1,3 @@
-//! The unfinished branches the check pairs: this machine's workspaces and
-//! the other machines' that the hub lists, each at its head.
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -16,7 +14,6 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{Spaces, git, model::Repository};
 
-/// An unfinished workspace before the check reads its head.
 #[derive(Debug, Clone)]
 pub(super) struct Unfinished {
     pub(super) id: SpaceId,
@@ -25,37 +22,28 @@ pub(super) struct Unfinished {
     pub(super) branch: UnfinishedBranch,
 }
 
-/// An unfinished workspace of this machine, in `repository`.
 pub(super) struct Own {
     pub(super) workspace: Unfinished,
     pub(super) repository: RepositoryId,
 }
 
-/// Another machine's unfinished workspace, in the repository whose origin
-/// has the key `origin`.
 pub(super) struct Listed {
     workspace: Unfinished,
     origin: String,
 }
 
-/// An unfinished workspace at its branch's head: this machine's local
-/// branch, or another machine's pushed one. `here` says it runs on this
-/// machine, which reports to it.
 pub(super) struct Side {
     pub(super) workspace: Unfinished,
     pub(super) head: CommitId,
     pub(super) here: bool,
 }
 
-/// Two sides the check merges: `side`, which runs here and hears what the
-/// check finds, and `other`.
 pub(super) struct Pair<'a> {
     pub(super) side: &'a Side,
     pub(super) other: &'a Side,
 }
 
 impl Spaces {
-    /// This machine's unfinished workspaces.
     pub(super) async fn unfinished_workspaces(&self) -> Result<Vec<Own>> {
         Ok((self.unfinished_records().await?.into_iter())
             .map(|(workspace, branch)| Own {
@@ -71,7 +59,6 @@ impl Spaces {
     }
 }
 
-/// The other machines' unfinished workspaces in `view`.
 pub(super) fn listed(view: Option<HubView>) -> Vec<Listed> {
     let Some(view) = view else {
         return Vec::new();
@@ -93,11 +80,6 @@ pub(super) fn listed(view: Option<HubView>) -> Vec<Listed> {
         .collect()
 }
 
-/// The sides of `own` and of those of `elsewhere` in `repository` whose
-/// branch has commits
-/// the default branch lacks. Another machine's side needs its branch
-/// pushed, and this machine's its local branch. Each read runs in `path`,
-/// the repository's common Git directory.
 pub(super) async fn with_heads(
     repository: &Repository,
     path: &Path,
@@ -131,8 +113,6 @@ pub(super) async fn with_heads(
     Ok(sides)
 }
 
-/// The head of `branch` in the repository at `path`: the local branch of a
-/// workspace `here`, else the pushed one; none when it is missing.
 async fn branch_head(path: &Path, branch: &BranchName, here: bool) -> Option<CommitId> {
     let reference = match here {
         true => git::local_ref(branch),
@@ -143,14 +123,9 @@ async fn branch_head(path: &Path, branch: &BranchName, here: bool) -> Option<Com
         .ok()
 }
 
-/// The bases unfinished workspaces build on, here or elsewhere, as each
-/// one's stack records them, which pairs of them follow.
 pub(super) struct Bases(HashMap<SpaceId, SpaceId>);
 
 impl Bases {
-    /// Of `own` and of `elsewhere`, whether or not their branches have
-    /// commits of their own, with every workspace each stack holds: a
-    /// stack runs through a done workspace too.
     pub(super) fn of(own: &[Own], elsewhere: &[Listed]) -> Self {
         let workspaces = (own.iter().map(|own| &own.workspace))
             .chain(elsewhere.iter().map(|listed| &listed.workspace));
@@ -164,8 +139,6 @@ impl Bases {
         Self(edges.collect())
     }
 
-    /// Whether one of `one` and `other` builds on the other, through any
-    /// number of recorded bases.
     fn stacked(&self, one: &SpaceId, other: &SpaceId) -> bool {
         self.builds_on(one, other) || self.builds_on(other, one)
     }
@@ -184,9 +157,6 @@ impl Bases {
     }
 }
 
-/// Each side here paired with each other side, leaving out a pair where
-/// one builds on the other by its recorded bases, which cannot conflict
-/// that way.
 pub(super) fn pairs<'a>(sides: &'a [Side], bases: &'a Bases) -> Vec<Pair<'a>> {
     let here = sides.iter().filter(|side| side.here);
     here.flat_map(|side| {
@@ -200,8 +170,6 @@ pub(super) fn pairs<'a>(sides: &'a [Side], bases: &'a Bases) -> Vec<Pair<'a>> {
     .collect()
 }
 
-/// Whether one head of `pair` is in the other's history, so that branch
-/// builds on the other.
 pub(super) async fn built_on_each_other(path: &Path, pair: &Pair<'_>) -> Result<bool> {
     let (one, other) = (pair.side.head.as_str(), pair.other.head.as_str());
     Ok(
@@ -210,9 +178,8 @@ pub(super) async fn built_on_each_other(path: &Path, pair: &Pair<'_>) -> Result<
     )
 }
 
-/// The pair's heads in an order that does not depend on which side runs
-/// here, so both sides of a pair of this machine's workspaces share one
-/// trial merge.
+/// The order does not depend on which side runs here, so both sides of a pair
+/// of this machine's workspaces share one trial merge.
 pub(super) fn merge_key(pair: &Pair<'_>) -> (CommitId, CommitId) {
     let (one, other) = (pair.side.head.clone(), pair.other.head.clone());
     match one.as_str() <= other.as_str() {

@@ -1,6 +1,3 @@
-//! Copies: workspaces that start from another workspace's current files or
-//! one of its checkpoints, and record what they started with in a starting
-//! checkpoint of their own.
 mod unborn;
 
 use crate::Spaces;
@@ -34,9 +31,6 @@ use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What a copy's record keeps of its source: the base its diff compares
-/// with, which a source still to be created has yet to read, and the
-/// branch of the workspace that source builds on.
 struct Copied {
     source: SpaceId,
     checkpoint: Option<CheckpointNumber>,
@@ -46,30 +40,23 @@ struct Copied {
 
 #[derive(Debug)]
 pub enum CopyPlace {
-    /// On a new branch: this one, or else one named after the copied
-    /// workspace's.
     Branch(Option<String>),
-    /// At the copied HEAD, without a branch.
     Commit,
 }
 
-/// A live or removed workspace's HEAD, diff base and files.
 pub(super) struct Source {
     workspace_id: SpaceId,
     repository_id: RepositoryId,
     name: String,
     branch: Option<BranchName>,
     base: Option<Base>,
-    /// The branch of the workspace it builds on, which the copy builds on
-    /// too.
     base_branch: Option<BranchName>,
     head: CommitId,
     files: SourceFiles,
 }
 
-/// When reading a live source checks that its files can be copied: now, or
-/// when a pending copy's worktree is created, which copies them as they are
-/// then.
+/// A pending copy's files are copied as they are once its worktree is created,
+/// so they are checked then.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FilesCheck {
     Now,
@@ -77,9 +64,7 @@ enum FilesCheck {
 }
 
 enum SourceFiles {
-    /// The live worktree's current files, ignored ones included.
     Worktree(PathBuf),
-    /// A checkpoint's, by its number and the commit that keeps its files.
     Checkpoint {
         number: CheckpointNumber,
         commit: CommitId,
@@ -91,9 +76,7 @@ impl Source {
         &self.name
     }
 
-    /// The copied branch's name, or for a workspace at a commit its short
-    /// HEAD, with `-copy` added. Nothing is built from the copied
-    /// workspace's name.
+    /// Nothing is built from the copied workspace's name.
     fn copy_name(&self) -> String {
         let short = self.head.abbreviated(7);
         format!(
@@ -120,8 +103,6 @@ impl Spaces {
         self.files_source(daemon, workspace, FilesCheck::Now).await
     }
 
-    /// Whether the source still has the HEAD, index and unsaved files the
-    /// copy started with.
     pub(super) async fn source_unchanged(
         &self,
         source: &Source,
@@ -138,9 +119,6 @@ impl Spaces {
         git::checkpoint::same_files(path, copied.commit.as_str(), now.commit.as_str()).await
     }
 
-    /// Copies in place, at the source's HEAD, after a checkpoint keeps what
-    /// the copy holds, and records what it now started with. The copy's
-    /// branch, if any, moves to that HEAD.
     pub(super) async fn copy_again(
         &self,
         daemon: &dyn Daemon,
@@ -164,9 +142,7 @@ impl Spaces {
         self.record_copy_checkpoint(daemon, workspace, source).await
     }
 
-    /// The workspace the pending copy `id` copies while that one is still
-    /// preparing, by name. A source that is gone or failed fails the copy's
-    /// creation instead.
+    /// A source that is gone or failed fails the copy's creation instead.
     pub async fn unprepared_copy_source(&self, id: &SpaceId) -> Result<Option<SpaceName>> {
         let Some(source) = self.pending_copy_source(id).await? else {
             return Ok(None);
@@ -180,7 +156,6 @@ impl Spaces {
         })
     }
 
-    /// None once the removal record is gone.
     pub(super) fn removed_source_name(&self, id: &SpaceId) -> Option<String> {
         let state = self.store.state();
         let source = shoal_store::workspace_records::stored(&state, id)?
@@ -190,7 +165,6 @@ impl Spaces {
         Some(removed.name.to_string())
     }
 
-    /// A live workspace, or with a checkpoint a removed one.
     pub async fn copy_origin(&self, source: &CopySource) -> Result<CopyOrigin> {
         // Only a checkpoint is copied from a workspace no space here is.
         if source.checkpoint.is_some() && !self.holds_space(&source.workspace).await? {
@@ -208,10 +182,8 @@ impl Spaces {
         })
     }
 
-    /// Takes the copy's starting checkpoint. A pending copy's worktree waits
-    /// in its record for its preparation, which checks the files it copies
-    /// then, as creating one now checks them again. Setup runs as for any
-    /// workspace unless the caller skips it.
+    /// A pending copy's worktree waits in its record for its preparation, which
+    /// checks the files it copies then.
     pub async fn create_copy(
         &self,
         daemon: &dyn Daemon,
@@ -247,9 +219,6 @@ impl Spaces {
             .await
     }
 
-    /// Copies the source's files as they are now, or refills the worktree an
-    /// earlier try created, then settles the creation under the
-    /// repository's Git gate `git`.
     pub(super) async fn create_pending_copy(
         &self,
         daemon: &dyn Daemon,
@@ -283,7 +252,6 @@ impl Spaces {
             .await
     }
 
-    /// Takes the starting checkpoint once the seed build is in.
     async fn settle_copy(
         &self,
         daemon: &dyn Daemon,
@@ -303,10 +271,8 @@ impl Spaces {
         self.record_creation(workspace, started).await
     }
 
-    /// The workspace is live, or removed when the request names a checkpoint.
-    /// The commit on its HEAD keeps the files a copy starts with, ignored
-    /// ones excepted: those it has now, or those its checkpoint keeps, as a
-    /// copy on another machine starts from them.
+    /// The commit on its HEAD keeps the files a copy starts with, ignored ones
+    /// excepted, as a copy on another machine starts from them.
     pub async fn copy_snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -325,8 +291,6 @@ impl Spaces {
         })
     }
 
-    /// The HEAD a copy of `request` starts from, read without checking its
-    /// files, which a copy on another machine settles there from.
     pub async fn copy_head(&self, daemon: &dyn Daemon, request: &CopySource) -> Result<CommitId> {
         let source = self
             .copy_source(daemon, request, FilesCheck::AtCreation)
@@ -334,7 +298,6 @@ impl Spaces {
         Ok(source.head)
     }
 
-    /// Reads it as [`Self::copy_source`] does.
     pub async fn copied_repository(&self, request: &CopySource) -> Result<RepositoryId> {
         match self.workspace(&request.workspace).await {
             Ok(workspace) => Ok(workspace.repository_id().clone()),
@@ -348,8 +311,6 @@ impl Spaces {
         }
     }
 
-    /// The workspace is live, or removed when the request names a
-    /// checkpoint. Checks a live worktree's files when `check` says.
     async fn copy_source(
         &self,
         daemon: &dyn Daemon,
@@ -368,8 +329,6 @@ impl Spaces {
         }
     }
 
-    /// The workspace must be ready and verified, or still be set up for a
-    /// copy whose files are read when its worktree is created.
     async fn files_source(
         &self,
         daemon: &dyn Daemon,
@@ -409,7 +368,6 @@ impl Spaces {
         Ok(live_source(workspace, checkpoint.head, files))
     }
 
-    /// Takes the diff base its removal record keeps.
     async fn removed_source(
         &self,
         selector: &SpaceSelector,
@@ -441,8 +399,6 @@ impl Spaces {
         })
     }
 
-    /// The checkpoint `number` of the worktree of the space `id`. Refused
-    /// when the checkpoint could not keep the unsaved files.
     async fn copied_checkpoint(
         &self,
         (id, worktree): (&SpaceId, &WorktreeId),
@@ -477,8 +433,6 @@ impl Spaces {
         place: CopyPlace,
         new: &NewWorkspace<'_>,
     ) -> Result<super::creation::RecordedWorkspace> {
-        // Without a name of its own, a copy is named after the branch it
-        // asks for.
         let requested = match &place {
             CopyPlace::Branch(Some(branch)) => branch.clone(),
             CopyPlace::Branch(None) | CopyPlace::Commit => source.copy_name(),
@@ -503,7 +457,6 @@ impl Spaces {
             .await
     }
 
-    /// Records the copy on the branch `requested`, or at the commit `at`.
     async fn insert_copy(
         &self,
         daemon: &dyn Daemon,
@@ -578,10 +531,9 @@ impl Spaces {
         }
     }
 
-    /// Refills the worktree an earlier creation left once it verifies as the
-    /// one Git created for it, still on its recorded branch or detached, and
-    /// a checkpoint keeps what it holds. Refuses a Git operation under way
-    /// there and what a checkpoint cannot keep.
+    /// Refills only once the worktree verifies as the one Git created for it,
+    /// still on its recorded branch or detached, and a checkpoint keeps what it
+    /// holds.
     async fn refill_copy_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -603,8 +555,6 @@ impl Spaces {
         }
     }
 
-    /// The checkpoint then holds the seed's outputs as the copy started with
-    /// them. Returns whether setup is still needed.
     async fn record_copy_start(
         &self,
         daemon: &dyn Daemon,
@@ -632,9 +582,7 @@ impl Spaces {
             .await
     }
 
-    /// Gives the new worktree the index, worktree config and files of the
-    /// live source at `head`, then `git_profile` when given. The source's
-    /// ignored files take the place of the seed build and
+    /// The source's ignored files take the place of the seed build and
     /// `setup.copy_ignored`.
     async fn clone_source(
         &self,
@@ -679,7 +627,6 @@ impl Spaces {
         })
     }
 
-    /// Configured as any new workspace.
     async fn check_out_copy(
         &self,
         daemon: &dyn Daemon,
@@ -703,9 +650,6 @@ impl Spaces {
             .await
     }
 
-    /// Records the starting checkpoint and the tree of the index the copy
-    /// started with, and for a copy at a commit the source's HEAD as its
-    /// starting commit.
     async fn record_copied_from(
         &self,
         id: &SpaceId,
@@ -723,7 +667,6 @@ impl Spaces {
         self.store
             .write(move |db| {
                 super::record::update(db, &id, |stored| stored.copy = Some(copy))?;
-                // A copy at a commit starts at the source's head.
                 crate::spaces::records::update_workspace(db, &id, |row| {
                     if let StoredHead::Commit { commit, .. } = &mut row.head {
                         *commit = head;
@@ -735,7 +678,6 @@ impl Spaces {
     }
 }
 
-/// The checkpoint's `commit` keeps them.
 fn checkpoint_files(head: &CommitId, commit: &CommitId) -> RestoredFiles {
     RestoredFiles {
         head: head.clone(),
@@ -743,8 +685,6 @@ fn checkpoint_files(head: &CommitId, commit: &CommitId) -> RestoredFiles {
     }
 }
 
-/// As returning to a checkpoint does. Refuses files no checkpoint keeps
-/// that it would overwrite.
 async fn rewind_copy(workspace: &Workspace, files: &RestoredFiles) -> Result<()> {
     let (path, head, snapshot) = (
         &workspace.path,
@@ -761,8 +701,6 @@ async fn rewind_copy(workspace: &Workspace, files: &RestoredFiles) -> Result<()>
     git::checkpoint::rewind(path, head, snapshot).await
 }
 
-/// Refuses while a Git operation is under way there, or the worktree holds
-/// what a checkpoint cannot keep or Git metadata a copy would share.
 async fn ensure_copyable(workspace: &Workspace, git_dir: &Path) -> Result<()> {
     let (name, path) = (&workspace.name, &workspace.path);
     ensure!(

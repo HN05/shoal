@@ -1,6 +1,5 @@
 use super::*;
 
-/// Plans as their rows keep them, which take every part of their shape.
 pub(super) fn samples() -> Vec<StoredPendingPlan> {
     let samples = serde_json::json!([
         {"source": {"kind": "new", "base": "main", "files": "a".repeat(40)},
@@ -20,7 +19,6 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
     serde_json::from_value(samples).unwrap()
 }
 
-/// Plans as their records keep them, one for each sample.
 pub(super) fn rows() -> Vec<PlanRow> {
     (samples().into_iter().enumerate())
         .map(|(n, plan)| PlanRow {
@@ -30,7 +28,6 @@ pub(super) fn rows() -> Vec<PlanRow> {
         .collect()
 }
 
-/// The plan the record of `plan` keeps, and the record's JSON.
 fn read_back(plan: &PendingWorktree) -> Result<(PendingWorktree, String)> {
     let stored = StoredPendingPlan::of(plan);
     Ok((stored.worktree()?, serde_json::to_string(&stored)?))

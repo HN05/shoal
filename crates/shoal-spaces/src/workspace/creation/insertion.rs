@@ -25,8 +25,6 @@ impl Spaces {
             .await
     }
 
-    /// Records `record`, a worktree the space whose ID it takes holds
-    /// without working there. `worktree` is what it is still to get.
     pub(in crate::workspace) async fn insert_held(
         &self,
         record: Workspace,
@@ -41,8 +39,6 @@ impl Spaces {
         self.insert_workspace_as(record, None, inserted).await
     }
 
-    /// Records `record` as the workspace the chat `chat` becomes, which
-    /// works there.
     pub(in crate::workspace) async fn insert_replacing(
         &self,
         record: Workspace,
@@ -234,8 +230,7 @@ fn record_workspace(
     Ok(Workspace { number, ..record })
 }
 
-/// Refuses a worktree for the space `holder` while a removal takes that
-/// space, since the removal would leave the worktree behind.
+/// The removal would leave the worktree behind.
 fn ensure_holder_stays(
     state: &shoal_store::State,
     holder: &shoal_ids::space_ids::SpaceId,
@@ -259,8 +254,6 @@ pub(super) enum Placement {
     Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
-    /// Held, with this access, by the space whose ID the workspace takes,
-    /// which goes on working where it did.
     Holding(crate::model::Access),
 }
 

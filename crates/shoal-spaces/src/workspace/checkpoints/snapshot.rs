@@ -9,7 +9,6 @@ use crate::model::{Checkpoint, CheckpointCause, Workspace};
 use crate::time::UnixTime;
 
 impl Spaces {
-    /// Unnumbered, with its files already kept in a commit.
     pub(super) async fn snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -99,8 +98,6 @@ impl Spaces {
         }))
     }
 
-    /// Whether a checkpoint keeps the files `left` beside untracked ones too
-    /// large for it, as a live worktree's does.
     async fn keeps_beside_large_files(
         &self,
         daemon: &dyn Daemon,

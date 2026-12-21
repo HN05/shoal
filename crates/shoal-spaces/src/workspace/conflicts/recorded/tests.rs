@@ -10,8 +10,6 @@ fn check(worktree: &str, files: &[&str]) -> StoredCheck {
     }
 }
 
-/// Checks as their records keep them, one that found files and one that
-/// found none.
 pub(super) fn checks() -> Vec<StoredCheck> {
     vec![
         check("work-0", &["Cargo.lock", "migrations/0042_users.sql"]),

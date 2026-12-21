@@ -1,5 +1,3 @@
-//! A worktree a space adds: beside the one its agent works in, which it
-//! writes and holds, or for a chat, which works there from then on.
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -16,8 +14,6 @@ use crate::model::Space;
 use crate::protocol::{CreationOptions, operations::StartedWorkspace};
 use crate::scope::Caller;
 
-/// A worktree on a new branch `branch`, from `base`, for a space that
-/// takes on `issue` first, as its claim says.
 pub struct AddedWorktree {
     pub branch: String,
     pub base: Option<String>,
@@ -26,10 +22,6 @@ pub struct AddedWorktree {
 }
 
 impl Spaces {
-    /// Adds a worktree for the space `selector` names. A space that works
-    /// in a worktree holds the new one. A chat works in it once its
-    /// preparation, which runs with `env`, ends, and its agent restarts
-    /// there after its turn, in the mode it has.
     pub async fn add_worktree_for(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -48,10 +40,6 @@ impl Spaces {
         }
     }
 
-    /// Adds a worktree that `space`, which works in `worker`, writes and
-    /// holds, while its agent goes on working where it does. The worktree
-    /// waits for its preparation, which its setup runs, unless `added`
-    /// skips setup.
     async fn add_held_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -91,9 +79,6 @@ impl Spaces {
         })
     }
 
-    /// Links the issue `input` names to `space`, which takes it on as
-    /// `claim` says. Assigns as `caller`'s account on the forge and returns
-    /// what that warns of.
     pub(crate) async fn take_on_issue(
         &self,
         daemon: &dyn Daemon,
@@ -111,7 +96,6 @@ impl Spaces {
     }
 }
 
-/// The chat working in the worktree `added` describes.
 fn own_worktree(added: AddedWorktree) -> WorkspaceConversion {
     let (issue, claim) = added.issue.unzip();
     WorkspaceConversion {

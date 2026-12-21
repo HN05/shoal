@@ -4,8 +4,6 @@ use crate::state::WorkspaceState;
 
 const PULL: &str = "https://forge.example/team/repo/pulls/9";
 
-/// A workspace at a commit made for `made_for`, with PR #9 assigned when
-/// `assigned`.
 fn at_commit(made_for: Option<MadeFor>, assigned: bool) -> Workspace {
     let head = Head::Commit(StartingCommit {
         commit: "a".repeat(40).into(),
@@ -49,7 +47,6 @@ fn only_a_workspace_at_its_assigned_prs_head_takes_that_head() {
     }
 }
 
-/// PR #9 from the fork `someone/repo`'s `main`.
 fn pull() -> PullRequest {
     PullRequest {
         number: PullNumber::new(9),

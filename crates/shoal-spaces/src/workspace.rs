@@ -1,4 +1,3 @@
-//! The workspace records the daemon reads.
 use shoal_store::{Read, State};
 pub mod added;
 mod adoption;
@@ -64,8 +63,6 @@ impl Spaces {
         self.list_workspaces_within(None).await
     }
 
-    /// Every workspace without `root`. By name. Only the selected workspaces
-    /// load their details.
     pub async fn list_workspaces_within(&self, root: Option<&SpaceId>) -> Result<Vec<Workspace>> {
         let (root, records) = (root.cloned(), self.records.clone());
         self.store
@@ -73,22 +70,17 @@ impl Spaces {
             .await
     }
 
-    /// From the latest sample.
     pub fn workspace_usage(&self, id: &SpaceId) -> Option<crate::model::WorkspaceUsage> {
         let now = tokio::time::Instant::now();
         self.usage.with_workspaces(|usages| usages.get(id, now))
     }
 
-    /// What of the workspace's usage its containers held at the latest
-    /// sample.
     pub fn workspace_containers(&self, id: &SpaceId) -> Option<ContainerUsage> {
         let now = tokio::time::Instant::now();
         self.usage
             .with_workspaces(|usages| usages.containers(id, now))
     }
 
-    /// What the latest sample found of the workspace `id`, with the
-    /// programs its processes ran.
     pub fn workspace_sample(&self, id: &SpaceId) -> Option<WorkspaceSample> {
         let now = tokio::time::Instant::now();
         let sampled = self
@@ -101,19 +93,16 @@ impl Spaces {
         })
     }
 
-    /// In any state.
     pub async fn workspace_has_executions(&self, id: &SpaceId) -> Result<bool> {
         let id = id.to_owned();
         Ok(crate::executions::execution_count(&self.store.state(), &id, None) > 0)
     }
 
-    /// In every state.
     pub async fn workspace_executions(&self, id: &SpaceId) -> Result<Vec<Execution>> {
         let id = id.to_owned();
         store::executions(&self.store.state(), &id)
     }
 
-    /// Counts without decoding the records.
     pub async fn workspace_execution_count(&self, id: &SpaceId) -> Result<usize> {
         let id = id.to_owned();
         Ok(crate::executions::execution_count(
@@ -131,8 +120,6 @@ impl Spaces {
         self.inspect_workspace_at(daemon, selector, None).await
     }
 
-    /// [`Self::inspect_workspace`], of `worktree` as the space reaches it
-    /// through its write access, when given.
     pub async fn inspect_workspace_at(
         &self,
         daemon: &dyn Daemon,
@@ -175,8 +162,8 @@ impl Spaces {
         Ok(inspection)
     }
 
-    /// Automatic cleanup restarts its idle timer, and the store keeps the
-    /// time for idle periods that must survive a restart.
+    /// Automatic cleanup restarts its idle timer, and the store keeps the time
+    /// for idle periods that must survive a restart.
     pub async fn touch(&self, id: &SpaceId) {
         self.usage.record_activity(id);
         let id = id.to_owned();
@@ -193,8 +180,6 @@ impl Spaces {
         }
     }
 
-    /// A workspace without any starts its idle period now. A chat records no
-    /// such time.
     pub async fn active_at(&self, id: &SpaceId) -> Result<Option<crate::time::UnixTime>> {
         let id = id.to_owned();
         self.store
@@ -208,7 +193,6 @@ impl Spaces {
             .await
     }
 
-    /// Record that the workspace `id` was last active `at`.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn set_active_at(&self, id: &SpaceId, at: crate::time::UnixTime) -> Result<()> {
         let id = id.to_owned();
@@ -220,7 +204,6 @@ impl Spaces {
             .await
     }
 
-    /// The worktrees no space works in, as [`held_worktrees`] lists them.
     pub async fn held_worktrees(&self) -> Result<Vec<Workspace>> {
         let records = self.records.clone();
         (self.store)
@@ -228,7 +211,6 @@ impl Spaces {
             .await
     }
 
-    /// Drops the in-memory bookkeeping of a workspace that no longer exists.
     pub async fn forget_workspace(&self, daemon: &dyn Daemon, id: &SpaceId) {
         self.usage.forget_workspace(id);
         daemon.config_rejections().forget_rejected_config(id);
@@ -236,7 +218,6 @@ impl Spaces {
     }
 }
 
-/// Every workspace without `root`, by name, each with its details.
 pub fn workspaces_within(
     db: &Read<'_>,
     records: &dyn Records,
@@ -253,8 +234,6 @@ pub fn workspaces_within(
     Ok(workspaces)
 }
 
-/// Every worktree, by name, each with its details: as the space working
-/// in it acts in it, else as [`held_worktrees`] lists it.
 pub fn every_worktree(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Workspace>> {
     let mut worktrees = workspaces_within(db, records, None)?;
     worktrees.extend(held_worktrees(db, records)?);
@@ -262,9 +241,6 @@ pub fn every_worktree(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Worksp
     Ok(worktrees)
 }
 
-/// The worktrees no space works in, each with its details, as the first
-/// space with access to it, its holder, acts in it. A worktree no space
-/// reaches is left out.
 pub fn held_worktrees(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Workspace>> {
     let state = db.state();
     let mut held = Vec::new();
@@ -298,8 +274,6 @@ pub(crate) fn recorded_workspace(
     Ok(Some(workspace))
 }
 
-/// The worktree `worktree` as the space `id` acts in it, with its details,
-/// whether or not the space's agent works there.
 pub(crate) fn recorded_workspace_in(
     db: &Read<'_>,
     records: &dyn Records,
@@ -325,7 +299,6 @@ pub(crate) fn recorded_workspace_in(
     Ok(Some(workspace))
 }
 
-/// `repositories` holds the workspace's own.
 fn load_details(
     db: &Read<'_>,
     records: &dyn Records,
@@ -343,13 +316,10 @@ fn load_details(
     Ok(())
 }
 
-/// What the workspace's preparation waits for, while it waits.
 pub fn preparation_waits(state: &State, id: &SpaceId) -> Option<crate::model::PreparationWait> {
     crate::starts::waiting::records::waits(state, id)
 }
 
-/// The temporary directory of `workspace`, in the directory of its
-/// repository among `repositories`.
 fn tmp_dir(
     repositories: &[crate::model::Repository],
     workspace: &Workspace,

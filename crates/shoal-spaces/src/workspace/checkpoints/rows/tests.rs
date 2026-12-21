@@ -3,8 +3,6 @@ use shoal_protocol::test_support;
 use shoal_store::test_support::{seeds, write_with};
 use std::path::Path;
 
-/// Checkpoints as their records keep them, which take every part of their
-/// shape.
 pub(super) fn samples() -> Vec<StoredCheckpoint> {
     let head = "a".repeat(40);
     let commit = "b".repeat(40);

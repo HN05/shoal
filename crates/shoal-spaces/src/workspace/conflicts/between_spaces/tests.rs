@@ -15,9 +15,6 @@ use crate::{
 
 const ON: &str = "[conflicts]\nbetween_spaces = true\nsensitive = ['version']\n";
 
-/// A daemon with the repository `repo`, whose local config is `config`, and
-/// its workspaces `older` and `younger`, created in that order and a second
-/// apart.
 struct Pair {
     fixture: Fixture,
     queued: Queued,
@@ -29,9 +26,6 @@ async fn pair(config: &str) -> Pair {
     pair_around(config, &[], |_| {}).await
 }
 
-/// [`pair`] with `before`, files and their text committed on the default
-/// branch before either workspace started, and `between`, which changes the
-/// default branch's checkout after `older` started and before `younger` did.
 async fn pair_around(config: &str, before: &[(&str, &str)], between: impl FnOnce(&Path)) -> Pair {
     let queued = Queued::default();
     let watches = queued.clone();
@@ -74,7 +68,6 @@ async fn set_started_at(fixture: &Fixture, workspace: &Workspace, at: i64) {
         .unwrap();
 }
 
-/// Write the repository's local config.
 fn configure(repository: &Repository, config: &str) {
     let path = local_config_path(&repository.workspaces_dir);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -88,8 +81,6 @@ fn commit_file(checkout: &Path, file: &str, text: &str) {
     commit(checkout, file);
 }
 
-/// Commit `file` under a subject that names the workspace, as separate work
-/// has.
 fn change(workspace: &Workspace, file: &str, text: &str) {
     let path = workspace.path.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -113,7 +104,6 @@ fn outcomes(checked: &[Checked]) -> Vec<Outcome> {
     checked.iter().map(|checked| checked.outcome).collect()
 }
 
-/// The messages queued for `workspace`'s branch since the last call.
 fn reported(queued: &Queued, workspace: &Workspace) -> Vec<String> {
     let mut queued = queued.0.lock().unwrap();
     let (theirs, others): (Vec<_>, Vec<_>) =
@@ -261,7 +251,6 @@ async fn sensitive_files_both_sides_changed_alike_are_reported() {
         older,
         younger,
     } = pair(ON).await;
-    // Each side's own file keeps their histories, and so their heads, apart.
     change(&older, "older", "older\n");
     change(&older, "version", "2\n");
     change(&younger, "younger", "younger\n");
@@ -392,8 +381,6 @@ async fn changes_count_from_the_pairs_merge_base_past_a_commit_both_share() {
     let shared = git(&older.path, &["rev-parse", "HEAD"]);
     git(&younger.path, &["reset", "-q", "--hard", shared.trim()]);
     change(&younger, "tracked", "younger\n");
-    // Back to the default branch's text, so only `older` changed nothing
-    // there since the fork point.
     change(&older, "tracked", "initial\n");
     change(&older, "older", "older\n");
     assert_eq!(outcomes(&check(&fixture).await), [Outcome::Reported; 2]);

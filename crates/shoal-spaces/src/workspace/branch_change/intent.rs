@@ -16,21 +16,14 @@ use crate::{
 };
 
 shoal_states::states!(
-    /// What a branch intent changes.
     ChangeKind {
-        /// The workspace's branch takes another name.
         Rename => "rename",
-        /// The workspace takes a new branch of its own.
         Create => "create",
-        /// The workspace takes a new branch that pushes to the head of the
-        /// fork PR it is at, which stays its work.
         PullHead => "pull_head",
     }
 );
 
 shoal_store::stored_record! {
-    /// A worktree's unfinished branch change, which goes with the
-    /// worktree.
     pub(crate) IntentKind(StoredIntent) kind workspace_renames {
         const REFERENCES: &'static [Reference<StoredIntent>] = &[Reference::kind::<shoal_store::workspace_records::WorkspaceKind>("worktree",
             |intent| Some(Key::new(intent.worktree_id.as_str())),
@@ -50,19 +43,15 @@ shoal_store::stored_record! {
 pub(crate) struct StoredIntent {
     worktree_id: WorktreeId,
     kind: ChangeKind,
-    /// The branch the workspace moves to.
     branch: BranchName,
 }
 
-/// The workspace's name stays.
 pub(super) struct BranchIntent {
     pub branch: BranchName,
     pub kind: ChangeKind,
 }
 
 impl BranchIntent {
-    /// Runs in the caller's transaction. Refuses a workspace that has an
-    /// unfinished branch change already.
     pub(super) fn record(&self, tx: &Write<'_>, workspace_id: &SpaceId) -> Result<()> {
         ensure_unchanging(&tx.state(), workspace_id)?;
         let worktree_id = shoal_store::spaces::worktree_of(&tx.state(), workspace_id)
@@ -77,13 +66,11 @@ impl BranchIntent {
     }
 }
 
-/// Whether the workspace `id` has an unfinished branch change.
 pub fn changing_branch(state: &State, id: &SpaceId) -> bool {
     intent_key(state, id).is_some_and(|key| state.get::<IntentKind>(&key).is_some())
 }
 
-/// Fail while the workspace `id` has an unfinished branch change, which
-/// lifecycle operations wait for the repair of.
+/// Lifecycle operations wait for the repair of an unfinished branch change.
 pub(crate) fn ensure_unchanging(state: &State, id: &SpaceId) -> Result<()> {
     ensure!(
         !changing_branch(state, id),
@@ -106,8 +93,6 @@ impl Spaces {
         }))
     }
 
-    /// Moves dependent bases to the new branch and releases the reservation
-    /// in the same transaction.
     pub(super) async fn commit_rename(
         &self,
         workspace: &Workspace,
@@ -130,11 +115,9 @@ impl Spaces {
             .await
     }
 
-    /// Records the workspace as on the new branch, building on the fork PR
-    /// it was made for or pushes to. Unless the branch pushes to that PR's
-    /// head, its assigned PRs, whose heads are not the branch, become
-    /// related. The reservation goes in the same transaction. The diff
-    /// still compares with the starting commit.
+    /// Unless the branch pushes to the fork PR's head, its assigned PRs, whose
+    /// heads are not the branch, become related. The reservation goes in the
+    /// same transaction. The diff still compares with the starting commit.
     pub(super) async fn commit_creation(
         &self,
         workspace: &Workspace,
@@ -168,7 +151,6 @@ impl Spaces {
             .await
     }
 
-    /// Record that the workspace `id` is renaming its branch to `branch`.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn record_rename_intent(&self, id: &SpaceId, branch: &str) -> Result<()> {
         let id = id.to_owned();
@@ -179,7 +161,6 @@ impl Spaces {
         self.store.write(move |db| intent.record(db, &id)).await
     }
 
-    /// Keeps the recorded head.
     pub(super) async fn cancel_branch_change(&self, workspace_id: &SpaceId) -> Result<()> {
         let id = workspace_id.to_owned();
         self.store
@@ -197,15 +178,11 @@ fn release(tx: &Write<'_>, workspace_id: &SpaceId) {
     }
 }
 
-/// The key of the intent of the worktree the workspace `id` works in,
-/// while it has one.
 fn intent_key(state: &State, id: &SpaceId) -> Option<Key> {
     let worktree = shoal_store::spaces::worktree_of(state, id)?;
     Some(Key::new(worktree.as_str()))
 }
 
-/// Have the workspaces of the repository `repository` whose base came
-/// from the ref `old` name the ref `new` instead.
 fn rebase_refs(tx: &Write<'_>, repository: &RepositoryId, old: &str, new: &str) {
     let state = tx.state();
     let rebased: Vec<SpaceId> = (shoal_store::spaces::workspace_rows_of(&state, repository))
@@ -224,13 +201,11 @@ fn rebase_refs(tx: &Write<'_>, repository: &RepositoryId, old: &str, new: &str) 
     }
 }
 
-/// The branch the workspace `id` records, while it has one.
 fn branch(tx: &Write<'_>, id: &SpaceId) -> Option<BranchName> {
     let state = tx.state();
     shoal_store::spaces::workspace_row(&state, id).and_then(|workspace| workspace.branch().cloned())
 }
 
-/// Journal that the workspace `id` is on another branch than `before`.
 fn journal_renamed(tx: &Write<'_>, id: &SpaceId, before: Option<BranchName>) -> Result<()> {
     if branch(tx, id) == before {
         return Ok(());

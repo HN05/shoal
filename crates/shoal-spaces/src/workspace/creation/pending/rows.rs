@@ -1,5 +1,3 @@
-//! The record that keeps a pending worktree's plan, which goes with the
-//! worktree.
 use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,8 +17,6 @@ use crate::config::modes::ModeName;
 use crate::git::existing_branch::Branch;
 
 shoal_store::stored_record! {
-    /// A pending worktree's plan, which the worktree keeps until Git
-    /// creates it.
     pub(crate) PendingPlanKind(PlanRow) kind pending_plans {
         const REFERENCES: &'static [Reference<PlanRow>] = &[Reference::kind::<WorkspaceKind>(
             "worktree",
@@ -38,13 +34,10 @@ shoal_store::stored_record! {
 }
 
 shoal_store::stored_record! {
-    /// A pending worktree's plan, as its workspace's row keeps it until the
-    /// plans move into their records.
     pub(in crate::workspace) PendingPlanRecord(StoredPendingPlan) in workspaces.pending_plan;
     samples = tests::samples();
 }
 
-/// A pending worktree's plan, as its record keeps it.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct PlanRow {
     worktree_id: WorktreeId,
@@ -53,8 +46,6 @@ pub(crate) struct PlanRow {
 }
 
 shoal_states::states!(
-    /// The kind of source a pending worktree is created from, such as the
-    /// removal checkpoint a restore creates it from.
     SourceKind {
         New => "new",
         Existing => "existing",
@@ -65,8 +56,6 @@ shoal_states::states!(
     }
 );
 
-/// The plan of the pending worktree of the workspace `id`; none once the
-/// worktree exists or the workspace is gone.
 pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree>> {
     match shoal_store::spaces::worktree_of(state, id) {
         Some(worktree) => read_worktree(state, &worktree),
@@ -74,13 +63,11 @@ pub(super) fn read(state: &State, id: &SpaceId) -> Result<Option<PendingWorktree
     }
 }
 
-/// The plan of the pending worktree `id`; none once it exists or went.
 pub(super) fn read_worktree(state: &State, id: &WorktreeId) -> Result<Option<PendingWorktree>> {
     let plan = state.get::<PendingPlanKind>(&Key::new(id.as_str()));
     plan.map(|row| row.plan.worktree()).transpose()
 }
 
-/// The plans of the pending worktrees of the repository `repository`.
 pub(super) fn of_repository(
     state: &State,
     repository: &shoal_ids::repository_ids::RepositoryId,
@@ -91,7 +78,6 @@ pub(super) fn of_repository(
         .collect()
 }
 
-/// Keep `plan` as the plan of the pending worktree of the workspace `id`.
 pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Result<()> {
     let worktree = shoal_store::spaces::worktree_of(&db.state(), id)
         .context("the workspace has no worktree")?;
@@ -99,9 +85,6 @@ pub(super) fn write(db: &Write<'_>, id: &SpaceId, plan: &PendingWorktree) -> Res
     Ok(())
 }
 
-/// Give the workspace `id` the plan of a new worktree without a base, as
-/// a creation cut short before Git made its admin directory leaves it,
-/// with the base `base` it recorded, if any.
 #[cfg(test)]
 pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId, base: Option<StoredBase>) -> Result<()> {
     crate::spaces::records::update_workspace(db, id, |row| {
@@ -121,8 +104,6 @@ pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId, base: Option<StoredBase>) 
     write(db, id, &plan)
 }
 
-/// Put `plan` as the record of the plan of the worktree `id`, whose
-/// record exists.
 pub(in crate::workspace) fn put(db: &Write<'_>, id: &WorktreeId, plan: &PendingWorktree) {
     let row = PlanRow {
         worktree_id: id.clone(),
@@ -131,12 +112,10 @@ pub(in crate::workspace) fn put(db: &Write<'_>, id: &WorktreeId, plan: &PendingW
     db.put(&PlanWriter::new(), row);
 }
 
-/// Forget the plan of the workspace `id`, whose worktree Git created.
 pub(in crate::workspace) fn forget(db: &Write<'_>, id: &WorktreeId) {
     db.remove(&PlanWriter::new(), &Key::new(id.as_str()));
 }
 
-/// What a plan's record holds.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredPendingPlan {
     source: StoredSource,
@@ -146,7 +125,6 @@ pub(crate) struct StoredPendingPlan {
     mode: Option<ModeName>,
 }
 
-/// A plan's source: its kind, and the fields sources of that kind take.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredSource {
     kind: SourceKind,
@@ -160,7 +138,6 @@ struct StoredSource {
     branch: Option<Branch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     head: Option<CommitId>,
-    /// A copy's source, or the space whose branch is a branch's base.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workspace: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,7 +145,6 @@ struct StoredSource {
 }
 
 impl StoredPendingPlan {
-    /// The record of `plan`.
     fn of(plan: &PendingWorktree) -> Self {
         Self {
             source: StoredSource::of(&plan.source),
@@ -177,7 +153,6 @@ impl StoredPendingPlan {
         }
     }
 
-    /// The plan this record keeps.
     fn worktree(&self) -> Result<PendingWorktree> {
         Ok(PendingWorktree {
             source: self.source.clone().source()?,
@@ -188,7 +163,6 @@ impl StoredPendingPlan {
 }
 
 impl StoredSource {
-    /// The record of `source`.
     fn of(source: &PendingSource) -> Self {
         let none = |kind| Self {
             kind,
@@ -243,7 +217,6 @@ impl StoredSource {
         }
     }
 
-    /// The source this record keeps.
     fn source(self) -> Result<PendingSource> {
         let Self {
             kind,
@@ -283,7 +256,6 @@ impl StoredSource {
     }
 }
 
-/// A base's record: a ref in `base`, or a space in `workspace`.
 fn stored_base(base: Option<PendingBase>) -> (Option<String>, Option<SpaceId>) {
     match base {
         Some(PendingBase::Ref(base)) => (Some(base), None),
@@ -292,7 +264,6 @@ fn stored_base(base: Option<PendingBase>) -> (Option<String>, Option<SpaceId>) {
     }
 }
 
-/// The base a `kind` source's record keeps, which names a ref or a space.
 fn pending_base(
     kind: SourceKind,
     base: Option<String>,

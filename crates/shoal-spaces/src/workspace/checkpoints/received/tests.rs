@@ -4,7 +4,6 @@ use shoal_core::test_support::{git, git_with_identity, repository};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use tokio::io::AsyncWriteExt;
 
-/// A workspace on branch `topic` of a new repository.
 async fn workspace() -> (stand_in::Fixture, Workspace) {
     let manager = stand_in::Fixture::with_config(crate::stand_in::CONFIG).await;
     let checkout = repository(manager.root.path(), "repo");
@@ -19,7 +18,6 @@ async fn workspace() -> (stand_in::Fixture, Workspace) {
     (manager, workspace)
 }
 
-/// The workspace's HEAD, sent as it is, without a bundle.
 fn at_head(workspace: &Workspace) -> SentCheckpoint {
     let head = git(&workspace.path, &["rev-parse", "HEAD"]);
     let head = shoal_refs::CommitId::from(head.trim());
@@ -33,8 +31,6 @@ fn at_head(workspace: &Workspace) -> SentCheckpoint {
     }
 }
 
-/// A snapshot commit on the workspace's HEAD whose files are those of
-/// `tree`, under its own `message`.
 fn snapshot(workspace: &Workspace, tree: &str, message: &str) -> shoal_refs::CommitId {
     let commit = git_with_identity(
         &workspace.path,

@@ -1,4 +1,3 @@
-//! What the check tells of a pair that conflicts, and whom.
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{About, AlertKind, NewAlert},
@@ -12,14 +11,11 @@ use super::{
 };
 use crate::{Spaces, daemon::Daemon};
 
-/// How many paths of each kind a report names.
 const MAX_LISTED_FILES: usize = 10;
 
 impl Spaces {
-    /// Tell the agent of the pair's side here, as a merge conflict of its
-    /// branch, and, when that side has an agent of its own, the agent of
-    /// the nearest space above it. A side without an agent passes its
-    /// update up as it does its other activity.
+    /// A side without an agent passes its update up as it does its other
+    /// activity.
     pub(super) async fn report_conflict(
         &self,
         daemon: &dyn Daemon,
@@ -50,8 +46,6 @@ impl Spaces {
     }
 }
 
-/// What conflicts with `other`, naming it, its branch, its PR and the first
-/// paths of each kind `found` holds.
 fn conflict(other: &Side, found: &Found) -> String {
     let workspace = &other.workspace;
     let unfinished = &workspace.branch;
@@ -72,9 +66,8 @@ fn conflict(other: &Side, found: &Found) -> String {
     text
 }
 
-/// What the pair's younger side does: stack on the older one, or stop
-/// until it merges. Only a workspace here records its base, so a side whose
-/// other side runs elsewhere rebases onto its pushed branch instead.
+/// Only a workspace here records its base, so a side whose other side runs
+/// elsewhere rebases onto its pushed branch instead.
 fn suggestion(pair: &Pair<'_>) -> String {
     let (side, other) = (&pair.side.workspace, &pair.other.workspace);
     let number = other.number;
@@ -97,14 +90,12 @@ fn suggestion(pair: &Pair<'_>) -> String {
     }
 }
 
-/// Whether `side` started after `other`. Of two started in the same second,
-/// the one with the greater ID counts as younger, so exactly one of them
-/// stacks or waits.
+/// Of two started in the same second, the one with the greater ID counts as
+/// younger, so exactly one of them stacks or waits.
 fn younger(side: &Unfinished, other: &Unfinished) -> bool {
     (side.branch.started_at, &side.id) > (other.branch.started_at, &other.id)
 }
 
-/// The first of `files`, and how many more there are.
 fn listed(files: &[String]) -> String {
     let mut listed = files[..files.len().min(MAX_LISTED_FILES)].join(", ");
     if files.len() > MAX_LISTED_FILES {

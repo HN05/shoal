@@ -99,8 +99,6 @@ async fn checkpoints_keep_head_and_unsaved_files_and_only_manual_ones_repeat() {
         "the worktree is untouched"
     );
 
-    // A manual checkpoint repeats an unchanged state; an automatic one
-    // extends the latest unexpired one instead.
     let second = manager
         .spaces
         .take_checkpoint(&**manager, &manager.named("topic").await, None)
@@ -178,7 +176,6 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
     assert!(agents.files_omitted);
     assert_eq!(agents.commit, head.trim());
 
-    // A restore keeps the state it replaces whatever its size.
     f.write("scratch", "more notes\n");
     let restored = manager
         .spaces
@@ -200,7 +197,6 @@ async fn the_archive_limit_caps_only_an_agents_checkpoint() {
         "more notes\n"
     );
 
-    // No checkpoint keeps the files of a nested repository.
     repository(&f.workspace.path, "nested");
     let nested = manager
         .spaces
@@ -364,7 +360,6 @@ async fn restore_returns_to_a_checkpoint_after_keeping_the_current_state() {
     assert_eq!(f.read("scratch").as_deref(), Some("notes\n"));
     assert_eq!(f.read("untracked"), None);
 
-    // The replaced state is a checkpoint like any other.
     manager
         .spaces
         .restore_checkpoint(
@@ -408,14 +403,12 @@ async fn expiry_deletes_expired_and_unowned_checkpoints_and_adopts_removal_refs(
         .await
         .unwrap();
 
-    // An expired checkpoint goes with its ref.
     f.set_expiry(first.number, crate::time::UnixTime::from_seconds(0))
         .await;
     manager.spaces.expire_checkpoints(&**manager).await.unwrap();
     let kept = [git::checkpoint::reference(&second.commit)];
     assert_eq!(checkpoint_refs(&f.checkout), kept);
 
-    // A workspace that is gone without a removal record owns nothing.
     let id = f.workspace.id.clone();
     manager
         .store
@@ -538,7 +531,6 @@ async fn a_starting_checkpoint_outlives_its_expiry_while_its_workspace_exists() 
     );
 }
 
-/// Sorted.
 fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> {
     let mut refs: Vec<String> = git(
         repo,
@@ -579,7 +571,6 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
         assert_eq!(workspace.state, WorkspaceState::Ready);
     };
 
-    // Another execution runs; the caller's own does not count.
     let agent = manager.run_agent(&f.workspace.id).await;
     refused(crate::scope::Caller::root()).await;
     let own = crate::scope::Caller {
@@ -605,32 +596,26 @@ async fn restore_refuses_what_it_would_lose_or_disturb() {
         .await
         .unwrap();
 
-    // Unsaved files no checkpoint can keep.
     repository(&f.workspace.path, "nested");
     refused(&own).await;
     fs::remove_dir_all(f.workspace.path.join("nested")).unwrap();
 
-    // A Git operation under way.
     let git_dir = f.git(&["rev-parse", "--absolute-git-dir"]);
     let merge_head = std::path::Path::new(git_dir.trim()).join("MERGE_HEAD");
     fs::write(&merge_head, format!("{}\n", checkpoint.head)).unwrap();
     refused(&own).await;
     fs::remove_file(merge_head).unwrap();
 
-    // Another branch.
     f.git(&["switch", "-q", "-c", "other"]);
     refused(&own).await;
 }
 
-/// The edits the agent of `f`'s workspace makes, as its tools report
-/// them.
 struct Edits<'a> {
     f: &'a Fixture,
     agent: crate::scope::Caller,
 }
 
 impl Edits<'_> {
-    /// A request thread the agent opens.
     async fn thread(&self, name: &str) -> shoal_protocol::threads::Thread {
         use shoal_protocol::threads::{ThreadKind, ThreadOpening};
         let opened = (self.f.manager).coordination.open_thread(
@@ -644,7 +629,6 @@ impl Edits<'_> {
         opened.await.unwrap()
     }
 
-    /// Send the agent's edits from now on to `thread`, or to none.
     async fn switch(&self, thread: Option<&shoal_protocol::threads::Thread>) {
         use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
         let number = thread.map(|thread| ThreadNumber::Full(thread.number));
@@ -657,7 +641,6 @@ impl Edits<'_> {
         switched.await.unwrap();
     }
 
-    /// An edit tool's write of `contents` to `path`, whose hunks it reports.
     async fn edit(&self, path: &str, before: &str, contents: &str) {
         use shoal_protocol::edits::ToolEdit;
         self.f.write(path, contents);
@@ -669,7 +652,6 @@ impl Edits<'_> {
         recorded.await.unwrap();
     }
 
-    /// Every edit recorded, as `number author kind path:lines`.
     async fn recorded(&self) -> Vec<String> {
         use shoal_coordination::edits::records;
         let edits = (self.f.manager.store).read(records::every).await.unwrap();

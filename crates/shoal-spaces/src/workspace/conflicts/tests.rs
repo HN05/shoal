@@ -158,7 +158,6 @@ async fn sensitive_paths_changed_on_both_sides_are_listed_until_the_target_has_h
         (recorded.head, recorded.target_commit, recorded.files),
         (check.head, check.target_commit, check.changed_on_both_sides)
     );
-    // Only the default target's result is kept.
     git(&repo, &["branch", "release", "main"]);
     manager
         .spaces

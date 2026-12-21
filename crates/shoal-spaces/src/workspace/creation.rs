@@ -1,6 +1,3 @@
-//! Recording a new workspace, and creating, configuring and settling its
-//! worktree.
-
 use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
 use insertion::{Inserted, Placement};
@@ -38,38 +35,23 @@ pub struct NewWorkspace<'a> {
     pub git_profile: Option<&'a str>,
     pub path: Option<std::path::PathBuf>,
     pub options: CreationOptions,
-    /// The space it goes below, a chat or a workspace. It is recorded with
-    /// the workspace, so one whose creation fails is still below it.
+    /// Recorded with the workspace, so one whose creation fails is still below
+    /// it.
     pub parent: SpaceId,
-    /// The chat it replaces, taking its ID, number, name and place in the
-    /// tree, instead of going below `parent`.
     pub converts: Option<Box<dyn ReplacedChat>>,
-    /// The new branch takes exactly the requested name: a taken name refuses
-    /// instead of getting a suffix.
+    /// A taken name refuses instead of getting a suffix.
     pub exact_branch: bool,
-    /// The ID it keeps, as a restored space does; a new one otherwise.
     pub id: Option<SpaceId>,
-    /// The ID its worktree keeps, as a restored worktree does, which its
-    /// checkpoints name; a new one otherwise.
     pub worktree: Option<WorktreeId>,
-    /// The number it keeps with `id`, as a pooled start's space does; the
-    /// smallest free one otherwise.
     pub number: Option<SpaceNumber>,
     /// Leaves the worktree to the preparation, which creates it through
-    /// [`crate::Spaces::create_pending_worktree`], so the record returns
-    /// before Git runs. Otherwise the creation creates it as a preparation
-    /// would.
+    /// [`crate::Spaces::create_pending_worktree`], so the record returns before
+    /// Git runs.
     pub pending: bool,
-    /// The commit that keeps the unsaved files the new branch starts with,
-    /// as a copy another joined machine carried here does.
     pub files: Option<CommitId>,
-    /// The space that holds the new worktree without working there, in
-    /// place of a new space whose agent works there.
     pub held_by: Option<Holder>,
 }
 
-/// A space that holds a worktree without working there, its access, and
-/// the fork PR the worktree builds on, recorded with the worktree.
 #[derive(Debug, Clone)]
 pub struct Holder {
     pub space: SpaceId,
@@ -96,24 +78,16 @@ impl Default for NewWorkspace<'_> {
     }
 }
 
-/// The chat a new workspace replaces, taking its ID, number, name and place
-/// in the tree, which conversions records.
 pub trait ReplacedChat: std::fmt::Debug + Send + Sync {
-    /// The mode the workspace's agent starts in, none for a workspace
-    /// without one.
     fn mode(&self) -> Option<&ModeName>;
 
-    /// `record` as the workspace that replaces the chat.
     fn workspace(&self, record: Workspace) -> Workspace;
 
-    /// Record the replacement in the transaction that records the workspace.
     fn replace_chat(&self, tx: &Write<'_>) -> Result<()>;
 }
 
 pub(super) struct Configured {
     pub needs_setup: bool,
-    /// The settings under which the worktree starts from the seed build.
-    /// `None` for a worktree that takes no seed.
     pub seed: Option<crate::config::Effective>,
 }
 
@@ -121,8 +95,6 @@ pub enum WorkspaceSource {
     New {
         base: Option<String>,
     },
-    /// A restore opens it at its removal checkpoint and writes the unsaved
-    /// files the checkpoint keeps into it.
     Existing {
         branch: crate::git::existing_branch::Branch,
         base: Option<String>,
@@ -131,8 +103,6 @@ pub enum WorkspaceSource {
 }
 
 impl Spaces {
-    /// Refuse `id` for a new workspace when a space, live or removed, has
-    /// it.
     pub async fn refuse_taken_id(&self, id: &SpaceId) -> Result<()> {
         let live = self.find_space(id).await?.is_some();
         let removed = (self.removed_spaces().await?.iter()).any(|removed| removed.space_id == *id);
@@ -170,8 +140,6 @@ impl Spaces {
         .await
     }
 
-    /// Checks without creating anything. A missing branch is one the caller
-    /// has yet to choose.
     pub async fn check_creation(
         &self,
         daemon: &dyn Daemon,
@@ -230,7 +198,6 @@ impl Spaces {
             .await
     }
 
-    /// Runs under the repository's Git gate `git`, which settling releases.
     #[expect(
         clippy::too_many_arguments,
         reason = "what the workspace is created from and with, beside the daemon"
@@ -332,10 +299,8 @@ impl Spaces {
             .await
     }
 
-    /// Releases the Git gate, starts a configured worktree from the seed
-    /// build, then records how creation went. Once it went well, releases
-    /// the carried commits its plan kept. Removal and setup wait for it to
-    /// end.
+    /// Once creation went well, releases the carried commits its plan kept.
+    /// Removal and setup wait for it to end.
     pub(super) async fn settle_creation(
         &self,
         daemon: &dyn Daemon,
@@ -355,7 +320,6 @@ impl Spaces {
         created
     }
 
-    /// Returns whether setup is still needed.
     pub(super) async fn seed_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -380,7 +344,6 @@ impl Spaces {
         Ok(configured.needs_setup)
     }
 
-    /// Ready, preparing while it needs setup, or failed.
     pub(super) async fn record_creation(
         &self,
         workspace: &Workspace,
@@ -413,7 +376,6 @@ impl Spaces {
         self.reread(workspace).await
     }
 
-    /// A restore's `files` go in before the workspace can be used.
     pub(super) async fn materialize_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -441,8 +403,7 @@ impl Spaces {
             .await
     }
 
-    /// Records the worktree's identity, writes a restore's files into it,
-    /// then applies its Git profile. Settling does the seed build.
+    /// Settling does the seed build.
     pub(super) async fn configure_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -500,8 +461,6 @@ impl Spaces {
         }
     }
 
-    /// The local default branch as the background sync left it, or a named
-    /// base, fetching a remote branch it names.
     pub(super) async fn new_branch_base(
         &self,
         repo: &Repository,
@@ -566,8 +525,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses a workspace another operation, such as a removal, took
-    /// while its worktree was created.
     async fn finish_materialization(&self, workspace: &Workspace, needs_setup: bool) -> Result<()> {
         let id = workspace.repository.worktree.id.clone();
         let state = if needs_setup {
@@ -594,11 +551,9 @@ impl Spaces {
             .await
     }
 
-    /// Fail the workspace `id`, whose worktree was not made, with `error`,
-    /// as [`Self::fail_preparation`] does. A conversion into it records in
-    /// the same transaction that it gives the chat back, so a retry that
-    /// takes the workspace once the creation lets go of it takes over from
-    /// that undo.
+    /// A conversion into it records in the same transaction that it gives the
+    /// chat back, so a retry that takes the workspace once the creation lets go
+    /// of it takes over from that undo.
     async fn fail_creation(&self, workspace: &Workspace, error: String) -> Result<()> {
         let (id, worktree) = (
             workspace.id.clone(),
@@ -624,9 +579,8 @@ impl Spaces {
             .await
     }
 
-    /// Fail the workspace `id` with `error` while its preparation, or the
-    /// setup that just failed, holds it. One another operation took
-    /// meanwhile, such as a removal, is that operation's.
+    /// A workspace another operation took meanwhile, such as a removal, is that
+    /// operation's.
     pub async fn fail_preparation(&self, id: &SpaceId, error: String) -> Result<()> {
         let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
         let failed = self.move_state(id, &from, WorkspaceState::Failed, Some(error));
@@ -636,9 +590,9 @@ impl Spaces {
     }
 }
 
-/// Its removal would delete a branch the user had before. A restore's
-/// branch counts as new: a disposable restore reserves a name no branch
-/// has, which its worktree's creation makes.
+/// A disposable workspace's removal would delete a branch the user had before.
+/// A restore's branch counts as new: a disposable restore reserves a name no
+/// branch has, which its worktree's creation makes.
 fn ensure_disposable_new(disposable: bool, existing: Option<&str>) -> Result<()> {
     match (disposable, existing) {
         (true, Some(branch)) => {
@@ -648,8 +602,7 @@ fn ensure_disposable_new(disposable: bool, existing: Option<&str>) -> Result<()>
     }
 }
 
-/// True when the workspace has a branch that no earlier, cut-short try
-/// created. The record reserved its name, which no branch had then.
+/// The record reserved its name, which no branch had then.
 pub(super) async fn creates_branch(repo: &Repository, workspace: &Workspace) -> Result<bool> {
     match workspace.branch() {
         Some(branch) => Ok(!git::ref_exists(&repo.path, &git::local_ref(branch)).await?),
@@ -657,8 +610,8 @@ pub(super) async fn creates_branch(repo: &Repository, workspace: &Workspace) -> 
     }
 }
 
-/// As [`creates_branch`] says, but refuses a branch an earlier try created
-/// at another commit, which the copied files would not fit.
+/// Refuses a branch an earlier try created at another commit, which the copied
+/// files would not fit.
 pub(super) async fn creates_branch_at(
     repo: &Repository,
     workspace: &Workspace,
@@ -676,9 +629,6 @@ pub(super) async fn creates_branch_at(
     Ok(creates)
 }
 
-/// Record `base` as the base of the worktree `worktree`, which the
-/// journaled creation of the space `id` names while that space works
-/// there.
 pub(super) fn write_base(
     db: &Write<'_>,
     (id, worktree): (&SpaceId, &WorktreeId),
@@ -693,8 +643,6 @@ pub(super) fn write_base(
     }
 }
 
-/// The commit and full ref name `shoal diff` records for a workspace base.
-/// A base that names no ref, such as a commit, records no ref.
 pub(super) async fn recorded_base(
     repo: &crate::model::Repository,
     base: &str,
@@ -710,14 +658,11 @@ pub(super) async fn recorded_base(
 enum BaseSource<'a> {
     New,
     Opened(&'a git::existing_branch::Branch),
-    /// Not chosen yet: either may follow, and the settled request is checked
-    /// again.
     Unsettled,
 }
 
-/// Opening a remote branch fetches and creates it before resolving the
-/// base, which may name it in any form, so only creation can check that
-/// base.
+/// Opening a remote branch fetches and creates it before resolving the base,
+/// which may name it in any form, so only creation can check that base.
 async fn check_base(
     repo: &crate::model::Repository,
     base: &str,
@@ -734,8 +679,6 @@ async fn check_base(
     }
 }
 
-/// A new branch first fetches a remote branch base, which the remote must
-/// have. Any other base must resolve here.
 async fn check_new_branch_base(repo: &crate::model::Repository, base: &str) -> Result<()> {
     if let Some((remote, branch)) = git::remote_branch(&repo.path, base).await? {
         ensure!(
@@ -747,7 +690,6 @@ async fn check_new_branch_base(repo: &crate::model::Repository, base: &str) -> R
     check_local_base(repo, base).await
 }
 
-/// An opened local branch uses its base without fetching.
 async fn check_local_base(repo: &crate::model::Repository, base: &str) -> Result<()> {
     git::resolve_commit(&repo.path, base, git::run_isolated)
         .await
@@ -755,7 +697,6 @@ async fn check_local_base(repo: &crate::model::Repository, base: &str) -> Result
     Ok(())
 }
 
-/// A live local default ref, or the commit the worktree opened at.
 pub async fn existing_base(repo: &crate::model::Repository, branch: &BranchName) -> Result<String> {
     if let Ok(name) =
         crate::git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await
@@ -779,18 +720,12 @@ mod worktree_row;
 
 pub(super) use pending::restored_checkpoint;
 
-/// What a named base of a new branch is to the repository: its default
-/// branch, a branch of one of its remotes, or a ref only this machine
-/// resolves, such as a local branch or a commit.
 pub(crate) enum BaseRef {
-    /// The default branch, by its local ref.
     Default(String),
-    /// A branch of the remote it names.
     Remote(String, BranchName),
     Local,
 }
 
-/// What `base` is to the repository at `repo`.
 pub(crate) async fn base_ref(repo: &std::path::Path, base: &str) -> Result<BaseRef> {
     let remotes = git::remote_names(repo).await?;
     let lookup = DefaultBranchLookup::Cached;

@@ -1,6 +1,5 @@
 use super::*;
 
-/// Pairs' checks as their records keep them.
 pub(super) fn checks() -> Vec<StoredCheck> {
     let checks = serde_json::json!([{
         "workspace_id": "work-0", "other_id": "other",

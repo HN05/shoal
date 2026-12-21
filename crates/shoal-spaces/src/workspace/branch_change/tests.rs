@@ -11,8 +11,6 @@ use crate::{
     state::WorkspaceState,
 };
 
-/// A workspace at the head of PR #9, which `origin` serves under
-/// `refs/pull/9/head`, in a clone of `origin` with a branch `taken` there.
 async fn pr_workspace(manager: &Fixture) -> anyhow::Result<Workspace> {
     let temp = &manager.root;
     let origin = repository(temp.path(), "origin");
@@ -92,9 +90,7 @@ async fn a_prs_workspace_takes_a_branch_at_its_head_that_builds_on_the_pr() {
     assert_eq!(checked_out(&branched), "fix-9");
     assert_eq!(git(&branched.path, &["rev-parse", "fix-9"]), head);
     assert!(branched.path.join("draft").exists());
-    // Its diff still starts where the PR's base does.
     assert_eq!(branched.checkout.base_ref(), at_pr.checkout.base_ref());
-    // Creating it again, as a retry does, leaves it as it is.
     let again = create(&manager, &branched, "fix-9").await.unwrap();
     assert_eq!(again.head, branched.head);
 }
@@ -184,8 +180,6 @@ async fn a_restored_branch_still_builds_on_the_pr() {
     assert_eq!(reread.builds_on, Some(PullNumber::new(9)));
 }
 
-/// PR #9 as the forge reports it: from the fork `someone/repo`'s `main`,
-/// letting maintainers push there as `maintainer_edits` says.
 fn fork_pull(maintainer_edits: Option<bool>) -> crate::forge::PullRequest {
     crate::forge::PullRequest {
         number: PullNumber::new(9),
@@ -202,11 +196,8 @@ fn fork_pull(maintainer_edits: Option<bool>) -> crate::forge::PullRequest {
     }
 }
 
-/// A PR the forge reports, which its test may change.
 type Reported = std::sync::Arc<std::sync::Mutex<crate::forge::PullRequest>>;
 
-/// A fixture whose forge reports `pull`, which each workspace has
-/// assigned until a branch change relates it.
 async fn assigned_fork_pull(
     pull: crate::forge::PullRequest,
 ) -> (Fixture, std::sync::Arc<std::sync::atomic::AtomicBool>) {
@@ -214,7 +205,6 @@ async fn assigned_fork_pull(
     (manager, related)
 }
 
-/// As [`assigned_fork_pull`], with the PR the forge reports.
 async fn reporting_fork_pull(
     pull: crate::forge::PullRequest,
 ) -> (
@@ -282,7 +272,6 @@ async fn a_fork_prs_workspace_takes_a_branch_that_pushes_to_the_prs_head() {
         &["rev-parse", "--abbrev-ref", "pr-9@{upstream}"],
     );
     assert_eq!(upstream.trim(), "pr-9/main");
-    // Asking again, as a retry does, leaves it as it is.
     let again = create_at_head(&manager, &branched).await.unwrap();
     assert_eq!(again.head, branched.head);
 }
@@ -332,7 +321,6 @@ async fn opening_the_pr_again_records_its_head_where_the_branch_pushes() {
     let at_pr = pr_workspace(&manager).await.unwrap();
     let branched = create_at_head(&manager, &at_pr).await.unwrap();
     let local = git(&branched.path, &["rev-parse", "HEAD"]);
-    // The contributor pushes again.
     let origin = manager.root.path().join("origin");
     git(&origin, &["switch", "-q", "--detach", "refs/pull/9/head"]);
     std::fs::write(origin.join("more"), "more\n").unwrap();
@@ -370,7 +358,6 @@ async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
     let (manager, _, reported) = reporting_fork_pull(fork_pull(Some(true))).await;
     let at_pr = pr_workspace(&manager).await.unwrap();
     let branched = create_at_head(&manager, &at_pr).await.unwrap();
-    // The contributor pushes again; origin serves it under its PR ref.
     let origin = manager.root.path().join("origin");
     git(&origin, &["switch", "-q", "--detach", "refs/pull/9/head"]);
     std::fs::write(origin.join("more"), "more\n").unwrap();
@@ -393,7 +380,6 @@ async fn a_refresh_fast_forwards_to_the_prs_head_through_origin() {
 
 #[tokio::test]
 async fn a_head_branch_cut_off_after_git_finishes_on_retry_without_the_forge() {
-    // The forge answers no PR read here.
     let related = std::sync::Arc::<std::sync::atomic::AtomicBool>::default();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
         daemon.alone();

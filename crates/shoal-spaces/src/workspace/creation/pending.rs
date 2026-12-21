@@ -1,6 +1,3 @@
-//! Pending worktrees: how a recorded workspace without a worktree yet gets
-//! one, which its preparation or the creation that recorded it creates.
-
 use super::super::checkpoints::RestoredFiles;
 use super::{Configured, RecordedWorkspace, WorkspaceSource};
 use crate::Spaces;
@@ -27,20 +24,17 @@ use shoal_store::Write;
 use shoal_store::transitions::Transition;
 use std::path::PathBuf;
 
-/// The record's `pending_plan` keeps it until the worktree exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingWorktree {
     source: PendingSource,
     git_profile: Option<String>,
-    /// The mode the converted chat's agent runs in. The settings of the new
-    /// worktree must define it before the workspace is ready.
+    /// The settings of the new worktree must define the converted chat's mode
+    /// before the workspace is ready.
     mode: Option<ModeName>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PendingSource {
-    /// `files` keeps the unsaved files the branch starts with, as a copy
-    /// another joined machine carried here does.
     New {
         base: Option<PendingBase>,
         files: Option<CommitId>,
@@ -49,36 +43,31 @@ enum PendingSource {
         branch: crate::git::existing_branch::Branch,
         base: Option<PendingBase>,
     },
-    /// Detached at `head`, as a workspace at a commit is.
-    Commit { head: CommitId },
-    /// The files are read when the worktree is created.
+    Commit {
+        head: CommitId,
+    },
     Copy {
         workspace: SpaceId,
         checkpoint: Option<CheckpointNumber>,
     },
-    /// The restored workspace's own branch, or a detached HEAD for one at a
-    /// commit, at the HEAD of its removal checkpoint, with the unsaved files
-    /// the checkpoint keeps. The checkpoint names the restored worktree's
-    /// ID, which the worktree keeps. A branch's diff compares with `base`.
+    /// The checkpoint names the restored worktree's ID, which the worktree
+    /// keeps. A branch's diff compares with `base`.
     Restore {
         checkpoint: CheckpointNumber,
         base: Option<String>,
     },
-    /// A new branch at the HEAD of a linked worktree Shoal does not own,
-    /// with a copy of its files, as `shoal adopt --copy` makes it.
-    Outside { path: PathBuf },
+    Outside {
+        path: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PendingBase {
     Ref(String),
-    /// The branch of this space, which the worktree's creation reads and
-    /// stacks on.
     Space(SpaceId),
 }
 
 impl PendingBase {
-    /// The ref it names, which a space names only once its branch is read.
     fn revision(&self) -> Option<&str> {
         match self {
             Self::Ref(base) => Some(base),
@@ -95,9 +84,6 @@ enum Creation {
 }
 
 impl PendingWorktree {
-    /// `files` keeps the unsaved files a new branch starts with, and
-    /// `base_space` the space whose branch it starts from in place of its
-    /// own base. `mode` is set when the worktree converts a chat.
     pub(super) fn of(
         (source, files, base_space): (WorkspaceSource, Option<CommitId>, Option<SpaceId>),
         git_profile: Option<&str>,
@@ -138,8 +124,6 @@ impl PendingWorktree {
         Self::from_source(PendingSource::Commit { head })
     }
 
-    /// The worktree of a restored workspace at a commit, at the HEAD of its
-    /// removal checkpoint, with the unsaved files it keeps.
     pub(in crate::workspace) fn restore(checkpoint: CheckpointNumber) -> Self {
         Self::from_source(PendingSource::Restore {
             checkpoint,
@@ -168,8 +152,6 @@ impl PendingWorktree {
         }
     }
 
-    /// Its base, or the commit it is detached at, and the commit that keeps
-    /// the unsaved files it starts with.
     fn revisions(&self) -> Vec<&str> {
         match &self.source {
             PendingSource::New { base, files } => {
@@ -198,7 +180,6 @@ impl PendingWorktree {
 }
 
 impl Spaces {
-    /// Records how creation went.
     pub async fn create_pending_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -209,8 +190,6 @@ impl Spaces {
         self.create_pending_worktree_of(daemon, workspace).await
     }
 
-    /// The pending worktree of `workspace`, which may be one its space
-    /// holds without working there.
     pub(crate) async fn create_pending_worktree_of(
         &self,
         daemon: &dyn Daemon,
@@ -235,9 +214,8 @@ impl Spaces {
             .await
     }
 
-    /// Runs under the repository's Git gate `git`, which settling releases.
-    /// A failure leaves the workspace failed with its pending worktree,
-    /// which a retried preparation creates.
+    /// A failure leaves the workspace failed with its pending worktree, which a
+    /// retried preparation creates.
     pub(in crate::workspace) async fn create_recorded_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -320,7 +298,6 @@ impl Spaces {
             .await
     }
 
-    /// Check the branch before setup or seeding can use the worktree.
     async fn with_mode(
         &self,
         daemon: &dyn Daemon,
@@ -350,8 +327,6 @@ impl Spaces {
         self.ensure_local_mode(&settings, mode)
     }
 
-    /// Records the admin directory an earlier try left, once what a cut-short
-    /// add left is gone.
     async fn prepared_creation(
         &self,
         repo: &Repository,
@@ -365,7 +340,6 @@ impl Spaces {
         Ok((workspace, creation))
     }
 
-    /// Reads a restore's checkpoint again.
     async fn creation(
         &self,
         repo: &Repository,
@@ -402,8 +376,6 @@ impl Spaces {
         })
     }
 
-    /// On its own branch, which its restore readied or reserved, with its
-    /// diff comparing with `base`, or detached.
     async fn restore_creation(
         &self,
         repo: &Repository,
@@ -440,9 +412,8 @@ impl Spaces {
         })
     }
 
-    /// Configures it once it verifies as the one Git created for it, still
-    /// on its recorded branch or detached. Writes a restore's `files` into
-    /// it again once a checkpoint keeps what it holds.
+    /// Writes a restore's `files` into it again only once a checkpoint keeps
+    /// what it holds.
     async fn reconfigure_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -461,9 +432,6 @@ impl Spaces {
             .await
     }
 
-    /// Verifies it as the one Git created for it, still on its recorded
-    /// branch or detached. Refuses a Git operation under way there and what
-    /// a checkpoint cannot keep.
     pub(in crate::workspace) async fn keep_before_retry(
         &self,
         daemon: &dyn Daemon,
@@ -493,9 +461,7 @@ impl Spaces {
         Ok(())
     }
 
-    /// The workspace goes back to preparing for the creation. Refuses one
-    /// that has its worktree or that another operation, such as a removal,
-    /// holds.
+    /// Refuses one that another operation, such as a removal, holds.
     pub(in crate::workspace) async fn claim_pending_worktree(
         &self,
         workspace: &Workspace,
@@ -533,30 +499,22 @@ impl Spaces {
     }
 }
 
-/// Whether the workspace `id` waits for a worktree that starts from its
-/// repository's seed.
 pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
     Ok(rows::read(state, id)?.is_some_and(|plan| plan.source.takes_seed()))
 }
 
-/// The revision a worktree that the workspace `id` waits for checks out
-/// and starts from the seed: its base ref, or the commit it is detached
-/// at; [`SeededRevision::DefaultBranch`] for a new branch without a base.
-/// None while it waits for no such worktree, or for one whose revision is
-/// read only at its creation, such as a stacked branch's.
+/// None for a worktree whose revision is read only at its creation, such as a
+/// stacked branch's.
 pub fn seeded_revision(state: &State, id: &SpaceId) -> Result<Option<SeededRevision>> {
     Ok(rows::read(state, id)?.and_then(|plan| plan.source.seeded_revision()))
 }
 
-/// What a pending worktree checks out, as [`seeded_revision`] gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeededRevision {
     DefaultBranch,
     Named(String),
 }
 
-/// The workspace a copy pending in the workspace `id` copies, while it
-/// waits for its worktree.
 #[cfg(any(test, feature = "test-support"))]
 pub fn pending_copy_source(state: &State, id: &SpaceId) -> Result<Option<SpaceId>> {
     Ok(rows::read(state, id)?.and_then(|plan| match plan.source {
@@ -566,9 +524,8 @@ pub fn pending_copy_source(state: &State, id: &SpaceId) -> Result<Option<SpaceId
 }
 
 impl PendingSource {
-    /// Whether the worktree it creates starts from the seed. A copy of a
-    /// live worktree, or of one outside Shoal, takes that worktree's files
-    /// instead.
+    /// A copy of a live worktree, or of one outside Shoal, takes that
+    /// worktree's files instead.
     fn takes_seed(&self) -> bool {
         !matches!(
             self,
@@ -579,8 +536,6 @@ impl PendingSource {
         )
     }
 
-    /// The revision its worktree checks out, as [`seeded_revision`] gives
-    /// it.
     fn seeded_revision(self) -> Option<SeededRevision> {
         match self {
             Self::New { base: None, .. } => Some(SeededRevision::DefaultBranch),
@@ -598,8 +553,6 @@ impl PendingSource {
     }
 }
 
-/// The spaces whose state the creation of the pending workspace `id` waits
-/// on: its base space and the workspace it copies.
 pub(crate) fn awaited_spaces(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     let Ok(Some(plan)) = rows::read(state, id) else {
         return Vec::new();
@@ -614,7 +567,6 @@ pub(crate) fn awaited_spaces(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     }
 }
 
-/// As their plans name them.
 pub fn pending_revisions(state: &State, repository: &RepositoryId) -> Result<Vec<String>> {
     let plans = rows::of_repository(state, repository)?;
     Ok((plans.iter())
@@ -623,8 +575,6 @@ pub fn pending_revisions(state: &State, repository: &RepositoryId) -> Result<Vec
 }
 
 impl Spaces {
-    /// The space whose branch the pending workspace `id` starts from, while
-    /// its creation has yet to read that branch.
     pub(crate) async fn pending_base_space(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
         Ok(match self.pending_base(id).await? {
             Some(PendingBase::Space(space)) => Some(space),
@@ -632,7 +582,6 @@ impl Spaces {
         })
     }
 
-    /// The ref the new branch of the pending workspace `id` starts from.
     pub(in crate::workspace) async fn pending_base_ref(
         &self,
         id: &SpaceId,
@@ -643,7 +592,6 @@ impl Spaces {
         })
     }
 
-    /// The live workspace the pending workspace `id` copies.
     pub(in crate::workspace) async fn pending_copy_source(
         &self,
         id: &SpaceId,
@@ -667,10 +615,8 @@ impl Spaces {
     }
 }
 
-/// Starts the pending workspace `id` from `branch`, the branch of its base
-/// space `space`, and stacks it on that space as
-/// [`stack::stack_unless_stacked`] allows. The caller holds the item claims
-/// of both. A plan that no longer waits for `space` is left as it is.
+/// The caller holds the item claims of both. A plan that no longer waits for
+/// `space` is left as it is.
 pub(in crate::workspace) fn start_on_space_branch(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -693,7 +639,6 @@ pub(in crate::workspace) fn start_on_space_branch(
     stack::stack_unless_stacked(tx, id, space, EventCause::Manual)
 }
 
-/// The ref a base names, which a base space must name by now.
 fn read_base(base: Option<PendingBase>) -> Result<Option<String>> {
     match base {
         Some(PendingBase::Space(space)) => bail!("the branch of base space {space} was never read"),
@@ -702,7 +647,6 @@ fn read_base(base: Option<PendingBase>) -> Result<Option<String>> {
     }
 }
 
-/// None where `files` is `base` itself. Refuses a commit without a base.
 fn carried_files(base: Option<&str>, files: Option<CommitId>) -> Result<Option<RestoredFiles>> {
     let Some(snapshot) = files.filter(|files| base != Some(files.as_str())) else {
         return Ok(None);
@@ -717,8 +661,6 @@ fn carried_files(base: Option<&str>, files: Option<CommitId>) -> Result<Option<R
 pub(crate) mod carried;
 pub(crate) mod rows;
 
-/// The removal checkpoint a pending restore of the workspace `id` creates
-/// its worktree from; none for any other workspace.
 pub(in crate::workspace) fn restored_checkpoint(
     state: &State,
     id: &shoal_ids::worktree_ids::WorktreeId,
@@ -730,9 +672,8 @@ pub(in crate::workspace) fn restored_checkpoint(
     }))
 }
 
-/// Creates `branch` at `head` when it does not exist, as the record of a
-/// disposable restore reserves it. An earlier, cut-short try may have
-/// created it; the record reserved the name, which no branch had then.
+/// An earlier, cut-short try may have created it; the record reserved the name,
+/// which no branch had then.
 async fn create_reserved_branch(
     repo: &Repository,
     branch: &BranchName,

@@ -1,5 +1,3 @@
-//! Checkpoints: a workspace's HEAD and unsaved files, kept under private
-//! refs until they expire.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::execution_ids::ExecutionId;
@@ -48,9 +46,8 @@ impl Spaces {
             .await
     }
 
-    /// Runs when an agent exits or is stopped. A workspace in another
-    /// lifecycle operation, or removed meanwhile, takes none. A failure is
-    /// only logged.
+    /// A workspace in another lifecycle operation, or removed meanwhile, takes
+    /// none. A failure is only logged.
     pub async fn checkpoint_after_agent(&self, daemon: &dyn Daemon, workspace_id: &SpaceId) {
         let Ok(workspace) = self.workspace_by_id(workspace_id).await else {
             return;
@@ -83,9 +80,8 @@ impl Spaces {
         }
     }
 
-    /// Keeps the unsaved files within the archive limit where the cause is
-    /// capped. Except for a manual checkpoint, one that would keep what the
-    /// latest already keeps extends that one instead.
+    /// Except for a manual checkpoint, one that would keep what the latest
+    /// already keeps extends that one instead.
     pub async fn checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -121,10 +117,10 @@ impl Spaces {
         keeps_same(&repo.path, checkpoint, &now).await
     }
 
-    /// Points the commit's ref at it first, then records the snapshot under
-    /// the workspace's next number, so a record never outlives a missing
-    /// ref. A ref a failed record left goes with the next expiry pass, which
-    /// the checkpoint mutex keeps from running in between.
+    /// Points the commit's ref at it first, then records the snapshot, so a
+    /// record never outlives a missing ref. A ref a failed record left goes
+    /// with the next expiry pass, which the checkpoint mutex keeps from running
+    /// in between.
     async fn save_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -145,7 +141,6 @@ impl Spaces {
         Ok(checkpoint)
     }
 
-    /// Moves its expiry to that of `next`.
     async fn unchanged_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -169,8 +164,6 @@ impl Spaces {
         Ok(extended.then_some(latest))
     }
 
-    /// Numbered after `after`, oldest first, small enough for one protocol
-    /// frame. `None` when no workspace has that name or ID.
     pub async fn checkpoints(
         &self,
         selector: &SpaceSelector,
@@ -204,8 +197,8 @@ impl Spaces {
             })
     }
 
-    /// Keeps the current state in another checkpoint first. Nothing but the
-    /// caller's own execution may run in the workspace meanwhile.
+    /// Nothing but the caller's own execution may run in the workspace
+    /// meanwhile.
     pub async fn restore_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -239,7 +232,6 @@ impl Spaces {
         })
     }
 
-    /// Refuses a checkpoint that could not keep the unsaved files.
     async fn rewind(
         &self,
         daemon: &dyn Daemon,
@@ -273,8 +265,6 @@ impl Spaces {
         Ok(replaced)
     }
 
-    /// Refuses a rewind that would delete ignored files, disturb another
-    /// execution or a Git operation, or switch branches.
     async fn ensure_rewindable(
         &self,
         daemon: &dyn Daemon,
@@ -313,7 +303,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The refusal names the command that stops the other execution.
     pub(super) async fn ensure_no_other_execution(
         &self,
         workspace: &Workspace,
@@ -338,11 +327,8 @@ impl Spaces {
         Ok(others.into_iter().next().map(|(_, execution)| execution))
     }
 
-    /// Takes, at once, what keeps the attached files of the space the
-    /// restore opened under its ID from expiring, and records the restore.
-    /// Its checkpoints, events and files stay. The space took its removal
-    /// record as it was recorded. The files gate keeps the deletion of the
-    /// removed space's files from coming between.
+    /// The files gate keeps the deletion of the removed space's files from
+    /// coming between.
     pub async fn adopt_removal(&self, removed: &RemovedSpace) -> Result<()> {
         let _files = match &removed.repository_id {
             Some(repository) => Some(self.gates.lock_message_files(repository).await),
@@ -381,7 +367,6 @@ fn branch_label(branch: Option<&BranchName>) -> String {
     )
 }
 
-/// Runs in the caller's transaction.
 pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> CheckpointNumber {
     let number = numbers::take(tx, &checkpoint.worktree_id);
     let record = Checkpoint {
@@ -392,8 +377,6 @@ pub fn insert_numbered(tx: &Write<'_>, checkpoint: &Checkpoint) -> CheckpointNum
     record.number
 }
 
-/// Give the stored `checkpoint` its `expires_at`. False when it expired
-/// meanwhile.
 fn extend(tx: &Write<'_>, checkpoint: &Checkpoint) -> bool {
     let stored = rows::get(&tx.state(), &checkpoint.worktree_id, checkpoint.number);
     let Some(stored) = stored.filter(|stored| stored.expires_at > UnixTime::now()) else {
@@ -410,7 +393,6 @@ fn extend(tx: &Write<'_>, checkpoint: &Checkpoint) -> bool {
     true
 }
 
-/// Keep the checkpoints of the worktree `id` until `until` at least.
 pub(crate) fn keep_until(tx: &Write<'_>, id: &WorktreeId, until: UnixTime) {
     for checkpoint in rows::of_worktree(&tx.state(), id) {
         if checkpoint.expires_at < until {
@@ -425,8 +407,6 @@ pub(crate) fn keep_until(tx: &Write<'_>, id: &WorktreeId, until: UnixTime) {
     }
 }
 
-/// Expire the checkpoints of the worktree `id`, or every checkpoint
-/// without one, for a test of what expiry forgets.
 #[cfg(any(test, feature = "test-support"))]
 pub fn expire(tx: &Write<'_>, id: Option<&WorktreeId>) {
     let state = tx.state();
@@ -448,17 +428,14 @@ pub fn expire(tx: &Write<'_>, id: Option<&WorktreeId>) {
     }
 }
 
-/// Whether the repository `repository_id` has a checkpoint that has not
-/// expired.
 pub fn unexpired_in(state: &State, repository_id: &RepositoryId) -> bool {
     let now = UnixTime::now();
     (rows::of_repository(state, repository_id).iter()).any(|checkpoint| checkpoint.expires_at > now)
 }
 
-/// Leave room in a protocol frame for the envelope.
+/// Leaves room in a protocol frame for the envelope.
 pub const PAGE_BYTES: usize = crate::protocol::MAX_FRAME / 2;
 
-/// Oldest first, as many as fit in [`PAGE_BYTES`] and at least one.
 fn checkpoint_page(
     db: &Read<'_>,
     worktree_id: &WorktreeId,
@@ -467,7 +444,6 @@ fn checkpoint_page(
     page(retention::after(db, worktree_id, after)?)
 }
 
-/// The first of `checkpoints` that fit in [`PAGE_BYTES`], and at least one.
 fn page(checkpoints: Vec<Checkpoint>) -> Result<Vec<Checkpoint>> {
     let (mut page, mut bytes) = (Vec::new(), 0);
     for checkpoint in checkpoints {
@@ -496,7 +472,6 @@ pub struct RestoredFiles {
 }
 
 impl RestoredFiles {
-    /// None when the checkpoint kept none.
     pub fn of(checkpoint: &Checkpoint) -> Option<Self> {
         (checkpoint.commit != checkpoint.head).then(|| Self {
             head: checkpoint.head.clone(),
@@ -505,8 +480,8 @@ impl RestoredFiles {
     }
 }
 
-/// The worktree is still at the removed HEAD, and the workspace cannot be
-/// used yet.
+/// The worktree is still at the removed HEAD, and the workspace cannot be used
+/// yet.
 pub async fn write_files(worktree: &Path, files: &RestoredFiles) -> Result<()> {
     let head = git::revision(worktree, "HEAD", git::run).await?;
     ensure!(

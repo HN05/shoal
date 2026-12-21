@@ -1,6 +1,5 @@
 use super::*;
 
-/// Branch intents as their records keep them, one of each kind.
 pub(super) fn intents() -> Vec<StoredIntent> {
     let intents = serde_json::json!([
         {"worktree_id": "work-0", "kind": "rename", "branch": "fix-9"},
@@ -11,10 +10,9 @@ pub(super) fn intents() -> Vec<StoredIntent> {
 }
 
 shoal_store::stored_record! {
-    /// What core's workspace_renames table keeps of a branch intent beside
-    /// its workspace and kind. No code reads it since the intents moved
-    /// into records: core keeps the table, which the spaces' migration
-    /// reads, until the floor passes that migration.
+    /// No code reads this column since the intents moved into records: core
+    /// keeps the table, which the spaces' migration reads, until the floor
+    /// passes that migration.
     IntentRecord(Record) in workspace_renames.record;
     samples = vec![Record { branch: BranchName::from("fix-9") }];
 }
@@ -25,7 +23,6 @@ struct Record {
     branch: BranchName,
 }
 
-/// The kinds of the journal's events of the space `id`.
 fn journaled(db: &rusqlite::Connection, id: &SpaceId) -> Vec<String> {
     (shoal_store::test_support::journal::entries(db)
         .unwrap()

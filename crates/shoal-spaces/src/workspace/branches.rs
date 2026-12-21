@@ -1,5 +1,3 @@
-//! Branch allocation, workspaces on existing branches, and default-branch
-//! refreshes.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::git::existing_branch::BranchExt;
@@ -35,7 +33,6 @@ pub(crate) enum OpenTarget {
     Create(Branch),
 }
 
-/// Allows only a path that names where the workspace already is.
 async fn check_reopen_options(
     workspace: &Workspace,
     options: NewWorktreeOptions<'_>,
@@ -63,7 +60,6 @@ async fn check_reopen_options(
 }
 
 enum Refresh {
-    /// Nothing: the branch has no upstream to follow.
     Unchanged(PulledBranch),
     Follow(Following),
 }
@@ -93,21 +89,15 @@ impl Following {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum UpstreamPolicy {
     Required,
-    /// A repository without remotes may use the local branch unchanged.
     AllowLocalOnly,
 }
 
 impl Spaces {
-    /// The requested name, or the nearest free `-2`, `-3`, ... variant.
-    /// Called with the repository's Git gate held, through worktree
-    /// creation.
+    /// Called with the repository's Git gate held, through worktree creation.
     pub async fn available_branch(&self, repo: &Repository, name: &str) -> Result<BranchName> {
         self.available_branch_besides(repo, name, &[]).await
     }
 
-    /// The requested name, or the nearest free variant, that neither the
-    /// repository nor `reserved`, names an operation holds for a workspace
-    /// it has yet to create, takes.
     pub async fn available_branch_besides(
         &self,
         repo: &Repository,
@@ -119,7 +109,6 @@ impl Spaces {
         Ok(git::branch_name::allocate(name, &taken))
     }
 
-    /// For a copy of the work on `name`, whether or not `name` exists here.
     pub async fn copy_branch(&self, repo: &Repository, name: &str) -> Result<BranchName> {
         let mut taken = self.branches_taken(repo).await?;
         taken.push(name.into());
@@ -140,9 +129,8 @@ impl Spaces {
         Ok(taken)
     }
 
-    /// Fetches the local default branch's upstream and the default remote,
-    /// so merge checks see what the forge merged. Local branches stay as
-    /// they are. The caller holds the repository's fetch gate.
+    /// Merge checks then see what the forge merged. Local branches stay as they
+    /// are. The caller holds the repository's fetch gate.
     pub async fn fetch_default_remotes(&self, repo: &Repository) -> Result<BranchName> {
         let default =
             crate::git::default_branch::locate(&repo.path, DefaultBranchLookup::Discover).await?;
@@ -206,7 +194,6 @@ impl Spaces {
         Ok(heads)
     }
 
-    /// Whatever commits carry the changes.
     pub async fn default_branch_has_head(
         &self,
         daemon: &dyn Daemon,
@@ -258,8 +245,8 @@ impl Spaces {
         Ok(following.pulled(repo, commit))
     }
 
-    /// Uses the last fetch without asking the remote, so the caller holds
-    /// the Git gate only for local work.
+    /// Uses the last fetch without asking the remote, so the caller holds the
+    /// Git gate only for local work.
     async fn follow_fetched_upstream(
         &self,
         repo: &Repository,
@@ -277,8 +264,6 @@ impl Spaces {
         Ok(following.pulled(repo, commit))
     }
 
-    /// Refuses a checkout a refresh cannot advance. Returns the branch
-    /// unchanged when there is nothing to follow.
     async fn prepare_refresh(
         &self,
         repo: &Repository,
@@ -332,7 +317,6 @@ impl Spaces {
         }))
     }
 
-    /// Like `pull --ff-only`. Returns where the branch ends up.
     async fn advance(
         &self,
         repo: &Repository,
@@ -380,7 +364,6 @@ impl Spaces {
         Ok(commit.clone())
     }
 
-    /// Includes branches never fetched locally.
     pub async fn branches(
         &self,
         daemon: &dyn Daemon,
@@ -410,8 +393,6 @@ impl Spaces {
             .await
     }
 
-    /// Reopens the workspace that owns the branch, or creates one as `new`
-    /// says.
     pub async fn open_branch_with(
         &self,
         daemon: &dyn Daemon,
@@ -424,9 +405,7 @@ impl Spaces {
             .await
     }
 
-    /// Opens a new worktree at the removal checkpoint a restore `restores`,
-    /// with the unsaved files it keeps, before it can be used. A reopened
-    /// workspace gets none.
+    /// A reopened workspace gets no restored files.
     pub async fn open_branch_restoring(
         &self,
         daemon: &dyn Daemon,
@@ -482,7 +461,6 @@ impl Spaces {
         })
     }
 
-    /// Reopening allows no new-worktree options.
     pub(crate) async fn open_target(
         &self,
         daemon: &dyn Daemon,
@@ -567,7 +545,6 @@ impl Spaces {
         Ok(branch)
     }
 
-    /// Checks that the branch tracks its requested remote.
     async fn validate_existing_branch(&self, repo: &Repository, branch: &Branch) -> Result<()> {
         let name = &branch.name;
         ensure!(
@@ -609,7 +586,6 @@ impl Spaces {
     }
 }
 
-/// As the last fetch left it.
 async fn fetched_upstream_commit(repo: &Repository, following: &Following) -> Result<CommitId> {
     let branch = &following.branch;
     let tracking = git::existing_branch::upstream_ref(&repo.path, branch).await?;

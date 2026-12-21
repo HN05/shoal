@@ -1,5 +1,3 @@
-//! Recording a new workspace's worktree: its row, under its number, and its
-//! space's write access to it, which the space holds.
 use anyhow::{Result, ensure};
 use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_store::Write;
@@ -12,8 +10,8 @@ use crate::model::{Access, Workspace};
 use crate::state::WorkspaceState;
 use crate::store;
 
-/// Refuses a worktree this machine has already, as a restore or import of
-/// one that was restored here meanwhile would bring it back twice.
+/// A restore or import of a worktree restored here meanwhile would bring it
+/// back twice.
 fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result<()> {
     ensure!(
         store::spaces::worktree_row(state, id).is_none(),
@@ -22,12 +20,8 @@ fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result
     Ok(())
 }
 
-/// Record the worktree of `record`, giving it the number its removal record
-/// keeps when it is restored, else the next free number, with
-/// `base` the worktree whose branch its own builds on and `pending` the
-/// plan of its creation, and give its space write access to it, which the
-/// space holds. A restored worktree's record gives the other spaces their
-/// accesses back and goes.
+/// A restored worktree's record gives the other spaces their accesses back and
+/// goes.
 pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
@@ -38,7 +32,6 @@ pub(super) fn record_worktree(
     ensure_worktree_absent(&tx.state(), &id)?;
     let number = worktree_number(&tx.state(), &id);
     record.identify_worktree(id, number);
-    // The worktree starts on its branch, which it has observed.
     let observed = StoredWorkspace {
         observed_branch: record.branch().cloned(),
         ..Default::default()
@@ -67,8 +60,6 @@ pub(super) fn record_worktree(
     Ok(())
 }
 
-/// The number of the removed worktree `id` that its restore brings back,
-/// else the smallest that neither a worktree nor a removal record holds.
 fn worktree_number(state: &shoal_store::State, id: &WorktreeId) -> WorktreeNumber {
     use crate::worktree_removals::records;
     match records::read(state, id) {
