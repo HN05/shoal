@@ -67,6 +67,33 @@ async fn a_start_in_a_mode_without_a_branch_opens_a_workspace_at_the_default_hea
     assert!(launched.entry.is_some());
 }
 
+#[tokio::test]
+async fn a_start_at_a_commit_keeps_its_name_and_disposable() {
+    let (temp, manager) = manager().await;
+    let (repo, _) = machine(&manager, &temp).await;
+    let launch = Launch {
+        name: Some("Read only".parse().unwrap()),
+        disposable: true,
+        ..inspect(&repo)
+    };
+
+    let launched = (manager.spaces.launch(
+        &manager.daemon(),
+        launch,
+        LaunchSource::Manual,
+        Caller::root(),
+    ))
+    .await
+    .and_then(LaunchAnswer::launched)
+    .unwrap();
+
+    let workspace = (manager.spaces.workspace_by_id(&launched.space.id))
+        .await
+        .unwrap();
+    assert_eq!(workspace.name, "Read only");
+    assert!(workspace.disposable);
+}
+
 /// A base that names no commit refuses the start before it records a
 /// space, since the start resolves its commit first.
 #[tokio::test]

@@ -101,16 +101,20 @@ fn named_creation(launch: &Launch, copy: Option<crate::start_plan::CopyCreation>
         branch: launch.branch.clone(),
         base: launch.base.clone(),
         git_profile: launch.git_profile.clone(),
-        options: crate::protocol::CreationOptions {
-            labels: launch.labels.clone(),
-            name: launch.name.clone(),
-            priority: launch.priority,
-            skip_setup: launch.skip_setup,
-            disposable: launch.disposable,
-        },
+        options: creation_options(launch),
         copy,
         files: (launch.carried_copy.as_ref()).map(|copy| copy.files.clone()),
         ..Creation::default()
+    }
+}
+
+pub(super) fn creation_options(launch: &Launch) -> crate::protocol::CreationOptions {
+    crate::protocol::CreationOptions {
+        labels: launch.labels.clone(),
+        name: launch.name.clone(),
+        priority: launch.priority,
+        skip_setup: launch.skip_setup,
+        disposable: launch.disposable,
     }
 }
 

@@ -134,6 +134,7 @@ impl Spaces {
         let creation = Creation {
             base: launch.base.clone(),
             at_commit: true,
+            options: super::workspace::creation_options(launch),
             ..Creation::default()
         };
         Ok(Settling::New(Box::new(Settled {
