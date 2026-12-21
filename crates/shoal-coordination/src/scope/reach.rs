@@ -4,7 +4,7 @@ use shoal_daemon_base::callers::reach::worktrees::{
     AccessedWorktree, Decision, Giving, Removal as WorktreeRemoval,
 };
 use shoal_daemon_base::callers::reach::{
-    Answer, Need, Placement, Question, Reason, Stances, Target, Verdict,
+    Answer, Need, Placement, Question, Reason, Stances, Target, Verdict, denied_by,
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -238,12 +238,16 @@ impl Coordination {
                 let message = format!("removing worktree {worktree} takes the spaces that hold it");
                 Err(OutsideReach::asked(asking, &message).into())
             }
-            WorktreeRemoval::Refused { others } => {
+            WorktreeRemoval::Refused {
+                others,
+                denied_by: key,
+            } => {
                 let others = (others.iter()).map(ToString::to_string).collect::<Vec<_>>();
-                anyhow::bail!(
-                    "spaces you cannot control hold worktree {worktree}: {}; they release it themselves",
+                let held = format!(
+                    "spaces you cannot control hold worktree {worktree}: {}",
                     others.join(", ")
-                )
+                );
+                anyhow::bail!("{}; they release it themselves", denied_by(key, &held))
             }
         }
     }
@@ -255,17 +259,21 @@ impl Coordination {
         ids: &[SpaceId],
         message: String,
     ) -> Result<()> {
-        let mut asking = None;
+        let (mut asking, mut denied) = (None, None);
         for id in ids {
             match self.answer(daemon, caller, id, Question::Control).await? {
                 Answer::Yes => return Ok(()),
                 Answer::Ask(_) if asking.is_none() => asking = Some(id),
-                Answer::Ask(_) | Answer::No => {}
+                Answer::Ask(_) => {}
+                Answer::No(key) => denied = Some(key),
             }
         }
-        match asking {
-            Some(id) => Err(OutsideReach::asking(Question::Control, id.clone(), &message).into()),
-            None => Err(anyhow::Error::msg(message)),
+        match (asking, denied) {
+            (Some(id), _) => {
+                Err(OutsideReach::asking(Question::Control, id.clone(), &message).into())
+            }
+            (None, Some(key)) => Err(anyhow::Error::msg(denied_by(key, &message))),
+            (None, None) => Err(anyhow::Error::msg(message)),
         }
     }
 
@@ -425,7 +433,11 @@ impl Coordination {
         id: &SpaceId,
         message: String,
     ) -> Result<anyhow::Error> {
-        let names_coordinator = answer == Answer::No
+        let message = match answer {
+            Answer::No(key) => denied_by(key, &message),
+            Answer::Yes | Answer::Ask(_) => message,
+        };
+        let names_coordinator = matches!(answer, Answer::No(_))
             && question == Question::Control
             && self.reaches(daemon, caller, id, Question::Read).await?;
         Ok(match names_coordinator {
@@ -454,7 +466,7 @@ fn enforced(decision: Decision, message: String) -> Result<()> {
     match decision {
         Decision::Yes => Ok(()),
         Decision::Ask(asking) => Err(OutsideReach::asked(asking, &message).into()),
-        Decision::No => Err(anyhow::Error::msg(message)),
+        Decision::No(key) => Err(anyhow::Error::msg(denied_by(key, &message))),
     }
 }
 
@@ -468,7 +480,7 @@ fn coordinating(message: String, coordinator: Option<&ThreadSpace>) -> String {
 fn refusal(answer: Answer, question: Question, id: &SpaceId, message: String) -> anyhow::Error {
     match answer {
         Answer::Ask(_) => OutsideReach::asking(question, id.clone(), &message).into(),
-        Answer::Yes | Answer::No => anyhow::Error::msg(message),
+        Answer::Yes | Answer::No(_) => anyhow::Error::msg(message),
     }
 }
 

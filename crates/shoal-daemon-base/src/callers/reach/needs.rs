@@ -2,7 +2,9 @@ use std::fmt::Display;
 
 use shoal_ids::space_ids::SpaceId;
 
-use super::{Answer, Placement, Question, Stances};
+use shoal_protocol::config::permissions::PermissionKey;
+
+use super::{Answer, Placement, Question, Stances, denied_by};
 
 /// What a request needs of the space it targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,15 +83,18 @@ impl Need {
     /// What it decides for a space that lies as `target` says, where its
     /// caller `answered` its question as given and `reads` the space.
     fn admits(self, answered: Answer, reads: bool, target: &Target) -> Verdict {
+        if self.goes_on(answered == Answer::Yes, target) {
+            return Verdict::Yes;
+        }
         let question = self.question();
         let reason = match self {
-            Self::Own if target.own => return Verdict::Yes,
             Self::Own => return Verdict::No(Reason::NotOwn.into()),
             Self::Below if target.own => return Verdict::No(Reason::Own.into()),
-            _ if answered == Answer::Yes => return Verdict::Yes,
-            _ if target.reads_worktree && self.reads() => return Verdict::Yes,
             _ if target.reads_worktree => Reason::Reader,
-            _ => Reason::Outside,
+            _ => match answered {
+                Answer::No(key) => Reason::Denied(key),
+                Answer::Yes | Answer::Ask(_) => Reason::Outside,
+            },
         };
         let refusal = Refusal {
             reason,
@@ -97,7 +102,17 @@ impl Need {
         };
         match answered {
             Answer::Ask(_) => Verdict::Ask(question, refusal),
-            Answer::Yes | Answer::No => Verdict::No(refusal),
+            Answer::Yes | Answer::No(_) => Verdict::No(refusal),
+        }
+    }
+
+    /// Whether it goes on in a space that lies as `target` says, where its
+    /// caller's answer to its question is yes as `answered_yes` says.
+    fn goes_on(self, answered_yes: bool, target: &Target) -> bool {
+        match self {
+            Self::Own => target.own,
+            Self::Below if target.own => false,
+            _ => answered_yes || (target.reads_worktree && self.reads()),
         }
     }
 }
@@ -158,8 +173,11 @@ impl From<Reason> for Refusal {
 /// The reason of a [`Refusal`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// The space is outside what the caller's answer reaches.
+    /// The space is outside what the caller reaches without an approval.
     Outside,
+    /// The space is outside the caller's subtree and grants, where the
+    /// permission is `deny`.
+    Denied(PermissionKey),
     /// The caller's space reads the space's worktree, which a request that
     /// changes the space may not take.
     Reader,
@@ -175,6 +193,7 @@ impl Reason {
     pub fn message(self, named: &impl Display) -> String {
         match self {
             Self::Outside => format!("space {named} is outside this space's scope"),
+            Self::Denied(key) => denied_by(key, &Self::Outside.message(named)),
             Self::Reader => {
                 "a reader changes nothing in the space whose worktree it reads".to_owned()
             }
@@ -242,16 +261,12 @@ impl Reach {
         if !self.confined {
             return true;
         }
-        let answered = match self.every_space() || within {
-            true => Answer::Yes,
-            false => Answer::No,
-        };
         let target = Target {
             placement: Placement::default(),
             own: id == &self.own,
             reads_worktree: self.read_worktrees.contains(id),
         };
-        self.need.admits(answered, false, &target) == Verdict::Yes
+        (self.need).goes_on(self.every_space() || within, &target)
     }
 
     /// Whether the caller meets the need for this machine's space `id`.

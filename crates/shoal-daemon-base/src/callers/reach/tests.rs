@@ -100,7 +100,7 @@ fn read_any_space_decides_a_read_outside_the_subtree_where_control_is_denied() {
         read(Acting::Propose),
         Answer::Ask(PermissionKey::ReadAnySpace)
     );
-    assert_eq!(read(Acting::Deny), Answer::No);
+    assert_eq!(read(Acting::Deny), Answer::No(PermissionKey::ReadAnySpace));
 }
 
 #[test]
@@ -110,7 +110,11 @@ fn control_any_space_decides_control_outside_the_subtree_whatever_read_any_space
         assert_eq!(control(Acting::Direct), Answer::Yes, "under {read}");
         let asks = Answer::Ask(PermissionKey::ControlAnySpace);
         assert_eq!(control(Acting::Propose), asks, "under {read}");
-        assert_eq!(control(Acting::Deny), Answer::No, "under {read}");
+        assert_eq!(
+            control(Acting::Deny),
+            Answer::No(PermissionKey::ControlAnySpace),
+            "under {read}"
+        );
     }
 }
 

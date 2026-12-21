@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::permissions::PermissionKey;
 
 #[test]
 fn a_refused_control_names_the_coordinating_space() {
@@ -18,6 +19,15 @@ fn a_refused_control_names_the_coordinating_space() {
 fn a_refused_control_of_a_top_level_space_names_the_user() {
     let refused = coordinating(unreached(&12), None);
     assert!(refused.ends_with("; the user coordinates it"), "{refused}");
+}
+
+#[test]
+fn a_denied_worktree_names_the_caller_s_read_any_space_permission() {
+    let decision = Decision::No(PermissionKey::ReadAnySpace);
+    let refused = enforced(decision, unreached_worktree(&12)).unwrap_err();
+    let refused = format!("{refused:#}");
+    let denial = "; this space's read_any_space permission is \"deny\"";
+    assert!(refused.ends_with(denial), "{refused}");
 }
 
 async fn control_refused(assignments: &[&str], child: bool) -> String {
@@ -49,6 +59,13 @@ async fn a_refusal_to_control_a_read_top_level_space_names_the_user() {
 }
 
 #[tokio::test]
+async fn a_denied_control_names_the_caller_s_control_any_space_permission() {
+    let refused = control_refused(&["control_any_space=deny"], true).await;
+    let denial = "; this space's control_any_space permission is \"deny\"; ";
+    assert!(refused.contains(denial), "{refused}");
+}
+
+#[tokio::test]
 async fn a_refusal_to_control_an_unread_space_names_no_coordinator() {
     let assignments = ["control_any_space=deny", "read_any_space=deny"];
     let refused = control_refused(&assignments, true).await;
@@ -75,9 +92,12 @@ async fn removal_refused(assignments: &[&str], reading: bool) -> anyhow::Error {
 #[tokio::test]
 async fn removing_a_worktree_a_space_outside_reach_holds_is_refused() {
     let refused = removal_refused(&["control_any_space=deny"], true).await;
+    let refused = format!("{refused:#}");
+    let held = "spaces you cannot control hold worktree w";
+    let denial = "this space's control_any_space permission is \"deny\"";
     assert!(
-        format!("{refused:#}").contains("spaces you cannot control hold worktree w"),
-        "{refused:#}"
+        refused.contains(held) && refused.contains(denial),
+        "{refused}"
     );
 }
 
@@ -122,10 +142,9 @@ async fn a_caller_controlling_none_of_the_spaces_is_refused() {
         refused.downcast_ref::<OutsideReach>().is_none(),
         "{refused:#}"
     );
-    assert!(
-        format!("{refused:#}").contains("no space you control"),
-        "{refused:#}"
-    );
+    let refused = format!("{refused:#}");
+    let denial = "no space you control; this space's control_any_space permission is \"deny\"";
+    assert!(refused.contains(denial), "{refused}");
 }
 
 #[tokio::test]

@@ -134,7 +134,7 @@ fn outside_its_subtree_a_denied_caller_meets_no_need() {
     for need in NEEDS {
         let expected = match need {
             Need::Own => no(Reason::NotOwn),
-            _ => no(Reason::Outside),
+            _ => no(Reason::Denied(need.question().key())),
         };
         assert_eq!(stances.meets(need, outside()), expected, "{need:?}");
     }
@@ -144,7 +144,7 @@ fn outside_its_subtree_a_denied_caller_meets_no_need() {
 fn outside_its_subtree_read_any_space_takes_only_the_read_needs() {
     let stances = scoped(Acting::Direct, Acting::Deny);
     let read = Refusal {
-        reason: Reason::Outside,
+        reason: Reason::Denied(PermissionKey::ControlAnySpace),
         names_coordinator: true,
     };
     for need in NEEDS {
@@ -155,6 +155,15 @@ fn outside_its_subtree_read_any_space_takes_only_the_read_needs() {
         };
         assert_eq!(stances.meets(need, outside()), expected, "{need:?}");
     }
+}
+
+#[test]
+fn a_denied_refusal_names_the_permission_that_denies_it() {
+    let message = Reason::Denied(PermissionKey::ReadAnySpace).message(&"s3");
+    assert!(
+        message.contains("this space's read_any_space permission is \"deny\""),
+        "{message}"
+    );
 }
 
 #[test]

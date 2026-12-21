@@ -86,7 +86,7 @@ impl Stances {
         match stance.key {
             Acting::Direct => Answer::Yes,
             Acting::Propose => Answer::Ask(question.key()),
-            Acting::Deny => Answer::No,
+            Acting::Deny => Answer::No(question.key()),
         }
     }
 }
@@ -167,7 +167,14 @@ pub enum Answer {
     /// Not until an approval under the permission `key`, which binds the
     /// caller's command and the space, lets its command take it.
     Ask(PermissionKey),
-    No,
+    /// Never, as the permission `key` is `deny`.
+    No(PermissionKey),
+}
+
+/// The refusal `refused`, naming the caller's permission `key` whose `deny`
+/// refused it.
+pub fn denied_by(key: PermissionKey, refused: &str) -> String {
+    format!("{refused}; this space's {key} permission is \"deny\"")
 }
 
 #[cfg(test)]

@@ -92,7 +92,10 @@ fn a_caller_reads_a_worktree_any_space_it_reads_has_access_to() {
     ]);
     assert_eq!(confined().reads_worktree(&read_inside), Decision::Yes);
     let outside_only = held_by("other", outside());
-    assert_eq!(confined().reads_worktree(&outside_only), Decision::No);
+    assert_eq!(
+        confined().reads_worktree(&outside_only),
+        Decision::No(PermissionKey::ReadAnySpace)
+    );
     assert_eq!(agent().reads_worktree(&outside_only), Decision::Yes);
     assert_eq!(
         asking().reads_worktree(&outside_only),
@@ -107,7 +110,10 @@ fn only_a_writer_the_caller_controls_lets_it_control_the_worktree() {
         accessor("mine", Access::Read, true, own()),
     ]);
     // Its own space only reads the worktree, even holding it.
-    assert_eq!(agent().controls_worktree(&read_inside), Decision::No);
+    assert_eq!(
+        agent().controls_worktree(&read_inside),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
     assert_eq!(
         agent().controls_worktree(&held_by("mine", own())),
         Decision::Yes
@@ -124,7 +130,10 @@ fn an_approval_of_the_worktree_itself_takes_it() {
     let mut granted = held_by("other", outside());
     granted.granted.read_granted = true;
     assert_eq!(confined().reads_worktree(&granted), Decision::Yes);
-    assert_eq!(confined().controls_worktree(&granted), Decision::No);
+    assert_eq!(
+        confined().controls_worktree(&granted),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
     granted.granted.control_granted = true;
     assert_eq!(confined().controls_worktree(&granted), Decision::Yes);
 }
@@ -132,9 +141,15 @@ fn an_approval_of_the_worktree_itself_takes_it() {
 #[test]
 fn a_worktree_no_space_has_access_to_lies_outside_every_subtree() {
     let orphan = worktree(Vec::new());
-    assert_eq!(confined().reads_worktree(&orphan), Decision::No);
+    assert_eq!(
+        confined().reads_worktree(&orphan),
+        Decision::No(PermissionKey::ReadAnySpace)
+    );
     assert_eq!(agent().reads_worktree(&orphan), Decision::Yes);
-    assert_eq!(agent().controls_worktree(&orphan), Decision::No);
+    assert_eq!(
+        agent().controls_worktree(&orphan),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
     assert_eq!(root().controls_worktree(&orphan), Decision::Yes);
 }
 
@@ -157,7 +172,10 @@ fn a_writer_passes_write_access_to_a_space_it_controls_without_asking_the_others
     assert_eq!(agent().gives_access(&shared, &child), Decision::Yes);
     // A space outside its subtree takes nothing from it.
     let stranger = giving("stranger", outside(), Access::Write, false);
-    assert_eq!(agent().gives_access(&shared, &stranger), Decision::No);
+    assert_eq!(
+        agent().gives_access(&shared, &stranger),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
 }
 
 #[test]
@@ -169,9 +187,15 @@ fn access_passed_on_is_never_wider_than_the_caller_s() {
     let read = giving("child", own(), Access::Read, false);
     assert_eq!(agent().gives_access(&read_only, &read), Decision::Yes);
     let held = giving("child", own(), Access::Read, true);
-    assert_eq!(agent().gives_access(&read_only, &held), Decision::No);
+    assert_eq!(
+        agent().gives_access(&read_only, &held),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
     let write = giving("child", own(), Access::Write, false);
-    assert_eq!(agent().gives_access(&read_only, &write), Decision::No);
+    assert_eq!(
+        agent().gives_access(&read_only, &write),
+        Decision::No(PermissionKey::ControlAnySpace)
+    );
 }
 
 #[test]
@@ -204,7 +228,8 @@ fn removal_needs_control_of_every_holder_and_names_the_others() {
     assert_eq!(
         agent().removes_worktree(&shared),
         Removal::Refused {
-            others: vec![space("other")]
+            others: vec![space("other")],
+            denied_by: PermissionKey::ControlAnySpace,
         }
     );
     assert_eq!(

@@ -1,6 +1,7 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::approvals::{Asking, Reached};
+use shoal_protocol::config::permissions::PermissionKey;
 use shoal_protocol::model::Access;
 
 use super::{Answer, Placement, Question, Stances};
@@ -58,12 +59,12 @@ pub struct Giving {
 }
 
 /// What the caller may do: at once, once approvals of its command take
-/// what `Ask` names, or not at all.
+/// what `Ask` names, or not at all, as the permission in `No` denies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Yes,
     Ask(Vec<Asking>),
-    No,
+    No(PermissionKey),
 }
 
 impl Decision {
@@ -71,7 +72,7 @@ impl Decision {
     /// both ask.
     fn and(self, other: Self) -> Self {
         match (self, other) {
-            (Self::No, _) | (_, Self::No) => Self::No,
+            (Self::No(key), _) | (_, Self::No(key)) => Self::No(key),
             (Self::Ask(mut asking), Self::Ask(more)) => {
                 for more in more {
                     if !asking.contains(&more) {
@@ -90,7 +91,7 @@ impl Decision {
         match answer {
             Answer::Yes => Self::Yes,
             Answer::Ask(_) => Self::Ask(vec![Asking { question, reached }]),
-            Answer::No => Self::No,
+            Answer::No(key) => Self::No(key),
         }
     }
 }
@@ -102,9 +103,11 @@ pub enum Removal {
     /// Once approvals take each holder that `Ask` names.
     Ask(Vec<Asking>),
     /// Not while the holders `others` hold it, which the caller may not
-    /// control: they release it themselves.
+    /// control as its permission `denied_by` says: they release it
+    /// themselves.
     Refused {
         others: Vec<SpaceId>,
+        denied_by: PermissionKey,
     },
 }
 
@@ -142,7 +145,7 @@ impl Stances {
     /// Whether the caller removes `worktree` for every space: it controls
     /// each space that holds it. An approval asked binds each holder.
     pub fn removes_worktree(&self, worktree: &AccessedWorktree) -> Removal {
-        let (mut asking, mut others) = (Vec::new(), Vec::new());
+        let (mut asking, mut others, mut denied_by) = (Vec::new(), Vec::new(), None);
         for holder in worktree.accessors.iter().filter(|accessor| accessor.hold) {
             match self.answer(Question::Control, holder.placement) {
                 Answer::Yes => {}
@@ -150,13 +153,16 @@ impl Stances {
                     question: Question::Control,
                     reached: holder.space.clone().into(),
                 }),
-                Answer::No => others.push(holder.space.clone()),
+                Answer::No(key) => {
+                    others.push(holder.space.clone());
+                    denied_by = Some(key);
+                }
             }
         }
-        match (others.is_empty(), asking.is_empty()) {
-            (false, _) => Removal::Refused { others },
-            (true, false) => Removal::Ask(asking),
-            (true, true) => Removal::Yes,
+        match (denied_by, asking.is_empty()) {
+            (Some(denied_by), _) => Removal::Refused { others, denied_by },
+            (None, false) => Removal::Ask(asking),
+            (None, true) => Removal::Yes,
         }
     }
 
@@ -186,7 +192,7 @@ fn better(a: Answer, b: Answer) -> Answer {
     let rank = |answer: &Answer| match answer {
         Answer::Yes => 2,
         Answer::Ask(_) => 1,
-        Answer::No => 0,
+        Answer::No(_) => 0,
     };
     if rank(&b) > rank(&a) { b } else { a }
 }
