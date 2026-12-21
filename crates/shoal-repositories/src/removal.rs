@@ -1,4 +1,3 @@
-//! Explicit repository deletion, retaining ownership and progress for retries.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -36,19 +35,13 @@ mod files;
 mod operation;
 mod steps;
 
-/// Persisted progress of an interrupted removal.
 struct Progress {
-    /// Identity of the checkout directory when removal began; `None` when it
-    /// was already missing.
+    /// `None` when the checkout was already missing.
     directory_id: Option<String>,
-    /// Workspaces are gone and file deletion has started.
     deleting_files: bool,
     workspace_paths: Vec<PathBuf>,
 }
 
-/// One run of a removal: the registry claim that carries out its steps,
-/// whether cleanup started it rather than someone asking, and what it does
-/// with the checkout's worktrees outside Shoal.
 #[derive(Clone, Copy)]
 pub(crate) struct RemovalRun<'a> {
     pub(crate) registry: &'a Claim,
@@ -69,9 +62,6 @@ struct Held {
 }
 
 impl Repositories {
-    /// Remove the repository `selector` names, with its spaces and the
-    /// files Shoal keeps for it, doing with its checkout's worktrees outside
-    /// Shoal what `foreign_worktrees` says.
     pub async fn remove(
         &self,
         daemon: &dyn Daemon,
@@ -95,9 +85,7 @@ impl Repositories {
         removed.context("the repository's removal removed nothing")
     }
 
-    /// Finish each removal a stopped daemon left, from the state it
-    /// recorded. One that fails is logged and stays for a retry, and the
-    /// others go on.
+    /// One that fails is logged and stays for a retry, and the others go on.
     pub async fn resume_removals(&self, daemon: &dyn Daemon) {
         let pending = match operation::pending(&self.store.state()) {
             Ok(pending) => pending,
@@ -150,10 +138,8 @@ impl Repositories {
         daemon.removals().hold_handovers(removal.boxed()).await
     }
 
-    /// Whether cleanup's removal of the contribution `repo` goes on: it began
-    /// deleting files, or nothing of the repository is left. A removal that
-    /// finds something left is withdrawn, so the repository takes new work
-    /// again.
+    /// A removal that finds something left is withdrawn, so the repository takes
+    /// new work again.
     async fn contribution_removal_due(
         &self,
         repo: &Repository,
@@ -171,8 +157,6 @@ impl Repositories {
         Ok(due)
     }
 
-    /// Withdraw cleanup's removal of the repository `id`, while it has
-    /// deleted nothing.
     async fn withdraw_removal(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
         let (id, claim) = (id.clone(), registry.id());
         self.store
@@ -180,8 +164,6 @@ impl Repositories {
             .await
     }
 
-    /// The repository `selector` names, with the gates its removal holds
-    /// taken and the creations under way in it ended.
     async fn lock_for_removal(&self, selector: Selector) -> Result<(Repository, Held)> {
         let registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
@@ -200,9 +182,7 @@ impl Repositories {
         Ok((repo, held))
     }
 
-    /// Wait for the creations under way in the repository `id`, whose Git
-    /// gate the caller holds, to end, then stop its `paused` seed: a
-    /// creation clones the seed's snapshot before it ends.
+    /// A creation clones the seed's snapshot before it ends.
     async fn settle_creations(&self, id: &RepositoryId, paused: SeedPause) -> Result<SeedStop> {
         let repository = id.clone();
         let worktrees = (self.store)
@@ -214,8 +194,8 @@ impl Repositories {
         Ok(paused.stop().await)
     }
 
-    /// Remove the repository; the caller holds its Git gates and the
-    /// registry claim of `run`.
+    /// The caller holds the repository's Git gates and the registry claim of
+    /// `run`.
     async fn remove_locked(
         &self,
         daemon: &dyn Daemon,
@@ -269,16 +249,12 @@ impl Repositories {
         })
     }
 
-    /// Refuse a repository an unfinished move may leave in either place, or
-    /// whose checkout another repository's workspace borrows as a resource.
     fn ensure_no_move_or_borrower(&self, id: &RepositoryId) -> Result<()> {
         let state = self.store.state();
         store::ensure_repository_not_moving(&state, id)?;
         self.records.leases().ensure_no_external_leases(&state, id)
     }
 
-    /// The progress an interrupted removal of `repo` recorded, or that of
-    /// one starting now.
     async fn removal_progress(&self, repo: &Repository) -> Result<Progress> {
         Ok(match recorded(&self.store.state(), &repo.id)? {
             Some(Removal { state, record, .. }) => Progress {
@@ -296,9 +272,6 @@ impl Repositories {
         })
     }
 
-    /// Verify ownership of every workspace, record the removal with
-    /// `workspace_paths`, remove the repository's spaces, then mark the
-    /// checkout ready for deletion.
     async fn remove_repository_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -318,7 +291,6 @@ impl Repositories {
                 "repository checkout is missing; restore it before removing its workspaces"
             );
         }
-        // Establish ownership for every workspace before deleting any of them.
         for workspace in workspaces {
             daemon
                 .removals()
@@ -348,10 +320,9 @@ impl Repositories {
         self.record_files_deleting(&repo.id, run.registry).await
     }
 
-    /// The IDs of the spaces of the repository `id`, workspaces and chats,
-    /// each before the spaces whose removals take it first, so that each
-    /// goes through its own removal, which takes a workspace while it is
-    /// being prepared, rather than through theirs.
+    /// Each comes before the spaces whose removals take it first, so that each
+    /// goes through its own removal, which takes a workspace while it is being
+    /// prepared, rather than through theirs.
     fn spaces_deepest_first(&self, id: &RepositoryId) -> Vec<SpaceId> {
         let state = self.store.state();
         let mut spaces = crate::contents::repository_spaces(&state, id);
@@ -371,9 +342,6 @@ impl Repositories {
         (self.check_deletion_boundaries(repo, workspaces, &[repo.path.clone(), local])).await
     }
 
-    /// Refuse deleting any of `deleted` for the removal of `repo` with
-    /// `workspaces` where it holds Shoal's state, the home directory, or
-    /// another repository or its workspace.
     async fn check_deletion_boundaries(
         &self,
         repo: &Repository,
@@ -433,14 +401,12 @@ impl Repositories {
     }
 }
 
-/// Deletes the registration of the repository `id`, which the rows and
-/// records that name it follow. Returns whether it had one.
+/// The rows and records that name it follow. Returns whether it had one.
 fn delete_registration(tx: &store::Write<'_>, id: &RepositoryId) -> bool {
     tx.remove(&RegisteredRepositoryWriter::new(), &Key::new(id.as_str()))
 }
 
 impl Progress {
-    /// The workspace paths recorded so far, with those of `workspaces`.
     fn with_paths_of(&self, workspaces: &[Workspace]) -> Vec<PathBuf> {
         let mut paths = self.workspace_paths.clone();
         for workspace in workspaces {
@@ -455,9 +421,6 @@ impl Progress {
 }
 
 impl Repositories {
-    /// Record the removal of the repository `id` in `run` with the
-    /// checkout's `identity` and the paths of its workspaces, unless another
-    /// repository's workspace borrows its checkout.
     pub(crate) async fn record_removal(
         &self,
         id: &RepositoryId,
@@ -487,9 +450,8 @@ impl Repositories {
             .await
     }
 
-    /// The worktrees outside Shoal of the checkout of `repo`, which its
-    /// removal refuses or deletes; none while the checkout is missing or is
-    /// no plain repository, whose removal is refused for that instead.
+    /// None while the checkout is missing or is no plain repository, whose
+    /// removal is refused for that instead.
     pub async fn worktrees_outside_shoal(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
         if !is_real_directory(&repo.path)? || checkout::check_plain(repo).await.is_err() {
             return Ok(Vec::new());
@@ -498,9 +460,6 @@ impl Repositories {
         checkout::worktrees_outside_shoal(repo, &worktrees).await
     }
 
-    /// The deletion of the worktrees outside Shoal of the checkout of
-    /// `repo`, a plain repository, whose own worktrees are `workspaces`'s,
-    /// as `run` allows it.
     async fn plan_foreign_deletion(
         &self,
         repo: &Repository,
@@ -514,8 +473,6 @@ impl Repositories {
         Ok(deletion)
     }
 
-    /// Record under `registry` that the removal of the repository `id`
-    /// deletes its files from now on, its spaces gone.
     pub(crate) async fn record_files_deleting(
         &self,
         id: &RepositoryId,
@@ -528,8 +485,6 @@ impl Repositories {
     }
 }
 
-/// How many spaces `worktrees` are listed for, each held worktree under
-/// its holder.
 fn spaces_listed_in(worktrees: &[Workspace]) -> usize {
     let spaces: HashSet<&SpaceId> = worktrees.iter().map(|worktree| &worktree.id).collect();
     spaces.len()

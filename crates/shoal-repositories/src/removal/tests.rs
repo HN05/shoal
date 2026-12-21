@@ -35,8 +35,8 @@ async fn removal_refuses_a_checkout_whose_config_sets_bare() -> Result<()> {
     Ok(())
 }
 
-/// A registered checkout with worktrees outside Shoal: one an agent tool
-/// made inside it, with a change of its own, and one beside it, locked.
+/// One worktree an agent tool made inside it, with a change of its own, and
+/// one beside it, locked.
 async fn checkout_with_worktrees_outside_shoal(
     fixture: &Fixture,
 ) -> Result<(Repository, Vec<PathBuf>)> {
@@ -222,7 +222,6 @@ async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()
     Ok(())
 }
 
-/// The workspace paths removals record.
 pub(crate) fn workspace_paths() -> Vec<Vec<PathBuf>> {
     vec![
         vec![PathBuf::from("/work/fix"), PathBuf::from("/work/docs")],

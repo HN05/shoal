@@ -1,4 +1,3 @@
-//! Deleting the files a removed repository leaves.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -15,8 +14,6 @@ use shoal_protocol::model::Repository;
 use crate::{Repositories, daemon::Daemon};
 
 impl Repositories {
-    /// Delete what Shoal keeps of the removed `repo`, then its checkout,
-    /// its local config and its directory, once nothing else is left there.
     pub(super) async fn delete_files(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
         self.remove_seed(daemon, repo).await?;
         delete_caches(repo).await?;
@@ -31,8 +28,6 @@ impl Repositories {
     }
 }
 
-/// Delete the files other subsystems keep in `repo`'s directory: its
-/// proposals', imported sessions' and spaces' kept files.
 async fn delete_kept_files(daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
     daemon.links().delete_proposal_files(repo).await?;
     (daemon.imported_sessions())
@@ -86,7 +81,6 @@ async fn delete_local_config(directory: PathBuf) -> Result<()> {
     .await?
 }
 
-/// Delete the repository's directory of `contents`, which nothing outlives.
 async fn delete_shoal_dir(repo: &Repository, contents: Contents) -> Result<()> {
     let dir = ShoalDir::of(repo, contents);
     tokio::task::spawn_blocking(move || dir.remove()).await?

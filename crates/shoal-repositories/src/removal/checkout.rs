@@ -1,5 +1,3 @@
-//! The checkout a removal deletes: a plain repository whose linked worktrees
-//! are Shoal's, or worktrees outside Shoal that the removal deletes too.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -10,23 +8,17 @@ use shoal_git::{
 };
 use shoal_protocol::model::{Repository, Workspace};
 
-/// What a removal does with the checkout's linked worktrees outside Shoal,
-/// such as those an agent tool made on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForeignWorktrees {
-    /// Refuse the removal, naming every one.
     Refuse,
-    /// Delete them with the checkout, whatever they hold.
     Delete,
 }
 
-/// The worktrees outside Shoal that a removal deletes.
 #[must_use]
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Deletion(Vec<PathBuf>);
 
 impl ForeignWorktrees {
-    /// Delete them when the request forces it, else refuse them.
     pub fn forced(force: bool) -> Self {
         match force {
             true => Self::Delete,
@@ -34,17 +26,13 @@ impl ForeignWorktrees {
         }
     }
 
-    /// Why a removal of `repo` refuses `found`, its checkout's worktrees
-    /// outside Shoal; none when it goes ahead.
     pub fn refusal(self, repo: &Repository, found: &[PathBuf]) -> Option<String> {
         let refused = self.plan(repo, found.to_vec()).err()?;
         Some(format!("{refused:#}"))
     }
 
-    /// The deletion of `found`, the worktrees outside Shoal of the checkout
-    /// of `repo`, or the refusal that names them all. One that holds the
-    /// checkout or the repository's directory is refused either way: the
-    /// removal deletes those on its own terms.
+    /// One that holds the checkout or the repository's directory is refused
+    /// either way: the removal deletes those on its own terms.
     pub(super) fn plan(self, repo: &Repository, found: Vec<PathBuf>) -> Result<Deletion> {
         if found.is_empty() {
             return Ok(Deletion(found));
@@ -78,8 +66,7 @@ impl Deletion {
         &self.0
     }
 
-    /// Delete each worktree of `checkout` with its changes, locked or not.
-    /// Its branch stays for the checkout's own deletion.
+    /// Locked or not. Its branch stays for the checkout's own deletion.
     pub(super) async fn run(self, checkout: &Path) -> Result<()> {
         for path in self.0 {
             let (files, branch) = (FileRemoval::ForceLocked, BranchRemoval::Keep);
@@ -89,8 +76,6 @@ impl Deletion {
     }
 }
 
-/// Refuse a checkout that is not a plain repository at its own root, with
-/// its own Git directory.
 pub(super) async fn check_plain(repo: &Repository) -> Result<()> {
     if let Some(problem) = shoal_git::bare_flag_problem(&repo.path).await? {
         bail!("{problem}, then retry shoal repo rm --yes");
@@ -112,8 +97,6 @@ pub(super) async fn check_plain(repo: &Repository) -> Result<()> {
     Ok(())
 }
 
-/// The linked worktrees of the checkout of `repo` that are neither one of
-/// `workspaces` nor its seed's.
 pub(super) async fn worktrees_outside_shoal(
     repo: &Repository,
     workspaces: &[Workspace],
