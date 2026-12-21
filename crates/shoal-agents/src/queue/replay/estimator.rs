@@ -17,8 +17,10 @@ pub(super) struct Estimator {
 /// How a replayed run ended, as its key's estimate reads it.
 pub(super) enum Ended {
     Whole,
-    /// Protection stopped it once it held its peak.
-    Protection,
+    /// Protection stopped it once it had `held` at most.
+    Protection {
+        held: u64,
+    },
 }
 
 impl Estimator {
@@ -55,7 +57,10 @@ impl Estimator {
         };
         let usage = RunUsage {
             ended_at: at,
-            peak_memory: arrival.peak,
+            peak_memory: match ended {
+                Ended::Whole => arrival.peak,
+                Ended::Protection { held } => held,
+            },
             duration: ran,
             whole: matches!(ended, Ended::Whole),
             oom_killed: false,
@@ -63,7 +68,7 @@ impl Estimator {
             pauses: Vec::new(),
             stop: match ended {
                 Ended::Whole => None,
-                Ended::Protection => Some(RunStop::Protection),
+                Ended::Protection { .. } => Some(RunStop::Protection),
             },
             curve: Default::default(),
             after_stop: false,

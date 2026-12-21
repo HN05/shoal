@@ -1,5 +1,5 @@
 use super::*;
-use crate::queue::replay::{Cpu, CpuCurve, Memory, Outside, RunOf};
+use crate::queue::replay::{Cpu, Memory, Outside, RunCurve, RunOf};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_protocol::{priority::Priority, rank::Tier};
 
@@ -65,7 +65,7 @@ fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArr
             }),
             estimate: Some(4 * GIB),
             peak: 4 * GIB,
-            cpu: None,
+            curve: None,
             runs_for,
             started_at: at(seconds),
             pooled: true,
@@ -111,7 +111,7 @@ fn the_seed_delay_stage_sends_a_job_to_the_warm_seed_which_it_finishes_sooner_fr
 #[test]
 fn a_pooled_job_keeps_its_curve_and_slows_on_the_granted_machine_s_cores() {
     let mut job = pooled(WaitKind::Job, 0, Some(minutes(10)));
-    job.arrival.cpu = Some(CpuCurve::steady(4000));
+    job.arrival.curve = Some(RunCurve::steady(4000));
     let mut network = warm_small_and_stale_large(vec![job]);
     network.machines[0].recording.cpu = Cpu { cores: 2, ..CORES };
 
@@ -133,7 +133,7 @@ fn a_job_granted_a_current_seed_skips_the_rebuild_its_curve_starts_with() {
     job.from_current_seed = Some(minutes(10));
     let rebuild = std::iter::repeat_n(8000, 20);
     let tests = std::iter::repeat_n(1000, 10);
-    job.arrival.cpu = Some(CpuCurve::of_steps(
+    job.arrival.curve = Some(RunCurve::of_steps(
         minutes(1),
         rebuild.chain(tests).collect(),
     ));

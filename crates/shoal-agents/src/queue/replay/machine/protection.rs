@@ -4,7 +4,7 @@ use shoal_schedule::{
     stopping::{self, Stop},
 };
 
-use super::{Machine, Resume, State};
+use super::{Machine, Resume, State, Work};
 use crate::overload::stops::{Holdings, frees};
 use crate::queue::replay::estimator::Ended;
 use crate::queue::waits::WaitKind;
@@ -78,7 +78,10 @@ impl Machine {
         let admitted_at = work.admitted_at();
         (self.tallies).protection_stop(&work.arrival, admitted_at);
         let ran = (now, now.duration_since(since));
-        (self.estimator).ended(&work.arrival, admitted_at, ran, Ended::Protection);
+        let ended = Ended::Protection {
+            held: work.most_held(),
+        };
+        (self.estimator).ended(&work.arrival, admitted_at, ran, ended);
         work.state = State::Waiting {
             since: now,
             resumes,
@@ -93,15 +96,15 @@ impl Holdings for Machine {
     fn run_using(&self, id: &QueueEntryId) -> Option<u64> {
         let work = self.work.iter().find(|work| work.arrival.id == *id)?;
         work.running_for(self.now)?;
-        Some(work.arrival.peak)
+        Some(work.holds())
     }
 
-    /// The peaks of the work running in `space`.
+    /// What the work running in `space` holds.
     fn space_using(&self, space: &SpaceId) -> Option<u64> {
         let using = (self.work.iter())
             .filter(|work| work.arrival.space.as_ref() == Some(space))
             .filter(|work| work.running_for(self.now).is_some())
-            .map(|work| work.arrival.peak)
+            .map(Work::holds)
             .fold(0, u64::saturating_add);
         Some(using)
     }

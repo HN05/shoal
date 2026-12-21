@@ -124,7 +124,10 @@ fn a_run_carries_its_curve_s_cpu_into_its_arrival_and_the_recording_the_machine_
     let (recording, _) = recording(recorded, MEMORY, CPU);
 
     assert_eq!(recording.cpu, CPU);
-    let cpu = recording.arrivals[0].cpu.as_ref().map(CpuCurve::mean);
+    let cpu = recording.arrivals[0]
+        .curve
+        .as_ref()
+        .and_then(RunCurve::mean_cpu);
     assert_eq!(cpu, Some(3000));
 }
 

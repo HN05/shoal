@@ -17,7 +17,7 @@ use shoal_schedule::{
 
 use super::estimator::{Ended, Estimator};
 use super::report::{Shares, Tallies};
-use super::{Arrival, Cpu, Memory, Outside, Report, band, ranked, reason};
+use super::{Arrival, Cpu, Memory, Outside, Report, RunCurve, band, ranked, reason};
 use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::overload::Overload;
 use crate::queue::dispatch::PAUSE_LIMIT;
@@ -105,12 +105,8 @@ struct Work {
 }
 
 impl Work {
-    /// Whether it starts an agent, which holds memory as long as it runs.
     fn agent(&self) -> bool {
-        matches!(
-            self.arrival.kind,
-            WaitKind::Launch | WaitKind::Restore | WaitKind::Review
-        )
+        self.arrival.agent()
     }
 
     /// Whether it is a command or seed build, which admission measures.
@@ -216,9 +212,10 @@ impl Work {
         let expected = estimate.map_or(0, |estimate| estimate.memory);
         let margin =
             (estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
+        let holds = self.holds();
         build.then(|| timeline::Running {
-            margin: capacity::unused_margin(expected, margin, self.arrival.peak),
-            holds: expected.max(self.arrival.peak),
+            margin: capacity::unused_margin(expected, margin, holds),
+            holds: expected.max(holds),
             ends_in: left,
         })
     }
@@ -227,26 +224,62 @@ impl Work {
     /// an agent `agent_millicores`, and a run what its curve recorded there.
     /// A run without a curve loads nothing the store knows of.
     fn demand(&self, agent_millicores: u64) -> u64 {
-        let State::Running { left, .. } = self.state else {
-            return 0;
-        };
-        if self.agent() {
-            return agent_millicores;
+        match self.state {
+            State::Running { .. } => self.arrival.millicores_at(self.reached(), agent_millicores),
+            State::Waiting { .. } | State::Done { .. } => 0,
         }
-        let (Some(cpu), Some(runs_for)) = (&self.arrival.cpu, self.arrival.runs_for) else {
-            return 0;
+    }
+
+    /// How far into its recorded run a run has come, while it runs or a
+    /// pause holds it; none for an agent and for work that runs until the
+    /// replay ends.
+    fn reached(&self) -> Option<Duration> {
+        let left = match self.state {
+            State::Running { left, .. } => left?,
+            State::Waiting {
+                resumes: Some(Resume::Paused(left)),
+                ..
+            } => left,
+            State::Waiting { .. } | State::Done { .. } => return None,
         };
-        let progress = runs_for.saturating_sub(left.unwrap_or_default());
-        u64::from(cpu.at(progress))
+        Some(self.arrival.runs_for?.saturating_sub(left))
+    }
+
+    /// The bytes it holds now: what its curve recorded where it has come
+    /// to, else its peak.
+    fn holds(&self) -> u64 {
+        self.arrival.memory_at(self.reached())
+    }
+
+    /// The most bytes it held so far: the most its curve recorded up to
+    /// where it has come to, else its peak.
+    fn most_held(&self) -> u64 {
+        let curve = self.arrival.curve.as_ref();
+        let most = curve
+            .zip(self.reached())
+            .and_then(|(curve, reached)| curve.most_until(reached));
+        most.unwrap_or(self.arrival.peak)
+    }
+
+    /// The bytes it holds beyond what admission counted it at, while it
+    /// is a CI job, command or seed build that runs.
+    fn overrun(&self) -> Option<u64> {
+        if !self.arrival.is_run() || !matches!(self.state, State::Running { .. }) {
+            return None;
+        }
+        let counted = self.expected()?;
+        let counted = self.may_use.map_or(counted, |may| counted.min(may));
+        Some(self.holds().saturating_sub(counted)).filter(|over| *over > 0)
     }
 
     /// The millicores it needs to run at its recorded pace: an agent's
     /// `agent_millicores`, a run's mean, or a core for a run without a
     /// curve.
     fn cpu_need(&self, agent_millicores: u64) -> u64 {
-        match (&self.arrival.cpu, self.agent()) {
+        let mean = self.arrival.curve.as_ref().and_then(RunCurve::mean_cpu);
+        match (mean, self.agent()) {
             (_, true) => agent_millicores,
-            (Some(cpu), false) => u64::from(cpu.mean()),
+            (Some(mean), false) => u64::from(mean),
             (None, false) => 1000,
         }
     }
@@ -255,7 +288,8 @@ impl Work {
     /// comes from its recorded stop, and a run without a curve takes its
     /// recorded duration.
     fn slows(&self) -> bool {
-        !self.agent() && self.arrival.cpu.is_some()
+        let cpu = self.arrival.curve.as_ref().and_then(RunCurve::mean_cpu);
+        !self.agent() && cpu.is_some()
     }
 
     /// Run it through `step` at `share` of its recorded pace.
@@ -320,14 +354,14 @@ impl Work {
             WaitKind::Job => Activity::Job {
                 age,
                 cost: self.job_cost(),
-                memory: Some(arrival.peak),
+                memory: Some(self.holds()),
                 outlasting: Some(0),
             },
             WaitKind::Command | WaitKind::SeedBuild => Activity::Measured {
                 expected: self.expected(),
                 margin: (self.estimate.and_then(|estimate| estimate.margin))
                     .map_or(0, |margin| margin.memory),
-                using: arrival.peak,
+                using: self.holds(),
             },
         })
     }
@@ -391,8 +425,7 @@ impl Work {
     }
 
     /// All a command or seed build uses once it runs: its estimate, and a
-    /// paused one at least the peak it holds, as the replay holds it from
-    /// its start.
+    /// paused one at least what it held as it paused.
     fn footprint(&self) -> Option<Footprint> {
         let paused = matches!(
             self.state,
@@ -403,7 +436,7 @@ impl Work {
         );
         let estimated = self.estimate.as_ref().map(Footprint::of);
         match paused {
-            true => Some(estimated.unwrap_or_default().at_least(self.arrival.peak)),
+            true => Some(estimated.unwrap_or_default().at_least(self.holds())),
             false => estimated,
         }
     }
@@ -610,6 +643,7 @@ impl Machine {
         let demand = demands.iter().sum();
         let share = self.cores.share(demand);
         self.count_usage(step, &demands, share);
+        self.count_overruns(step);
         for work in &mut self.work {
             work.progress(step, if work.slows() { share } else { 1.0 });
         }
@@ -635,7 +669,7 @@ impl Machine {
         for (work, demand) in self.work.iter().zip(demands) {
             if matches!(work.state, State::Running { .. }) {
                 let used = by_kind.entry(work.arrival.kind).or_default();
-                *used = (used.0 + demand, used.1 + work.arrival.peak);
+                *used = (used.0 + demand, used.1 + work.holds());
             }
         }
         let demand = demands.iter().sum();
@@ -644,6 +678,16 @@ impl Machine {
             .map(|(kind, (demand, bytes))| (kind, shares(demand, bytes)))
             .collect();
         self.tallies.used(self.now, step, overall, by_kind);
+    }
+
+    /// Count each run that holds more than admission counted it at over
+    /// `step`.
+    fn count_overruns(&mut self, step: Duration) {
+        for work in &self.work {
+            if let Some(over) = work.overrun() {
+                self.tallies.overran(&work.arrival.id, over, step);
+            }
+        }
     }
 
     /// One admission pass over the waiting work, ranked by `scheduler`.
@@ -871,7 +915,7 @@ impl Machine {
     fn used(&self) -> u64 {
         (self.work.iter())
             .filter(|work| matches!(work.state, State::Running { .. }))
-            .map(|work| work.arrival.peak)
+            .map(Work::holds)
             .fold(0, u64::saturating_add)
     }
 
@@ -945,7 +989,7 @@ impl Machine {
         let work = self.work.iter().find(|work| work.arrival.id == *id)?;
         work.running_for(self.now)?;
         Some(CommandHold {
-            resident: work.arrival.peak,
+            resident: work.holds(),
             pausable: true,
         })
     }

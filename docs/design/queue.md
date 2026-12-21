@@ -2125,10 +2125,11 @@ would drift from the one the daemon runs.
 The replay reads a copy of a machine's store. Each recorded wait becomes an
 arrival at the time its entry joined the queue, with its kind, its priority
 and the tier it had before it took rank from other work. A CI job, command or
-seed build runs as the run of its key that started nearest its start, at that
-run's peak and for its duration. One whose run its record no longer keeps is
-left out, and so is one whose run Shoal stopped, for protection or for
-higher-ranked work, since the replay makes those stops itself. An agent holds
+seed build runs as the run of its key that started nearest its start: step by
+step along that run's curve, for its duration. One whose run its record no
+longer keeps is left out, and so is one whose run Shoal stopped, for
+protection or for higher-ranked work, since the replay makes those stops
+itself. An agent holds
 the memory admission counted it at until its space's next agent stop or exit,
 as the journal records them, or else until the replay ends.
 
@@ -2144,16 +2145,21 @@ a run.
 
 The simulated machine has the memory below the warning threshold that the
 replay is given, and the level past which memory is critical, since the store
-records neither. It reads its memory as the peaks of the work it runs, each
-held from the work's start, plus how far memory outside Shoal grew past its
-first origin in the replay, from each later origin on. The origins that ended
-before the first arrival start its margin, and the replay's own readings add to it as the
+records neither. It reads its memory as what the work it runs holds, plus how
+far memory outside Shoal grew past its first origin in the replay, from each
+later origin on. A run holds what its curve recorded at the point of its run
+it has reached, and its peak where its curve kept no memory. An agent holds
+what admission counted it at from its start until it ends. The origins that
+ended before the first arrival start its margin, and the replay's own readings add to it as the
 overload monitor's do. Each build is predicted to take as long as its
 recorded run took. Each step of a few seconds, shorter than the
 stagger, makes one admission pass. A displaced command pauses, as on Linux
 with swap on disk to spare, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.
 Work that ran when the recording began is absent.
+
+A run that its curve takes past what admission counts it at holds the
+difference, which the report counts as an overrun.
 
 #### CPU
 
@@ -2189,13 +2195,14 @@ to:
 - Calibrated estimates are those the daemon's
   [calibration](#expected-memory) gives as the work joins the queue. They read
   the runs that ended before the first arrival, then the replay's own: a run
-  that ends counts whole, and a stopped one as a lower bound at its peak.
+  that ends counts whole, and a stopped one as a lower bound at the most it
+  held before its stop.
 
 Comparing the two shows whether calibration ends stops that repeat.
 
 #### Protection stops
 
-While the peaks of the running work pass the critical level, the replay stops
+While what the running work holds passes the critical level, the replay stops
 one piece of work each step, as [protection](protection.md#stop-order)
 chooses it: the newest review, else the first entry of the stop order that
 frees memory. Every running agent counts as working. A stopped CI job,
@@ -2213,6 +2220,9 @@ stops of each key, and those that repeat: a stop of work that protection
 stopped before at the same estimate, which its peak passes, so the earlier
 stop taught its estimate nothing. `scripts/replay_queue.py` copies a store
 and prints the recorded waits with the replay.
+
+The report counts the runs that held more than admission counted them at,
+with the byte-seconds they held beyond it.
 
 The report also gives, overall and by kind:
 

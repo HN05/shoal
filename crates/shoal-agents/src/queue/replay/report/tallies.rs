@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     time::Duration,
 };
 
@@ -7,7 +7,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::{rank::Tier, time::UnixTime};
 
 use super::usage::{Shares, UsageTally};
-use super::{Grouped, ProtectionStops, Ratios, Report, Room, Stats, Waits, label};
+use super::{Grouped, Overruns, ProtectionStops, Ratios, Report, Room, Stats, Waits, label};
 use crate::queue::replay::Arrival;
 use crate::queue::waits::{WaitKind, WaitReason};
 
@@ -23,6 +23,10 @@ pub(in crate::queue::replay) struct Tallies {
     protection: ProtectionStops,
     /// The estimates protection stopped each piece of work at.
     stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
+    /// The runs that held more than admission counted them at.
+    overran: HashSet<QueueEntryId>,
+    /// The byte-seconds they held beyond it.
+    overrun: u128,
     idle: u128,
     usage: UsageTally,
     room: BTreeMap<WaitKind, Room>,
@@ -46,6 +50,8 @@ impl Tallies {
             stops: 0,
             protection: ProtectionStops::default(),
             stopped_at: HashMap::new(),
+            overran: HashSet::new(),
+            overrun: 0,
             idle: 0,
             usage: UsageTally::default(),
             room: BTreeMap::new(),
@@ -72,6 +78,18 @@ impl Tallies {
         let key = self.protection.runs.entry(label(run)).or_default();
         key.stops += 1;
         key.repeated += usize::from(repeated);
+    }
+
+    /// Count the run `id` holding `over` bytes beyond what admission
+    /// counted it at for `step`.
+    pub(in crate::queue::replay) fn overran(
+        &mut self,
+        id: &QueueEntryId,
+        over: u64,
+        step: Duration,
+    ) {
+        self.overran.insert(id.clone());
+        self.overrun += u128::from(over) * u128::from(step.as_secs());
     }
 
     /// Count the wait of work of a tier and kind that started.
@@ -154,6 +172,10 @@ impl Tallies {
             pauses: self.pauses,
             stops: self.stops,
             protection: self.protection,
+            overruns: Overruns {
+                runs: self.overran.len(),
+                byte_seconds: self.overrun,
+            },
             idle_memory: self.idle,
             unstarted,
             without_curve,

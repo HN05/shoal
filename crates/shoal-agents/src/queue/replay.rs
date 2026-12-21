@@ -1,7 +1,7 @@
 //! A replay of recorded work through the queue's ranking and admission, over
-//! a simulated clock and a machine whose memory the work's recorded peaks
-//! fill and whose cores its recorded CPU loads, which measures a policy
-//! against the work a machine ran.
+//! a simulated clock and a machine whose memory and cores the work's
+//! recorded curves fill step by step, which measures a policy against the
+//! work a machine ran.
 //! `docs/design/queue.md` says what it models.
 use std::{collections::HashMap, time::Duration};
 
@@ -18,7 +18,7 @@ use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 use super::waits::{WaitKind, WaitReason};
 use crate::outside_memory::Origin;
 
-mod cpu_curve;
+mod curve;
 mod estimator;
 mod machine;
 pub mod network;
@@ -26,9 +26,10 @@ pub mod recording;
 pub mod report;
 mod seeds;
 
-pub use cpu_curve::CpuCurve;
+pub use curve::RunCurve;
 pub use report::{
-    Grouped, KeyStops, ProtectionStops, Ratios, Report, Room, Series, Shares, Stats, Usage, Waits,
+    Grouped, KeyStops, Overruns, ProtectionStops, Ratios, Report, Room, Series, Shares, Stats,
+    Usage, Waits,
 };
 
 /// How far the simulated clock moves between admission passes: within the
@@ -127,11 +128,13 @@ pub struct Arrival {
     pub run: Option<RunOf>,
     /// The bytes admission counted it at, none where it counted none.
     pub estimate: Option<u64>,
-    /// The bytes it holds once it runs.
+    /// The most bytes it holds once it runs: all along for an agent and a
+    /// run without a curve's memory.
     pub peak: u64,
-    /// The CPU a CI job, command or seed build used over its recorded run,
-    /// none for an agent and for a run whose curve read no CPU.
-    pub cpu: Option<CpuCurve>,
+    /// The memory and CPU a CI job, command or seed build used over its
+    /// recorded run, none for an agent and for a run whose curve read
+    /// nothing.
+    pub curve: Option<RunCurve>,
     /// How long it runs once it starts; none until the replay ends, as for
     /// an agent whose end the store does not hold.
     pub runs_for: Option<Duration>,
@@ -145,11 +148,48 @@ impl Arrival {
     /// Whether it is a CI job, command or seed build whose curve read no
     /// CPU, which runs for its recorded duration.
     fn without_curve(&self) -> bool {
-        let run = matches!(
+        self.is_run() && self.curve.as_ref().and_then(RunCurve::mean_cpu).is_none()
+    }
+
+    /// Whether it is a CI job, command or seed build, whose memory its
+    /// curve gives.
+    fn is_run(&self) -> bool {
+        matches!(
             self.kind,
             WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild
-        );
-        run && self.cpu.is_none()
+        )
+    }
+
+    /// Whether it starts an agent, which holds memory as long as it runs.
+    fn agent(&self) -> bool {
+        matches!(
+            self.kind,
+            WaitKind::Launch | WaitKind::Restore | WaitKind::Review
+        )
+    }
+
+    /// The bytes it holds `reached` into its recorded run: what its curve
+    /// recorded there, else its peak.
+    fn memory_at(&self, reached: Option<Duration>) -> u64 {
+        let curve = self.curve.as_ref();
+        let held = curve
+            .zip(reached)
+            .and_then(|(curve, reached)| curve.memory_at(reached));
+        held.unwrap_or(self.peak)
+    }
+
+    /// The millicores it demands `reached` into its recorded run: an
+    /// agent `agent_millicores`, a run what its curve recorded there, and
+    /// a run whose curve read no CPU nothing the store knows of.
+    fn millicores_at(&self, reached: Option<Duration>, agent_millicores: u64) -> u64 {
+        if self.agent() {
+            return agent_millicores;
+        }
+        let curve = self.curve.as_ref();
+        let cpu = curve
+            .zip(reached)
+            .and_then(|(curve, reached)| curve.cpu_at(reached));
+        cpu.map_or(0, u64::from)
     }
 }
 

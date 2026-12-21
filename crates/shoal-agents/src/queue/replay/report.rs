@@ -34,6 +34,7 @@ pub struct Report {
     /// too long, which ran again from their start.
     pub stops: usize,
     pub protection: ProtectionStops,
+    pub overruns: Overruns,
     /// The byte-seconds of memory left free while work waited for memory.
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
@@ -51,6 +52,15 @@ pub struct Report {
     /// How many times its recorded duration each run with a curve took to
     /// run, its waits and pauses left out, of the runs that ended.
     pub slowdown: Grouped<Ratios>,
+}
+
+/// The CI jobs, commands and seed builds that held more than admission
+/// counted them at as their curves rose past it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Overruns {
+    pub runs: usize,
+    /// The byte-seconds they held beyond what admission counted them at.
+    pub byte_seconds: u128,
 }
 
 /// A figure over all work, none without any, and over each kind's.
@@ -349,6 +359,12 @@ impl Report {
         let _ = writeln!(text, "Pauses              {}", self.pauses);
         let _ = writeln!(text, "Stops               {}", self.stops);
         text += &self.protection.render();
+        let overrun = self.overruns.byte_seconds as f64 / f64::from(1u32 << 30) / 3600.0;
+        let _ = writeln!(
+            text,
+            "Overruns            {} runs, {overrun:.1} GiB·h past what admission counted",
+            self.overruns.runs
+        );
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
         let _ = writeln!(text, "Never started       {}", self.unstarted);
         if self.without_curve > 0 {

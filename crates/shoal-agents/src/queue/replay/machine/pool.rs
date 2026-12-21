@@ -95,10 +95,10 @@ impl Machine {
         if let Some(work) = self.find(id) {
             work.claim = Some(Claim::Won);
             let arrival = &mut work.arrival;
-            if let (Some(cpu), Some(recorded), Some(runs_for)) =
-                (&arrival.cpu, arrival.runs_for, runs_for)
+            if let (Some(curve), Some(recorded), Some(runs_for)) =
+                (&arrival.curve, arrival.runs_for, runs_for)
             {
-                arrival.cpu = Some(cpu.ending_alike(recorded, runs_for));
+                arrival.curve = Some(curve.ending_alike(recorded, runs_for));
             }
             arrival.runs_for = runs_for;
         }

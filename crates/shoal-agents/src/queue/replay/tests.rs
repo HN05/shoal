@@ -35,7 +35,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         run: None,
         estimate: Some(GIB),
         peak: GIB,
-        cpu: None,
+        curve: None,
         runs_for: None,
         started_at: at(seconds),
         pooled: false,
@@ -550,7 +550,7 @@ fn on_cores(cores: u32, arrivals: Vec<Arrival>) -> Recording {
 /// `arrival` using `cores` cores throughout its recorded run.
 fn using(cores: u32, arrival: Arrival) -> Arrival {
     Arrival {
-        cpu: Some(CpuCurve::steady(cores * 1000)),
+        curve: Some(RunCurve::steady(cores * 1000)),
         ..arrival
     }
 }
@@ -558,6 +558,37 @@ fn using(cores: u32, arrival: Arrival) -> Arrival {
 /// How long after the first arrival the last run of `recording` ended.
 fn replayed_for(recording: &Recording) -> Duration {
     Duration::from_secs(replay(recording, HORIZON, Estimates::Recorded).seconds)
+}
+
+/// `arrival` holding each of `gib` in turn, a minute each, its peak the
+/// most of them.
+fn holding(gib: &[u64], arrival: Arrival) -> Arrival {
+    let memory = gib.iter().map(|gib| gib * GIB).collect();
+    Arrival {
+        curve: Some(RunCurve::of_memory(minutes(1), memory)),
+        peak: gib.iter().max().map_or(0, |gib| gib * GIB),
+        runs_for: Some(minutes(gib.len() as u64)),
+        ..arrival
+    }
+}
+
+#[test]
+fn a_run_holds_what_its_curve_recorded_and_counts_its_overrun_past_its_estimate() {
+    let builds = vec![
+        holding(&[1, 6, 1, 1], build("a", 0, 6, minutes(4))),
+        holding(&[1, 1, 6, 1], build("b", 0, 4, minutes(4))),
+    ];
+
+    let report = replay(&recording(20, builds), HORIZON, Estimates::Recorded);
+
+    // Both run at once: 7 GiB for two minutes and 2 GiB for two, though
+    // their peaks sum to 12.
+    let used = report.usage.mean.overall.expect("work ran");
+    assert!((0.2..0.25).contains(&used.memory), "{}", report.render());
+    // b held 2 GiB past its 4 GiB estimate for a minute.
+    assert_eq!(report.overruns.runs, 1, "{}", report.render());
+    let over = report.overruns.byte_seconds / u128::from(GIB);
+    assert!((110..=130).contains(&over), "{}", report.render());
 }
 
 #[test]
@@ -755,9 +786,9 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 run: None,
                 estimate: Some(estimate * GIB),
                 peak: peak * GIB,
-                cpu: cores
+                curve: cores
                     .filter(|_| run)
-                    .map(|cores| CpuCurve::steady(cores * 1000)),
+                    .map(|cores| RunCurve::steady(cores * 1000)),
                 runs_for: (!agent).then(|| minutes(runs_for)),
                 started_at: at(at_),
                 pooled: false,
@@ -885,7 +916,7 @@ proptest! {
         let with = recording(gib, arrivals);
         let without = Recording {
             arrivals: (with.arrivals.iter().cloned())
-                .map(|arrival| Arrival { cpu: None, ..arrival })
+                .map(|arrival| Arrival { curve: None, ..arrival })
                 .collect(),
             ..with.clone()
         };

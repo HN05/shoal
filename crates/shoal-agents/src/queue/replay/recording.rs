@@ -11,7 +11,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Cpu, CpuCurve, Memory, Outside, Recording, RunOf};
+use super::{Arrival, Cpu, Memory, Outside, Recording, RunCurve, RunOf};
 use crate::outside_memory::{self, Origin};
 use crate::queue::waits::{QueueWait, Started, WaitKind, store::waits_since};
 
@@ -270,7 +270,7 @@ fn recording_from(
     let mut left_out = LeftOut::default();
     for (number, started) in waits.into_iter().enumerate() {
         let wait = &started.wait;
-        let (peak, runs_for, cpu) = match wait.kind {
+        let (peak, runs_for, curve) = match wait.kind {
             WaitKind::Launch | WaitKind::Restore | WaitKind::Review => (
                 wait.memory.unwrap_or(0),
                 agent_runs_for(&ends, wait.space.as_ref(), started.at),
@@ -285,7 +285,7 @@ fn recording_from(
                     Some(run) => (
                         run.usage.peak_memory,
                         Some(run.usage.duration),
-                        CpuCurve::of(&run.usage.curve),
+                        RunCurve::of(&run.usage.curve),
                     ),
                     None => {
                         left_out.lost += 1;
@@ -312,7 +312,7 @@ fn recording_from(
             run,
             estimate: wait.memory,
             peak,
-            cpu,
+            curve,
             runs_for,
             started_at: started.at,
             pooled: wait.pooled,
