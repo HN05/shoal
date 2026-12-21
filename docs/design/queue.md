@@ -2153,8 +2153,8 @@ what admission counted it at from its start until it ends. The origins that
 ended before the first arrival start its margin, and the replay's own readings add to it as the
 overload monitor's do. Each build is predicted to take as long as its
 recorded run took. Each step of a few seconds, shorter than the
-stagger, makes one admission pass. A displaced command pauses, as on Linux
-with swap on disk to spare, and stops once its pause lasts too long. Idle
+stagger, makes one admission pass. A displaced command pauses, as on Linux, while
+swap on disk has room for it, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.
 Work that ran when the recording began is absent.
 
@@ -2206,14 +2206,25 @@ to:
 
 Comparing the two shows whether calibration ends stops that repeat.
 
-#### The OOM killer
+#### Swap and the OOM killer
 
-Given the memory past which the kernel's OOM killer acts, the replay kills
-the CI job, command or seed build holding the most once the running work
-holds more than that after a step, since Shoal's scores put runs before
-agents. The run waits again at once, to run from its start, and its key's
-runs keep it as one the OOM killer hit. Without that level, as by default,
-the replay kills nothing, and protection alone answers memory that runs out.
+Given the machine's RAM and swap on disk, the replay fills swap as the
+kernel does: with what paused commands held, and with what the running work
+and growth outside it hold past RAM. While they hold more than RAM, each
+run with a curve keeps RAM's share of what they hold of its pace, as though
+it read every page alike and waited on swap for the rest. The report counts
+the GiB-hours the running work held past RAM. Free swap holds the running
+work's pooled margins, as under the daemon's default `load`, so the RAM below
+the warning threshold fills with what the work is predicted to use. A
+displaced command pauses only while free swap holds what it holds, and stops
+otherwise.
+
+Once swap is full too, the replay kills the CI job, command or seed build
+holding the most after a step, since Shoal's scores put runs before agents.
+The run waits again at once, to run from its start, and its key's runs keep
+it as one the OOM killer hit. Without RAM and swap, as by default, pauses swap
+without limit, swap holds no margins, the replay kills nothing, and
+protection alone answers memory that runs out.
 
 #### Protection stops
 
@@ -2271,10 +2282,14 @@ or memory that runs out. So it gives:
 - the time from each CI job's arrival to its end;
 - the waits by kind and by tier, so work held back for other work shows;
 - the commands stopped for higher-ranked work, protection's stops, the OOM
-  kills and the runs that overran what admission counted them at.
+  kills and the runs that overran what admission counted them at;
+- the GiB-hours the running work held past RAM, in swap.
 
 A change that raises the busy share and shortens the waits and CI jobs
-without raising the lost work serves the user better.
+without raising the lost work serves the user better. Swap is a buffer, not
+a loss: a run that spills into it runs on, slower, where a stop or a kill
+would lose its work, and the slowdown already shows in the waits and CI
+jobs.
 `scripts/replay_queue.py` prints the scorecard after the report, and
 `scripts/replay_compare.py` shows the two scorecards before the rest.
 
@@ -2359,8 +2374,12 @@ result with these gaps in mind:
   play no part, so a run follows its recorded curve whatever jobs Shoal
   would have let it run. A policy that grants fewer jobs shows its effect on
   admission, not the run's longer and lighter curve.
-- Contention slows runs only by their CPU share. Memory bandwidth, disk, page
-  cache and swap slow nothing, and a paused command leaves RAM at no cost.
+- Contention slows runs by their CPU share and, past RAM, by RAM's share of
+  what the work holds, which matched two builds swapping alone on one
+  machine's SSD. Runs that swap together contend for the disk, which no
+  measurement covered, and a slower disk slows them more. Memory bandwidth,
+  disk and page cache slow nothing else, and a paused command leaves RAM at
+  no cost.
 - Curves are coarse. A recorded curve keeps at most 720 steps, each its
   highest memory, so a long run's brief peaks last a whole step.
 - Memory outside Shoal follows its recorded growth, whatever the replay runs

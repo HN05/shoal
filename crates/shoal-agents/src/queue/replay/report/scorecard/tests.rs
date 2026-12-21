@@ -1,6 +1,9 @@
 use super::*;
 use crate::queue::replay::report::{Grouped, KeyStops, Overruns, ProtectionStops, Room, Shares};
 
+/// Three GiB-hours, in byte-seconds.
+const THREE_GIB_HOURS: u128 = 3 * 3600 * (1 << 30);
+
 /// Waits of `minutes` at the median and twice that at the 90th percentile.
 fn stats(minutes: u64) -> Stats {
     Stats {
@@ -30,6 +33,7 @@ fn report() -> Report {
             runs: 9,
             byte_seconds: 11,
         },
+        past_ram: THREE_GIB_HOURS,
         waited_with_room: Grouped {
             overall: Some(Room {
                 cpu: 120,
@@ -53,7 +57,7 @@ fn report() -> Report {
 }
 
 #[test]
-fn the_scorecard_takes_cpu_ci_jobs_waits_and_lost_work_from_the_report() {
+fn the_scorecard_takes_cpu_ci_jobs_waits_lost_work_and_swap_from_the_report() {
     let scorecard = Scorecard::of(&report());
 
     let expected = Scorecard {
@@ -68,6 +72,7 @@ fn the_scorecard_takes_cpu_ci_jobs_waits_and_lost_work_from_the_report() {
             oom_kills: 7,
             overruns: 9,
         },
+        in_swap: THREE_GIB_HOURS,
     };
     assert_eq!(scorecard, expected);
 }
@@ -79,6 +84,7 @@ fn the_scorecard_shows_cpu_and_ci_jobs_only_where_work_ran() {
         "CPU busy            60%",
         "CI job to its end   p50 1m00s, p90 2m00s",
         "1 stops, 5 protection stops, 7 OOM kills, 9 overruns",
+        "In swap             3.0 GiB·h past RAM",
     ] {
         assert!(text.contains(line), "{text}");
     }

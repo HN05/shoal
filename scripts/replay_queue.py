@@ -34,8 +34,10 @@ def replay_command(copy, options):
                "--hours", str(options.hours)]
     if options.agent_cores is not None:
         command += ["--agent-cores", str(options.agent_cores)]
-    if options.oom_gib is not None:
-        command += ["--oom-gib", str(options.oom_gib)]
+    if options.ram_gib is not None:
+        command += ["--ram-gib", str(options.ram_gib)]
+    if options.swap_gib is not None:
+        command += ["--swap-gib", str(options.swap_gib)]
     if options.json:
         command.append("--json")
     return command
@@ -48,9 +50,12 @@ def add_replay_options(parser):
                         help="the memory below the warning threshold the machine's work may use")
     parser.add_argument("--critical-gib", type=int,
                         help="the memory past which protection stops work; --memory-gib by default")
-    parser.add_argument("--oom-gib", type=int,
-                        help="the memory past which the kernel's OOM killer kills the run that "
-                             "holds the most; no OOM killer by default")
+    parser.add_argument("--ram-gib", type=int,
+                        help="the memory of running work past which the kernel swaps; "
+                             "without it, pauses swap without limit and nothing is killed")
+    parser.add_argument("--swap-gib", type=int,
+                        help="the swap on disk, past which with --ram-gib the kernel's OOM "
+                             "killer kills the run that holds the most; none by default")
     parser.add_argument("--cores", type=int, default=os.cpu_count(),
                         help="the machine's cores; this machine's by default")
     parser.add_argument("--agent-cores", type=float,

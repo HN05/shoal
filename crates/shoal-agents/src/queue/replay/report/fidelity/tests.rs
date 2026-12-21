@@ -40,7 +40,7 @@ fn recording(arrivals: Vec<Arrival>) -> Recording {
         memory: Memory {
             work: 32 * GIB,
             critical: 32 * GIB,
-            oom: None,
+            swap: None,
         },
         cpu: Cpu {
             cores: 16,

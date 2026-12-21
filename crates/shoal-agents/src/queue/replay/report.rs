@@ -42,6 +42,9 @@ pub struct Report {
     pub oom_kills: usize,
     pub protection: ProtectionStops,
     pub overruns: Overruns,
+    /// The byte-seconds the running work and growth outside it held past
+    /// RAM, which the kernel swapped while they ran.
+    pub past_ram: u128,
     /// The byte-seconds of memory left free while work waited for memory.
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
@@ -352,7 +355,7 @@ impl Report {
             true => count as f64 / hours,
             false => 0.0,
         };
-        let idle = self.idle_memory as f64 / f64::from(1u32 << 30) / 3600.0;
+        let idle = gib_hours(self.idle_memory);
         let _ = writeln!(text, "Replayed            {}", duration(self.seconds));
         if let Some(makespan) = self.makespan {
             let _ = writeln!(text, "Last end            {}", duration(makespan));
@@ -367,11 +370,16 @@ impl Report {
         let _ = writeln!(text, "Stops               {}", self.stops);
         let _ = writeln!(text, "OOM kills           {}", self.oom_kills);
         text += &self.protection.render();
-        let overrun = self.overruns.byte_seconds as f64 / f64::from(1u32 << 30) / 3600.0;
+        let overrun = gib_hours(self.overruns.byte_seconds);
         let _ = writeln!(
             text,
             "Overruns            {} runs, {overrun:.1} GiB·h past what admission counted",
             self.overruns.runs
+        );
+        let _ = writeln!(
+            text,
+            "Past RAM            {:.1} GiB·h of running work in swap",
+            gib_hours(self.past_ram)
         );
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
         let _ = writeln!(text, "Never started       {}", self.unstarted);
@@ -396,6 +404,11 @@ impl Report {
         );
         text
     }
+}
+
+/// `byte_seconds` in GiB-hours.
+fn gib_hours(byte_seconds: u128) -> f64 {
+    byte_seconds as f64 / f64::from(1u32 << 30) / 3600.0
 }
 
 /// `share` as a percentage.

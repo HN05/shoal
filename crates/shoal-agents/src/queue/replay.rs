@@ -61,10 +61,22 @@ pub struct Memory {
     /// The bytes of running work and growth outside it past which memory
     /// is critical, and protection stops work.
     pub critical: u64,
-    /// The bytes of running work and growth outside it past which the
-    /// kernel's OOM killer kills the run that holds the most; none where
-    /// the replay leaves the killer out.
-    pub oom: Option<u64>,
+    /// The RAM and swap on disk the kernel has, none where the replay
+    /// leaves them out: pauses then swap without limit, swap holds no
+    /// margins, and the OOM killer kills nothing.
+    pub swap: Option<Swap>,
+}
+
+/// What the kernel holds running work in once it fills RAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Swap {
+    /// The bytes of running work and growth outside it that RAM holds,
+    /// past which the kernel swaps.
+    pub ram: u64,
+    /// The bytes of swap on disk. Paused commands and running work past
+    /// `ram` fill it, and past it the OOM killer kills the run that holds
+    /// the most.
+    pub disk: u64,
 }
 
 /// The CPU of the simulated machine, which the store does not record.

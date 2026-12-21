@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, fmt::Write as _};
 use serde::Serialize;
 use shoal_protocol::rank::Tier;
 
-use super::{Report, Stats, duration, name};
+use super::{Report, Stats, duration, gib_hours, name};
 use crate::queue::waits::WaitKind;
 
 /// A replay's figures that a policy change should improve, or not worsen.
@@ -25,6 +25,9 @@ pub struct Scorecard {
     /// work shows.
     pub waits_by_tier: BTreeMap<Tier, Stats>,
     pub lost: Lost,
+    /// The byte-seconds the running work held past RAM, in swap: the buffer
+    /// that let mispredicted work run on, slower, rather than stop.
+    pub in_swap: u128,
 }
 
 /// The work a replay lost and ran again, or put at risk.
@@ -52,6 +55,7 @@ impl Scorecard {
                 oom_kills: report.oom_kills,
                 overruns: report.overruns.runs,
             },
+            in_swap: report.past_ram,
         }
     }
 
@@ -96,6 +100,11 @@ impl Scorecard {
             text,
             "Lost work           {} stops, {} protection stops, {} OOM kills, {} overruns",
             lost.stops, lost.protection_stops, lost.oom_kills, lost.overruns
+        );
+        let _ = writeln!(
+            text,
+            "In swap             {:.1} GiB·h past RAM",
+            gib_hours(self.in_swap)
         );
         text
     }

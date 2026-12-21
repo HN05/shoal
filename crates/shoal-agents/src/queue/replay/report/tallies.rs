@@ -28,6 +28,7 @@ pub(in crate::queue::replay) struct Tallies {
     overran: HashSet<QueueEntryId>,
     /// The byte-seconds they held beyond it.
     overrun: u128,
+    past_ram: u128,
     idle: u128,
     usage: UsageTally,
     room: BTreeMap<WaitKind, Room>,
@@ -54,6 +55,7 @@ impl Tallies {
             stopped_at: HashMap::new(),
             overran: HashSet::new(),
             overrun: 0,
+            past_ram: 0,
             idle: 0,
             usage: UsageTally::default(),
             room: BTreeMap::new(),
@@ -92,6 +94,12 @@ impl Tallies {
     ) {
         self.overran.insert(id.clone());
         self.overrun += u128::from(over) * u128::from(step.as_secs());
+    }
+
+    /// Count `bytes` the running work and growth outside it held past RAM
+    /// for `step`.
+    pub(in crate::queue::replay) fn past_ram(&mut self, bytes: u64, step: Duration) {
+        self.past_ram += u128::from(bytes) * u128::from(step.as_secs());
     }
 
     /// Count the wait of work of a tier and kind that started.
@@ -179,6 +187,7 @@ impl Tallies {
                 runs: self.overran.len(),
                 byte_seconds: self.overrun,
             },
+            past_ram: self.past_ram,
             idle_memory: self.idle,
             unstarted,
             without_curve,

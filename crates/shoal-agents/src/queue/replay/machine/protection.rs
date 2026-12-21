@@ -23,10 +23,10 @@ impl Machine {
 
     /// Kill the CI job, command or seed build that holds the most, as the
     /// kernel's OOM killer does once Shoal's scores put runs first, while
-    /// the running work holds more than the machine's memory. The run
-    /// waits again to run from its start.
+    /// RAM and swap on disk are both full. The run waits again to run from
+    /// its start.
     pub(super) fn kill_out_of_memory(&mut self) {
-        if self.memory.oom.is_none_or(|oom| self.in_use() <= oom) {
+        if !self.swap_full() {
             return;
         }
         let largest = (self.work.iter().enumerate())

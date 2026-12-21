@@ -47,7 +47,7 @@ fn memory(gib: u64) -> Memory {
     Memory {
         work: gib * GIB,
         critical: gib * GIB,
-        oom: None,
+        swap: None,
     }
 }
 
@@ -543,6 +543,36 @@ fn builds_beside_running_builds_pool_their_margins_and_run_together() {
     assert_eq!(report.protection.stops(), 0, "{}", report.render());
 }
 
+/// On a machine whose work may use 16 GiB, the pooled margin of the three
+/// leaves room for one beside the others only where free swap on disk
+/// holds it.
+#[test]
+fn free_swap_holds_the_margins_of_running_builds_so_more_run_together() {
+    let small = Recording {
+        memory: memory(16),
+        ..three_noisy_builds()
+    };
+    let without_swap = replay(&small, PAST_LIMITS, Estimates::Calibrated);
+    let with_swap = replay(
+        &with_swap(16, 16, small),
+        PAST_LIMITS,
+        Estimates::Calibrated,
+    );
+
+    let wait = |report: &Report| report.waits.by_kind[&WaitKind::Command].max;
+    assert!(
+        wait(&without_swap) >= minutes(50).as_secs(),
+        "{}",
+        without_swap.render()
+    );
+    assert!(
+        wait(&with_swap) < minutes(5).as_secs(),
+        "{}",
+        with_swap.render()
+    );
+    assert_eq!(with_swap.protection.stops(), 0, "{}", with_swap.render());
+}
+
 /// Protection stops the lowest-ranked work first, as the daemon's stop
 /// order says: a new agent before a finishing build that passed its
 /// estimate.
@@ -657,26 +687,125 @@ fn a_run_holds_what_its_curve_recorded_and_counts_its_overrun_past_its_estimate(
     assert!((110..=130).contains(&over), "{}", report.render());
 }
 
-#[test]
-fn the_oom_killer_kills_the_run_holding_the_most_which_runs_again_once_it_fits() {
+/// `recording` on a machine whose RAM holds `ram` GiB of running work,
+/// with `disk` GiB of swap on disk.
+fn with_swap(ram: u64, disk: u64, recording: Recording) -> Recording {
+    let swap = Swap {
+        ram: ram * GIB,
+        disk: disk * GIB,
+    };
+    Recording {
+        memory: Memory {
+            swap: Some(swap),
+            ..recording.memory
+        },
+        ..recording
+    }
+}
+
+/// A build of 4 GiB for ten minutes beside one that reaches 10 GiB a
+/// minute into each start, on a machine whose work may use 16 GiB.
+fn build_reaching_ten_beside_four() -> Recording {
     let builds = vec![
         build("a", 0, 4, minutes(10)),
         holding(&[2, 10, 2], build("b", 0, 4, minutes(3))),
     ];
-    let recording = Recording {
-        memory: Memory {
-            oom: Some(12 * GIB),
-            ..memory(16)
-        },
-        ..recording(16, builds)
-    };
+    recording(16, builds)
+}
+
+#[test]
+fn the_oom_killer_kills_the_run_holding_the_most_once_ram_and_swap_are_full() {
+    let recording = with_swap(10, 2, build_reaching_ten_beside_four());
 
     let report = replay(&recording, HORIZON, Estimates::Recorded);
 
-    // b reaches 10 GiB beside a's 4 a minute into each start, until a ends.
+    // b's 10 GiB beside a's 4 pass the 10 of RAM and the 2 of swap, until
+    // a ends.
     assert!(report.oom_kills >= 2, "{}", report.render());
     assert_eq!(report.finished, 2, "{}", report.render());
     assert_eq!(report.protection.stops(), 0, "{}", report.render());
+}
+
+#[test]
+fn a_run_past_ram_swaps_while_swap_has_room_and_counts_its_time_there() {
+    let recording = with_swap(10, 8, build_reaching_ten_beside_four());
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    assert_eq!(report.oom_kills, 0, "{}", report.render());
+    assert_eq!(report.finished, 2, "{}", report.render());
+    // 4 GiB past RAM for b's minute at 10 GiB.
+    let past_ram = report.past_ram / u128::from(GIB);
+    assert!((200..=280).contains(&past_ram), "{}", report.render());
+}
+
+#[test]
+fn runs_past_ram_slow_to_ram_s_share_of_what_they_hold() {
+    let builds = vec![
+        using(1, build("a", 0, 8, minutes(10))),
+        using(1, build("b", 0, 8, minutes(10))),
+    ];
+    let in_ram = replayed_for(&on_cores(16, builds.clone()));
+    let past_ram = replayed_for(&with_swap(12, 20, on_cores(16, builds)));
+
+    assert!(in_ram <= minutes(11), "{in_ram:?}");
+    // 12 GiB of RAM for the 16 they hold: three quarters of their pace.
+    assert!(
+        (minutes(13)..=minutes(14)).contains(&past_ram),
+        "{past_ram:?}"
+    );
+}
+
+/// Two CI jobs that each hold their estimated 8 GiB on four of the eight
+/// cores for ten minutes, and a third that arrives two minutes in, on a
+/// machine whose work may use 24 GiB. RAM holds 12 GiB of the 16 the first
+/// two hold, so they wait on swap for a quarter of their time. The machine
+/// reads that wait as idle CPU, below the 80% at which the third waits.
+#[test]
+fn runs_waiting_on_swap_leave_their_cpu_idle_so_a_job_starts_beside_them() {
+    let busy_job = |name: &str, seconds: i64, gib: u64| Arrival {
+        estimate: Some(gib * GIB),
+        runs_for: Some(minutes(10)),
+        ..using(4, job(name, seconds, gib))
+    };
+    let jobs = vec![
+        busy_job("a", 0, 8),
+        busy_job("b", 0, 8),
+        busy_job("c", 120, 1),
+    ];
+    let machine = Recording {
+        memory: memory(24),
+        ..on_cores(8, jobs)
+    };
+    let in_ram = replay(&machine, HORIZON, Estimates::Recorded);
+    let swapping = replay(&with_swap(12, 20, machine), HORIZON, Estimates::Recorded);
+
+    let longest_wait = |report: &Report| report.waits.by_kind[&WaitKind::Job].max;
+    assert!(
+        longest_wait(&in_ram) >= minutes(7).as_secs(),
+        "{}",
+        in_ram.render()
+    );
+    assert!(
+        longest_wait(&swapping) < minutes(2).as_secs(),
+        "{}",
+        swapping.render()
+    );
+}
+
+#[test]
+fn a_displaced_command_that_swap_cannot_hold_stops_rather_than_pauses() {
+    let low = Arrival {
+        tier: Tier::New,
+        ..build("new", 0, 12, minutes(30))
+    };
+    let builds = vec![low, build("finishing", 60, 12, minutes(8))];
+    let recording = with_swap(20, 4, recording(20, builds));
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    assert_eq!((report.pauses, report.stops), (0, 1), "{}", report.render());
+    assert_eq!(report.finished, 2, "{}", report.render());
 }
 
 #[test]
@@ -1026,7 +1155,7 @@ proptest! {
     ) {
         let peaks: u64 = arrivals.iter().map(|arrival| arrival.peak).sum();
         let recording = Recording {
-            memory: Memory { work: peaks, critical: peaks, oom: None },
+            memory: Memory { work: peaks, critical: peaks, swap: None },
             cpu: AMPLE_CPU,
             arrivals,
             history,

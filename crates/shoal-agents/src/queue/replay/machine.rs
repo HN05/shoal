@@ -38,6 +38,7 @@ mod followed;
 mod outside;
 mod pool;
 mod protection;
+mod swap;
 #[cfg(test)]
 mod tests;
 
@@ -303,9 +304,9 @@ impl Work {
         }
     }
 
-    /// Whether the CPU's share slows it: a run with a curve. An agent's end
-    /// comes from its recorded stop, and a run without a curve takes its
-    /// recorded duration.
+    /// Whether the CPU's share and swap slow it: a run with a curve. An
+    /// agent's end comes from its recorded stop, and a run without a curve
+    /// takes its recorded duration.
     fn slows(&self) -> bool {
         let cpu = self.arrival.curve.as_ref().and_then(RunCurve::mean_cpu);
         !self.agent() && cpu.is_some()
@@ -478,18 +479,22 @@ impl Work {
     /// All a command or seed build uses once it runs: its estimate, and a
     /// paused one at least what it held as it paused.
     fn footprint(&self) -> Option<Footprint> {
-        let paused = matches!(
+        let estimated = self.counted().as_ref().map(Footprint::of);
+        match self.paused() {
+            true => Some(estimated.unwrap_or_default().at_least(self.holds())),
+            false => estimated,
+        }
+    }
+
+    /// Whether a pause holds it, its memory in swap.
+    fn paused(&self) -> bool {
+        matches!(
             self.state,
             State::Waiting {
                 resumes: Some(Resume::Paused(_)),
                 ..
             }
-        );
-        let estimated = self.counted().as_ref().map(Footprint::of);
-        match paused {
-            true => Some(estimated.unwrap_or_default().at_least(self.holds())),
-            false => estimated,
-        }
+        )
     }
 
     /// What it is as the ranking reads it.
@@ -696,14 +701,19 @@ impl Machine {
     fn advance(&mut self, step: Duration) {
         let demands = self.demands();
         let demand = demands.iter().sum();
-        let share = self.cores.share(demand);
-        self.count_usage(step, &demands, share);
+        let resident = self.resident_share();
+        let pace = self.cores.share(demand) * resident;
+        self.count_usage(step, &demands, pace);
         self.count_overruns(step);
+        if let Some(swap) = self.memory.swap {
+            self.tallies.past_ram(self.past_ram(swap), step);
+        }
         for work in &mut self.work {
-            work.progress(step, if work.slows() { share } else { 1.0 });
+            work.progress(step, if work.slows() { pace } else { 1.0 });
             work.report_reading();
         }
-        self.cores.record((self.now, step), demand, &self.overload);
+        let used = (demand as f64 * resident) as u64;
+        self.cores.record((self.now, step), used, &self.overload);
     }
 
     /// The millicores each piece of work demands of the cores.
@@ -875,10 +885,7 @@ impl Machine {
     /// order.
     fn limits(&self, stops: &StopOrder) -> Limits {
         let cap = self.cap();
-        let activities: Vec<Activity> = (self.work.iter())
-            .filter_map(|work| work.activity(self.now))
-            .map(|activity| cap.activity(activity))
-            .collect();
+        let activities = self.activities();
         let sample = self.sample();
         let overload = &self.overload;
         let counted = || capacity::Agents::count(activities.iter().copied());
@@ -904,31 +911,43 @@ impl Machine {
                 running: (self.work.iter())
                     .filter_map(|work| work.running_build(cap))
                     .collect(),
-                swap: 0,
+                swap: self.free_swap().unwrap_or(0),
             },
             ..Limits::new(room, capacity::measured_room(&sample, counted(), overload))
         }
     }
 
+    /// The work that runs or waits, as admission counts it under the
+    /// machine's cap.
+    fn activities(&self) -> Vec<Activity> {
+        let cap = self.cap();
+        (self.work.iter())
+            .filter_map(|work| work.activity(self.now))
+            .map(|activity| cap.activity(activity))
+            .collect()
+    }
+
     /// What the machine reads of its memory: what the running work holds,
-    /// beside memory outside it.
+    /// beside memory outside it. The running work's margins that free swap
+    /// holds leave their bytes in RAM, as the daemon counts them.
     fn sample(&self) -> HostSample {
         let in_use = self.in_use();
         let margin = self.outside.margin(self.now);
         let outside = self.outside.growth(self.now).saturating_add(margin);
+        let reserve = capacity::Reserve {
+            covered: self.covered_reserve(),
+            outside: margin,
+        };
+        let room = self.memory.work.saturating_sub(in_use);
         HostSample {
             memory: match in_use <= self.memory.work {
                 true => MemoryState::Healthy,
                 false => MemoryState::Unhealthy,
             },
-            memory_room: Some(
-                self.memory
-                    .work
-                    .saturating_sub(in_use.saturating_add(margin)),
-            ),
+            memory_room: Some(reserve.room_left(room)),
             disk: None,
             outside_room: Some(self.memory.work.saturating_sub(outside)),
-            reserve_short: margin.saturating_sub(self.memory.work.saturating_sub(in_use)),
+            reserve_short: reserve.short_of(room),
         }
     }
 
@@ -1006,8 +1025,7 @@ impl Machine {
     }
 
     /// Start the work `pass` admitted, and have the commands it displaced
-    /// give their memory back, each pausing, since the replay's swap takes
-    /// every pause.
+    /// give their memory back, each pausing where free swap takes it.
     fn apply(&mut self, pass: Pass) {
         let Admission {
             admitted,
@@ -1031,7 +1049,8 @@ impl Machine {
                 Giving::Agent(_) => None,
             })
             .collect();
-        let plan = give_back(&displaced, &holds, u64::MAX, &claimants);
+        let swap = self.free_swap().unwrap_or(u64::MAX);
+        let plan = give_back(&displaced, &holds, swap, &claimants);
         for id in plan.pauses {
             self.pause(&id);
         }

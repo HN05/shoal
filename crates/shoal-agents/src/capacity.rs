@@ -625,6 +625,21 @@ pub struct Reserve {
     pub outside: u64,
 }
 
+impl Reserve {
+    /// The bytes of `room`, the RAM free below the warning threshold, that
+    /// new work may use with this reserve kept.
+    pub fn room_left(self, room: u64) -> u64 {
+        room.saturating_add(self.covered)
+            .saturating_sub(self.outside)
+    }
+
+    /// The bytes by which this reserve passes `room`, the RAM free below
+    /// the warning threshold.
+    pub fn short_of(self, room: u64) -> u64 {
+        (self.outside).saturating_sub(room.saturating_add(self.covered))
+    }
+}
+
 /// Sample the memory `memory` read and the free space of the filesystems
 /// that hold `paths`. New work leaves `reserve` free.
 pub fn sample(
@@ -716,8 +731,7 @@ fn memory_state(pressure: load::MemoryPressure) -> MemoryState {
 /// work's limit, which its swap counts toward. Memory outside the work
 /// grows into the machine's RAM alone.
 fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
-    let machine = (memory_room(reading.memory, settings).saturating_add(reserve.covered))
-        .saturating_sub(outside_margin(reading, reserve));
+    let machine = kept(reading, reserve).room_left(memory_room(reading.memory, settings));
     let work = match reading.work {
         Some(load::WorkMemory::Read { memory, .. }) => Some(memory_room(memory, settings)),
         Some(load::WorkMemory::Unread) | None => None,
@@ -728,8 +742,16 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Res
 /// The bytes by which `reserve` passes what the machine's RAM leaves below
 /// the warning threshold under `reading`.
 fn reserve_short(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> u64 {
-    let room = memory_room(reading.memory, settings).saturating_add(reserve.covered);
-    outside_margin(reading, reserve).saturating_sub(room)
+    kept(reading, reserve).short_of(memory_room(reading.memory, settings))
+}
+
+/// `reserve` as `reading` keeps it, with the margin of memory outside
+/// Shoal's work that [`outside_margin`] gives.
+fn kept(reading: &load::MemoryReading, reserve: Reserve) -> Reserve {
+    Reserve {
+        outside: outside_margin(reading, reserve),
+        ..reserve
+    }
 }
 
 /// The margin of `reserve` that memory outside Shoal's work keeps under

@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{
-    self, Cpu, Estimates, Fidelity, Memory, Report, Scorecard, Waits, recording,
+    self, Cpu, Estimates, Fidelity, Memory, Report, Scorecard, Swap, Waits, recording,
 };
 
 /// The schemas whose records the recording reads.
@@ -97,7 +97,8 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut store = None;
     let mut memory = None;
     let mut critical = None;
-    let mut oom = None;
+    let mut ram = None;
+    let mut swap = None;
     let mut cores = None;
     let mut agent_cores = Cpu::DEFAULT_AGENT_CORES;
     let mut estimates = Estimates::Calibrated;
@@ -109,7 +110,8 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--store" => store = Some(PathBuf::from(value()?)),
             "--memory-gib" => memory = Some(value()?.parse::<u64>()? << 30),
             "--critical-gib" => critical = Some(value()?.parse::<u64>()? << 30),
-            "--oom-gib" => oom = Some(value()?.parse::<u64>()? << 30),
+            "--ram-gib" => ram = Some(value()?.parse::<u64>()? << 30),
+            "--swap-gib" => swap = Some(value()?.parse::<u64>()? << 30),
             "--cores" => cores = Some(value()?.parse::<u32>()?),
             "--agent-cores" => agent_cores = value()?.parse::<f64>()?,
             "--estimates" => {
@@ -126,6 +128,14 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     }
     let work = memory.context("--memory-gib gives the memory the machine's work may use")?;
     let cores = cores.context("--cores gives the machine's cores")?;
+    let swap = match (ram, swap) {
+        (Some(ram), disk) => Some(Swap {
+            ram,
+            disk: disk.unwrap_or(0),
+        }),
+        (None, Some(_)) => bail!("--swap-gib needs --ram-gib, the RAM that swap follows"),
+        (None, None) => None,
+    };
     let cpu = Cpu::new(cores, agent_cores)
         .context("--cores is at least 1, and --agent-cores between 0 and --cores")?;
     Ok(Options {
@@ -133,7 +143,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         memory: Memory {
             work,
             critical: critical.unwrap_or(work),
-            oom,
+            swap,
         },
         cpu,
         estimates,

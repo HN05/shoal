@@ -934,3 +934,14 @@ fn commands_and_ci_jobs_pool_their_margins_together() {
     assert_eq!(agents.job_reservation, 6 * GIB);
     assert_eq!(agents.margin_reserve, 5 * GIB);
 }
+
+#[test]
+fn swap_s_covered_bytes_join_the_room_before_the_outside_margin_takes_its_share() {
+    let reserve = Reserve {
+        covered: 4 * GIB,
+        outside: 5 * GIB,
+    };
+
+    assert_eq!(reserve.room_left(2 * GIB), GIB);
+    assert_eq!(reserve.short_of(0), GIB);
+}
