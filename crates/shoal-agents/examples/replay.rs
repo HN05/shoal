@@ -85,6 +85,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut store = None;
     let mut memory = None;
     let mut critical = None;
+    let mut oom = None;
     let mut cores = None;
     let mut agent_cores = Cpu::DEFAULT_AGENT_CORES;
     let mut estimates = Estimates::Calibrated;
@@ -96,6 +97,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--store" => store = Some(PathBuf::from(value()?)),
             "--memory-gib" => memory = Some(value()?.parse::<u64>()? << 30),
             "--critical-gib" => critical = Some(value()?.parse::<u64>()? << 30),
+            "--oom-gib" => oom = Some(value()?.parse::<u64>()? << 30),
             "--cores" => cores = Some(value()?.parse::<u32>()?),
             "--agent-cores" => agent_cores = value()?.parse::<f64>()?,
             "--estimates" => {
@@ -119,6 +121,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         memory: Memory {
             work,
             critical: critical.unwrap_or(work),
+            oom,
         },
         cpu,
         estimates,

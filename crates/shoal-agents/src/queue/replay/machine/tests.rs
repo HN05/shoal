@@ -67,6 +67,7 @@ fn idle_machine() -> Machine {
     let memory = Memory {
         work: 16 * GIB,
         critical: 16 * GIB,
+        oom: None,
     };
     let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
     let memory = (memory, Outside::default());
@@ -109,6 +110,7 @@ fn calibrating_machine(job: Arrival) -> Machine {
     let memory = Memory {
         work: 16 * GIB,
         critical: 10 * GIB,
+        oom: None,
     };
     let key = job.run.clone().expect("a job of a key").key;
     let mut history = RunHistory::default();

@@ -33,6 +33,9 @@ pub struct Report {
     /// The commands stopped, by higher-ranked work or a pause that lasted
     /// too long, which ran again from their start.
     pub stops: usize,
+    /// The runs the kernel's OOM killer killed, which ran again from their
+    /// start.
+    pub oom_kills: usize,
     pub protection: ProtectionStops,
     pub overruns: Overruns,
     /// The byte-seconds of memory left free while work waited for memory.
@@ -358,6 +361,7 @@ impl Report {
         );
         let _ = writeln!(text, "Pauses              {}", self.pauses);
         let _ = writeln!(text, "Stops               {}", self.stops);
+        let _ = writeln!(text, "OOM kills           {}", self.oom_kills);
         text += &self.protection.render();
         let overrun = self.overruns.byte_seconds as f64 / f64::from(1u32 << 30) / 3600.0;
         let _ = writeln!(

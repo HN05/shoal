@@ -61,6 +61,10 @@ pub struct Memory {
     /// The bytes of running work and growth outside it past which memory
     /// is critical, and protection stops work.
     pub critical: u64,
+    /// The bytes of running work and growth outside it past which the
+    /// kernel's OOM killer kills the run that holds the most; none where
+    /// the replay leaves the killer out.
+    pub oom: Option<u64>,
 }
 
 /// The CPU of the simulated machine, which the store does not record.

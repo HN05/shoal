@@ -8,6 +8,7 @@ const GIB: u64 = 1 << 30;
 const MEMORY: Memory = Memory {
     work: 32 * GIB,
     critical: 32 * GIB,
+    oom: None,
 };
 
 const CPU: Cpu = Cpu {

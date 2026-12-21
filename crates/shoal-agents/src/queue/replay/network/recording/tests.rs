@@ -87,6 +87,7 @@ fn machine(name: &str, recorded: Recorded) -> MachineRecorded {
         memory: Memory {
             work: 32 * GIB,
             critical: 32 * GIB,
+            oom: None,
         },
         cpu: CPU,
         recorded,

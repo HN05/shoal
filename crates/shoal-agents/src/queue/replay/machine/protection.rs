@@ -21,6 +21,38 @@ impl Machine {
         }
     }
 
+    /// Kill the CI job, command or seed build that holds the most, as the
+    /// kernel's OOM killer does once Shoal's scores put runs first, while
+    /// the running work holds more than the machine's memory. The run
+    /// waits again to run from its start.
+    pub(super) fn kill_out_of_memory(&mut self) {
+        if self.memory.oom.is_none_or(|oom| self.in_use() <= oom) {
+            return;
+        }
+        let largest = (self.work.iter().enumerate())
+            .filter(|(_, work)| {
+                work.arrival.is_run() && matches!(work.state, State::Running { .. })
+            })
+            .max_by_key(|(_, work)| work.holds())
+            .map(|(index, _)| index);
+        let Some(index) = largest else {
+            return;
+        };
+        let now = self.now;
+        let work = &mut self.work[index];
+        let State::Running { since, .. } = work.state else {
+            return;
+        };
+        let ended = Ended::OomKilled {
+            held: work.most_held(),
+        };
+        let ran = (now, now.duration_since(since));
+        (self.estimator).ended(&work.arrival, work.admitted_at(), ran, ended);
+        work.state = State::queued(now);
+        work.followed = None;
+        self.tallies.oom_kills += 1;
+    }
+
     /// The work protection stops next, as the daemon's stop for memory
     /// picks it: the newest running review, else the first entry of the
     /// stop order whose stop frees memory.

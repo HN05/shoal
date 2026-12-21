@@ -30,6 +30,7 @@ fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
             memory: Memory {
                 work: gib * GIB,
                 critical: gib * GIB,
+                oom: None,
             },
             cpu: CORES,
             arrivals: Vec::new(),

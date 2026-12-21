@@ -189,6 +189,7 @@ fn machine(value: &str, agent_cores: f64) -> Result<MachineOption> {
         memory: Memory {
             work,
             critical: work,
+            oom: None,
         },
         cpu: Cpu::new(cores.parse()?, agent_cores).with_context(|| {
             format!("{name} needs a core, and --agent-cores between 0 and its {cores} cores")

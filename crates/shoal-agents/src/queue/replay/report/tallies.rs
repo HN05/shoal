@@ -20,6 +20,7 @@ pub(in crate::queue::replay) struct Tallies {
     pub(in crate::queue::replay) finished: usize,
     pub(in crate::queue::replay) pauses: usize,
     pub(in crate::queue::replay) stops: usize,
+    pub(in crate::queue::replay) oom_kills: usize,
     protection: ProtectionStops,
     /// The estimates protection stopped each piece of work at.
     stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
@@ -48,6 +49,7 @@ impl Tallies {
             finished: 0,
             pauses: 0,
             stops: 0,
+            oom_kills: 0,
             protection: ProtectionStops::default(),
             stopped_at: HashMap::new(),
             overran: HashSet::new(),
@@ -171,6 +173,7 @@ impl Tallies {
             finished: self.finished,
             pauses: self.pauses,
             stops: self.stops,
+            oom_kills: self.oom_kills,
             protection: self.protection,
             overruns: Overruns {
                 runs: self.overran.len(),

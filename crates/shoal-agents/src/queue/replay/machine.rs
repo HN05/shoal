@@ -590,6 +590,7 @@ impl Machine {
         self.account(&pass, step);
         self.apply(pass);
         self.advance(step);
+        self.kill_out_of_memory();
         self.now = self.now + step;
     }
 

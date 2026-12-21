@@ -47,6 +47,7 @@ fn memory(gib: u64) -> Memory {
     Memory {
         work: gib * GIB,
         critical: gib * GIB,
+        oom: None,
     }
 }
 
@@ -657,6 +658,28 @@ fn a_run_holds_what_its_curve_recorded_and_counts_its_overrun_past_its_estimate(
 }
 
 #[test]
+fn the_oom_killer_kills_the_run_holding_the_most_which_runs_again_once_it_fits() {
+    let builds = vec![
+        build("a", 0, 4, minutes(10)),
+        holding(&[2, 10, 2], build("b", 0, 4, minutes(3))),
+    ];
+    let recording = Recording {
+        memory: Memory {
+            oom: Some(12 * GIB),
+            ..memory(16)
+        },
+        ..recording(16, builds)
+    };
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    // b reaches 10 GiB beside a's 4 a minute into each start, until a ends.
+    assert!(report.oom_kills >= 2, "{}", report.render());
+    assert_eq!(report.finished, 2, "{}", report.render());
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+}
+
+#[test]
 fn runs_that_demand_more_than_the_cores_each_slow_by_the_same_share() {
     let builds = vec![
         using(8, build("a", 0, 4, minutes(10))),
@@ -1003,7 +1026,7 @@ proptest! {
     ) {
         let peaks: u64 = arrivals.iter().map(|arrival| arrival.peak).sum();
         let recording = Recording {
-            memory: Memory { work: peaks, critical: peaks },
+            memory: Memory { work: peaks, critical: peaks, oom: None },
             cpu: AMPLE_CPU,
             arrivals,
             history,

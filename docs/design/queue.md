@@ -2206,6 +2206,15 @@ to:
 
 Comparing the two shows whether calibration ends stops that repeat.
 
+#### The OOM killer
+
+Given the memory past which the kernel's OOM killer acts, the replay kills
+the CI job, command or seed build holding the most once the running work
+holds more than that after a step, since Shoal's scores put runs before
+agents. The run waits again at once, to run from its start, and its key's
+runs keep it as one the OOM killer hit. Without that level, as by default,
+the replay kills nothing, and protection alone answers memory that runs out.
+
 #### Protection stops
 
 While what the running work holds passes the critical level, the replay stops
@@ -2228,7 +2237,8 @@ stop taught its estimate nothing. `scripts/replay_queue.py` copies a store
 and prints the recorded waits with the replay.
 
 The report counts the runs that held more than admission counted them at,
-with the byte-seconds they held beyond it.
+with the byte-seconds they held beyond it, and the runs the OOM killer
+killed.
 
 The report also gives, overall and by kind:
 

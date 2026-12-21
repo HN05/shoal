@@ -26,6 +26,8 @@ pub(super) enum Ended {
     },
     /// Protection stopped it once it had `held` at most.
     Protection { held: u64, shortfall: Option<u64> },
+    /// The kernel's OOM killer killed it once it had `held` at most.
+    OomKilled { held: u64 },
 }
 
 impl Estimator {
@@ -72,25 +74,26 @@ impl Estimator {
             ended_at: at,
             peak_memory: match ended {
                 Ended::Whole { .. } => arrival.peak,
-                Ended::Protection { held, .. } => held,
+                Ended::Protection { held, .. } | Ended::OomKilled { held } => held,
             },
             duration: ran,
             whole: matches!(ended, Ended::Whole { .. }),
-            oom_killed: false,
+            oom_killed: matches!(ended, Ended::OomKilled { .. }),
             estimate,
             pauses: Vec::new(),
             stop: match ended {
-                Ended::Whole { .. } => None,
+                Ended::Whole { .. } | Ended::OomKilled { .. } => None,
                 Ended::Protection { .. } => Some(RunStop::Protection),
             },
             curve: match &ended {
                 Ended::Whole { curve, .. } => curve.clone(),
-                Ended::Protection { .. } => Curve::default(),
+                Ended::Protection { .. } | Ended::OomKilled { .. } => Curve::default(),
             },
             after_stop: false,
             failed: false,
             shortfall: match ended {
                 Ended::Whole { shortfall, .. } | Ended::Protection { shortfall, .. } => shortfall,
+                Ended::OomKilled { .. } => None,
             },
         };
         (self.history.entry(run.repository.clone()))
