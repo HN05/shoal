@@ -1,7 +1,3 @@
-//! The recorded intent of a repository directory move: an operation of
-//! the repositories' operations table, recorded before the directory
-//! moves, switched once the records name its destination, and finished or
-//! rolled back from what is on disk.
 use std::{
     collections::BTreeMap,
     fs,
@@ -38,7 +34,6 @@ use super::steps::{MoveState, MoveSteps};
 use crate::operations::{RepositoryOperation, RepositoryOperationRecord, RepositoryOperations};
 use crate::{Repositories, daemon::Daemon, daemon::Records};
 
-/// What a repository directory's move records before the directory moves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveRecord {
     pub source: PathBuf,
@@ -46,13 +41,10 @@ pub struct MoveRecord {
     /// The source directory's identity, which a rename carries to the
     /// destination.
     pub source_id: String,
-    /// The identity of the reserved, empty destination.
     pub destination_id: String,
-    /// The state each workspace of the repository returns to.
     pub states: BTreeMap<SpaceId, WorkspaceState>,
 }
 
-/// A repository's move as its operation records it.
 struct Move {
     id: OperationId,
     repository: RepositoryId,
@@ -61,7 +53,6 @@ struct Move {
 }
 
 impl Move {
-    /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &RepositoryOperationRecord) -> Result<Self> {
         let state = operation.state()?;
         let id = operation.id;
@@ -77,7 +68,6 @@ impl Move {
     }
 }
 
-/// The repository's move, while it runs.
 fn recorded(state: &State, id: &RepositoryId) -> Result<Option<Move>> {
     let operations = operation_kinds::of_subject::<RepositoryOperations>(state, id);
     (operations.into_iter())
@@ -86,7 +76,6 @@ fn recorded(state: &State, id: &RepositoryId) -> Result<Option<Move>> {
         .transpose()
 }
 
-/// The directories repository moves reserved, which a failed move deletes.
 pub fn destinations(state: &State) -> Result<Vec<PathBuf>> {
     let kind = RepositoryOperationKind::Move;
     let moves = operation_kinds::of_kind::<RepositoryOperations>(state, kind);
@@ -96,7 +85,6 @@ pub fn destinations(state: &State) -> Result<Vec<PathBuf>> {
 }
 
 impl Repositories {
-    /// The repositories whose moves were recorded and have yet to finish.
     pub(super) fn pending_moves(&self) -> Vec<RepositoryId> {
         let state = self.store.state();
         let kind = RepositoryOperationKind::Move;
@@ -106,15 +94,11 @@ impl Repositories {
             .collect()
     }
 
-    /// Refuse a repository whose records show it in use, as
-    /// [`movable_records`] does.
     pub(super) fn movable_states(&self, id: &RepositoryId, running: Running) -> Result<()> {
         movable_records(&self.store.state(), &*self.records, id, running).map(drop)
     }
 
-    /// Reserve every workspace of the repository and record the move under
-    /// `registry`, unless something started using the repository since it
-    /// was checked.
+    /// Refused when something started using the repository since it was checked.
     pub(crate) async fn record_move(
         &self,
         id: &RepositoryId,
@@ -160,15 +144,11 @@ impl Repositories {
             .await
     }
 
-    /// Record that the directory reached its destination, which points
-    /// every record inside it there.
     pub(crate) async fn switch_move(&self, id: &RepositoryId, registry: &Claim) -> Result<()> {
         self.advance(id, Event::Moved, registry).await.map(drop)
     }
 
-    /// Roll back a move that did not complete, or finish one whose directory
-    /// reached its destination, from what its directories hold. Only
-    /// directories with their recorded identity are deleted. Callers hold
+    /// Only directories with their recorded identity are deleted. Callers hold
     /// the repository's Git gate and `registry`.
     pub(super) async fn finish_move(
         &self,
@@ -191,7 +171,6 @@ impl Repositories {
         self.advance(id, Event::StepEnded, registry).await.map(drop)
     }
 
-    /// Carry out the step `effect` of `moving`, which its state records.
     async fn carry_out(&self, daemon: &dyn Daemon, effect: Effect, moving: &Move) -> Result<()> {
         match effect {
             Effect::RemoveDestination => {
@@ -206,9 +185,6 @@ impl Repositories {
         }
     }
 
-    /// Decides how `event` changes the repository's move and records what
-    /// the decision changed under `registry`, returning the decision with
-    /// the move in the state it moved to, or none without a move.
     async fn advance(
         &self,
         id: &RepositoryId,
@@ -232,8 +208,6 @@ impl Repositories {
             .await
     }
 
-    /// Delete the source, a copy's original first, then repair the
-    /// worktrees' links and carry the agents' trust over.
     async fn settle(&self, daemon: &dyn Daemon, moving: &Move) -> Result<()> {
         // A copy's original goes first: copied worktrees' Git links still
         // resolve to it, and repair reconnects them only once it is gone.
@@ -250,8 +224,7 @@ impl Repositories {
         Ok(())
     }
 
-    /// Carry the agents' trust entries for the paths `moving` took to the
-    /// paths they have now; repeating it changes nothing.
+    /// Repeating it changes nothing.
     async fn move_agent_trust(&self, daemon: &dyn Daemon, moving: &Move) {
         let records = async {
             let repo = self.repository(&moving.repository).await?;
@@ -270,9 +243,8 @@ impl Repositories {
         }
     }
 
-    /// Repair Git's links between the checkout and its present worktrees,
-    /// held or worked in, including the seed's, then verify each worktree
-    /// is still its record's before recording its admin directory.
+    /// Verifies each worktree is still its record's before recording its
+    /// admin directory.
     async fn reconnect_worktrees(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
         let repo = self.repository(id).await?;
         let mut present = Vec::new();
@@ -294,8 +266,6 @@ impl Repositories {
     }
 }
 
-/// Records what `decision` changed of `moving`, the claim of this daemon
-/// run carrying out the step it starts.
 fn apply(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -331,7 +301,6 @@ fn apply(
     RepositoryOperations::claim(tx, id, claim.into())
 }
 
-/// Point every record inside the moved directory at the destination.
 fn point_at_destination(tx: &Write<'_>, records: &dyn Records, moving: &Move) -> Result<()> {
     let MoveRecord {
         source,
@@ -343,9 +312,8 @@ fn point_at_destination(tx: &Write<'_>, records: &dyn Records, moving: &Move) ->
     rebase_recorded_paths(tx, records, &moving.repository, source, destination)
 }
 
-/// Refuse `effect` of the move of `record`, which stands at `state`, unless
-/// what its directories hold now still decides it: a directory that went
-/// since the decision may have left the other one the only copy.
+/// A directory that went since the decision may have left the other one the
+/// only copy.
 fn ensure_still_due(state: MoveState, record: &MoveRecord, effect: Effect) -> Result<()> {
     let decision = decide::decide(state, record, &Event::Found(found(record)?))?;
     ensure!(
@@ -356,7 +324,6 @@ fn ensure_still_due(state: MoveState, record: &MoveRecord, effect: Effect) -> Re
     Ok(())
 }
 
-/// What the directories of the move of `record` hold now.
 fn found(record: &MoveRecord) -> Result<Found> {
     Ok(Found {
         source: is_directory(&record.source, &record.source_id)?,
@@ -365,8 +332,6 @@ fn found(record: &MoveRecord) -> Result<Found> {
     })
 }
 
-/// The paths of `repo` and its `worktrees` that the move of `record` took
-/// from its source, each as it was there with the one it has now.
 fn moved_paths(
     record: &MoveRecord,
     repo: &Repository,
@@ -397,8 +362,6 @@ fn utf8(path: &Path) -> Result<&str> {
     path.to_str().context("repository directory is not UTF-8")
 }
 
-/// Point what other subsystems record inside `source`, the directory of the
-/// repository `id` that moved, at `destination`.
 fn rebase_recorded_paths(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -411,10 +374,6 @@ fn rebase_recorded_paths(
     (records.approvals()).rebase_proposal_files(tx, source, destination)
 }
 
-/// Refuse a repository whose records show it in use: a lease that handed its
-/// checkout to a caller, a command or agent unless `running` lets the caller
-/// stop it, a chat, a queued launch or a starting CI job, or a workspace in
-/// another lifecycle operation. Returns each workspace's state.
 fn movable_records(
     state: &State,
     records: &dyn Records,
@@ -454,13 +413,10 @@ fn movable_records(
     Ok(activity.workspace_states)
 }
 
-/// Whether `path` is still the real directory recorded as `identity`.
 fn is_directory(path: &Path, identity: &str) -> Result<bool> {
     Ok(is_real_directory(path)? && has_directory_identity(path, identity)?)
 }
 
-/// Delete `path` when it is the directory recorded as `identity`, leaving a
-/// replacement alone.
 fn remove_recorded(path: &Path, identity: &str) -> Result<()> {
     if is_directory(path, identity)? {
         fs::remove_dir_all(path).with_context(|| format!("remove {}", path.display()))?;

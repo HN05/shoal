@@ -8,7 +8,6 @@ use crate::{
     stand_in::{self, Fixture},
 };
 
-/// The `root_dir` the fixture's repositories move into.
 fn new_root(fixture: &Fixture) -> Result<std::path::PathBuf> {
     Ok(fs::canonicalize(fixture.root.path())?.join("new"))
 }

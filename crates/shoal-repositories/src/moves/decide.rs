@@ -1,35 +1,25 @@
-//! The decisions of a repository directory's move: pure functions of where
-//! it stands, its record and an event, which return its next state, what
-//! its transaction changes and the step that follows.
 use anyhow::{Result, bail};
 
 use super::intent::MoveRecord;
 use super::steps::MoveState;
 
-/// What happens to a move: a step's result, or what resuming it found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
-    /// The directory reached its destination, renamed or copied whole.
+    /// Renamed or copied whole.
     Moved,
-    /// What the move's directories hold now.
     Found(Found),
-    /// The step its state names ended.
     StepEnded,
 }
 
-/// What a move's directories hold, by the identities its record keeps.
+/// What the move's directories hold, by the identities its record keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Found {
-    /// The source is still the repository's directory.
     pub source: bool,
-    /// The destination is the source directory, renamed.
     pub renamed: bool,
-    /// The destination is the reserved directory, which a copy fills.
+    /// A copy fills the reserved directory.
     pub reserved: bool,
 }
 
-/// What a decision changes, and the step the shell carries out after the
-/// commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Decision {
     pub next: Next,
@@ -37,29 +27,24 @@ pub struct Decision {
     pub effect: Option<Effect>,
 }
 
-/// Where the move goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
     Stay,
     Move(MoveState),
-    /// It is over, its operation forgotten.
     Finish,
 }
 
-/// What the transaction changes besides the move's own state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     /// Point the repository's records, and what other subsystems record
     /// inside its directory, at the destination.
     PointAtDestination,
-    /// Return each workspace to the state the record keeps for it.
     RestoreStates,
 }
 
-/// The step that follows a decision, recorded as the state it moved to.
+/// Recorded as the state it moved to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// Delete the destination while it is the reserved directory.
     RemoveDestination,
     /// Delete the source while it is the repository's directory, then
     /// reconnect the worktrees and carry the agents' trust over.
@@ -92,10 +77,9 @@ impl Decision {
     }
 }
 
-/// How `event` changes the move of `record` that stands at `state`. Its
-/// point of no return is the switch: until the records name the
-/// destination, a source still in place rolls the move back. Nothing
-/// deletes the destination unless the source is in place.
+/// Its point of no return is the switch: until the records name the
+/// destination, a source still in place rolls the move back. Nothing deletes
+/// the destination unless the source is in place.
 pub fn decide(state: MoveState, record: &MoveRecord, event: &Event) -> Result<Decision> {
     use MoveState::{Moving, RollingBack, Switched};
     Ok(match (state, event) {

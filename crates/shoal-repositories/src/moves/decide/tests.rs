@@ -12,7 +12,6 @@ fn record() -> MoveRecord {
     }
 }
 
-/// Every event, with each combination of what the directories hold.
 fn events() -> Vec<Event> {
     let mut events = vec![Event::Moved, Event::StepEnded];
     for bits in 0..8 {

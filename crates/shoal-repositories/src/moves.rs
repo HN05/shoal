@@ -1,5 +1,5 @@
-//! Moving repository directories into a new `root_dir`. Intent is recorded
-//! before anything moves, so an interrupted move finishes or rolls back.
+//! Intent is recorded before anything moves, so an interrupted move finishes
+//! or rolls back.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -32,11 +32,7 @@ pub mod paths;
 mod steps;
 
 impl Repositories {
-    /// The repositories [`Self::move_all`] would move into `root`, or the
-    /// configured `root_dir`, in `layout`, the chats without a repository
-    /// whose files it would move there, and the executions running in them,
-    /// which must stop first, refusing as the move would before anything
-    /// moves or changes.
+    /// Refuses as the move would, before anything moves or changes.
     pub async fn plan_moves(
         &self,
         daemon: &dyn Daemon,
@@ -75,11 +71,8 @@ impl Repositories {
         })
     }
 
-    /// Move every repository directory outside the configured `root_dir` in
-    /// `layout` into it, with the workspaces and clone inside, and the files
-    /// of the chats without a repository, then link a root these moves
-    /// emptied to the directory Spotlight skips. Each repository and chat
-    /// must be idle; all are checked before the first moves.
+    /// Each repository and chat must be idle; all are checked before the first
+    /// moves.
     pub async fn move_all(
         &self,
         daemon: &dyn Daemon,
@@ -113,11 +106,9 @@ impl Repositories {
         Ok(moved)
     }
 
-    /// What preparing `target` changes and the repositories outside its
-    /// destination, after finishing interrupted moves; refused unless every
-    /// one of them can move and a root to link would be empty once they,
-    /// and the files of the chats without a repository, have. Callers hold
-    /// the `registry` claim.
+    /// Refused unless every one of them can move and a root to link would be
+    /// empty once they, and the files of the chats without a repository, have.
+    /// Callers hold the `registry` claim.
     async fn movable_repositories(
         &self,
         daemon: &dyn Daemon,
@@ -145,14 +136,11 @@ impl Repositories {
         Ok((plan, moving))
     }
 
-    /// Finish or roll back every move a stopped daemon or failed attempt
-    /// left, from the state each recorded.
     pub async fn finish_moves(&self, daemon: &dyn Daemon) -> Result<()> {
         let registry = self.claims.registry().await?;
         self.finish_pending_moves(daemon, &registry).await
     }
 
-    /// [`Self::finish_moves`], whose caller holds the `registry` claim.
     async fn finish_pending_moves(&self, daemon: &dyn Daemon, registry: &Claim) -> Result<()> {
         for id in self.pending_moves() {
             let _path = self.gates.lock_repository_path(&id).await;
@@ -184,8 +172,6 @@ impl Repositories {
         plan_root(target, &state, &recorded, None).await
     }
 
-    /// Refuse a repository whose directory is missing or in use, or whose
-    /// workspaces are busy or not verifiably its own.
     async fn check_movable(
         &self,
         daemon: &dyn Daemon,
@@ -221,8 +207,6 @@ impl Repositories {
         Ok(())
     }
 
-    /// The processes that stopping the repository's commands and agents
-    /// ends, when `running` has the caller stop them first.
     async fn stopping_processes(&self, id: &RepositoryId, running: Running) -> Result<Vec<u32>> {
         if running == Running::Refused {
             return Ok(Vec::new());
@@ -307,7 +291,6 @@ impl Repositories {
         })
     }
 
-    /// Keep permit hooks, which run in the workspaces, from starting.
     async fn exclude_resource_hooks(&self, workspaces: &[Workspace]) -> Result<Claim> {
         let ids = workspaces.iter().map(|workspace| &workspace.id);
         (self.claims)
@@ -315,9 +298,6 @@ impl Repositories {
             .await
     }
 
-    /// Reserve the destination in `root` and record the move under
-    /// `registry`, giving up the reservation when the move cannot be
-    /// recorded.
     async fn begin_move(
         &self,
         id: &RepositoryId,
@@ -334,8 +314,8 @@ impl Repositories {
         Ok(destination)
     }
 
-    /// Reserve the source directory's name in `root`, suffixed when taken,
-    /// including by a recorded workspace whose directory is gone.
+    /// Suffixed when taken, including by a recorded workspace whose directory is
+    /// gone.
     async fn reserve_destination(&self, root: &Path, source: &Path) -> Result<PathBuf> {
         let name = source
             .file_name()
@@ -349,15 +329,13 @@ impl Repositories {
     }
 }
 
-/// Whether the repository's directory lies outside `root`.
 fn outside(repo: &Repository, root: &Path) -> bool {
     repo.workspaces_dir.parent() != Some(root)
 }
 
-/// The processes of `executions`, running in `workspaces`, which stopping
-/// them ends: those a stop would signal, their wrappers and the processes
-/// that started the wrappers, such as a terminal session that closes with
-/// them. The executions whose wrappers are `agents` own their agents.
+/// Those a stop would signal, their wrappers and the processes that started
+/// the wrappers, such as a terminal session that closes with them. The
+/// executions whose wrappers are `agents` own their agents.
 async fn execution_processes(
     inventories: &process::identity::Inventories,
     executions: &[Execution],
