@@ -71,6 +71,14 @@ impl Forecast {
         self.matcher.rest()
     }
 
+    /// The bytes the run is predicted to hold in each step from now, running
+    /// `units` at once, with `margin` bytes for how far its key's predictions
+    /// miss; none while it predicts nothing.
+    pub fn memory_rest(&self, units: u32, margin: u64) -> Option<Profile> {
+        self.prediction()?;
+        Some(self.rest()?.memory(units, margin))
+    }
+
     /// What the run is expected to hold in each step from its start, while
     /// it has yet to start.
     pub fn waiting_profile(&self) -> Option<&Profile> {

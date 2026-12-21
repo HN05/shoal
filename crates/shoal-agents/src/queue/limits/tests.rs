@@ -2589,4 +2589,34 @@ fn a_predicted_command_counts_its_margin_in_every_step() {
     assert_eq!(admit(&[], &queue, &predicted(7 * GIB), false), ["next"]);
 }
 
+/// The settings of a machine under `load`, its other settings left out.
+fn under(load: &str) -> config::machine::Machine {
+    serde_json::from_value(serde_json::json!({ "load": load })).unwrap()
+}
+
+#[test]
+fn swap_covers_the_pooled_margins_and_full_plans_the_rest_of_its_margin() {
+    // (load, free swap, pooled margins) -> (covered, planned overrun), in GiB.
+    let cases = [
+        (("light", 8, 4), (0, 0)),
+        (("balanced", 8, 0), (0, 0)),
+        (("balanced", 8, 4), (4, 0)),
+        (("balanced", 2, 4), (2, 0)),
+        (("full", 8, 0), (0, 8)),
+        (("full", 8, 3), (3, 5)),
+        (("full", 2, 4), (2, 0)),
+    ];
+    for ((load, swap_free, pool), expected) in cases {
+        let machine = under(load);
+        let (swap_free, pool) = (swap_free * GIB, pool * GIB);
+        let covered = covered_reserve(&machine, swap_free, pool);
+        let planned = planned_overrun(&machine, swap_free, pool).bytes;
+        assert_eq!(
+            (covered / GIB, planned / GIB),
+            expected,
+            "{load} with {swap_free} free and {pool} pooled"
+        );
+    }
+}
+
 mod recorded;

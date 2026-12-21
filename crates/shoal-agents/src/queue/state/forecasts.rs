@@ -19,10 +19,9 @@ impl OneShot {
     /// the jobs it runs, its margin included, none where
     /// [`Self::prediction`] is none.
     pub(super) fn rest(&self) -> Option<Profile> {
-        self.prediction()?;
-        let rest = self.forecast.as_ref()?.rest()?;
+        self.admitted.borrow().as_ref()?;
         let jobs = self.controlled().map_or(1, |held| held.jobs());
-        Some(rest.memory(jobs, self.margin()))
+        self.forecast.as_ref()?.memory_rest(jobs, self.margin())
     }
 
     /// What the run is expected to hold in each step from its start, while

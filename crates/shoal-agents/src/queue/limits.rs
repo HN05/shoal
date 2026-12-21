@@ -22,6 +22,7 @@ use crate::capacity;
 use crate::capacity::Activity;
 use crate::capacity::MachineCap;
 use crate::capacity::Unfit;
+use crate::config;
 use crate::config::MachineLimit;
 use crate::config::RunLimit;
 use crate::config::overload::Overload;
@@ -1633,33 +1634,19 @@ impl Agents {
         Ok((Measured { sample, memory }, cap, activities))
     }
 
-    /// The bytes of the reserve for the running work's mispredictions,
-    /// its margins pooled into `pool`, that free swap on disk holds, where
-    /// `load` lets it.
     fn covered_reserve(&self, daemon: &dyn Daemon, pool: u64) -> u64 {
-        match pool > 0 {
-            true => pool.min(self.reserve_swap(daemon)),
-            false => 0,
-        }
+        let swap_free = daemon.memory().disk_swap_free();
+        covered_reserve(&self.config.current().machine, swap_free, pool)
     }
 
-    /// How far admission may plan the work's memory past the warning
-    /// threshold, and for how long: what the overrun margin leaves once
-    /// swap on disk holds the running work's margins, pooled into `pool`.
     fn planned_overrun(&self, daemon: &dyn Daemon, pool: u64) -> Overrun {
-        let swap = daemon.memory().disk_swap_free();
-        let margin = self.config.current().machine.planned_overrun(swap);
-        let covered = self.covered_reserve(daemon, pool);
-        Overrun::of(margin.bytes.saturating_sub(covered), margin.lasts)
+        let swap_free = daemon.memory().disk_swap_free();
+        planned_overrun(&self.config.current().machine, swap_free, pool)
     }
 
-    /// The free swap on disk that may hold the reserve for mispredictions,
-    /// none where `load` keeps the reserve in RAM.
     pub(super) fn reserve_swap(&self, daemon: &dyn Daemon) -> u64 {
-        match self.config.current().machine.swap_covers_reserve() {
-            true => daemon.memory().disk_swap_free(),
-            false => 0,
-        }
+        let swap_free = daemon.memory().disk_swap_free();
+        reserve_swap(&self.config.current().machine, swap_free)
     }
 
     /// The machine's busy CPU over the CPU warning's window, against the level
@@ -1710,5 +1697,42 @@ fn starts_in_won_slot(work: Work, won: bool) -> bool {
     won && matches!(work, Work::Launch { .. } | Work::Restore { .. })
 }
 
+/// The free swap on disk, of `swap_free` bytes, that may hold the reserve
+/// for mispredictions under `machine`: none where `load` keeps the reserve
+/// in RAM.
+pub(crate) fn reserve_swap(machine: &config::machine::Machine, swap_free: u64) -> u64 {
+    match machine.swap_covers_reserve() {
+        true => swap_free,
+        false => 0,
+    }
+}
+
+/// The bytes of the reserve for the running work's mispredictions, its
+/// margins pooled into `pool`, that `swap_free` bytes of free swap on disk
+/// hold under `machine`.
+pub(crate) fn covered_reserve(
+    machine: &config::machine::Machine,
+    swap_free: u64,
+    pool: u64,
+) -> u64 {
+    match pool > 0 {
+        true => pool.min(reserve_swap(machine, swap_free)),
+        false => 0,
+    }
+}
+
+/// How far admission may plan the work's memory past the warning
+/// threshold under `machine`, and for how long, with `swap_free` bytes of
+/// swap on disk free: what the overrun margin leaves once swap holds the
+/// running work's margins, pooled into `pool`.
+pub(crate) fn planned_overrun(
+    machine: &config::machine::Machine,
+    swap_free: u64,
+    pool: u64,
+) -> Overrun {
+    let margin = machine.planned_overrun(swap_free);
+    let covered = covered_reserve(machine, swap_free, pool);
+    Overrun::of(margin.bytes.saturating_sub(covered), margin.lasts)
+}
 #[cfg(test)]
 mod tests;

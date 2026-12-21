@@ -520,25 +520,56 @@ pub struct RunningMeasured {
     pub rest: Option<Profile>,
 }
 
-impl RunningMeasured {
+/// A running command or seed build as admission predicts what it holds.
+pub struct PredictedRun<'a> {
+    /// What admission counts it at.
+    pub counted: u64,
+    /// The memory, in bytes, it holds now.
+    pub using: u64,
+    /// The bytes it keeps until it ends whatever its rest predicts: its
+    /// margin, and what its end leaves in RAM.
+    pub kept: u64,
+    /// What it is predicted to hold in each step from now, its margin
+    /// included, where its curve matches earlier runs of its key.
+    pub rest: Option<&'a Profile>,
+}
+
+impl PredictedRun<'_> {
     /// What it is predicted to hold in each step from now: its predicted
     /// rest, never above what it counts at, below what it holds now in the
-    /// first step, or below its margin and what its end leaves in RAM until
-    /// it ends; else what it counts at throughout.
+    /// first step, or below what it keeps until it ends; else what it
+    /// counts at throughout.
     pub fn usage(&self) -> Profile {
-        let counted = self.counted();
-        let Some(rest) = &self.rest else {
-            return Profile::flat(counted);
+        let Some(rest) = self.rest else {
+            return Profile::flat(self.counted);
         };
-        let leaves = (self.swapped.saturating_add(self.cached)).saturating_add(self.margin);
-        (rest.capped(counted).at_least(leaves.min(counted))).holding_now(self.using)
+        let kept = self.kept.min(self.counted);
+        (rest.capped(self.counted).at_least(kept)).holding_now(self.using)
     }
 
     /// What its predicted rest leaves beyond what it counts at, in each step
     /// from now.
     pub fn relief(&self) -> Profile {
-        let counted = self.counted();
-        self.usage().map(|bytes| counted.saturating_sub(bytes))
+        self.usage().map(|bytes| self.counted.saturating_sub(bytes))
+    }
+}
+
+impl RunningMeasured {
+    pub fn usage(&self) -> Profile {
+        self.predicted().usage()
+    }
+
+    pub fn relief(&self) -> Profile {
+        self.predicted().relief()
+    }
+
+    fn predicted(&self) -> PredictedRun<'_> {
+        PredictedRun {
+            counted: self.counted(),
+            using: self.using,
+            kept: (self.swapped.saturating_add(self.cached)).saturating_add(self.margin),
+            rest: self.rest.as_ref(),
+        }
     }
 
     /// What admission counts it at: what it is expected to use, or holds
