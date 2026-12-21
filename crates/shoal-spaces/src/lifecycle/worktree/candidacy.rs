@@ -1,5 +1,3 @@
-//! The worktree's part of cleanup candidacy: its commands and leases, its
-//! Git state and files, and the processes working in it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -47,8 +45,6 @@ async fn worktree_cleanup_reason(check: &RemovalCheck) -> Result<Option<CleanupR
     })
 }
 
-/// Leaves out the wrappers waiting to restore the idle agents of
-/// `executions`.
 async fn directory_in_use(
     path: &Path,
     executions: &CleanupExecutions,
@@ -58,9 +54,7 @@ async fn directory_in_use(
     Ok(!users.activity_except(path, &wrappers).await?.is_empty())
 }
 
-/// The repository's shared Git directory and the default branch, `None`
-/// while that does not resolve. A removal, which inspects its worktree
-/// several times, reads them once.
+/// A removal, which inspects its worktree several times, reads these once.
 pub struct Baseline {
     common_dir: CommonDir,
     default_branch: Option<DefaultBranch>,
@@ -73,9 +67,7 @@ impl Baseline {
 }
 
 pub struct CleanupExecutions {
-    /// Those other than the idle restores, which keep the workspace.
     running: usize,
-    /// The restores of idle agents, with those a removal stopped.
     idle: Vec<IdleRestore>,
 }
 
@@ -135,9 +127,6 @@ impl Spaces {
         .await
     }
 
-    /// Tells the restores of idle agents, which keep it from no cleanup,
-    /// from the others. `cancelled` are the idle restores a removal stopped,
-    /// whose records and exiting wrappers it still disregards.
     pub async fn cleanup_executions(
         &self,
         daemon: &dyn Daemon,
@@ -172,10 +161,7 @@ impl Spaces {
         Ok(executions)
     }
 
-    /// HEAD, or the first reason the worktree keeps the workspace. Inspects
-    /// under `FileAccess::checked`: commands and leases, Git state, then the
-    /// processes in it, read from `users`, since Git state rules out most
-    /// worktrees. `cancelled` are the restores a removal stopped.
+    /// Git state comes before the processes, since it rules out most worktrees.
     pub async fn idle_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -208,11 +194,6 @@ impl Spaces {
             .await
     }
 
-    /// HEAD, inspected under `FileAccess::checked`. `None` unless the
-    /// worktree is unused, merged into the default branch, with no Git
-    /// operation under way, no workspace stacked on it, and any unsaved
-    /// files left over from merged work. `cancelled` are the restores a
-    /// removal stopped, and `users` gives the processes in the worktree.
     pub async fn merged_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -258,8 +239,6 @@ impl Spaces {
             .await
     }
 
-    /// Inspected under `FileAccess::checked`. `None` when its commands,
-    /// leases or a process `users` finds in it keep it.
     pub async fn idle_timer_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -289,8 +268,8 @@ impl Spaces {
     }
 }
 
-/// Running commands keep the worktree. Saved stopped work and idle restores
-/// do not imply use, and the space's state holds its leases.
+/// Saved stopped work and idle restores do not imply use, and the space's state
+/// holds its leases.
 fn usage_reason(executions: &CleanupExecutions) -> Option<CleanupReason> {
     (executions.running > 0).then_some(CleanupReason::RunningCommands)
 }

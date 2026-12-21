@@ -8,8 +8,6 @@ use crate::state::WorkspaceState::Ready;
 fn a_stopped_removal_retains_only_a_workspace_it_still_holds() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
-    // A removal held `held` when the daemon stopped; `other` an operation
-    // made ready again before the daemon retains it.
     for id in ["held", "other"] {
         seeds::ready_workspace(&tx, "r", id, id).unwrap();
         put_workspace(&tx, &id.into(), Removing).unwrap();

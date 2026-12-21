@@ -1,6 +1,3 @@
-//! Removing a space, whichever removes it: reserving it, checking it again
-//! at each step, stopping its agent, removing the spaces below it, then its
-//! worktree where it has one, and deleting its record.
 use super::CompletedAncestor;
 use super::refused::Refused;
 use super::worktree::{WorktreeRemoval, WorktreeStage};
@@ -29,8 +26,6 @@ use shoal_refs::CommitId;
 use shoal_store::Read;
 use std::collections::BTreeMap;
 
-/// Refuses when the user confirmed `removal` without one of the spaces the
-/// removal takes first.
 fn ensure_confirmed(parent: &str, children: &[SpaceRef], removal: Removal<'_>) -> Result<()> {
     let Some(confirmed) = removal.confirmed_children() else {
         return Ok(());
@@ -45,8 +40,6 @@ fn ensure_confirmed(parent: &str, children: &[SpaceRef], removal: Removal<'_>) -
     Err(Refused(joined).into())
 }
 
-/// The spaces below a removal took, its own worktree's removal, and the
-/// removals of the worktrees its record took as their last holder.
 type Removed = (
     Vec<SpaceName>,
     Option<(WorktreeStage, WorktreeRemoval)>,
@@ -54,9 +47,7 @@ type Removed = (
 );
 
 pub struct SpaceRemoval {
-    /// Each after those below it.
     pub children: Vec<SpaceName>,
-    /// None for a space without a worktree.
     pub worktree: Option<WorktreeRemoval>,
 }
 
@@ -66,7 +57,6 @@ impl SpaceRemoval {
         Ok(worktree.with_children(self.children))
     }
 
-    /// A space without a worktree had no branch to delete.
     pub fn result(self) -> RemovalResult {
         match self.worktree {
             Some(worktree) => worktree.with_children(self.children),
@@ -82,8 +72,6 @@ impl SpaceRemoval {
 }
 
 impl Spaces {
-    /// Takes the spaces below first, and deletes only the `unsaved` work the
-    /// caller saw.
     pub async fn remove_selected(
         &self,
         daemon: &dyn Daemon,
@@ -103,11 +91,10 @@ impl Spaces {
         self.remove_requested(daemon, selector, removal).await
     }
 
-    /// Ends a space that lives on on another machine. Takes only the spaces
-    /// `taking` names before it: one that appears in it or below it
-    /// meanwhile retains them all. Ending a move, it refuses at its last
-    /// check, after the removal hooks, once a workspace differs from its
-    /// checkpoint in `moved`, which the other machine imported.
+    /// One space that appears in `taking` or below it meanwhile retains them
+    /// all. Ending a move, it refuses at its last check, after the removal
+    /// hooks, once a workspace differs from its checkpoint in `moved`, which
+    /// the other machine imported.
     pub async fn remove_selected_taking(
         &self,
         daemon: &dyn Daemon,
@@ -129,8 +116,8 @@ impl Spaces {
         self.remove_requested(daemon, selector, removal).await
     }
 
-    /// The repository's removal holds its Git gate and waited for the
-    /// creations under way to end.
+    /// The repository's removal holds its Git gate and waited for the creations
+    /// under way to end.
     pub async fn remove_for_repository(
         &self,
         daemon: &dyn Daemon,
@@ -148,8 +135,6 @@ impl Spaces {
         Ok(self.remove_space(daemon, id, removal).await?.result())
     }
 
-    /// Refuses while the space has holds, which are the user's and host
-    /// apps'.
     pub async fn remove_unheld(
         &self,
         daemon: &dyn Daemon,
@@ -169,9 +154,6 @@ impl Spaces {
         self.remove_requested(daemon, selector, removal).await
     }
 
-    /// The spaces it takes first, deepest first, and what removing its
-    /// worktree would discard, with the changed files when
-    /// `include_changes`.
     pub async fn check_manual_removal(
         &self,
         daemon: &dyn Daemon,
@@ -188,7 +170,6 @@ impl Spaces {
         };
         let mut children = self.spaces_taken_with(&space.id).await?;
         children.reverse();
-        // Those on other machines go first, each with the spaces below it.
         let elsewhere = daemon.hub().descendants_elsewhere(&space.id).await?;
         children.splice(0..0, elsewhere);
         let disposable_children = self.disposable_among(&children).await?;
@@ -210,10 +191,6 @@ impl Spaces {
         Ok(disposable)
     }
 
-    /// Removes the space as the child of a removal of the space above it on
-    /// another machine. Leaves the user's holds when `refuse_holds`, and
-    /// takes only the spaces below it that `confirmed` names, when it names
-    /// them.
     pub async fn remove_as_child(
         &self,
         daemon: &dyn Daemon,
@@ -245,8 +222,6 @@ impl Spaces {
             .result())
     }
 
-    /// Removes only once the grace period ends, except for disk space and
-    /// the user's request. `Ok(false)` while it runs.
     pub async fn remove_unused(
         &self,
         daemon: &dyn Daemon,
@@ -277,7 +252,6 @@ impl Spaces {
         .await
     }
 
-    /// Removes only once the grace period ends. `Ok(false)` while it runs.
     pub async fn remove_completed(
         &self,
         daemon: &dyn Daemon,
@@ -293,7 +267,6 @@ impl Spaces {
         self.remove_after_grace(daemon, space, removal).await
     }
 
-    /// Removes only once the grace period ends. `Ok(false)` while it runs.
     pub async fn remove_under_completed(
         &self,
         daemon: &dyn Daemon,
@@ -327,10 +300,10 @@ impl Spaces {
             .map(|_| true)
     }
 
-    /// The first attempt that passes removal's initial checks starts the
-    /// grace period, so it never runs while the space could not go. A
-    /// failing check fails the attempt: removal would check again, and pass
-    /// without any grace period once the work had changed in between.
+    /// The first attempt that passes removal's initial checks starts the grace
+    /// period, so it never runs while the space could not go. A failing check
+    /// fails the attempt: removal would check again, and pass without any grace
+    /// period once the work had changed in between.
     async fn grace_running(
         &self,
         daemon: &dyn Daemon,
@@ -362,8 +335,6 @@ impl Spaces {
         Ok(crate::time::UnixTime::now() < cleanup_at)
     }
 
-    /// Reserves the space so nothing restores or changes it meanwhile, and
-    /// gives the reservation up on failure.
     pub async fn remove_space(
         &self,
         daemon: &dyn Daemon,
@@ -374,9 +345,7 @@ impl Spaces {
             .await
     }
 
-    /// [`Self::remove_space`], refused unless `guard` passes in a read made
-    /// once the space is reserved, before anything else: what the guard
-    /// reads then stays as it was while the removal goes on.
+    /// What the guard reads then stays as it was while the removal goes on.
     pub async fn remove_space_guarded(
         &self,
         daemon: &dyn Daemon,
@@ -387,9 +356,6 @@ impl Spaces {
         (self.remove_space_with(daemon, id, removal, guard, |_| Ok(()))).await
     }
 
-    /// Calls `checked` with the reserved space once it passes removal's
-    /// first checks, before the removal changes anything. Its failure fails
-    /// the removal.
     pub(super) async fn remove_space_checked(
         &self,
         daemon: &dyn Daemon,
@@ -400,8 +366,6 @@ impl Spaces {
         (self.remove_space_with(daemon, id, removal, |_| Ok(()), checked)).await
     }
 
-    /// A refusal, from its reservation's guard to its last check, ends a
-    /// started removal of the space.
     async fn remove_space_with(
         &self,
         daemon: &dyn Daemon,
@@ -490,16 +454,8 @@ impl Spaces {
         }
     }
 
-    /// Checks, stops the agent and commands, checks again, removes the spaces
-    /// below, here and on other machines, then once a last check passes
-    /// keeps the removal record, removes the worktree and deletes the
-    /// space's record, or for a conversion replaces it with the chat's.
-    /// Checking again after the reservation keeps a space restored
-    /// meanwhile from going by an unattended removal. `checked`
-    /// learns that the first checks passed. `replaced` is the lifecycle
-    /// state the reservation replaced, and `held` each worktree whose worker
-    /// is gone that goes with the space's record, with the state its
-    /// reservation replaced.
+    /// Checking again after the reservation keeps a space restored meanwhile
+    /// from going by an unattended removal.
     async fn remove_reserved(
         &self,
         daemon: &dyn Daemon,
@@ -520,7 +476,6 @@ impl Spaces {
         let held = self.begin_held_removals(daemon, held, removal).await?;
         let id = &space.id;
         let cause = (worktree.as_ref()).map_or(removal.cause(), |stage| stage.cause(removal));
-        // A conversion's own event records what became of the space.
         if !removal.converts() {
             crate::events::record_removal_start(&self.store, id, cause).await?;
         }
@@ -616,10 +571,6 @@ impl Spaces {
         Ok((children, worktree, held))
     }
 
-    /// Whether each worktree of `held` can no longer be ready after the
-    /// removal failed with `error`, as [`Self::failed_worktree_removal`]
-    /// says, forgetting the record of each whose directory is still there.
-    /// Returns those that cannot, and `error`.
     async fn failed_held_removals(
         &self,
         held: &[(Workspace, WorkspaceState)],
@@ -671,7 +622,6 @@ impl Spaces {
             .await
     }
 
-    /// A conversion replaces the record with the one of the kind it becomes.
     async fn end_space_record(
         &self,
         daemon: &dyn Daemon,
@@ -697,7 +647,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Those below it; none for a conversion, which keeps them.
     async fn taken_with(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<SpaceRef>> {
         match removal.converts() {
             true => Ok(Vec::new()),
@@ -705,9 +654,6 @@ impl Spaces {
         }
     }
 
-    /// Also stops what else runs in its worktree. Keeps the agent for the
-    /// removal record, unless its worktree's directory is gone. A CI job
-    /// the space runs ends through its forge before its runner stops.
     async fn stop_for_removal(
         &self,
         daemon: &dyn Daemon,
@@ -730,8 +676,6 @@ impl Spaces {
         (self.stop_space_agent(daemon, space, removal.stop_policy(), &request)).await
     }
 
-    /// Disregards the `cancelled` restores, which the caller already
-    /// stopped. Returns the worktree's inspection the removal proceeds with.
     async fn check_space_and_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -751,13 +695,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses an unattended removal while something keeps the space. Refuses
-    /// any while processes of its stopped agent run on, or, first, while a
-    /// space below it is in a stalled directory a sweep skips. Refuses
-    /// automatic cleanup once the space changed from its snapshot,
-    /// completion cleanup once the completion changed, and an ancestor's
-    /// completion while spaces remain below, which go first under the same
-    /// completion, or once that completion no longer takes it.
     async fn check_space_removal(
         &self,
         daemon: &dyn Daemon,
@@ -784,7 +721,6 @@ impl Spaces {
             ensure_confirmed(&space.name, &below, removal)?;
             self.ensure_none_stalled_below(below, removal).await?;
         }
-        // Only a worktree runs removal hooks.
         let when = match (stage, space.worktree()) {
             (Stage::Final, None) => "while the spaces below it went",
             _ => stage.change(),
@@ -847,10 +783,7 @@ impl Spaces {
         Ok(())
     }
 
-    /// Only for a removal that [skips stalled](Removal::skips_stalled)
-    /// spaces: refuses while a space below has a worktree in a directory
-    /// whose file access stalled. The sweep's own pass of that space
-    /// rechecks it.
+    /// The sweep's own pass of that space rechecks it.
     async fn ensure_none_stalled_below(
         &self,
         children: Vec<SpaceRef>,
@@ -861,8 +794,6 @@ impl Spaces {
         }
         let mut pending = children;
         while let Some(child) = pending.pop() {
-            // A space without a worktree has no directory of its own; those
-            // below it may.
             if let Some(space) = self.find_space(&child.id).await?
                 && let Some(workspace) = space.to_workspace()
             {
@@ -873,10 +804,9 @@ impl Spaces {
         Ok(())
     }
 
-    /// Removes each after those below it and returns their names in that
-    /// order. The first that fails stops the rest and retains the parent, so
-    /// no space outlives its parent. Each reservation refuses children below
-    /// its space, so none appears in one whose children were listed.
+    /// The first that fails stops the rest and retains the parent, so no space
+    /// outlives its parent. Each reservation refuses children below its space,
+    /// so none appears in one whose children were listed.
     async fn remove_children(
         &self,
         daemon: &dyn Daemon,
@@ -887,7 +817,6 @@ impl Spaces {
         ensure_confirmed(parent, &children, removal)?;
         let mut removed = Vec::new();
         for child in children {
-            // One gone meanwhile leaves nothing to take.
             if self.find_space(&child.id).await?.is_none() {
                 continue;
             }

@@ -1,7 +1,3 @@
-//! Removing a workspace's worktree when the workspace becomes a chat, or a
-//! CI job's workspace gives way to its task space again: the path every
-//! removal takes, committing the space's new kind in place of the
-//! workspace's record instead of deleting it.
 use super::{Chat, ConvertedTo, Removal};
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -16,8 +12,6 @@ use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::space_ids::SpaceId;
 
 impl Spaces {
-    /// Removes as `shoal rm` does, once a checkpoint keeps HEAD and unsaved
-    /// files, keeping the branch and the spaces below.
     pub async fn convert_worktree_to_chat(
         &self,
         daemon: &dyn Daemon,
@@ -34,10 +28,6 @@ impl Spaces {
         (self.remove_space(daemon, id, removal).await?).workspace_result()
     }
 
-    /// Removes the worktree of the workspace `id`, whose agent never ran,
-    /// for every space, as `shoal rm` does once a checkpoint keeps HEAD and
-    /// unsaved files, keeping the branch and the spaces below. The space
-    /// becomes `chat`, which starts no agent.
     pub async fn remove_worktree_of_agentless(
         &self,
         daemon: &dyn Daemon,
@@ -50,9 +40,6 @@ impl Spaces {
         (self.remove_space(daemon, id, removal).await?).workspace_result()
     }
 
-    /// Removes the worktree of the CI job's workspace `id`, whose claim gave
-    /// way before the job started, and gives the space back to the job as
-    /// the task space it waits in, with its number and queue entry.
     pub async fn return_job_workspace(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let removal = Removal::Converted {
             to: ConvertedTo::Task(SpaceTask::CiJob),
@@ -61,8 +48,7 @@ impl Spaces {
         Ok(())
     }
 
-    /// Tells the coordinator above `space` that its worktree went, so
-    /// nobody resumes the space expecting its agent there.
+    /// Nobody then resumes the space expecting its agent there.
     pub(super) async fn tell_worktree_removed(&self, daemon: &dyn Daemon, space: &Space) {
         let (Some(parent), Some(worktree)) = (&space.parent, space.worktree()) else {
             return;
@@ -90,7 +76,6 @@ impl Spaces {
         }
     }
 
-    /// Returns what follows the replacement.
     pub(super) async fn commit_conversion(
         &self,
         id: &SpaceId,

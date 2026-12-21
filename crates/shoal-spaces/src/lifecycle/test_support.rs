@@ -1,5 +1,3 @@
-//! Cleanup and removal of the space an ID or selector names, as tests drive
-//! them.
 use super::Removal;
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -19,7 +17,6 @@ impl Spaces {
         (self.find_space(id).await?).with_context(|| format!("no space {id}"))
     }
 
-    /// Scans the processes in its worktree.
     pub async fn cleanup_snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -54,7 +51,6 @@ impl Spaces {
         (self.idle_candidacy(daemon, &space, &DirectoryUsers::default(), &[])).await
     }
 
-    /// [`Self::remove_unused`] of the space `selector` names.
     pub async fn remove_unused_by(
         &self,
         daemon: &dyn Daemon,
@@ -108,7 +104,6 @@ impl Spaces {
             .map(drop)
     }
 
-    /// [`Self::remove_completed`] of the space `id`.
     pub async fn remove_completed_by(
         &self,
         daemon: &dyn Daemon,

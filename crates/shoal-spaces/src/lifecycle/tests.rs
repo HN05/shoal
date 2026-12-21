@@ -30,8 +30,6 @@ pub(super) async fn fixture() -> (Fixture, Workspace) {
     fixture_supplying(Supplied::alone).await
 }
 
-/// A registered repository and a workspace of it, over the stand-ins
-/// `supply` puts in place of `Absent`.
 pub(super) async fn fixture_supplying(
     supply: impl Fn(&mut Supplied) + Send + Sync + 'static,
 ) -> (Fixture, Workspace) {
@@ -53,8 +51,6 @@ pub(super) async fn fixture_with_removal_hook(script: &str) -> (Fixture, Workspa
     fixture_with_hook("hooks.pre_remove", |_| script.to_owned()).await
 }
 
-/// The kinds and causes of the removal events the space's log shows by
-/// default, oldest first.
 pub(super) async fn removal_entries(
     manager: &Fixture,
     space: &SpaceSelector,
@@ -73,7 +69,6 @@ pub(super) async fn removal_entries(
         .collect()
 }
 
-/// A workspace whose repository runs `script(root)` as the `key` hook.
 pub(super) async fn fixture_with_hook(
     key: &str,
     script: impl FnOnce(&std::path::Path) -> String,
@@ -103,8 +98,6 @@ pub(super) async fn fixture_with_hook(
     (manager, workspace)
 }
 
-/// Start a process outside any execution that carries `workspace` as its
-/// identity, as hooks and processes started with `shoal internal env` do.
 fn workspace_process(root: &std::path::Path, workspace: &str) -> tokio::process::Child {
     crate::stand_in::spawn_marked_child(
         crate::stand_in::marked_child()
@@ -115,9 +108,8 @@ fn workspace_process(root: &std::path::Path, workspace: &str) -> tokio::process:
     )
 }
 
-/// The program `built`, a copy of this test binary, built in the worktree
-/// of `workspace`. Built output is ignored, as `target/` is, so the
-/// worktree stays clean and no checkpoint keeps the program.
+/// Built output is ignored, as `target/` is, so the worktree stays clean and no
+/// checkpoint keeps the program.
 fn build_program(workspace: &crate::model::Workspace) -> std::path::PathBuf {
     let common = git(&workspace.path, &["rev-parse", "--git-common-dir"]);
     let exclude = workspace.path.join(common.trim()).join("info/exclude");
@@ -128,7 +120,6 @@ fn build_program(workspace: &crate::model::Workspace) -> std::path::PathBuf {
     built
 }
 
-/// A workspace, disposable or not, with its worktree.
 async fn workspace_of_kind(disposable: bool) -> (Fixture, Workspace) {
     let manager = Fixture::new().await;
     let root = &manager.root;
@@ -152,9 +143,6 @@ async fn workspace_of_kind(disposable: bool) -> (Fixture, Workspace) {
     (manager, workspace)
 }
 
-/// A workspace, disposable or not, whose worktree Git disowned as a
-/// `worktree remove` that failed partway leaves it: the directory stays
-/// without the admin directory its `.git` names.
 async fn disowned_workspace(disposable: bool) -> (Fixture, Workspace) {
     let (manager, workspace) = workspace_of_kind(disposable).await;
     let _root = &manager.root;
@@ -163,10 +151,6 @@ async fn disowned_workspace(disposable: bool) -> (Fixture, Workspace) {
     (manager, workspace)
 }
 
-/// Remove what is left of the kept `workspace`'s worktree Git disowned,
-/// with an untracked file: Git no longer reads what the worktree holds, so
-/// removal reads the files left against its branch's commit, deleting one
-/// that differs needs consent, and the checkpoint keeps it.
 async fn remove_kept_leftover(manager: &Fixture, workspace: &Workspace) {
     fs::write(workspace.path.join("notes.md"), "notes\n").unwrap();
     let selector = SpaceSelector::id(&workspace.id);
@@ -204,11 +188,6 @@ async fn remove_kept_leftover(manager: &Fixture, workspace: &Workspace) {
     assert_eq!(kept, "notes\n");
 }
 
-/// A workspace as a removal that stopped partway leaves it when it cannot
-/// put back what it deleted: its marker in the admin directory, a tracked
-/// file deleted, and with `failure` the workspace failed with it. With that
-/// removal's own failure, the `.git` link is gone too. Returns the admin
-/// directory.
 async fn cut_short_removal(
     manager: &Fixture,
     workspace: &Workspace,
@@ -234,9 +213,6 @@ async fn cut_short_removal(
 
 const DAEMON_STOPPED: &str = "removal stopped when the daemon stopped";
 
-/// Once something readied the workspace, or failed it otherwise, its
-/// deletions may be its agent's: the marker goes and they count as unsaved
-/// work.
 async fn check_deletions_kept(failure: Option<&str>) {
     let (manager, workspace) = fixture().await;
     let admin_dir = cut_short_removal(&manager, &workspace, failure).await;
@@ -254,9 +230,6 @@ async fn check_deletions_kept(failure: Option<&str>) {
     assert!(!admin_dir.join("shoal-removal").exists());
 }
 
-/// A disposable workspace as a `worktree add` whose checkout failed leaves
-/// it when Git cannot delete every file: `failed` with its pending worktree,
-/// without the admin directory its `.git` names, which it never recorded.
 async fn failed_checkout() -> (Fixture, Workspace) {
     let (manager, workspace) = disowned_workspace(true).await;
     let _root = &manager.root;
@@ -275,8 +248,6 @@ async fn failed_checkout() -> (Fixture, Workspace) {
     (manager, workspace)
 }
 
-/// Removal of what a failed checkout left that it cannot prove is the
-/// workspace's: it stays, and the error names it for the user to delete.
 async fn retains_unproven(manager: &Fixture, workspace: &Workspace) {
     let error = manager
         .spaces
@@ -288,7 +259,6 @@ async fn retains_unproven(manager: &Fixture, workspace: &Workspace) {
         )
         .await
         .unwrap_err();
-    // The error names the directory for the user to delete.
     let path = workspace.path.to_str().unwrap();
     assert!(format!("{error:#}").contains(path), "{error:#}");
     assert!(workspace.path.exists());
@@ -419,8 +389,6 @@ async fn lifecycle_reservation_returns_replaced_state() {
     assert_eq!(state().await, WorkspaceState::Failed);
 }
 
-/// A batch checks each target as reserving it would, without reserving, so
-/// it can refuse a workspace whose resource hook runs before acting on any.
 #[tokio::test]
 async fn lifecycle_check_refuses_what_reserving_would_and_reserves_nothing() {
     let (manager, workspace) = fixture().await;
@@ -779,7 +747,6 @@ async fn consent_covers_only_the_unsaved_work_it_saw() {
         .await
         .unwrap();
     let files_only = UnsavedWork::confirming(&check);
-    // Commits on a detached HEAD appear after the user confirmed.
     git(&workspace.path, &["switch", "--detach"]);
     fs::write(workspace.path.join("later"), "later\n").unwrap();
     crate::stand_in::commit(&workspace.path, "later");
@@ -862,8 +829,6 @@ async fn removal_keeps_files_it_promised_to_restore_when_the_checkpoint_cannot()
         files_restorable,
         children: None,
     };
-    // A repository, which no checkpoint can keep, appeared after the user
-    // confirmed.
     repository(&workspace.path, "nested");
 
     let removed = manager
@@ -1090,7 +1055,6 @@ async fn removal_deletes_a_branch_a_remote_has_and_keeps_unpushed_work() {
         fs::write(workspace.path.join("work"), workspace.branch_or_name()).unwrap();
         crate::stand_in::commit(&workspace.path, "work");
     }
-    // Pushed without an upstream and never merged.
     git(&pushed.path, &["push", "-q", "origin", "pushed"]);
 
     for (workspace, deleted) in [(&pushed, true), (&unpushed, false)] {
@@ -1248,14 +1212,10 @@ async fn removal_stops_detached_processes_running_from_the_worktree() {
 
     assert!(!identity::alive(&detached.shell).unwrap());
     assert!(!identity::alive(&detached.child).unwrap());
-    // A process a live parent outside the worktree keeps, such as a shell
-    // the user opened there, is not the workspace's to stop.
     assert!(identity::alive(&attached_identity).unwrap());
     attached.kill().await.unwrap();
 }
 
-/// A program built in the worktree and left running elsewhere, as a
-/// recording's daemon is, is the workspace's to stop.
 #[tokio::test]
 async fn removal_stops_detached_programs_built_in_the_worktree() {
     let (manager, workspace) = fixture().await;
@@ -1285,8 +1245,6 @@ async fn removal_stops_detached_programs_built_in_the_worktree() {
     assert!(!identity::alive(&detached.identity).unwrap());
 }
 
-/// Automatic cleanup retains a workspace a process works in, but a program
-/// built in the worktree and left running elsewhere is no use of it.
 #[tokio::test]
 async fn automatic_removal_stops_detached_programs_built_in_the_worktree() {
     let (manager, workspace) = fixture().await;
@@ -1320,8 +1278,6 @@ async fn automatic_removal_stops_detached_programs_built_in_the_worktree() {
 
 #[tokio::test]
 async fn removal_leaves_detached_processes_in_a_replaced_worktree_alone() {
-    // The hook replaces the worktree and leaves a detached process running in
-    // the replacement, without the workspace identity hooks pass on.
     let (manager, workspace) = fixture_with_hook("hooks.pre_remove", |root| {
         format!(
             r#"common=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -1414,8 +1370,6 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
         )
         .await
         .unwrap();
-    // The daemon stops right after the middle workspace's removal commits,
-    // which held its worktree.
     let removing = crate::state::WorkspaceState::Removing;
     (manager.spaces)
         .set_state(&middle.id, removing, None)
@@ -1457,8 +1411,6 @@ async fn a_clean_confirmation_naming_children_removes_clean_only() {
         .unwrap();
     let confirmed = UnsavedWork::confirming(&check);
     assert_eq!(confirmed.children(), Some(&[child.id][..]));
-    // Files appearing after the final inspection are not the caller's to
-    // delete, so only unsaved work it confirmed forces removal.
     let check = crate::removal::Inspection {
         check: check.worktree.unwrap(),
         default_branch: None,
@@ -1541,14 +1493,12 @@ async fn a_disposable_workspace_deletes_only_its_own_new_branch() {
         },
         ..Default::default()
     };
-    // Its removal would delete a branch the user had before it.
     let existing = manager
         .spaces
         .open_branch_with(&*manager, &repo.id, "kept", None, disposable())
         .await;
     assert!(existing.is_err());
 
-    // A disposable workspace switched to another branch leaves that one.
     let workspace = manager
         .spaces
         .create_workspace_with(&*manager, &repo.id, "scratch".into(), None, disposable())
@@ -1567,7 +1517,6 @@ async fn a_disposable_workspace_deletes_only_its_own_new_branch() {
         .unwrap();
     assert!(!removed.branch_outcome.is_deleted(), "{removed:?}");
     assert!(!git(&path, &["branch", "--list", "kept"]).is_empty());
-    // Nor does cleanup delete it later as a branch the workspace kept.
     assert!(
         manager
             .spaces
@@ -1603,8 +1552,6 @@ async fn the_log_shows_a_removal_that_failed_once_however_often_it_fails() {
     );
 }
 
-/// A disposable workspace whose directory was deleted while Git still lists
-/// it has no directory whose identity a removal could record, and goes.
 #[tokio::test]
 async fn removal_forgets_a_deleted_disposable_worktree_git_still_lists() {
     let (manager, workspace) = workspace_of_kind(true).await;
@@ -1651,7 +1598,6 @@ async fn removal_deletes_a_disposable_worktree_git_disowned() {
             .unwrap()
             .is_none()
     );
-    // Git can no longer tell whether the worktree was still on it.
     assert!(!removed.branch_outcome.is_deleted(), "{removed:?}");
 }
 
@@ -1661,8 +1607,6 @@ async fn removal_checkpoints_what_is_left_of_a_kept_worktree_git_disowned() {
     remove_kept_leftover(&manager, &workspace).await;
 }
 
-/// A checkpoint of what is left keeps the files beside one too large for it,
-/// as a live worktree's does, and says it omits that one.
 #[tokio::test]
 async fn a_checkpoint_of_a_worktree_git_disowned_keeps_the_files_beside_a_large_one() {
     let (manager, workspace) = disowned_workspace(false).await;
@@ -1688,8 +1632,6 @@ async fn a_checkpoint_of_a_worktree_git_disowned_keeps_the_files_beside_a_large_
     assert_eq!(kept, "notes\n");
 }
 
-/// Without its `.git` link, the directory a removal of it began deleting
-/// proves what is left the kept workspace's, as it does a disposable one's.
 #[tokio::test]
 async fn removal_checkpoints_what_is_left_of_a_kept_worktree_without_its_link() {
     let (manager, workspace) = disowned_workspace(false).await;
@@ -1702,9 +1644,6 @@ async fn removal_checkpoints_what_is_left_of_a_kept_worktree_without_its_link() 
     remove_kept_leftover(&manager, &workspace).await;
 }
 
-/// The tracked files and `.git` link a cut-short removal deleted are nobody's
-/// work: the next removal puts them back, finds the worktree clean and
-/// removes it without consent to delete unsaved work.
 #[tokio::test]
 async fn removal_finishes_one_that_stopped_partway() {
     let (manager, workspace) = fixture().await;
@@ -1723,13 +1662,10 @@ async fn removal_finishes_one_that_stopped_partway() {
     assert!(!admin_dir.exists());
 }
 
-/// A retry that fails before it puts the files back keeps the error that
-/// marks the workspace for the removal after it.
 #[tokio::test]
 async fn a_failed_retry_keeps_the_stopped_removal_pending() {
     let (manager, workspace) = fixture().await;
     let admin_dir = cut_short_removal(&manager, &workspace, Some(DAEMON_STOPPED)).await;
-    // Ownership no longer verifies, so the retry fails before restoring.
     fs::write(admin_dir.join("shoal-workspace"), "another\n").unwrap();
     let selector = SpaceSelector::id(&workspace.id);
     (manager.spaces.remove_selected(
@@ -1747,8 +1683,6 @@ async fn a_failed_retry_keeps_the_stopped_removal_pending() {
     assert!(admin_dir.join("shoal-removal").exists());
 }
 
-/// `shoal rm`'s check puts back what the stopped removal deleted, so it
-/// neither fails without the `.git` link nor asks to delete the deletions.
 #[tokio::test]
 async fn the_check_of_a_removal_that_stopped_partway_finds_nothing_unsaved() {
     let (manager, workspace) = fixture().await;
@@ -1763,8 +1697,6 @@ async fn the_check_of_a_removal_that_stopped_partway_finds_nothing_unsaved() {
     assert!(workspace.path.join("tracked").exists());
 }
 
-/// Git refuses every command in a worktree whose `.git` link went while
-/// its admin directory stayed; the link comes back, and the worktree goes.
 #[tokio::test]
 async fn removal_takes_a_worktree_that_lost_its_git_link() {
     let (manager, workspace) = fixture().await;
@@ -1797,8 +1729,6 @@ async fn a_workspace_failed_otherwise_keeps_its_deletions() {
     check_deletions_kept(Some("setup failed")).await;
 }
 
-/// Startup puts back what a removal the daemon's stop cut short deleted,
-/// before anything readies the workspace or an agent works there.
 #[tokio::test]
 async fn startup_restores_what_a_cut_short_removal_deleted() {
     let (manager, workspace) = fixture().await;
@@ -1808,9 +1738,6 @@ async fn startup_restores_what_a_cut_short_removal_deleted() {
     assert!(!admin_dir.join("shoal-removal").exists());
 }
 
-/// A workspace's life from creation to removal, with a removal hook that runs
-/// Git, which [`a_runners_repository_variables_reach_no_git_of_the_tests`]
-/// runs as the tests of a runner in another repository.
 #[tokio::test]
 #[ignore = "helper the runner repository test starts"]
 async fn workspace_life_with_git_in_a_hook() {
@@ -1893,8 +1820,6 @@ async fn removal_deletes_what_a_failed_checkout_left() {
     );
 }
 
-/// Without its `.git` link nothing proves the directory is the one the
-/// checkout made.
 #[tokio::test]
 async fn removal_retains_a_failed_checkouts_directory_without_its_git_link() {
     let (manager, workspace) = failed_checkout().await;
@@ -1902,8 +1827,6 @@ async fn removal_retains_a_failed_checkouts_directory_without_its_git_link() {
     retains_unproven(&manager, &workspace).await;
 }
 
-/// Only an admin directory of the workspace's own repository is one its
-/// checkout made.
 #[tokio::test]
 async fn removal_retains_a_failed_checkouts_directory_linked_to_another_repository() {
     let (manager, workspace) = failed_checkout().await;
@@ -1918,10 +1841,6 @@ async fn removal_retains_a_failed_checkouts_directory_linked_to_another_reposito
     retains_unproven(&manager, &workspace).await;
 }
 
-/// The spaces below on other machines go with the cause of the removal
-/// they are part of, which an unattended removal's child keeps across
-/// machines, so only a removal someone asked for holds theirs for an
-/// offline machine.
 #[test]
 fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
     let cause = |removal: Removal<'_>| removal.below_elsewhere().unwrap().cause;
@@ -2023,7 +1942,6 @@ async fn a_worker_s_removal_holds_the_worktree_that_stays_until_it_ends() {
         .reserve_space(&*manager, &workspace.id, manual(&unsaved, false))
         .await
         .unwrap();
-    // Nothing new, such as a lease, starts there for the leaving space.
     assert_eq!(state(&manager), Some(WorkspaceState::Stopping));
     let error = anyhow::anyhow!("stopped");
     let cause = crate::model::EventCause::Manual;
@@ -2080,8 +1998,6 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
     let worktree = workspace.repository.worktree.id.clone();
     let keeper_selector = SpaceSelector::id(&keeper.id);
 
-    // Its unsaved files go once the checkpoint in the worktree's record
-    // keeps them, whatever the keeper's removal confirms.
     (manager.spaces)
         .remove(&*manager, &keeper_selector, manual(&unsaved, false))
         .await
@@ -2136,8 +2052,6 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
     assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
 }
 
-/// The worktree of a removed worker, which `keeper` holds and `reader`
-/// reads, with a file the worker left unsaved there.
 async fn worker_gone_with_readers() -> (Fixture, Workspace, Workspace, Workspace) {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager
@@ -2315,8 +2229,6 @@ async fn restoring_a_worktree_still_here_is_refused() {
         .await
         .unwrap();
     let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
-    // A removal kept its record, then stopped partway, leaving the
-    // worktree here.
     (manager.store)
         .write(move |tx| {
             crate::worktree_removals::records::keep(tx, &kept, None);
@@ -2408,7 +2320,6 @@ async fn a_disposable_holder_keeps_a_worktree_whose_files_a_checkpoint_cannot_ke
         .await
         .unwrap();
     hold(&manager, &holder.id, &worker).await;
-    // A nested repository is a file no checkpoint keeps.
     let nested = worker.path.join("nested");
     git(&worker.path, &["init", "-q", nested.to_str().unwrap()]);
     let unsaved = UnsavedWork::default();
@@ -2458,8 +2369,6 @@ async fn a_held_worktree_that_does_not_open_again_keeps_its_record() {
     };
     remove(&workspace.id).await;
     remove(&keeper.id).await;
-    // The registered checkout takes the held worktree's branch, which the
-    // check before the holder's reopening does not look at.
     let checkout = manager.root.path().join("repo");
     let branch = workspace.branch().unwrap().as_str();
     let switched = std::process::Command::new("git")
@@ -2488,7 +2397,6 @@ async fn a_held_worktree_that_does_not_open_again_keeps_its_record() {
     assert!(crate::worktree_removals::records::read(&state, worktree).is_some());
 }
 
-/// A worker removed while `keeper` holds its worktree, which stays.
 async fn worker_gone_from_held_worktree() -> (Fixture, Workspace, Workspace) {
     let (manager, workspace) = workspace_of_kind(false).await;
     let keeper = manager

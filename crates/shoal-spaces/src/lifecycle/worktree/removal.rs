@@ -1,6 +1,3 @@
-//! The worktree's part of a removal: checking its Git state, stopping and
-//! running what runs there, and deleting the worktree once a checkpoint
-//! keeps its work, or forgetting one that was deleted.
 use super::super::{Removal, STOPPED_REMOVAL, Stage, refused::Refused};
 use super::candidacy::Baseline;
 use crate::Spaces;
@@ -42,30 +39,20 @@ struct PostRemoveHook {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Registration {
-    /// Git lists it, so Git removes it.
     Listed,
-    /// Its directory stays though Git no longer lists it, so removal deletes
-    /// what is left once a checkpoint keeps what is worth keeping.
     Disowned,
-    /// Git no longer lists it, and its directory is gone.
     Unlisted,
 }
 
-/// As the removal found it once it reserved the workspace.
 pub struct WorktreeStage {
     workspace: Workspace,
-    /// A missing directory is forgotten instead.
     present: bool,
     post_remove: Option<PostRemoveHook>,
     xcode: Option<crate::config::Effective>,
-    /// What each inspection compares an existing worktree with.
     baseline: Option<Baseline>,
-    /// Whether the worktree's removal also takes the containers and
-    /// simulators of the space acting in it: its holder's are the holder's
-    /// own, which its own worktree's removal or release takes.
+    /// The holder's containers and simulators are its own, which its own
+    /// worktree's removal or release takes.
     leases: bool,
-    /// Whether the processes tied to the space acting in it go too, as they
-    /// do when that space goes, or only those tied to the worktree.
     space_processes: bool,
 }
 
@@ -74,13 +61,10 @@ pub struct WorktreeRemoval {
     pub removed: bool,
     pub branch: Option<BranchName>,
     pub branch_outcome: BranchOutcome,
-    /// The removal succeeded, but its best-effort post-remove hook failed.
     pub hook_error: Option<String>,
 }
 
 impl WorktreeRemoval {
-    /// The worktree of `workspace` stayed, on its branch, for the spaces
-    /// that hold it.
     pub fn kept(workspace: &Workspace) -> Self {
         Self {
             removed: false,
@@ -90,9 +74,8 @@ impl WorktreeRemoval {
         }
     }
 
-    /// The workspace's own branch when the removal kept it: only that one is
-    /// its to delete later, and a worktree switched onto another leaves that
-    /// one alone.
+    /// Only the workspace's own branch is its to delete later, and a worktree
+    /// switched onto another leaves that one alone.
     pub fn kept_branch(&self, workspace: &Workspace) -> Option<&BranchName> {
         (self.branch.as_ref())
             .filter(|branch| workspace.branch() == Some(*branch))
@@ -125,8 +108,6 @@ impl From<RemovalResult> for WorktreeRemoval {
 }
 
 impl WorktreeStage {
-    /// `removal`'s cause, or the deleted directory's, which a worktree yet to
-    /// be created never had.
     pub fn cause(&self, removal: Removal<'_>) -> EventCause {
         if self.present || self.workspace.checkout.unborn() {
             removal.cause()
@@ -135,7 +116,6 @@ impl WorktreeStage {
         }
     }
 
-    /// Nothing for a deleted directory.
     pub fn ties(&self, removal: Removal<'_>) -> WorktreeTies {
         match self.present {
             true => removal.worktree_ties(),
@@ -143,8 +123,6 @@ impl WorktreeStage {
         }
     }
 
-    /// The same stage for a worktree the space holds without working
-    /// there, which [`Spaces::workspace_in`] loads as not disposable.
     pub(in crate::lifecycle) fn held(self) -> Self {
         Self {
             leases: false,
@@ -152,8 +130,6 @@ impl WorktreeStage {
         }
     }
 
-    /// The same stage for a worktree removed for every space, which the
-    /// space acting in it outlives with its own processes.
     pub(in crate::lifecycle) fn for_every_space(self) -> Self {
         Self {
             space_processes: false,
@@ -161,17 +137,14 @@ impl WorktreeStage {
         }
     }
 
-    /// The worktree as the space acting in it reads it.
     pub(in crate::lifecycle) fn workspace(&self) -> &Workspace {
         &self.workspace
     }
 
-    /// Whether its directory was there when the removal began.
     pub fn present(&self) -> bool {
         self.present
     }
 
-    /// As the removal read it.
     pub fn common_dir(&self) -> Option<&CommonDir> {
         self.baseline.as_ref().map(Baseline::common_dir)
     }
@@ -187,8 +160,6 @@ impl WorktreeStage {
 }
 
 impl Spaces {
-    /// With `include_changes`, also returns its changed files and whether
-    /// removal archives them.
     pub async fn check_manual_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -232,8 +203,6 @@ impl Spaces {
         self.check_removal_of(daemon, workspace, policy).await
     }
 
-    /// What the removal of `workspace`, a worktree as a space acts in it,
-    /// would find there, such as a worktree the space only holds.
     pub async fn check_removal_of(
         &self,
         daemon: &dyn Daemon,
@@ -245,9 +214,7 @@ impl Spaces {
             .await
     }
 
-    /// Settles an earlier removal that stopped partway, then resolves the
-    /// post-remove hook and Xcode data while the record exists. `replaced`
-    /// is the state the reservation replaced.
+    /// Resolves the post-remove hook and Xcode data while the record exists.
     pub async fn begin_worktree_removal(
         &self,
         daemon: &dyn Daemon,
@@ -280,16 +247,12 @@ impl Spaces {
         })
     }
 
-    /// Settles an earlier removal that stopped before Git finished and did
-    /// not put back what it deleted, as when the daemon stopped meanwhile.
-    /// Such a removal leaves the workspace failed with a
-    /// [`STOPPED_REMOVAL`] error, so its `.git` link and tracked files come
-    /// back before an inspection takes their deletion for unsaved work. A
-    /// workspace something readied or failed otherwise since has its marker
-    /// dropped instead: the deletions there may be its agent's. Only the
-    /// recorded admin directory, marked as this workspace's, says that a
-    /// removal began. A worktree that lost its link without one gets the
-    /// link back.
+    /// Such a removal leaves the workspace failed with a [`STOPPED_REMOVAL`]
+    /// error, so its `.git` link and tracked files come back before an
+    /// inspection takes their deletion for unsaved work. A workspace something
+    /// readied or failed otherwise since has its marker dropped instead: the
+    /// deletions there may be its agent's. Only the recorded admin directory,
+    /// marked as this workspace's, says that a removal began.
     pub async fn settle_interrupted_removal(
         &self,
         workspace: &Workspace,
@@ -314,12 +277,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Whether the workspace can no longer be ready, with the error to
-    /// record. Its directory was deleted, or a [`STOPPED_REMOVAL`] left what
-    /// it deleted for the next removal to put back, which its error says:
-    /// this removal's `worktree remove`, stopped partway and unable to
-    /// restore, or an earlier one whose marker this removal failed before
-    /// settling.
     pub async fn failed_worktree_removal(
         &self,
         workspace: &Workspace,
@@ -337,9 +294,6 @@ impl Spaces {
         (deleted, error)
     }
 
-    /// Inspects again, disregarding the `cancelled` restores the caller
-    /// already stopped. None for a deleted directory, whose checks come
-    /// before the removal stops anything.
     pub(in crate::lifecycle) async fn check_worktree_removal(
         &self,
         daemon: &dyn Daemon,
@@ -360,8 +314,6 @@ impl Spaces {
             .map(Some)
     }
 
-    /// Disregards the `cancelled` restores the caller already stopped. A
-    /// deleted directory inspects as clean, while its HEAD cannot be read.
     pub(in crate::lifecycle) async fn check_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -408,9 +360,8 @@ impl Spaces {
         Ok(check)
     }
 
-    /// Automatic cleanup takes only unused ones, a moved one is restored to
-    /// its recorded path instead, and commands recorded there could still
-    /// run.
+    /// A moved worktree is restored to its recorded path instead, and commands
+    /// recorded there could still run.
     async fn check_missing_worktree(
         &self,
         workspace: &Workspace,
@@ -433,7 +384,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// A deleted directory runs none.
     pub async fn run_removal_hooks(
         &self,
         daemon: &dyn Daemon,
@@ -448,10 +398,8 @@ impl Spaces {
             .await
     }
 
-    /// Deletes once the checkpoint `kept` keeps HEAD and the unsaved
-    /// files `removal` discards or promises to keep. A deleted worktree is
-    /// forgotten, and its branch kept, since its contents cannot be
-    /// inspected. Containers, simulators and Xcode data go with it.
+    /// A deleted worktree is forgotten, and its branch kept, since its contents
+    /// cannot be inspected.
     pub async fn delete_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -495,9 +443,6 @@ impl Spaces {
         Ok(removed)
     }
 
-    /// Runs once the record is gone: records the branch the removal kept for
-    /// cleanup to delete once its commits are elsewhere, and runs the
-    /// post-remove hook with the workspace's identity.
     pub async fn complete_worktree_removal(
         &self,
         daemon: &dyn Daemon,
@@ -534,8 +479,8 @@ impl Spaces {
         outcome
     }
 
-    /// None for a workspace whose setup was skipped, since the hooks tear
-    /// down what setup made.
+    /// The hooks tear down what setup made, so a workspace whose setup was
+    /// skipped has none.
     async fn removal_hook(
         &self,
         daemon: &dyn Daemon,
@@ -572,7 +517,6 @@ impl Spaces {
         }
     }
 
-    /// Notifies on failure and returns it.
     async fn run_post_remove_hook(
         &self,
         daemon: &dyn Daemon,
@@ -595,8 +539,6 @@ impl Spaces {
         Some(message)
     }
 
-    /// The pre-remove hook of a worktree the space held without working
-    /// there; a deleted directory runs none.
     pub(in crate::lifecycle) async fn run_held_removal_hook(
         &self,
         daemon: &dyn Daemon,
@@ -608,8 +550,7 @@ impl Spaces {
         self.run_pre_remove_hook(daemon, &worktree.workspace).await
     }
 
-    /// The hook sees the worktree intact. A failing hook retains the
-    /// workspace.
+    /// The hook sees the worktree intact. A failing hook retains the workspace.
     async fn run_pre_remove_hook(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         let Some(command) = self
             .removal_hook(daemon, workspace, HookKind::PreRemove)
@@ -631,9 +572,6 @@ impl Spaces {
         .await
     }
 
-    /// What the space working in `workspace` had there goes, while the
-    /// worktree stays for the spaces that hold it: its resource permits
-    /// after their release hooks, its containers and its simulators.
     pub(in crate::lifecycle) async fn release_kept_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -644,9 +582,8 @@ impl Spaces {
         daemon.leases().remove_simulators(&workspace.id).await
     }
 
-    /// Committing the removal releases the leases. The hook is resolved only
-    /// for leases to release, since resolving fails while the worktree's
-    /// config file is rejected.
+    /// The hook is resolved only for leases to release, since resolving fails
+    /// while the worktree's config file is rejected.
     async fn run_resource_release_hooks(
         &self,
         daemon: &dyn Daemon,
@@ -671,10 +608,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses unless `kept`, the removal record's checkpoint, keeps
-    /// the files the removal would lose. A failed deletion may have deleted
-    /// some files, so its checkpoint stays. The next attempt takes another,
-    /// and both expire as usual.
+    /// A failed deletion may have deleted some files, so its checkpoint stays.
+    /// The next attempt takes another, and both expire as usual.
     async fn delete_checkpointed_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -697,8 +632,8 @@ impl Spaces {
         .await
     }
 
-    /// Disowned, or listed once the identity of its directory is recorded,
-    /// which proves what Git leaves there should the deletion stop partway.
+    /// The recorded identity proves what Git leaves there should the deletion
+    /// stop partway.
     pub(crate) async fn existing_registration(
         &self,
         workspace: &Workspace,
@@ -711,7 +646,6 @@ impl Spaces {
         Ok(Registration::Listed)
     }
 
-    /// Checkpoints HEAD and unsaved files for the removal record.
     pub(in crate::lifecycle) async fn removal_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -720,10 +654,9 @@ impl Spaces {
         (self.checkpoint(daemon, &worktree.workspace, CheckpointCause::Removal, None)).await
     }
 
-    /// Releases live resources, containers first, just before removing the
-    /// worktree. Failed cleanup keeps their ownership records so removal can
-    /// be retried. Git cannot tell which branch a worktree it no longer
-    /// lists was on, so the recorded one stays.
+    /// Failed cleanup keeps their ownership records so removal can be retried.
+    /// Git cannot tell which branch a worktree it no longer lists was on, so
+    /// the recorded one stays.
     pub(crate) async fn remove_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -753,9 +686,7 @@ impl Spaces {
         })
     }
 
-    /// Only for a removal that [skips stalled](Removal::skips_stalled)
-    /// spaces: refuses while the worktree is in a directory whose file
-    /// access stalled. The sweep's own pass of that workspace rechecks it.
+    /// The sweep's own pass of that workspace rechecks it.
     pub fn ensure_worktree_answers(&self, workspace: &Workspace) -> Result<()> {
         ensure!(
             self.file_access.stalled(&workspace.path).is_none(),
@@ -766,9 +697,6 @@ impl Spaces {
     }
 }
 
-/// Puts back the `.git` link of a worktree Git still records that lost it
-/// without a marker saying a removal began, once its admin directory proves
-/// to be the workspace's.
 async fn relink_unmarked(workspace: &Workspace, admin_dir: &Path) -> Result<()> {
     if !git::worktree::lost_link(&workspace.path, admin_dir).await? {
         return Ok(());
@@ -779,8 +707,7 @@ async fn relink_unmarked(workspace: &Workspace, admin_dir: &Path) -> Result<()> 
     Ok(())
 }
 
-/// True while the stopped removal's marker stays. A marker that cannot be
-/// read counts too.
+/// A marker that cannot be read counts too.
 async fn stopped_removal_pending(workspace: &Workspace, state: WorkspaceState) -> bool {
     let Some(admin_dir) = workspace.checkout.git_dir() else {
         return false;
@@ -789,15 +716,11 @@ async fn stopped_removal_pending(workspace: &Workspace, state: WorkspaceState) -
         && !matches!(interrupted::began(admin_dir).await, Ok(false))
 }
 
-/// Failed with that removal's error, which every other failure, and
-/// readying the workspace, replaces.
 fn left_by_stopped_removal(workspace: &Workspace, state: WorkspaceState) -> bool {
     state == WorkspaceState::Failed
         && (workspace.error.as_deref()).is_some_and(|error| error.starts_with(STOPPED_REMOVAL))
 }
 
-/// Refuses unless the checkpoint `kept` keeps the unsaved files that
-/// `removal` discards or promises to keep restorable.
 fn ensure_checkpoint_keeps_files(
     check: &Inspection,
     removal: Removal<'_>,
@@ -814,14 +737,9 @@ fn ensure_checkpoint_keeps_files(
     Ok(())
 }
 
-/// A branch goes when its commits are all preserved, except the default
-/// branch, which an unresolved default branch could be, and a branch that
-/// another workspace records building on, `built_on`. Files go by force
-/// only once `removal` may discard unsaved work, or discards unsaved files a
-/// checkpoint keeps. A workspace at a commit owns no branch to delete,
-/// whichever its worktree is on. A disposable workspace's branch counts as
-/// preserved while the worktree is still on it, and its files always go by
-/// force.
+/// The default branch never goes, since an unresolved default branch could be
+/// any branch. A disposable workspace's branch counts as preserved while the
+/// worktree is still on it, and its files always go by force.
 pub fn removal_options(
     check: &Inspection,
     removal: Removal<'_>,

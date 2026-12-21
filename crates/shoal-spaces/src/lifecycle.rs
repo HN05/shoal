@@ -1,5 +1,3 @@
-//! The one removal path every space takes, explicit or by cleanup. See
-//! `docs/design/cleanup.md`.
 pub mod abandoned;
 pub mod background;
 mod candidacy;

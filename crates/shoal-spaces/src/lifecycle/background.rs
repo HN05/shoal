@@ -1,6 +1,3 @@
-//! Removing a space in the background: the request returns once the space
-//! is reserved and passes removal's first checks, and whoever asked learns
-//! of a failure later.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::sync::Arc;
@@ -24,11 +21,9 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Without `release_holds`, refuses as [`Self::remove_unheld`] does.
-    /// Returns the space once it is reserved and passes the checks removal
-    /// makes before changing anything. The rest goes on in the background,
-    /// which a daemon update waits for. A failure from then on retains the
-    /// space and reaches the agent of the caller's space, or else the user.
+    /// The rest goes on in the background, which a daemon update waits for. A
+    /// failure from then on retains the space and reaches the agent of the
+    /// caller's space, or else the user.
     pub async fn start_removal(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -79,8 +74,8 @@ impl Spaces {
             .context("the removal ended before its checks")?
     }
 
-    /// Tells the agent of `requester`, or else the user. A requesting space
-    /// removed before it reads the message hands it to the user.
+    /// A requesting space removed before it reads the message hands it to the
+    /// user.
     async fn report_failed_removal(
         &self,
         daemon: &dyn Daemon,
@@ -118,7 +113,6 @@ impl Spaces {
     }
 }
 
-/// Deletes only the `unsaved` work the caller confirmed.
 fn manual(unsaved: &UnsavedWork, release_holds: bool) -> Removal<'_> {
     Removal::Manual {
         unsaved,

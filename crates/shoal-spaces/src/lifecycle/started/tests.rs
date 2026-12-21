@@ -6,8 +6,6 @@ use crate::stand_in::Fixture;
 use crate::state::WorkspaceState;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// One of each cause, every other one reported, some with the children
-/// their caller confirmed.
 pub(super) fn samples() -> Vec<StartedRemoval> {
     let causes = [
         "requested",
@@ -92,8 +90,6 @@ fn a_space_taken_back_abandons_its_removal_at_once() {
     );
 }
 
-/// A workspace whose pre-remove hook fails until the file `pass` exists
-/// beside the repository.
 async fn failing_until_passed() -> (Fixture, Workspace) {
     fixture_with_hook("hooks.pre_remove", |root| {
         format!("[ -e '{}' ]", root.join("pass").display())
@@ -114,7 +110,6 @@ async fn remove(manager: &Fixture, workspace: &Workspace) -> Result<()> {
         .map(drop)
 }
 
-/// As if the retry delay of the workspace's started removal had passed.
 async fn make_due(manager: &Fixture, workspace: &Workspace) {
     let id = workspace.id.clone();
     manager
@@ -151,7 +146,6 @@ async fn the_sweep_finishes_a_removal_that_failed() {
             .is_some()
     );
 
-    // Not yet due.
     manager
         .spaces
         .retry_started_removals(&*manager)
@@ -182,7 +176,6 @@ async fn the_sweep_finishes_a_removal_the_daemon_s_stop_cut_short() {
     let (manager, workspace) = failing_until_passed().await;
     remove(&manager, &workspace).await.unwrap_err();
     std::fs::write(manager.root.path().join("pass"), "").unwrap();
-    // As startup leaves a removal its daemon's stop cut short.
     let id = workspace.id.clone();
     manager
         .store
@@ -251,8 +244,6 @@ async fn the_user_hears_once_that_a_removal_keeps_failing() {
     assert_eq!(removal_failures(&manager).await, 1);
 }
 
-/// A retry of automatic cleanup takes only an unused worktree, as the
-/// cleanup did: a process working there ends the retries and keeps it.
 #[tokio::test]
 async fn a_retried_cleanup_leaves_a_worktree_a_process_works_in() {
     let (manager, workspace) = failing_until_passed().await;
@@ -291,8 +282,6 @@ async fn a_retried_cleanup_leaves_a_worktree_a_process_works_in() {
     working.kill().await.unwrap();
 }
 
-/// What a later check of the attempt refused stays: the hook's new file
-/// is work the user never confirmed deleting, so no retry follows.
 #[tokio::test]
 async fn a_check_that_refuses_after_the_attempt_began_ends_it() {
     let (manager, workspace) =
@@ -311,8 +300,6 @@ async fn a_check_that_refuses_after_the_attempt_began_ends_it() {
     );
 }
 
-/// A space created below it after a failure is new work its removal never
-/// saw, so the retries end and the space stays.
 #[tokio::test]
 async fn a_space_created_below_after_a_failure_keeps_the_space() {
     let (manager, workspace) = failing_until_passed().await;
@@ -338,13 +325,10 @@ async fn a_space_created_below_after_a_failure_keeps_the_space() {
     );
 }
 
-/// A retry that fails before its first checks pass still counts, so it
-/// waits its delay and reaches the user once it keeps failing.
 #[tokio::test]
 async fn a_retry_that_fails_its_first_checks_waits_and_is_reported() {
     let (manager, workspace) = failing_until_passed().await;
     remove(&manager, &workspace).await.unwrap_err();
-    // Git can no longer read the worktree, which its first checks need.
     let admin_dir = workspace.checkout.git_dir().unwrap();
     std::fs::write(admin_dir.join("HEAD"), "garbage\n").unwrap();
     for _ in 1..REPORTED_AFTER {
@@ -364,8 +348,6 @@ async fn a_retry_that_fails_its_first_checks_waits_and_is_reported() {
     assert_eq!(removal_failures(&manager).await, 1);
 }
 
-/// A retry takes only the spaces below that the first attempt's caller
-/// confirmed: one moved below since refuses it, which ends the retries.
 #[tokio::test]
 async fn a_retry_refuses_a_space_below_its_caller_never_confirmed() {
     let (manager, workspace) = failing_until_passed().await;
@@ -413,8 +395,6 @@ async fn a_retry_refuses_a_space_below_its_caller_never_confirmed() {
     );
 }
 
-/// A Git error at the last check is a failure to carry the removal out,
-/// not a refusal: the removal stays started for a retry.
 #[tokio::test]
 async fn a_git_error_at_the_last_check_keeps_the_removal_started() {
     let (manager, workspace) = crate::lifecycle::tests::fixture_with_removal_hook(

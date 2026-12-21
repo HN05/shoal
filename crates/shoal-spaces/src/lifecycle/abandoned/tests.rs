@@ -27,7 +27,6 @@ async fn a_removal_the_daemon_stopped_fails_its_workspace_for_shoal_rm() {
     })
     .await;
     let selector = SpaceSelector::id(&workspace.id);
-    // A removal reserved it, and the daemon stopped before it finished.
     let _held = manager
         .spaces
         .reserve_lifecycle_for_removal(&workspace, RemovalRules::default())
@@ -77,7 +76,6 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
         moved: None,
         lives_on: false,
     };
-    // Its work ends, as a panic ends it, before it removes or retains it.
     drop(
         manager
             .spaces
@@ -100,7 +98,6 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
     assert_eq!(failed.state, WorkspaceState::Failed);
     let error = failed.repository.worktree.error.unwrap();
     assert!(error.ends_with("removing it again finishes it"), "{error}");
-    // It ended before it began its work, which records the start.
     assert_eq!(
         removal_entries(&manager, &selector).await,
         [(EventKind::Retained, Some(EventCause::Manual))]
@@ -110,7 +107,6 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
 #[tokio::test]
 async fn an_operation_whose_work_ends_early_fails_its_workspace() {
     let (manager, workspace) = fixture().await;
-    // Its work ends, as a panic ends it, before it moves the workspace on.
     drop(
         manager
             .spaces
@@ -170,8 +166,6 @@ async fn a_hold_that_rolled_back_leaves_the_hold_queued_before_its_end() {
     assert_eq!(current.state, Updating);
 }
 
-/// Wait, as a command's start does, for the workspace `id` to leave the
-/// update a dropped reservation held, and check that it failed.
 async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &SpaceId) {
     let ended = manager.spaces.await_reservation_end(id, || Ok(()));
     tokio::time::timeout(std::time::Duration::from_secs(60), ended)
@@ -185,8 +179,6 @@ async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &Sp
     assert!(error.contains("updating ended early"), "{error}");
 }
 
-/// A workspace held in `Stopping` for a test of what an operation that
-/// ended early leaves.
 fn stopping() -> (Connection, SpaceId, Reservation) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();
@@ -279,8 +271,6 @@ async fn an_interrupted_removal_for_every_space_forgets_the_record_of_its_intact
         .await
         .unwrap();
     let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
-    // A removal for every space kept its record, and the daemon stopped
-    // before Git deleted the worktree.
     let _held = manager
         .spaces
         .reserve_lifecycle_for_removal(&workspace, RemovalRules::default())

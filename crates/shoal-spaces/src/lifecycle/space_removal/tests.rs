@@ -42,7 +42,6 @@ async fn deleting_a_record_passes_on_what_it_decided_and_announces_its_threads()
     assert_eq!(deleted.follow_ups, expected);
 }
 
-/// Saved work of a stopped command for each of `executions`.
 fn saved_commands(executions: &[&str]) -> crate::execution::recovery::Saved {
     let commands = (executions.iter())
         .map(|id| crate::execution::recovery::SavedCommand {
@@ -105,14 +104,12 @@ async fn the_last_holder_s_record_refuses_a_worktree_its_step_did_not_hold() {
                 let read = crate::model::Access::Read;
                 crate::accesses::records::grant(tx, holder, &worktree, read, true);
             }
-            // Its worker left it to the holders.
             crate::accesses::records::end(tx, &held, &worktree);
             crate::spaces::records::work_in(tx, &held, None);
             Ok(())
         })
         .await
         .unwrap();
-    // Each removal planned while the other holder still held it.
     let delete = |id: SpaceId| {
         let records = manager.spaces.records.clone();
         manager.store.write(move |tx| {

@@ -1,4 +1,3 @@
-//! Rules the saved-work decision keeps for every space's saved work.
 use std::collections::HashSet;
 
 use proptest::{collection::hash_set, prelude::*, test_runner::TestRunner};
@@ -9,9 +8,7 @@ use super::super::saved_reason;
 use crate::execution::recovery::{Saved, SavedCommand, SavedSession};
 use crate::model::CleanupReason;
 
-/// A space's saved work, the executions left out of it and those whose
-/// restores are underway, all drawn from a few executions so that they
-/// overlap.
+/// All drawn from a few executions so that they overlap.
 #[derive(Debug, Clone)]
 struct Case {
     saved: Saved,
@@ -63,7 +60,6 @@ fn reason(case: &Case) -> Option<CleanupReason> {
     saved_reason(&case.saved, excepted, &case.underway)
 }
 
-/// The stopped agents and commands the case does not leave out.
 fn pending(case: &Case) -> HashSet<ExecutionId> {
     let agents = case.saved.agents.iter().map(|agent| &agent.id);
     let commands = case.saved.commands.iter().map(|command| &command.id);

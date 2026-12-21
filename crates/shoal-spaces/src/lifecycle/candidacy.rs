@@ -1,5 +1,3 @@
-//! Cleanup candidacy of any space: what keeps it from cleanup, and the
-//! snapshot of a candidate, which its worktree's stage completes.
 use super::Retention;
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -22,9 +20,6 @@ struct Candidate {
 }
 
 impl Spaces {
-    /// What keeps the space from every unattended removal: the first such
-    /// claim of its state, read fresh, else a thread it opened that waits on
-    /// another machine.
     pub async fn keep_reason(
         &self,
         daemon: &dyn Daemon,
@@ -38,7 +33,6 @@ impl Spaces {
         Ok(waits.then_some(Retention::WaitingThread))
     }
 
-    /// Read in one transaction.
     async fn recorded_state(&self, id: &SpaceId) -> Result<SpaceState> {
         let (id, records) = (id.to_owned(), self.records.clone());
         (self.store)
@@ -46,10 +40,10 @@ impl Spaces {
             .await
     }
 
-    /// Counts those here, and those on other machines, which keep its
-    /// comments on their reviews, while its completion does not stand: `done`
-    /// closed those there, so one whose close that machine never took, as
-    /// while it stayed offline past the hub's hold, counts no longer.
+    /// Counts those on other machines, which keep its comments on their
+    /// reviews, only while its completion does not stand: `done` closed those
+    /// there, so one whose close that machine never took, as while it stayed
+    /// offline past the hub's hold, counts no longer.
     pub async fn waiting_threads(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<usize> {
         let here = daemon.coordination().waiting_here(id).await?;
         if self.completion(id).await?.is_some() {
@@ -58,9 +52,6 @@ impl Spaces {
         Ok(here + daemon.hub().waiting_elsewhere(id).await)
     }
 
-    /// Whether a thread the space opened waits on another machine, which
-    /// counts while its completion does not stand, as for
-    /// [`Self::waiting_threads`].
     async fn waits_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -70,7 +61,6 @@ impl Spaces {
         Ok(state.work.done.is_none() && daemon.hub().waiting_elsewhere(id).await > 0)
     }
 
-    /// `cancelled` lists the restores a removal stopped.
     async fn recorded_candidate(
         &self,
         daemon: &dyn Daemon,
@@ -92,8 +82,6 @@ impl Spaces {
         }))
     }
 
-    /// The first claim of `state` that keeps the space from cleanup by
-    /// `rule`, with what its live check confirms.
     async fn claimed(
         &self,
         daemon: &dyn Daemon,
@@ -115,7 +103,6 @@ impl Spaces {
         Ok(None)
     }
 
-    /// The reason that `check` confirms, if it does.
     async fn live_check(
         &self,
         daemon: &dyn Daemon,
@@ -140,10 +127,6 @@ impl Spaces {
         })
     }
 
-    /// What keeps the space that its state does not record: a thread it
-    /// opened waiting on another machine, a merge Git shows before its runs
-    /// are looked up, and for idle cleanup its saved stopped commands and a
-    /// coordinator on another machine that does its work.
     async fn unrecorded_reason(
         &self,
         daemon: &dyn Daemon,
@@ -172,9 +155,6 @@ impl Spaces {
         Ok(None)
     }
 
-    /// Checks what Shoal records first, then the spaces below it besides
-    /// those `gone`, then the worktree, whose processes are read from
-    /// `users`.
     async fn idle_signals(
         &self,
         daemon: &dyn Daemon,
@@ -206,10 +186,7 @@ impl Spaces {
         Ok(Ok(self.signals_of(space, stopped_at, head.as_deref())))
     }
 
-    /// A candidate is one that assignment state does not keep, with no space
-    /// below it, since its removal would take their work too, and a
-    /// worktree merged into the default branch and unused. The spaces
-    /// `gone` no longer count as below it. Processes are read from `users`.
+    /// A space below it keeps it, since its removal would take their work too.
     async fn merged_signals(
         &self,
         daemon: &dyn Daemon,
@@ -244,13 +221,12 @@ impl Spaces {
         )))
     }
 
-    /// Compared on every pass, so a restore and a new stop between two
-    /// passes start over.
+    /// Compared on every pass, so a restore and a new stop between two passes
+    /// start over.
     fn signals_of(&self, space: &Space, stopped_at: Option<UnixTime>, head: Option<&str>) -> u64 {
         signals(self.usage.activity(&space.id), stopped_at, head)
     }
 
-    /// Processes in the worktree are read from `users`.
     pub async fn candidate_signals(
         &self,
         daemon: &dyn Daemon,
@@ -268,7 +244,6 @@ impl Spaces {
         }
     }
 
-    /// Its signals and its worktree's files, which take a walk.
     pub async fn candidate_snapshot(
         &self,
         daemon: &dyn Daemon,
@@ -297,8 +272,6 @@ impl Spaces {
         }
     }
 
-    /// Processes in the worktree are read from `users`. The spaces `gone`,
-    /// which a cleanup run removes first, no longer count as below it.
     pub async fn idle_candidacy(
         &self,
         daemon: &dyn Daemon,
@@ -317,8 +290,6 @@ impl Spaces {
         }))
     }
 
-    /// [`Self::idle_candidacy`] for merged cleanup, which says nothing of
-    /// why it keeps a space.
     pub async fn merged_candidacy(
         &self,
         daemon: &dyn Daemon,
@@ -336,9 +307,7 @@ impl Spaces {
         }))
     }
 
-    /// `None` when what Shoal records, a space below it, or the worktree's
-    /// commands, leases or a process `users` finds there, keeps it. The
-    /// worktree's Git state and files are left to the full inspections when
+    /// The worktree's Git state and files are left to the full inspections when
     /// the timer starts and when it expires, which fail or differ after any
     /// change to them.
     pub async fn idle_timer_signals(
@@ -373,15 +342,11 @@ impl Spaces {
         )))
     }
 
-    /// The later of its recorded activity and its agent's last stop. `None`
-    /// while neither is recorded.
     pub async fn last_used(&self, space: &Space) -> Result<Option<UnixTime>> {
         let stopped_at = self.agent_stopped_at(&space.id).await?;
         Ok(self.active_at(&space.id).await?.max(stopped_at))
     }
 
-    /// Its idle delay when nothing keeps it. A failed inspection is reported
-    /// as the reason.
     pub async fn cleanup_reason(&self, daemon: &dyn Daemon, space: &Space) -> CleanupReason {
         self.inspect_cleanup(daemon, space)
             .await

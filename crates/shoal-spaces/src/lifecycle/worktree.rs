@@ -1,5 +1,3 @@
-//! The steps of cleanup and removal that only a space with a worktree
-//! takes.
 mod candidacy;
 mod for_all;
 mod held;

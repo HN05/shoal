@@ -3,8 +3,6 @@ use crate::stops::HandoverHold;
 use shoal_protocol::test_support::workspace;
 use std::path::Path;
 
-/// What a removal decides before it looks at the space, with how its
-/// checks treat unsaved files and commits only a branch keeps.
 #[derive(Clone, Debug, PartialEq)]
 struct Decisions {
     cause: EventCause,
@@ -25,12 +23,9 @@ struct Decisions {
     refuses_unpushed_commits: bool,
     moved: bool,
     carried_through: bool,
-    /// What it asks of the spaces below it on other machines.
     elsewhere: Option<Elsewhere>,
-    /// The cause of the removal of a space below it.
     child_cause: EventCause,
     handovers: HandoverHold,
-    /// The hand-overs the removal of a space below it runs within.
     child_handovers: HandoverHold,
 }
 
@@ -74,7 +69,6 @@ fn refuses(removal: Removal<'_>, check: RemovalCheck) -> bool {
     removal.verify(&check, Stage::Initial).is_err()
 }
 
-/// Merged into the default branch and unused, with uncommitted files.
 fn unsaved_files() -> RemovalCheck {
     RemovalCheck {
         dirty: true,
@@ -83,8 +77,6 @@ fn unsaved_files() -> RemovalCheck {
     }
 }
 
-/// Clean, with commits on its branch that neither a remote nor the default
-/// branch has.
 fn unpushed_commits() -> RemovalCheck {
     RemovalCheck {
         unpushed_commits: 2,
@@ -112,7 +104,6 @@ fn clean() -> RemovalCheck {
     }
 }
 
-/// What the removals in the table borrow.
 struct Samples {
     seen: Vec<SpaceId>,
     narrowed: Vec<SpaceId>,
@@ -154,8 +145,6 @@ impl Samples {
         }
     }
 
-    /// `removal`, a parent's, within the hand-overs its repository's
-    /// removal holds.
     fn within_handovers(removal: Removal<'static>) -> Removal<'static> {
         match removal {
             Removal::Parent {
@@ -189,9 +178,8 @@ impl Samples {
     }
 }
 
-/// Each kind of removal's place among `KINDS`. The match names every kind,
-/// so a new kind fails to compile until it has a place, and the table test
-/// fails until the table has a row of it.
+/// The match names every kind, so a new kind fails to compile until it has a
+/// place, and the table test fails until the table has a row of it.
 fn kind(removal: Removal<'_>) -> usize {
     match removal {
         Removal::Merged { .. } => 0,
@@ -209,7 +197,6 @@ fn kind(removal: Removal<'_>) -> usize {
 
 const KINDS: usize = 10;
 
-/// Every kind, and each value of a field that changes a decision.
 fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
     let merged = Decisions {
         cause: EventCause::Pr,
@@ -731,8 +718,6 @@ fn each_kind_of_removal_decides_as_its_row_says() {
     assert_eq!(covered, [true; KINDS], "a kind of removal has no row");
 }
 
-/// A child's removal keeps the holds, consent and move of its parent's, and
-/// so do the spaces below it on other machines.
 #[test]
 fn spaces_below_inherit_their_removals_holds_consent_and_move() {
     let samples = Samples::new();

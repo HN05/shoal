@@ -1,6 +1,3 @@
-//! Started removals: once a removal passes its first checks, Shoal carries
-//! it through, retrying it after a failure or an interruption until the
-//! space goes. See `docs/design/cleanup.md#started-removals`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -24,11 +21,9 @@ use crate::{
     time::UnixTime,
 };
 
-/// The attempts after which a removal that keeps failing reaches the user.
 const REPORTED_AFTER: u32 = 3;
 
 shoal_store::stored_record! {
-    /// A removal that passed its first checks, which goes with the space.
     pub(crate) StartedKind(StartedRemoval) kind started_removals {
         const REFERENCES: &'static [Reference<StartedRemoval>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |started| Some(Key::new(started.space_id.as_str())),
@@ -52,17 +47,10 @@ shoal_store::stored_record! {
 pub(crate) struct StartedRemoval {
     space_id: SpaceId,
     cause: EventCause,
-    /// Whether it takes only a worktree nothing works in, as automatic
-    /// cleanup does.
     unused_only: bool,
-    /// The spaces below it a manual removal's caller confirmed, the only
-    /// ones a retry takes.
     confirmed: Option<Vec<SpaceId>>,
-    /// The attempts begun, the first included.
     attempts: u32,
-    /// When the latest attempt began.
     attempted_at: UnixTime,
-    /// Whether the user heard that the removal keeps failing.
     reported: bool,
 }
 
@@ -78,20 +66,16 @@ fn retries() -> ExponentialBuilder {
         .with_max_delay(Duration::from_secs(60 * 60))
 }
 
-/// How long after the attempt numbered `attempts` began the next one waits.
 fn retry_delay(attempts: u32) -> Duration {
     shoal_retry::delay_before(retries(), attempts)
 }
 
-/// What took a space back into use after its removal began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TakenBack {
     AgentStarted,
     CompletionUndone,
     ChildCreated,
     Held,
-    /// Processes work in the worktree of a removal that takes only unused
-    /// ones.
     InUse,
 }
 
@@ -114,9 +98,6 @@ pub(super) enum Next {
     Abandon(TakenBack),
 }
 
-/// Whether to retry the `started` removal at `now`: once its retry delay
-/// has passed, unless a removal holds the space, `being_removed`, or
-/// something took the space back into use since its latest attempt began.
 pub(super) fn decide(
     started: &StartedRemoval,
     being_removed: bool,
@@ -141,9 +122,6 @@ fn being_removed(state: &State, removing: &Removing, id: &SpaceId) -> bool {
             == Some(crate::state::WorkspaceState::Removing)
 }
 
-/// An agent's start, an undone completion or a new space below after the
-/// latest attempt's `removal_started` or `retained` event, or a hold placed
-/// since that attempt began.
 fn taken_back(db: &Read<'_>, started: &StartedRemoval) -> Result<Option<TakenBack>> {
     let id = &started.space_id;
     let held = (crate::holds::list(db.state(), id).iter())
@@ -173,7 +151,6 @@ pub(crate) fn is_started(state: &State, id: &SpaceId) -> bool {
     read_started(state, id).is_some()
 }
 
-/// What an attempt keeps of the removal it carries out.
 struct AttemptKind {
     cause: EventCause,
     unused_only: bool,
@@ -197,8 +174,6 @@ impl AttemptKind {
     }
 }
 
-/// Record that an attempt at the removal of the space `id` of `kind`
-/// begins at `now`.
 fn begin_attempt(tx: &Write<'_>, id: &SpaceId, kind: AttemptKind, now: UnixTime) {
     let earlier = read_started(&tx.state(), id);
     let started = StartedRemoval {
@@ -217,8 +192,6 @@ fn forget(tx: &Write<'_>, id: &SpaceId) {
     tx.remove(&StartedWriter::new(), &Key::new(id.as_str()));
 }
 
-/// Marks the removal of `id` reported once it has failed often enough, and
-/// says whether this failure is the one to report.
 fn report_due(tx: &Write<'_>, id: &SpaceId) -> bool {
     let Some(started) = read_started(&tx.state(), id) else {
         return false;
@@ -236,8 +209,7 @@ fn report_due(tx: &Write<'_>, id: &SpaceId) -> bool {
 
 impl Spaces {
     /// Persisted before the attempt changes anything, so an attempt the
-    /// daemon's stop cuts short is retried too. A retry counted itself as
-    /// it began.
+    /// daemon's stop cuts short is retried too.
     pub(super) async fn begin_removal_attempt(
         &self,
         id: &SpaceId,
@@ -258,8 +230,8 @@ impl Spaces {
             .await
     }
 
-    /// A [refusal](super::refused) ends the started removal, so no retry
-    /// removes what the check kept. Any other failure leaves it for one.
+    /// A refusal ends the started removal, so no retry removes what the check
+    /// kept.
     pub(super) async fn end_on_refusal<T>(
         &self,
         id: &SpaceId,
@@ -282,16 +254,10 @@ impl Spaces {
         removed
     }
 
-    /// When Shoal tries the removal of `id` again, if it carries it
-    /// through.
     pub async fn removal_retry_at(&self, id: &SpaceId) -> Option<UnixTime> {
         read_started(&self.store.state(), id).map(|started| started.retry_at())
     }
 
-    /// One pass over the started removals: retry each that is due, and
-    /// forget each whose space something took back into use. A retry that
-    /// fails waits for the next; once one has failed often enough, the user
-    /// hears of it. A failure to retry one does not skip the others.
     pub async fn retry_started_removals(&self, daemon: &dyn Daemon) -> Result<()> {
         let removing = self.space_removals.clone();
         let now = UnixTime::now();
@@ -338,10 +304,8 @@ impl Spaces {
             .await
     }
 
-    /// The retry goes only while the decision still holds once the space
-    /// is reserved, which keeps holds and agents from it from then on. One
-    /// that takes only unused worktrees ends instead while processes, which
-    /// `users` lists, work in the worktree; its removal checks that again.
+    /// The retry goes only while the decision still holds once the space is
+    /// reserved, which keeps holds and agents from it from then on.
     async fn retry_removal(
         &self,
         daemon: &dyn Daemon,
