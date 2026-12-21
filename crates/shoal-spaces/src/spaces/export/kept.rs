@@ -138,6 +138,7 @@ impl Spaces {
             None => Vec::new(),
         };
         Ok(json!({
+            "completion_notice": self.records.notices().notice_sequence(&self.store.state(), &space.id).completion,
             "name": space.name,
             "mode": space.mode,
             "narrowing": space.narrowing,

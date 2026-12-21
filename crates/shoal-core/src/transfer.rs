@@ -269,6 +269,7 @@ pub trait PackagedSpaceExt: Sized {
 impl PackagedSpaceExt for PackagedSpace {
     fn of(removed: RemovedSpace) -> Self {
         Self {
+            notice_sequence: Default::default(),
             prerequisite: None,
             bundle: None,
             record: moved(removed),

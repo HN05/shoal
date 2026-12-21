@@ -275,11 +275,22 @@ impl Spaces {
         sessions.retain(|found| !is_kept(found));
         sessions.extend(kept);
         let mut manifest = manifest;
+        self.carry_notice_sequences(&mut manifest);
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
         let paths = bundles.iter().map(bundles::Bundle::path).collect();
         let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;
         warnings.extend(left_out);
         Ok((manifest, warnings))
+    }
+
+    fn carry_notice_sequences(&self, manifest: &mut Manifest) {
+        let state = self.store.state();
+        for packaged in crate::transfer::packaged_mut(manifest) {
+            packaged.notice_sequence = self
+                .records
+                .notices()
+                .notice_sequence(&state, &packaged.record.space_id);
+        }
     }
 
     /// A session left out gets a warning, and starts over on the importing

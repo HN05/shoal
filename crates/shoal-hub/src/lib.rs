@@ -63,11 +63,13 @@ pub mod membership;
 mod messages;
 mod migrations;
 pub mod multiplex;
+pub mod notices;
 pub mod numbering;
 mod open_items;
 mod opened_elsewhere;
 mod operations;
 mod origins;
+mod outbox;
 mod owners;
 mod packages;
 mod pairing;
@@ -127,7 +129,7 @@ pub struct Hub {
     listener: listener::Bound,
     member: member::Link,
     vouches: serving::Vouches,
-    outbox: tokio::sync::Notify,
+    signals: Arc<shoal_daemon_base::signals::Signals>,
     deliveries: queue::Deliveries,
     packages: packages::Kept,
     handovers: packages::Handovers,
@@ -172,6 +174,7 @@ impl Hub {
     )]
     pub fn new(
         store: Store,
+        signals: Arc<shoal_daemon_base::signals::Signals>,
         gates: Arc<Gates>,
         slow_record: Arc<SlowRecord>,
         claims: Arc<Claims>,
@@ -201,7 +204,7 @@ impl Hub {
             listener: Default::default(),
             member: Default::default(),
             vouches: Default::default(),
-            outbox: Default::default(),
+            signals,
             deliveries: Default::default(),
             packages: Default::default(),
             handovers: Default::default(),
@@ -257,6 +260,8 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         listener::run(hub.clone(), daemon.clone()),
         hub.report_own_spaces(&*daemon),
         hub.expire_held(&*daemon),
+        hub.keep_sending_outbox(&*daemon),
+        hub.keep_delivering_here(&*daemon),
         hub.escalate_waiting(&*daemon),
         hub.keep_marking_presence(&*daemon),
         hub.keep_alerting_drops(&*daemon),

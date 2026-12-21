@@ -1,8 +1,6 @@
-use futures_util::future::join_all;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    hub::Member,
-    protocol::{Operation, ThreadMethod},
+    hub::notices::{Notice, ThreadChange},
     threads::CloseCause,
 };
 
@@ -18,46 +16,37 @@ use anyhow::Result;
 use shoal_protocol::events::EventKind;
 use shoal_store::{Write, space_records};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Followed {
-    Closed(CloseCause),
-    Reopened(CloseCause),
+pub(crate) fn record_change(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    change: ThreadChange,
+) -> Result<FollowUps> {
+    records.notices().record_notice(
+        tx,
+        Notice::Threads {
+            order: None,
+            opener: opener.clone(),
+            change,
+        },
+    )
 }
 
-impl Followed {
-    fn operation(self, id: &SpaceId) -> Operation {
-        let opener = id.clone();
-        Operation::Thread(match self {
-            Self::Closed(cause) => ThreadMethod::CloseOpened { opener, cause },
-            Self::Reopened(cause) => ThreadMethod::ReopenOpened { opener, cause },
-        })
-    }
+pub(crate) fn record_restore(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+) -> Result<FollowUps> {
+    let reopened = reopen_opened(tx, records, opener, CloseCause::Removal)?;
+    let local = match records.notices().take_carried_completion(tx, opener) {
+        Some(change) => apply_effect(tx, records, opener, change)?,
+        None => FollowUps::default(),
+    };
+    let broadcast = record_change(tx, records, opener, ThreadChange::Restored)?;
+    Ok(reopened.and(local).and(broadcast))
 }
 
 impl Spaces {
-    /// A machine's refusal is only logged, since what happened here stands.
-    pub(crate) async fn tell_other_machines(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        followed: Followed,
-    ) {
-        let machines = daemon.machines().other_machines().await;
-        let told = (machines.iter()).map(|machine| tell(daemon, machine, id, followed));
-        join_all(told).await;
-    }
-
-    pub async fn tell_removed(&self, daemon: &dyn Daemon, space: &Space) {
-        let closed = Followed::Closed(CloseCause::Removal);
-        let told = FollowUps::call(FollowUp::TellOtherMachines(space.id.clone(), closed));
-        if let Err(error) = self.follow_up(daemon, told).await {
-            crate::log!("machines not told of {}'s removal: {error:#}", space.id);
-        }
-    }
-
-    /// A disposable space where no agent ever started, as a CI job's workspace,
-    /// wrote no review and opened no thread on another machine. A failed read
-    /// counts as a start.
     pub(crate) async fn wrote_nothing_elsewhere(&self, space: &Space) -> bool {
         space.disposable && matches!(self.agent_started(&space.id).await, Ok(false))
     }
@@ -73,18 +62,67 @@ impl Spaces {
             .await
     }
 
-    pub async fn close_opened(
+    pub async fn apply_thread_change(
         &self,
         daemon: &dyn Daemon,
-        opener: &SpaceId,
-        cause: CloseCause,
+        order: u64,
+        opener: SpaceId,
+        change: ThreadChange,
     ) -> Result<()> {
-        let (id, records) = (opener.clone(), self.records.clone());
-        let follow_ups = (self.store)
-            .write(move |tx| close_opened(tx, &*records, &id, cause))
+        let records = self.records.clone();
+        let follow_ups = self
+            .store
+            .write(move |tx| {
+                change
+                    .ordered(order)
+                    .try_fold(FollowUps::default(), |pending, (number, step)| {
+                        let follow_ups = apply_change(tx, &*records, &opener, number, step)?;
+                        Ok(pending.and(follow_ups))
+                    })
+            })
             .await?;
         self.follow_up(daemon, follow_ups).await
     }
+}
+
+fn apply_change(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    number: u64,
+    change: ThreadChange,
+) -> Result<FollowUps> {
+    if !records
+        .notices()
+        .take_thread_change(tx, opener, number, change)?
+    {
+        return Ok(FollowUps::default());
+    }
+    apply_effect(tx, records, opener, change)
+}
+
+fn apply_effect(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    change: ThreadChange,
+) -> Result<FollowUps> {
+    match change {
+        ThreadChange::Completed => close_opened(tx, records, opener, CloseCause::Completion),
+        ThreadChange::Removed { .. } => close_opened(tx, records, opener, CloseCause::Removal),
+        ThreadChange::Undone => reopen_opened(tx, records, opener, CloseCause::Completion),
+        ThreadChange::Restored => reopen_opened(tx, records, opener, CloseCause::Removal),
+    }
+}
+
+fn reopen_opened(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    opener: &SpaceId,
+    cause: CloseCause,
+) -> Result<FollowUps> {
+    let (_, reopening) = threads::reopen(tx, records.coordination(), opener, cause)?;
+    Ok(FollowUps::call(FollowUp::Coordination(reopening)))
 }
 
 fn close_opened(
@@ -98,16 +136,6 @@ fn close_opened(
     }
     let (_, closing) = threads::close(tx, records.coordination(), opener, cause)?;
     Ok(FollowUps::call(FollowUp::Coordination(closing)))
-}
-
-async fn tell(daemon: &dyn Daemon, machine: &Member, id: &SpaceId, followed: Followed) {
-    let told = daemon.relay().tell_machine(machine, followed.operation(id));
-    if let Err(error) = told.await {
-        crate::log!(
-            "machine {} did not follow {followed:?} of {id}: {error:#}",
-            machine.name
-        );
-    }
 }
 
 #[cfg(test)]

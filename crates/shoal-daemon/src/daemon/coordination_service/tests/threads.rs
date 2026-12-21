@@ -327,9 +327,10 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
     ))
     .await
     .unwrap();
-    let removing = crate::daemon::coordination_service::CoordinationRecords(
-        manager.spaces.space_removals.clone(),
-    );
+    let removing = crate::daemon::coordination_service::CoordinationRecords {
+        removing: manager.spaces.space_removals.clone(),
+        ..Default::default()
+    };
     let (id, reply) = (thread.id, post("8080"));
     let posted = manager
         .store
@@ -841,6 +842,37 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
     assert_eq!(alerts(manager, &tree.child).await.len(), 1);
     let elsewhere = open_kind(manager, &parent, &tree.sibling, "Hi", None).await;
     assert_eq!(elsewhere.kind, ThreadKind::Question);
+}
+
+#[tokio::test]
+async fn a_removal_notice_cancels_the_writers_pending_review_and_removes_its_comments() {
+    let tree = tree().await;
+    let manager = &tree.manager;
+    let writer = shoal_reviews::written::Writer::Space(tree.parent.id.clone());
+    let review = start_review(manager, &tree.child, writer).await;
+    let thread = open_kind(
+        manager,
+        &caller(&tree.parent),
+        &tree.child,
+        "Unclear name",
+        None,
+    )
+    .await;
+    let removed = shoal_protocol::hub::notices::ThreadChange::Removed { completion: None };
+    manager
+        .spaces
+        .apply_thread_change(&**manager, 1, tree.parent.id.clone(), removed)
+        .await
+        .unwrap();
+    let after = manager.reviews.review(&**manager, review.id).await.unwrap();
+    assert_eq!(after.state, crate::reviews::ReviewState::Cancelled);
+    assert!(
+        manager
+            .coordination
+            .thread(&**manager, Caller::root(), full(&thread))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

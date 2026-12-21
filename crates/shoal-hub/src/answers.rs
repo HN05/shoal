@@ -1,6 +1,6 @@
 mod membership;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use shoal_protocol::hub::{
     Member, Overview,
     dark::Clocks,
@@ -16,7 +16,7 @@ use shoal_schedule::placement::pool::Bid;
 use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{
-    directory,
+    directory, members,
     packages::{Continuation, Sent},
     session::{Calls, unexpected},
     streams::Answering,
@@ -53,7 +53,11 @@ impl Hub {
                 _operation: None,
                 ends: None,
             };
-            return (Reply::Failed { message }, held);
+            let reply = match call {
+                Call::SubmitNotice { .. } => Reply::RetryNotice,
+                _ => Reply::Failed { message },
+            };
+            return (reply, held);
         };
         let answered = self.answer_call(daemon, member, call, (calls, answering));
         let reply = super::session::reply(answered.await);
@@ -76,8 +80,23 @@ impl Hub {
         call: Call,
         (calls, answering): (&Calls, Answering),
     ) -> Result<Reply> {
-        self.ensure_hub(&**daemon)?;
-        let member = &self.admitted_member(&member.id).await?;
+        if !self.is_hub(&**daemon) {
+            return match call {
+                Call::SubmitNotice { .. } => Ok(Reply::RetryNotice),
+                _ => anyhow::bail!("this daemon no longer takes the hub role"),
+            };
+        }
+        let admitted = match self.admitted_member(&member.id).await {
+            Ok(admitted) => admitted,
+            Err(_)
+                if matches!(call, Call::SubmitNotice { .. })
+                    && members::admitted(&self.store.state(), &member.id) =>
+            {
+                return Ok(Reply::RetryNotice);
+            }
+            Err(error) => return Err(error),
+        };
+        let member = &admitted;
         Ok(match call {
             Call::Pair => Reply::Pairing(self.issue_pairing(&**daemon).await?),
             Call::Members => Reply::Members(self.local_hub_overview(&**daemon).await?),
@@ -99,6 +118,8 @@ impl Hub {
             }
             Call::Report {
                 report,
+                notice_floor,
+                deferred,
                 reserved,
                 kept,
                 present,
@@ -118,13 +139,14 @@ impl Hub {
                     }
                 }
                 let held = directory::Held {
+                    deferred,
                     reserved,
                     kept,
                     present,
                 };
                 let held = (held, repositories);
                 Reply::Reported(
-                    self.record_report(&**daemon, (&member.id, report), held, heard)
+                    self.record_report(&**daemon, (&member.id, report, notice_floor), held, heard)
                         .await?,
                 )
             }
@@ -179,13 +201,24 @@ impl Hub {
             Call::Claim {
                 space,
                 ticket,
-                takeover,
+                takeover_through,
+                last_issued_notice,
             } => {
-                let claim = (ticket.as_ref(), takeover);
-                Reply::Claimed(self.record_space_claim(&member.id, &space, claim).await?)
+                let claim = (ticket.as_ref(), takeover_through);
+                let (number, notice_floor) = self
+                    .record_space_claim(&member.id, &space, claim, last_issued_notice)
+                    .await?;
+                Reply::Claimed {
+                    number,
+                    notice_floor,
+                }
             }
             Call::ClaimRestored { space } => {
-                Reply::Claimed(self.record_restore_claim(&member.id, &space).await?)
+                let (number, notice_floor) = self.record_restore_claim(&member.id, &space).await?;
+                Reply::Claimed {
+                    number,
+                    notice_floor,
+                }
             }
             Call::Pool { task } => {
                 Reply::Pooled(self.record_pooled(&**daemon, &member.id, *task).await?)
@@ -284,6 +317,15 @@ impl Hub {
             Call::Devices { keeping } => Reply::Devices(daemon.devices().keep(keeping).await?),
             Call::ActionApproval { proposal, origin } => {
                 self.route_action_approval(&**daemon, proposal, origin)
+                    .await?
+            }
+            Call::SubmitNotice {
+                member: sender,
+                number,
+                notice,
+            } => {
+                let number = number.ok_or_else(|| anyhow!("the notice awaits a restore claim"))?;
+                self.submit_notice(&member.id, sender, number, notice)
                     .await?
             }
             Call::Tell { told } => self.route_told(&**daemon, &member.id, told).await?,
@@ -398,6 +440,7 @@ impl Hub {
             }
             Call::Ping => Reply::Pong,
             Call::Serve { .. }
+            | Call::DeliverNotice { .. }
             | Call::RunValue { .. }
             | Call::ServeStream { .. }
             | Call::Expired { .. }
@@ -418,14 +461,6 @@ impl Hub {
                 )
             }
         })
-    }
-
-    fn ensure_hub(&self, daemon: &dyn Daemon) -> Result<()> {
-        anyhow::ensure!(
-            self.is_hub(daemon,),
-            "this daemon no longer takes the hub role"
-        );
-        Ok(())
     }
 }
 

@@ -78,7 +78,7 @@ proptest! {
     #[test]
     fn undone_gives_back_only_a_completion_it_took(taken in option::of(completion())) {
         let recorded = taken.clone().map(|taken| (taken, written()));
-        let decided = undone(&space(), recorded, FollowUps::default());
+        let decided = undone(recorded, FollowUps::default());
         prop_assert_eq!(decided.ok().map(|(completion, _)| completion), taken);
     }
 }

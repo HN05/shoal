@@ -90,6 +90,7 @@ pub(crate) fn take_number_for_pool(
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Held {
+    pub(crate) deferred: shoal_protocol::hub::notices::Deferred,
     pub(crate) reserved: Vec<SpaceNumber>,
     pub(crate) kept: KeptRemoved,
     pub(crate) present: Vec<SpaceId>,
@@ -99,14 +100,19 @@ impl Hub {
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
-        (member, report): (&MemberId, Report),
+        (member, report, notice_floor): (&MemberId, Report, u64),
         (mut held, repositories): (Held, Option<Vec<RegisteredRepository>>),
         heard: Option<Revision>,
     ) -> Result<Numbering> {
         let member = member.clone();
+        anyhow::ensure!(
+            notice_floor <= i64::MAX as u64,
+            "the report's notice sequence is out of range"
+        );
         let reported = reported_spaces(&report);
         let (conflicts, overlaps, numbering, arrivals) = (self.store)
             .write(move |tx| {
+                crate::notices::observe(tx, notice_floor);
                 let refresh_completions = completion_owners::discard_stale(
                     &tx.state(),
                     &member,
@@ -128,7 +134,14 @@ impl Hub {
                 let (listed, _) = records::read(&tx.state());
                 let overlaps = overlaps::due_overlaps(tx, &listed, &reported, UnixTime::now())?;
                 let answered_in = space_claims::next_revision(tx)?;
+                let reservations = crate::notices::reservations::for_report(
+                    tx,
+                    held.deferred,
+                    &held.kept.restored,
+                    &accepted_restores,
+                )?;
                 let numbering = Numbering {
+                    reservations,
                     accepted_restores,
                     refresh_completions,
                     repositories: repositories::numbers_of(&tx.state(), &member),
@@ -168,8 +181,9 @@ impl Hub {
         &self,
         member: &MemberId,
         id: &SpaceId,
-        (ticket, takeover): (Option<&MoveTicket>, bool),
-    ) -> Result<Option<SpaceNumber>> {
+        (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
+        last_issued_notice: u64,
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id, ticket) = (member.clone(), id.clone(), ticket.cloned());
         let run = self.claims.run().as_str().to_owned();
         let own = self.own_member().await?;
@@ -179,21 +193,23 @@ impl Hub {
                 if let Some(ticket) = &ticket {
                     tickets::record_claim(tx, &member, &id, ticket)?;
                 }
-                let follow_ups = match takeover {
-                    true => {
+                let follow_ups = match takeover_through {
+                    Some(through) => {
                         let connected = claims::Connected {
                             run: &run,
                             own: &own,
                         };
-                        claims::record_takeover(tx, &id, &member, connected)?
+                        claims::record_takeover(tx, &id, &member, connected, through)?
                     }
-                    false => {
+                    None => {
                         claims::ensure_not_handed_elsewhere(&tx.state(), &id, &member)?;
                         FollowUps::default()
                     }
                 };
+                crate::notices::ownership::returning(tx, &id, &member, last_issued_notice);
                 space_claims::claim(tx, &member, &id)?;
-                Ok((numbers::keep_for_claim(tx, &member, &id)?, follow_ups))
+                let number = numbers::keep_for_claim(tx, &member, &id)?;
+                Ok(((number, crate::notices::floor(&tx.state())), follow_ups))
             })
             .await?;
         self.follow_up(follow_ups);
@@ -204,10 +220,13 @@ impl Hub {
         &self,
         member: &MemberId,
         id: &SpaceId,
-    ) -> Result<Option<SpaceNumber>> {
+    ) -> Result<(Option<SpaceNumber>, u64)> {
         let (member, id) = (member.clone(), id.clone());
         (self.store)
-            .write(move |tx| restore_claims::claim(tx, &member, &id))
+            .write(move |tx| {
+                let number = restore_claims::claim(tx, &member, &id)?;
+                Ok((number, crate::notices::floor(&tx.state())))
+            })
             .await
     }
 

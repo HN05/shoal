@@ -145,7 +145,7 @@ impl Link {
         let _ = state.wait_for(|state| !open(state)).await;
     }
 
-    fn calls_as(&self, member: &MemberId) -> Option<Arc<Calls>> {
+    pub(super) fn calls_as(&self, member: &MemberId) -> Option<Arc<Calls>> {
         let state = self.state.borrow();
         let open = state.open.as_ref().filter(|open| &open.member == member)?;
         Some(open.calls.clone())
@@ -443,6 +443,7 @@ impl Hub {
     pub(crate) fn serve_link(&self, calls: Arc<Calls>, link: LinkNumber, member: MemberId) {
         self.reported.forget();
         self.member.serve(calls, link, member);
+        self.wake_outbox();
     }
 
     async fn serve_hub(
@@ -475,7 +476,6 @@ impl Hub {
             let ask = async |call| calls.call(call).await;
             self.settle_unconfirmed(&**daemon, ask).await;
             tokio::select! {
-                never = self.keep_sending_outbox(&calls) => never,
                 never = self.keep_reporting(&**daemon, &calls) => never,
                 never = self.keep_reporting_alerts(&**daemon, &calls) => never,
                 never = self.keep_following_alerts(&calls) => never,

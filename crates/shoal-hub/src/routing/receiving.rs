@@ -9,6 +9,7 @@ use crate::{Hub, daemon::Daemon, session::Calls, streams::Answering};
 impl Hub {
     pub(crate) async fn answer_hub_call(&self, daemon: &dyn Daemon, call: Call) -> Result<Reply> {
         match call {
+            Call::DeliverNotice { id, notice } => self.deliver_notice(daemon, id, notice).await,
             Call::Serve { request } => Ok(Reply::Answered(
                 self.serve_forwarded(daemon, request).await?,
             )),
@@ -90,8 +91,11 @@ impl Hub {
     ) -> (Reply, Option<OwnedRwLockReadGuard<()>>) {
         let Some(operation) = self.gates.operation_unless_exiting().await else {
             let message = "this machine's daemon is restarting; try again once it is back";
-            let reply = Reply::Failed {
-                message: message.into(),
+            let reply = match call {
+                Call::DeliverNotice { .. } => Reply::RetryNotice,
+                _ => Reply::Failed {
+                    message: message.into(),
+                },
             };
             return (reply, None);
         };

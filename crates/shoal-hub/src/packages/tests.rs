@@ -38,7 +38,7 @@ pub(crate) async fn report(hub: &Hub, member: &str, ids: &[&str]) {
     let member = MemberId::from(member.to_owned());
     (hub.record_report(
         &StandIn::default(),
-        (&member, Report::Whole(spaces)),
+        (&member, Report::Whole(spaces), 0),
         (Held::default(), None),
         None,
     ))

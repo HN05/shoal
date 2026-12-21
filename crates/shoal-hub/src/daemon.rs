@@ -78,6 +78,13 @@ pub trait Devices: Send + Sync {
 
 #[interface]
 pub trait Spaces: Send + Sync {
+    fn apply_change(
+        &self,
+        order: u64,
+        opener: shoal_ids::space_ids::SpaceId,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> BoxFuture<'_, Result<()>>;
+
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>>;
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;

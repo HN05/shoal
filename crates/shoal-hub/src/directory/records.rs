@@ -351,7 +351,7 @@ fn write_listing(
     crate::packages::listed(tx, id, Some(member)).map(drop)
 }
 
-pub(super) fn owner_seen_by(state: &State, id: &SpaceId, asker: &MemberId) -> Option<MemberId> {
+pub(crate) fn owner_seen_by(state: &State, id: &SpaceId, asker: &MemberId) -> Option<MemberId> {
     match claimed_by(state, id, asker) {
         true => None,
         false => owner(state, id),

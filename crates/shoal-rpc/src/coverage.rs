@@ -457,8 +457,6 @@ coverage! {
     Thread(ThreadMethod) {
         OpenThread => Exposed(&["shoal/threads/open"]),
         OpenComment => Planned,
-        CloseOpened => Excluded(DAEMONS),
-        ReopenOpened => Excluded(DAEMONS),
         Post => Exposed(&["shoal/threads/post"]),
         AmendPost => Planned,
         PostInChat => Excluded(HOOKS),

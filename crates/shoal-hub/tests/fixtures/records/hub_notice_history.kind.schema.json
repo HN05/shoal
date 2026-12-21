@@ -1,0 +1,321 @@
+{
+  "$defs": {
+    "Channel": {
+      "oneOf": [
+        {
+          "enum": [
+            "issued"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "accepted"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "applied": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "applied"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "restored": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "restored"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "authored": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "authored"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "completed": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "completed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "undone": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "undone"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "taken_over": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/MemberId"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "taken_over"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "diverged": {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/MemberId"
+                },
+                {
+                  "items": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "format": "uint64",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      {
+                        "format": "uint64",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "diverged"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "reserved": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/NoticeId"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "reserved"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "inherited": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "items": {
+                    "$ref": "#/$defs/NoticeId"
+                  },
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "inherited"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "provisional": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "$ref": "#/$defs/Provisional"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "provisional"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CompletionNotice": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "completed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "completed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "undone": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "undone"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "NoticeId": {
+      "properties": {
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sender": {
+          "$ref": "#/$defs/MemberId"
+        }
+      },
+      "required": [
+        "sender",
+        "number"
+      ],
+      "type": "object"
+    },
+    "Provisional": {
+      "properties": {
+        "applied": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompletionNotice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restored": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied",
+        "restored",
+        "completion"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "channel": {
+      "$ref": "#/$defs/Channel"
+    },
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "channel",
+    "number"
+  ],
+  "title": "NoticeHistory",
+  "type": "object"
+}

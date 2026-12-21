@@ -640,11 +640,7 @@ impl Spaces {
         // Read while the space's record keeps whether an agent started in
         // it before its restore here.
         let tells = removal.ends_space() && !self.wrote_nothing_elsewhere(space).await;
-        self.delete_space_record(daemon, space, cause).await?;
-        if tells {
-            self.tell_removed(daemon, space).await;
-        }
-        Ok(())
+        self.delete_space_record(daemon, space, cause, tells).await
     }
 
     async fn taken_with(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<SpaceRef>> {

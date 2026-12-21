@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone)]
 pub struct SpaceImport {
+    pub notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     pub repository: Option<Selector>,
     pub bundle: Option<PathBuf>,
     pub prerequisite: Option<String>,
@@ -93,6 +94,7 @@ impl Spaces {
     ) -> Result<RecordedImport> {
         let id = import.space.space_id.clone();
         let claim = import.claim.clone();
+        let package_sequence = import.notice_sequence.issued;
         // Held until the hub answers, so no restore or move of the record
         // runs before this import knows what its claim did.
         let _record = self.claim_removal_records([&id]).await?;
@@ -106,7 +108,12 @@ impl Spaces {
                 return Ok(recorded);
             }
             Claim::Move(ticket) => daemon.claims().claim_moved(&id, ticket).await,
-            Claim::Takeover => daemon.claims().claim_taken_over(&id).await,
+            Claim::Takeover => {
+                daemon
+                    .claims()
+                    .claim_taken_over(&id, package_sequence)
+                    .await
+            }
         };
         match claimed {
             Ok(()) => {
@@ -208,7 +215,13 @@ impl Spaces {
             Claim::Plain | Claim::Move(_) => ((removed, None), None),
         };
         let (removed, kept) = self
-            .record_imported(daemon, recording, &import.session_files, ticket)
+            .record_imported(
+                daemon,
+                recording,
+                &import.session_files,
+                ticket,
+                import.notice_sequence,
+            )
             .await?;
         let taken_over = taken_over.map(|taken_over| newer_copy::keeping(taken_over, kept));
         Ok(RecordedImport {
@@ -428,12 +441,21 @@ impl Spaces {
         (removed, kept): (RemovedSpace, Option<Checkpoint>),
         session_files: &[CarriedSessionFile],
         ticket: Option<&MoveTicket>,
+        notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     ) -> Result<(RemovedSpace, Option<CheckpointNumber>)> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
             .await?;
         let (record, ticket) = (removed.clone(), ticket.cloned());
-        let recording = move |tx: &Write<'_>| record_import(tx, (record, kept), ticket.as_ref());
+        let records = self.records.clone();
+        let recording = move |tx: &Write<'_>| {
+            let id = record.space_id.clone();
+            let kept = record_import(tx, (record, kept), ticket.as_ref())?;
+            records
+                .notices()
+                .continue_notice_sequence(tx, &id, notice_sequence)?;
+            Ok(kept)
+        };
         match self.store.write(recording).await {
             Ok(kept) => Ok((removed, kept)),
             Err(error) => {

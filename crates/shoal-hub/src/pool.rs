@@ -352,6 +352,10 @@ impl Hub {
     }
 }
 
+pub(crate) fn above_unrecorded(state: &State, above: &SpaceId) -> SpaceId {
+    decide::above_pool(&records::unrecorded(state), above)
+}
+
 pub(crate) fn listed_pooled(state: &State, own: &MemberId) -> Vec<Listed> {
     (records::unrecorded(state).iter())
         .map(|entry| entry.listed(own))

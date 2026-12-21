@@ -449,6 +449,10 @@ impl Coordinators for Supplied {
 }
 
 impl Records for Supplied {
+    fn notices(&self) -> &dyn crate::daemon::NoticeRecords {
+        &Absent
+    }
+
     fn spaces(&self) -> &dyn SpaceRecords {
         &*self.space_records
     }

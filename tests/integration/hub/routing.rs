@@ -821,37 +821,6 @@ fn a_finished_holder_s_thread_on_another_machine_tells_its_opener_by_name() {
 }
 
 #[test]
-fn a_removed_writer_s_pending_review_on_another_machine_is_cancelled() {
-    let tree = tree_across_machines();
-    let (hub, laptop, coordinator) = (&tree.hub, &tree.laptop, &tree.coordinator);
-    working(laptop, &tree.child);
-    let open = [
-        "thread",
-        "open",
-        "Unclear name",
-        "--space",
-        &tree.child,
-        "--severity",
-        "nit",
-    ];
-    let number = ok_in(hub, coordinator, &open)["selector"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    // As the hub's daemon tells the laptop once the coordinator goes; its
-    // removal takes the child first, whose reviews go with it, so only a
-    // writer above it on no machine, such as a master session, leaves one.
-    let removed = json!({"close_opened": {"opener": coordinator, "cause": "removal"}});
-    let answer = request(laptop, removed);
-    assert_ne!(answer["type"], "error", "{answer}");
-    let reviews = laptop.ok(&["review", "ls", &tree.child]);
-    let review = &reviews.as_array().unwrap()[0];
-    assert_eq!(review["state"], "cancelled", "{reviews}");
-    let gone = laptop.run(&["view", &number]);
-    assert!(!gone.status.success(), "{}", printed(&gone));
-}
-
-#[test]
 fn a_child_on_another_machine_reads_the_files_its_coordinator_posts_to_it() {
     let tree = tree_across_machines();
     let (hub, laptop) = (&tree.hub, &tree.laptop);

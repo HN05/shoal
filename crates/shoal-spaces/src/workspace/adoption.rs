@@ -110,7 +110,7 @@ impl Spaces {
         // must never leave an adopted directory with pending setup.
         let placement = self.placement(daemon, place).await?;
         let plan = (super::creation::WorktreePlan::Adopted, false);
-        (self.insert_placed(workspace, None, placement, plan))
+        (self.insert_placed(daemon, workspace, None, placement, plan))
             .await
             .map(|recorded| recorded.workspace)
     }
@@ -179,7 +179,7 @@ impl Spaces {
         let place = super::commits::NewPlace::of(new.converts, new.held_by, new.parent);
         let placement = self.placement(daemon, place).await?;
         let plan = (super::creation::WorktreePlan::Create(pending), chosen);
-        let workspace = (self.insert_placed(workspace, None, placement, plan)).await?;
+        let workspace = (self.insert_placed(daemon, workspace, None, placement, plan)).await?;
         self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
     }

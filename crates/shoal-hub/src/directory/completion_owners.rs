@@ -37,6 +37,7 @@ pub(crate) struct CompletionOwner {
 
 pub(super) fn transfer(tx: &Write<'_>, id: &SpaceId, member: &MemberId) {
     super::records::invalidate_completion(tx, id);
+    crate::notices::ownership::resume(tx, id, member);
     tx.put(
         &CompletionOwnerWriter::new(),
         CompletionOwner {

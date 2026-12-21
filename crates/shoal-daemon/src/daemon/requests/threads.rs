@@ -3,7 +3,7 @@
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 use super::super::{
     Manager,
@@ -90,16 +90,6 @@ pub(super) async fn handle(
             opened
                 .await?
                 .map_or(Body::Ok, |opened| thread(manager, caller, opened))
-        }
-        ThreadMethod::CloseOpened { opener, cause } => {
-            let closed = manager.spaces.close_opened(&**manager, &opener, cause);
-            closed.await?;
-            Body::Ok
-        }
-        ThreadMethod::ReopenOpened { opener, cause } => {
-            let reopened = (manager.coordination).reopen_threads(&**manager, &opener, cause);
-            reopened.await?;
-            Body::Ok
         }
         ThreadMethod::Post {
             thread: number,
@@ -349,9 +339,7 @@ impl Checked for ThreadMethod {
             | Self::ReleaseThread { .. }
             | Self::ResolveThread { .. }
             | Self::ShowThread { .. }
-            | Self::AnsweredOffer { .. }
-            | Self::CloseOpened { .. }
-            | Self::ReopenOpened { .. } => None,
+            | Self::AnsweredOffer { .. } => None,
         }
     }
 }
@@ -414,12 +402,6 @@ impl Scoped for ThreadMethod {
             | ThreadMethod::ResolveThread { .. }
             | ThreadMethod::ShowThread { .. }
             | ThreadMethod::AnsweredOffer { .. } => None,
-            // Only another machine's daemon sends them, as the user.
-            ThreadMethod::CloseOpened { .. } | ThreadMethod::ReopenOpened { .. } => {
-                bail!(
-                    "only another machine's daemon closes and reopens the threads its space opened"
-                )
-            }
         })
     }
 
@@ -432,8 +414,6 @@ impl Scoped for ThreadMethod {
             ThreadMethod::CurrentThread { .. } => Need::ReadControlled(Reading::Only),
             ThreadMethod::OpenThread { .. }
             | ThreadMethod::OpenComment { .. }
-            | ThreadMethod::CloseOpened { .. }
-            | ThreadMethod::ReopenOpened { .. }
             | ThreadMethod::Post { .. }
             | ThreadMethod::AmendPost { .. }
             | ThreadMethod::PostInChat { .. }

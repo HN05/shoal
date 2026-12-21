@@ -22,6 +22,10 @@ pub enum Workers {
     Fake,
 }
 
+fn acts_on_global_config(paths: &Paths) -> bool {
+    crate::config_file::refuse_user_config(&Config::path(paths)).is_ok()
+}
+
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
     /// `inherited`, sending HTTP requests directly, with its view kept
@@ -92,6 +96,7 @@ impl Manager {
         );
         let hub = Arc::new(shoal_hub::Hub::new(
             store.clone(),
+            signals.clone(),
             gates.clone(),
             slow_record.clone(),
             claims.clone(),
@@ -105,9 +110,15 @@ impl Manager {
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();
+        let coordination_records = super::coordination_service::CoordinationRecords {
+            removing: space_removals.clone(),
+            notices: super::hub_service::notices::NoticeWriter(
+                acts_on_global_config(&paths).then(|| config_state.clone()),
+            ),
+        };
         let space_records: Arc<dyn shoal_spaces::daemon::Records> =
             Arc::new(super::space_service::SpaceRecords::new(
-                super::coordination_service::CoordinationRecords(space_removals.clone()),
+                coordination_records.clone(),
                 config_state.clone(),
             ));
         let runner = Arc::new(shoal_runner::Runner::new(
@@ -221,9 +232,7 @@ impl Manager {
             notifications.clone(),
             signals.clone(),
             operations.clone(),
-            Arc::new(super::coordination_service::CoordinationRecords(
-                space_removals.clone(),
-            )),
+            Arc::new(coordination_records),
         );
         let usage = Arc::new(shoal_usage::Meter::new(
             store.clone(),
@@ -302,8 +311,7 @@ impl Manager {
     /// build leaves those of the user's own config to the installed Shoal,
     /// whose daemon acts on them.
     pub(crate) fn acts_on_global_config(&self) -> bool {
-        let config = crate::config::Config::path(&self.paths);
-        crate::config_file::refuse_user_config(&config).is_ok()
+        acts_on_global_config(&self.paths)
     }
 
     /// Make `config` the one later operations read. Changed overload

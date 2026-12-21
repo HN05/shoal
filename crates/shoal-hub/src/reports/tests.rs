@@ -243,9 +243,13 @@ async fn an_offline_archive_claim_stays_in_reports_until_acknowledged_after_rest
     let hub = crate::stand_in::hub(&root, Default::default()).await;
     let held = hub.held().await.unwrap();
     assert_eq!(held.kept.restored, [id]);
-    hub.acknowledge_restores(Vec::new()).await.unwrap();
+    hub.acknowledge_restores(Vec::new(), 0, Default::default())
+        .await
+        .unwrap();
     assert_eq!(hub.held().await.unwrap().kept.restored, held.kept.restored);
-    hub.acknowledge_restores(held.kept.restored).await.unwrap();
+    hub.acknowledge_restores(held.kept.restored, 0, Default::default())
+        .await
+        .unwrap();
     assert_eq!(
         hub.held().await.unwrap().kept.restored,
         Vec::<SpaceId>::new()
@@ -262,7 +266,7 @@ async fn a_completion_snapshot_before_a_restore_claim_cannot_release_dependents(
     let report = async |held, heard| {
         hub.record_report(
             &daemon,
-            (&own, Report::Whole(Vec::new())),
+            (&own, Report::Whole(Vec::new()), 0),
             (held, None),
             heard,
         )
@@ -291,6 +295,63 @@ async fn a_completion_snapshot_before_a_restore_claim_cannot_release_dependents(
         &hub.store.state(),
         &id
     ));
+}
+
+#[tokio::test]
+async fn a_restore_claim_follows_a_reported_removal_before_its_notice_arrives() -> anyhow::Result<()>
+{
+    use shoal_protocol::hub::notices::{Notice, ThreadChange};
+    let root = tempfile::tempdir()?;
+    let hub = crate::stand_in::hub(&root, Default::default()).await;
+    let own = hub.own_member().await?;
+    let daemon = crate::stand_in::StandIn::default();
+    let id = SpaceId::from("archive");
+    let member = MemberId::from("desk");
+    hub.store
+        .write(|tx| {
+            crate::test_support::record_machine(
+                tx,
+                "desk",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            )?;
+            let fields = serde_json::json!({"name": "archive", "status": "working", "parent": SpaceId::root()});
+            crate::test_support::record_listed_space(tx, "desk", ("archive", 90), &fields)
+        })
+        .await?;
+    let report = Report::Changes {
+        changed: Vec::new(),
+        removed: vec![id.clone()],
+    };
+    hub.record_report(&daemon, (&member, report, 12), Default::default(), None)
+        .await?;
+    let (_, floor) = hub.record_restore_claim(&own, &id).await?;
+    assert_eq!(floor, 12);
+    let removal = Notice::Threads {
+        order: None,
+        opener: id,
+        change: ThreadChange::Removed { completion: None },
+    };
+    let reply = hub
+        .submit_notice(&member, Some(member.clone()), 12, removal)
+        .await?;
+    assert!(matches!(reply, Reply::Delivered), "{reply:?}");
+    assert_eq!(crate::test_support::held_calls(&hub.store.state()).len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_invalid_report_cannot_exhaust_the_hubs_notice_sequence() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = crate::stand_in::hub(&root, Default::default()).await;
+    let own = hub.own_member().await?;
+    let daemon = crate::stand_in::StandIn::default();
+    let report = (&own, Report::Whole(Vec::new()), u64::MAX);
+    let result = hub
+        .record_report(&daemon, report, Default::default(), None)
+        .await;
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(crate::notices::floor(&hub.store.state()), 0);
+    Ok(())
 }
 
 mod incremental {

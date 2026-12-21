@@ -1377,6 +1377,7 @@ async fn a_removal_moves_results_up_in_the_transaction_that_deletes_it() {
             &*manager,
             &crate::model::Space::from(middle.clone()),
             EventCause::Manual,
+            true,
         )
         .await
         .unwrap();

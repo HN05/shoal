@@ -143,6 +143,15 @@ impl Daemon for Manager {
 }
 
 impl Spaces for Manager {
+    fn apply_change(
+        &self,
+        order: u64,
+        opener: shoal_ids::space_ids::SpaceId,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.spaces.apply_thread_change(self, order, opener, change))
+    }
+
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space_by_id(id))
     }
@@ -716,6 +725,7 @@ impl AlertRecords for HubRecords {
 }
 
 mod links;
+pub(crate) mod notices;
 mod seeds;
 pub(crate) mod sending;
 mod socket;

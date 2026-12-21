@@ -1,0 +1,135 @@
+[
+  {
+    "channel": "issued",
+    "number": 2
+  },
+  {
+    "channel": {
+      "taken_over": [
+        "chat",
+        "desk"
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "diverged": [
+        "chat",
+        "desk",
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "accepted": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "applied": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "restored": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "authored": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "completed": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "undone": "desk"
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "reserved": [
+        "desk",
+        {
+          "number": 1,
+          "sender": "desk"
+        }
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "inherited": [
+        "desk",
+        [
+          {
+            "number": 1,
+            "sender": "desk"
+          }
+        ]
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "provisional": [
+        "desk",
+        {
+          "applied": 0,
+          "completion": null,
+          "restored": 2
+        }
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "provisional": [
+        "completed",
+        {
+          "applied": 2,
+          "completion": {
+            "completed": 2
+          },
+          "restored": 1
+        }
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
+      "provisional": [
+        "undone",
+        {
+          "applied": 2,
+          "completion": {
+            "undone": 2
+          },
+          "restored": 0
+        }
+      ]
+    },
+    "number": 2
+  }
+]

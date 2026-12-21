@@ -188,7 +188,7 @@ pub(crate) fn joined(member: &str, revoked: bool) -> Joined {
 }
 
 pub fn outbox_len(state: &shoal_store::State) -> usize {
-    state.all::<crate::telling::OutboxKind>().count()
+    state.all::<crate::outbox::OutboxKind>().count()
 }
 
 #[cfg(test)]
@@ -210,4 +210,62 @@ pub(crate) fn with_machines(ids: &[&str]) -> rusqlite::Connection {
 
 pub fn held_calls(state: &shoal_store::State) -> Vec<(MemberId, Call)> {
     crate::queue::held_calls(state)
+}
+
+pub async fn send_outbox(hub: &Hub, daemon: &dyn crate::daemon::Daemon) {
+    hub.send_outbox(daemon).await;
+}
+
+pub async fn deliver(
+    hub: &Hub,
+    daemon: &dyn crate::daemon::Daemon,
+    call: Call,
+) -> anyhow::Result<Reply> {
+    hub.answer_hub_call(daemon, call).await
+}
+
+pub async fn report_restores(
+    hub: &Hub,
+    daemon: &dyn crate::daemon::Daemon,
+    member: &Hub,
+    sender: &MemberId,
+) -> anyhow::Result<()> {
+    let mut held = crate::directory::Held {
+        deferred: crate::notices::reservations::pending(&member.store.state()),
+        ..Default::default()
+    };
+    held.kept.restored = crate::pending_restores::ids(&member.store.state());
+    let report = shoal_protocol::hub::directory::Report::Whole(Vec::new());
+    let floor = crate::notices::floor(&member.store.state());
+    let numbering = hub
+        .record_report(daemon, (sender, report, floor), (held, None), None)
+        .await?;
+    member
+        .acknowledge_restores(
+            numbering.accepted_restores,
+            numbering.notice_floor,
+            numbering.reservations,
+        )
+        .await
+}
+
+pub async fn submit_next(
+    hub: &Hub,
+    member: &Hub,
+    sender: &MemberId,
+) -> anyhow::Result<Option<Reply>> {
+    let Some((_, call)) = crate::outbox::first_outbox(&member.store.state(), false) else {
+        return Ok(None);
+    };
+    let Call::SubmitNotice {
+        member,
+        number: Some(number),
+        notice,
+    } = call?
+    else {
+        anyhow::bail!("expected a notice ready for submission");
+    };
+    hub.submit_notice(sender, member, number, notice)
+        .await
+        .map(Some)
 }

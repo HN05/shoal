@@ -21,13 +21,13 @@ use crate::members::record::HubMemberKind;
 use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
+use crate::outbox::OutboxKind;
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
 use crate::pool::{GoneJobKind, JobBoundKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
 use crate::rollouts::record::HubRolloutKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
-use crate::telling::OutboxKind;
 use crate::value_fetches::FetchKind;
 
 mod kinds;
@@ -53,6 +53,7 @@ pub static SCHEMA: Schema = Schema {
         FreedNumberKind::INFO,
         AlertCopyKind::INFO,
         OutboxKind::INFO,
+        crate::notices::history::HistoryKind::INFO,
         HubNumberingKind::INFO,
         SpareKind::INFO,
         SpentKind::INFO,

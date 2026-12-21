@@ -53,6 +53,7 @@ use super::{
     alerts::{AlertNumbering, AlertsReport},
     availability::{Classified, Description},
     directory::{Directory, Report},
+    notices::{Notice, NoticeId},
     numbering::Numbering,
     pairing::Pairing,
     routing::{Answered, Delivery, Expired, Forwarded, Queued, Told},
@@ -322,6 +323,8 @@ pub enum Call {
     /// [`Reply::Reported`] and the numbers the hub keeps for the machine.
     Report {
         report: Report,
+        notice_floor: u64,
+        deferred: super::notices::Deferred,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         reserved: Vec<SpaceNumber>,
         #[serde(
@@ -642,7 +645,7 @@ pub enum Call {
     RecordGrants { start_job: Option<SpaceId> },
     /// A machine's claim of `space`, which it imports, so that its report
     /// of the space takes the ID over. A claim with a move's `ticket` is
-    /// refused once that move's source settled it unclaimed. A `takeover` is
+    /// refused once that move's source settled it unclaimed. A takeover is
     /// refused once the space's machine is connected again. Answered with
     /// [`Reply::Claimed`] and the number the space keeps, if the hub lists
     /// it.
@@ -650,14 +653,13 @@ pub enum Call {
         space: SpaceId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ticket: Option<MoveTicket>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        takeover: bool,
+        takeover_through: Option<u64>,
+        last_issued_notice: u64,
     },
     /// A machine's claim of `space`, whose removal record it restores while
     /// the hub lists the space on a machine that reported it moved away, so
     /// that its report of the space takes the ID over. Refused while another
-    /// machine runs the space or claims it. Answered with [`Reply::Claimed`]
-    /// and the number the space keeps.
+    /// machine runs the space or claims it. Answered with [`Reply::Claimed`].
     ClaimRestored { space: SpaceId },
     /// The source's settling of its move `ticket` of the space `space` to
     /// the machine `machine`, once it cannot learn from that machine
@@ -725,6 +727,14 @@ pub enum Call {
         proposal: ActionProposal,
         origin: Option<String>,
     },
+    /// A member waits for the hub to commit every recipient before it retires this notice.
+    SubmitNotice {
+        member: Option<MemberId>,
+        number: Option<u64>,
+        notice: Notice,
+    },
+    /// Only the hub sends a delivery. Its ID survives a lost answer on either link.
+    DeliverNotice { id: NoticeId, notice: Notice },
     /// The hub's call to a machine whose queued request or event expired.
     /// Answered with [`Reply::Delivered`].
     Expired { expired: Expired },
@@ -803,6 +813,12 @@ impl Call {
             | Self::ServeStream { request, .. } => request.acts_for(),
             Self::ActionApproval { proposal, .. } => Some(proposal.requester.clone()),
             Self::Tell { told } => Some(told.above.clone()),
+            Self::SubmitNotice { notice, .. } | Self::DeliverNotice { notice, .. } => {
+                Some(match notice {
+                    Notice::Event { told, .. } => told.above.clone(),
+                    Notice::Threads { opener, .. } => opener.clone(),
+                })
+            }
             Self::Expired { expired } => expired.from.clone(),
             Self::Pair
             | Self::Members
@@ -880,6 +896,8 @@ impl Call {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
+    RetryNotice,
+    PassNoticeUp(SpaceId),
     Pairing(Pairing),
     Members(Overview),
     Revoked(super::Revoked),
@@ -894,7 +912,10 @@ pub enum Reply {
     Owner(Option<super::directory::SpaceOwner>),
     Placed(Option<super::placement::Placing>),
     Modes(Vec<crate::placement::snapshot::Mode>),
-    Claimed(Option<SpaceNumber>),
+    Claimed {
+        number: Option<SpaceNumber>,
+        notice_floor: u64,
+    },
     Pooled(SpaceNumber),
     BlockerRepository {
         space: SpaceId,

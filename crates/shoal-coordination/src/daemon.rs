@@ -352,7 +352,18 @@ pub trait Links: Send + Sync {
     fn prune_proposal_files<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, ()>;
 }
 
+#[interface]
+pub trait NoticeRecords: Send + Sync {
+    fn record_event(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        told: shoal_protocol::hub::routing::Told,
+        fallback: shoal_protocol::hub::notices::Fallback,
+    ) -> Result<crate::follow_ups::FollowUps>;
+}
+
 pub trait Records: Send + Sync {
+    fn notices(&self) -> &dyn NoticeRecords;
     fn spaces(&self) -> &dyn SpaceRecords;
     fn reviews(&self) -> &dyn ReviewRecords;
     fn turns(&self) -> &dyn TurnRecords;

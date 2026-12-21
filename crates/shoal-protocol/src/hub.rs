@@ -16,6 +16,7 @@ pub mod availability;
 pub mod dark;
 pub mod directory;
 pub mod link;
+pub mod notices;
 pub mod numbering;
 pub mod packages;
 pub mod pairing;

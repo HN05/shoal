@@ -9,6 +9,15 @@ use crate::daemon::{Receiver, Spaces};
 pub(super) struct NoSpaces;
 
 impl Spaces for NoSpaces {
+    fn apply_change(
+        &self,
+        order: u64,
+        opener: shoal_ids::space_ids::SpaceId,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> BoxFuture<'_, Result<()>> {
+        shoal_daemon_base::Absent.apply_change(order, opener, change)
+    }
+
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Absent.space(id)
     }
@@ -46,6 +55,15 @@ impl Spaces for NoSpaces {
 pub(super) struct Finds(pub(super) Space);
 
 impl Spaces for Finds {
+    fn apply_change(
+        &self,
+        order: u64,
+        opener: shoal_ids::space_ids::SpaceId,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> BoxFuture<'_, Result<()>> {
+        shoal_daemon_base::Absent.apply_change(order, opener, change)
+    }
+
     fn space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Absent.space(id)
     }

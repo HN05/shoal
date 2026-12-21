@@ -6,10 +6,7 @@ use crate::code::NewCodeRef;
 use crate::item_numbers::ItemNumber;
 use crate::references::WrittenIn;
 use crate::space_names::SpaceSelector;
-use crate::threads::{
-    CloseCause, NewPost, Resolving, ThreadKind, ThreadNumber, ThreadOpening, ThreadState,
-};
-use shoal_ids::space_ids::SpaceId;
+use crate::threads::{NewPost, Resolving, ThreadKind, ThreadNumber, ThreadOpening, ThreadState};
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -39,20 +36,6 @@ pub enum ThreadMethod {
         workspace: SpaceSelector,
         #[serde(flatten)]
         opening: ThreadOpening,
-    },
-    /// Close the open threads here that the space `opener` of the sending
-    /// machine opened or holds, with its review comments, as that machine
-    /// closes its own. A removal also cancels its pending reviews here. Only
-    /// another machine's daemon sends it.
-    CloseOpened {
-        opener: SpaceId,
-        cause: CloseCause,
-    },
-    /// Reopen the threads here that closing them for `cause` closed, as
-    /// `done --undo` and a restore of the space `opener` reopen its own.
-    ReopenOpened {
-        opener: SpaceId,
-        cause: CloseCause,
     },
     Post {
         thread: ThreadNumber,
@@ -225,8 +208,6 @@ impl ThreadMethod {
             Self::AwaitPost { .. } => Lifetime::Resumed,
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
-            | Self::CloseOpened { .. }
-            | Self::ReopenOpened { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
             | Self::PostInChat { .. }
@@ -258,8 +239,6 @@ impl ThreadMethod {
             | Self::CurrentThread { .. } => true,
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
-            | Self::CloseOpened { .. }
-            | Self::ReopenOpened { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
             | Self::PostInChat { .. }
@@ -287,8 +266,6 @@ impl ThreadMethod {
             | Self::AwaitPost { .. } => true,
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
-            | Self::CloseOpened { .. }
-            | Self::ReopenOpened { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
             | Self::PostInChat { .. }
@@ -313,9 +290,7 @@ impl ThreadMethod {
     /// conversation is its hooks' report, which stays here.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::Post { .. } | Self::CloseOpened { .. } | Self::ReopenOpened { .. } => {
-                Forwarding::Queued
-            }
+            Self::Post { .. } => Forwarding::Queued,
             Self::OpenThread { .. }
             | Self::OpenComment { .. }
             | Self::ForwardThread { .. }
@@ -354,8 +329,6 @@ impl ThreadMethod {
             | Self::ShowThread { thread }
             | Self::AnsweredOffer { thread, .. } => thread.full().map(Target::Item),
             Self::OpenComment { workspace, .. } => Some(Target::Space(workspace)),
-            // The machine that keeps them is the one asked.
-            Self::CloseOpened { .. } | Self::ReopenOpened { .. } => None,
             Self::PostInChat { space, .. }
             | Self::RepliedInChat { space, .. }
             | Self::LinkThread { space, .. }

@@ -37,6 +37,21 @@ pub struct NewSpace<'a> {
     pub hidden: bool,
 }
 
+pub(crate) fn record_opened(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space: &NewSpace<'_>,
+) -> Result<(SpaceNumber, crate::follow_ups::FollowUps)> {
+    let restored = shoal_store::removed_spaces::is_removed(&tx.state(), space.id);
+    let number = record(tx, records, space)?;
+    let follow_ups = if restored {
+        crate::opened_elsewhere::record_restore(tx, records, space.id)?
+    } else {
+        Default::default()
+    };
+    Ok((number, follow_ups))
+}
+
 /// The `workspaces` record of a space with a worktree is already put. A
 /// restored space takes its removal record, so no interruption of the restore
 /// leaves the record for its next removal to expose.

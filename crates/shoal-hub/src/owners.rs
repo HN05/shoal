@@ -67,32 +67,32 @@ impl Hub {
         if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
             return Ok(());
         }
-        let claimed = match self.is_hub(daemon) {
-            true => {
-                let own = self.own_member().await?;
-                self.record_restore_claim(&own, id).await
-            }
-            false => match self
-                .through_hub(Call::ClaimRestored { space: id.clone() })
-                .await
-            {
-                Ok(Reply::Claimed(number)) => Ok(number),
-                Ok(reply) => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
-                Err(error) => Err(error),
-            },
-        };
-        match self.keep_claimed_number(id, claimed).await {
+        let claimed = self.claim_restore_at_hub(daemon, id).await;
+        match self.keep_claim(id, claimed).await {
             Err(ClaimFailure::Refused(error)) => Err(error.context("the hub took no claim of it")),
             result => self.finish_import_claim(id, result).await,
         }
+    }
+
+    async fn claim_restore_at_hub(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<(Option<SpaceNumber>, u64)> {
+        if self.is_hub(daemon) {
+            let own = self.own_member().await?;
+            return self.record_restore_claim(&own, id).await;
+        }
+        self.claim_through_hub(Call::ClaimRestored { space: id.clone() })
+            .await
     }
 
     pub async fn claim_space(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         if !self.is_hub(daemon) && membership::load(&self.store.state()).is_none() {
             return Ok(());
         }
-        let claimed = self.claim_at_hub(daemon, id, (None, false)).await;
-        let result = self.keep_claimed_number(id, claimed).await;
+        let claimed = self.claim_at_hub(daemon, id, (None, None)).await;
+        let result = self.keep_claim(id, claimed).await;
         self.finish_import_claim(id, result).await
     }
 
@@ -121,8 +121,8 @@ impl Hub {
         id: &SpaceId,
         ticket: &MoveTicket,
     ) -> Result<(), ClaimFailure> {
-        let claimed = self.claim_at_hub(daemon, id, (Some(ticket), false)).await;
-        self.keep_claimed_number(id, claimed).await
+        let claimed = self.claim_at_hub(daemon, id, (Some(ticket), None)).await;
+        self.keep_claim(id, claimed).await
     }
 
     /// A claim whose answer never came may stand.
@@ -130,17 +130,30 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
+        package_sequence: u64,
     ) -> Result<(), ClaimFailure> {
-        let claimed = self.claim_at_hub(daemon, id, (None, true)).await;
-        self.keep_claimed_number(id, claimed).await
+        let claimed = self
+            .claim_at_hub(daemon, id, (None, Some(package_sequence)))
+            .await;
+        self.keep_claim(id, claimed).await
     }
 
-    async fn keep_claimed_number(
+    async fn keep_claim(
         &self,
         id: &SpaceId,
-        claimed: Result<Option<SpaceNumber>>,
+        claimed: Result<(Option<SpaceNumber>, u64)>,
     ) -> Result<(), ClaimFailure> {
-        if let Some(number) = claimed.map_err(ClaimFailure::of)?
+        let (number, notice_floor) = claimed.map_err(ClaimFailure::of)?;
+        if notice_floor > crate::notices::floor(&self.store.state()) {
+            self.store
+                .write(move |tx| {
+                    crate::notices::observe(tx, notice_floor);
+                    Ok(())
+                })
+                .await
+                .map_err(ClaimFailure::Unknown)?;
+        }
+        if let Some(number) = number
             && let Err(error) = self.keep_imported_number(id, number).await
         {
             log!("hub: could not keep the number of space {id}: {error:#}");
@@ -152,19 +165,30 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
-        (ticket, takeover): (Option<&MoveTicket>, bool),
-    ) -> Result<Option<SpaceNumber>> {
+        (ticket, takeover_through): (Option<&MoveTicket>, Option<u64>),
+    ) -> Result<(Option<SpaceNumber>, u64)> {
+        let last_issued_notice = crate::notices::floor(&self.store.state());
         if self.is_hub(daemon) {
             let own = self.own_member().await?;
-            return self.record_space_claim(&own, id, (ticket, takeover)).await;
+            return self
+                .record_space_claim(&own, id, (ticket, takeover_through), last_issued_notice)
+                .await;
         }
         let call = Call::Claim {
             space: id.clone(),
             ticket: ticket.cloned(),
-            takeover,
+            takeover_through,
+            last_issued_notice,
         };
+        self.claim_through_hub(call).await
+    }
+
+    async fn claim_through_hub(&self, call: Call) -> Result<(Option<SpaceNumber>, u64)> {
         match self.through_hub(call).await? {
-            Reply::Claimed(number) => Ok(number),
+            Reply::Claimed {
+                number,
+                notice_floor,
+            } => Ok((number, notice_floor)),
             reply => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
         }
     }

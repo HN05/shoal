@@ -1,7 +1,6 @@
-use shoal_daemon_base::claims::ClaimKind;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
@@ -9,12 +8,11 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{
     Member,
-    link::{Call, Reply},
+    link::Call,
+    notices::Notice,
     routing::{Expired, HeldOutcome, Queued},
 };
-use shoal_protocol::protocol::{Body, Response};
 
-use super::session::{Calls, Unanswered, Unsent};
 use crate::members::record::HubMemberKind;
 use crate::{
     Hub,
@@ -23,6 +21,8 @@ use crate::{
     log,
     time::UnixTime,
 };
+
+pub(crate) mod delivery;
 
 pub(super) const LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -107,107 +107,7 @@ impl Hub {
     }
 
     pub(super) fn wake_delivery(&self, member: &MemberId) {
-        self.deliveries.of(member).notify_one();
-    }
-
-    pub(super) async fn keep_delivering(
-        self: Arc<Self>,
-        daemon: Arc<dyn Daemon>,
-        member: MemberId,
-        link: Arc<Calls>,
-    ) {
-        let wake = self.deliveries.of(&member);
-        loop {
-            let to = Recipient::Link(&member);
-            self.deliver_held(&*daemon, to).await;
-            // What the hub holds meanwhile wakes it; a lost wake, at worst,
-            // waits for the next look.
-            tokio::select! {
-                () = wake.notified() => {}
-                () = tokio::time::sleep(SWEEP) => {}
-            }
-            let open = self.links.calls(&member);
-            if !open.is_some_and(|calls| Arc::ptr_eq(&calls, &link)) {
-                return;
-            }
-        }
-    }
-
-    pub(super) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
-        match self.own_member().await {
-            Ok(own) => self.deliver_held(daemon, Recipient::Here(&own)).await,
-            Err(error) => log!("hub: could not deliver what it held here: {error:#}"),
-        }
-    }
-
-    /// A call the machine received but never answered is not sent again, since
-    /// it may have run.
-    async fn deliver_held(&self, daemon: &dyn Daemon, recipient: Recipient<'_>) {
-        let member = recipient.member();
-        let _delivering = match self.claim(ClaimKind::HubDelivery, member.as_str()).await {
-            Ok(claim) => claim,
-            Err(error) => return log!("hub: could not claim the delivery to {member}: {error:#}"),
-        };
-        if let Err(error) = self.drop_expired(daemon).await {
-            return log!("hub: could not drop expired calls: {error:#}");
-        }
-        // Sent before the hub stopped, without its machine's answer.
-        let to = member.clone();
-        match self.store.write(move |tx| take_claimed(tx, &to)).await {
-            Ok(uncertain) => {
-                for lapsed in uncertain {
-                    self.tell_sender(daemon, lapsed, HeldOutcome::Unconfirmed)
-                        .await;
-                }
-            }
-            Err(error) => return log!("hub: could not read what it held: {error:#}"),
-        }
-        loop {
-            let (to, now) = (member.clone(), UnixTime::now());
-            let next = match self.store.write(move |tx| claim_first(tx, &to, now)).await {
-                Ok(Some(next)) => next,
-                Ok(None) => return,
-                Err(error) => return log!("hub: could not read what it holds: {error:#}"),
-            };
-            let (seq, lapsed) = next;
-            let call = lapsed.held.call.clone();
-            let sent = match recipient {
-                Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
-                Recipient::Link(member) => match self.links.calls(member) {
-                    Some(calls) => calls.call(call).await,
-                    None => return self.release_claim(seq).await,
-                },
-            };
-            let outcome = match sent {
-                Ok(reply) => refusal(&reply).map(|reason| HeldOutcome::Refused { reason }),
-                Err(error) if error.is::<Unsent>() => return self.release_claim(seq).await,
-                Err(error) if error.is::<Unanswered>() => Some(HeldOutcome::Unconfirmed),
-                Err(error) => Some(HeldOutcome::Refused {
-                    reason: format!("{error:#}"),
-                }),
-            };
-            if let Some(outcome) = outcome {
-                self.tell_sender(daemon, lapsed, outcome).await;
-            }
-            let removed = self.store.write(move |tx| {
-                remove(tx, seq);
-                Ok(())
-            });
-            if let Err(error) = removed.await {
-                return log!("hub: could not drop a delivered call: {error:#}");
-            }
-        }
-    }
-
-    async fn release_claim(&self, seq: i64) {
-        let released = self.store.write(move |tx| {
-            release(tx, seq);
-            Ok(())
-        });
-        let released = released.await;
-        if let Err(error) = released {
-            log!("hub: could not keep a held call for the next link: {error:#}");
-        }
+        self.deliveries.of(member).notify_waiters();
     }
 
     pub(super) async fn expire_held(&self, daemon: &dyn Daemon) {
@@ -238,32 +138,6 @@ impl Hub {
         }
         Ok(())
     }
-}
-
-#[derive(Clone, Copy)]
-enum Recipient<'a> {
-    Link(&'a MemberId),
-    Here(&'a MemberId),
-}
-
-impl<'a> Recipient<'a> {
-    fn member(self) -> &'a MemberId {
-        match self {
-            Self::Link(member) | Self::Here(member) => member,
-        }
-    }
-}
-
-fn refusal(reply: &Reply) -> Option<String> {
-    let Reply::Answered(answered) = reply else {
-        return None;
-    };
-    let mut responses = (answered.frames.iter())
-        .filter_map(|frame| serde_json::from_value::<Response>(frame.clone()).ok());
-    responses.find_map(|response| match response.body {
-        Body::Error { message, .. } => Some(message),
-        _ => None,
-    })
 }
 
 impl Hub {
@@ -300,6 +174,7 @@ impl Hub {
 /// itself.
 fn reported(call: &Call) -> bool {
     match call {
+        Call::DeliverNotice { notice, .. } => matches!(notice, Notice::Event { .. }),
         Call::Expired { .. } => false,
         Call::Serve { request } => !request.unheard,
         _ => true,
@@ -330,10 +205,19 @@ pub(super) fn push(
     Ok(())
 }
 
-fn claim_first(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<Option<(i64, Lapsed)>> {
-    while let Some(stored) = oldest_unsent(&tx.state(), member, now) {
+fn claim_first(
+    tx: &Write<'_>,
+    member: &MemberId,
+    now: UnixTime,
+    waiting: &HashSet<SpaceId>,
+) -> Result<Option<(i64, Lapsed)>> {
+    for stored in held_by(&tx.state(), member) {
+        if stored.delivering || stored.expires_at <= now {
+            continue;
+        }
         let seq = stored.seq;
         match decode(&stored) {
+            Ok(lapsed) if waits_for_order(&lapsed.held.call, waiting) => continue,
             Ok(lapsed) => {
                 let delivering = StoredHeld {
                     delivering: true,
@@ -360,13 +244,24 @@ fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
     held
 }
 
-fn oldest_unsent(state: &State, member: &MemberId, now: UnixTime) -> Option<StoredHeld> {
-    (held_by(state, member).into_iter()).find(|held| !held.delivering && held.expires_at > now)
+pub(crate) fn waits_for_order(call: &Call, waiting: &HashSet<SpaceId>) -> bool {
+    matches!(call, Call::DeliverNotice { notice: Notice::Threads { opener, .. }, .. } if waiting.contains(opener))
 }
 
 fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
-    let claimed = (held_by(&tx.state(), member).into_iter()).filter(|held| held.delivering);
-    Ok(readable(take(tx, claimed)))
+    let claimed = held_by(&tx.state(), member)
+        .into_iter()
+        .filter(|held| held.delivering);
+    let (retry, uncertain): (Vec<_>, Vec<_>) = claimed.partition(|held| {
+        matches!(
+            kept_messages::take::<Call>(&held.call),
+            Ok(Call::DeliverNotice { .. })
+        )
+    });
+    for held in retry {
+        release(tx, held.seq);
+    }
+    Ok(readable(take(tx, uncertain.into_iter())))
 }
 
 fn take(tx: &Write<'_>, held: impl Iterator<Item = StoredHeld>) -> Vec<StoredHeld> {
@@ -429,6 +324,54 @@ fn taken_since<T>(held: Vec<(T, UnixTime)>, since: UnixTime) -> Vec<T> {
         .collect()
 }
 
+fn continue_event(
+    tx: &Write<'_>,
+    seq: i64,
+    own: &MemberId,
+    next: Option<SpaceId>,
+) -> Result<Option<MemberId>> {
+    let state = tx.state();
+    let Some(stored) = state.get::<HeldKind>(&held_key(seq)) else {
+        return Ok(None);
+    };
+    let Call::DeliverNotice {
+        id,
+        notice: Notice::Event {
+            mut told,
+            mut fallback,
+        },
+    } = kept_messages::take(&stored.call)?
+    else {
+        anyhow::bail!("the held call is not an event");
+    };
+    let next = next.filter(|above| above != &told.above);
+    let Some(target) = crate::notices::routing::event_target(
+        &state,
+        own,
+        &id.sender,
+        &mut told,
+        &mut fallback,
+        next,
+    ) else {
+        remove(tx, seq);
+        return Ok(None);
+    };
+    let call = Call::DeliverNotice {
+        id,
+        notice: Notice::Event { told, fallback },
+    };
+    tx.put(
+        &HeldWriter::new(),
+        StoredHeld {
+            member_id: target.clone(),
+            call: kept_messages::keep(&call)?,
+            delivering: false,
+            ..stored.clone()
+        },
+    );
+    Ok(Some(target))
+}
+
 fn remove(tx: &Write<'_>, seq: i64) {
     tx.remove(&HeldWriter::new(), &held_key(seq));
 }
@@ -443,7 +386,11 @@ fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
 
 pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
     match call {
-        Call::Tell { told } => Some(&told.above),
+        Call::Tell { told }
+        | Call::DeliverNotice {
+            notice: Notice::Event { told, .. },
+            ..
+        } => Some(&told.above),
         Call::Serve { request } => request.space.as_ref(),
         _ => None,
     }

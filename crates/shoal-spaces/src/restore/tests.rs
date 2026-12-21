@@ -952,8 +952,9 @@ impl crate::daemon::Claims for ClaimedBy {
     fn claim_taken_over<'a>(
         &'a self,
         id: &'a SpaceId,
+        package_sequence: u64,
     ) -> BoxFuture<'a, Result<(), crate::daemon::ClaimFailure>> {
-        crate::daemon::Claims::claim_taken_over(&Absent, id)
+        crate::daemon::Claims::claim_taken_over(&Absent, id, package_sequence)
     }
 
     fn settle_move<'a>(
@@ -1560,6 +1561,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     remove(&manager, &chat.id).await;
     let selector = SpaceSelector::id(&chat.id);
     let mut import = SpaceImport {
+        notice_sequence: Default::default(),
         repository: Some((&repo.id).into()),
         bundle: None,
         prerequisite: None,
@@ -1770,25 +1772,28 @@ async fn a_disposable_chat_restored_from_a_package_an_agent_started_in_tells_of_
 }
 
 async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
-    use crate::stand_in::{machines::Desk, relay::Telling, relay::Told};
-    use shoal_protocol::protocol::{Operation, ThreadMethod};
-    let told = Told::default();
-    let telling = told.clone();
+    use shoal_protocol::hub::notices::{Notice, ThreadChange};
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let notices = told.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
         supplied.alone();
-        supplied.machines = Box::new(Desk);
-        supplied.relay = Box::new(Telling(telling.clone()));
+        supplied.notices = notices.clone();
     })
     .await;
     let chat = packaged_disposable_chat(&manager, agent_started).await;
     restore_chat(&manager, &chat).await;
-    told.lock().unwrap().clear();
-
     remove(&manager, &chat).await;
 
-    let closed = (told.lock().unwrap().iter())
-        .filter_map(|(_, operation)| match operation {
-            Operation::Thread(ThreadMethod::CloseOpened { opener, .. }) => Some(opener.clone()),
+    let closed = told
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|notice| match notice {
+            Notice::Threads {
+                opener,
+                change: ThreadChange::Removed { .. },
+                ..
+            } => Some(opener.clone()),
             _ => None,
         })
         .collect();

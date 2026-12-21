@@ -292,7 +292,7 @@ async fn a_space_the_hub_keeps_is_kept_no_longer_once_another_machine_takes_it_o
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     report(&hub, "laptop", &["plan"]).await;
     keep_on_hub(&hub).await;
-    (hub.record_space_claim(&member("desk"), &space("plan"), (None, true)))
+    (hub.record_space_claim(&member("desk"), &space("plan"), (None, Some(0)), 0))
         .await
         .unwrap();
     assert_eq!(state(&hub, "plan").await, Some(HandoverState::Claimed));
@@ -307,7 +307,7 @@ async fn another_machine_s_claim_is_refused_once_the_hub_placed_a_space_it_kept(
     let (laptop, plan) = (member("laptop"), space("plan"));
     let placed = Event::Continue { to: member("desk") };
     hub.record_handover((&laptop, &plan), placed).await.unwrap();
-    let claimed = (hub.record_space_claim(&member("server"), &plan, (None, true))).await;
+    let claimed = (hub.record_space_claim(&member("server"), &plan, (None, Some(0)), 0)).await;
     assert!(claimed.is_err());
     assert_eq!(state(&hub, "plan").await, Some(HandoverState::Continuing));
 }
@@ -340,7 +340,7 @@ async fn a_claim_whose_answer_was_lost_is_asked_again_as_claimed() {
     let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
     let placed = Event::Continue { to: desk.clone() };
     hub.record_handover((&laptop, &plan), placed).await.unwrap();
-    (hub.record_space_claim(&desk, &plan, (None, true)))
+    (hub.record_space_claim(&desk, &plan, (None, Some(0)), 0))
         .await
         .unwrap();
     let lost = Event::Continued { answered: false };
@@ -383,7 +383,7 @@ async fn an_import_whose_answer_was_lost_ends_once_its_machine_reports_the_space
     let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
     let placed = Event::Continue { to: desk.clone() };
     hub.record_handover((&laptop, &plan), placed).await.unwrap();
-    (hub.record_space_claim(&desk, &plan, (None, true)))
+    (hub.record_space_claim(&desk, &plan, (None, Some(0)), 0))
         .await
         .unwrap();
     let lost = Event::Continued { answered: false };
@@ -403,7 +403,7 @@ async fn imported_on_the_desk_and_removed_from_the_laptop(hub: &Arc<Hub>) {
     let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
     let placed = Event::Continue { to: desk.clone() };
     hub.record_handover((&laptop, &plan), placed).await.unwrap();
-    (hub.record_space_claim(&desk, &plan, (None, true)))
+    (hub.record_space_claim(&desk, &plan, (None, Some(0)), 0))
         .await
         .unwrap();
     report(hub, "laptop", &[]).await;
@@ -418,7 +418,9 @@ async fn a_move_s_claim_is_refused_while_a_hand_over_imports_elsewhere_though_no
     let hub = hub(&root, "", &["laptop", "desk"]).await;
     imported_on_the_desk_and_removed_from_the_laptop(&hub).await;
     let (laptop, desk, plan) = (member("laptop"), member("desk"), space("plan"));
-    let claimed = hub.record_space_claim(&laptop, &plan, (None, false)).await;
+    let claimed = hub
+        .record_space_claim(&laptop, &plan, (None, None), 0)
+        .await;
     let refused = format!("{:#}", claimed.unwrap_err());
     assert!(refused.contains("over to machine desk"), "{refused}");
     let claimant = crate::directory::space_claims::claimant(&hub.store.state(), &plan);

@@ -64,6 +64,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
     let hub = Arc::new(Hub::new(
         store.clone(),
+        signals.clone(),
         Arc::new(Gates::default()),
         Default::default(),
         Arc::new(Claims::new(store.clone(), signals)),

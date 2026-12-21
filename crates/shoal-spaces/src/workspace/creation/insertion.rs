@@ -1,4 +1,6 @@
 use super::{PendingWorktree, ReplacedChat, worktree_row};
+use crate::daemon::Daemon;
+use crate::follow_ups::FollowUps;
 use crate::fsutil::off_runtime;
 use crate::model::Workspace;
 use crate::workspace::{availability, ownership::claims_git_dir, stack};
@@ -10,6 +12,7 @@ use shoal_refs::BranchName;
 impl Spaces {
     pub(in crate::workspace) async fn insert_placed(
         &self,
+        daemon: &dyn Daemon,
         record: Workspace,
         base_branch: Option<BranchName>,
         placement: Placement,
@@ -20,7 +23,7 @@ impl Spaces {
             chosen,
             worktree,
         };
-        self.insert_workspace_as(record, base_branch, inserted)
+        self.insert_workspace_as(daemon, record, base_branch, inserted)
             .await
     }
 
@@ -39,6 +42,7 @@ impl Spaces {
 
     pub(in crate::workspace) async fn insert_in_task(
         &self,
+        daemon: &dyn Daemon,
         record: Workspace,
         pending: PendingWorktree,
     ) -> Result<RecordedWorkspace> {
@@ -47,11 +51,13 @@ impl Spaces {
             chosen: true,
             worktree: WorktreePlan::Create(pending),
         };
-        self.insert_workspace_as(record, None, inserted).await
+        self.insert_workspace_as(daemon, record, None, inserted)
+            .await
     }
 
     pub(super) async fn insert_workspace_as(
         &self,
+        daemon: &dyn Daemon,
         record: Workspace,
         base_branch: Option<BranchName>,
         Inserted {
@@ -95,23 +101,21 @@ impl Spaces {
                 &*records,
             )
         };
-        if creating {
-            let (creation, workspace) = self
+        let (creation, (workspace, follow_ups)) = if creating {
+            let (claim, recorded) = self
                 .claims
                 .try_take_recorded(wanted, move |tx, _| insert(tx).map(Some))
                 .await?
                 .context("another attempt is creating the workspace's worktree")?;
-            Ok(RecordedWorkspace {
-                workspace,
-                creation: Some(creation),
-            })
+            (Some(claim), recorded)
         } else {
-            let workspace = self.store.write(insert).await?;
-            Ok(RecordedWorkspace {
-                workspace,
-                creation: None,
-            })
-        }
+            (None, self.store.write(insert).await?)
+        };
+        self.follow_up(daemon, follow_ups).await?;
+        Ok(RecordedWorkspace {
+            workspace,
+            creation,
+        })
     }
 }
 
@@ -127,7 +131,7 @@ fn record_workspace(
     marker: Option<&str>,
     held: &[crate::removing::Removing; 2],
     records: &dyn crate::daemon::Records,
-) -> Result<Workspace> {
+) -> Result<(Workspace, FollowUps)> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
         Placement::Below(_) | Placement::TakingTask | Placement::Holding(_) => None,
@@ -176,20 +180,24 @@ fn record_workspace(
     if !matches!(placement, Placement::Holding(_)) {
         spaces::records::work_in(tx, &record.id, Some(&worktree));
     }
-    let number = match &placement {
+    let (number, follow_ups) = match &placement {
         Placement::Holding(access) => {
             crate::accesses::records::grant(tx, &record.id, &worktree, *access, true);
-            shoal_store::spaces::space(&tx.state(), &record.id)
+            let number = shoal_store::spaces::space(&tx.state(), &record.id)
                 .context("the space that holds the worktree went")?
                 .number
-                .unwrap_or_default()
+                .unwrap_or_default();
+            (number, FollowUps::default())
         }
         Placement::Replacing(converting) => {
             converting.replace_chat(tx)?;
-            record.number
+            (record.number, FollowUps::default())
         }
-        Placement::TakingTask => crate::tasks::take_for_workspace(tx, &record.id)?,
-        Placement::Below(_) => spaces::records::record(
+        Placement::TakingTask => (
+            crate::tasks::take_for_workspace(tx, &record.id)?,
+            FollowUps::default(),
+        ),
+        Placement::Below(_) => spaces::records::record_opened(
             tx,
             records,
             &spaces::records::NewSpace {
@@ -211,7 +219,7 @@ fn record_workspace(
         .repositories()
         .touch_repository(tx, record.repository_id())?;
     record.parent = tree::parent(&tx.read(), &record.id)?;
-    Ok(Workspace { number, ..record })
+    Ok((Workspace { number, ..record }, follow_ups))
 }
 
 /// The removal would leave the worktree behind.

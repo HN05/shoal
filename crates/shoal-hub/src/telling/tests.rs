@@ -3,7 +3,7 @@ use serde_json::json;
 use super::*;
 use shoal_protocol::{alerts::MarkedAlert, files::KeptCopy};
 
-fn told(files: &[&str]) -> Told {
+pub(crate) fn told(files: &[&str]) -> Told {
     serde_json::from_value(json!({
         "above": "coordinator", "about": {"space": "child", "name": "child"},
         "for_user": true, "delivery": "delivery-1",
@@ -12,31 +12,6 @@ fn told(files: &[&str]) -> Told {
         }},
     }))
     .unwrap()
-}
-
-#[test]
-fn the_outbox_sends_in_the_order_events_came() {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = crate::test_support::write(&mut db).unwrap();
-    for message in ["first", "second"] {
-        let mut event = told(&[]);
-        event.record = ToldRecord::Alert {
-            kind: AlertKind::SpaceDone,
-            wakes: AlertKind::SpaceDone.wakes(),
-            message: message.into(),
-            files: Vec::new(),
-        };
-        push_outbox(&tx, &Call::Tell { told: event }).unwrap();
-    }
-    let mut sent = Vec::new();
-    while let Some((seq, call)) = first_outbox(&tx.state()) {
-        let Call::Tell { told } = call.unwrap() else {
-            panic!("the outbox held another call");
-        };
-        sent.push(told.record.texts().1);
-        remove_outbox(&tx, seq);
-    }
-    assert_eq!(sent, ["first", "second"]);
 }
 
 #[tokio::test]
@@ -119,38 +94,6 @@ async fn files_relayed_back_to_the_machine_keeping_them_show_their_path() {
     assert_eq!(kept, [("kept.md", here), ("other.md", laptop)]);
 }
 
-#[test]
-fn the_outbox_drops_an_event_another_release_kept_and_sends_the_next() {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
-    let tx = crate::test_support::write(&mut db).unwrap();
-    let event = |message: &str| {
-        let mut event = told(&[]);
-        event.record = ToldRecord::Alert {
-            kind: AlertKind::SpaceDone,
-            wakes: AlertKind::SpaceDone.wakes(),
-            message: message.into(),
-            files: Vec::new(),
-        };
-        Call::Tell { told: event }
-    };
-    let stale = crate::kept_messages::kept_by(None, &event("stale"));
-    tx.put(
-        &OutboxWriter::new(),
-        Outgoing {
-            seq: 1,
-            call: stale,
-        },
-    );
-    push_outbox(&tx, &event("current")).unwrap();
-
-    let Some((seq, Call::Tell { told })) = next_outbox(&tx).unwrap() else {
-        panic!("the outbox sent nothing readable");
-    };
-    assert_eq!(told.record.texts().1, "current");
-    remove_outbox(&tx, seq);
-    assert!(next_outbox(&tx).unwrap().is_none());
-}
-
 #[tokio::test]
 async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
     let root = tempfile::tempdir().unwrap();
@@ -167,27 +110,4 @@ async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
 
     let alerts = hub.notifications.list(false, 10).await.unwrap();
     assert_eq!(alerts.len(), 1, "{alerts:?}");
-}
-
-pub(super) fn outgoing() -> Vec<Outgoing> {
-    let call = serde_json::json!({"tell": {"told": {}}});
-    let outgoing = |seq, release| Outgoing {
-        seq,
-        call: crate::kept_messages::kept_by(release, &call),
-    };
-    vec![outgoing(1, Some("0.26.1")), outgoing(2, None)]
-}
-
-#[test]
-fn a_relayed_alert_wakes_its_recipient_as_its_sender_said() {
-    for wakes in [false, true] {
-        let mut event = told(&[]);
-        event.record = ToldRecord::Alert {
-            kind: AlertKind::Message,
-            wakes,
-            message: "rebase".into(),
-            files: Vec::new(),
-        };
-        assert_eq!(told_alert(&event, "rebase".into(), Vec::new()).wakes, wakes);
-    }
 }

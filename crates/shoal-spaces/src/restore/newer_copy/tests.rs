@@ -43,7 +43,11 @@ impl Claims for TakesOver {
         Box::pin(async { Ok(()) })
     }
 
-    fn claim_taken_over<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+    fn claim_taken_over<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
         Box::pin(async { Ok(()) })
     }
 

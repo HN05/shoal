@@ -1,8 +1,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
-use crate::follow_ups::{FollowUp, FollowUps};
-use crate::opened_elsewhere::Followed;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::transcripts::CarriedSessionFile;
@@ -14,7 +12,6 @@ use crate::model::{RemovedSpace, RestoredSpace};
 use crate::scope::Caller;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_protocol::threads::CloseCause;
 
 enum Source {
     Local,
@@ -93,16 +90,6 @@ impl Spaces {
         (self.reopen_held_worktrees(daemon, &removed, &mut warnings)).await;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;
-        if let Err(error) = daemon
-            .coordination()
-            .reopen_threads(daemon.coordination_daemon(), id, CloseCause::Removal)
-            .await
-        {
-            warnings.push(format!("its threads stay closed: {error:#}"));
-        }
-        let reopened = Followed::Reopened(CloseCause::Removal);
-        let told = FollowUps::call(FollowUp::TellOtherMachines(id.clone(), reopened));
-        self.follow_up(daemon, told).await?;
         warnings.extend(
             daemon
                 .links()

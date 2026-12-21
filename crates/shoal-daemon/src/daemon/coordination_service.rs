@@ -533,12 +533,17 @@ impl Links for Manager {
     }
 }
 
-/// What coordination reads and writes of the spaces and agents in its own
-/// transactions: the removals the daemon holds, the holds approvals place
-/// and the alerts queued for agents.
-pub(crate) struct CoordinationRecords(pub(crate) Removing);
+#[derive(Clone, Default)]
+pub(crate) struct CoordinationRecords {
+    pub(crate) removing: Removing,
+    pub(crate) notices: super::hub_service::notices::NoticeWriter,
+}
 
 impl Records for CoordinationRecords {
+    fn notices(&self) -> &dyn shoal_coordination::daemon::NoticeRecords {
+        &self.notices
+    }
+
     fn spaces(&self) -> &dyn SpaceRecords {
         self
     }
@@ -558,11 +563,11 @@ impl Records for CoordinationRecords {
 
 impl SpaceRecords for CoordinationRecords {
     fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
-        self.0.require_taking_work(db, id)
+        self.removing.require_taking_work(db, id)
     }
 
     fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        crate::daemon::holds::place_approved(tx, request, &self.0)
+        crate::daemon::holds::place_approved(tx, request, &self.removing)
     }
 }
 

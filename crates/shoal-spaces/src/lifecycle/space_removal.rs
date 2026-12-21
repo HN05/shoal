@@ -10,6 +10,7 @@ use shoal_daemon_base::claims;
 use shoal_daemon_base::gates::Gate;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::hub::notices::ThreadChange;
 use shoal_protocol::threads::CloseCause;
 use shoal_store::{Read, Write};
 use std::borrow::Cow;
@@ -494,13 +495,26 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
         cause: crate::model::EventCause,
+        tell_peers: bool,
     ) -> Result<()> {
         let expires_at = self.removed_files_expiry(daemon, space).await;
         let (id, records) = (space.id.to_owned(), self.records.clone());
         let times = (expires_at, UnixTime::now());
         let taken = self.taken_by_removal(&space.id, true);
         let deleted = (self.store)
-            .write(move |tx| delete_record(tx, &*records, (&id, &taken), cause, times))
+            .write(move |tx| {
+                let mut deleted = delete_record(tx, &*records, (&id, &taken), cause, times)?;
+                if tell_peers {
+                    let sequence = records.notices().notice_sequence(&tx.state(), &id);
+                    let change = ThreadChange::Removed {
+                        completion: sequence.completion,
+                    };
+                    let broadcast =
+                        crate::opened_elsewhere::record_change(tx, &*records, &id, change)?;
+                    deleted.follow_ups = deleted.follow_ups.and(broadcast);
+                }
+                Ok(deleted)
+            })
             .await?;
         if let Err(error) = self.follow_up(daemon, deleted.follow_ups).await {
             crate::log!("follow-ups of removed {}: {error:#}", space.id);

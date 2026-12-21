@@ -7,10 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-use crate::{
-    Spaces, approvals::Released, daemon::Daemon, notifications::AlertKind,
-    opened_elsewhere::Followed,
-};
+use crate::{Spaces, approvals::Released, daemon::Daemon, notifications::AlertKind};
 
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
@@ -23,7 +20,6 @@ pub struct FollowUps {
 pub enum FollowUp {
     StopDemos(SpaceId),
     Coordination(shoal_coordination::follow_ups::FollowUps),
-    TellOtherMachines(SpaceId, Followed),
     PublishProgress(SpaceId),
     WriteSections,
     SettleAgents(SpaceId),
@@ -131,9 +127,6 @@ impl Spaces {
             FollowUp::Coordination(follow_ups) => {
                 let coordination = daemon.coordination();
                 (coordination.follow_up(daemon.coordination_daemon(), follow_ups)).await;
-            }
-            FollowUp::TellOtherMachines(id, followed) => {
-                self.tell_other_machines(daemon, &id, followed).await;
             }
             FollowUp::PublishProgress(id) => self.publications.request(&id),
             FollowUp::WriteSections => self.publications.request_sections(),

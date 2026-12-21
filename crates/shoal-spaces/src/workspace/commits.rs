@@ -274,7 +274,7 @@ impl Spaces {
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
         let pending = PendingWorktree::commit(commit.to_owned(), None, None);
-        let workspace = self.insert_in_task(workspace, pending).await?;
+        let workspace = self.insert_in_task(daemon, workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,
             workspace,
@@ -543,7 +543,7 @@ impl Spaces {
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
         let placement = self.placement(daemon, new.place).await?;
-        (self.insert_placed(workspace, None, placement, (plan, chosen))).await
+        (self.insert_placed(daemon, workspace, None, placement, (plan, chosen))).await
     }
 
     pub(super) async fn materialize_commit_worktree(

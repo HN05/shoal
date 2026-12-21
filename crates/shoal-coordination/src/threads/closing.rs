@@ -1,6 +1,5 @@
 use crate::daemon::Records;
 use crate::follow_ups::FollowUps;
-use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::threads::{
@@ -143,22 +142,6 @@ pub fn reopen(
         closed.iter().map(|thread| thread.number).collect(),
         follow_ups,
     ))
-}
-
-impl Coordination {
-    pub async fn reopen_threads(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        cause: CloseCause,
-    ) -> Result<()> {
-        let id = id.clone();
-        let outside = self.records.clone();
-        let reopened = (self.store).write(move |tx| reopen(tx, &*outside, &id, cause));
-        let (_, follow_ups) = reopened.await?;
-        self.follow_up(daemon, follow_ups).await;
-        Ok(())
-    }
 }
 
 fn reopens(

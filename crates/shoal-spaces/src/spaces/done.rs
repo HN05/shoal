@@ -6,6 +6,7 @@ use shoal_daemon_base::claims::{Claim, ClaimMode};
 use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::notices::ThreadChange;
 use shoal_protocol::target_checks::CompletionEvent;
 use shoal_store::Write;
 use shoal_store::watches::{Interest, SpaceDependents};
@@ -91,7 +92,7 @@ impl Spaces {
                 check_completion(tx, records.as_ref(), &undone, CompletionEvent::Undo)?;
                 let taken = take_completion(tx, id)?;
                 let reopened = reopen_threads(tx, records.as_ref(), id)?;
-                decide::undone(&undone, taken, reopened)
+                decide::undone(taken, reopened)
             })
             .await?;
         self.follow_up(daemon, follow_ups).await?;
@@ -326,6 +327,8 @@ fn apply_completion(
     let (summarized, status) = progress::record_status(tx, id, completion.summary.as_deref(), now)?;
     let (unblocked, unblocking) = progress::remove_blockers(tx, id, now)?;
     let (closed, closing) = threads::close(tx, records.coordination(), id, CloseCause::Completion)?;
+    let broadcast =
+        crate::opened_elsewhere::record_change(tx, records, id, ThreadChange::Completed)?;
     // Finished work leaves its failed turn alone, and has nothing left for
     // a timer to wake it for.
     records.wakes().cancel_wake(tx, id)?;
@@ -335,14 +338,16 @@ fn apply_completion(
         closed,
         follow_ups: (FollowUps::call(FollowUp::Coordination(closing)).and(recorded))
             .and(status)
-            .and(unblocking),
+            .and(unblocking)
+            .and(broadcast),
     })
 }
 
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let reopen = threads::reopen(tx, records.coordination(), id, CloseCause::Completion);
     let (_, reopening) = reopen?;
-    Ok(FollowUps::call(FollowUp::Coordination(reopening)))
+    let broadcast = crate::opened_elsewhere::record_change(tx, records, id, ThreadChange::Undone)?;
+    Ok(FollowUps::call(FollowUp::Coordination(reopening)).and(broadcast))
 }
 
 pub fn done_notice(space: &str, completion: &Completion, closed: &[ItemNumber]) -> String {

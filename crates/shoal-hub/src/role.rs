@@ -18,7 +18,18 @@ impl Hub {
     }
 
     pub fn is_hub(&self, daemon: &dyn Daemon) -> bool {
-        self.hub_settings(daemon).is_some_and(|hub| hub.enabled)
+        Self::configured_as_hub(
+            daemon
+                .settings()
+                .acts_on_global_config()
+                .then_some(&self.config),
+        )
+    }
+
+    pub fn configured_as_hub(
+        config: Option<&shoal_daemon_base::config_state::ConfigState>,
+    ) -> bool {
+        config.is_some_and(|config| config.current().machine.hub.enabled)
     }
 
     pub fn reaches_other_machines(&self, daemon: &dyn Daemon) -> bool {

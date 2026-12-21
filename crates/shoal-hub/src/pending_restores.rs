@@ -2,9 +2,10 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::notices::{Deferred, Reservations};
 use shoal_store::{Key, State};
 
-use crate::Hub;
+use crate::{Hub, notices::reservations};
 
 shoal_store::stored_record! {
     pub(crate) PendingRestoreKind(PendingRestore) kind hub_pending_restores {
@@ -45,17 +46,52 @@ impl Hub {
             .await
     }
 
-    pub(crate) async fn acknowledge_restores(&self, restored: Vec<SpaceId>) -> Result<()> {
-        if restored.is_empty() {
+    pub(crate) async fn acknowledge_restores(
+        &self,
+        restored: Vec<SpaceId>,
+        notice_floor: u64,
+        assigned: Reservations,
+    ) -> Result<()> {
+        if restored.is_empty() && assigned.is_empty() {
             return Ok(());
         }
         self.store
             .write(move |tx| {
-                for id in restored {
-                    tx.remove(&PendingRestoreWriter::new(), &Key::new(id.as_str()));
+                crate::notices::observe(tx, notice_floor);
+                let pending = reservations::pending(&tx.state());
+                for (space, orders) in confirmed(pending, &restored, assigned) {
+                    if restored.contains(&space) {
+                        tx.remove(&PendingRestoreWriter::new(), &Key::new(space.as_str()));
+                    }
+                    reservations::confirm(tx, &space, &orders)?;
                 }
                 Ok(())
             })
-            .await
+            .await?;
+        self.wake_outbox();
+        Ok(())
     }
 }
+
+fn confirmed(deferred: Deferred, restored: &[SpaceId], mut assigned: Reservations) -> Reservations {
+    assigned.retain(|space, orders| {
+        let Some(expected) = deferred.get(space) else {
+            return false;
+        };
+        let complete = expected.len() == orders.len();
+        (complete || !restored.contains(space))
+            && expected
+                .iter()
+                .take(orders.len())
+                .eq(orders.iter().map(|(id, _)| id))
+    });
+    for space in restored {
+        if !deferred.contains_key(space) {
+            assigned.insert(space.clone(), Vec::new());
+        }
+    }
+    assigned
+}
+
+#[cfg(test)]
+mod tests;

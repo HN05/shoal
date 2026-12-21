@@ -146,6 +146,8 @@ pub(super) fn kept_for(
     spares.sort();
     Ok(Numbering {
         accepted_restores: Vec::new(),
+        reservations: Default::default(),
+        notice_floor: crate::notices::floor(&tx.state()),
         refresh_completions: false,
         spares,
         renumbered: renumbered(&tx.state(), member),

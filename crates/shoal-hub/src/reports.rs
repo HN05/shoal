@@ -151,6 +151,20 @@ pub(crate) enum Sink<'a> {
 }
 
 impl Hub {
+    #[cfg(feature = "test-support")]
+    pub async fn report_own_snapshot(&self, daemon: &dyn Daemon) -> Result<()> {
+        let own = self.own_member().await?;
+        let held = self.held().await?;
+        let spaces = self
+            .space_summaries(daemon, &mut Default::default(), None)
+            .await?;
+        let report = Report::Whole(spaces.into_iter().map(|derived| derived.summary).collect());
+        let floor = crate::notices::floor(&self.store.state());
+        self.record_report(daemon, (&own, report, floor), (held, None), None)
+            .await?;
+        Ok(())
+    }
+
     async fn report_spaces(&self, daemon: &dyn Daemon, sink: Sink<'_>) -> Result<()> {
         let (measuring, measured) = watch::channel(Measured::default());
         let reported = tokio::select! {
@@ -327,6 +341,7 @@ impl Hub {
                 let mut kept = records.spaces().kept_removed(db)?;
                 kept.restored = crate::pending_restores::ids(db.state());
                 Ok(Held {
+                    deferred: crate::notices::reservations::pending(db.state()),
                     reserved: records.spaces().reserved_numbers(db)?,
                     kept,
                     present: sorted(records.spaces().space_ids(db.state())),
@@ -353,16 +368,19 @@ impl Hub {
         if let Some(unmeasured) = unmeasured {
             self.tell_unreported(sink, unmeasured).await;
         }
+        let notice_floor = crate::notices::floor(&self.store.state());
         let mut numbering = match sink {
             Sink::Hub(own) => {
                 self.capacities
                     .keep((own, None), &report, capacity, medians);
                 let held = (held, repositories);
-                (self.record_report(daemon, (own, report), held, heard)).await?
+                (self.record_report(daemon, (own, report, notice_floor), held, heard)).await?
             }
             Sink::Link(calls) => {
                 let call = Call::Report {
                     report,
+                    notice_floor,
+                    deferred: held.deferred,
                     reserved: held.reserved,
                     kept: held.kept,
                     present: held.present,
@@ -381,8 +399,12 @@ impl Hub {
         if numbering.refresh_completions {
             self.reported.asked.notify_one();
         }
-        self.acknowledge_restores(std::mem::take(&mut numbering.accepted_restores))
-            .await?;
+        self.acknowledge_restores(
+            std::mem::take(&mut numbering.accepted_restores),
+            numbering.notice_floor,
+            std::mem::take(&mut numbering.reservations),
+        )
+        .await?;
         let answered = numbering.answered_in;
         let renumbered = (numbering.renumbered.iter())
             .map(|renumbering| (renumbering.space.clone(), renumbering.number))

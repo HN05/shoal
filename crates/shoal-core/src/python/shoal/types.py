@@ -526,6 +526,7 @@ class Capacity:
 @dataclass(frozen=True)
 class CarriedSpace:
     remote_url: Optional[str] = _runtime.field(absent=None)
+    notice_sequence: NoticeSequence
     prerequisite: Optional[str]
     bundle: Optional[int] = _runtime.field(absent=None)
     record: RemovedSpace
@@ -1164,6 +1165,16 @@ class Completion:
     results: Optional[List[HandedBack]] = _runtime.field(absent=None)
     summary: Optional[str] = _runtime.field(absent=None)
     error: Optional[str]
+
+
+@dataclass(frozen=True)
+class CompletionNoticeCompleted:
+    completed: int
+
+
+@dataclass(frozen=True)
+class CompletionNoticeUndone:
+    undone: int
 
 
 @dataclass(frozen=True)
@@ -5125,6 +5136,7 @@ class MadeForRef:
 @dataclass(frozen=True)
 class Manifest:
     remote_url: Optional[str]
+    notice_sequence: NoticeSequence
     prerequisite: Optional[str]
     bundle: Optional[int] = _runtime.field(absent=None)
     record: RemovedSpace
@@ -5384,6 +5396,19 @@ class NotAcquired:
     pool: Optional[str] = _runtime.field(absent=None)
     resource: Optional[str] = _runtime.field(absent=None)
     request: Optional[ApprovalRequest] = _runtime.field(absent=None)
+
+
+@dataclass(frozen=True)
+class NoticeId:
+    sender: MemberId
+    number: int
+
+
+@dataclass(frozen=True)
+class NoticeSequence:
+    issued: int
+    deferred: List[NoticeId]
+    completion: Optional[CompletionNotice]
 
 
 @dataclass(frozen=True)
@@ -8902,6 +8927,7 @@ CodeState = Literal["unchanged", "changed", "outdated"]
 CommandKey = Union[CommandKeyNamed, CommandKeyArgv]
 CommandStop = Union[CommandStopProtection, CommandStopDisplaced, CommandStopLongPause]
 CommitId = str
+CompletionNotice = Union[CompletionNoticeCompleted, CompletionNoticeUndone]
 ConfigEdit = Union[Edited, LocalConfigEdit]
 ConfigLayer = Literal[
     "built_in_default",

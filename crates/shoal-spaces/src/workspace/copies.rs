@@ -533,7 +533,7 @@ impl Spaces {
         let place = super::commits::NewPlace::of(converts, held_by, parent);
         let placement = self.placement(daemon, place).await?;
         let plan = super::creation::WorktreePlan::pending(plan, pending);
-        (self.insert_placed(record, base_branch, placement, (plan, chosen))).await
+        (self.insert_placed(daemon, record, base_branch, placement, (plan, chosen))).await
     }
 
     async fn materialize_copy_worktree(

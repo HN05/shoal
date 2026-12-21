@@ -9,6 +9,7 @@ use super::{
 use crate::daemon::*;
 
 pub(crate) struct Supplied {
+    pub(crate) notices: std::sync::Arc<std::sync::Mutex<Vec<shoal_protocol::hub::notices::Notice>>>,
     pub(crate) operations: Box<dyn Operations>,
     pub(crate) items: Box<dyn Items>,
     pub(crate) links: Box<dyn Links>,
@@ -75,6 +76,7 @@ pub(crate) struct SuppliedToCoordination {
 impl Supplied {
     pub(super) fn recorded(recorded: &Recorded) -> Self {
         Self {
+            notices: Default::default(),
             operations: Box::new(Absent),
             items: Box::new(recorded.clone()),
             links: Box::new(Absent),
@@ -170,7 +172,57 @@ impl Supplied {
     }
 }
 
+impl NoticeRecords for Supplied {
+    fn record_notice(
+        &self,
+        _tx: &shoal_store::Write<'_>,
+        notice: shoal_protocol::hub::notices::Notice,
+    ) -> anyhow::Result<crate::follow_ups::FollowUps> {
+        self.notices.lock().unwrap().push(notice);
+        Ok(Default::default())
+    }
+
+    fn notice_sequence(
+        &self,
+        _: &shoal_store::State,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> shoal_protocol::hub::notices::NoticeSequence {
+        Default::default()
+    }
+
+    fn continue_notice_sequence(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+        _: shoal_protocol::hub::notices::NoticeSequence,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn take_carried_completion(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<shoal_protocol::hub::notices::ThreadChange> {
+        None
+    }
+
+    fn take_thread_change(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+        _: u64,
+        _: shoal_protocol::hub::notices::ThreadChange,
+    ) -> anyhow::Result<bool> {
+        unreachable!()
+    }
+}
+
 impl Records for Supplied {
+    fn notices(&self) -> &dyn NoticeRecords {
+        self
+    }
+
     fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records> {
         self
     }
@@ -233,6 +285,10 @@ impl Records for Supplied {
 }
 
 impl shoal_coordination::daemon::Records for Supplied {
+    fn notices(&self) -> &dyn shoal_coordination::daemon::NoticeRecords {
+        &Absent
+    }
+
     fn spaces(&self) -> &dyn shoal_coordination::daemon::SpaceRecords {
         &*self.coordination.space_records
     }

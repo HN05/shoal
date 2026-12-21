@@ -128,7 +128,7 @@ async fn a_package_goes_once_another_machine_takes_its_space_s_id_over() {
         MemberId::from("desk".to_owned()),
         SpaceId::from("plan".to_owned()),
     );
-    hub.record_space_claim(&desk, &plan, (None, false))
+    hub.record_space_claim(&desk, &plan, (None, None), 0)
         .await
         .unwrap();
     report(&hub, "desk", &["plan"]).await;

@@ -39,7 +39,9 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
         MemberId::from("desk".to_owned()),
     );
     keep_own(&hub, &own, &plan).await;
-    let takeover = hub.record_space_claim(&desk, &plan, (None, true)).await;
+    let takeover = hub
+        .record_space_claim(&desk, &plan, (None, Some(0)), 0)
+        .await;
     assert!(takeover.is_err());
     let destination = Destination::Machine(crate::packages::tests::decision("desk"));
     let handover = (hub.record_placed((&own, &plan), &destination))
@@ -50,7 +52,7 @@ async fn only_the_machine_the_hub_s_own_handed_a_space_to_takes_it_over_until_it
     (hub.record_handover((&own, &plan), continuing))
         .await
         .unwrap();
-    (hub.record_space_claim(&desk, &plan, (None, true)))
+    (hub.record_space_claim(&desk, &plan, (None, Some(0)), 0))
         .await
         .unwrap();
     let answered = Event::Continued { answered: true };

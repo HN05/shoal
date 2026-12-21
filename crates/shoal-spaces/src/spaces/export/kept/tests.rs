@@ -61,6 +61,7 @@ impl crate::daemon::Claims for TakesOver {
     fn claim_taken_over<'a>(
         &'a self,
         _: &'a shoal_ids::space_ids::SpaceId,
+        _: u64,
     ) -> futures_util::future::BoxFuture<'a, Result<(), crate::daemon::ClaimFailure>> {
         Box::pin(async { Ok(()) })
     }

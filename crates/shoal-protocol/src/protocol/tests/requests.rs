@@ -308,8 +308,6 @@ const REQUESTS: &[&str] = &[
     r#"{"agent_session":{"space":"app-chat"}}"#,
     r#"{"open_thread":{"name":"Which database?","kind":"question","to":"part","from":"planning"}}"#,
     r#"{"open_comment":{"workspace":"part","name":"Unclear name","body":"Call it retries","severity":"should-fix"}}"#,
-    r#"{"close_opened":{"opener":"s1","cause":"removal"}}"#,
-    r#"{"reopen_opened":{"opener":"s1","cause":"completion"}}"#,
     r#"{"post":{"thread":4,"post":{"text":"Ada, large","answer":{"post":31,"action":"submit","values":{"name":"Ada"}}},"edits":[12,14],"expected":40}}"#,
     r#"{"amend_post":{"thread":4,"post":2,"text":"Use port 8081","from":"fix","written_in":"plain_text"}}"#,
     r#"{"post_in_chat":{"space":"fix","thread":6}}"#,

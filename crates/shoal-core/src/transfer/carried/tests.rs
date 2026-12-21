@@ -58,6 +58,7 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
     let manifest = crate::transfer::Manifest {
         remote_url: None,
         space: crate::transfer::PackagedSpace {
+            notice_sequence: Default::default(),
             prerequisite: None,
             bundle: None,
             record: serde_json::from_value(serde_json::json!({

@@ -143,8 +143,6 @@ impl Influencing for ThreadMethod {
             | Self::ForwardThread { to: None, .. }
             | Self::InviteToThread { .. }
             | Self::OpenComment { .. }
-            | Self::CloseOpened { .. }
-            | Self::ReopenOpened { .. }
             | Self::Post { .. }
             | Self::AmendPost { .. }
             | Self::PostInChat { .. }

@@ -1162,6 +1162,122 @@ again under the same ID. The machine keeps the ID while it keeps the alert.
 Item activity takes its ID from the updates it carries, so a sweep that
 resends it repeats nothing, unless new updates joined it meanwhile.
 
+### Pending daemon notices
+
+Completion and removal record a thread close in the same transaction as
+the space change. Undo and restore record a reopen. Moving a space keeps
+its threads open. Removal skips the broadcast for disposable spaces where
+no agent ever started.
+
+The hub subsystem owns the outbox on each machine. A notice stores the
+opener ID and cause, so delivery can proceed after the opener disappears.
+The writer also accepts events addressed to a space. A standalone daemon
+updates local thread receipts without queuing notices. Interactive calls
+that need an immediate answer use the live link.
+
+#### Outbox and hub handoff
+
+After commit the writer's follow-ups wake the outbox worker. The worker
+also runs at startup, on reconnect and once a minute. It submits notices
+in sequence for the machine's current role. A former hub that joins another
+hub keeps its own hub submissions until it takes the hub role again.
+
+The hub checks membership and resolves recipients from its directory.
+In one transaction it queues every delivery, including local ones, and
+advances the sender's last accepted number. Only then does it acknowledge
+the submission. A repeated submission gets the same acknowledgement.
+A failed lookup, a failed write or a change of hub role leaves the notice
+in the outbox.
+
+#### Delivery and retry
+
+Each link subscribes before reading its queue. A new delivery wakes every
+subscriber for that machine so a replaced link cannot consume the current
+link's wake. Enabling the hub wakes the local delivery worker.
+
+After a lost reply or restart the hub retries claimed notices. Events keep
+their alert delivery IDs. If a recipient passes an event higher, the hub
+retargets the same entry, keeping its position and expiry. On refusal the
+hub logs the failure or routes the event to the sender's user once, as the
+writer requested.
+
+A receiver commits the opener's sequence with the thread changes. If a
+step still awaits its order, the receiver rolls back the whole change and
+asks for a retry. The hub continues serving unrelated calls. It retries
+the oldest change for the blocked opener first, with jittered backoff
+while the receiver waits for confirmation.
+
+#### Ordering across machines
+
+Each receiver advances its own sequence past received changes. The hub
+advances its sequence on admission and on directory reports. A member reads
+its sequence after collecting the spaces to report. This covers a removal
+whose report reaches the hub before its notice. A claim returns the hub's
+sequence so the next owner can issue a later change even with an older
+package or a retained removal record.
+
+A [move](moves.md#what-a-package-carries) carries the sender's sequence and
+last completion decision. See [Taking over a space](#taking-over-a-space)
+for how the hub handles a former owner's delayed changes.
+
+#### Offline restores and reservations
+
+While an offline restore awaits [confirmation](#the-pool), each change
+has a stable identity from the member and its local sequence. The outbox
+holds these changes without delivery numbers. A package carries their
+identities so the hub can reserve the same order whichever owner reports
+first.
+
+If the importer already owns the space, the hub returns existing reservations
+to the source without granting the restore claim. The source can submit the
+numbered prefix. It keeps those identities so a later removal can refer to
+the original completion. The source clears an accepted claim only when the
+reply covers all pending changes.
+
+#### Provisional receipts
+
+A provisional number can match an unrelated receipt in hub order. The
+receiver keeps the sequences separate. On confirmation it translates
+receipts for applied changes and assigns delivery IDs in one transaction.
+
+When a space returns, the importer replaces its provisional receipts with
+the package's decision. It retires offline changes absent from the returning
+sequence before a delayed confirmation can promote them. A change that the
+package still carries keeps its outbox entry and receives one reservation.
+
+#### Membership changes
+
+A standalone importer keeps unresolved identities and assigns a unique ID
+to each later local change. Its first successful report translates receipts
+to hub order. A further export carries identities still awaiting confirmation.
+
+A departing or revoked member keeps its deferred identities with inherited
+ones. A later membership can confirm their order without sending notices
+under the old credential. If the machine becomes the hub before its first
+report, the next write for that opener reserves inherited changes before
+issuing a new one.
+
+#### Removal and restore
+
+A removal carries the opener's last completion or undo. The receiver applies
+that decision first if its sequence is new. For example, when a removal
+overtakes an undo, the undo reopens the thread before removal closes it.
+A later restore can then reopen it.
+
+The receiver tracks restores separately so a restore cannot suppress a
+pending completion or undo. The restore transaction reopens threads closed
+by removal and then applies the carried decision. The
+[delivery model](../../crates/shoal-hub/specs/notices.qnt) covers handoffs
+and replay.
+
+#### Notice history
+
+Machines keep receipts, reservations and takeover ranges after removal.
+A remote opener may never have a local space record. An offline sender or
+a returning package can replay changes after a removal record expires.
+Reports look up pending inherited identities by index. The hub uses the
+reserved order to find a sender's original number during takeover.
+
 ### Offline machines
 
 The hub holds what can wait for an offline machine, in order, until it
@@ -1349,6 +1465,24 @@ The agents of the chats the package carries hear the same of the package.
 A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no
 machine takes the space over from that machine's package.
+
+The takeover claim records the package’s last issued notice number for
+the former owner. The hub accepts delayed thread changes from that owner
+through the package’s number. For deferred changes it compares the original
+number behind the reservation. Later edits belong to the diverging copy.
+The hub acknowledges them without forwarding them. When the space
+returns in a package, the claim includes the former owner’s last issued
+number. The hub keeps ignoring changes between the takeover cutoff and
+that number, even if the outbox submits them after the return. The
+machine can submit new changes above that number.
+
+Each machine marks the completion or undo it issued locally. When a
+space returns, its package can carry an earlier number than a divergent
+local change. The import replaces that local decision and its receipt
+with the returning owner’s decision. If the package has no completion
+history, the restore reopens threads the divergent completion closed.
+The machine keeps its delivery counter so it never reuses an ID.
+A receipt from another machine alone cannot trigger this replacement.
 
 The machine it was taken from retires its copy through the removal path once
 its link opens. A workspace whose copy changed after the package first hands

@@ -286,10 +286,14 @@ impl shoal_spaces::daemon::Claims for Manager {
         Box::pin(self.hub.claim_space(self, id))
     }
 
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        package_sequence: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
         Box::pin(async move {
             self.hub
-                .claim_taken_over(self, id)
+                .claim_taken_over(self, id, package_sequence)
                 .await
                 .map_err(claim_failure)
         })

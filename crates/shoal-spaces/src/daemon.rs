@@ -960,7 +960,11 @@ pub trait Claims: Send + Sync {
 
     fn claim_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>>;
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        package_sequence: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>>;
 
     fn settle_move<'a>(
         &'a self,
@@ -1087,7 +1091,41 @@ pub trait Demos: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 }
 
+#[interface]
+pub trait NoticeRecords: Send + Sync {
+    fn record_notice(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        notice: shoal_protocol::hub::notices::Notice,
+    ) -> anyhow::Result<crate::follow_ups::FollowUps>;
+    fn notice_sequence(
+        &self,
+        state: &shoal_store::State,
+        opener: &SpaceId,
+    ) -> shoal_protocol::hub::notices::NoticeSequence;
+    fn continue_notice_sequence(
+        &self,
+        tx: &Write<'_>,
+        opener: &SpaceId,
+        sequence: shoal_protocol::hub::notices::NoticeSequence,
+    ) -> Result<()>;
+    fn take_carried_completion(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        opener: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<shoal_protocol::hub::notices::ThreadChange>;
+
+    fn take_thread_change(
+        &self,
+        tx: &Write<'_>,
+        opener: &SpaceId,
+        number: u64,
+        change: shoal_protocol::hub::notices::ThreadChange,
+    ) -> anyhow::Result<bool>;
+}
+
 pub trait Records: Send + Sync {
+    fn notices(&self) -> &dyn NoticeRecords;
     fn for_view(self: std::sync::Arc<Self>) -> std::sync::Arc<dyn Records>;
     fn links(&self) -> &dyn LinkRecords;
     fn turns(&self) -> &dyn TurnRecords;

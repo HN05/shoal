@@ -264,6 +264,11 @@ fn space_import(
     let space = packaged.record_with(sessions);
     let id = &space.space_id;
     SpaceImport {
+        notice_sequence: if manifest.copy.is_some() {
+            Default::default()
+        } else {
+            packaged.notice_sequence.clone()
+        },
         repository: destinations.of(&space),
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),

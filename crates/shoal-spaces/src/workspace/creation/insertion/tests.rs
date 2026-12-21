@@ -22,6 +22,7 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
     let recorded = fixture
         .spaces
         .insert_placed(
+            &*fixture,
             workspace,
             None,
             Placement::Below(tree::Parent::root()),

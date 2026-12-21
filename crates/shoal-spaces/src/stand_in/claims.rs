@@ -25,8 +25,12 @@ impl Claims for Granted {
         Box::pin(async { Ok(()) })
     }
 
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
-        Claims::claim_taken_over(&Absent, id)
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        package_sequence: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+        Claims::claim_taken_over(&Absent, id, package_sequence)
     }
 
     fn settle_move<'a>(
@@ -59,8 +63,12 @@ impl Claims for CountsKeptMoves {
         Granted.claim_space(id)
     }
 
-    fn claim_taken_over<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<(), ClaimFailure>> {
-        Granted.claim_taken_over(id)
+    fn claim_taken_over<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        issued: u64,
+    ) -> BoxFuture<'a, Result<(), ClaimFailure>> {
+        Granted.claim_taken_over(id, issued)
     }
 
     fn settle_move<'a>(
