@@ -1,6 +1,5 @@
-//! A migration's rewrite of what a class's entries say, when the shape of a
-//! kind of body changes: each body decoded as a dynamic value, changed, and
-//! stored again where the log keeps it, in its row or its block.
+//! Each body is decoded as a dynamic value, changed, and stored again where
+//! the log keeps it, in its row or its block.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
 use serde_bytes::ByteBuf;
@@ -13,9 +12,8 @@ use super::{
     read::{self, Kept},
 };
 
-/// Store again each body of `class` that `change` changes. `change` takes
-/// an entry's kind and its body as JSON, and returns the new body, or none
-/// to leave the entry as it is.
+/// `change` takes an entry's kind and its body as JSON, and returns the new
+/// body, or none to leave the entry as it is.
 pub(crate) fn rewrite(
     db: &Connection,
     class: EntryClass,
@@ -85,8 +83,7 @@ fn rewrite_blocks(
     Ok(())
 }
 
-/// The MessagePack of `entry`'s body once `change` changes it; none when
-/// it leaves the body as it is.
+/// None when `change` leaves the body as it is.
 fn changed(
     entry: &Packed,
     change: &mut impl FnMut(Option<&str>, Value) -> Result<Option<Value>>,

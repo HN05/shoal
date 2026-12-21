@@ -1,12 +1,10 @@
-//! A body read as JSON, whatever its writer encoded: MessagePack's binary
-//! values, which JSON lacks, become arrays of their bytes, as serde writes
-//! a `Vec<u8>`.
+//! MessagePack's binary values, which JSON lacks, become arrays of their
+//! bytes, as serde writes a `Vec<u8>`.
 use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
 
-/// A JSON value that any self-describing body decodes into.
 pub(super) struct Json(pub Value);
 
 impl<'de> Deserialize<'de> for Json {
@@ -84,8 +82,7 @@ impl<'de> Visitor<'de> for JsonVisitor {
     }
 }
 
-/// A map's key as JSON names it: a string as it is, any other value as its
-/// JSON text.
+/// A string as it is, any other value as its JSON text.
 struct Key(String);
 
 impl<'de> Deserialize<'de> for Key {

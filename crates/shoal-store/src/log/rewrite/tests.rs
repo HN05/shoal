@@ -15,8 +15,7 @@ use crate::{
 
 const DAY: i64 = 24 * 60 * 60;
 
-/// Journal entries of two kinds and an edit, on a day packing at [`NOW`]
-/// packs and on one it leaves in rows.
+/// On a day packing at [`NOW`] packs and on one it leaves in rows.
 fn logged() -> Result<Connection> {
     let mut db = test_support::migrated()?;
     let worker = SpaceId::from("worker");
@@ -55,7 +54,6 @@ fn logged() -> Result<Connection> {
     Ok(db)
 }
 
-/// Every entry's kind and body, in sequence order.
 fn bodies(db: &Connection) -> Result<Vec<(Option<String>, Value)>> {
     let all = entries(db, &Query::after(crate::log::Sequence::START, 100))?;
     (all.into_iter())

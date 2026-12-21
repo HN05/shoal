@@ -46,7 +46,6 @@ fn packed() -> Result<Connection> {
     Ok(db)
 }
 
-/// The sequence numbers of every entry the log keeps.
 fn kept(db: &Connection) -> Result<Vec<i64>> {
     let all = Query::after(Sequence::START, 100);
     Ok((entries(db, &all)?.iter())
@@ -54,7 +53,6 @@ fn kept(db: &Connection) -> Result<Vec<i64>> {
         .collect())
 }
 
-/// Each block's range of sequence numbers.
 fn ranges(db: &Connection) -> Result<Vec<(i64, i64)>> {
     let mut statement =
         db.prepare("SELECT first_sequence,last_sequence FROM log_blocks ORDER BY first_sequence")?;
@@ -107,7 +105,6 @@ fn removing_an_entry_the_log_lacks_changes_nothing() -> Result<()> {
     Ok(())
 }
 
-/// Entries `sequences` of a block.
 fn held(sequences: &[i64]) -> Vec<Packed> {
     (sequences.iter())
         .map(|&sequence| Packed {

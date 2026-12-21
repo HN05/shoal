@@ -1,5 +1,3 @@
-//! Blocks: history entries packed together as one zstd frame against
-//! their class's dictionary, and the rows of `log_blocks` that keep them.
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 
@@ -14,26 +12,23 @@ use super::{
     read::{Filter, Found, Kept},
 };
 
-/// The most bytes a block's frame holds once decompressed, which a write
-/// refuses to pass and a read refuses to allocate. A block takes entries
-/// until the next would take it past [`super::pack::FILLED_AT`], so a
-/// larger one holds a single entry: a body of at most [`bodies::LARGEST`],
-/// with a header far smaller.
+/// A write refuses to pass it and a read refuses to allocate it. A block
+/// takes entries until the next would take it past
+/// [`super::pack::FILLED_AT`], so a larger one holds a single entry: a body
+/// of at most [`bodies::LARGEST`], with a header far smaller.
 const LARGEST: usize = 2 * bodies::LARGEST;
 
-/// The most bytes an entry's MessagePack takes in a block beyond its body,
-/// kind and key: the field names, the numbers and the lengths.
+/// Beyond its body, kind and key: the field names, the numbers and the
+/// lengths.
 const HEADER_BYTES: usize = 96;
 
-/// The entries of one space and class, which a block holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Stream {
     pub space: Option<SpaceId>,
     pub class: EntryClass,
 }
 
-/// An entry as a block keeps it: its sequence number, what its header
-/// holds beyond the block's [`Stream`], and its body as MessagePack.
+/// Its header beyond the block's [`Stream`], and its body as MessagePack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Packed {
     pub sequence: Sequence,
@@ -48,14 +43,12 @@ pub(super) struct Packed {
 }
 
 impl Packed {
-    /// The most bytes the entry takes in a block before compression.
     pub(super) fn encoded_size(&self) -> usize {
         let text = |text: &Option<String>| text.as_ref().map_or(0, String::len);
         self.body.len() + text(&self.kind) + text(&self.key) + HEADER_BYTES
     }
 }
 
-/// A block as its row keeps it.
 pub(super) struct Block {
     pub id: i64,
     pub stream: Stream,
@@ -63,7 +56,7 @@ pub(super) struct Block {
     frame: Vec<u8>,
 }
 
-/// The columns [`Block::from_row`] reads, in its order.
+/// In the order [`Block::from_row`] reads them.
 const COLUMNS: &str = "id,space,class,dictionary,body";
 
 impl Block {
@@ -79,8 +72,7 @@ impl Block {
         })
     }
 
-    /// The entries the block holds, in sequence order, decompressed against
-    /// the dictionary `db` keeps.
+    /// In sequence order.
     pub(super) fn unpack(&self, db: &Connection) -> Result<Vec<Packed>> {
         let dictionary = dictionaries::prepared(db, self.dictionary)?;
         let packed = (frames::decompress(&self.frame, Some(dictionary), LARGEST))
@@ -89,7 +81,6 @@ impl Block {
             .with_context(|| format!("decode change log block {}", self.id))
     }
 
-    /// `entries`, which this block holds, as a read finds them.
     pub(super) fn found(&self, entries: Vec<Packed>) -> impl Iterator<Item = Found> + '_ {
         entries.into_iter().map(|packed| Found {
             header: Header {
@@ -109,15 +100,14 @@ impl Block {
     }
 }
 
-/// Where a read meets a block: its ID and the sequence number of its entry
-/// that comes first in the read's order.
+/// The sequence number is that of its entry that comes first in the read's
+/// order.
 pub(super) struct Start {
     pub id: i64,
     pub nearest: Sequence,
 }
 
-/// Where each block that may hold entries `query` returns meets the read,
-/// in the read's order. The sort takes no block's body, which [`load`]
+/// In the read's order. The sort takes no block's body, which [`load`]
 /// reads once a read needs the block.
 pub(super) fn starts(db: &Connection, query: &Query) -> Result<Vec<Start>> {
     let mut filter = Filter::default();
@@ -155,7 +145,6 @@ pub(super) fn starts(db: &Connection, query: &Query) -> Result<Vec<Start>> {
     Ok(starts.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Block `id`, with its frame.
 pub(super) fn load(db: &Connection, id: i64) -> Result<Block> {
     let mut statement =
         db.prepare_cached(&format!("SELECT {COLUMNS} FROM log_blocks WHERE id=?1"))?;
@@ -163,7 +152,7 @@ pub(super) fn load(db: &Connection, id: i64) -> Result<Block> {
         .with_context(|| format!("read change log block {id}"))
 }
 
-/// The blocks whose ranges cover `sequence`, one of which may hold it.
+/// One of them may hold it.
 pub(super) fn covering(db: &Connection, sequence: Sequence) -> Result<Vec<Block>> {
     let mut statement = db.prepare_cached(&format!(
         "SELECT {COLUMNS} FROM log_blocks WHERE last_sequence>=?1 AND first_sequence<=?1"
@@ -172,8 +161,7 @@ pub(super) fn covering(db: &Connection, sequence: Sequence) -> Result<Vec<Block>
     Ok(blocks.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Keep `entries` of `stream`, none of which another block or a row
-/// keeps, in a new block.
+/// No other block or row may keep any of `entries`.
 pub(super) fn insert(tx: &Connection, stream: &Stream, entries: &[Packed]) -> Result<()> {
     let block = Framed::new(stream.class, entries)?;
     tx.execute(
@@ -195,8 +183,7 @@ pub(super) fn insert(tx: &Connection, stream: &Stream, entries: &[Packed]) -> Re
     record_kinds(tx, tx.last_insert_rowid(), entries)
 }
 
-/// Write `block` again holding only `entries`, or delete it when they are
-/// none.
+/// Deletes it when `entries` are none.
 pub(super) fn rewrite(tx: &Connection, block: &Block, entries: &[Packed]) -> Result<()> {
     if entries.is_empty() {
         return delete(tx, block.id);
@@ -227,8 +214,6 @@ pub(super) fn delete(tx: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Record how many of `entries`, which the block `id` holds, are of each
-/// kind.
 fn record_kinds(tx: &Connection, id: i64, entries: &[Packed]) -> Result<()> {
     let mut kinds: BTreeMap<&str, i64> = BTreeMap::new();
     for kind in entries.iter().filter_map(|entry| entry.kind.as_deref()) {
@@ -242,7 +227,6 @@ fn record_kinds(tx: &Connection, id: i64, entries: &[Packed]) -> Result<()> {
     Ok(())
 }
 
-/// Entries framed as a block keeps them, with the ranges its row records.
 struct Framed {
     first: Sequence,
     last: Sequence,
@@ -253,8 +237,7 @@ struct Framed {
 }
 
 impl Framed {
-    /// `entries`, of `class`, nonempty and in sequence order, compressed
-    /// against the class's dictionary.
+    /// `entries` must be nonempty and in sequence order.
     fn new(class: EntryClass, entries: &[Packed]) -> Result<Self> {
         let (Some(first), Some(last)) = (entries.first(), entries.last()) else {
             anyhow::bail!("a change log block holds at least one entry");

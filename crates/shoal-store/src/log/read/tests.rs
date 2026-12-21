@@ -47,9 +47,8 @@ fn said(entries: Vec<Entry>) -> Result<Vec<Said>> {
         .collect()
 }
 
-/// A log of two spaces' and Shoal's own entries of every class, over days
-/// that packing at [`NOW`] packs and days it leaves, with bodies that tell
-/// them apart.
+/// Over days that packing at [`NOW`] packs and days it leaves, with bodies
+/// that tell them apart.
 fn varied() -> Result<Connection> {
     let mut db = test_support::migrated()?;
     let (worker, other) = (SpaceId::from("worker"), SpaceId::from("other"));
@@ -86,11 +85,8 @@ fn varied() -> Result<Connection> {
     Ok(db)
 }
 
-/// The kinds a read may name.
 const KINDS: [Option<&[&str]>; 3] = [None, Some(&["renamed"]), Some(&["moved", "records"])];
 
-/// Every read of `db`'s entries by each space, class, kind, time, cursor,
-/// order and limit.
 fn every_read(db: &Connection) -> Result<Vec<(Query, Vec<Said>)>> {
     let last = last_sequence(db)?.get();
     let times = [
@@ -272,7 +268,6 @@ fn a_block_keeps_fewer_bytes_than_its_entries_did() -> Result<()> {
     Ok(())
 }
 
-/// An entry `sequence` a read found, with a body.
 fn found_at(sequence: i64) -> Found {
     Found {
         header: Header {
@@ -291,8 +286,6 @@ fn found_at(sequence: i64) -> Found {
     }
 }
 
-/// A page of the read after `after` up to `limit`, which rows start with
-/// `rows`.
 fn page(after: i64, limit: u32, columns: Columns, rows: &[i64]) -> Page {
     let query = Query::after(Sequence::new(after), limit);
     Page::new(

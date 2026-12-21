@@ -1,5 +1,4 @@
-//! The zstd frames the log keeps, compressed and decompressed with the
-//! contexts each thread keeps: making a context costs more than a small
+//! Each thread keeps its contexts: making a context costs more than a small
 //! frame takes to compress.
 use std::cell::RefCell;
 
@@ -18,9 +17,7 @@ thread_local! {
     static DECOMPRESSOR: RefCell<Option<Decompressor<'static>>> = const { RefCell::new(None) };
 }
 
-/// `data` as one zstd frame against the dictionary `id`, which `prepared`
-/// holds. The frame leaves out the dictionary's ID, which the log keeps
-/// beside it.
+/// The frame leaves out the dictionary's ID, which the log keeps beside it.
 pub(super) fn compress(
     id: i64,
     prepared: &'static EncoderDictionary<'static>,
@@ -40,8 +37,7 @@ pub(super) fn compress(
     })
 }
 
-/// What `frame` holds, decompressed against `dictionary`, refusing more
-/// than `limit` bytes before making room for them.
+/// Refuses more than `limit` bytes before making room for them.
 pub(super) fn decompress(
     frame: &[u8],
     dictionary: Option<&'static DecoderDictionary<'static>>,

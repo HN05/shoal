@@ -1,6 +1,3 @@
-//! Packing: the sweep moves the history entries of each day that has left
-//! the resume window out of their rows into blocks, one write for each
-//! space, class and day.
 use anyhow::Result;
 use rusqlite::{Connection, params};
 use serde_bytes::ByteBuf;
@@ -14,23 +11,20 @@ use super::{
 };
 use crate::Store;
 
-/// The classes whose entries are packed. A state entry is not: it goes
-/// once a snapshot holds it.
+/// A state entry is not packed: it goes once a snapshot holds it.
 const PACKED: [EntryClass; 3] = [EntryClass::Journal, EntryClass::Edit, EntryClass::Usage];
 
 const DAY: i64 = 24 * 60 * 60;
 
-/// The bytes a block's entries take, as [`Packed::encoded_size`] counts
-/// them, before a day's next entry starts another. A smaller block costs a
-/// read of a few entries less to decompress; a larger one compresses little
+/// Before a day's next entry starts another. A smaller block costs a read
+/// of a few entries less to decompress; a larger one compresses little
 /// better.
 pub(super) const FILLED_AT: usize = 4 << 20;
 
-/// The entries of one stream on one UTC day, which one write packs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Day {
     pub stream: Stream,
-    /// The day's number since the epoch.
+    /// Days since the epoch.
     pub number: i64,
 }
 
@@ -43,7 +37,6 @@ impl Day {
         UnixTime::from_seconds((self.number + 1) * DAY)
     }
 
-    /// The values [`OF_DAY`] binds.
     fn bound(&self) -> impl rusqlite::Params + '_ {
         (
             &self.stream.space,
@@ -54,8 +47,7 @@ impl Day {
     }
 }
 
-/// Pack every day of history that has wholly left the resume window at
-/// `now`, each space's, class's and day's entries in a write of their own.
+/// Each space's, class's and day's entries go in a write of their own.
 pub async fn pack(store: &Store, now: UnixTime) -> Result<()> {
     let before = packed_before(now);
     let days = store.read_log(move |db| days(db, before)).await?;
@@ -73,15 +65,15 @@ pub(crate) fn pack_all(db: &Connection, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// Where packing stops at `now`: the start of the day that the resume
-/// window begins in, so the sweep packs only whole days, each once.
+/// The start of the day that the resume window begins in, so the sweep packs
+/// only whole days, each once.
 pub(super) fn packed_before(now: UnixTime) -> UnixTime {
     let window = (now - RESUME_WINDOW).seconds();
     UnixTime::from_seconds(window.div_euclid(DAY) * DAY)
 }
 
-/// `entries`, in sequence order, split into blocks: each takes entries
-/// until the next would take it past [`FILLED_AT`], and at least one.
+/// Each block takes entries until the next would take it past
+/// [`FILLED_AT`], and at least one.
 pub(super) fn split(entries: Vec<Packed>) -> Vec<Vec<Packed>> {
     let mut blocks: Vec<Vec<Packed>> = Vec::new();
     let mut filled = 0;
@@ -99,7 +91,6 @@ pub(super) fn split(entries: Vec<Packed>) -> Vec<Vec<Packed>> {
     blocks
 }
 
-/// The days of packed classes before `before` whose entries rows keep.
 fn days(db: &Connection, before: UnixTime) -> Result<Vec<Day>> {
     let mut statement = db.prepare_cached(&format!(
         "SELECT DISTINCT space, at/{DAY} FROM log WHERE class=?1 AND at<?2"
@@ -120,7 +111,6 @@ fn days(db: &Connection, before: UnixTime) -> Result<Vec<Day>> {
     Ok(days)
 }
 
-/// Move `day`'s entries out of their rows into blocks.
 fn pack_day(tx: &Connection, day: &Day) -> Result<()> {
     for block in split(entries_of(tx, day)?) {
         blocks::insert(tx, &day.stream, &block)?;
@@ -128,17 +118,14 @@ fn pack_day(tx: &Connection, day: &Day) -> Result<()> {
     delete_rows_of(tx, day)
 }
 
-/// Delete the rows of `day`'s entries, which its blocks now keep.
 fn delete_rows_of(tx: &Connection, day: &Day) -> Result<()> {
     tx.execute(&format!("DELETE FROM log WHERE {OF_DAY}"), day.bound())?;
     Ok(())
 }
 
-/// The condition that a row is of the day [`Day::bound`] binds.
 const OF_DAY: &str = "space IS ?1 AND class=?2 AND at>=?3 AND at<?4";
 
-/// `day`'s entries that rows keep, in sequence order, as a block keeps
-/// them.
+/// In sequence order.
 fn entries_of(db: &Connection, day: &Day) -> Result<Vec<Packed>> {
     let mut statement = db.prepare_cached(&format!(
         "SELECT {},body FROM log WHERE {OF_DAY} ORDER BY sequence",

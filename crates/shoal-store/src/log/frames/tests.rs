@@ -1,7 +1,6 @@
 use super::*;
 use crate::{log::EntryClass, log::dictionaries, test_support};
 
-/// Text that each class's dictionary shrinks.
 fn text(of: &str) -> Vec<u8> {
     (0..40)
         .map(|line| format!("line {line} of the {of} record\n"))

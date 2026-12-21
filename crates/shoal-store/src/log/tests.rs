@@ -8,7 +8,6 @@ use crate::{
     test_support,
 };
 
-/// A record whose body grows with its lines.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Record {
     name: String,
@@ -44,14 +43,12 @@ fn after(sequence: i64) -> Query {
     Query::after(Sequence::new(sequence), 100)
 }
 
-/// The sequence numbers of `entries`.
 fn sequences(entries: &[Entry]) -> Vec<i64> {
     (entries.iter())
         .map(|entry| entry.header.sequence.get())
         .collect()
 }
 
-/// The body of entry `sequence` as the log stores it.
 fn stored(db: &Connection, sequence: Sequence) -> Result<Vec<u8>> {
     Ok(db.query_row(
         "SELECT body FROM log WHERE sequence=?1",
@@ -154,7 +151,6 @@ fn a_read_returns_the_first_entries_after_its_sequence_of_its_space_and_class() 
     Ok(())
 }
 
-/// How SQLite plans the read of `query`.
 fn plan(db: &Connection, query: &Query) -> Result<String> {
     let (sql, values) = select_sql(query, Columns::Bodies);
     let mut statement = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
@@ -256,7 +252,6 @@ impl Serialize for Noise {
     }
 }
 
-/// `length` bytes of a xorshift generator's output.
 fn noise(length: usize) -> Noise {
     let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
     let bytes = (0..length).map(|_| {
@@ -291,18 +286,15 @@ fn a_body_that_does_not_shrink_is_stored_raw() -> Result<()> {
     Ok(())
 }
 
-/// The IDs of the dictionaries this release ships.
 const SHIPPED_IDS: [i64; 5] = [1, 2, 3, 4, 5];
 
-/// The IDs of the dictionaries `db` keeps.
 fn kept_dictionaries(db: &Connection) -> Result<Vec<i64>> {
     let mut statement = db.prepare("SELECT id FROM dictionaries ORDER BY id")?;
     let ids = statement.query_map([], |row| row.get(0))?;
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The store at `path`, once a change to its dictionaries that `edit`
-/// makes, as an older or newer release might have left them.
+/// As an older or newer release might have left them.
 async fn reopened_after(path: &std::path::Path, edit: &'static str) -> Result<crate::Store> {
     let store = crate::Store::open(path.to_owned(), &[]).await?;
     store.write(|tx| Ok(tx.execute_batch(edit)?)).await?;

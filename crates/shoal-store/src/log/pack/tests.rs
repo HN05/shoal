@@ -17,14 +17,12 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-/// A body that grows with `lines`, as an event's does.
 fn body(lines: usize) -> Vec<String> {
     (0..lines)
         .map(|line| format!("line {line} of the event"))
         .collect()
 }
 
-/// Append an entry of `change` at `seconds` in `space`.
 fn add<T: Serialize>(
     db: &mut Connection,
     seconds: i64,
@@ -45,7 +43,6 @@ fn add<T: Serialize>(
     Ok(sequence)
 }
 
-/// Pack `db` as the sweep does at `now`.
 pub(in crate::log) fn pack_at(db: &mut Connection, now: i64) -> Result<()> {
     let days = days(db, packed_before(at(now)))?;
     for day in days {
@@ -56,17 +53,14 @@ pub(in crate::log) fn pack_at(db: &mut Connection, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// The sequence numbers rows keep.
 fn rows(db: &Connection) -> Result<Vec<i64>> {
     let mut statement = db.prepare("SELECT sequence FROM log ORDER BY sequence")?;
     let rows = statement.query_map([], |row| row.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// A block's space, class and range of sequence numbers.
 type Shelved = (Option<String>, String, i64, i64);
 
-/// Each block's space, class and range of sequence numbers.
 fn blocks(db: &Connection) -> Result<Vec<Shelved>> {
     let mut statement = db.prepare(
         "SELECT space,class,first_sequence,last_sequence FROM log_blocks
@@ -85,8 +79,7 @@ fn packing_stops_at_the_start_of_the_day_the_resume_window_begins_in() {
     assert_eq!(packed_before(at(30 * DAY - 1)), at(28 * DAY));
 }
 
-/// An entry of a thread that takes `size` bytes in a block, as
-/// [`Packed::encoded_size`] counts them, or more when its header alone
+/// As [`Packed::encoded_size`] counts it, or more when its header alone
 /// takes more.
 fn sized(sequence: i64, size: usize) -> Packed {
     let mut entry = Packed {
@@ -102,7 +95,6 @@ fn sized(sequence: i64, size: usize) -> Packed {
     entry
 }
 
-/// The sequence numbers of each of `blocks`.
 fn split_sequences(blocks: &[Vec<Packed>]) -> Vec<Vec<i64>> {
     (blocks.iter())
         .map(|block| block.iter().map(|entry| entry.sequence.get()).collect())
@@ -145,7 +137,6 @@ fn many_small_entries_fill_blocks_by_their_headers_too() -> Result<()> {
     Ok(())
 }
 
-/// Any entry a block might hold.
 fn any_entry() -> impl Strategy<Value = Packed> {
     let text = proptest::option::of("[a-z_]{0,40}");
     let body = proptest::collection::vec(any::<u8>(), 0..300);

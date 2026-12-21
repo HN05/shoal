@@ -1,6 +1,3 @@
-//! The store's change log: entries a write appends in its transaction, and
-//! the reads of them in order. `docs/design/daemon.md`, under Change log,
-//! says what it keeps and how it encodes their bodies.
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -32,31 +29,26 @@ mod read;
 mod remove;
 mod rewrite;
 
-/// How long the log keeps each entry as it was appended, one row each: a
-/// reader that resumes within it reads the rows, and older history is
+/// A reader that resumes within it reads the rows, and older history is
 /// packed into blocks.
 pub const RESUME_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What an entry records.
 pub enum Change<'a, T> {
-    /// The whole new value of the record of `kind` that `key` names.
+    /// The whole new value of the record.
     Put {
         kind: &'a str,
         key: &'a str,
         value: &'a T,
     },
-    /// The removal of the record of `kind` that `key` names.
     Remove {
         kind: &'a str,
         key: &'a str,
     },
-    /// An event of the journal, of the kind its body records.
     Journal {
         kind: &'a str,
         value: &'a T,
     },
     Edit(&'a T),
-    /// A model response's usage.
     Usage(&'a T),
 }
 
@@ -70,7 +62,6 @@ impl<T> Change<'_, T> {
         }
     }
 
-    /// The entry's kind, and the key of the record a state entry changes.
     fn record(&self) -> (Option<&str>, Option<&str>) {
         match self {
             Self::Put { kind, key, .. } | Self::Remove { kind, key } => (Some(kind), Some(key)),
@@ -90,7 +81,6 @@ impl<T> Change<'_, T> {
     }
 }
 
-/// An entry to append.
 pub struct NewEntry<'a, T> {
     pub at: UnixTime,
     pub space: Option<&'a SpaceId>,
@@ -99,21 +89,19 @@ pub struct NewEntry<'a, T> {
     pub change: Change<'a, T>,
 }
 
-/// Append `entry` in `tx`, so it commits with the transaction's other
-/// changes, and return its sequence number.
+/// It commits with the transaction's other changes.
 pub fn append<T: Serialize>(tx: &Write<'_>, entry: &NewEntry<'_, T>) -> Result<Sequence> {
     append_on(tx, entry)
 }
 
-/// How many bytes `value` takes as a body before compression, which a
-/// body's limit bounds, for the tests of what sizes a body.
+/// Before compression, which a body's limit bounds, for the tests of what
+/// sizes a body.
 #[cfg(any(test, feature = "test-support"))]
 pub fn packed_length<T: Serialize>(value: &T) -> Result<usize> {
     Ok(bodies::packed(value)?.len())
 }
 
-/// [`append`] on the connection a trigger's function receives, which writes
-/// inside the statement that fired it.
+/// Writes inside the statement that fired the trigger.
 pub(crate) fn append_on<T: Serialize>(
     tx: &Connection,
     entry: &NewEntry<'_, T>,
@@ -134,25 +122,22 @@ pub(crate) fn append_on<T: Serialize>(
     insert(tx, &header, body.as_ref())
 }
 
-/// The tables that keep the log. Every schema's migration may write them,
-/// to move the history its own tables kept into the log.
+/// Every schema's migration may write them, to move the history its own
+/// tables kept into the log.
 pub const TABLES: [&str; 4] = ["log", "log_blocks", "log_block_kinds", "dictionaries"];
 
-/// A state entry's change, its record already encoded as MessagePack.
 pub(crate) enum Packed {
     Put(Vec<u8>),
     Remove,
 }
 
-/// An entry appended, with the bytes its stored body takes.
 pub(crate) struct Appended {
     pub sequence: Sequence,
     pub bytes: u64,
 }
 
-/// Append the state entry that `change`s the record `key` of `kind`, in
-/// the transaction `db` holds open, which a write's commit and a
-/// migration that moves a table into records run.
+/// A write's commit and a migration that moves a table into records run it
+/// in the transaction `db` holds open.
 pub(crate) fn append_state(
     db: &Connection,
     at: UnixTime,
@@ -178,7 +163,6 @@ pub(crate) fn append_state(
     Ok(Appended { sequence, bytes })
 }
 
-/// What an appended entry's header holds.
 struct Appending<'a> {
     at: UnixTime,
     class: EntryClass,
@@ -212,10 +196,9 @@ fn insert(
     Ok(Sequence::new(db.last_insert_rowid()))
 }
 
-/// Store `value` as the body of entry `sequence`, of `class`, while a row
-/// keeps it: the one change to what an entry says within the resume
-/// window, which a journaled creation takes once setup records its base.
-/// An entry a block keeps is left as it is.
+/// The one change to what an entry says within the resume window, which a
+/// journaled creation takes once setup records its base. An entry a block
+/// keeps is left as it is.
 pub(crate) fn replace_row_body<T: Serialize>(
     tx: &Connection,
     sequence: Sequence,
@@ -236,7 +219,6 @@ pub(crate) fn replace_row_body<T: Serialize>(
     Ok(())
 }
 
-/// What an entry's header records: everything but its body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Header {
     pub sequence: Sequence,
@@ -246,22 +228,19 @@ pub struct Header {
     pub key: Option<String>,
     pub space: Option<SpaceId>,
     pub thread: Option<i64>,
-    /// The dictionary its stored body was compressed against.
     pub dictionary: Option<i64>,
     pub compressed: bool,
-    /// The block that keeps the entry, once it is packed. Its body is then
-    /// compressed with the block's other entries.
+    /// Its body is then compressed with the block's other entries.
     pub block: Option<i64>,
 }
 
-/// An entry with its body, which a remove lacks.
+/// A remove lacks a body.
 pub struct Entry {
     pub header: Header,
     pub body: Option<Body>,
 }
 
-/// A body as its writer encoded it, decompressed: MessagePack with named
-/// fields.
+/// Decompressed MessagePack with named fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Body(Vec<u8>);
 
@@ -270,40 +249,34 @@ impl Body {
         rmp_serde::from_slice(&self.0).context("decode a change log entry's body")
     }
 
-    /// The body's MessagePack.
     pub(crate) fn into_bytes(self) -> Vec<u8> {
         self.0
     }
 
-    /// The body as JSON, whatever type wrote it, for people to read.
+    /// Whatever type wrote it, for people to read.
     pub fn json(&self) -> Result<serde_json::Value> {
         self.decode::<json::Json>().map(|json| json.0)
     }
 }
 
-/// Which entries a read returns: the first `limit` in its order between
-/// `after` and `before`, of the space, class, kinds and times it names.
+/// The first `limit` in its order between `after` and `before`.
 #[derive(Debug, Clone)]
 pub struct Query {
     pub after: Sequence,
-    /// The entry the read ends before; none reads to the last.
+    /// None reads to the last.
     pub before: Option<Sequence>,
     pub space: Option<SpaceId>,
     pub class: Option<EntryClass>,
-    /// The kinds of the entries it returns; none returns every kind, and
-    /// entries without one.
+    /// None returns every kind, and entries without one.
     pub kinds: Option<Vec<String>>,
-    /// The earliest time an entry it returns was appended at.
     pub since: Option<UnixTime>,
-    /// The time the entries it returns were appended before.
     pub until: Option<UnixTime>,
     pub order: Order,
     pub limit: u32,
 }
 
 impl Query {
-    /// The first `limit` entries after `after`, of every space, class, kind
-    /// and time, oldest first.
+    /// Of every space, class, kind and time, oldest first.
     pub fn after(after: Sequence, limit: u32) -> Self {
         Self {
             after,
@@ -318,8 +291,7 @@ impl Query {
         }
     }
 
-    /// The newest `limit` entries, of every space, class, kind and time,
-    /// newest first.
+    /// Of every space, class, kind and time, newest first.
     pub fn newest(limit: u32) -> Self {
         Self {
             order: Order::NewestFirst,
@@ -327,7 +299,7 @@ impl Query {
         }
     }
 
-    /// Whether the read returns an entry with `header`, by what its header
+    /// Whether the read returns an entry with `header`, by what the header
     /// holds beyond the space and class of a block.
     fn admits(&self, header: &Header) -> bool {
         let kind = header.kind.as_deref();
@@ -340,8 +312,7 @@ impl Query {
     }
 }
 
-/// The order in which a read returns entries, and so which of them its
-/// limit keeps.
+/// Decides which entries its limit keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
     OldestFirst,
