@@ -65,10 +65,10 @@ fn a_workspace_waits_in_the_pool_keeping_its_rank() {
 }
 
 #[test]
-fn a_chat_keeps_its_identity_and_rank_when_the_target_mode_needs_the_pool() {
+fn a_pool_task_keeps_the_identity_and_rank_of_a_space_without_a_worktree() {
     let from = MemberId::from("laptop".to_owned());
     let start = start(Some("git.example.com/me/repo"));
-    let chat = listed(json!({"worktree": null, "mode": "plan"}));
+    let chat = listed(json!({"worktree": null}));
     let task = pool_task(&chat, &from, &start, UnixTime::from_seconds(0)).unwrap();
     assert_eq!(task.space, chat.space.id);
     assert_eq!(task.number, chat.space.number);
