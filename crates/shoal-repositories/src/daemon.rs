@@ -280,12 +280,11 @@ pub trait SeedAdmission: Send + Sync {
 
     fn stopped(&self) -> watch::Receiver<bool>;
 
-    /// The build holds `memory` bytes now.
-    fn using(&self, memory: u64, swapped: u64, cached: u64);
+    fn using(&self, memory_bytes: u64, swapped_bytes: u64, cached_bytes: u64);
 
-    /// The build used `cpu` since its previous read, holding `memory`
-    /// bytes and running `jobs`, which its curve so far records.
-    fn reads(&self, memory: u64, cpu: Option<Cpu>, jobs: Option<u32>);
+    /// The build used `cpu` since its previous read, while running `jobs`.
+    /// Its curve records each read.
+    fn reads(&self, memory_bytes: u64, cpu: Option<Cpu>, jobs: Option<u32>);
 
     /// The build's step runs as the process group `group`, whose processes
     /// take the build's place in the kernel's OOM scores; none once the
