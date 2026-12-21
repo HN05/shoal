@@ -25,32 +25,33 @@ impl Spaces {
             .await
     }
 
-    pub(in crate::workspace) async fn insert_held(
+    pub(in crate::workspace) async fn insert_placed(
         &self,
         record: Workspace,
+        base_branch: Option<BranchName>,
+        placement: Placement,
         (worktree, chosen): (WorktreePlan, bool),
-        access: crate::model::Access,
     ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
-            placement: Placement::Holding(access),
+            placement,
             chosen,
             worktree,
         };
-        self.insert_workspace_as(record, None, inserted).await
+        self.insert_workspace_as(record, base_branch, inserted)
+            .await
     }
 
-    pub(in crate::workspace) async fn insert_replacing(
+    pub(in crate::workspace) async fn placement(
         &self,
-        record: Workspace,
-        (worktree, chosen): (WorktreePlan, bool),
-        chat: Box<dyn ReplacedChat>,
-    ) -> Result<RecordedWorkspace> {
-        let inserted = Inserted {
-            placement: Placement::Replacing(chat),
-            chosen,
-            worktree,
-        };
-        self.insert_workspace_as(record, None, inserted).await
+        daemon: &dyn crate::daemon::Daemon,
+        place: crate::workspace::commits::NewPlace,
+    ) -> Result<Placement> {
+        use crate::workspace::commits::NewPlace;
+        Ok(match place {
+            NewPlace::Below(parent) => Placement::Below(self.parent_link(daemon, parent).await?),
+            NewPlace::HeldBy(holder) => Placement::Holding(holder.access),
+            NewPlace::Replacing(chat) => Placement::Replacing(chat),
+        })
     }
 
     pub(in crate::workspace) async fn insert_in_task(
@@ -250,7 +251,7 @@ pub(super) struct Inserted {
     pub(super) worktree: WorktreePlan,
 }
 
-pub(super) enum Placement {
+pub(in crate::workspace) enum Placement {
     Below(tree::Parent),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,

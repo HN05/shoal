@@ -73,10 +73,10 @@ pub enum WorkspaceMethod {
     },
     /// Add a worktree that starts as `start` says for `space`, else for the
     /// caller's own space. The space takes on `issue` first, as `claim`
-    /// says. A space that works in
-    /// a worktree writes and holds the new one while its agent goes on
-    /// working where it does. A space without a repository holds it too, in
-    /// `repository`, else in the registered one `directory` lies in. A chat works in it,
+    /// says. A space that works in a worktree writes and holds the new one
+    /// while its agent goes on working where it does. A space without a
+    /// repository holds it too, in `repository`, else in a copy's source's,
+    /// else in the registered one `directory` lies in. A chat works in it,
     /// preparing it with `env` as [`super::OperationMethod::StartOperation`]
     /// takes it, and its agent restarts there once its turn ends. Answers
     /// with [`super::Body::WorkspaceStarted`].
@@ -226,6 +226,14 @@ pub enum WorktreeStart {
     },
     /// The commit a Git revision names, with no branch.
     At(String),
+    /// A copy of `source`'s files on a new branch: `branch`, else the one
+    /// the issue the space takes on names, else one named after the copied
+    /// workspace's.
+    Copy {
+        source: CopySource,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

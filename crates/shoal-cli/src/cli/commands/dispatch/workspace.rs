@@ -65,8 +65,8 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
         }
         WorkspaceCommand::Worktree { command } => match command {
             WorktreeCommand::Add(args) => {
-                let ctx = ctx.typed(&args);
-                worktree_add::add(&ctx, args).await
+                let ctx = ctx.typed(&*args);
+                worktree_add::add(&ctx, *args).await
             }
             WorktreeCommand::Rm(args) => {
                 let ctx = ctx.typed(&args);

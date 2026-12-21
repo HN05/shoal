@@ -542,18 +542,8 @@ impl Spaces {
         };
         workspace.setup_skipped = options.skip_setup;
         workspace.disposable = options.disposable;
-        match new.place {
-            NewPlace::HeldBy(holder) => {
-                (self.insert_held(workspace, (plan, chosen), holder.access)).await
-            }
-            NewPlace::Replacing(chat) => {
-                (self.insert_replacing(workspace, (plan, chosen), chat)).await
-            }
-            NewPlace::Below(parent) => {
-                let parent = self.parent_link(daemon, parent).await?;
-                (self.insert_workspace(workspace, None, parent, plan, chosen)).await
-            }
-        }
+        let placement = self.placement(daemon, new.place).await?;
+        (self.insert_placed(workspace, None, placement, (plan, chosen))).await
     }
 
     pub(super) async fn materialize_commit_worktree(

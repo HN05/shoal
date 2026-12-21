@@ -306,10 +306,11 @@ shoal worktree add --issue 42      # Take on issue 42, which names the branch
 ```
 
 `worktree add` adds a worktree on a new branch, from the default branch or
-`--base`, or with no branch at the ref `--at` names. Its setup runs before
-the command returns, unless `--skip-setup`. `--path` places it at a new directory, and `--git-profile` applies a named
-Git profile. In a worktree, your space writes and holds the new one while you go on
-working where you are. In a chat, the new worktree becomes yours, and you
+`--base`, from a copy of a workspace's files with `--copy`, or with no
+branch at the ref `--at` names. Its setup runs before the command returns,
+unless `--skip-setup`. `--path` places it at a new directory, and
+`--git-profile` applies a named Git profile. In a worktree, your space
+writes and holds the new one while you go on working where you are. In a chat, the new worktree becomes yours, and you
 restart there after this turn, resuming your session in the mode you have.
 `--issue` links and assigns the issue to your space first; without a branch
 or `--issue`, your space's linked issue names the branch. A space without a

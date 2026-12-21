@@ -44,7 +44,7 @@ fn a_restore_s_record_names_its_kind_and_checkpoint() -> Result<()> {
 
 #[test]
 fn a_copy_of_live_files_names_no_checkpoint() -> Result<()> {
-    let plan = PendingWorktree::copy("source".into(), None, Some("work"));
+    let plan = PendingWorktree::copy(("source".into(), None), Some("work"), None);
     let (read, record) = read_back(&plan)?;
     assert!(!record.contains("checkpoint"), "{record}");
     assert_eq!(read, plan);

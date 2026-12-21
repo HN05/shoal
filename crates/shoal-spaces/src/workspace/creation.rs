@@ -1,7 +1,7 @@
 use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
-use insertion::{Inserted, Placement};
-pub(super) use insertion::{RecordedWorkspace, WorktreePlan};
+use insertion::Inserted;
+pub(super) use insertion::{Placement, RecordedWorkspace, WorktreePlan};
 use shoal_daemon_base::seed_starts::SeedStart;
 
 use crate::Spaces;
@@ -75,6 +75,14 @@ impl Default for NewWorkspace<'_> {
             files: None,
             held_by: None,
         }
+    }
+}
+
+impl NewWorkspace<'_> {
+    pub(super) fn record_id(&self) -> SpaceId {
+        (self.held_by.as_ref().map(|holder| holder.space.clone()))
+            .or_else(|| self.id.clone())
+            .unwrap_or_else(SpaceId::generate)
     }
 }
 
@@ -212,6 +220,7 @@ impl Spaces {
         new: NewWorkspace<'_>,
         git: gates::Gate,
     ) -> Result<Workspace> {
+        let record_id = new.record_id();
         let NewWorkspace {
             git_profile,
             path,
@@ -219,7 +228,7 @@ impl Spaces {
             parent,
             converts,
             exact_branch: _,
-            id,
+            id: _,
             worktree,
             number,
             pending,
@@ -251,9 +260,7 @@ impl Spaces {
             None => SpaceName::derive(&name, "workspace"),
         };
         let mut workspace = Workspace::record(
-            (held_by.as_ref().map(|holder| holder.space.clone()))
-                .or(id)
-                .unwrap_or_else(SpaceId::generate),
+            record_id,
             repo.id.clone(),
             name,
             path,

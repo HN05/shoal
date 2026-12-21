@@ -13,7 +13,9 @@ use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::daemon::{Daemon, OpenIssue};
 use crate::forge::items::reference::ItemInput;
 use crate::model::{Space, SpaceLinks};
-use crate::protocol::{CommitStart, CreationOptions, WorktreeStart, operations::StartedWorkspace};
+use crate::protocol::{
+    CommitStart, CopySource, CreationOptions, WorktreeStart, operations::StartedWorkspace,
+};
 use crate::scope::Caller;
 
 pub struct AddedWorktree {
@@ -39,6 +41,12 @@ pub enum AddedHead {
     },
     /// Detached, with no branch, at the commit a Git revision names.
     At(String),
+    /// A copy of `source`'s files on a new branch, `branch` or else one
+    /// named after the copied workspace's.
+    Copy {
+        source: CopySource,
+        branch: Option<String>,
+    },
 }
 
 impl Spaces {
@@ -54,7 +62,8 @@ impl Spaces {
             Some(selector) => self.space(selector).await?,
             None => self.acting_space(&caller.space_id).await?,
         };
-        let repository = added_repository(&space, &added)?;
+        let copied = self.copy_source_repository(&added).await?;
+        let repository = added_repository(&space, &added, copied)?;
         if space.to_workspace().is_none() && space.repository_id().is_some() {
             let chat = (&SpaceSelector::id(&space.id), &space);
             return (self.give_chat_worktree(daemon, chat, added, env, caller)).await;
@@ -64,6 +73,13 @@ impl Spaces {
         let head = (self.added_head(&**daemon, &space.links, &checkout, &added)).await?;
         let held = (repository, checkout.as_path(), head);
         (self.add_held_worktree(&**daemon, &space.id, held, added, caller)).await
+    }
+
+    async fn copy_source_repository(&self, added: &AddedWorktree) -> Result<Option<RepositoryId>> {
+        match &added.start {
+            WorktreeStart::Copy { source, .. } => Ok(Some(self.copied_repository(source).await?)),
+            WorktreeStart::Branch { .. } | WorktreeStart::At(_) => Ok(None),
+        }
     }
 
     async fn give_chat_worktree(
@@ -90,15 +106,23 @@ impl Spaces {
         let (branch, base) = match &added.start {
             WorktreeStart::Branch { branch, base } => (branch, base.clone()),
             WorktreeStart::At(revision) => return Ok(AddedHead::At(revision.clone())),
+            WorktreeStart::Copy { source, branch } => {
+                let branch = match (branch, &added.issue) {
+                    (Some(branch), _) => Some(branch.clone()),
+                    (None, Some((input, _))) => Some(issue_branch(daemon, checkout, input).await?),
+                    (None, None) => None,
+                };
+                let source = source.clone();
+                return Ok(AddedHead::Copy { source, branch });
+            }
         };
-        if let Some(branch) = branch {
-            let branch = branch.clone();
-            return Ok(AddedHead::Branch { branch, base });
-        }
-        let issue = naming_issue(added.issue.as_ref(), links)?;
-        let OpenIssue { url, title, .. } = daemon.items().read_open_issue(checkout, &issue).await?;
-        let number = url.issue()?.get();
-        let branch = shoal_core::launches::workspace::issue_branch(number, &title);
+        let branch = match branch {
+            Some(branch) => branch.clone(),
+            None => {
+                let issue = naming_issue(added.issue.as_ref(), links)?;
+                issue_branch(daemon, checkout, &issue).await?
+            }
+        };
         Ok(AddedHead::Branch { branch, base })
     }
 
@@ -144,6 +168,11 @@ impl Spaces {
                 let repository = crate::repository::Selector::from(repository);
                 (self.create_at_commit_start(daemon, repository, start, new)).await?
             }
+            AddedHead::Copy { source, branch } => {
+                let repository = crate::repository::Selector::from(repository);
+                let place = super::CopyPlace::Branch(branch);
+                (self.create_copy(daemon, repository, &source, place, new)).await?
+            }
         };
         Ok(StartedWorkspace {
             operation: None,
@@ -171,9 +200,14 @@ impl Spaces {
     }
 }
 
-fn added_repository(space: &Space, added: &AddedWorktree) -> Result<RepositoryId> {
+fn added_repository(
+    space: &Space,
+    added: &AddedWorktree,
+    copied: Option<RepositoryId>,
+) -> Result<RepositoryId> {
     let Some(own) = space.repository_id() else {
         return (added.repository.clone())
+            .or(copied)
             .or_else(|| added.sent_from.clone())
             .context(
                 "name the repository of the new worktree with --repo, or run in its checkout",
@@ -185,6 +219,18 @@ fn added_repository(space: &Space, added: &AddedWorktree) -> Result<RepositoryId
         space.name
     );
     Ok(own.clone())
+}
+
+async fn issue_branch(
+    daemon: &dyn Daemon,
+    checkout: &std::path::Path,
+    input: &ItemInput,
+) -> Result<String> {
+    let OpenIssue { url, title, .. } = daemon.items().read_open_issue(checkout, input).await?;
+    let number = url.issue()?.get();
+    Ok(shoal_core::launches::workspace::issue_branch(
+        number, &title,
+    ))
 }
 
 fn naming_issue(taken: Option<&(ItemInput, Claim)>, links: &SpaceLinks) -> Result<ItemInput> {

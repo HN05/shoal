@@ -35,7 +35,7 @@ impl Spaces {
         repo: &Repository,
         source: &Workspace,
         place: CopyPlace,
-        new: &NewWorkspace<'_>,
+        new: NewWorkspace<'_>,
     ) -> Result<super::super::creation::RecordedWorkspace> {
         ensure!(
             source.repository_id() == &repo.id,

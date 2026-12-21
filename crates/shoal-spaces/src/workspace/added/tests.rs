@@ -429,6 +429,114 @@ async fn a_space_takes_on_the_issue_of_a_worktree_at_a_commit() {
     assert_eq!(*issues.lock().unwrap(), [taken]);
 }
 
+fn copy_of(space: &shoal_ids::space_ids::SpaceId) -> AddedWorktree {
+    let skipping = CreationOptions {
+        skip_setup: true,
+        ..Default::default()
+    };
+    let source = crate::protocol::CopySource {
+        workspace: SpaceSelector::id(space),
+        checkpoint: None,
+    };
+    AddedWorktree {
+        start: crate::protocol::WorktreeStart::Copy {
+            source,
+            branch: None,
+        },
+        ..branch("unnamed", skipping)
+    }
+}
+
+#[tokio::test]
+async fn a_workspace_holds_the_copy_of_another_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let holder = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let copied = (manager.create_workspace(&repository.id, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    std::fs::write(copied.path.join("unsaved"), "kept\n").unwrap();
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&holder.id)),
+            copy_of(&copied.id),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    let workspace = &started.workspace;
+    assert_eq!(workspace.id, holder.id);
+    assert!(
+        workspace.path.join("unsaved").exists(),
+        "the copy has its files"
+    );
+    let state = manager.store.state();
+    let accesses = crate::accesses::records::accessors(&state, &workspace.repository.worktree.id);
+    assert!(
+        matches!(accesses.as_slice(), [access] if access.space == holder.id && access.hold),
+        "{accesses:?}"
+    );
+}
+
+#[tokio::test]
+async fn space_0_adds_a_copy_in_the_copied_workspaces_repository() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let copied = (manager.create_workspace(&repository.id, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    let root = shoal_ids::space_ids::SpaceId::root();
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            None,
+            copy_of(&copied.id),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(started.workspace.id, root);
+    assert_eq!(started.workspace.repository_id(), &repository.id);
+}
+
+#[tokio::test]
+async fn a_chat_works_in_the_copy_it_adds() {
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let copied = (manager.create_workspace(&repository.id, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&SpaceSelector::id(&chat.id)),
+            copy_of(&copied.id),
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        started.operation.is_some(),
+        "its preparation moves the agent"
+    );
+    assert_eq!(started.workspace.id, chat.id);
+    assert_eq!(started.workspace.mode, Some("chat".into()));
+}
+
 #[tokio::test]
 async fn a_chat_adds_no_worktree_with_a_git_profile_nobody_configured() {
     let manager = Fixture::new().await;

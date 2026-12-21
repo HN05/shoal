@@ -195,13 +195,28 @@ impl Spaces {
         self.ensure_parent_repository(daemon, &repository, &new.parent)
             .await?;
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
-        let check = if new.pending {
+        self.create_copy_in(daemon, &repo, source, place, new, git)
+            .await
+    }
+
+    /// As [`Self::create_copy`] does, in `repo`, under its Git gate `git`.
+    pub(crate) async fn create_copy_in(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        source: &CopySource,
+        place: CopyPlace,
+        new: NewWorkspace<'_>,
+        git: gates::Gate,
+    ) -> Result<Workspace> {
+        let pending = new.pending;
+        let check = if pending {
             FilesCheck::AtCreation
         } else {
             FilesCheck::Now
         };
         let workspace = match self.unborn_source(source, check).await? {
-            Some(unborn) => (self.record_unborn_copy(daemon, &repo, &unborn, place, &new)).await?,
+            Some(unborn) => (self.record_unborn_copy(daemon, repo, &unborn, place, new)).await?,
             None => {
                 let source = self.copy_source(daemon, source, check).await?;
                 ensure!(
@@ -209,13 +224,13 @@ impl Spaces {
                     "workspace {} belongs to another repository",
                     source.name
                 );
-                (self.record_copy(daemon, &repo, &source, place, &new)).await?
+                (self.record_copy(daemon, repo, &source, place, new)).await?
             }
         };
-        if new.pending {
+        if pending {
             return self.workspace_by_id(&workspace.workspace.id).await;
         }
-        self.create_recorded_worktree(daemon, &repo, workspace, git)
+        self.create_recorded_worktree(daemon, repo, workspace, git)
             .await
     }
 
@@ -431,7 +446,7 @@ impl Spaces {
         repo: &Repository,
         source: &Source,
         place: CopyPlace,
-        new: &NewWorkspace<'_>,
+        new: NewWorkspace<'_>,
     ) -> Result<super::creation::RecordedWorkspace> {
         let requested = match &place {
             CopyPlace::Branch(Some(branch)) => branch.clone(),
@@ -463,7 +478,7 @@ impl Spaces {
         repo: &Repository,
         (requested, at): (String, Option<CommitId>),
         copied: Copied,
-        new: &NewWorkspace<'_>,
+        new: NewWorkspace<'_>,
     ) -> Result<super::creation::RecordedWorkspace> {
         let head = match at {
             None => {
@@ -490,24 +505,35 @@ impl Spaces {
             .new_workspace_path(daemon, repo, &requested, new.path.clone())
             .await?;
         let base_branch = head.branch().and(copied.base_branch);
-        let mut record =
-            Workspace::new_record(repo.id.clone(), name, path, head, WorkspaceState::Preparing);
+        let id = new.record_id();
+        let mut record = Workspace::record(
+            id,
+            repo.id.clone(),
+            name,
+            path,
+            head,
+            WorkspaceState::Preparing,
+        );
         record.checkout = Checkout::Pending {
             base: copied.base,
             git_dir: None,
         };
         record.setup_skipped = new.options.skip_setup;
         record.disposable = new.options.disposable;
-        let pending = PendingWorktree::copy(copied.source, copied.checkpoint, new.git_profile);
-        let parent = self.parent_link(daemon, new.parent.clone()).await?;
-        self.insert_workspace(
-            record,
-            base_branch,
+        let NewWorkspace {
+            git_profile,
             parent,
-            super::creation::WorktreePlan::pending(pending, new.pending),
-            chosen,
-        )
-        .await
+            converts,
+            pending,
+            held_by,
+            ..
+        } = new;
+        let mode = (converts.as_ref()).and_then(|converting| converting.mode().cloned());
+        let plan = PendingWorktree::copy((copied.source, copied.checkpoint), git_profile, mode);
+        let place = super::commits::NewPlace::of(converts, held_by, parent);
+        let placement = self.placement(daemon, place).await?;
+        let plan = super::creation::WorktreePlan::pending(plan, pending);
+        (self.insert_placed(record, base_branch, placement, (plan, chosen))).await
     }
 
     async fn materialize_copy_worktree(

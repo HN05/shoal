@@ -404,6 +404,16 @@ impl Scoped for WorkspaceMethod {
                 .await;
             OutsideReach::together([copied, placed])?;
         }
+        // A copy's source is confined as a copy that starts a space is.
+        if let WorkspaceMethod::AddWorktree {
+            start: crate::protocol::WorktreeStart::Copy { source, .. },
+            ..
+        } = self
+        {
+            (manager.coordination)
+                .copy_within(manager, caller, source)
+                .await?;
+        }
         Ok(match self {
             // A worktree for the caller's own space.
             WorkspaceMethod::AddWorktree { space: None, .. } => None,

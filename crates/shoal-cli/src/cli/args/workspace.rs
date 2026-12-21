@@ -50,15 +50,15 @@ pub enum WorkspaceCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum WorktreeCommand {
-    /// Add a worktree for your space: on a new branch, or at a commit with
-    /// --at.
+    /// Add a worktree for your space: on a new branch, from a copy with
+    /// --copy, or at a commit with --at.
     ///
     /// The worktree's setup runs before the command returns. A space that
     /// works in a worktree writes and holds the new one, and its agent goes
     /// on working where it does, as space 0 does from your terminal. A chat
     /// works in the new worktree, and its agent restarts there after its
     /// turn.
-    Add(WorktreeAddArgs),
+    Add(Box<WorktreeAddArgs>),
     /// Remove a worktree for every space with access to it.
     ///
     /// A checkpoint keeps its HEAD and unsaved files first, and its branch
@@ -84,8 +84,14 @@ pub struct WorktreeAddArgs {
     pub base: Option<String>,
     /// Check out this Git ref, a branch, tag or commit, with no branch of
     /// its own, for comparisons and research.
-    #[arg(long, value_name = "REF", conflicts_with_all = ["branch", "issue", "base"])]
+    #[arg(
+        long,
+        value_name = "REF",
+        conflicts_with_all = ["branch", "issue", "base", "copy", "checkpoint"]
+    )]
     pub at: Option<String>,
+    #[command(flatten)]
+    pub copy: crate::cli::args::create::CopyArgs,
     /// Create the worktree at this new directory instead of the
     /// repository's default.
     #[arg(long)]

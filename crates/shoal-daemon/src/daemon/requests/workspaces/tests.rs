@@ -3,7 +3,8 @@ use crate::daemon::{
     scope::Caller,
     test_support::{manager, repository},
 };
-use crate::protocol::{Body, CreationOptions, WorkspaceMethod};
+use crate::protocol::{Body, CreationOptions, WorkspaceMethod, WorktreeStart};
+use shoal_protocol::space_names::SpaceSelector;
 
 #[tokio::test]
 async fn a_request_is_sent_from_the_repository_its_directory_lies_in_and_none_outside() {
@@ -64,5 +65,60 @@ async fn a_worktree_added_without_a_space_is_the_callers_own() {
     assert_ne!(
         started.workspace.repository.worktree.id,
         workspace.repository.worktree.id
+    );
+}
+
+/// A request that adds a worktree starting as `start` for the caller's own
+/// space, without setup.
+fn adding(start: WorktreeStart) -> WorkspaceMethod {
+    WorkspaceMethod::AddWorktree {
+        space: None,
+        repository: None,
+        directory: None,
+        start,
+        path: None,
+        git_profile: None,
+        issue: None,
+        claim: Default::default(),
+        options: CreationOptions {
+            skip_setup: true,
+            ..Default::default()
+        },
+        env: None,
+    }
+}
+
+#[tokio::test]
+async fn a_scoped_space_copies_only_workspaces_its_scope_reaches() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let registered = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let own = (manager.create_workspace(&registered.id, "own".into(), None, None, None))
+        .await
+        .unwrap();
+    let other = (manager.create_workspace(&registered.id, "other".into(), None, None, None))
+        .await
+        .unwrap();
+    let token = (manager.spaces)
+        .issue_scope(&SpaceSelector::id(&own.id))
+        .await
+        .unwrap();
+    let mut copying = adding(WorktreeStart::Copy {
+        source: crate::protocol::CopySource {
+            workspace: SpaceSelector::id(&other.id),
+            checkpoint: None,
+        },
+        branch: None,
+    });
+
+    let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut copying).await;
+
+    let refused = format!("{:#}", refused.unwrap_err());
+    assert!(
+        refused.contains("copy only their own workspace"),
+        "{refused}"
     );
 }

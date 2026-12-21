@@ -24,6 +24,7 @@ pub(super) async fn add(
     }
     let base = ui::current_space_text(ctx, args.base.clone()).await?;
     let space = ui::maybe_space_of(ctx, args.space).await?;
+    let copy = super::copies::source(ctx, args.copy).await?;
     let repository = match args.repo {
         Some(repository) => Some(ui::named_repository(ctx, repository).await?),
         None => None,
@@ -32,9 +33,13 @@ pub(super) async fn add(
         space,
         repository,
         directory: ui::current_directory()?,
-        start: match args.at {
-            Some(revision) => WorktreeStart::At(revision),
-            None => WorktreeStart::Branch {
+        start: match (args.at, copy) {
+            (Some(revision), _) => WorktreeStart::At(revision),
+            (None, Some(copied)) => WorktreeStart::Copy {
+                source: copied.source,
+                branch: args.branch,
+            },
+            (None, None) => WorktreeStart::Branch {
                 branch: args.branch,
                 base,
             },

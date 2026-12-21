@@ -144,10 +144,11 @@ impl PendingWorktree {
         Self::from_source(PendingSource::Outside { path })
     }
 
+    /// `mode` is set when the worktree converts a chat.
     pub(in crate::workspace) fn copy(
-        workspace: SpaceId,
-        checkpoint: Option<CheckpointNumber>,
+        (workspace, checkpoint): (SpaceId, Option<CheckpointNumber>),
         git_profile: Option<&str>,
+        mode: Option<ModeName>,
     ) -> Self {
         let source = PendingSource::Copy {
             workspace,
@@ -157,7 +158,7 @@ impl PendingWorktree {
         Self {
             source,
             git_profile,
-            mode: None,
+            mode,
         }
     }
 
