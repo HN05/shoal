@@ -1,16 +1,23 @@
 //! What holds each machine's memory, as `shoal queue` lists it: how
-//! admission counted the machine's memory, then the builds running there.
-use shoal_protocol::model::{MachineLoad, Queues, RunningBuild};
+//! admission counted the machine's memory, how busy the machine was, then
+//! the builds running there.
+use shoal_protocol::{
+    model::{MachineLoad, Queues, RunningBuild},
+    time::UnixTime,
+};
 
 use super::{SpaceNumbers, running_build_lines};
-use crate::{cli::output::Palette, client::output::queue::memory::memory_account_lines};
+use crate::{
+    cli::output::Palette,
+    client::output::queue::memory::{memory_account_lines, use_lines},
+};
 
-/// A section for each machine of `queues`, naming the machine where it
-/// lists more than one, or another machine's builds.
+/// A section for each machine of `queues` at `now`, naming the machine
+/// where it lists more than one, or another machine's builds.
 pub fn machine_load_lines(
     queues: &Queues,
     numbers: &SpaceNumbers,
-    palette: Palette,
+    (now, palette): (UnixTime, Palette),
 ) -> Vec<String> {
     let named = queues.loads.len() > 1 || queues.running.iter().any(RunningBuild::elsewhere);
     if queues.loads.is_empty() {
@@ -25,9 +32,12 @@ pub fn machine_load_lines(
             .unwrap_or_default();
         if let Some(account) = &load.memory {
             lines.push(format!("Memory{on}, read {}", account.at.local_minutes()));
-            lines.extend(
-                (memory_account_lines(account).into_iter()).map(|line| format!("  {line}")),
-            );
+            lines.extend(indented(memory_account_lines(account)));
+        }
+        let used = use_lines(&load.used, now);
+        if !used.is_empty() {
+            lines.push(format!("Use{on}"));
+            lines.extend(indented(used));
         }
         let running: Vec<&RunningBuild> = (queues.running.iter())
             .filter(|build| runs_on(build, load))
@@ -40,6 +50,10 @@ pub fn machine_load_lines(
         ));
     }
     lines
+}
+
+fn indented(lines: Vec<String>) -> impl Iterator<Item = String> {
+    lines.into_iter().map(|line| format!("  {line}"))
 }
 
 /// Whether `build` runs on the machine of `load`.

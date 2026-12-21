@@ -7,7 +7,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::Recorded;
 use crate::daemon::Queue;
-use crate::model::{MemoryAccount, QueueEntry, RunningBuild};
+use crate::model::{MemoryAccount, QueueEntry, RunningBuild, UseStep};
 
 impl Queue for Recorded {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
@@ -20,6 +20,10 @@ impl Queue for Recorded {
 
     fn memory_account(&self) -> Option<MemoryAccount> {
         None
+    }
+
+    fn machine_use(&self) -> Vec<UseStep> {
+        Vec::new()
     }
 
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {

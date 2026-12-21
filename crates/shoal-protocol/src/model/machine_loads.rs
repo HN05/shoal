@@ -16,6 +16,23 @@ pub struct MachineLoad {
     /// None with memory protection off, and until admission read memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryAccount>,
+    /// How busy the machine was over the last day, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub used: Vec<UseStep>,
+}
+
+/// The machine's use over five minutes from `at`: the share of its CPU
+/// that ran any work, niced time included, and the mean and highest share
+/// of its RAM in use. Each is none where no reading spans the step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UseStep {
+    pub at: UnixTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_busy_percent: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_used_percent: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_peak_percent: Option<u8>,
 }
 
 /// How admission counted the machine's memory at its latest reading: the

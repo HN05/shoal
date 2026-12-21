@@ -1,6 +1,6 @@
 use shoal_protocol::{
     byte_counts::ByteCount,
-    model::{Bookings, MemoryAccount},
+    model::{Bookings, MemoryAccount, UseStep},
     time::UnixTime,
 };
 
@@ -61,4 +61,48 @@ fn a_limit_on_shoal_s_work_names_what_it_leaves() {
         lines.contains(&"= 6.0 GiB unused under the memory limit on Shoal's work".to_owned()),
         "{lines:#?}"
     );
+}
+
+const HOUR: u64 = 60 * 60;
+
+fn step(ago: u64, cpu: u8, memory: u8) -> UseStep {
+    UseStep {
+        at: UnixTime::from_seconds(10 * 24 * HOUR as i64) - std::time::Duration::from_secs(ago),
+        cpu_busy_percent: Some(cpu),
+        memory_used_percent: Some(memory),
+        memory_peak_percent: Some(memory + 5),
+    }
+}
+
+fn now() -> UnixTime {
+    UnixTime::from_seconds(10 * 24 * HOUR as i64)
+}
+
+#[test]
+fn use_sums_up_each_window_the_steps_reach_back_to() {
+    // Busy for the last hour, idle five hours before that, and an idle
+    // night before.
+    let used = [
+        step(20 * HOUR, 0, 20),
+        step(3 * HOUR, 0, 40),
+        step(HOUR / 2, 90, 80),
+    ];
+    assert_eq!(
+        use_lines(&used, now()),
+        [
+            "CPU busy 90% over the last hour, 45% over 6 hours, 30% over the day",
+            "RAM in use 80% over the last hour, 60% over 6 hours, 47% over the day, at most 85%",
+        ]
+    );
+}
+
+#[test]
+fn a_short_history_names_only_the_windows_it_fills() {
+    let used = [step(2 * HOUR, 10, 30), step(HOUR / 2, 30, 50)];
+    let lines = use_lines(&used, now());
+    assert_eq!(
+        lines[0],
+        "CPU busy 30% over the last hour, 20% over 6 hours"
+    );
+    assert!(use_lines(&[], now()).is_empty());
 }

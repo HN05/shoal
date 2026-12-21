@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "cpu_busy_percent": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "memory_peak_percent": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "memory_used_percent": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "at",
+    "cpu_busy_percent",
+    "memory_used_percent",
+    "memory_peak_percent"
+  ],
+  "title": "Step",
+  "type": "object"
+}

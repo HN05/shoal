@@ -1,4 +1,18 @@
-use shoal_protocol::{model::MemoryAccount, queue::holds::size_label};
+use std::time::Duration;
+
+use shoal_protocol::{
+    model::{MemoryAccount, UseStep},
+    queue::holds::size_label,
+    time::UnixTime,
+};
+
+/// The windows over which [`use_lines`] sums up a machine's use, each with
+/// its name.
+const WINDOWS: [(Duration, &str); 3] = [
+    (Duration::from_secs(60 * 60), "the last hour"),
+    (Duration::from_secs(6 * 60 * 60), "6 hours"),
+    (Duration::from_secs(24 * 60 * 60), "the day"),
+];
 
 /// How admission counted a machine's memory, a line per step from the RAM
 /// below its warning threshold to what it leaves for new work, leaving out
@@ -77,6 +91,61 @@ pub fn memory_account_lines(account: &MemoryAccount) -> Vec<String> {
         size_label(account.left.0)
     ));
     lines
+}
+
+/// How busy a machine's CPU was and how much of its RAM was in use over
+/// the windows its `used` steps reach back to at `now`, such as `CPU busy
+/// 85% over the last hour, 60% over 6 hours`. A window that holds no step
+/// more than the window before it goes unnamed.
+pub fn use_lines(used: &[UseStep], now: UnixTime) -> Vec<String> {
+    let Some(oldest) = used.iter().map(|step| step.at).min() else {
+        return Vec::new();
+    };
+    let windows: Vec<(Vec<&UseStep>, &str)> = (WINDOWS.iter().enumerate())
+        .filter(|(index, _)| {
+            let narrower = index.checked_sub(1).map(|narrower| WINDOWS[narrower].0);
+            narrower.is_none_or(|narrower| oldest < now - narrower)
+        })
+        .map(|(_, (window, name))| {
+            let steps = used.iter().filter(|step| step.at >= now - *window);
+            (steps.collect(), *name)
+        })
+        .collect();
+    let mut lines = Vec::new();
+    let cpu = shares(&windows, |step| step.cpu_busy_percent);
+    if !cpu.is_empty() {
+        lines.push(format!("CPU busy {}", cpu.join(", ")));
+    }
+    let memory = shares(&windows, |step| step.memory_used_percent);
+    if !memory.is_empty() {
+        let peak = (used.iter().filter_map(|step| step.memory_peak_percent)).max();
+        let peak = peak.map(|peak| format!(", at most {peak}%"));
+        lines.push(format!(
+            "RAM in use {}{}",
+            memory.join(", "),
+            peak.unwrap_or_default()
+        ));
+    }
+    lines
+}
+
+/// The mean of `share` over each window's steps that read it, as `85% over
+/// the last hour`.
+fn shares(
+    windows: &[(Vec<&UseStep>, &str)],
+    share: impl Fn(&UseStep) -> Option<u8>,
+) -> Vec<String> {
+    (windows.iter())
+        .filter_map(|(steps, name)| {
+            let read: Vec<u32> = (steps.iter())
+                .filter_map(|step| share(step))
+                .map(u32::from)
+                .collect();
+            let count = u32::try_from(read.len()).ok().filter(|count| *count > 0)?;
+            let mean = (read.iter().sum::<u32>() + count / 2) / count;
+            Some(format!("{mean}% over {name}"))
+        })
+        .collect()
 }
 
 fn agents_label(count: u32) -> String {

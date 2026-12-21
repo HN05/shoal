@@ -989,6 +989,12 @@
               "type": "null"
             }
           ]
+        },
+        "used": {
+          "items": {
+            "$ref": "#/$defs/UseStep"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -2059,6 +2065,44 @@
       "required": [
         "machine",
         "error"
+      ],
+      "type": "object"
+    },
+    "UseStep": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "cpu_busy_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_peak_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "memory_used_percent": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at"
       ],
       "type": "object"
     },

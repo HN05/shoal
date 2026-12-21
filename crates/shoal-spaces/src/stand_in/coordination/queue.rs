@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{MemoryAccount, QueueEntry, RunningBuild};
+use shoal_protocol::model::{MemoryAccount, QueueEntry, RunningBuild, UseStep};
 
 pub(crate) struct Empty;
 
@@ -20,6 +20,10 @@ impl shoal_coordination::daemon::Queue for Empty {
 
     fn memory_account(&self) -> Option<MemoryAccount> {
         shoal_coordination::daemon::Queue::memory_account(&Absent)
+    }
+
+    fn machine_use(&self) -> Vec<UseStep> {
+        shoal_coordination::daemon::Queue::machine_use(&Absent)
     }
 
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {

@@ -667,7 +667,18 @@ below the warning threshold, keeps room for memory outside Shoal to grow,
 and counts the bookings: what running work is expected to use beyond what it
 holds now. Swap on disk that holds the running builds' margins adds them
 back. Where the memory limit on Shoal's work leaves less than RAM, its room
-replaces RAM's. A machine with memory protection off shows no section.
+replaces RAM's. A machine with memory protection off shows no `Memory`
+section.
+
+Under `Use`, or `Use on <machine>`, the listing sums up how busy the
+machine's CPU was and how much of its RAM was in use, over the last hour, six
+hours and day, from the five-minute steps each machine keeps for a day:
+
+```
+Use
+  CPU busy 85% over the last hour, 60% over 6 hours, 41% over the day
+  RAM in use 70% over the last hour, 66% over 6 hours, 62% over the day, at most 91%
+```
 
 Under `Running`, each command, seed build and CI job on that machine then
 shows what it holds and what admission reserves for it beyond that. A
@@ -820,7 +831,10 @@ machine's, that `machine`. `loads` gives each listed machine's `memory`, as
 `swap_covered` margins, the `outside` memory and its `outside_margin`, the
 `limit_unused` bytes under the work's limit where they decide, the `unused`
 bytes, the `bookings` (`starting_agents` at `agent_start` bytes each, `jobs`,
-`builds` and pooled `margins`), and the `left` and `short` bytes.
+`builds` and pooled `margins`), and the `left` and `short` bytes. Its `used`
+lists the machine's steps of the last day, oldest first, each with its start
+`at`, its `cpu_busy_percent`, and its `memory_used_percent` and
+`memory_peak_percent`, each absent where no reading spans the step.
 
 `shoal list --json` stays a list of workspaces.
 

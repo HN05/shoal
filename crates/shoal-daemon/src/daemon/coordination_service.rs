@@ -27,7 +27,7 @@ use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
 use shoal_protocol::model::{
-    Located, MemoryAccount, QueueEntry, Repository, RunningBuild, Space, Workspace,
+    Located, MemoryAccount, QueueEntry, Repository, RunningBuild, Space, UseStep, Workspace,
 };
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::Mention;
@@ -308,6 +308,10 @@ impl Queue for Manager {
 
     fn memory_account(&self) -> Option<MemoryAccount> {
         self.agents.agent_queue().memory_account()
+    }
+
+    fn machine_use(&self) -> Vec<UseStep> {
+        shoal_agents::machine_use::steps(&self.store.state())
     }
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {

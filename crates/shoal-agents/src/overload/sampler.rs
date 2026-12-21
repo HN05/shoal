@@ -24,7 +24,7 @@ use crate::{
     Agents,
     config::{Config, MachineLimit},
     daemon::Daemon,
-    log,
+    log, machine_use,
     outside_memory::{Origin, Series},
     process::load::{self, MemoryReading},
     time::UnixTime,
@@ -48,6 +48,8 @@ pub(super) struct Handoff {
     pub(super) origins: mpsc::Receiver<Vec<Origin>>,
     /// The overruns a sample ended.
     pub(super) overruns: mpsc::Receiver<OverrunRecord>,
+    /// The steps of the machine's use a sample ended.
+    pub(super) machine_use: mpsc::Receiver<machine_use::Step>,
 }
 
 /// Pressure a sample found, with the overrun it found and the config it
@@ -110,6 +112,9 @@ pub(super) struct Sampler {
     swap_ins: Option<(Instant, u64)>,
     /// Memory outside Shoal's work over the recent samples.
     outside: Series,
+    /// The machine's use over the step the samples have yet to end.
+    using: machine_use::Following,
+    machine_use: mpsc::Sender<machine_use::Step>,
     overruns: Overruns,
     overrun_records: mpsc::Sender<OverrunRecord>,
     warnings: mpsc::Sender<Warned>,
@@ -136,6 +141,9 @@ impl Sampler {
         // An overrun lasts at least a sample, so a few cover any write the
         // async side has yet to finish.
         let (overrun_records, overruns_out) = mpsc::channel(16);
+        // Steps end five minutes apart, so a few cover any write the async
+        // side has yet to finish.
+        let (machine_use, machine_use_out) = mpsc::channel(4);
         let sampler = Self {
             config: agents.config.current(),
             agents,
@@ -144,6 +152,8 @@ impl Sampler {
             pressure_log: PressureLog::default(),
             swap_ins: None,
             outside: Series::default(),
+            using: machine_use::Following::default(),
+            machine_use,
             overruns: Overruns::default(),
             overrun_records,
             warnings,
@@ -160,6 +170,7 @@ impl Sampler {
             outcomes: outcomes_in,
             origins: origins_out,
             overruns: overruns_out,
+            machine_use: machine_use_out,
         };
         (sampler, handoff)
     }
@@ -232,6 +243,7 @@ impl Sampler {
             self.pressure_log.observe(now, reading, swap_in);
         }
         self.follow_outside(readings.at, readings.memory.as_ref());
+        self.follow_use(&readings);
         let sample = (readings.memory.as_ref())
             .map(|reading| Sample::of(reading, settings.warning.memory_used_percent));
         let native = readings
@@ -309,6 +321,17 @@ impl Sampler {
         let ended = self.outside.observe(at, outside, gap);
         if !ended.is_empty() {
             let _ = self.origins.try_send(ended);
+        }
+    }
+
+    /// Follow the machine's use as `readings` read it, and hand over the
+    /// step they ended.
+    fn follow_use(&mut self, readings: &Readings) {
+        let cpu = readings.cpu.as_ref().ok().copied();
+        let gap = super::sample_gap(&self.config.machine.overload);
+        let memory = readings.memory.as_ref();
+        if let Some(step) = self.using.observe(readings.at, cpu, memory, gap) {
+            let _ = self.machine_use.try_send(step);
         }
     }
 
@@ -401,7 +424,7 @@ fn admission(config: &Config) -> bool {
     config.machine.max_jobs == MachineLimit::Dynamic
 }
 
-/// One sample's machine readings. A disabled protection reads as calm.
+/// One sample's machine readings.
 pub(super) struct Readings {
     /// When they were taken.
     pub(super) at: UnixTime,
@@ -414,8 +437,7 @@ pub(super) struct Readings {
 }
 
 impl Readings {
-    /// Take one sample, reading CPU ticks for CPU warnings or dynamic job
-    /// admission.
+    /// Take one sample.
     fn take(config: &Config, agents: &Agents, daemon: &dyn Daemon) -> Self {
         let settings = &config.machine.overload;
         let work = daemon.memory().work_limit();
@@ -423,11 +445,7 @@ impl Readings {
             at: UnixTime::now(),
             memory: memory_reading(settings, work, agents.agent_queue.paused_swap()),
             limited: work.is_some(),
-            cpu: if settings.cpu.enabled || admission(config) {
-                load::cpu_ticks()
-            } else {
-                Ok(load::CpuTicks::default())
-            },
+            cpu: load::cpu_ticks(),
             disk_safe: agents.config.disk_space_recovered(),
         }
     }

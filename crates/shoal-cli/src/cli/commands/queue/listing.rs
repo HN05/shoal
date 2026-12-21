@@ -45,5 +45,6 @@ async fn machine_lines(ctx: &CommandContext<QueueArgs>, queues: &Queues) -> Resu
     }
     let numbers = queued_agents::space_numbers(ctx).await?;
     let palette = crate::cli::output::Palette::stdout(ctx.json);
-    Ok(ui::machine_load_lines(queues, &numbers, palette))
+    let now = shoal_protocol::time::UnixTime::now();
+    Ok(ui::machine_load_lines(queues, &numbers, (now, palette)))
 }

@@ -1929,6 +1929,22 @@ and duration, the estimate shows how far each prediction missed. A CI job
 records the estimate its job had as it ended, before its own run counts, which
 is the one admission read unless another run of the job ended in between.
 
+### Machine use
+
+A queue that waits while the machine idles is a policy to fix, and one that
+waits on a busy machine is not. Runs' curves show what Shoal's own work used,
+but not the machine as a whole, and a run shows nothing while none runs. The
+overload monitor therefore records the machine's use in steps of five
+minutes on the wall clock: the share of the CPU that ran any work, niced time
+included, and the mean and highest share of RAM in use. It already reads both
+each sample. A step ends at the first sample past its mark, and a gap in the
+samples drops the step it spans.
+
+The store keeps a day of steps, so a restart loses none and the night's queue
+still shows the next morning. `shoal queue` sums them up for each machine
+over the last hour, six hours and day, beside its memory account, and
+`--json` gives every step.
+
 ### Curves
 
 Each run a key's record keeps, of a CI job, a command or a seed build, whole

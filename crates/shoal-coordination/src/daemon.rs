@@ -27,7 +27,7 @@ use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::hub::routing::ChainedMode;
 use shoal_protocol::model::{
-    Located, MemoryAccount, QueueEntry, Repository, RunningBuild, Space, Workspace,
+    Located, MemoryAccount, QueueEntry, Repository, RunningBuild, Space, UseStep, Workspace,
 };
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::Mention;
@@ -171,6 +171,9 @@ pub trait Queue: Send + Sync {
 
     /// How the latest admission pass counted this machine's memory.
     fn memory_account(&self) -> Option<MemoryAccount>;
+
+    /// How busy this machine was over the last day, oldest first.
+    fn machine_use(&self) -> Vec<UseStep>;
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId>;
 

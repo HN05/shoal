@@ -1,7 +1,7 @@
 use shoal_protocol::{
     byte_counts::ByteCount,
     hub::Machine,
-    model::{Bookings, MemoryAccount, Reservation},
+    model::{Bookings, MemoryAccount, Reservation, UseStep},
     state::QueueKind,
     time::UnixTime,
 };
@@ -40,6 +40,7 @@ fn load(on: Option<&str>, here: bool) -> MachineLoad {
         machine: on.map(machine),
         here,
         memory: Some(account()),
+        used: Vec::new(),
     }
 }
 
@@ -61,10 +62,14 @@ fn build(name: &str, on: Option<&str>) -> RunningBuild {
 }
 
 fn headings(queues: &Queues) -> Vec<String> {
-    let lines = machine_load_lines(queues, &SpaceNumbers::new(), Palette::stdout(true));
+    let lines = machine_load_lines(
+        queues,
+        &SpaceNumbers::new(),
+        (UnixTime::EPOCH, Palette::stdout(true)),
+    );
     (lines.into_iter())
         .filter(|line| line.starts_with(|first: char| first.is_ascii_uppercase()))
-        .filter(|line| line.starts_with("Memory") || line.starts_with("Running"))
+        .filter(|line| ["Memory", "Use", "Running"].iter().any(|heading| line.starts_with(heading)))
         .map(|line| line.split(", read ").next().unwrap_or_default().to_owned())
         .collect()
 }
@@ -78,7 +83,7 @@ fn the_memory_heading_says_when_admission_read_the_memory() {
         loads: vec![load],
         ..Queues::default()
     };
-    let lines = machine_load_lines(&queues, &SpaceNumbers::new(), Palette::stdout(true));
+    let lines = machine_load_lines(&queues, &SpaceNumbers::new(), (read, Palette::stdout(true)));
     let heading = format!("Memory, read {}", read.local_minutes());
     assert_eq!(lines.first(), Some(&heading), "{lines:#?}");
 }
@@ -100,7 +105,11 @@ fn every_machine_of_a_hub_lists_its_memory_and_its_own_builds() {
         running: vec![build("ui", None), build("api", Some("desktop"))],
         ..Queues::default()
     };
-    let lines = machine_load_lines(&queues, &SpaceNumbers::new(), Palette::stdout(true));
+    let lines = machine_load_lines(
+        &queues,
+        &SpaceNumbers::new(),
+        (UnixTime::EPOCH, Palette::stdout(true)),
+    );
     assert_eq!(
         headings(&queues),
         [
@@ -113,4 +122,21 @@ fn every_machine_of_a_hub_lists_its_memory_and_its_own_builds() {
     let desktop = lines.iter().position(|line| line == "Running on desktop");
     let api = lines.iter().position(|line| line.contains("api"));
     assert_eq!(api, desktop.map(|at| at + 1), "{lines:#?}");
+}
+
+#[test]
+fn a_machine_without_memory_protection_lists_its_use_without_a_memory_section() {
+    let mut load = load(None, true);
+    load.memory = None;
+    load.used = vec![UseStep {
+        at: UnixTime::EPOCH,
+        cpu_busy_percent: Some(85),
+        memory_used_percent: None,
+        memory_peak_percent: None,
+    }];
+    let queues = Queues {
+        loads: vec![load],
+        ..Queues::default()
+    };
+    assert_eq!(headings(&queues), ["Use"]);
 }

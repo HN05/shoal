@@ -20,6 +20,7 @@ use crate::process::load::{self, MemoryPressure};
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::log;
+use crate::machine_use;
 use crate::outside_memory::{self, Origin};
 use crate::time::UnixTime;
 use crate::warnings::{self, Signal, Warning, Warnings};
@@ -231,6 +232,7 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
         ),
         warn_agents(&agents, &*daemon, handoff.warnings),
         keep_origins(&agents, handoff.origins),
+        keep_machine_use(&agents, handoff.machine_use),
         keep_overruns(&agents, handoff.overruns),
     );
     // The handoff ends only once the thread has, which it does only by
@@ -293,6 +295,23 @@ async fn warn_agents(
             }
         };
         agents.slow_record.pass("overload warnings", warning).await;
+    }
+}
+
+/// Keep each step of the machine's use that a sample ended, which `shoal
+/// queue` shows.
+async fn keep_machine_use(agents: &Agents, mut steps: mpsc::Receiver<machine_use::Step>) {
+    while let Some(step) = steps.recv().await {
+        let now = UnixTime::now();
+        let kept = (agents.store)
+            .write(move |tx| {
+                machine_use::record(tx, step, now);
+                Ok(())
+            })
+            .await;
+        if let Err(error) = kept {
+            log!("machine use: {error:#}");
+        }
     }
 }
 

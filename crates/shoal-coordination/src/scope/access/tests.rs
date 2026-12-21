@@ -81,6 +81,10 @@ impl Queue for Holding {
         Absent.memory_account()
     }
 
+    fn machine_use(&self) -> Vec<shoal_protocol::model::UseStep> {
+        Absent.machine_use()
+    }
+
     fn launch_parents(&self, _: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId> {
         HashMap::new()
     }

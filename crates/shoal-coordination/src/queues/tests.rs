@@ -323,6 +323,10 @@ impl crate::daemon::Queue for OneBuild {
         Some(account())
     }
 
+    fn machine_use(&self) -> Vec<shoal_protocol::model::UseStep> {
+        Vec::new()
+    }
+
     fn launch_parents(
         &self,
         _: &[QueueEntry],
@@ -383,6 +387,7 @@ fn another_machine_s_builds_and_memory_name_that_machine() {
             machine: None,
             here: true,
             memory: Some(account()),
+            used: Vec::new(),
         }],
         ..Queues::default()
     };

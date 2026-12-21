@@ -66,6 +66,7 @@ fn load_here(daemon: &dyn Daemon, machine: Option<Machine>) -> MachineLoad {
         machine,
         here: true,
         memory: daemon.queue().memory_account(),
+        used: daemon.queue().machine_use(),
     }
 }
 
