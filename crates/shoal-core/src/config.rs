@@ -21,6 +21,7 @@ pub(crate) mod proxies;
 pub mod recovery;
 pub mod repo;
 pub mod resolve;
+mod rex_layers;
 pub(crate) mod same_as;
 pub(crate) mod shared;
 pub mod signing_secrets;
@@ -47,6 +48,7 @@ pub use repo::{Herdr, Rex, Tmux, Zellij};
 pub use repo::{Ports, Runner, Simulators};
 pub use resolve::Effective;
 use resolve::GlobalLayer;
+pub use rex_layers::{RexLayer, RexSource};
 pub use shared::Shared;
 pub use shoal_protocol::config::options;
 

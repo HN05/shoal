@@ -56,6 +56,8 @@ pub struct RexConfig {
     pub session_name: Option<String>,
     pub close_when_done: Option<bool>,
     pub nested_zmx: Option<bool>,
+    #[option(default = false)]
+    pub inherit_config: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]

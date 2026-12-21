@@ -191,6 +191,7 @@ pub(crate) fn repository(text: &str) -> Result<RepoConfig, Error> {
     refuse(&root, &[MACHINE], "[machine] belongs in the global config")
         .and_then(|()| refuse_mode_repositories(&root))
         .and_then(|()| refuse_trigger_repositories(&root))
+        .and_then(|()| refuse_rex_inheritance(&root))
         .and_then(|()| refuse_removed(&root))
         .and_then(|()| refuse_root_same_as(&root))
         .map_err(positioned)?;
@@ -227,6 +228,13 @@ fn refuse_mode_repositories(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
 fn refuse_trigger_repositories(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     let message = "a repository's trigger starts in that repository; repository belongs to a trigger in the global config";
     refuse(root, &["triggers", "*", "repository"], message)
+}
+
+/// Refuse `terminal.rex.inherit_config` in a repository config, since it
+/// loads the user's personal Rex config into Shoal's server.
+fn refuse_rex_inheritance(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
+    let message = "terminal.rex.inherit_config belongs in the global or shared config";
+    refuse(root, &["terminal", "rex", "inherit_config"], message)
 }
 
 fn refuse(root: &Spanned<DeTable<'_>>, path: &[&str], message: &str) -> Result<(), Error> {

@@ -22,7 +22,7 @@ retry = true\nprompt_cache_minutes = 15\ntransport = 'terminal'\nskill_dir = '~/
 [rules.work]\ntext = 'work'\n[rules.worker]\ntext = 'agent'\n[rules.chat]\ntext = 'chat'\n[rules.plan]\ntext = 'plan'\n[rules.coordinate]\ntext = 'coordinate'\n[rules.configure]\ntext = 'configure'\n[rules.review]\ntext = 'review'\n[rules.orchestrate]\ntext = 'orchestrate'\n[rules.audit]\ntext = 'audit'\n\
 [terminal]\nfocus = false\nclose_when_done = false\nnested_zmx = true\ndefault_host = 'rex'\n\
 [terminal.herdr]\nenabled = false\ntab_name = '{branch}'\nnew_tab = false\nworkspace_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
-[terminal.rex]\nenabled = false\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
+[terminal.rex]\nenabled = false\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\ninherit_config = true\n\
 [terminal.tmux]\nenabled = true\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
 [terminal.zellij]\nenabled = true\nnew_tab = false\nplacement = 'split'\ntab_name = '{branch}'\nclose_when_done = false\nnested_zmx = true\n\
 [setup]\ncommand = 'setup'\ncopy_ignored = false\ncopy_ignored_exclude = ['build/']\npresets = ['cargo']\n[setup.seed]\ncommand = 'scripts/seed'\npaths = ['target']\ntracks_env = true\nimage = 'rust:1.85'\n\

@@ -422,3 +422,19 @@ fn a_review_gate_takes_whom_it_holds_and_refuses_a_boolean() {
     let refused = format!("{refused:#}");
     assert!(refused.contains("one of off, agents, all"), "{refused}");
 }
+
+#[test]
+fn only_the_global_and_shared_configs_inherit_the_personal_rex_config() {
+    let text = "[terminal.rex]\ninherit_config = true\n";
+    let error = format!("{:#}", parse(text).unwrap_err());
+    assert!(
+        error.contains("terminal.rex.inherit_config belongs in the global or shared config"),
+        "{error}"
+    );
+    let paths = crate::paths::Paths::for_test(std::path::Path::new("/home"));
+    let settings = crate::config::Config::parse(text, &paths)
+        .unwrap()
+        .global_settings()
+        .unwrap();
+    assert!(settings.terminal.rex.inherit_config);
+}

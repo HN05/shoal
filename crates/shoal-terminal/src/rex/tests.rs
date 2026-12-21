@@ -10,6 +10,7 @@ fn split_placement_opens_splits() {
         session_name: "{repo}".into(),
         close_when_done: None,
         nested_zmx: None,
+        inherit_config: false,
     };
     assert!(options(&config).opens_splits);
 }

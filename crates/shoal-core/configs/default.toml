@@ -267,6 +267,9 @@
 # close_when_done = true
 # Override [terminal] nested_zmx for Rex (no default).
 # nested_zmx = true
+# Load your personal Rex config into Shoal's Rex server, before
+# shared/rex.lua and rex.lua. Only the global and shared configs set it.
+# inherit_config = false
 # Example window name, as tab_name.
 # window_name = "{repo}: {branch}"
 
