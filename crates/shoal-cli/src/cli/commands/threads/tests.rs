@@ -150,6 +150,26 @@ fn an_amended_post_says_so_in_its_heading() {
 }
 
 #[test]
+fn a_post_s_reactions_list_each_reaction_once_with_its_parties() {
+    let post = serde_json::json!({
+        "id": 2, "number": 2, "created_at": 0, "sender": "user", "text": "Use 8081",
+        "side": "opener",
+        "reactions": [
+            {"reaction": "+1", "by": {"kind": "space", "id": "w2", "name": "api", "number": 2}},
+            {"reaction": "eyes", "by": {"kind": "user"}},
+            {"reaction": "+1", "by": {"kind": "user"}},
+        ],
+    });
+    let post: shoal_protocol::threads::Post = serde_json::from_value(post).unwrap();
+    let palette = crate::cli::output::Palette::stdout(true);
+    let lines = render::post_lines(&question(), 2, &post, palette);
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some("    Reactions: +1 by s2 api, the user; eyes by the user")
+    );
+}
+
+#[test]
 fn the_answer_picker_s_header_stays_within_its_bytes() {
     let number = shoal_protocol::item_numbers::ItemNumber {
         space: 3.into(),

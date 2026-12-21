@@ -23,6 +23,7 @@ pub(in crate::cli::commands) async fn run(
         CoordinationCommand::Send(args) => send_args(ctx, args).await,
         CoordinationCommand::Resolve(args) => conversations::resolve(ctx, args).await,
         CoordinationCommand::Amend(args) => conversations::amend(ctx, args).await,
+        CoordinationCommand::React(args) => conversations::react(ctx, args).await,
         CoordinationCommand::Thread { command } => thread(ctx, command).await,
         CoordinationCommand::Edits(args) => edits_args(ctx, args).await,
         CoordinationCommand::Alert { command } => match command {

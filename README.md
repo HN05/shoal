@@ -241,6 +241,7 @@ shoal send s3 "Stop the dev server"             # Alert space 3's agent
 shoal thread open "Which port?" --space 3       # Ask it a question; prints the thread's number
 shoal send s3/t2 "Use 8080"   # Post in thread s3/t2
 shoal amend s3/t2/post1 "Use 8081"  # Replace the text of your post
+shoal react s3/t2/post2 +1    # React to its reply
 shoal resolve s3/t2 answered
 shoal files 3                 # The files its agent handed back
 shoal demo open               # Open a demo an agent started for you to try

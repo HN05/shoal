@@ -7,7 +7,7 @@ use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::{
     space_names::SpaceSelector,
     surfaces::Surface,
-    threads::{Answer, NewPost, Post, Side, Thread, ThreadNumber},
+    threads::{Answer, NewPost, Post, ReactionName, Side, Thread, ThreadNumber},
 };
 
 use crate::{
@@ -95,6 +95,26 @@ pub(in crate::cli) async fn amend<C: Prints<Thread>>(
     let amended = threads::amend(&ctx.paths, thread, post, text, from, written_in).await?;
     let message = format!("Amended {}/post{post}.", amended.number.thread());
     ctx.emit(&message, amended)?;
+    Ok(0)
+}
+
+/// Add your reaction `reaction` to the post `post` of the thread `thread`,
+/// or remove it.
+pub(in crate::cli) async fn react<C: Prints<Thread>>(
+    ctx: &CommandContext<C>,
+    thread: ThreadNumber,
+    post: u32,
+    reaction: ReactionName,
+    remove: bool,
+) -> Result<i32> {
+    let from = super::acting_space(ctx).await?;
+    let reacted = threads::react(&ctx.paths, thread, post, reaction, remove, from).await?;
+    let verb = if remove { "Removed" } else { "Added" };
+    let message = format!(
+        "{verb} {reaction} on {}/post{post}.",
+        reacted.number.thread()
+    );
+    ctx.emit(&message, reacted)?;
     Ok(0)
 }
 

@@ -11,6 +11,7 @@ shoal send <thread> --body-file F    # The text from a file
 shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side's surface
 shoal send <thread> --in-chat        # The turn's final message in the chat is the post
 shoal amend <thread>/post<N> "<text>"  # Replace the text of a post you wrote
+shoal react <thread>/post<N> <reaction> [--remove]
 shoal thread forward <thread> [--space S] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]
 shoal resolve <thread> <outcome> [--of <thread> | --reason R]
@@ -84,6 +85,15 @@ text or `--body-file`. The post keeps its number, files, code and edits, and
 `shoal view` marks it amended. The other side sees the new text where it next
 reads the thread; Shoal sends no alert for it. A post of another party, or of
 Shoal, is refused.
+
+### React to a post
+
+`shoal react t2/post3 +1` adds your reaction to any post of a thread you post
+in, and `--remove` removes it. A thread's post takes `+1`, `-1`, `laugh`,
+`hooray`, `confused`, `heart`, `rocket` or `eyes`. Each party gives a reaction
+to a post once, so adding it again or removing one you did not give changes
+nothing. `shoal view` lists the reactions under the post with the parties that
+gave them. Shoal sends no alert for a reaction.
 
 ### Sides
 

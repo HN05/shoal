@@ -373,7 +373,9 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
         }
         ("add_sub_issue" | "remove_sub_issue", "issue", "edit") => bare(&[Issue]),
         ("id", "alert", "withdraw") => one(&[Alert]),
-        ("conversation", "", _) | ("post", "", "amend") => one(&[Thread, Post, Issue, Pr]),
+        ("conversation", "", _) | ("post", "", "amend" | "react") => {
+            one(&[Thread, Post, Issue, Pr])
+        }
         // A space starts work on an issue it links, which completes by its
         // bare number instead.
         ("issue", "", "start" | "create") | ("issue", "worktree", "add") => return None,

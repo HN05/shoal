@@ -49,6 +49,7 @@ pub(super) fn acting(command: &CoordinationCommand) -> Option<Acting> {
         // conversation by its selector.
         CoordinationCommand::Resolve(_)
         | CoordinationCommand::Amend(_)
+        | CoordinationCommand::React(_)
         | CoordinationCommand::Edits(EditsArgs {
             command: None | Some(EditCommand::Claim(_) | EditCommand::Unclaim(_)),
             ..

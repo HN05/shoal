@@ -1,7 +1,7 @@
 use shoal_protocol::{
     code::CodeRef,
     edits::{EditDiff, EditEntry, EditKind, EditSize},
-    threads::{Finding, Post, Side, Thread, ThreadHold, ThreadKeeper},
+    threads::{Finding, Post, PostReaction, ReactionName, Side, Thread, ThreadHold, ThreadKeeper},
 };
 
 use crate::{
@@ -188,7 +188,28 @@ pub(super) fn post_lines(
     }
     lines.extend(post.code().flat_map(code_lines));
     lines.extend(post.edits.iter().flat_map(edit_lines));
+    lines.extend(reactions_line(&post.reactions));
     lines
+}
+
+/// Each reaction once, in the order the parties first gave it, with the
+/// parties that gave it.
+fn reactions_line(reactions: &[PostReaction]) -> Option<String> {
+    let mut given: Vec<(ReactionName, Vec<String>)> = Vec::new();
+    for reaction in reactions {
+        let by = reaction.by.label();
+        match given
+            .iter_mut()
+            .find(|(kind, _)| *kind == reaction.reaction)
+        {
+            Some((_, parties)) => parties.push(by),
+            None => given.push((reaction.reaction, vec![by])),
+        }
+    }
+    let shown: Vec<String> = (given.iter())
+        .map(|(reaction, parties)| format!("{reaction} by {}", parties.join(", ")))
+        .collect();
+    (!shown.is_empty()).then(|| format!("    Reactions: {}", shown.join("; ")))
 }
 
 fn edit_lines(diff: &EditDiff) -> Vec<String> {

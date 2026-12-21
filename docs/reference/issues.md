@@ -159,7 +159,7 @@ shoal send pr12 --body-file notes.md --attach shot.png --attach 'demo.mp4#Login 
 shoal amend pr12/post3 --body-file fixed.md  # replace the body of post 3
 shoal send pr12/post5 --body-file why.md  # reply in the thread of review comment post5
 shoal resolve pr12/post5                # resolve that thread; --undo reopens it
-shoal pr react +1 --post 3
+shoal react pr12/post3 +1          # react to post 3; pr12 for the PR itself
 shoal pr close 12                   # reopen works the same way
 shoal pr reviewers 12               # users and teams who can review PR 12
 shoal pr update --method rebase     # take in the base's commits on the forge
@@ -464,10 +464,9 @@ close it with `pr close` or `issue close`.
 
 ### Reactions
 
-`react REACTION` adds a reaction to the item. `--post POST` reacts to one of
-its comments or inline comments instead, by the post number `shoal view` shows
-for it.
-`--remove` removes the reaction.
+`shoal react pr12 REACTION` adds a reaction to the item, post 1.
+`pr12/post3` reacts to one of its comments or inline comments instead, by the
+post number `shoal view` shows for it. `--remove` removes the reaction.
 
 A reaction is GitHub's name for it, as `shoal view` shows it, or one the forge
 has, such as a GitLab emoji. Before it sends anything, Shoal checks that the

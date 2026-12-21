@@ -605,7 +605,7 @@ shoal send pr<N> --body-file F [--attach FILE]  # Comment on the PR; i<N> for an
 shoal send pr<N>/post<M> --body-file F  # Reply in that review comment's thread
 shoal amend pr<N>/post<M> --body-file F [--attach FILE]  # Replace a comment you wrote
 shoal resolve pr<N>/post<M>             # The review thread of that comment; --undo reopens it
-shoal pr react +1 [--post <post>] [--remove]
+shoal react pr<N>/post<M> +1 [--remove]  # React to a comment; pr<N> for the PR itself
 shoal pr review [<number>] --comment --body-file F --line PATH:LINE 'text'
 shoal issue open --title T --body-file F [--link] [--repo OWNER/NAME] [--blocker ITEM]
 shoal issue edit [N] --add-blocker ITEM --remove-blocker ITEM
@@ -1089,6 +1089,7 @@ shoal send <thread> "<text>" [--choice A --choice B --recommend A --reason R | -
 shoal send <thread> --action <ID> [--value KEY=VALUE]  # Answer the other side's surface
 shoal send <thread> --in-chat        # Your turn's final message is the post
 shoal amend <thread>/post<N> "<text>"  # Replace a post you wrote; --body-file F
+shoal react <thread>/post<N> +1 [--remove]  # Or -1, laugh, hooray, confused, heart, rocket, eyes
 shoal thread forward <thread> [--space <space>] [--note "<text>"] [--unlink]
 shoal thread invite <thread> <space>... [--note "<text>"]  # 0 for the user
 shoal resolve <thread> answered   # A request: done; any: duplicate --of, withdrawn --reason

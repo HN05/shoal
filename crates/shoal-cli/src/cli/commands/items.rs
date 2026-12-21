@@ -5,9 +5,8 @@ use crate::{
     cli::{
         args::changes::{
             IssueCloseArgs, IssueCommand, IssueEditArgs, IssueLsArgs, IssueOpenArgs,
-            IssueReactArgs, IssueReopenArgs, PrCloseArgs, PrCommand, PrEditArgs, PrLsArgs,
-            PrOpenArgs, PrReactArgs, PrReopenArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs,
-            PrUpdateArgs,
+            IssueReopenArgs, PrCloseArgs, PrCommand, PrEditArgs, PrLsArgs, PrOpenArgs,
+            PrReopenArgs, PrRevertArgs, PrReviewArgs, PrReviewersArgs, PrUpdateArgs,
         },
         context::Context,
         leaf::{Effect, LeafCommand},
@@ -24,7 +23,6 @@ pub(super) mod content;
 mod context;
 mod list;
 mod open;
-mod react;
 mod revert;
 mod review;
 mod reviewers;
@@ -35,7 +33,6 @@ use self::{
     content::{edit_fields, pr_edit, read_content},
     list::list,
     open::{open_issue, open_pr, pull_options},
-    react::react,
 };
 pub(super) use actions::{act, act_in, report};
 pub(crate) use content::read_body;
@@ -81,12 +78,6 @@ impl LeafCommand for PrReviewArgs {
     type Output = Item;
 }
 
-impl LeafCommand for PrReactArgs {
-    const PATH: &'static [&'static str] = &["pr", "react"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
-}
-
 impl LeafCommand for PrCloseArgs {
     const PATH: &'static [&'static str] = &["pr", "close"];
     const EFFECT: Effect = Effect::Action;
@@ -121,12 +112,6 @@ impl LeafCommand for IssueEditArgs {
     const PATH: &'static [&'static str] = &["issue", "edit"];
     const EFFECT: Effect = Effect::Action;
     type Output = IssueEdited;
-}
-
-impl LeafCommand for IssueReactArgs {
-    const PATH: &'static [&'static str] = &["issue", "react"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = Item;
 }
 
 impl LeafCommand for IssueCloseArgs {
@@ -168,11 +153,6 @@ pub(super) async fn pr(ctx: Context, command: PrCommand) -> Result<i32> {
         PrCommand::Review(args) => {
             let ctx = ctx.typed(&args);
             let (action, outcome) = review::review(args.review)?;
-            act(&ctx, args.item, pr, action, outcome).await
-        }
-        PrCommand::React(args) => {
-            let ctx = ctx.typed(&args);
-            let (action, outcome) = react(args.reaction);
             act(&ctx, args.item, pr, action, outcome).await
         }
         PrCommand::Close(args) => {
@@ -230,11 +210,6 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                 },
             };
             edit_issue(&ctx, args.item, changes).await
-        }
-        IssueCommand::React(args) => {
-            let ctx = ctx.typed(&args);
-            let (action, outcome) = react(args.reaction);
-            act(&ctx, args.item, issue, action, outcome).await
         }
         IssueCommand::Close(args) => {
             act(

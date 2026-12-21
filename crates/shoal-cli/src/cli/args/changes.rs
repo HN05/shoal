@@ -418,8 +418,6 @@ pub enum PrCommand {
     /// process gives them as the host's `review_token`, as its `pr_review`
     /// permission allows.
     Review(PrReviewArgs),
-    /// Add a reaction to a PR or one of its comments, or remove it.
-    React(PrReactArgs),
     /// Close a PR without merging it.
     Close(PrCloseArgs),
     /// Reopen a closed PR.
@@ -472,15 +470,6 @@ pub struct PrReviewArgs {
 
 #[derive(Debug, Args)]
 #[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
-pub struct PrReactArgs {
-    #[command(flatten)]
-    pub reaction: ReactArgs,
-    #[command(flatten)]
-    pub item: ItemSelector,
-}
-
-#[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(pull_input)))]
 pub struct PrCloseArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -513,8 +502,6 @@ pub enum IssueCommand {
     Open(IssueOpenArgs),
     /// Change an issue's title, description, labels, assignees or milestone.
     Edit(IssueEditArgs),
-    /// Add a reaction to an issue or one of its comments, or remove it.
-    React(IssueReactArgs),
     /// Close an issue.
     Close(IssueCloseArgs),
     /// Reopen a closed issue.
@@ -583,15 +570,6 @@ pub struct IssueEditArgs {
 
 #[derive(Debug, Args)]
 #[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
-pub struct IssueReactArgs {
-    #[command(flatten)]
-    pub reaction: ReactArgs,
-    #[command(flatten)]
-    pub item: ItemSelector,
-}
-
-#[derive(Debug, Args)]
-#[command(mut_arg("item", |arg| arg.value_parser(issue_arg)))]
 pub struct IssueCloseArgs {
     #[command(flatten)]
     pub item: ItemSelector,
@@ -602,21 +580,6 @@ pub struct IssueCloseArgs {
 pub struct IssueReopenArgs {
     #[command(flatten)]
     pub item: ItemSelector,
-}
-
-#[derive(Debug, Args)]
-pub struct ReactArgs {
-    /// Reaction: +1, -1, laugh, hooray, confused, heart, rocket or eyes, or a
-    /// name the forge has.
-    #[arg(allow_negative_numbers = true)]
-    pub reaction: String,
-    /// React to this comment or inline comment instead, by the post
-    /// number `shoal view` shows for it.
-    #[arg(long, value_name = "POST")]
-    pub post: Option<u32>,
-    /// Remove the reaction.
-    #[arg(long)]
-    pub remove: bool,
 }
 
 #[derive(Debug, Args)]

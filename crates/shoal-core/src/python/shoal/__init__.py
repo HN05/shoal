@@ -619,6 +619,22 @@ def progress(
     )
 
 
+def react(
+    post: Text,
+    reaction: Text,
+    *,
+    remove: bool = False,
+    space: Optional[Text] = None,
+    stdin: Optional[Union[str, bytes]] = None,
+) -> Conversed:
+    return _runtime.call(
+        "react",
+        [_runtime.switch("--remove", remove), _runtime.value("--space", space)],
+        [post, reaction],
+        stdin=stdin,
+    )
+
+
 def read(
     *reads: Text,
     space: Optional[Text] = None,

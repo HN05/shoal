@@ -140,5 +140,25 @@ pub struct AmendArgs {
     pub space: Option<SpaceArg>,
 }
 
+#[derive(Debug, Args)]
+pub struct ReactArgs {
+    /// Post to react to, such as s3/t2/post3 or t2/post3 in a thread of
+    /// your own space, an issue's or PR's comment, such as pr42/post5,
+    /// or an issue or PR itself, such as pr42.
+    #[arg(value_parser = conversation_arg)]
+    pub post: ConversationArg,
+    /// Reaction: +1, -1, laugh, hooray, confused, heart, rocket or eyes,
+    /// or on an issue or PR a name its forge has.
+    #[arg(allow_negative_numbers = true)]
+    pub reaction: String,
+    /// Remove your reaction.
+    #[arg(long)]
+    pub remove: bool,
+    /// Space, a workspace or chat, whose repository an issue's or PR's
+    /// selector names; defaults to your own.
+    #[arg(short = 's', long)]
+    pub space: Option<SpaceArg>,
+}
+
 #[cfg(test)]
 mod tests;

@@ -131,29 +131,6 @@ def open(
     )
 
 
-def react(
-    reaction: Text,
-    item: Optional[Text] = None,
-    *,
-    post: Optional[int] = None,
-    remove: bool = False,
-    space: Optional[Text] = None,
-    repo: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Item:
-    return _runtime.call(
-        "pr react",
-        [
-            _runtime.value("--post", post),
-            _runtime.switch("--remove", remove),
-            _runtime.value("--space", space),
-            _runtime.value("--repo", repo),
-        ],
-        [reaction, item],
-        stdin=stdin,
-    )
-
-
 def reopen(
     item: Optional[Text] = None,
     *,

@@ -54,7 +54,6 @@ fn pr(command: &PrCommand) -> Option<Acting> {
         | PrCommand::Edit(_)
         | PrCommand::Reviewers(_)
         | PrCommand::Review(_)
-        | PrCommand::React(_)
         | PrCommand::Close(_)
         | PrCommand::Reopen(_)
         | PrCommand::Update(_) => None,
@@ -68,7 +67,6 @@ fn issue(command: &IssueCommand) -> Option<Acting> {
         IssueCommand::Open(_) => Some(items::opening_issue()),
         IssueCommand::Ls(_)
         | IssueCommand::Edit(_)
-        | IssueCommand::React(_)
         | IssueCommand::Close(_)
         | IssueCommand::Reopen(_) => None,
     }

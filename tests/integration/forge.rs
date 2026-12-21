@@ -1702,15 +1702,15 @@ fn github_reactions_find_inline_comments_and_remove_by_id() {
         "DELETE repos/team/project/issues/comments/6/reactions/3": {"status": 204},
         "GET repos/team/project/issues/8/reactions?per_page=100&page=1": {"body": [own(4, "heart")]},
     }));
-    let pr = ["--space", &fixture.id("topic"), "8"];
-    let added = fixture.ok(&[&["pr", "react", "+1", "--post", "3"][..], &pr].concat());
+    let space = ["--space", &fixture.id("topic")];
+    let react = |args: &[&'static str]| [&["react"][..], args, &space].concat();
+    let added = fixture.ok(&react(&["pr8/post3", "+1"]));
     assert_eq!(added["number"], 8, "{added}");
-    fixture.ok(&[&["pr", "react", "-1", "--post", "2", "--remove"][..], &pr].concat());
-    fixture.ok(&[&["pr", "react", "heart"][..], &pr].concat());
-    let missing = fixture.run(&[&["pr", "react", "+1", "--post", "99"][..], &pr].concat());
+    fixture.ok(&react(&["pr8/post2", "-1", "--remove"]));
+    fixture.ok(&react(&["pr8", "heart"]));
+    let missing = fixture.run(&react(&["pr8/post99", "+1"]));
     assert!(!missing.status.success(), "{}", printed(&missing));
-    let issue = ["issue", "react", "+1", "--space", &fixture.id("topic"), "8"];
-    assert!(!fixture.run(&issue).status.success());
+    assert!(!fixture.run(&react(&["i8", "+1"])).status.success());
     let writes = writes(&fixture);
     assert_eq!(
         writes,
@@ -1760,14 +1760,11 @@ fn forgejo_reactions_are_removed_by_content_and_left_when_already_as_asked() {
             {"body": [{"content": "heart", "user": {"login": "Me"}}]},
         "DELETE repos/team/project/issues/comments/9/reactions": {"body": null},
     }));
-    let target = ["--space", &fixture.id("topic"), "3"];
-    fixture.ok(&[&["issue", "react", "eyes"][..], &target].concat());
-    fixture.ok(&[
-        &["issue", "react", "heart", "--post", "2", "--remove"][..],
-        &target,
-    ]
-    .concat());
-    fixture.ok(&[&["issue", "react", "heart", "--remove"][..], &target].concat());
+    let space = ["--space", &fixture.id("topic")];
+    let react = |args: &[&'static str]| [&["react"][..], args, &space].concat();
+    fixture.ok(&react(&["i3", "eyes"]));
+    fixture.ok(&react(&["i3/post2", "heart", "--remove"]));
+    fixture.ok(&react(&["i3", "heart", "--remove"]));
     assert_eq!(
         writes(&fixture),
         [
@@ -1775,7 +1772,7 @@ fn forgejo_reactions_are_removed_by_content_and_left_when_already_as_asked() {
             json!(["DELETE repos/team/project/issues/comments/9/reactions", {"content": "heart"}]),
         ]
     );
-    let refused = fixture.run(&[&["issue", "react", "two words"][..], &target].concat());
+    let refused = fixture.run(&react(&["i3", "two words"]));
     assert!(!refused.status.success(), "{}", printed(&refused));
 }
 

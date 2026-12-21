@@ -29,6 +29,13 @@ pub enum CoordinationCommand {
     /// PR's comment, such as pr42/post5, takes --attach too; its
     /// description changes with shoal pr edit or shoal issue edit.
     Amend(crate::cli::args::conversations::AmendArgs),
+    /// Add or remove your reaction on a post in a thread, issue or PR.
+    ///
+    /// A thread's post, such as t2/post3, takes +1, -1, laugh, hooray,
+    /// confused, heart, rocket or eyes. An issue or PR, such as pr42, or
+    /// its comment, such as pr42/post5, takes a name its forge has too;
+    /// shoal forge reactions lists them.
+    React(crate::cli::args::conversations::ReactArgs),
     /// Open, forward or list conversations.
     Thread {
         #[command(subcommand)]

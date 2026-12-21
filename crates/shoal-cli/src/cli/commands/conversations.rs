@@ -172,8 +172,10 @@ fn named(item: &NamedItem) -> String {
 }
 
 mod amending;
+mod reacting;
 
 pub(super) use amending::amend;
+pub(super) use reacting::react;
 
 #[cfg(test)]
 mod tests;
