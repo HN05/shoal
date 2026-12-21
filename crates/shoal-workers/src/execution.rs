@@ -17,6 +17,7 @@ mod own_group;
 mod pause;
 mod program_status;
 mod restore;
+mod resume_report;
 mod scope_memory;
 mod signal_report;
 mod spawn;

@@ -309,6 +309,7 @@ fn text() -> BTreeSet<String> {
         internal::PushGateArgs,
         internal::QueueStartArgs,
         internal::RefusedCallArgs,
+        internal::ResumeHereArgs,
         internal::RunnerArgs,
         internal::SecretToolArgs,
         internal::SessionArgs,

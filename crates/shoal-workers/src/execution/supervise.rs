@@ -313,6 +313,9 @@ fn spawn_registered_child(
     // Descendants that clear their scope token find the wrapper's record from
     // their first instruction, and the child's once the wrapper is gone.
     let mut scope = process::scoped::Records::wrapper(&paths.state)?;
+    if auth.is_some() {
+        super::resume_report::report((paths, env), plan);
+    }
     let child = spawn(
         (paths, env),
         plan,

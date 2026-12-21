@@ -468,6 +468,8 @@ fn configure_environment(
 ) {
     env::apply_space_identity(process, &plan.space, paths, inherited);
     env::apply_configured(process, &plan.environment);
+    // Only the wrapper reports what its place resumes.
+    process.env_remove(shoal_terminal::resume_reports::TOKEN);
 }
 
 /// Last, so no configured variable replaces or removes them.

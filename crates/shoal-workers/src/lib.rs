@@ -28,6 +28,7 @@ mod readiness;
 pub mod reopening;
 pub mod report;
 pub mod resume;
+pub mod resume_here;
 pub mod secrets;
 pub mod settings;
 pub mod starts;

@@ -20,6 +20,7 @@ mod prompts;
 pub mod queued;
 mod recorded;
 mod rerun;
+pub mod resume_reports;
 mod rex;
 pub mod sessions;
 #[cfg(any(test, feature = "test-support"))]

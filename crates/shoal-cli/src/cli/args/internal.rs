@@ -141,6 +141,11 @@ pub enum InternalCommand {
     /// Start an admitted agent queue entry; the daemon runs it.
     #[command(name = workers::QUEUE_START)]
     QueueStart(QueueStartArgs),
+    /// Carry out the queued restore of the agent that ran here as
+    /// `execution`; a terminal that restored this place after a restart
+    /// runs it.
+    #[command(name = workers::RESUME_HERE)]
+    ResumeHere(ResumeHereArgs),
     /// Run a recorded space's agent, or a workspace's shell, inside the
     /// place `host` opened for it.
     #[command(name = workers::PLACE)]
@@ -505,6 +510,11 @@ pub struct ShowDemoArgs {
 #[derive(Debug, Args)]
 pub struct QueueStartArgs {
     pub entry: shoal_ids::queue_entry_ids::QueueEntryId,
+}
+
+#[derive(Debug, Args)]
+pub struct ResumeHereArgs {
+    pub execution: shoal_ids::execution_ids::ExecutionId,
 }
 
 #[derive(Debug, Args)]
@@ -875,6 +885,12 @@ impl LeafCommand for ShowDemoArgs {
 
 impl LeafCommand for QueueStartArgs {
     const PATH: &'static [&'static str] = internal!(workers::QUEUE_START);
+    const EFFECT: Effect = Effect::Action;
+    type Output = Text;
+}
+
+impl LeafCommand for ResumeHereArgs {
+    const PATH: &'static [&'static str] = internal!(workers::RESUME_HERE);
     const EFFECT: Effect = Effect::Action;
     type Output = Text;
 }

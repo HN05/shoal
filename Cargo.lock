@@ -5932,6 +5932,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "backon",
+ "base64 0.23.1",
  "futures-util",
  "hex",
  "lzma-rust2",

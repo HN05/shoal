@@ -197,6 +197,9 @@ pub(in crate::cli::commands) async fn run(
         InternalCommand::QueueStart(QueueStartArgs { entry }) => {
             crate::queued_starts::run(ctx.caller(), entry).await
         }
+        InternalCommand::ResumeHere(ResumeHereArgs { execution }) => {
+            super::super::resume_here::run(&ctx, &execution).await
+        }
         InternalCommand::Operation(OperationArgs {}) => crate::operations::run(ctx.caller()).await,
         InternalCommand::Gateway(GatewayArgs {}) => {
             let http = ctx.http.get()?.clone();

@@ -97,7 +97,7 @@ fn exit_message(code: i32) -> String {
     }
 }
 
-fn controlling_terminal() -> Option<File> {
+pub(super) fn controlling_terminal() -> Option<File> {
     let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
     let terminal = rustix::fs::open("/dev/tty", flags, Mode::empty()).ok()?;
     Some(File::from(terminal))

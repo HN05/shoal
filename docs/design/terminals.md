@@ -685,6 +685,53 @@ Closing a session hangs up each of its blocks, so its agents stop the
 same way and the space keeps its records. The next start creates the
 session again. A demo's wrapper ends with its block, which ends the demo.
 
+### Restored blocks
+
+Rex restores a stopped server's sessions as it starts again, with each
+block under its ID. A program that reported a resume command under the
+[Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume)
+runs again in its block, if a resume rule trusts the command. Every other
+block comes back as a shell. Rex runs a restored program only once, and
+ignores a report it cannot authenticate or that arrives late.
+
+Shoal's `init.lua` trusts one command: `shoal internal resume-here` with
+an execution's UUID, through the [executable link](../../crates/shoal-core/src/executable_link.rs)
+and the server's state directory. Rex runs only the exact command and
+checks that the link leads to the program that reported it. Rex keeps its
+built-in rules for the user's programs.
+
+An agent's wrapper in a block of the dedicated server reports the command
+for its execution before each start of the agent, so a report never
+splits the agent's output. Rex gives the secret that authenticates
+reports to each block's first process, whose descendants inherit it. The
+wrapper removes it from its children, so an agent with its own Rex
+integration cannot report for the block. Rex also prefers the wrapper's
+report over its descendants'.
+
+A wrapper in a [nested zmx session](#nested-zmx-sessions) reports
+nothing, since Rex does not run it. Its agent outlives a restart of the
+Rex server in that session, and `shoal attach` reaches it again.
+
+A restored block asks the daemon to carry out the agent's restore there,
+which a restored block alone never authorizes. The daemon decides from its
+records, in one transaction under the queue's gate:
+
+- The block carries out a restore the agent queue holds for the daemon to
+  start, of an agent saved with that block as its place. The block's
+  process links to the restore as a waiting wrapper does, and admission
+  starts the agent there once its limits, holds and wakes allow.
+- A restore under way, or a place other than the block, leaves the block
+  a shell, so the agent runs once.
+- An agent left for `shoal resume`, such as one the user stopped, stays
+  stopped. The block offers to resume it there.
+- A run that has not ended in the daemon's records makes the block ask
+  again for two minutes, since its wrapper reports the hangup that ended
+  it within seconds.
+
+The block's process reports the command again while it waits, so a second
+restart restores it again. A daemon restart ends the request, which the
+block sends again to the next daemon.
+
 ### Managed Rex binary
 
 Only a request for the dedicated server calls `prepare`. The caller

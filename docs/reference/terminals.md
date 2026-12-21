@@ -129,7 +129,11 @@ Closing an agent's block stops the agent once Rex's undo interval ends,
 and `shoal resume` brings it back. Closing a demo's block ends the demo.
 Closing a space's session stops everything in it and keeps the space.
 Detaching and moving a window close nothing. When the Rex server itself
-ends, Shoal restores its agents in new blocks.
+ends, as in a crash or a reboot, its next start restores the sessions.
+An agent whose restore the agent queue holds comes back in its own block
+once the queue admits it, and the block says so meanwhile. Shoal restores
+an agent in a new block when its block did not come back. An agent you
+stopped stays stopped, and its block offers to resume it there.
 
 Renaming a space renames its session, and renaming the session in Rex
 renames the space. A session label that no space can take, such as an

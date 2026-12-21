@@ -45,6 +45,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::Attach(_)
         | InternalCommand::ShowDemo(_)
         | InternalCommand::QueueStart(_)
+        | InternalCommand::ResumeHere(_)
         | InternalCommand::Place(_)
         | InternalCommand::Session(_)
         | InternalCommand::Demo(_)

@@ -78,6 +78,7 @@ mod resources;
 mod restart;
 pub(crate) mod restore;
 mod resume;
+mod resume_here;
 mod rpc;
 
 mod create;
