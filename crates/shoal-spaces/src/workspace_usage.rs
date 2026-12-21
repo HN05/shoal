@@ -1,6 +1,3 @@
-//! What each space's processes and containers use, sampled on a fixed
-//! cadence, with what of it its commands hold, and the memory of one-shot
-//! agent runs, which belong to no space.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use std::{
@@ -24,33 +21,25 @@ use crate::{
 };
 
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
-/// How late a sample may be before the sampler counts as stalled.
 pub const STALE: Duration = Duration::from_secs(30);
-/// How long a sample waits for the containers' reading. A sample's time is
-/// its processes' reading, taken before that wait, so it is recorded up to
-/// one wait later, and the next one up to an interval and a wait after that.
+/// A sample's time is its processes' reading, taken before this wait, so it is
+/// recorded up to one wait later, and the next one up to an interval and a wait
+/// after that.
 pub const CONTAINER_READ_LIMIT: Duration = Duration::from_secs(8);
 const _: () = assert!(
     2 * CONTAINER_READ_LIMIT.as_secs() + SAMPLE_INTERVAL.as_secs() < STALE.as_secs(),
     "a runtime that always times out would let every sample go stale"
 );
 
-/// The usage of each workspace whose project may run, or why its runtime
-/// could not say.
 pub type ContainerReadings = Result<Vec<(SpaceId, Result<ContainerUsage>)>>;
 
-/// A container reading that failed, with why.
 #[derive(Debug)]
 pub enum MissedReading {
-    /// No container could be read.
     Runtime(String),
-    /// The containers of the workspace with this ID could not be read.
     Workspace(SpaceId, String),
 }
 
 impl MissedReading {
-    /// Why the reading failed and what clears it, naming a workspace as
-    /// `shown` selects it.
     pub fn text(&self, shown: impl Fn(&SpaceId) -> SpaceSelector) -> String {
         match self {
             Self::Runtime(error) => format!("the container runtime ({error}); start it"),
@@ -66,27 +55,19 @@ impl MissedReading {
 
 pub struct Sample {
     pub time: Instant,
-    /// When it was taken, as the clock on the wall tells it, read once so
-    /// that every read of the sample tells the same time.
+    /// Read once so that every read of the sample tells the same time.
     pub taken_at: UnixTime,
-    /// How many of each workspace's live processes ran each program when
-    /// it was taken.
     pub programs: HashMap<SpaceId, BTreeMap<String, u32>>,
     pub processes: HashMap<Identity, (SpaceId, Reading)>,
     /// Processes that exited but whose parent has not reaped them, so their
     /// time has not reached it yet. They use no memory and are not counted.
     pub unreaped: HashSet<Identity>,
-    /// Processes in the work slice, whose memory the slice reads.
     pub in_work_slice: HashSet<Identity>,
-    /// One-shot agent runs, such as reviewers, belong to no space.
     pub oneshots: Oneshots,
-    /// The PIDs of the commands Shoal runs in spaces besides their agents,
-    /// such as `shoal run` commands and demos, whose processes and what
-    /// they start count as the commands' memory.
+    /// Their processes and what they start count as the commands' memory.
     pub commands: HashSet<u32>,
 }
 
-/// In bytes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Oneshots {
     pub memory: u64,
@@ -94,7 +75,6 @@ pub struct Oneshots {
 }
 
 impl Oneshots {
-    /// A process gone meanwhile counts no memory.
     pub fn read(
         found: &[Identity],
         reading: impl Fn(u32) -> Result<Option<Reading>>,
@@ -115,8 +95,6 @@ impl Oneshots {
 }
 
 impl Sample {
-    /// Count the programs each workspace's live processes run, as `count`
-    /// counts those of a set of PIDs.
     pub fn count_programs(&mut self, count: impl Fn(Vec<u32>) -> BTreeMap<String, u32>) {
         let mut pids: HashMap<SpaceId, Vec<u32>> = HashMap::new();
         for (identity, (workspace, _)) in &self.processes {
@@ -131,7 +109,6 @@ impl Sample {
             .collect();
     }
 
-    /// `holds` tells the work slice's processes by PID.
     pub fn mark_work_slice(&mut self, holds: impl Fn(u32) -> bool) {
         self.in_work_slice = (self.processes.keys())
             .filter(|identity| holds(identity.pid))
@@ -153,29 +130,21 @@ impl Sample {
 pub struct WorkspaceUsages {
     latest: Option<Sample>,
     usage: HashMap<SpaceId, WorkspaceUsage>,
-    /// What of each space's usage its containers hold.
     containers: HashMap<SpaceId, ContainerUsage>,
-    /// Counted time of ended processes that their reaper's reaped time does
-    /// not show yet, per live ancestor that may reap them. A parent read just
-    /// before it reaped a child gone by its own read shows the child's time
-    /// one sample later.
+    /// Counted time of ended processes that their reaper's reaped time does not
+    /// show yet, per live ancestor that may reap them. A parent read just
+    /// before it reaped a child gone by its own read shows the child's time one
+    /// sample later.
     pending: HashMap<Identity, Vec<Counted>>,
-    /// The workspaces whose containers could not be read last time. Each
-    /// failure is logged once until a reading succeeds.
     unread_containers: HashSet<SpaceId>,
-    /// No container could be read last time. This is logged once too.
     containers_unreadable: bool,
-    /// The latest sample read every project's containers it tried, so its
-    /// memory holds all of theirs.
     containers_complete: bool,
-    /// How far each space's agent rose during its latest tool call.
     peaks: AgentPeaks,
 }
 
 impl WorkspaceUsages {
-    /// A failed or late sample forgets the previous one, so no CPU use spans
-    /// a gap in what was measured. Returns why the containers could not all
-    /// be read.
+    /// A failed or late sample forgets the previous one, so no CPU use spans a
+    /// gap in what was measured.
     pub fn record(
         &mut self,
         sample: Result<Sample>,
@@ -210,9 +179,6 @@ impl WorkspaceUsages {
         }
     }
 
-    /// Logs each workspace's failure once. A runtime that cannot be read
-    /// leaves its workspaces' usage as their processes'. Also returns why
-    /// each reading failed and what clears it.
     fn read_containers(
         &mut self,
         readings: ContainerReadings,
@@ -250,8 +216,6 @@ impl WorkspaceUsages {
         (read, missed)
     }
 
-    /// The next sample follows these processes until their parents reap
-    /// them.
     pub fn tracked(&self) -> Vec<(SpaceId, Identity)> {
         self.latest.as_ref().map_or_else(Vec::new, |latest| {
             latest
@@ -262,8 +226,7 @@ impl WorkspaceUsages {
         })
     }
 
-    /// Includes what ran outside the work slice. None once sampling stalled,
-    /// and when a container's reading failed, since the sample then misses
+    /// None when a container's reading failed, since the sample then misses
     /// what those containers hold.
     pub fn memory(&self, now: Instant) -> Option<SampledWork> {
         let latest = self.latest.as_ref()?;
@@ -282,13 +245,10 @@ impl WorkspaceUsages {
         })
     }
 
-    /// See [`AgentPeaks::rise_after_call`].
     pub fn rise_after_call(&mut self, space: &SpaceId, now: Instant) -> Option<u64> {
         self.peaks.rise_after_call(space, now)
     }
 
-    /// What of the usage of `id` its containers hold, as [`Self::get`]
-    /// counts it.
     pub fn containers(&self, id: &SpaceId, now: Instant) -> Option<ContainerUsage> {
         let latest = self.latest.as_ref()?;
         if now.duration_since(latest.time) > STALE {
@@ -297,15 +257,11 @@ impl WorkspaceUsages {
         self.containers.get(id).copied()
     }
 
-    /// None while the workspace has no processes or containers, or once
-    /// sampling stalled.
     pub fn get(&self, id: &SpaceId, now: Instant) -> Option<WorkspaceUsage> {
         self.fresh(now)?;
         self.usage.get(id).cloned()
     }
 
-    /// What the latest sample found of the workspace `id`, none while it
-    /// has no processes or containers, or once sampling stalled.
     pub fn sampled(&self, id: &SpaceId, now: Instant) -> Option<Sampled> {
         let latest = self.fresh(now)?;
         Some(Sampled {
@@ -315,51 +271,37 @@ impl WorkspaceUsages {
         })
     }
 
-    /// The latest sample, unless sampling stalled since.
     fn fresh(&self, now: Instant) -> Option<&Sample> {
         let latest = self.latest.as_ref()?;
         (now.duration_since(latest.time) <= STALE).then_some(latest)
     }
 }
 
-/// What a sample found of one workspace.
 pub struct Sampled {
     pub usage: WorkspaceUsage,
-    /// How many of its live processes ran each program.
     pub programs: BTreeMap<String, u32>,
-    /// When it was taken.
     pub taken_at: UnixTime,
 }
 
-/// What a sample found of one workspace, with the programs its processes
-/// ran.
 pub struct WorkspaceSample {
     pub usage: WorkspaceUsage,
-    /// As [`programs`](shoal_core::process::programs::programs) counts
-    /// them.
     pub programs: BTreeMap<String, u32>,
     pub sampled_at: UnixTime,
 }
 
-/// CPU nanoseconds an ended process had counted, waiting to be found in the
-/// reaped time of an ancestor.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Counted {
     pub nanoseconds: u64,
-    /// Its parent is the ancestor, which therefore reaps it. A process that
-    /// reaches the ancestor only through parents that ended too may have
-    /// been orphaned to init instead.
+    /// A process that reaches the ancestor only through parents that ended too
+    /// may have been orphaned to init instead.
     pub direct: bool,
-    /// It waited a sample already: a reaping that late is not expected.
     pub carried: bool,
 }
 
-/// A process that started since `previous` counts all its time, and one
-/// that exited counts until its parent reaps it. A process gone since
-/// counted its time already, and its nearest ancestor still in its
-/// workspace may have reaped it: what that ancestor's reaped time shows of
-/// it is not counted again, and what it does not show yet stays `pending`
-/// for one sample.
+/// A process gone since counted its time already, and its nearest ancestor
+/// still in its workspace may have reaped it: what that ancestor's reaped time
+/// shows of it is not counted again, and what it does not show yet stays
+/// `pending` for one sample.
 pub fn usage(
     previous: Option<&Sample>,
     current: &Sample,
@@ -388,7 +330,6 @@ pub fn usage(
         return usage;
     };
     let mut owed = routed_to_reapers(previous, current, pending);
-    // What waited for a live process is carried; an ended one passed it on.
     for (identity, counted) in pending.drain() {
         if current.processes.contains_key(&identity) {
             owed.entry(identity).or_default().extend(counted);
@@ -418,8 +359,6 @@ pub fn usage(
     usage
 }
 
-/// The PIDs of `current`'s commands and of the processes below them in
-/// their space.
 fn command_processes(current: &Sample) -> HashSet<u32> {
     let parents: HashMap<u32, (&SpaceId, u32)> = (current.processes.iter())
         .map(|(identity, (space, reading))| (identity.pid, (space, reading.parent)))
@@ -442,8 +381,6 @@ fn command_processes(current: &Sample) -> HashSet<u32> {
     below
 }
 
-/// The containers' CPU counts only once the processes' is `measured` over
-/// two samples.
 fn add_containers(
     usage: &mut HashMap<SpaceId, WorkspaceUsage>,
     containers: Vec<(SpaceId, ContainerUsage)>,
@@ -458,11 +395,9 @@ fn add_containers(
     }
 }
 
-/// How much of `counted` a reaper's reaped time, grown by `reaped`, shows,
-/// and what may still show next sample. A direct child is certainly in it,
-/// as far as it reaches. A deeper descendant is in it only when it fits
-/// whole in what the direct children leave; otherwise its ended parent did
-/// not reap it.
+/// A direct child is certainly in the reaped time, as far as it reaches. A
+/// deeper descendant is in it only when it fits whole in what the direct
+/// children leave; otherwise its ended parent did not reap it.
 pub fn reconcile(reaped: u64, mut counted: Vec<Counted>) -> (u64, Vec<Counted>) {
     counted.sort_by_key(|counted| !counted.direct);
     let mut left = reaped;
@@ -485,9 +420,6 @@ pub fn reconcile(reaped: u64, mut counted: Vec<Counted>) -> (u64, Vec<Counted>) 
     (reaped - left, waiting)
 }
 
-/// Routes what each gone process had counted, with what was `pending` for
-/// it, to the live process that may have reaped it: its nearest ancestor in
-/// the same workspace, reached through ancestors gone too.
 fn routed_to_reapers(
     previous: &Sample,
     current: &Sample,
@@ -518,8 +450,6 @@ fn routed_to_reapers(
             direct,
             carried: false,
         });
-        // What it awaited from its own children reaches the reaper through
-        // it.
         counted.extend(
             pending
                 .get(identity)
@@ -534,8 +464,6 @@ fn routed_to_reapers(
     routed
 }
 
-/// Reaches the live ancestor through `ended` ancestors and their parents,
-/// and says whether it is the parent itself.
 fn reaper<'a>(
     live: &HashMap<(&SpaceId, u32), &'a Identity>,
     ended: &HashMap<(&SpaceId, u32), u32>,
@@ -553,8 +481,6 @@ fn reaper<'a>(
     None
 }
 
-/// Also reads the processes of `tracked` that exited unreaped, whose
-/// environment no scan can read, and which processes are commands'.
 pub async fn sample(
     store: &crate::Store,
     inventories: &identity::Inventories,
@@ -604,11 +530,9 @@ pub fn state(identity: &Identity) -> Result<State> {
     })
 }
 
-/// Keeps each reading by the `state` its process is in once every reading is
-/// taken: a child reaped after its own reading may show in its parent's, so
-/// it counts as gone and its time as its reaper's. A process that exits
-/// after the scan is followed until reaped. A missed process counts only
-/// while unreaped, since one still running no longer carries the identity.
+/// A child reaped after its own reading may show in its parent's, so it counts
+/// as gone and its time as its reaper's. A missed process counts only while
+/// unreaped, since one still running no longer carries the identity.
 pub fn read(
     found: Vec<(SpaceId, Identity)>,
     missed: Vec<(SpaceId, Identity)>,
@@ -649,7 +573,6 @@ pub fn read(
     })
 }
 
-/// The PIDs of the commands Shoal runs in spaces besides their agents.
 fn command_pids(state: &shoal_store::State) -> Result<HashSet<u32>> {
     Ok((shoal_store::all_executions(state)?.into_iter())
         .filter(|execution| execution.agent.is_none())

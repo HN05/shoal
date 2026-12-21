@@ -1,6 +1,3 @@
-//! Adding files to a space on another machine: another space's files, from
-//! the machine that keeps them, and files a caller sends, each recorded on
-//! the machine of the space that takes it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 
@@ -19,22 +16,16 @@ use super::{AttachedFile, Attacher, NewFile};
 use crate::frames::OperationGuard;
 use crate::scope::Caller;
 
-/// The files of `space` that `names` and record `ids` select, or all of
-/// them when both are empty.
 pub struct FilesOf<'a> {
     pub space: &'a SpaceSelector,
     pub names: &'a [String],
     pub ids: &'a [i64],
 }
 
-/// The directory in the state directory where this machine keeps the files
-/// others send until they are attached.
 const RECEIVED: &str = "received";
 
-/// The directory in [`RECEIVED`] where uploaded files wait.
 const UPLOADED: &str = "uploaded";
 
-/// A file another machine or a caller sends, which this machine attaches.
 pub struct Received {
     pub space: SpaceSelector,
     pub name: String,
@@ -44,18 +35,12 @@ pub struct Received {
     pub attached_by: Attacher,
 }
 
-/// Where a received file comes from, which decides where it waits and the
-/// source it lists.
 pub enum Origin {
-    /// A copy of the file `record` of the space `source`, which the
-    /// machine that keeps it sends.
     Copied { source: SpaceId, record: i64 },
-    /// A file a caller sends as itself.
     Uploaded(UploadSource),
 }
 
 impl Received {
-    /// Refuses a file above the limit before any of its bytes are asked for.
     pub fn check_size(&self) -> Result<()> {
         ensure!(
             self.bytes <= MAX_FILE_BYTES,
@@ -76,17 +61,12 @@ impl Origin {
     }
 }
 
-/// Where a space runs: here, or on the machine that lists it, which knows
-/// it by this ID.
 enum Running {
     Here,
     Elsewhere(Box<Member>, SpaceSelector),
 }
 
 impl Spaces {
-    /// Attach to `to` copies of the files `from` selects, as
-    /// [`shoal_protocol::files::selected`] reads it. This machine keeps
-    /// them; `to` may run on another.
     pub async fn add_files_from(
         &self,
         daemon: &dyn Daemon,
@@ -107,9 +87,6 @@ impl Spaces {
         }
     }
 
-    /// Attach `files`, which are on this machine, to `space`, here or on
-    /// the machine it runs on, which this machine uploads each to as
-    /// `caller`.
     pub async fn add_files_anywhere(
         &self,
         daemon: &dyn Daemon,
@@ -128,7 +105,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses a space neither this machine nor the hub lists.
     async fn running(&self, daemon: &dyn Daemon, space: &SpaceSelector) -> Result<Running> {
         let missing = match self.space(space).await {
             Ok(_) => return Ok(Running::Here),
@@ -141,9 +117,6 @@ impl Spaces {
         Ok(Running::Elsewhere(Box::new(machine), space))
     }
 
-    /// Answers `request_id` first, which asks for the file, then again once
-    /// it has come whole and is attached, with its record. Holds `guard`
-    /// until then.
     pub async fn receive_attached_file(
         &self,
         daemon: &dyn Daemon,
@@ -162,7 +135,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Waits until no other file is being received.
     async fn take_file(
         &self,
         daemon: &dyn Daemon,
@@ -181,18 +153,18 @@ impl Spaces {
     }
 }
 
-/// Where a received file waits until it is attached: a copy in a directory
-/// of its source's space and record, an upload in one for all uploads, so
-/// that its path, which decides with its bytes whether adding it again
-/// keeps one copy, is the same each time. Dropping it deletes the file.
+/// A copy waits in a directory of its source's space and record, an upload in
+/// one for all uploads, so that its path, which decides with its bytes whether
+/// adding it again keeps one copy, is the same each time. Dropping it deletes
+/// the file.
 struct Staged {
     directory: PathBuf,
     path: PathBuf,
 }
 
 impl Staged {
-    /// Callers hold [`Spaces::receiving`], so whatever else is in `state`'s received
-    /// files was left by a receiving that a crash ended, and goes.
+    /// Callers hold [`Spaces::receiving`], so whatever else is in `state`'s
+    /// received files was left by a receiving that a crash ended, and goes.
     fn prepare(state: &Path, received: &Received) -> Result<Self> {
         let root = state.join(RECEIVED);
         if let Err(error) = std::fs::remove_dir_all(&root)
@@ -221,7 +193,6 @@ impl Drop for Staged {
     }
 }
 
-/// The file as `files add` takes it: Shoal's copy here, with its title.
 fn kept_copy(file: &AttachedFile) -> Result<NewFile> {
     let path = file
         .path()
@@ -232,8 +203,6 @@ fn kept_copy(file: &AttachedFile) -> Result<NewFile> {
     })
 }
 
-/// Send each file to `machine`, which attaches it to `space`; their records
-/// as this machine reads them.
 async fn send_files(
     daemon: &dyn Daemon,
     machine: &Member,
@@ -263,8 +232,6 @@ async fn send_files(
     Ok(added)
 }
 
-/// Upload each of `files` to `machine`, which attaches it to `space` as
-/// `caller` sent it; their records as this machine reads them.
 async fn upload_files(
     daemon: &dyn Daemon,
     machine: &Member,
@@ -294,8 +261,6 @@ async fn upload_files(
     Ok(added)
 }
 
-/// The records `sent`, another machine's answer to a file it took, gives,
-/// as this machine reads them.
 fn records_kept_on(machine: &Member, sent: Body) -> Result<Vec<AttachedFile>> {
     let Body::AttachedFiles(mut records) = sent else {
         return Err(anyhow!(
@@ -307,9 +272,8 @@ fn records_kept_on(machine: &Member, sent: Body) -> Result<Vec<AttachedFile>> {
     Ok(records)
 }
 
-/// Read into the new file `path` until the sender ends its side, which an
-/// interrupted sending ends too; refuses a file that came without all its
-/// `bytes`.
+/// An interrupted sending ends the sender's side too, so a file that came
+/// without all its `bytes` is refused.
 async fn receive_whole(stream: &mut UnixStream, path: &Path, bytes: u64) -> Result<()> {
     crate::carried_commits::receive_file(stream, path).await?;
     let received = std::fs::metadata(path)?.len();
@@ -321,7 +285,6 @@ async fn receive_whole(stream: &mut UnixStream, path: &Path, bytes: u64) -> Resu
     Ok(())
 }
 
-/// The last part of `name`, which a sender may give as a path.
 fn file_name(name: &str) -> Result<&str> {
     Path::new(name)
         .file_name()

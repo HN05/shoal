@@ -9,12 +9,10 @@ use crate::{
     shoal_dirs::{Contents, ShoalDir},
 };
 
-/// A day ago, before which copies go in these tests.
 fn cutoff() -> SystemTime {
     SystemTime::now() - Duration::from_secs(24 * 3600)
 }
 
-/// Write a copy at `space/file`, last written at `at`.
 fn copy(dir: &ShoalDir, space: &str, file: &str, at: SystemTime) -> PathBuf {
     let directory = dir.root().join(space).join(file);
     std::fs::create_dir_all(&directory).unwrap();

@@ -10,8 +10,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
-/// A copy fetched `age` ago, and stamped then, of a file of a workspace of a
-/// new repository.
 async fn fetched(temp: &Path, manager: &Fixture, name: &str, age: Duration) -> PathBuf {
     let checkout = repository(temp, name);
     let repo = manager

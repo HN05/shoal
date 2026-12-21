@@ -1,4 +1,3 @@
-//! How long attached files stay. See `docs/design/cleanup.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +9,6 @@ use super::{FilesHome, HomeKey, Space, records};
 use crate::{log, model::Repository, time::UnixTime};
 
 impl Spaces {
-    /// Runs once the repository's workspaces are gone.
     pub async fn delete_repository_files(&self, repo: &Repository) -> Result<()> {
         let _files = self.gates.lock_message_files(&repo.id).await;
         // Records outlive the copies a failed deletion leaves, so they stay
@@ -23,8 +21,6 @@ impl Spaces {
             .await
     }
 
-    /// After the space's `cleanup.restore.retention_days`, or the global
-    /// setting's when its own cannot be read.
     pub async fn removed_files_expiry(
         &self,
         daemon: &dyn Daemon,
@@ -47,8 +43,8 @@ impl Spaces {
     }
 
     /// Deletes them only when no record names a copy in them, as once `shoal
-    /// files rm` deleted them all, since no expiry would delete them later.
-    /// A failure is logged, since the removal already happened.
+    /// files rm` deleted them all, since no expiry would delete them later. A
+    /// failure is logged, since the removal already happened.
     pub async fn delete_unrecorded_files(&self, daemon: &dyn Daemon, space: &Space) {
         if let Err(error) = self.try_delete_unrecorded_files(daemon, space).await {
             log!("attached files of {} not deleted: {error:#}", space.name);
@@ -69,8 +65,6 @@ impl Spaces {
         tokio::task::spawn_blocking(move || layout.remove_kept(&id, &[])).await?
     }
 
-    /// Includes removed spaces that never had an expiry. A failure keeps
-    /// what it concerns for the next pass and does not skip the rest.
     pub async fn expire_results(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut failed = Vec::new();
         for key in self.files_homes(daemon).await? {
@@ -92,15 +86,12 @@ impl Spaces {
         Ok(())
     }
 
-    /// Those that attached them first come first.
     pub async fn kept_results(&self) -> Result<Vec<Space>> {
         Ok(records::kept(&self.store.state()))
     }
 
-    /// Deletes only where `holds` says the files or their directories are,
-    /// as on a filesystem low on space. The place is checked with the files
-    /// gate held, so a move of the repository's directory cannot come
-    /// between.
+    /// The place is checked with the files gate held, so a move of the
+    /// repository's directory cannot come between.
     pub async fn delete_results_in(
         &self,
         daemon: &dyn Daemon,
@@ -124,8 +115,7 @@ impl Spaces {
         Ok(there)
     }
 
-    /// Deletes the files, then their records. Callers hold the gate of its
-    /// files.
+    /// Callers hold the gate of its files.
     async fn delete_kept_files(&self, home: &FilesHome, space_id: SpaceId) -> Result<()> {
         let (layout, id) = (home.layout(), space_id.clone());
         let copies = self.kept_copies(&space_id).await?;

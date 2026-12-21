@@ -1,5 +1,3 @@
-//! Files attached to spaces: Shoal's copies, kept beside a repository's
-//! workspaces, and the store's record of each.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
@@ -36,21 +34,14 @@ pub use shoal_protocol::files::{
     check_path, check_sent, missing_selection,
 };
 
-/// The space whose attached files a request names: one that exists, or a
-/// removed space whose files are kept.
 #[derive(Debug, Clone)]
 pub struct Space {
     pub id: SpaceId,
     pub name: String,
-    /// None for a chat without a repository, whose files `root_dir` keeps.
     pub repository_id: Option<RepositoryId>,
-    /// The `root_dir` a chat without a repository started in, which keeps
-    /// its files. None for a space of a repository.
     pub root_dir: Option<PathBuf>,
 }
 
-/// Which home keeps attached files: a repository's directory, or a
-/// `root_dir` for the chats without a repository.
 #[derive(Debug, Clone)]
 pub enum HomeKey {
     Repository(Repository),
@@ -65,7 +56,6 @@ impl HomeKey {
         }
     }
 
-    /// As records name it.
     pub fn root_dir(&self) -> Option<String> {
         match self {
             Self::Repository(_) => None,
@@ -106,13 +96,11 @@ impl<W: crate::model::RepositoryPart> From<crate::model::Space<W>> for Space {
     }
 }
 
-/// Tells copies of added files from a message that is only its files.
 const ADDED: &str = "shoal files add";
 
 const HANDOFF: &str = "shoal convert agent";
 
-/// Copies off the async runtime. Callers hold the gate of the repository's
-/// attached files.
+/// Callers hold the gate of the repository's attached files.
 pub async fn keep(
     layout: Layout,
     space_id: &SpaceId,
@@ -123,8 +111,7 @@ pub async fn keep(
     tokio::task::spawn_blocking(move || layout.keep(&id, &message, &files)).await?
 }
 
-/// Copies the files the space hands the user among its results, off the
-/// async runtime. Callers hold the gate of the repository's attached files.
+/// Callers hold the gate of the repository's attached files.
 async fn copy_for_user(
     layout: Layout,
     space_id: &SpaceId,
@@ -135,9 +122,7 @@ async fn copy_for_user(
     tokio::task::spawn_blocking(move || layout.keep_results(&id, &message, &files)).await?
 }
 
-/// Deletes the copies of refused files, such as those for a workspace
-/// removed while they were made. A failure only logs: the refusal is what
-/// the sender hears.
+/// A failure only logs: the refusal is what the sender hears.
 pub async fn discard(kept: Kept) {
     let discarded = tokio::task::spawn_blocking(move || kept.discard()).await;
     if let Err(error) = discarded
@@ -149,7 +134,6 @@ pub async fn discard(kept: Kept) {
 }
 
 impl Spaces {
-    /// Deletes the copies made for a message `queue` refuses.
     pub async fn queue_attached<Queue, Queued, T>(
         &self,
         daemon: &dyn Daemon,
@@ -171,8 +155,6 @@ impl Spaces {
         queued
     }
 
-    /// The agent a request comes from, whatever its space, else the user.
-    /// Another machine names the agent of a caller it vouches for.
     pub async fn attacher(&self, daemon: &dyn Daemon, caller: &Caller) -> Attacher {
         if let Some(vouched) = &caller.vouched {
             return vouched.agent.clone().unwrap_or(Attacher::User);
@@ -188,25 +170,21 @@ impl Spaces {
         }
     }
 
-    /// Includes the files kept for a removed space of that ID. Oldest first.
     pub async fn attached_files(&self, selector: &SpaceSelector) -> Result<Vec<AttachedFile>> {
         let (space, _) = self.file_space(selector).await?;
         Ok(records::list(&self.store.state(), &space.id))
     }
 
-    /// For an alert to send. This machine keeps the copies.
     pub async fn sent_files(&self, paths: Vec<PathBuf>) -> Result<Vec<SentFile>> {
         let records = records::at(&self.store.state(), &paths);
         Ok(records.iter().map(SentFile::from).collect())
     }
 
-    /// Keeps their order. A file whose record is gone drops out.
     pub async fn kept_sent_files(&self, files: Vec<SentFile>) -> Result<Vec<SentFile>> {
         let records = records::sent(&self.store.state(), &files);
         Ok(records.iter().map(SentFile::from).collect())
     }
 
-    /// Falls back to the removed space of that ID whose files are kept.
     pub async fn file_space(&self, selector: &SpaceSelector) -> Result<(Space, SpaceId)> {
         let error = match self.space(selector).await {
             Ok(space) => {
@@ -278,9 +256,8 @@ impl Spaces {
         })
     }
 
-    /// Keeps each file's title and who attached it, and returns each one's
-    /// record ID with its copy's record. The originals stay with `from`, so
-    /// what refers to them keeps them for as long as it does.
+    /// The originals stay with `from`, so what refers to them keeps them for as
+    /// long as it does.
     pub async fn copy_attached_files(
         &self,
         daemon: &dyn Daemon,
@@ -303,8 +280,6 @@ impl Spaces {
         Ok(copied)
     }
 
-    /// With `names` or `ids`, deletes only those. A name or record the space
-    /// does not have deletes nothing.
     pub async fn remove_attached_files(
         &self,
         daemon: &dyn Daemon,
@@ -330,9 +305,7 @@ impl Spaces {
         self.delete_files(&home, files).await
     }
 
-    /// Takes the files of every removed space, and of every workspace with no
-    /// execution that runs or whose end is unresolved. No execution starts
-    /// while a repository's files are chosen and deleted.
+    /// No execution starts while a repository's files are chosen and deleted.
     pub async fn remove_idle_files(&self, daemon: &dyn Daemon) -> Result<Vec<AttachedFile>> {
         let mut deleted = Vec::new();
         for key in self.files_homes(daemon).await? {
@@ -354,8 +327,7 @@ impl Spaces {
             .collect())
     }
 
-    /// Deletes the copies first, then their records. Callers hold the gate
-    /// of the home's attached files.
+    /// Callers hold the gate of the home's attached files.
     async fn delete_files(
         &self,
         home: &FilesHome,
@@ -376,8 +348,6 @@ impl Spaces {
         Ok(files)
     }
 
-    /// Attaches without a message. Adding the same files again keeps their
-    /// copies, with any new title.
     pub async fn add_attached_files(
         &self,
         daemon: &dyn Daemon,
@@ -388,7 +358,6 @@ impl Spaces {
         (self.add_files_as(daemon, selector, files, attacher, FileSource::Added)).await
     }
 
-    /// [`Self::add_attached_files`], listing the files under `source`.
     async fn add_files_as(
         &self,
         daemon: &dyn Daemon,
@@ -404,9 +373,6 @@ impl Spaces {
         (self.record_or_discard(&space.id, source, attacher, kept)).await
     }
 
-    /// Copies the files of an agent's session for a handoff, whatever their
-    /// size. Files unchanged since an earlier handoff copied them keep their
-    /// copies.
     pub async fn attach_session_files(
         &self,
         daemon: &dyn Daemon,
@@ -421,7 +387,6 @@ impl Spaces {
         (self.record_or_discard(&space.id, source, &Attacher::User, kept)).await
     }
 
-    /// Deletes the copies when recording them fails.
     async fn record_or_discard(
         &self,
         space_id: &SpaceId,
@@ -457,7 +422,6 @@ impl Spaces {
             .await
     }
 
-    /// Marked as this daemon's.
     pub fn outside_files_layout(&self, root_dir: &std::path::Path) -> Layout {
         Layout::outside_repositories(root_dir, &self.root_dir_owner())
     }
@@ -471,8 +435,6 @@ impl Spaces {
         .await
     }
 
-    /// The repository's directory, or for a chat without one the `root_dir`
-    /// it started in, or else the configured one.
     pub async fn home_of(
         &self,
         daemon: &dyn Daemon,
@@ -515,8 +477,6 @@ impl Spaces {
         Ok((home, guard))
     }
 
-    /// Refuses unless the workspace is still there and not being removed, or
-    /// the chat still runs.
     pub async fn lock_files(
         &self,
         daemon: &dyn Daemon,
@@ -543,8 +503,6 @@ impl Spaces {
     }
 }
 
-/// The copies made for a message until it is sent. They go with their
-/// records if it is refused, while the space's files stay locked.
 struct UnsentCopies {
     store: crate::store::Store,
     kept: Kept,
@@ -553,8 +511,7 @@ struct UnsentCopies {
 }
 
 impl Unsent for UnsentCopies {
-    /// Keeps reused copies. A failure only logs: the message's refusal is
-    /// what its sender hears.
+    /// A failure only logs: the message's refusal is what its sender hears.
     fn forget(self: Box<Self>) -> BoxFuture<'static, ()> {
         Box::pin(async move {
             if self.kept.reused() {

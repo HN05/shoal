@@ -1,6 +1,5 @@
-//! The store's records of attached files. A space is gone when no space
-//! has its ID; its `removed_space_files` record says how long its files
-//! stay.
+//! A space is gone when no space has its ID; its `removed_space_files` record
+//! says how long its files stay.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::FileEventKind;
@@ -19,8 +18,6 @@ use super::{
 use shoal_protocol::files::SentFile;
 use shoal_protocol::space_names::SpaceName;
 
-/// The attached file `file` records, with when its removed space's files
-/// go.
 fn attached(state: &State, file: &SpaceFileRow) -> AttachedFile {
     let StoredSpaceFile {
         space,
@@ -52,7 +49,6 @@ fn attached(state: &State, file: &SpaceFileRow) -> AttachedFile {
     }
 }
 
-/// The space `file` names, as it was when it attached the file.
 fn space(file: &SpaceFileRow) -> Space {
     Space {
         id: file.space_id.clone(),
@@ -62,9 +58,6 @@ fn space(file: &SpaceFileRow) -> Space {
     }
 }
 
-/// Runs in the caller's transaction. A copy already recorded, as when the
-/// same files are sent again, keeps its record and takes any new title.
-/// Nothing is recorded for a space that is gone.
 pub fn record(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -92,7 +85,6 @@ pub fn record(
     Ok(())
 }
 
-/// What the copies one attachment records share.
 struct Attached<'a> {
     space_id: &'a SpaceId,
     home: &'a Home,
@@ -131,8 +123,6 @@ fn insert(tx: &Write<'_>, attached: &Attached<'_>, copy: &Copy) -> Result<()> {
     Ok(())
 }
 
-/// Where the space `id` keeps the files it attaches, and under what name
-/// and parent; none for a space that is gone.
 struct Home {
     name: SpaceName,
     parent_id: SpaceId,
@@ -152,7 +142,6 @@ fn home(state: &State, id: &SpaceId) -> Option<Home> {
     })
 }
 
-/// Give `file` the new `title`, when there is one.
 fn retitle(tx: &Write<'_>, mut file: SpaceFileRow, title: Option<&str>) {
     let Some(title) = title else {
         return;
@@ -161,7 +150,6 @@ fn retitle(tx: &Write<'_>, mut file: SpaceFileRow, title: Option<&str>) {
     tx.put(&SpaceFileWriter::new(), file);
 }
 
-/// Change each file of `files` as `change` does.
 fn change_each(tx: &Write<'_>, files: Vec<SpaceFileRow>, change: impl Fn(&mut SpaceFileRow)) {
     for mut file in files {
         change(&mut file);
@@ -169,7 +157,6 @@ fn change_each(tx: &Write<'_>, files: Vec<SpaceFileRow>, change: impl Fn(&mut Sp
     }
 }
 
-/// The files of the space `id`, to change.
 fn owned(tx: &Write<'_>, id: &SpaceId) -> Vec<SpaceFileRow> {
     let state = tx.state();
     (shoal_store::space_files::files_of(&state, id).into_iter())
@@ -177,7 +164,6 @@ fn owned(tx: &Write<'_>, id: &SpaceId) -> Vec<SpaceFileRow> {
         .collect()
 }
 
-/// Give the files of the space `id` its name `name`.
 fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) {
     let files: Vec<SpaceFileRow> = (owned(tx, id).into_iter())
         .filter(|file| file.record.space != *name)
@@ -185,13 +171,10 @@ fn rename(tx: &Write<'_>, id: &SpaceId, name: &SpaceName) {
     change_each(tx, files, |file| file.record.space = name.clone());
 }
 
-/// The name of the space `id`, none for one that is gone.
 fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
     shoal_store::space_records::name_of(state, id)
 }
 
-/// Each space without a repository whose files are kept, with its name and
-/// the directory it ran in, by ID.
 pub(crate) fn outside_homes(state: &State) -> Vec<(SpaceId, SpaceName, Option<PathBuf>)> {
     let mut homes: Vec<_> = (shoal_store::space_files::files(state).into_iter())
         .filter(|file| file.repository_id.is_none())
@@ -203,8 +186,6 @@ pub(crate) fn outside_homes(state: &State) -> Vec<(SpaceId, SpaceName, Option<Pa
     homes
 }
 
-/// Returns the copies' records in their order. Refuses copies of a space
-/// that went meanwhile, which records none of them.
 pub(super) fn record_all(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -223,7 +204,6 @@ pub(super) fn record_all(
         .collect()
 }
 
-/// In their order. A copy whose record is gone drops out.
 pub(super) fn at(state: &State, paths: &[PathBuf]) -> Vec<AttachedFile> {
     (paths.iter())
         .filter_map(|path| shoal_store::space_files::file_at(state, path))
@@ -231,7 +211,6 @@ pub(super) fn at(state: &State, paths: &[PathBuf]) -> Vec<AttachedFile> {
         .collect()
 }
 
-/// In their order. A file whose record is gone drops out.
 pub(super) fn sent(state: &State, files: &[SentFile]) -> Vec<AttachedFile> {
     (files.iter())
         .filter_map(|sent| {
@@ -241,7 +220,6 @@ pub(super) fn sent(state: &State, files: &[SentFile]) -> Vec<AttachedFile> {
         .collect()
 }
 
-/// Oldest first.
 pub(super) fn list(state: &State, space_id: &SpaceId) -> Vec<AttachedFile> {
     (shoal_store::space_files::files_of(state, space_id).into_iter())
         .map(|file| attached(state, file))
@@ -252,7 +230,6 @@ pub fn count(state: &State, space_id: &SpaceId) -> usize {
     shoal_store::space_files::files_of(state, space_id).len()
 }
 
-/// The files kept in `home`, oldest first.
 fn in_home<'a>(state: &'a State, home: &HomeKey) -> impl Iterator<Item = &'a SpaceFileRow> {
     let (repository, root_dir) = (home.repository_id(), home.root_dir().map(PathBuf::from));
     (shoal_store::space_files::files(state).into_iter()).filter(move |file| {
@@ -260,8 +237,6 @@ fn in_home<'a>(state: &'a State, home: &HomeKey) -> impl Iterator<Item = &'a Spa
     })
 }
 
-/// Files whose workspace has no recorded execution, running or unresolved,
-/// and that no running chat owns. Oldest first.
 pub(super) fn idle(state: &State, home: &HomeKey) -> Vec<AttachedFile> {
     let running = crate::executions::spaces_with_executions(state);
     (in_home(state, home))
@@ -292,7 +267,6 @@ pub(super) fn gone_space(state: &State, id: &SpaceId) -> Option<(Space, SpaceId)
         .map(|file| (space(file), file.parent_id.clone()))
 }
 
-/// Those that attached them first come first.
 pub(super) fn kept(state: &State) -> Vec<Space> {
     let present = present(state);
     let mut seen = HashSet::new();
@@ -309,9 +283,8 @@ pub fn kept_ids(state: &State) -> Vec<SpaceId> {
     ids
 }
 
-/// Includes spaces that never had an expiry. The record stays until the
-/// files are deleted, so a failed deletion still lists them as the
-/// space's.
+/// The record stays until the files are deleted, so a failed deletion still
+/// lists them as the space's.
 pub(super) fn expired(state: &State, home: &HomeKey) -> Vec<SpaceId> {
     let present = present(state);
     let now = crate::time::UnixTime::now();
@@ -328,7 +301,6 @@ pub(super) fn expired(state: &State, home: &HomeKey) -> Vec<SpaceId> {
     ids
 }
 
-/// The spaces this machine has, whose files no removal keeps.
 fn present(state: &State) -> HashSet<SpaceId> {
     shoal_store::spaces::ids(state).into_iter().collect()
 }
@@ -338,7 +310,6 @@ pub(super) fn any_in(state: &State, directories: &[PathBuf]) -> bool {
         .any(|file| (directories.iter()).any(|directory| file.path.starts_with(directory)))
 }
 
-/// Forget the files `ids`, journaling each.
 pub(super) fn forget(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         let file = shoal_store::space_files::file(&tx.state(), *id).cloned();
@@ -349,7 +320,6 @@ pub(super) fn forget(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// Forget `file`, journaling its removal.
 fn remove(tx: &Write<'_>, file: &SpaceFileRow) -> Result<()> {
     shoal_store::journal::file_event(tx, FileEventKind::Removed, file)?;
     tx.remove(&SpaceFileWriter::new(), &Key::new(file.id.to_string()));
@@ -364,9 +334,8 @@ pub(super) fn forget_space(tx: &Write<'_>, space_id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The files keep the space's last name. Moves those it was the parent of to
-/// its own parent. Runs in the transaction that deletes the space's record,
-/// before the record goes.
+/// Runs in the transaction that deletes the space's record, before the record
+/// goes.
 pub fn keep_removed(
     tx: &Write<'_>,
     space_id: &SpaceId,
@@ -389,7 +358,6 @@ pub fn keep_removed(
     Ok(())
 }
 
-/// As when `files rm` deleted them all.
 pub(super) fn forget_expired(tx: &Write<'_>) -> Result<()> {
     let state = tx.state();
     let now = crate::time::UnixTime::now();
@@ -404,8 +372,6 @@ pub(super) fn forget_expired(tx: &Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Under the space's name and parent now, in the transaction that records
-/// the restore.
 pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(name) = space_name(&tx.state(), id) {
         rename(tx, id, &name);
@@ -416,7 +382,6 @@ pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Keeps them at least until `until`, while a restore of the space runs.
 pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -> Result<()> {
     let removed = shoal_store::space_files::removed_files(&tx.state(), space_id).cloned();
     if let Some(mut removed) = removed.filter(|removed| removed.expires_at < until) {
@@ -426,7 +391,6 @@ pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -
     Ok(())
 }
 
-/// The files of the spaces below the space `id` keep its parent as theirs.
 fn reparent(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let state = tx.state();
     let parent = crate::tree::parent_id(&state, id)?;
@@ -470,8 +434,6 @@ pub fn rebase(
     Ok(())
 }
 
-/// The files of the chat `id`, which has no repository, follow it to the
-/// root `root_dir` it runs in now.
 pub(crate) fn rehome(tx: &Write<'_>, id: &SpaceId, root_dir: &Path) {
     let files: Vec<SpaceFileRow> = (owned(tx, id).into_iter())
         .filter(|file| file.repository_id.is_none())

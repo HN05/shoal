@@ -1,6 +1,3 @@
-//! Where attached files are kept: beside a repository's workspaces, or in
-//! `root_dir` for the chats without a repository. See
-//! `docs/design/coordination.md`.
 use shoal_ids::space_ids::SpaceId;
 use std::{
     io::ErrorKind,
@@ -18,7 +15,6 @@ use crate::{
 use shoal_daemon_base::file_copies::{incomplete_copies, keep_copies};
 use shoal_protocol::files::SessionCopy;
 
-/// Keeps what workspaces handed back. No workspace ID names it.
 const RESULTS: &str = "results";
 
 #[derive(Debug, Clone)]
@@ -33,7 +29,6 @@ impl Layout {
         }
     }
 
-    /// Marked as those of the daemon whose state directory is `state`.
     pub fn outside_repositories(root_dir: &Path, state: &Path) -> Self {
         Self {
             dir: ShoalDir::outside_repositories(root_dir, state, Contents::Attachments),
@@ -44,7 +39,6 @@ impl Layout {
         self.dir.root()
     }
 
-    /// None unless this Shoal created the directory for its owner.
     pub fn own_root(&self) -> Option<&Path> {
         self.dir.is_own().then(|| self.root())
     }
@@ -54,7 +48,6 @@ impl Layout {
         (self.dir.is_own() && directory.is_dir()).then_some(directory)
     }
 
-    /// Creates the marked directory when it is missing.
     pub fn prepare(&self, id: &SpaceId) -> Result<PathBuf> {
         self.dir.create()?;
         let directory = self.root().join(id);
@@ -87,7 +80,6 @@ impl Layout {
         Ok(kept)
     }
 
-    /// Such as with its completion or an alert.
     pub fn keep_results(
         &self,
         workspace_id: &SpaceId,
@@ -98,7 +90,6 @@ impl Layout {
         self.keep_in(&directory, workspace_id, message, files, Limit::Sent)
     }
 
-    /// Refuses each file as `limit` says.
     fn keep_in(
         &self,
         directory: &Path,
@@ -153,9 +144,6 @@ impl Layout {
         })
     }
 
-    /// Also deletes the directories that held only it. Refuses a path that
-    /// is not inside this repository's attached files, or leaves them
-    /// through a symbolic link.
     pub fn delete_copy(&self, path: &Path) -> Result<()> {
         self.dir.ensure_own()?;
         let shown = path.display();
@@ -179,7 +167,6 @@ impl Layout {
         Ok(())
     }
 
-    /// Its own directory, and the results it handed back.
     pub fn kept(&self, space_id: &SpaceId) -> [PathBuf; 2] {
         [
             self.root().join(space_id),
@@ -187,8 +174,8 @@ impl Layout {
         ]
     }
 
-    /// Also deletes the `copies` its records name elsewhere, as a restored
-    /// workspace keeps those of the ID it had before.
+    /// A restored workspace keeps the copies of the ID it had before, so
+    /// `copies` names them elsewhere.
     pub fn remove_kept(&self, space_id: &SpaceId, copies: &[PathBuf]) -> Result<()> {
         if !self.dir.is_own() {
             return Ok(());
@@ -205,8 +192,6 @@ impl Layout {
         Ok(())
     }
 
-    /// Its directory must stay there through any symbolic link. A directory
-    /// that is gone holds nothing to delete.
     fn contains(&self, path: &Path) -> bool {
         path.starts_with(self.root())
             && path
@@ -224,7 +209,6 @@ impl Layout {
         }
     }
 
-    /// Runs when the repository goes.
     pub fn remove(&self) -> Result<()> {
         self.dir.remove()
     }
@@ -232,9 +216,7 @@ impl Layout {
 
 #[derive(Clone, Copy)]
 enum Limit {
-    /// What a message cannot send, as [`super::check_path`] refuses it.
     Sent,
-    /// Anything but an absolute path to a file.
     None,
 }
 
@@ -252,20 +234,17 @@ impl Limit {
     }
 }
 
-/// As its record keeps it.
 #[derive(Debug, Clone)]
 pub struct Copy {
     pub path: PathBuf,
     pub bytes: u64,
     pub title: Option<String>,
-    /// Set for a handoff's copy.
     pub session: Option<shoal_protocol::files::SessionCopy>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Kept {
     pub copies: Vec<Copy>,
-    /// None when the copies were reused.
     created: Option<PathBuf>,
     workspace: PathBuf,
 }
@@ -275,9 +254,6 @@ impl Kept {
         self.created.is_none()
     }
 
-    /// For a message that was not queued, as when the workspace was removed
-    /// while the files were copied. Also deletes the workspace's directory
-    /// when nothing else is left in it.
     pub fn discard(self) -> Result<()> {
         if let Some(created) = &self.created {
             remove_dir(created)?;

@@ -1,8 +1,6 @@
 use super::*;
 use tokio::io::AsyncWriteExt as _;
 
-/// What `receive_whole` makes of `sent` from a sender that then ends its
-/// side, as an interrupted one does, for a file of `bytes`.
 async fn received(sent: &[u8], bytes: u64) -> (Result<()>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let (mut sender, mut receiver) = UnixStream::pair().unwrap();
@@ -44,7 +42,6 @@ fn received_from(record: i64) -> Received {
 #[test]
 fn staging_a_file_takes_what_a_crash_left_and_goes_when_dropped() {
     let state = tempfile::tempdir().unwrap();
-    // What a receiving that a crash ended left.
     let left = Staged::prepare(state.path(), &received_from(1)).unwrap();
     std::fs::write(&left.path, b"find").unwrap();
     std::mem::forget(left);

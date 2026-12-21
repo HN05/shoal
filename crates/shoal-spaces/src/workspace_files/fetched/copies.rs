@@ -1,5 +1,3 @@
-//! The fetched copies in one directory of them: `<space id>/<file id>/`,
-//! each holding the file a fetch wrote, or the part it is writing.
 use std::{
     io::ErrorKind,
     path::Path,
@@ -14,15 +12,13 @@ use crate::{
     shoal_dirs::{ShoalDir, remove_dir, remove_file, remove_if_empty},
 };
 
-/// Also deletes the space directories they leave empty. Keeps `dir` and its
-/// mark, which a fetch under way writes below. A directory Shoal did not
-/// create stays. Returns whether any went.
+/// Keeps `dir` and its mark, which a fetch under way writes below. A directory
+/// Shoal did not create stays.
 pub fn remove_written_before(dir: &ShoalDir, cutoff: SystemTime) -> Result<bool> {
     remove_copies(dir, |path| Ok(last_written(path)? < cutoff))
 }
 
-/// Deletes the copies a fetch finished writing and nobody changed since,
-/// which the machine that keeps their source can give again.
+/// The machine that keeps their source can give these copies again.
 pub fn remove_unchanged(dir: &ShoalDir) -> Result<bool> {
     remove_copies(dir, |path| {
         Ok(is_real_dir(path)?
@@ -30,7 +26,6 @@ pub fn remove_unchanged(dir: &ShoalDir) -> Result<bool> {
     })
 }
 
-/// Keeps `dir` and its mark. Returns whether any went.
 fn remove_copies(dir: &ShoalDir, goes: impl Fn(&Path) -> Result<bool>) -> Result<bool> {
     if !dir.is_own() {
         return Ok(false);
@@ -52,7 +47,6 @@ fn remove_copies(dir: &ShoalDir, goes: impl Fn(&Path) -> Result<bool>) -> Result
     Ok(removed)
 }
 
-/// Returns whether it did.
 fn remove_if(path: &Path, goes: impl Fn(&Path) -> Result<bool>) -> Result<bool> {
     if !goes(path)? {
         return Ok(false);
@@ -65,7 +59,7 @@ fn remove_if(path: &Path, goes: impl Fn(&Path) -> Result<bool>) -> Result<bool> 
 }
 
 /// A copy's directory changes when a fetch writes into it, and its file when
-/// the user edits it. Long ago for what is already gone.
+/// the user edits it.
 fn last_written(path: &Path) -> Result<SystemTime> {
     let mut latest = modified(path)?;
     if is_real_dir(path)? {
@@ -76,7 +70,6 @@ fn last_written(path: &Path) -> Result<SystemTime> {
     Ok(latest)
 }
 
-/// Never what a symbolic link names.
 fn modified(path: &Path) -> Result<SystemTime> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata
@@ -87,7 +80,6 @@ fn modified(path: &Path) -> Result<SystemTime> {
     }
 }
 
-/// Never through a symbolic link.
 fn is_real_dir(path: &Path) -> Result<bool> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) => Ok(metadata.is_dir()),
@@ -96,7 +88,6 @@ fn is_real_dir(path: &Path) -> Result<bool> {
     }
 }
 
-/// None once the directory is gone.
 fn entries(directory: &Path) -> Result<Vec<std::path::PathBuf>> {
     let read = match std::fs::read_dir(directory) {
         Ok(read) => read,

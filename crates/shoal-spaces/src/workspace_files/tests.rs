@@ -68,7 +68,6 @@ async fn deleting_every_workspaces_files_spares_active_ones() {
     let create =
         |name: &str| manager.create_workspace(idle.repository_id(), name.into(), None, None, None);
     let active = create("active").await.unwrap();
-    // An execution whose end the daemon could not confirm may still run.
     let unresolved = create("unresolved").await.unwrap();
     let file = temp.path().join("notes.md");
     std::fs::write(&file, "plan").unwrap();
@@ -129,7 +128,6 @@ async fn deleting_refuses_a_copy_whose_directory_was_replaced() {
         )
         .await
         .unwrap();
-    // The copy's directory now leads elsewhere, to a file of the same name.
     let elsewhere = temp.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     std::fs::write(elsewhere.join("notes.md"), "keep me").unwrap();
@@ -187,8 +185,6 @@ async fn expiry_refuses_results_whose_directory_was_replaced() {
         )
         .await
         .unwrap();
-    // The results directory now leads elsewhere, to a directory of the
-    // workspace's ID.
     let results = result
         .ancestors()
         .find(|path| path.ends_with("results"))
@@ -217,7 +213,6 @@ async fn a_completion_hands_back_a_bounded_number_of_files() {
     let manager = Fixture::new().await;
     let temp = &manager.root;
     let audit = workspace(temp, &manager).await;
-    // Each file exists, so only the count can refuse them.
     let results = (0..=shoal_protocol::files::MAX_RESULTS)
         .map(|n| {
             let path = temp.path().join(format!("{n}.md"));
@@ -310,7 +305,6 @@ async fn copying_again_refuses_a_workspace_directory_that_was_replaced() {
         )
         .await
         .unwrap();
-    // The workspace's directory now leads elsewhere, where a copy is gone.
     let directory = added[0]
         .path()
         .unwrap()
@@ -358,7 +352,6 @@ async fn sent_files_relayed_back_take_their_copies_paths_by_id() {
         )
         .await
         .unwrap();
-    // The records as another machine read them, and one removed since.
     let elsewhere = |id: i64| SentFile {
         id,
         space: workspace.id.clone(),
@@ -397,7 +390,6 @@ async fn handing_back_a_changed_file_completes_again() {
         )
         .await
         .unwrap();
-    // The same file again changes nothing.
     let again = manager
         .spaces
         .mark_space_done(
@@ -450,7 +442,6 @@ async fn files_that_fail_to_go_with_their_repository_stay_recorded() {
         )
         .await
         .unwrap();
-    // The copy's directory refuses to give it up.
     let directory = added[0].path().unwrap().parent().unwrap().to_owned();
     std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500)).unwrap();
     let repo = manager
@@ -562,7 +553,6 @@ async fn removal_deletes_the_directories_of_files_already_deleted() {
     let directory = added.path().unwrap().ancestors().nth(3).unwrap().to_owned();
     assert!(directory.ends_with(workspace.id.as_str()));
     assert!(!directory.exists(), "deleting its last copy empties it");
-    // A leftover no record names, as a failed discard leaves.
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(directory.join("leftover"), "").unwrap();
     manager
@@ -587,7 +577,6 @@ async fn files_from_outside_any_agent_are_the_users() {
         manager.spaces.attacher(&*manager, Caller::root()).await,
         Attacher::User
     );
-    // A workspace terminal or a command, scoped without an agent.
     let terminal = Caller {
         space_id: workspace.id.clone(),
         execution: None,

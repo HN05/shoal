@@ -1,6 +1,3 @@
-//! Where this machine keeps the copies a caller fetches of a space's files:
-//! beside the repository's workspaces when this machine has the repository,
-//! else in `root_dir`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -14,7 +11,6 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Created marked as Shoal's. The space may run on another machine.
     pub async fn fetched_directory(
         &self,
         daemon: &dyn Daemon,
@@ -56,8 +52,6 @@ impl Spaces {
     }
 }
 
-/// By its ID here, or by its origin elsewhere. None for a chat without a
-/// repository, or a checkout without an origin on another machine.
 fn repository_of(located: &Located) -> Result<Option<Selector>> {
     match located {
         Located::Here(space) => Ok(space.repository_id().cloned().map(Selector::from)),
