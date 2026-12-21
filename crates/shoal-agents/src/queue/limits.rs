@@ -994,11 +994,15 @@ impl<'a> Builds<'a> {
         };
         let booking = (self.timeline).booking_beside(whole, free, &self.started_margins);
         self.booking = Some(booking);
-        let at = self.booked_at(booking);
+        let beside = match booking {
+            Booking::At { spare, .. } => spare,
+            Booking::Unknown => 0,
+        };
         Some(HeldBy::Booked {
             needed,
             left,
-            at,
+            at: self.booked_at(booking),
+            beside,
             whole_machine: false,
         })
     }
@@ -1032,11 +1036,16 @@ fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
             whole_machine: true,
         },
         HeldBy::Booked {
-            needed, left, at, ..
+            needed,
+            left,
+            at,
+            beside,
+            ..
         } => HeldBy::Booked {
             needed,
             left,
             at,
+            beside,
             whole_machine: true,
         },
         held => held,

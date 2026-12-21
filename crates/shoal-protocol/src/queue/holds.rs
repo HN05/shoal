@@ -19,14 +19,19 @@ pub fn held_by_label(held: &HeldBy) -> String {
             needed,
             left,
             at,
+            beside,
             whole_machine,
         } => format!(
             "memory: needs {}, {} left; {}",
             needed_label(needed, whole_machine),
             size_label(left),
             match at {
-                Some(at) => format!("booked for {}", at.local_minutes()),
-                None => "booked once a build of unknown length ends".into(),
+                Some(at) => format!(
+                    "booked for {}, leaving {} beside it",
+                    at.local_minutes(),
+                    size_label(beside)
+                ),
+                None => "booked once a build of unknown length ends, so no build passes it".into(),
             }
         ),
         HeldBy::BehindBooking { booked, ends } => behind_booking_label(booked, ends),

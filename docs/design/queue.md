@@ -517,7 +517,9 @@ job a further one, which waits for the CPU where the first would not. Only
 the head books, so the head's wait is bounded by its booking and the builds
 below it never push it back. A build without an expected duration never
 passes by its end, and a booking that is unknown leaves nothing beside it, so
-no build passes it.
+no build passes it. `shoal queue` shows the head's booking with the memory it
+leaves beside it, as the head booked it before builds below passed it, or
+that its booking is unknown and lets no build pass.
 
 A booking plans memory and the jobs' count, not the CPU. Agents, commands
 and processes outside Shoal all load the CPU, and nothing predicts by how

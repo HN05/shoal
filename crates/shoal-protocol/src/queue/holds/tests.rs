@@ -58,24 +58,22 @@ fn an_oom_backoff_names_its_kills_and_when_it_ends() {
 #[test]
 fn the_highest_ranked_build_waiting_for_memory_names_its_booking() {
     let at = UnixTime::from_seconds(1_700_000_000);
-    let booked = |at| HeldBy::Booked {
+    let booked = |at, beside| HeldBy::Booked {
         needed: 4 << 30,
         left: 1 << 30,
         whole_machine: false,
         at,
+        beside,
     };
     assert_eq!(
-        held_by_label(&booked(Some(at))),
+        held_by_label(&booked(Some(at), 2 << 30)),
         format!(
-            "memory: needs 4.0 GiB, 1.0 GiB left; booked for {}",
+            "memory: needs 4.0 GiB, 1.0 GiB left; booked for {}, leaving 2.0 GiB beside it",
             at.local_minutes()
         )
     );
-    assert!(
-        held_by_label(&booked(None)).ends_with("booked once a build of unknown length ends"),
-        "{}",
-        held_by_label(&booked(None))
-    );
+    let unknown = held_by_label(&booked(None, 0));
+    assert!(unknown.ends_with("so no build passes it"), "{unknown}");
 }
 
 #[test]

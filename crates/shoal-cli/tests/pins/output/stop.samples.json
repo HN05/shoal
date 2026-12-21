@@ -872,6 +872,7 @@
     "wait": {
       "held_by": {
         "at": 1795900660,
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked"
@@ -907,6 +908,7 @@
     "wait": {
       "held_by": {
         "at": 1795900660,
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked",
@@ -928,6 +930,7 @@
     "state": "queued",
     "wait": {
       "held_by": {
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked"

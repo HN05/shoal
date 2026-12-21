@@ -160,13 +160,17 @@ pub enum HeldBy {
         whole_machine: bool,
     },
     /// The highest-ranked build that waits for memory, booked to start by
-    /// `at`, or once a running build of unknown length ends where `at` is
-    /// none. `needed` and `whole_machine` are as for `Memory`.
+    /// `at` with `beside` bytes left beside it then, which builds ranked
+    /// below it may take; or, where `at` is none, once a running build of
+    /// unknown length ends, which no build ranked below it passes.
+    /// `needed` and `whole_machine` are as for `Memory`.
     Booked {
         needed: u64,
         left: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<crate::time::UnixTime>,
+        #[serde(default)]
+        beside: u64,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         whole_machine: bool,
     },

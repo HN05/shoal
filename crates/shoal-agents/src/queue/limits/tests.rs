@@ -477,6 +477,7 @@ fn each_entry_passed_over_names_what_holds_it() {
         left: GIB,
         whole_machine: false,
         at: None,
+        beside: 0,
     };
     assert_eq!(
         held(&[], &queue, &dynamic(free(GIB))),
@@ -980,6 +981,7 @@ fn an_entry_needing_all_that_is_left_takes_none_of_it() {
         left: GIB,
         whole_machine: false,
         at: None,
+        beside: 0,
     };
     assert_eq!(pass.held.get("exact"), Some(&booked));
 }
@@ -1051,6 +1053,7 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
         left: GIB,
         whole_machine: false,
         at: None,
+        beside: 0,
     };
     let behind = HeldBy::BehindBooking {
         booked: None,
@@ -1225,6 +1228,7 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
                 left: 4 * GIB,
                 whole_machine: false,
                 at: None,
+                beside: 0,
             }
         )]
     );
@@ -1457,6 +1461,7 @@ fn a_bid_keeps_its_room_from_local_work_after_it() {
         left: 0,
         whole_machine: false,
         at: None,
+        beside: 0,
     };
     assert_eq!(pass.held.get("small"), Some(&booked));
 }
@@ -1969,6 +1974,7 @@ fn the_highest_ranked_build_waiting_for_memory_books_the_end_that_frees_it() {
         left: 4 * GIB,
         whole_machine: false,
         at: at(10 * MINUTE),
+        beside: 2 * GIB - 1,
     };
     assert_eq!(held, [("big".into(), booked)]);
 }
@@ -2026,6 +2032,7 @@ fn nothing_passes_a_build_booked_past_a_running_build_of_unknown_length() {
         left: 4 * GIB,
         whole_machine: false,
         at: None,
+        beside: 0,
     };
     assert_eq!(pass.held.get("big"), Some(&booked));
 }
@@ -2238,6 +2245,7 @@ fn a_build_above_the_machine_waits_for_the_machine_rather_than_its_estimate() {
         needed: 11 * GIB,
         left: 4 * GIB,
         at: at(10 * MINUTE),
+        beside: GIB - 1,
         whole_machine: true,
     };
     assert_eq!(held, [("huge".into(), booked)]);

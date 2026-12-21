@@ -4861,6 +4861,7 @@
       },
       "held": {
         "at": 1795900660,
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked"
@@ -4923,6 +4924,7 @@
       },
       "held": {
         "at": 1795900660,
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked",
@@ -4985,6 +4987,7 @@
         "kind": "repair"
       },
       "held": {
+        "beside": 0,
         "left": 4294967296,
         "needed": 12884901888,
         "reason": "booked"

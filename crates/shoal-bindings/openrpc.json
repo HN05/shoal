@@ -4726,7 +4726,7 @@
             "type": "object"
           },
           {
-            "description": "The highest-ranked build that waits for memory, booked to start by\n`at`, or once a running build of unknown length ends where `at` is\nnone. `needed` and `whole_machine` are as for `Memory`.",
+            "description": "The highest-ranked build that waits for memory, booked to start by\n`at` with `beside` bytes left beside it then, which builds ranked\nbelow it may take; or, where `at` is none, once a running build of\nunknown length ends, which no build ranked below it passes.\n`needed` and `whole_machine` are as for `Memory`.",
             "properties": {
               "at": {
                 "allOf": [
@@ -4734,6 +4734,12 @@
                     "$ref": "#/components/schemas/UnixTime"
                   }
                 ]
+              },
+              "beside": {
+                "default": 0,
+                "format": "uint64",
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
               },
               "left": {
                 "format": "uint64",
@@ -4756,7 +4762,8 @@
             "required": [
               "reason",
               "needed",
-              "left"
+              "left",
+              "beside"
             ],
             "type": "object"
           },
@@ -13851,7 +13858,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.18"
+    "version": "0.19"
   },
   "methods": [
     {

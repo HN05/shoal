@@ -237,6 +237,12 @@
                 }
               ]
             },
+            "beside": {
+              "default": 0,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
             "left": {
               "format": "uint64",
               "minimum": 0,
@@ -258,7 +264,8 @@
           "required": [
             "reason",
             "needed",
-            "left"
+            "left",
+            "beside"
           ],
           "type": "object"
         },

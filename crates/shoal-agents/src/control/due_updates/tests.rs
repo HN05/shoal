@@ -21,6 +21,7 @@ fn booked(at: Option<UnixTime>) -> EntryWait {
             needed: 1,
             left: 0,
             at,
+            beside: 0,
             whole_machine: false,
         },
         machine: None,

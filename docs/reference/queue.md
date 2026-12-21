@@ -703,8 +703,9 @@ What holds an entry back is one of:
   whole machine where a build's estimate passes what the machine's work may
   use,
 - memory and its booking, for the highest-ranked build that waits for
-  memory: when it is booked to start, or that a build of unknown length must
-  end first,
+  memory: when it is booked to start and how much memory that leaves beside
+  it for builds ranked below, or that a build of unknown length must end
+  first, which no build ranked below passes,
 - the booking of a build ranked above it, with when this one would end, or
   that its length is unknown, for a build that neither ends before that
   booking nor fits beside it,
@@ -775,9 +776,9 @@ Each `entry` gives:
     above it leaves, and `whole_machine` true where `needed` is all the
     machine's work may use, which a build's estimate passes,
   - `booked`, for the highest-ranked build that waits for memory, with
-    `needed` and `left` as for `memory`, and the Unix-seconds `at` it is
+    `needed` and `left` as for `memory`, the Unix-seconds `at` it is
     booked to start by, absent while a running build of unknown length must
-    end first,
+    end first, and the `beside` bytes that booking leaves beside it,
   - `behind_booking`, for a build ranked below the booked one, with the
     Unix-seconds `booked` of that booking and `ends`, when this build would
     end; each absent while unknown,

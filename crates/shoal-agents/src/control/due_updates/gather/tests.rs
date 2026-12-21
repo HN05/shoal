@@ -193,6 +193,7 @@ fn known_jobs_start_by_claim_admission_and_booking() {
                 needed: 1,
                 left: 0,
                 at: Some(booked_at),
+                beside: 0,
                 whole_machine: false,
             },
             machine: None,
