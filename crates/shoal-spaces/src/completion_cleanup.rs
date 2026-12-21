@@ -1,5 +1,3 @@
-//! The sweep that removes completed spaces and the spaces below them. A
-//! completion only signals it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -14,8 +12,7 @@ use crate::{
 };
 
 impl Spaces {
-    /// A completion without cleanup also blocks older PR watches. A
-    /// completion must never authorize removal of a later revision of the
+    /// A completion must never authorize removal of a later revision of the
     /// assignment.
     pub async fn completion_allows_cleanup(&self, workspace: &Workspace) -> Result<bool> {
         let Some(completion) = self.completion(&workspace.id).await? else {
@@ -31,11 +28,7 @@ impl Spaces {
         Ok(true)
     }
 
-    /// Holds each space's item claim only while it handles that space. A space
-    /// below a completed one goes by that completion.
     pub async fn sweep_completed(&self, daemon: &dyn Daemon) -> Result<()> {
-        // A failure in one space, such as an unreadable completion of its
-        // ancestor, does not skip the others.
         let mut failed = crate::cleanup::SpaceFailures::default();
         for listed in self.present_spaces(daemon).await? {
             if let Err(error) = self.sweep_completed_space(daemon, &listed).await {
@@ -57,9 +50,9 @@ impl Spaces {
         // An ancestor's completion that takes the space changes under the
         // ancestor's claim, so claim that one too.
         let gated = self.completed_ancestor(&listed.id).await?;
-        // Most spaces are neither done nor below a done one, and a sweep
-        // claims nothing for those: a completion recorded after this read
-        // wakes the next sweep.
+        // Most spaces are neither done nor below a done one, and a sweep claims
+        // nothing for those: a completion recorded after this read wakes the
+        // next sweep.
         if gated.is_none() && self.completion(&listed.id).await?.is_none() {
             return Ok(());
         }
@@ -115,9 +108,6 @@ impl Spaces {
             .await
     }
 
-    /// Removes only once the grace period ends. Leaves the space while
-    /// something keeps it or spaces below it remain, which go first under
-    /// the same completion.
     async fn sweep_under_completed(
         &self,
         daemon: &dyn Daemon,
@@ -138,9 +128,6 @@ impl Spaces {
             .await
     }
 
-    /// Whatever keeps it from every unattended removal, or a watched PR that
-    /// merged before a poll recorded the merge, which starts the lookup of
-    /// its runs.
     async fn completion_keeps(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         Ok(self.keep_reason(daemon, id).await?.is_some()
             || daemon.merges().merged_unseen(id).await?)

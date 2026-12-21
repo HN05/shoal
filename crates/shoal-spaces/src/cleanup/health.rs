@@ -1,6 +1,3 @@
-//! How a background loop of passes, such as automatic cleanup's or idle
-//! sleep's, is doing, and telling the user once when its passes start
-//! failing.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -21,22 +18,16 @@ use shoal_daemon_base::failures::SweepFailures;
 /// loop is stuck or has stopped.
 pub const STALLED_AFTER: Duration = Duration::from_secs(10 * 60);
 
-/// Shoal's status reports a failing or stalled loop, and workspace status
-/// the workspace's own failures.
 pub struct Health {
-    /// Messages start with it.
     pub name: &'static str,
     pub started: Moment,
     pub finished: Option<Moment>,
-    /// Consecutive passes with failures that concern no workspace.
     pub failure: Option<Failure>,
-    /// By workspace ID.
     pub workspaces: HashMap<SpaceId, Failure>,
 }
 
-/// A point in time measured both ways: the monotonic clock excludes sleep,
-/// so a Mac waking up does not look like a stalled loop, and messages show
-/// the wall-clock time.
+/// The monotonic clock excludes sleep, so a Mac waking up does not look like a
+/// stalled loop, and messages show the wall-clock time.
 #[derive(Clone, Copy)]
 pub struct Moment {
     pub at: Instant,
@@ -88,7 +79,6 @@ pub struct Unreported {
     pub error: String,
 }
 
-/// Each operation holds the lock only while it runs.
 #[derive(Default)]
 pub struct CleanupHealth(std::sync::Mutex<Health>);
 
@@ -129,7 +119,6 @@ impl CleanupHealth {
     }
 }
 
-/// The loop whose health [`Health::default`] is.
 const AUTOMATIC_CLEANUP: &str = "Automatic cleanup";
 
 impl Default for Health {
@@ -149,7 +138,6 @@ impl Health {
         }
     }
 
-    /// None unless the loop fails other than in a workspace, or has stalled.
     pub fn problem(&self, now: Instant) -> Option<String> {
         if let Some(failure) = &self.failure {
             Some(failure.describe(self.name))
@@ -186,7 +174,6 @@ impl Health {
         }
     }
 
-    /// Returns the failures not reported to the user yet.
     pub fn record(&mut self, now: Moment, result: &Result<(), SweepFailures>) -> Vec<Unreported> {
         self.finished = Some(now);
         let none = SweepFailures::default();
@@ -237,9 +224,8 @@ impl Spaces {
             .await;
     }
 
-    /// Notifies the user when the passes start failing, about the workspace
-    /// each failure concerns. A notification that cannot be recorded, as
-    /// when the disk is full, is retried on the next pass.
+    /// A notification that cannot be recorded, as when the disk is full, is
+    /// retried on the next pass.
     async fn record_pass(
         &self,
         daemon: &dyn Daemon,

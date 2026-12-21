@@ -25,7 +25,6 @@ async fn fixture() -> (Fixture, Workspace) {
     (manager, workspace)
 }
 
-/// Assert the completion stands with an error and kept the workspace.
 async fn assert_retained(manager: &crate::stand_in::StandIn, workspace: &Workspace) {
     let completion = manager
         .spaces
@@ -43,8 +42,6 @@ async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
         .expect("operation timed out")
 }
 
-/// A workspace `part` stacked on the workspace `finished`, with one commit
-/// of its own.
 async fn stacked_fixture() -> (Fixture, Workspace, Workspace) {
     let (manager, base) = fixture().await;
     let workspace = manager
@@ -112,14 +109,10 @@ async fn completion_retains_dirty_unpushed_and_newer_work() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_retained(&manager, &workspace).await;
-    // Simulate a fetched remote-tracking branch that keeps the completed
-    // HEAD.
     git(
         &workspace.path,
         &["update-ref", "refs/remotes/origin/finished", "HEAD"],
     );
-    // A later clean, fully kept commit must not inherit the old cleanup
-    // request.
     fs::write(&file, "newer").unwrap();
     commit(&workspace.path, "new-work");
     git(
@@ -153,7 +146,6 @@ async fn completion_retains_dirty_unpushed_and_newer_work() {
         .unwrap();
     reopened.spaces.sweep_completed(&*reopened).await.unwrap();
     assert!(!workspace.path.exists());
-    // A branch whose commits a remote has goes with the workspace.
     let repo = reopened
         .find_repository(workspace.repository_id())
         .await
@@ -243,7 +235,6 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
     .await;
     let claimed = (manager.spaces.claims).is_claimed(ClaimKind::SpaceItems, workspace.id.as_str());
     assert!(claimed.await.unwrap(), "cleanup claims the space's items");
-    // Another workspace's commands do not wait for the removal.
     bounded(manager.spaces.mark_space_done(
         &*manager,
         &SpaceSelector::id(&other.id),
@@ -324,7 +315,6 @@ async fn completion_cleans_up_commits_the_start_branch_took_unchanged() {
         &base.path,
         workspace.branch().map(BranchName::as_str).unwrap(),
     );
-    // The idle rule counts the commits as kept as well.
     assert!(
         manager
             .spaces
@@ -345,7 +335,6 @@ async fn completion_cleans_up_commits_the_start_branch_took_unchanged() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(!workspace.path.exists());
-    // Neither a remote nor the default branch has its commits.
     let repo = manager
         .find_repository(workspace.repository_id())
         .await
@@ -378,7 +367,6 @@ async fn completion_retains_commits_the_start_branch_took_adapted() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_retained(&manager, &workspace).await;
-    // Marking the same HEAD integrated updates the completion.
     let completion = manager
         .spaces
         .mark_space_done(
@@ -431,7 +419,6 @@ async fn an_integrated_completion_retains_dirty_and_newer_work() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_retained(&manager, &workspace).await;
-    // A commit after the mark lapses it like any completion.
     commit(&workspace.path, "unsaved");
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_retained(&manager, &workspace).await;
@@ -494,7 +481,6 @@ async fn plain_done_returns_an_integrated_completion_to_normal_retention() {
 #[tokio::test]
 async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
     let (manager, parent) = fixture().await;
-    // The parent's own unpushed commit keeps it, but not its children.
     commit_file(&parent.path, "parent-work");
     let split = |name: &'static str, parent: SpaceId| {
         let manager = manager.daemon.clone();
@@ -556,14 +542,12 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
             .await,
         CleanupReason::Held
     );
-    // The leaf goes first, then the workspace it was split from.
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     for gone in [&dirty, &nested, &leaf] {
         assert!(manager.spaces.find_space(&gone.id).await.unwrap().is_none());
         assert!(!gone.path.exists(), "{}", gone.name);
     }
-    // Its commit stays on the kept branch, its unsaved file in a checkpoint.
     let repo = manager
         .find_repository(parent.repository_id())
         .await
@@ -594,7 +578,6 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
         )
         .await
         .unwrap();
-    // Without cleanup the completion leaves them.
     manager
         .write_local_config(
             parent.repository_id(),
@@ -614,7 +597,6 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(child.path.exists());
-    // Nor once it is withdrawn.
     manager
         .spaces
         .mark_space_done(
@@ -635,7 +617,6 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(child.path.exists());
-    // Nor once the parent committed after it.
     manager
         .spaces
         .mark_space_done(
@@ -713,7 +694,6 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
         )
         .await
         .unwrap();
-    // The nested chat goes first, then the chat it was below.
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(
         manager
@@ -792,7 +772,6 @@ async fn a_worker_opened_outside_its_done_chat_after_the_sweep_chose_it_stays() 
         .unwrap();
     assert_eq!(ancestor.id, chat.id);
 
-    // The user opens it outside the chat before the removal reserves it.
     manager
         .spaces
         .assign_parent(&*manager, &worker.id, SpaceId::root())
@@ -864,15 +843,12 @@ async fn a_removal_under_a_done_chat_keeps_the_chats_workspaces_below_it() {
         .unwrap();
     assert_eq!(ancestor.id, chat.id);
 
-    // While a removal under the chat holds its workspaces, the root that
-    // puts the split child below the chat stays there...
     let held = manager.spaces.completed_owners.reserve(&chat.id).unwrap();
     manager
         .spaces
         .assign_parent(&*manager, &root.id, SpaceId::root())
         .await
         .unwrap_err();
-    // ...and the removal takes that hold itself, so another one waits.
     manager
         .spaces
         .remove_under_completed(

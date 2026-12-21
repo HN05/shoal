@@ -1,5 +1,4 @@
-//! Deleting the branches removal kept once a remote or the default branch
-//! has their commits too. Nothing is lost, so nobody is told.
+//! Nothing is lost, so nobody is told.
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use std::{collections::HashMap, time::Duration};
@@ -9,7 +8,6 @@ use tokio::time::Instant;
 
 use crate::{git::RemoteHead, log};
 
-/// Ask a repository's remotes for their branches at most this often.
 const HEADS_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Default)]
@@ -18,7 +16,6 @@ pub struct State {
 }
 
 impl State {
-    /// Asks again once the last answer is older than [`HEADS_INTERVAL`].
     /// `None` when a remote cannot answer, since a missing answer proves
     /// nothing.
     async fn advertised(
@@ -49,7 +46,6 @@ impl State {
     }
 }
 
-/// A failure in one repository does not skip the others.
 pub async fn sweep(daemon: &dyn Daemon, state: &mut State) -> Result<()> {
     let mut failed = Vec::new();
     for repository_id in daemon.spaces().kept_branch_repositories() {
@@ -82,8 +78,7 @@ pub async fn sweep(daemon: &dyn Daemon, state: &mut State) -> Result<()> {
     Ok(())
 }
 
-/// The kept branches' Git runs in the checkout. A checkout whose file
-/// access stalled does not answer.
+/// A checkout whose file access stalled does not answer.
 async fn checkout_answers(daemon: &dyn Daemon, repository_id: &RepositoryId) -> Result<bool> {
     let repo = daemon
         .repositories()

@@ -1,12 +1,9 @@
-//! Shoal's log of automatic cleanup: each pass that removed spaces, naming
-//! them, or that failed in a new way.
 use crate::Spaces;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::events::{ShoalEventDetails, ShoalEventKind};
 use shoal_protocol::space_names::SpaceName;
 
-/// The spaces removed since the log last recorded a pass.
 #[derive(Default)]
 pub struct Removed(Mutex<Vec<SpaceName>>);
 
@@ -25,8 +22,6 @@ impl Removed {
 }
 
 impl Spaces {
-    /// Records the pass only when spaces were removed since the last one, or
-    /// when its failures differ from the pass before.
     pub async fn record_cleanup_run(&self, failed: Option<String>) {
         let removed = self.cleanup_removals.take();
         if removed.is_empty() && failed.is_none() {

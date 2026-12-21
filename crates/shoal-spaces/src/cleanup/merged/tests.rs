@@ -22,8 +22,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A workspace with two commits and a linked issue, which keeps it from
-    /// idle cleanup, in a repository with merged cleanup on.
     async fn new() -> Self {
         let manager = stand_in::Fixture::supplying(stand_in::CONFIG, |daemon| {
             daemon.alone();
@@ -53,14 +51,11 @@ impl Fixture {
         }
     }
 
-    /// Squash the branch onto the default branch, as a forge merge would.
     fn squash_merge(&self) {
         git(&self.checkout, &["merge", "-q", "--squash", "topic"]);
         git(&self.checkout, &["commit", "-q", "-m", "squash"]);
     }
 
-    /// Runs a pass `hours` from now and reports whether the workspace
-    /// remains.
     async fn kept_after(&self, hours: u32) -> bool {
         let mut state = State::default();
         sweep_at(

@@ -75,7 +75,6 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
         .register_repository(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // The request applies where idle cleanup is disabled.
     manager
         .write_local_config(&repo.id, Some("[cleanup.auto]\nenabled = false\n".into()))
         .await
@@ -86,7 +85,6 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
             .await
             .unwrap();
     }
-    // An inspection failure is reported rather than read as nothing to do.
     let broken = manager
         .spaces
         .workspace(&manager.named("broken").await)
@@ -158,7 +156,6 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
     );
     assert_eq!(names(&manager).await, ["broken", "dirty", "held", "idle"]);
 
-    // Named workspaces say why they stay; others are left out.
     let named = Selection {
         spaces: Pick::Only(vec![dirty.id.to_string(), held.id.to_string()]),
         ..Selection::default()
@@ -214,7 +211,6 @@ async fn a_cleanup_request_takes_one_of_two_same_named_spaces() {
         .unwrap();
         workspaces.push(workspace);
     }
-    // A name selects nothing; the ID selects its space alone.
     let by_name = Selection {
         spaces: Pick::Only(vec!["Same".into()]),
         ..Selection::default()
@@ -233,8 +229,6 @@ async fn a_cleanup_request_takes_one_of_two_same_named_spaces() {
     assert_eq!(left, [workspaces[1].id.clone()]);
 }
 
-/// A registered repository, a parent at an explicit path in another directory
-/// than the repository's workspaces, and a child of it there.
 async fn split_across_directories(manager: &Fixture) -> (Workspace, Workspace) {
     let repo = manager.repository("repo").await;
     let elsewhere = manager.root.path().join("elsewhere").join("parent");
@@ -257,7 +251,6 @@ async fn split_across_directories(manager: &Fixture) -> (Workspace, Workspace) {
     (parent, child)
 }
 
-/// A chat with a workspace below it, whose agent runs.
 async fn chat_with_workspace(manager: &Fixture) -> (crate::model::Space, Workspace) {
     let repo = manager.repository("repo").await;
     let chat = manager.chat("talk", "chat", Some(&repo), None).await;
@@ -319,7 +312,6 @@ async fn a_child_keeps_while_its_completed_parent_elsewhere_stalled() {
 
     manager.sweep(&mut Timers::default()).await.unwrap();
 
-    // The parent's completion cannot be read, so it takes neither.
     assert!(parent.path.exists());
     assert!(child.path.exists());
 }
@@ -357,7 +349,6 @@ async fn a_stalled_directory_below_a_done_chat_starts_no_grace_period() {
         .await;
     assert!(removed.is_err());
     assert_eq!(manager.spaces.cleanup_at(&chat.id), None);
-    // Once access recovers, the grace period starts, and only then runs.
     manager.spaces.file_access.recover_at(&opened.path);
     assert!(
         !manager
@@ -387,7 +378,6 @@ async fn a_done_chat_something_keeps_still_takes_the_workspaces_below_it() {
         )
         .await
         .unwrap();
-    // A question asked after the completion keeps the chat.
     manager.ask(&chat.id, "Which database?").await;
 
     manager.spaces.sweep_completed(&*manager).await.unwrap();
@@ -403,8 +393,6 @@ async fn a_done_chat_something_keeps_still_takes_the_workspaces_below_it() {
     assert!(!opened.path.exists());
 }
 
-/// A request removes the spaces below a space first, so the space goes in
-/// the same run, and a dry run says so too.
 #[tokio::test]
 async fn a_cleanup_request_takes_an_idle_tree_in_one_run() {
     let manager = Fixture::new().await;

@@ -18,7 +18,6 @@ async fn a_pass_is_recorded_after_removals_or_with_new_failures() {
         .cleanup_removals
         .push(&SpaceName::parse("chat").unwrap());
     manager.spaces.record_cleanup_run(None).await;
-    // The removals were recorded with the pass before.
     manager
         .spaces
         .record_cleanup_run(Some("idle cleanup: denied".into()))

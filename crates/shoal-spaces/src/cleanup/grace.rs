@@ -1,4 +1,3 @@
-//! Grace periods of unattended removals, stored so that restarts keep them.
 use crate::Spaces;
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -13,8 +12,6 @@ use std::time::Duration;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// The grace period of a space's unattended removal, which goes with
-    /// the space.
     pub(crate) GraceKind(Grace) kind cleanup_grace {
         const REFERENCES: &'static [Reference<Grace>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |grace| Some(Key::new(grace.space_id.as_str())),
@@ -34,16 +31,13 @@ shoal_store::stored_record! {
     samples = tests::graces();
 }
 
-/// A grace period, by when it ends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Grace {
     space_id: SpaceId,
     cleanup_at: UnixTime,
 }
 
-/// The spaces whose grace periods the cleanup pass under way has claimed.
-/// It stays in memory: a restart starts a new pass, which claims them
-/// again.
+/// Stays in memory: a restart starts a new pass, which claims them again.
 #[derive(Default)]
 pub struct GracePass(Mutex<HashSet<SpaceId>>);
 
@@ -54,8 +48,6 @@ impl GracePass {
 }
 
 impl Spaces {
-    /// Starts the grace period now when none runs, and records that this
-    /// pass still wants to remove the space.
     pub async fn claim_grace(&self, id: &SpaceId, grace: Duration) -> Result<UnixTime> {
         let (id, pass) = (id.to_owned(), self.grace_pass.clone());
         let cleanup_at = UnixTime::now() + grace;
@@ -67,19 +59,16 @@ impl Spaces {
             .await
     }
 
-    /// None while no grace period runs.
     pub fn cleanup_at(&self, id: &SpaceId) -> Option<UnixTime> {
         cleanup_at(&self.store.state(), id)
     }
 
-    /// Each removal attempt in the pass claims its grace period again.
     pub fn begin_grace_pass(&self) {
         self.grace_pass.claimed().clear();
     }
 
-    /// Those spaces stopped qualifying, so a later attempt starts a new
-    /// grace period. Reads the pass's claims in its write, which claims
-    /// make one at a time with it.
+    /// Reads the pass's claims in its write, which claims make one at a time
+    /// with it.
     pub async fn end_unclaimed_grace(&self) -> Result<()> {
         let pass = self.grace_pass.clone();
         self.store
@@ -95,7 +84,6 @@ impl Spaces {
             .await
     }
 
-    /// End the grace period of the space `id` that runs.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn end_grace(&self, id: &SpaceId) -> Result<()> {
         let id = id.to_owned();
@@ -119,8 +107,6 @@ impl Spaces {
     }
 }
 
-/// Start the grace period of the space `id`, which ends at `ends_at`,
-/// unless one runs, and return when the one that runs ends.
 fn claim(db: &Write<'_>, id: &SpaceId, ends_at: UnixTime) -> UnixTime {
     if let Some(cleanup_at) = cleanup_at(&db.state(), id) {
         return cleanup_at;

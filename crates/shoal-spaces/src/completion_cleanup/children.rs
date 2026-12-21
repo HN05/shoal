@@ -1,5 +1,3 @@
-//! The spaces below a completed space: an ancestor's completion with
-//! cleanup takes them whatever their own work, while it stands.
 use crate::Spaces;
 use anyhow::Result;
 use shoal_daemon_base::workspace_heads::current_head;
@@ -8,7 +6,6 @@ use shoal_ids::space_ids::SpaceId;
 use crate::{lifecycle::CompletedAncestor, model::Space};
 
 impl Spaces {
-    /// The nearest such space above, which takes the space.
     pub async fn completed_ancestor(&self, id: &SpaceId) -> Result<Option<CompletedAncestor>> {
         for ancestor in self.ancestors(id).await? {
             // One removed meanwhile leaves the tree with what is below it.
@@ -25,9 +22,8 @@ impl Spaces {
         Ok(None)
     }
 
-    /// Where the space has a worktree, the completion must be at its
-    /// current HEAD. A HEAD that cannot be read, as off its branch or where
-    /// file access stalled, is not that HEAD. The read runs under
+    /// A HEAD that cannot be read, as off its branch or where file access
+    /// stalled, is not the current HEAD. The read runs under
     /// `FileAccess::checked`, so a stall holds it no longer than file access
     /// may take.
     pub async fn completion_stands(&self, space: &Space) -> Result<bool> {

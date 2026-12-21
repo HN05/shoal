@@ -8,8 +8,6 @@ use crate::cleanup::SpaceFailures;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The failure is in the workspace named after `workspace` when one is
-/// given.
 fn failed(step: &str, workspace: Option<&str>, error: &str) -> Result<(), SweepFailures> {
     let error = anyhow::anyhow!("{error}");
     let result = match workspace {
@@ -184,7 +182,6 @@ async fn idle_sleep_reports_its_failures_as_cleanup_does_under_its_own_name() {
                 && notification.message.starts_with("idle sleep failed")),
         "{notifications:?}"
     );
-    // A cleanup sweep that passes leaves the idle sleep's failure.
     manager.spaces.record_sweep(&*manager, Ok(())).await;
     assert!(manager.spaces.cleanup_problem().is_some());
     manager.spaces.record_idle_sleep(&*manager, Ok(())).await;

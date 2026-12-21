@@ -4,8 +4,6 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use std::fs;
 
-/// A workspace whose repository gives cleanup a grace period that cannot
-/// end during the test.
 async fn fixture() -> (Fixture, Workspace) {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
         daemon.alone();
@@ -45,7 +43,6 @@ async fn completion_cleanup_starts_the_grace_period_only_once_eligible() {
         .await
         .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
-    // Unsaved work is reported at once and does not use up the grace period.
     let completion = manager
         .spaces
         .completion(&workspace.id)
@@ -64,7 +61,6 @@ async fn completion_cleanup_starts_the_grace_period_only_once_eligible() {
         .await
         .unwrap();
     assert_eq!(status.cleanup_at, Some(cleanup_at));
-    // Later attempts keep the deadline the first one set.
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_eq!(manager.spaces.cleanup_at(&workspace.id), Some(cleanup_at));
     assert!(workspace.path.exists());
@@ -96,7 +92,6 @@ async fn a_pass_that_no_longer_removes_the_workspace_ends_its_grace_period() {
     manager.sweep(&mut Default::default()).await.unwrap();
     assert_eq!(manager.spaces.cleanup_at(&workspace.id), None);
     assert!(workspace.path.exists());
-    // A later completion starts a new grace period rather than inheriting one.
     manager
         .spaces
         .mark_space_done(
@@ -156,7 +151,6 @@ async fn idle_removal_waits_and_requests_and_disk_space_do_not() {
     assert!(!other.path.exists());
 }
 
-/// Grace periods as their records keep them.
 pub(super) fn graces() -> Vec<super::Grace> {
     let graces = serde_json::json!([
         {"space_id": "space-0", "cleanup_at": 1},

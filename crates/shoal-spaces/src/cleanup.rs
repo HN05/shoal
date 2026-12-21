@@ -1,5 +1,3 @@
-//! Automatic and requested cleanup of idle and merged spaces, and of
-//! worktrees deleted outside Shoal. See `docs/design/cleanup.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -42,18 +40,15 @@ pub const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
 pub use shoal_protocol::target_checks::cleanup::Rule;
 
-/// What automatic cleanup must see unchanged before removing a space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     pub rule: Rule,
-    /// What the space records, with its worktree's HEAD: cheap enough to
-    /// compare on every pass.
+    /// Cheap enough to compare on every pass.
     pub signals: u64,
-    /// The metadata of every file in the worktree, which takes a full walk.
+    /// Takes a full walk.
     pub tree: u64,
 }
 
-/// When a space was last seen unchanged in a removable state.
 pub struct Idle {
     pub snapshot: Snapshot,
     pub since: Instant,
@@ -67,8 +62,6 @@ pub struct Timers {
 }
 
 impl Timers {
-    /// A change of `signals`, or no timer, needs a full snapshot to start
-    /// from.
     pub fn expired(&self, id: &SpaceId, signals: u64, now: Instant, delay: Duration) -> Expiry {
         match self.idle.get(id) {
             Some(idle) if idle.snapshot.signals != signals => Expiry::Restart,
@@ -95,8 +88,6 @@ pub enum Expiry {
     Expired(Snapshot),
 }
 
-/// Hashes the activity counter, when the agent last stopped, and the
-/// worktree's HEAD where there is one.
 pub fn signals(activity: u64, stopped_at: Option<UnixTime>, head: Option<&str>) -> u64 {
     let mut hash = DefaultHasher::new();
     activity.hash(&mut hash);
@@ -107,9 +98,8 @@ pub fn signals(activity: u64, stopped_at: Option<UnixTime>, head: Option<&str>) 
 
 #[derive(Clone, Copy, Debug)]
 pub struct Tree {
-    /// The metadata of every file. Change times only move forward and cannot
-    /// be set, unlike modification times, so two equal fingerprints mean no
-    /// file changed between them.
+    /// Change times only move forward and cannot be set, unlike modification
+    /// times, so two equal fingerprints mean no file changed between them.
     pub fingerprint: u64,
     pub changed: UnixTime,
 }
@@ -125,9 +115,8 @@ pub fn change_time(metadata: &fs::Metadata) -> UnixTime {
     UnixTime::from_seconds(metadata.ctime().max(metadata.mtime()))
 }
 
-/// Reads metadata only, ignored files included, and never follows symlinks
-/// out of the tree. Git's shared administrative storage is inspected
-/// separately, through HEAD.
+/// Never follows symlinks out of the tree. Git's shared administrative storage
+/// is inspected separately, through HEAD.
 pub fn walk(root: &Path) -> Result<Tree> {
     fn visit(path: &Path, hash: &mut DefaultHasher, changed: &mut UnixTime) -> Result<()> {
         let metadata = fs::symlink_metadata(path)?;
@@ -159,9 +148,8 @@ pub fn walk(root: &Path) -> Result<Tree> {
     })
 }
 
-/// A failure belongs to the workspace it concerns, so the log has it once
-/// while it repeats. A directory whose file access stalled is reported as
-/// such and skipped.
+/// A failure belongs to the workspace it concerns, so the log has it once while
+/// it repeats.
 pub async fn observe_branches(daemon: &dyn Daemon) -> Result<()> {
     let mut failed = SpaceFailures::default();
     for workspace in daemon.spaces().list_workspaces().await? {
@@ -187,7 +175,6 @@ pub async fn observe_branches(daemon: &dyn Daemon) -> Result<()> {
 }
 
 impl Spaces {
-    /// Leaves the branch Shoal owns as it is.
     pub async fn observe_workspace_branch(
         &self,
         daemon: &dyn Daemon,
@@ -212,9 +199,6 @@ async fn is_dir(path: &std::path::Path) -> bool {
     )
 }
 
-/// A chat reads its idle delay from its repository's config. A disabled
-/// worktree gets only deleted-directory cleanup. A failure in one space does
-/// not skip the others.
 pub async fn sweep_idle(
     daemon: &dyn Daemon,
     timers: &mut Timers,
@@ -233,8 +217,6 @@ pub async fn sweep_idle(
     failed.into_result()
 }
 
-/// Removes the space once its idle delay and grace period passed with it
-/// unchanged, or forgets its deleted worktree.
 async fn sweep_space(
     daemon: &dyn Daemon,
     timers: &mut Timers,
@@ -296,7 +278,7 @@ async fn sweep_space(
 }
 
 /// Only a worktree that existed, with its identity recorded, can have been
-/// deleted. A failed creation keeps its error until removed explicitly.
+/// deleted.
 async fn deleted(workspace: &crate::model::Worktree) -> Result<bool> {
     Ok(matches!(
         workspace.state,
@@ -305,16 +287,12 @@ async fn deleted(workspace: &crate::model::Worktree) -> Result<bool> {
         && !off_runtime::try_exists(&workspace.path).await?)
 }
 
-/// A worktree that is not ready, as while it is set up or removed, keeps
-/// the workspace whatever else cleanup finds.
 pub fn not_ready(workspace: &crate::model::Worktree) -> Option<CleanupReason> {
     (workspace.state != WorkspaceState::Ready).then_some(CleanupReason::NotReady {
         state: workspace.state,
     })
 }
 
-/// `None` when idle cleanup is disabled for the space or its worktree is not
-/// ready.
 async fn idle_delay(daemon: &dyn Daemon, space: &Space) -> Result<Option<Duration>> {
     if space.worktree().and_then(not_ready).is_some() {
         return Ok(None);
@@ -323,8 +301,6 @@ async fn idle_delay(daemon: &dyn Daemon, space: &Space) -> Result<Option<Duratio
     Ok(settings.cleanup.auto.delay())
 }
 
-/// `None` when something recorded or a process keeps the space, or its idle
-/// cleanup is disabled.
 async fn observe(
     daemon: &dyn Daemon,
     space: &Space,
@@ -340,7 +316,6 @@ async fn observe(
     Ok(signals.map(|signals| (delay, signals)))
 }
 
-/// Reads the processes in its worktree from `users`.
 pub async fn candidate(
     daemon: &dyn Daemon,
     space: &Space,
@@ -355,8 +330,6 @@ pub async fn candidate(
     .await
 }
 
-/// Operations on the client type [`ManualCleanup`] that only the `shoal`
-/// command uses.
 trait ManualCleanupExt {
     /// A dry run lists why it keeps each space, and a request naming spaces
     /// says why it kept those.
@@ -380,14 +353,12 @@ impl ManualCleanupExt for ManualCleanup {
     }
 }
 
-/// Operations on the client type [`Pick`] that only the `shoal` command uses.
 pub trait PickExt {
     fn covers(&self, name: &str, id: &str) -> bool;
 
     /// Matches by ID alone, since names repeat.
     fn covers_space(&self, id: &SpaceId) -> bool;
 
-    /// Fails for a name none of `items`, as `(name, id)` pairs, has.
     fn ensure_known<'a>(
         &self,
         items: impl Iterator<Item = (&'a str, &'a str)> + Clone,
@@ -425,9 +396,6 @@ impl PickExt for Pick {
     }
 }
 
-/// The user's request replaces the spaces' idle periods and applies where
-/// idle cleanup is disabled. Then empties the selected shared caches
-/// nothing uses.
 pub async fn on_request(
     daemon: &dyn Daemon,
     dry_run: bool,
@@ -454,7 +422,6 @@ pub struct Targets {
 }
 
 impl Targets {
-    /// Refuses until every name the selection gives is among them.
     pub async fn of(daemon: &dyn Daemon, selection: &Selection) -> Result<Self> {
         let repository = match &selection.repository {
             Some(selector) => Some(
@@ -467,7 +434,6 @@ impl Targets {
             None => None,
         };
         let within = |id: &RepositoryId| repository.as_ref().is_none_or(|only| only == id);
-        // A chat without a repository is in none of them.
         let space_within = |space: &Space| match space.repository_id() {
             Some(id) => within(id),
             None => repository.is_none(),
@@ -529,8 +495,8 @@ async fn empty_caches_on_request(
     Ok(report)
 }
 
-/// `spaces`, the deepest first, so that a run removes the spaces below a
-/// space before it, which then goes in the same run.
+/// The deepest first, so that a run removes the spaces below a space before it,
+/// which then goes in the same run.
 async fn deepest_first(daemon: &dyn Daemon, mut spaces: Vec<Space>) -> Result<Vec<Space>> {
     let ids = spaces.iter().map(|space| space.id.clone()).collect();
     let depths = daemon.spaces().depths(ids).await?;
@@ -598,9 +564,7 @@ async fn remove_on_request(
     Ok(())
 }
 
-/// A merged worktree needs a freshly fetched default branch. The spaces
-/// `removed`, which the run removed or, in a dry run, would have, no longer
-/// count as below it.
+/// A merged worktree needs a freshly fetched default branch.
 async fn requested_candidacy(
     daemon: &dyn Daemon,
     space: &Space,
@@ -626,8 +590,6 @@ async fn requested_candidacy(
     Ok(merged.await?.ok_or(reason))
 }
 
-/// A deleted worktree is forgotten unless it was moved or still has commands
-/// Shoal cannot verify. The branch is kept either way.
 async fn remove_deleted(daemon: &dyn Daemon, workspace: &Workspace) {
     match daemon.spaces().missing_worktree(workspace).await {
         Ok(Some(_)) => return,

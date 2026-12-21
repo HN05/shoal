@@ -1,7 +1,5 @@
-//! Removing spaces whose work merged into the default branch once nothing
-//! has used them for the configured idle period. Idle time comes from
-//! recorded activity, the agent's last stop and a worktree's file change
-//! times, so it survives daemon restarts.
+//! Idle time comes from recorded activity, the agent's last stop and a
+//! worktree's file change times, so it survives daemon restarts.
 use crate::daemon::Daemon;
 use crate::model::EventCause;
 use shoal_ids::space_ids::SpaceId;
@@ -24,16 +22,12 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Default)]
 pub struct State {
-    /// The signals of workspaces whose removal failed, and when. They are
-    /// retried once HEAD or recorded activity changes or after
-    /// [`RETRY_AFTER`], so a passing failure does not keep them. A file
-    /// change makes the workspace wait for its idle period again.
+    /// Retried once HEAD or recorded activity changes or after [`RETRY_AFTER`],
+    /// so a passing failure does not keep them.
     pub retained: HashMap<SpaceId, (u64, Instant)>,
-    /// The newest file change each workspace's last walk saw, no later than
-    /// that walk. Change times only move forward, so until the idle period
-    /// passes that change, another walk could only find the workspace in
-    /// use. A modification time set into the future does not defer walks
-    /// past it.
+    /// Change times only move forward, so until the idle period passes that
+    /// change, another walk could only find the workspace in use. A
+    /// modification time set into the future does not defer walks past it.
     pub changed: HashMap<SpaceId, UnixTime>,
 }
 
@@ -50,7 +44,6 @@ impl State {
             .is_some_and(|changed| *changed > deadline)
     }
 
-    /// Clamps the change to the walk's time.
     fn remember_change(&mut self, id: &SpaceId, changed: UnixTime, now: UnixTime) {
         self.changed.insert(id.to_owned(), changed.min(now));
     }
@@ -62,8 +55,6 @@ impl State {
     }
 }
 
-/// Reads the processes in each worktree from `users`. A failure in one
-/// space does not skip the others.
 pub async fn sweep(daemon: &dyn Daemon, state: &mut State, users: &DirectoryUsers) -> Result<()> {
     sweep_at(daemon, state, UnixTime::now(), users).await
 }
@@ -126,9 +117,7 @@ async fn sweep_space(
     .await
 }
 
-/// Cheap checks come first: recorded activity and the change time the last
-/// walk saw, then Git and process state and the failed-removal backoff, and
-/// only then one walk of the worktree's files.
+/// Cheap checks come first, and only then one walk of the worktree's files.
 async fn idle_candidate(
     daemon: &dyn Daemon,
     state: &mut State,
@@ -166,8 +155,6 @@ async fn idle_candidate(
     Ok((tree.changed <= deadline).then_some(snapshot))
 }
 
-/// `None` when merged cleanup is disabled for the space or its last use
-/// already keeps it.
 async fn idle_deadline(
     daemon: &dyn Daemon,
     space: &Space,
@@ -182,7 +169,6 @@ async fn idle_deadline(
     Ok((used.is_some_and(|used| used <= deadline)).then_some(deadline))
 }
 
-/// None for a space without a worktree.
 async fn walk(space: &Space) -> Result<Tree> {
     let Some(workspace) = space.worktree() else {
         return Ok(Tree::EMPTY);
