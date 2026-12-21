@@ -34,7 +34,8 @@ impl Spaces {
     }
 }
 
-// The caller sends setup and resume through the hub as soon as it gets the reply.
+// The caller sends setup and resume through the hub as soon as it gets the
+// reply.
 async fn confirm_listing(daemon: &dyn Daemon, restored: &mut RestoredSpace) {
     let space = &mut restored.space;
     if !daemon.hub().listed(&space.id).await {

@@ -28,7 +28,6 @@ fn a_takeover_continues_from_the_pushed_branch_only_where_it_holds_commits_the_p
     }
 }
 
-/// A hub that takes every takeover.
 struct TakesOver;
 
 impl Claims for TakesOver {
@@ -62,8 +61,6 @@ impl Claims for TakesOver {
     }
 }
 
-/// A workspace on branch `topic` whose repository pushes to an `origin` of
-/// its own, with its commit `pushed` there.
 async fn pushed_workspace(manager: &Fixture) -> (crate::model::Workspace, String) {
     let repo = manager.repository("repo").await;
     let origin = manager.root.path().join("origin.git");
@@ -83,14 +80,11 @@ async fn pushed_workspace(manager: &Fixture) -> (crate::model::Workspace, String
     (workspace, pushed)
 }
 
-/// Commit an empty change named `message` in `worktree`, returning its ID.
 fn commit(worktree: &Path, message: &str) -> String {
     git(worktree, &["commit", "-q", "--allow-empty", "-m", message]);
     git(worktree, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
-/// Move the workspace `id` out into a package, which a takeover then
-/// imports here under its ID, as a machine without its branch would.
 async fn taken_over(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSpace {
     let file = manager.root.path().join("space.shoal");
     let selector = SpaceSelector::id(id);

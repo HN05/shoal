@@ -1,5 +1,3 @@
-//! Restoring a removed space from its removal record: its record, links,
-//! threads and agents, with its worktree where it had one.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{Copied, LastSession, SavedEntry, SavedValue, StoppedAgent};
@@ -25,10 +23,9 @@ enum Source {
 
 impl Spaces {
     /// Refuses a space the hub lists on another machine, except one that
-    /// machine reported moved away, and one whose machine is offline: that
-    /// one it takes over from the hub's package, for a scoped `caller` as its
-    /// `admin` permission allows. A move of the space's record that may have
-    /// reached another machine settles first.
+    /// machine reported moved away, and one whose machine is offline: that one
+    /// it takes over from the hub's package. A move of the space's record that
+    /// may have reached another machine settles first.
     pub async fn restore_space(
         &self,
         daemon: &dyn Daemon,
@@ -141,10 +138,6 @@ impl Spaces {
         })
     }
 
-    /// Keep the launch of its agent that `removed` kept as the space's
-    /// failed launch, which the resume of its agents queues once the space
-    /// is prepared, or `shoal resume` does, as the record says. A launch not
-    /// kept fails the restore.
     async fn keep_carried_launch(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<()> {
         let Some(start) = removed.launch.clone() else {
             return Ok(());
@@ -154,10 +147,8 @@ impl Spaces {
             .context("keep the launch of its agent it carried")
     }
 
-    /// Saves their stopped agents and last sessions. An agent whose session
-    /// another space here holds starts from a fork of it, as a copy's does.
-    /// Returns the session files an import carried, for the caller to put
-    /// in place. Each fork and each failure adds a warning.
+    /// An agent whose session another space here holds starts from a fork of
+    /// it, as a copy's does.
     pub async fn restore_agents(
         &self,
         daemon: &dyn Daemon,
@@ -183,8 +174,6 @@ impl Spaces {
         session_files
     }
 
-    /// Marks each agent whose session another space here holds to start
-    /// from a fork of it, with a warning naming that space.
     async fn forking_held_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -216,7 +205,6 @@ impl Spaces {
         (agents, last_sessions)
     }
 
-    /// Running or stopped, each with the name of a space that holds it.
     async fn sessions_held_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -240,8 +228,6 @@ impl Spaces {
     }
 }
 
-/// A restored agent whose session another space holds starts from a fork of
-/// it, as a copy's does.
 const HELD_ELSEWHERE: Copied = Copied {
     earlier_files: false,
     held_elsewhere: true,
@@ -251,8 +237,6 @@ fn forked(agent: &crate::agent::Agent, holder: &SpaceName) -> String {
     format!("the {agent} session continues from a fork, since {holder} holds it too")
 }
 
-/// Tell the coordinator of the space `removed` kept that the launch of its
-/// agent the record kept did not start, when it stays failed here.
 async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
     let failed = removed
         .launch
@@ -284,7 +268,6 @@ pub(crate) mod worktree;
 pub use records::RESTORE_CLAIM;
 pub use records::{kept_record_ids, rehome_removed_chat};
 
-/// The session the stopped agent or last session `entry` keeps, if any.
 fn session_of(entry: &SavedEntry) -> Option<AgentSessionId> {
     match &entry.value {
         SavedValue::Stopped(record) => record.session.clone(),

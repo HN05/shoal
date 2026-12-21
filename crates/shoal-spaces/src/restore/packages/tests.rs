@@ -1,5 +1,3 @@
-/// The manifest of a copy of chat `plan`, whose sessions are newer than its
-/// files when `earlier_files`.
 fn chat_copy(earlier_files: bool) -> crate::transfer::Manifest {
     serde_json::from_value(serde_json::json!({
         "remote_url": "https://forge.test/o/r",
@@ -36,7 +34,6 @@ fn a_copy_never_continues_the_original_sessions() {
     );
 }
 
-/// A file of session `ses_1` of the packaged space `space`.
 fn imported_file(space: &str, contents: &str) -> crate::transfer::ImportedSessionFile {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     std::io::Write::write_all(&mut file, contents.as_bytes()).unwrap();

@@ -1,5 +1,3 @@
-//! A restored space's record, opened again under its ID, stopped: with its
-//! worktree where it had one, else where it ran.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
@@ -10,10 +8,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 
 impl Spaces {
-    /// Below `parent`. A space that had a worktree gets it back through the
-    /// worktree step, which records the space with it, as one whose
-    /// preparation a package carried gets a new one. One whose worktree
-    /// stayed for the spaces that hold it works there again.
     pub(super) async fn reopen_record(
         &self,
         daemon: &dyn Daemon,
@@ -30,7 +24,6 @@ impl Spaces {
         }
     }
 
-    /// In the place it ran, with its mode and permissions.
     async fn reopen_in_workplace(
         &self,
         daemon: &dyn Daemon,
@@ -50,8 +43,6 @@ impl Spaces {
     }
 }
 
-/// The `root_dir` a space without a repository ran in, refused once that
-/// no longer exists; none for a space with a repository.
 fn kept_root_dir(removed: &RemovedSpace) -> Result<Option<PathBuf>> {
     if removed.repository_id.is_some() {
         return Ok(None);
@@ -67,7 +58,6 @@ fn kept_root_dir(removed: &RemovedSpace) -> Result<Option<PathBuf>> {
     Ok(Some(root_dir))
 }
 
-/// Under its ID, stopped, with what it was given, working in `workdir`.
 fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
     Space {
         id: removed.space_id.clone(),

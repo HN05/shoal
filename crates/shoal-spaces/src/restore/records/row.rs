@@ -1,5 +1,3 @@
-//! A removal record: the part core keeps, which other subsystems read, and
-//! the rest of the removed space, which this subsystem keeps.
 use crate::forge::numbers::PullNumber;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,14 +20,11 @@ use crate::time::UnixTime;
 use crate::workspace::checkpoints::rows::StoredCheckpoint;
 
 shoal_store::stored_record! {
-    /// A removed space, as the column of its earlier row kept it.
     pub(super) RemovalRecord(StoredRemoval) in removed_spaces.record;
     samples = tests::samples();
 }
 
 shoal_store::stored_record! {
-    /// What a removal record keeps of a removed space beside the record core
-    /// keeps of it, with which it goes.
     pub(crate) RemovalKind(RemovalRow) kind removal_records {
         const REFERENCES: &'static [Reference<RemovalRow>] = &[Reference::kind::<RemovedSpaceKind>(
             "removed",
@@ -51,7 +46,6 @@ shoal_store::stored_record! {
     samples = tests::rows();
 }
 
-/// The removal record that keeps each worktree's removal checkpoint.
 const BY_KEPT_WORKTREE: Index<RemovalRow> = Index {
     name: "by_kept_worktree",
     key: |row| {
@@ -60,14 +54,11 @@ const BY_KEPT_WORKTREE: Index<RemovalRow> = Index {
     },
 };
 
-/// Whether a removal record keeps the removal checkpoint of `worktree`, as
-/// the worktree its space worked in.
 pub(crate) fn keeps_worktree(state: &State, worktree: &WorktreeId) -> bool {
     let key = Key::new(worktree.as_str());
     (state.find::<RemovalKind>(&BY_KEPT_WORKTREE, &key).next()).is_some()
 }
 
-/// A removal record's part that `shoal-spaces` keeps.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RemovalRow {
     space_id: SpaceId,
@@ -75,15 +66,11 @@ pub(crate) struct RemovalRow {
     record: StoredRemoval,
 }
 
-/// Puts the records that keep `removed` as the newest, over those of its
-/// ID.
 pub(super) fn put_newest(db: &Write<'_>, removed: &RemovedSpace) {
     let sequence = kind_ids::next(db, &RemovedSpaceWriter::new());
     put(db, removed, sequence);
 }
 
-/// Puts the records that keep `removed` in place of those of `id`, at the
-/// place among the others that theirs had.
 pub(super) fn replace(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) {
     let replaced = removed_spaces::removed(&db.state(), id).map(|core| core.sequence);
     if *id != removed.space_id {
@@ -95,21 +82,18 @@ pub(super) fn replace(db: &Write<'_>, id: &SpaceId, removed: &RemovedSpace) {
     }
 }
 
-/// Puts the records that keep `removed` at `sequence`.
 fn put(db: &Write<'_>, removed: &RemovedSpace, sequence: i64) {
     let (core, row) = split(removed.clone(), sequence);
     db.put(&RemovedSpaceWriter::new(), core);
     db.put(&RemovalWriter::new(), row);
 }
 
-/// The removal record of `id`, expired or not.
 pub(super) fn read(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let core = removed_spaces::removed(state, id)?;
     let row = state.get::<RemovalKind>(&Key::new(id.as_str()))?;
     Some(joined(core, row, removed_spaces::completed(state, id)))
 }
 
-/// Every removal record, expired or not, newest first.
 pub(super) fn newest_first(state: &State) -> Vec<RemovedSpace> {
     let mut cores: Vec<_> = removed_spaces::all(state).collect();
     cores.sort_by_key(|core| std::cmp::Reverse(core.sequence));
@@ -118,8 +102,6 @@ pub(super) fn newest_first(state: &State) -> Vec<RemovedSpace> {
         .collect()
 }
 
-/// The record core keeps of `removed` at `sequence` and the one this
-/// subsystem keeps.
 fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) {
     let RemovedSpace {
         space_id,
@@ -180,7 +162,6 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
     (core, RemovalRow { space_id, record })
 }
 
-/// The removed space that `core` and `row` keep.
 fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedSpace {
     let StoredRemoval {
         name,
@@ -234,7 +215,6 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
     }
 }
 
-/// What a removal record holds: each field no column of its row holds.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredRemoval {
     name: SpaceName,
@@ -248,8 +228,6 @@ pub(super) struct StoredRemoval {
     session_files: Vec<SessionFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<KeptLaunch>,
-    /// Only the record of a package of a space that goes on elsewhere
-    /// holds these and `preparing`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     runs: Vec<KeptRun>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,8 +246,6 @@ pub(super) struct StoredRemoval {
     worktree: Option<Box<StoredWorktree>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     preparing: Option<Box<KeptPreparation>>,
-    /// Only the record of a package of a disposable space, which goes on
-    /// elsewhere, holds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     disposable: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -280,10 +256,8 @@ pub(super) struct StoredRemoval {
     held_worktrees: Vec<WorktreeId>,
 }
 
-/// What the record keeps of the space's worktree.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWorktree {
-    /// The checkpoint taken at removal.
     checkpoint: StoredCheckpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<Base>,
@@ -296,7 +270,6 @@ struct StoredWorktree {
 }
 
 impl StoredWorktree {
-    /// The record of `kept`.
     fn split(kept: KeptWorktree) -> Self {
         let KeptWorktree {
             checkpoint,
@@ -315,7 +288,6 @@ impl StoredWorktree {
         }
     }
 
-    /// What this record keeps of the worktree.
     fn kept(self) -> KeptWorktree {
         let Self {
             checkpoint,

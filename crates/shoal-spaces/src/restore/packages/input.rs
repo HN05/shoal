@@ -1,8 +1,5 @@
-//! Where an import reads its package from, and the directory its parts are
-//! unpacked into: a new one in `.imports` in the directory of the
-//! repository the package goes to, or in `root_dir` for a chat without
-//! one, deleted with the import. A daemon that stopped during an import
-//! leaves its directory to the next one's startup.
+//! A daemon that stopped during an import leaves its unpacking directory to the
+//! next one's startup.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{
@@ -21,23 +18,18 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryId;
 
 pub enum PackageInput {
-    /// By its absolute path.
     File(PathBuf),
-    /// The connection of the request that sends it, until its client shuts
-    /// its sending half.
     Connection(UnixStream),
 }
 
 pub(super) struct Reading(Box<dyn BufRead + Send>);
 
-/// The directory they were unpacked into goes with them.
 pub(super) struct Unpacked {
     pub(super) parts: Parts,
     _directory: tempfile::TempDir,
 }
 
 impl PackageInput {
-    /// Also returns the rest of it to read.
     pub(super) async fn read_manifest(self) -> Result<(Manifest, Reading)> {
         blocking(move || {
             let mut input = self.open()?;
@@ -62,7 +54,6 @@ impl PackageInput {
 }
 
 impl Reading {
-    /// `directory` goes with them.
     pub(super) async fn read_parts(
         self,
         manifest: &Manifest,
@@ -141,7 +132,6 @@ impl Spaces {
         blocking(move || directories.iter().try_for_each(ShoalDir::remove)).await
     }
 
-    /// Marked as this daemon's.
     pub fn outside_imports(&self, root_dir: &std::path::Path) -> ShoalDir {
         let owner = self.root_dir_owner();
         ShoalDir::outside_repositories(root_dir, &owner, Contents::Imports)
@@ -150,7 +140,6 @@ impl Spaces {
 
 const PACKAGE: &str = "package-";
 
-/// Only where it is this Shoal's.
 fn holds_package(imports: &ShoalDir) -> std::io::Result<bool> {
     if !imports.check_own()? {
         return Ok(false);

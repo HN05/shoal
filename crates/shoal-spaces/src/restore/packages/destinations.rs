@@ -1,6 +1,3 @@
-//! The repositories a package's spaces go to: the registered one the import
-//! names for its own space, else the one with each space's origin, which
-//! the import registers as a clone of that origin when none here has it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Requester;
@@ -13,10 +10,8 @@ use crate::{model::RemovedSpace, repository::NotRegistered, transfer::Manifest};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::repository::Selector;
 
-/// By the ID it had there.
 #[derive(Default)]
 pub(super) struct Destinations {
-    /// None for a chat without a repository.
     own: Option<RepositoryId>,
     here: BTreeMap<RepositoryId, RepositoryId>,
 }
@@ -26,7 +21,6 @@ impl Destinations {
         self.own.as_ref()
     }
 
-    /// None for a chat without a repository.
     pub(super) fn of(&self, space: &RemovedSpace) -> Option<Selector> {
         let there = space.repository_id.as_ref()?;
         self.here.get(there).map(|here| here.clone().into())
@@ -34,9 +28,7 @@ impl Destinations {
 }
 
 impl Spaces {
-    /// The one `repository` names for its own space and every space of the
-    /// same repository, else the one with the origin each space records. A
-    /// scoped `caller` imports every space only into its own repository and
+    /// A scoped `caller` imports every space only into its own repository and
     /// clones none.
     pub(super) async fn destinations(
         &self,
@@ -79,7 +71,6 @@ impl Spaces {
         Ok(destinations)
     }
 
-    /// As [`Self::with_origin`] finds it for `caller`.
     async fn own_destination(
         &self,
         daemon: &dyn Daemon,
@@ -92,8 +83,6 @@ impl Spaces {
         self.with_origin(daemon, origin, caller).await
     }
 
-    /// The user's import registers a clone of it when none here has it. A
-    /// scoped `caller` imports only into its own repository and clones none.
     async fn with_origin(
         &self,
         daemon: &dyn Daemon,
@@ -140,8 +129,8 @@ impl Spaces {
     }
 }
 
-/// A local path goes as its `file:` URL, since registering a path takes it
-/// as a checkout in place.
+/// A local path goes as its `file:` URL, since registering a path takes it as a
+/// checkout in place.
 fn clone_source(origin: String) -> String {
     match Path::new(&origin).is_absolute() {
         true => format!("file://{origin}"),

@@ -68,8 +68,6 @@ fn removal_records_round_trip_through_core_s_record_and_their_own() -> anyhow::R
     Ok(())
 }
 
-/// The number each thread of the space `id` is numbered in, `None` for an
-/// unnumbered one, by the thread's ID.
 async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
     let id = id.clone();
     (manager.store)
@@ -78,14 +76,11 @@ async fn thread_numbers(manager: &Fixture, id: &SpaceId) -> Vec<Option<u32>> {
         .unwrap()
 }
 
-/// The number the space `id` has now.
 async fn space_number(manager: &Fixture, id: &SpaceId) -> u32 {
     let number = shoal_store::spaces::number(&manager.store.state(), id);
     number.unwrap().get()
 }
 
-/// A chat without a repository that asked the user a question, then was
-/// removed with a removal record.
 async fn removed_chat(manager: &Fixture) -> SpaceId {
     let chat = manager.chat("talk", "chat", None, None).await;
     manager.ask(&chat.id, "Which database?").await;

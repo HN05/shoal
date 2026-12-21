@@ -10,7 +10,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::OutsideReach, space_names::SpaceSelector};
 
 impl Spaces {
-    /// Those [`Self::scoped_restore_refusal`] lets `caller` restore.
     pub async fn restorable_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -30,7 +29,6 @@ impl Spaces {
         Ok(restorable)
     }
 
-    /// By ID.
     pub async fn removed_space(&self, selector: &SpaceSelector) -> Result<RemovedSpace> {
         (self.removed_spaces().await?.into_iter())
             .find(|removed| selector.given_id() == Some(&removed.space_id))
@@ -61,9 +59,8 @@ impl Spaces {
         }
     }
 
-    /// Refuses a restore `caller`'s scope does not allow: its place, and a
-    /// chat's worktree and permissions. The spaces outside the scope are
-    /// refused together, so that its command asks to reach them at once.
+    /// The spaces outside the scope are refused together, so that its command
+    /// asks to reach them at once.
     async fn scoped_restore_refusal(
         &self,
         daemon: &dyn Daemon,
@@ -81,10 +78,6 @@ impl Spaces {
         Ok(OutsideReach::together(refusals).err())
     }
 
-    /// The restore puts the space below its recorded parent, space 0 for a
-    /// top-level one. It is refused when that space is gone or outside the
-    /// caller's scope, which makes the restore the user's unless the
-    /// caller's command may ask to reach it.
     async fn scoped_place_refusal(
         &self,
         daemon: &dyn Daemon,
@@ -127,8 +120,6 @@ impl Spaces {
         }
     }
 
-    /// The refusal, saying `message`, of what needs the space `id`, unless
-    /// `caller`'s scope reaches it.
     async fn unless_reached(
         &self,
         daemon: &dyn Daemon,
@@ -153,8 +144,6 @@ impl Spaces {
         Ok(Some(refused.await?))
     }
 
-    /// Refuses a space the caller could not start: one with permissions its
-    /// own space does not hold.
     async fn scoped_narrowing_refusal(
         &self,
         daemon: &dyn Daemon,
@@ -176,7 +165,6 @@ impl Spaces {
     }
 }
 
-/// That `name` was below `parent`, which the caller's scope does not reach.
 fn outside_parent(name: &impl std::fmt::Display, parent: &impl std::fmt::Display) -> String {
     format!("{name} was below {parent}, outside this space's scope, so restoring it is the user's")
 }

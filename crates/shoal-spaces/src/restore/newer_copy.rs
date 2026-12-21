@@ -9,39 +9,25 @@ use crate::{
     model::{Checkpoint, RemovedSpace, Repository},
 };
 
-/// The name of the checkpoint that keeps a package's own work, which a
-/// takeover leaves beside the branch as pushed.
 const KEPT_PACKAGE: &str = "Takeover package";
 
-/// Where the branch as pushed stands against a package's HEAD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pushed {
-    /// The remote lacks the branch.
     Missing,
-    /// At the package's HEAD.
     Same,
-    /// The package's HEAD holds it.
     Behind,
-    /// It holds the package's HEAD.
     Ahead,
     Diverged,
 }
 
-/// The copy a takeover continues a workspace from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Newer {
     Package,
-    /// The branch as pushed, keeping the package as a checkpoint where it
-    /// holds work the branch lacks.
-    PushedBranch {
-        keep_package: bool,
-    },
+    PushedBranch { keep_package: bool },
 }
 
-/// The copy to continue from, as the branch stands where it was `pushed`
-/// against a package with `unsaved` files on its HEAD. The pushed branch
-/// wins wherever it holds commits the package lacks, since a push
-/// published them, so the next push neither conflicts with nor rewrites
+/// The pushed branch wins wherever it holds commits the package lacks, since a
+/// push published them, so the next push neither conflicts with nor rewrites
 /// them. The package's files apply only on its own HEAD.
 pub(super) fn newer(pushed: Pushed, unsaved: bool) -> Newer {
     match pushed {
@@ -53,7 +39,6 @@ pub(super) fn newer(pushed: Pushed, unsaved: bool) -> Newer {
     }
 }
 
-/// A takeover's record, with the package's checkpoint to keep beside it.
 pub(super) struct NewerCopy {
     pub removed: RemovedSpace,
     pub kept_package: Option<Checkpoint>,
@@ -71,20 +56,13 @@ impl NewerCopy {
     }
 }
 
-/// The tip of a workspace's branch as pushed, which a takeover reads and
-/// fetches before it takes the repository's gates.
+/// Read and fetched before the takeover takes the repository's gates.
 pub(super) enum PushedTip {
-    /// The space has no repository or no branch.
     NoBranch,
-    /// The remote it pushes to could not be read.
     Unread(String),
-    /// The tip the remote holds, none while it lacks the branch.
     Read(Option<CommitId>),
 }
 
-/// Read and fetch the tip of the branch of the workspace `removed`, of the
-/// repository `repo`, from the remote it pushes to. A remote it cannot
-/// read is logged.
 pub(super) async fn read_pushed(repo: Option<&Repository>, removed: &RemovedSpace) -> PushedTip {
     let (Some(repo), Some((branch, _))) = (repo, on_branch(removed)) else {
         return PushedTip::NoBranch;
@@ -98,12 +76,9 @@ pub(super) async fn read_pushed(repo: Option<&Repository>, removed: &RemovedSpac
     }
 }
 
-/// The record `removed` of a space taken over from its package, of the
-/// repository `repo`, set to continue from the newer of the package and its
-/// branch as `pushed`, as [`newer`] decides. A remote that could not be
-/// read leaves the package's. The caller holds the repository's Git gate
-/// and the checkpoint gate, and fetched the package's checkpoint and the
-/// pushed tip.
+/// A remote that could not be read leaves the package's. The caller holds the
+/// repository's Git gate and the checkpoint gate, and fetched the package's
+/// checkpoint and the pushed tip.
 pub(super) async fn newer_copy(
     repo: Option<&Repository>,
     removed: RemovedSpace,
@@ -142,9 +117,6 @@ fn on_branch(removed: &RemovedSpace) -> Option<(BranchName, Checkpoint)> {
     }
 }
 
-/// `removed` set to continue from `branch` as pushed, at its commit `tip`,
-/// under a checkpoint of its own, with the package's checkpoint, named, to
-/// keep when `keep_package`.
 async fn continue_from_pushed(
     repo: &Repository,
     mut removed: RemovedSpace,
@@ -180,8 +152,6 @@ pub(super) fn keeping(mut taken_over: TakenOver, kept: Option<CheckpointNumber>)
     taken_over
 }
 
-/// Where the pushed `tip` stands against the package's `head`, both of
-/// which the repository at `repo` holds.
 async fn standing(repo: &Path, tip: &CommitId, head: &CommitId) -> Result<Pushed> {
     let holds = async |descendant: &CommitId, ancestor: &CommitId| {
         let (ancestor, descendant) = (ancestor.as_str(), descendant.as_str());

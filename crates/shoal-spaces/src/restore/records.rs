@@ -1,5 +1,3 @@
-//! Removal records: what `shoal restore` needs to reopen a space, kept
-//! until the record expires.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{LastSession, SavedValue, StoppedAgent};
@@ -42,8 +40,6 @@ pub(crate) fn set_completion(tx: &Write<'_>, id: &SpaceId, completed: bool) {
     }
 }
 
-/// `removed`, kept at least as long as the worktree removal records of the
-/// worktrees it held, whose restore needs the space back.
 fn keeping_held(state: &State, mut removed: RemovedSpace) -> RemovedSpace {
     let held = (removed.held_worktrees.iter())
         .filter_map(|id| crate::worktree_removals::records::read(state, id))
@@ -82,11 +78,8 @@ mod row;
 pub(crate) use row::{RemovalKind, keeps_worktree};
 
 impl Spaces {
-    /// Records the space, with its worktree at `checkpoint`, which the
-    /// caller took before deleting any of the worktree's files, so an
-    /// interrupted or failed removal stays restorable, naming the worktree
-    /// removal records of the `held` worktrees. Records of spaces that still
-    /// exist are not listed.
+    /// The caller took `checkpoint` before deleting any of the worktree's
+    /// files, so an interrupted or failed removal stays restorable.
     pub async fn save_removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -110,10 +103,6 @@ impl Spaces {
         Ok(removed)
     }
 
-    /// Records nothing. Holds how and where its agent ran, its stopped
-    /// agents and last sessions, and the launch waiting to start its agent.
-    /// Keeps its worktree at `checkpoint`, which the caller took, until that
-    /// expires, and a space without one for the retention its files have.
     pub async fn present_removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -126,8 +115,6 @@ impl Spaces {
             .map(for_removal)
     }
 
-    /// [`Self::present_removal_record`], with a launch that waits for a
-    /// space still waiting, as a copy of the space keeps it.
     pub(crate) async fn removal_record(
         &self,
         daemon: &dyn Daemon,
@@ -195,7 +182,6 @@ impl Spaces {
         })
     }
 
-    /// The removal deletes them with its state.
     async fn saved_agents(&self, id: &SpaceId) -> Result<(Vec<StoppedAgent>, Vec<LastSession>)> {
         let saved = self.saved_entries(id).await?;
         let agents = crate::execution::recovery::stopped_agents(&saved);
@@ -208,11 +194,8 @@ impl Spaces {
         Ok((agents, last_sessions))
     }
 
-    /// Includes what is left of a worktree Git disowned. None may be a nested
-    /// repository, a changed submodule or an untracked file too large for a
-    /// snapshot, and a capped checkpoint's must be
-    /// within the archive limit. A copy's starting files always count, since
-    /// its starting checkpoint already holds them.
+    /// A copy's starting files always count, since its starting checkpoint
+    /// already holds them.
     pub async fn checkpoint_keeps_unsaved_files(
         &self,
         daemon: &dyn Daemon,
@@ -233,7 +216,6 @@ impl Spaces {
             .await
     }
 
-    /// Whether a checkpoint of `cause` keeps `bytes` of unsaved files.
     pub(crate) async fn within_archive_limit(
         &self,
         daemon: &dyn Daemon,
@@ -266,14 +248,11 @@ impl Spaces {
             .is_some_and(|id| find(&self.store.state(), id).is_some())
     }
 
-    /// Newest first. Expired ones are gone even before the sweep deletes
-    /// them.
+    /// Expired ones are gone even before the sweep deletes them.
     pub async fn removed_spaces(&self) -> Result<Vec<RemovedSpace>> {
         Ok(restorable(&self.store.state(), UnixTime::now()))
     }
 
-    /// Another joined machine keeps them now. Their checkpoints and kept
-    /// session files go as those no record owns do.
     pub async fn forget_moved_records(&self, ids: Vec<SpaceId>) -> Result<()> {
         self.store
             .write(move |tx| {
@@ -285,9 +264,9 @@ impl Spaces {
             .await
     }
 
-    /// Keeps the record with its checkpoints for at least [`RESTORE_CLAIM`]
-    /// in the same transaction, so expiry cannot delete them while the
-    /// restore runs.
+    /// Keeps the record with its checkpoints for at least [`RESTORE_CLAIM`] in
+    /// the same transaction, so expiry cannot delete them while the restore
+    /// runs.
     pub async fn claim_removed_space(&self, selector: &SpaceSelector) -> Result<RemovedSpace> {
         let id = (selector.given_id().cloned()).with_context(|| {
             format!("cannot restore {selector} by number. Run shoal restore to find the removed space's ID")
@@ -301,8 +280,6 @@ impl Spaces {
     }
 }
 
-/// The removal records a restore offers at `now`, newest first: those
-/// that have not expired, of spaces this machine does not have.
 fn restorable(state: &State, now: UnixTime) -> Vec<RemovedSpace> {
     let present = present(state);
     let mut removed = row::newest_first(state);
@@ -313,7 +290,6 @@ fn restorable(state: &State, now: UnixTime) -> Vec<RemovedSpace> {
     removed
 }
 
-/// Leaves out expired records.
 pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
     let present = present(state);
     let now = UnixTime::now();
@@ -326,12 +302,10 @@ pub fn kept_record_ids(state: &State) -> Vec<SpaceId> {
         .collect()
 }
 
-/// The spaces this machine has, whose removal records no restore offers.
 fn present(state: &State) -> HashSet<SpaceId> {
     shoal_store::spaces::ids(state).into_iter().collect()
 }
 
-/// The newest record, which replaces one an earlier attempt left.
 pub fn record(db: &Write<'_>, removed: &RemovedSpace) {
     if !shoal_store::spaces::exists(&db.state(), &removed.space_id) {
         set_completion(db, &removed.space_id, removed.completed);
@@ -339,9 +313,6 @@ pub fn record(db: &Write<'_>, removed: &RemovedSpace) {
     row::put_newest(db, removed);
 }
 
-/// Deletes the removal record of `id`, and with it, unless the space has
-/// its record again, what it kept of the space: its threads, changes and
-/// handoffs.
 pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if !crate::removed_operations::settled(&db.state(), id) {
         set_completion(db, id, false);
@@ -352,10 +323,6 @@ pub fn forget(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Takes the removal record of `id` as its space opens again, leaving what
-/// it kept of the space to the space. The worktree removal records of the
-/// worktrees it held stay until each opens again. Returns the record,
-/// expired or not.
 pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
     let taken = stored(&db.state(), id)?;
     set_completion(db, id, false);
@@ -363,13 +330,10 @@ pub(crate) fn take(db: &Write<'_>, id: &SpaceId) -> Option<RemovedSpace> {
     Some(taken)
 }
 
-/// Deletes the removal record of `id`, which takes the part this subsystem
-/// keeps with it. Returns whether it had one.
 fn delete(db: &Write<'_>, id: &SpaceId) -> bool {
     db.remove(&RemovedSpaceWriter::new(), &Key::new(id.as_str()))
 }
 
-/// Deletes the removal records that expired, as [`forget`] does.
 pub fn forget_expired(db: &Write<'_>) -> Result<()> {
     let now = UnixTime::now();
     let expired = (removed_spaces::all(&db.state()))
@@ -379,8 +343,6 @@ pub fn forget_expired(db: &Write<'_>) -> Result<()> {
     forget_each(db, expired)
 }
 
-/// Deletes the removal records of the repository `id`'s spaces, as
-/// [`forget`] does, once the repository goes.
 pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     let removed = (removed_spaces::of_repository(&db.state(), id).into_iter())
         .map(|removed| removed.space_id.clone())
@@ -388,7 +350,6 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     forget_each(db, removed)
 }
 
-/// Deletes the removal records of `ids`, as [`forget`] does.
 fn forget_each(db: &Write<'_>, ids: Vec<SpaceId>) -> Result<()> {
     for id in &ids {
         forget(db, id)?;
@@ -396,8 +357,6 @@ fn forget_each(db: &Write<'_>, ids: Vec<SpaceId>) -> Result<()> {
     Ok(())
 }
 
-/// Deletes what this machine keeps of the space `id` while either its
-/// record or its removal record lasts, once neither does.
 pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     // Its threads go first: the edits and posts they take with them free
     // edits the space's posts kept.
@@ -408,8 +367,6 @@ pub(crate) fn forget_kept(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// As a root move that took its files there says, when it has a removal
-/// record.
 pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::Path) {
     let Some(mut removed) = find(&db.state(), id) else {
         return;
@@ -421,8 +378,6 @@ pub fn rehome_removed_chat(db: &Write<'_>, id: &SpaceId, root_dir: &std::path::P
 }
 
 impl Spaces {
-    /// The removal record of `id`, which names no worktree the space
-    /// worked in, since that worktree's directory is gone.
     pub(crate) async fn drop_worked_in(&self, id: &SpaceId) -> Result<RemovedSpace> {
         let id = id.clone();
         (self.store)
@@ -438,8 +393,6 @@ impl Spaces {
             .await
     }
 
-    /// The removal record an earlier attempt at the removal of `id` wrote,
-    /// now also naming the `held` worktrees; none when no attempt wrote one.
     pub(crate) async fn keep_earlier_record(
         &self,
         id: &SpaceId,
@@ -464,12 +417,8 @@ impl Spaces {
     }
 }
 
-/// How long a restore that started keeps its removal record, checkpoints and
-/// attached files from expiring.
 pub const RESTORE_CLAIM: std::time::Duration = std::time::Duration::from_secs(3600);
 
-/// Keeps it, its checkpoints and its attached files for at least
-/// [`RESTORE_CLAIM`].
 fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
     let Some(mut removed) = find(&tx.state(), id) else {
         return Ok(None);
@@ -489,13 +438,10 @@ fn claim(tx: &Write<'_>, id: &SpaceId) -> Result<Option<RemovedSpace>> {
     Ok(Some(removed))
 }
 
-/// The record of `id`, whether or not it expired or a space has its ID.
 pub fn stored(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     row::read(state, id)
 }
 
-/// The record of `id` a restore can open: one that has not expired, of a
-/// space this machine does not have.
 fn find(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let live = shoal_store::spaces::exists(state, id);
     row::read(state, id).filter(|record| {

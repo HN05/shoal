@@ -1,5 +1,3 @@
-//! Importing a space another Shoal exported: recording its removal record
-//! here, then restoring it as `shoal restore` does.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Caller;
@@ -31,28 +29,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone)]
 pub struct SpaceImport {
-    /// None for a chat without a repository.
     pub repository: Option<Selector>,
-    /// A Git bundle of a workspace's checkpoint, whose commits it fetches.
     pub bundle: Option<PathBuf>,
-    /// A commit of the default branch the bundle builds on, which the
-    /// repository fetches when it lacks it.
     pub prerequisite: Option<String>,
-    /// With the agents that continue here.
     pub space: RemovedSpace,
-    /// Set for a copy, which opens as a new space, a workspace on a branch
-    /// of its own.
     pub copy: bool,
-    /// The daemon keeps them with the record.
     pub session_files: Vec<CarriedSessionFile>,
-    /// The copies this import made before it of the other spaces of its
-    /// package, by the original's ID. They stand in for the originals as its
-    /// parent and, for a workspace on its parent's branch, as the branch it
-    /// builds on.
+    /// The copies stand in for the originals as its parent and, for a workspace
+    /// on its parent's branch, as the branch it builds on.
     pub copies: BTreeMap<SpaceId, SpaceId>,
-    /// The other spaces of its package recorded before it, by the ID each
-    /// has here. They stay its parent and the workspace a chat ran in though
-    /// they open only after this import.
+    /// The recorded spaces stay its parent and the workspace a chat ran in
+    /// though they open only after this import.
     pub recorded: BTreeSet<SpaceId>,
     pub claim: Claim,
 }
@@ -92,17 +79,12 @@ impl Spaces {
         Ok(restored)
     }
 
-    /// Fetches a workspace's checkpoint from its bundle, or else from the
-    /// default branch, keeps the agents' session files, and claims the space
-    /// at the hub so it takes the ID over from the machine it moves from.
-    /// An error leaves no record.
-    /// The claim of a move through the hub, or of a takeover, makes the
-    /// space this machine's, so one the hub refused forgets the record, and
-    /// an import whose claim stood, or may have, keeps the record for `shoal
-    /// restore`. A move's import records that it claims the space with the
-    /// record, so a claim whose answer never came stays recorded for the
-    /// restore to repeat. A takeover's record continues from the newer of
-    /// its package and its branch as pushed.
+    /// An error leaves no record. The claim of a move through the hub, or of a
+    /// takeover, makes the space this machine's, so one the hub refused forgets
+    /// the record, and an import whose claim stood, or may have, keeps the
+    /// record for `shoal restore`. A move's import records that it claims the
+    /// space with the record, so a claim whose answer never came stays recorded
+    /// for the restore to repeat.
     pub(super) async fn record_import(
         &self,
         daemon: &dyn Daemon,
@@ -145,8 +127,6 @@ impl Spaces {
         }
     }
 
-    /// The import of the move `ticket` claimed the space `id`, so the
-    /// record no longer says that it claims it.
     async fn import_claimed(&self, id: &SpaceId, ticket: &MoveTicket) -> Result<()> {
         let (space, ticket) = (id.clone(), ticket.clone());
         (self.store)
@@ -154,8 +134,8 @@ impl Spaces {
             .await
     }
 
-    /// Its checkpoint and kept session files expire with no record to own
-    /// them.
+    /// The space's checkpoint and kept session files expire with no record to
+    /// own them.
     pub(crate) async fn forget_unclaimed(&self, id: &SpaceId) {
         let space = id.clone();
         let forgotten = (self.store).write(move |tx| super::records::forget_moved(tx, &space));
@@ -164,7 +144,6 @@ impl Spaces {
         }
     }
 
-    /// As [`Self::record_import`] does before it claims the space.
     async fn record_package(
         &self,
         daemon: &dyn Daemon,
@@ -239,7 +218,7 @@ impl Spaces {
     }
 
     /// Refuses while a space here has the ID, whose kept session files and
-    /// record the import would replace. A `copy` takes an ID of its own.
+    /// record the import would replace.
     pub(super) async fn ensure_not_here(&self, id: &SpaceId, copy: bool) -> Result<()> {
         if copy {
             return Ok(());
@@ -257,9 +236,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Recorded as [`Self::imported_record`] records it, once a workspace's
-    /// checkpoint is its own and its repository has the `prerequisite` its
-    /// bundle builds on.
     async fn recorded_here(
         &self,
         daemon: &dyn Daemon,
@@ -274,10 +250,6 @@ impl Spaces {
         self.imported_record(daemon, here, removed).await
     }
 
-    /// Puts the copies this import opened before it in place of the
-    /// originals the record names: below the copy of the space it was below,
-    /// building on the copy's branch for a workspace that builds on that
-    /// space's branch.
     async fn below_copies(
         &self,
         mut removed: RemovedSpace,
@@ -291,7 +263,6 @@ impl Spaces {
         Ok(removed)
     }
 
-    /// Open or recorded to open after this import.
     async fn copy_among(
         &self,
         copies: &BTreeMap<SpaceId, SpaceId>,
@@ -308,7 +279,6 @@ impl Spaces {
         Ok(Some(recorded_ref(&recorded)))
     }
 
-    /// The export builds on `commit`.
     pub(crate) async fn fetch_missing(
         &self,
         daemon: &dyn Daemon,
@@ -325,9 +295,6 @@ impl Spaces {
             .context("fetch the default branch the export builds on")
     }
 
-    /// Expires after its retention as a removal here would, with a
-    /// workspace's checkpoint. A chat without a repository runs in
-    /// `root_dir`, which this prepares as a chat's start does.
     async fn imported_record(
         &self,
         daemon: &dyn Daemon,
@@ -386,9 +353,7 @@ impl Spaces {
         }
     }
 
-    /// A new space with its own ID; a workspace's as
-    /// [`Self::copied_workspace`] says. The caller holds the repository's
-    /// Git gate.
+    /// The caller holds the repository's Git gate.
     async fn copied_record(
         &self,
         repo: Option<&Repository>,
@@ -407,12 +372,9 @@ impl Spaces {
         }
     }
 
-    /// The copy has a checkpoint of its own, and a branch of its own named
-    /// after the original's, created at its HEAD; a disposable copy's
-    /// restore creates that branch, as it does every disposable workspace's.
-    /// The PRs and CI runs stay with the original's branch. The caller holds
-    /// the repository's Git gate, so a concurrent import takes another
-    /// branch.
+    /// A disposable copy's restore creates that branch, as it does every
+    /// disposable workspace's. The caller holds the repository's Git gate, so a
+    /// concurrent import takes another branch.
     async fn copied_workspace(
         &self,
         repo: &Repository,
@@ -441,8 +403,7 @@ impl Spaces {
         })
     }
 
-    /// Fetches it from `bundle`, or else from the default branch. The caller
-    /// holds the repository's Git gate and the checkpoint gate.
+    /// The caller holds the repository's Git gate and the checkpoint gate.
     async fn save_imported_checkpoint(
         &self,
         repo: &Repository,
@@ -458,12 +419,9 @@ impl Spaces {
         }
     }
 
-    /// Keeps the agents' `session_files` first, then records the space in
-    /// one transaction, as a removal would, with the claim of the move
-    /// `ticket` names and the checkpoint `kept` beside the record's own.
-    /// Returns the number that checkpoint took. A failure keeps neither. The
-    /// caller holds the checkpoint gate, and for a space of a repository its
-    /// Git gate.
+    /// Keeps the agents' `session_files` before it records the space. A failure
+    /// keeps neither. The caller holds the checkpoint gate, and for a space of
+    /// a repository its Git gate.
     async fn record_imported(
         &self,
         daemon: &dyn Daemon,
@@ -486,8 +444,6 @@ impl Spaces {
     }
 }
 
-/// A space an import recorded as removed, with what a takeover continued it
-/// from.
 pub struct RecordedImport {
     pub removed: RemovedSpace,
     pub taken_over: Option<TakenOver>,
@@ -523,11 +479,6 @@ fn on_copied_base(removed: &mut RemovedSpace, parent: &SpaceRef, copy: &SpaceRef
     }
 }
 
-/// A workspace's checkpoint goes under its next number, which the record
-/// names, after the checkpoint `kept`, whose number it returns. The import
-/// of a move through the hub records that it claims the space with
-/// `ticket`. Refuses while a space here has its ID or its repository is
-/// being removed.
 fn record_import(
     tx: &Write<'_>,
     (mut removed, kept): (RemovedSpace, Option<Checkpoint>),

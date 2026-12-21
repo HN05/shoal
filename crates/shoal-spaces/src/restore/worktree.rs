@@ -1,5 +1,3 @@
-//! A restored workspace's worktree, opened again on its branch at the
-//! removed HEAD with the unsaved files its removal checkpoint keeps.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -18,11 +16,9 @@ use crate::{
 };
 
 impl Spaces {
-    /// At the removed HEAD on its branch, or at that commit for a workspace
-    /// without a branch, with its unsaved files. Warns when another branch
-    /// has to take it. A workspace whose worktree fails is reopened too,
-    /// failed, with the failure among `warnings`, so the restore goes on and
-    /// its preparation retries the worktree.
+    /// A workspace whose worktree fails is reopened too, failed, with the
+    /// failure among `warnings`, so the restore goes on and its preparation
+    /// retries the worktree.
     pub(super) async fn reopen_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -48,10 +44,6 @@ impl Spaces {
         self.record_kept_mode(removed).await
     }
 
-    /// A new worktree from `preparation`, the inputs of the preparation a
-    /// package of `removed` carried, as a new start of the workspace makes
-    /// it. A worktree that fails is reopened failed, as
-    /// [`Self::reopen_worktree`] says.
     pub(super) async fn reopen_preparing(
         &self,
         daemon: &dyn Daemon,
@@ -82,8 +74,6 @@ impl Spaces {
         self.record_kept_mode(removed).await
     }
 
-    /// The workspace `new` on the branch of `preparation`, which a remote
-    /// has, or which its worktree's creation makes from its base.
     async fn prepare_carried(
         &self,
         daemon: &dyn Daemon,
@@ -124,8 +114,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The worktree `kept` keeps, at its branch or its commit, as `new`
-    /// records it.
     pub(crate) async fn reopen_kept(
         &self,
         daemon: &dyn Daemon,
@@ -148,11 +136,8 @@ impl Spaces {
         }
     }
 
-    /// The worktrees whose worker was gone that went with the space as
-    /// their last holder, each open again from its own removal record with
-    /// the space holding it. Setup does not run there, since no agent works
-    /// there. A worktree that fails to open joins `warnings`, so the restore
-    /// goes on.
+    /// Setup does not run there, since no agent works there. A worktree that
+    /// fails to open joins `warnings`, so the restore goes on.
     pub(super) async fn reopen_held_worktrees(
         &self,
         daemon: &dyn Daemon,
@@ -167,9 +152,8 @@ impl Spaces {
         }
     }
 
-    /// Refuses the restore of `removed` while a worktree it held could not
-    /// open again. Checked before the space reopens, so a refusal leaves
-    /// the records, which keep the worktrees' checkpoints.
+    /// Checked before the space reopens, so a refusal leaves the records, which
+    /// keep the worktrees' checkpoints.
     pub(super) async fn check_held_reopenable(
         &self,
         daemon: &dyn Daemon,
@@ -182,9 +166,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses `kept` while it could not open again: its repository must be
-    /// here, and a worktree on a branch needs that branch to contain the
-    /// removed HEAD.
     pub(crate) async fn check_reopenable(&self, daemon: &dyn Daemon, kept: Kept<'_>) -> Result<()> {
         let repository = crate::repository::Selector::from(kept.repository);
         daemon.repositories().repository(repository).await?;
@@ -195,8 +176,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The mode and permissions its agents ran with, as its removal kept
-    /// them.
     async fn record_kept_mode(&self, removed: &RemovedSpace) -> Result<()> {
         let Some(mode) = removed.mode.clone() else {
             return Ok(());
@@ -207,8 +186,6 @@ impl Spaces {
             .await
     }
 
-    /// The failure `error` joins `warnings`. Returns `error` itself when the
-    /// restore recorded no workspace.
     async fn failed_reopening(
         &self,
         removed: &RemovedSpace,
@@ -232,8 +209,6 @@ impl Spaces {
         })
     }
 
-    /// Warns when another branch has to take it. A disposable workspace
-    /// opens on a branch of its own.
     async fn restore_branch_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -268,11 +243,9 @@ impl Spaces {
         Ok(opened)
     }
 
-    /// On a new branch named after `branch`, which the workspace's record
-    /// reserves and its worktree's creation makes at the removed HEAD, as
-    /// for a new disposable workspace. Its removal deletes its branch, so it
-    /// takes none this machine has, even one at the removed HEAD. A retry
-    /// after an interruption takes the branch an earlier try made.
+    /// A disposable workspace's removal deletes its branch, so its restore
+    /// takes none this machine has, even one at the removed HEAD. A retry after
+    /// an interruption takes the branch an earlier try made.
     async fn restore_on_own_branch(
         &self,
         daemon: &dyn Daemon,
@@ -309,7 +282,6 @@ impl Spaces {
         })
     }
 
-    /// The fork's PR the restored branch builds on, as its removal kept it.
     async fn record_builds_on(
         &self,
         id: &shoal_ids::worktree_ids::WorktreeId,
@@ -327,9 +299,6 @@ impl Spaces {
             .await
     }
 
-    /// The workspace's `branch`, or, when it no longer contains the removed
-    /// HEAD, as when the workspace was removed during a rebase, one named
-    /// after the short commit, with a warning.
     async fn restore_branch(
         &self,
         daemon: &dyn Daemon,
@@ -357,9 +326,6 @@ impl Spaces {
         Ok(short)
     }
 
-    /// At the checkpoint's HEAD, or at a later commit when nothing unsaved
-    /// has to be applied. Creates the branch there when it does not exist.
-    /// False when it no longer contains HEAD.
     async fn ready_branch(
         &self,
         repo: &Repository,
@@ -395,8 +361,6 @@ impl Spaces {
         Ok(true)
     }
 
-    /// So diffs and the stack link come back: its ref while it exists,
-    /// otherwise its commit. `None` when neither remains.
     async fn restore_base(&self, daemon: &dyn Daemon, kept: Kept<'_>) -> Result<Option<String>> {
         let repo = daemon
             .repositories()
@@ -422,8 +386,7 @@ impl Spaces {
     }
 }
 
-/// The workspace `kept` keeps, recorded as `new` says. A held worktree
-/// runs no setup, since no agent works there.
+/// A held worktree runs no setup, since no agent works there.
 fn restored_workspace(
     kept: Kept<'_>,
     new: NewRecord,
@@ -445,19 +408,15 @@ fn restored_workspace(
     }
 }
 
-/// What a removal record keeps of one worktree, as its restore reads it:
-/// the one the space worked in, or one it held.
 #[derive(Clone, Copy)]
 pub(crate) struct Kept<'a> {
     pub(crate) repository: &'a shoal_ids::repository_ids::RepositoryId,
     pub(crate) name: &'a shoal_protocol::space_names::SpaceName,
     pub(crate) worktree: &'a crate::model::KeptWorktree,
-    /// A disposable space's worktree reopens on a branch of its own.
     pub(crate) disposable: bool,
 }
 
 impl<'a> Kept<'a> {
-    /// The worktree the space of `removed` worked in.
     fn of(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
         Ok(Self {
             repository: removed.repository()?,

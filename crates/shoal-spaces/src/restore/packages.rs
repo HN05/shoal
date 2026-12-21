@@ -1,7 +1,6 @@
-//! Importing a package `shoal move` wrote, which the daemon reads itself.
-//! Only once the whole package checks out does it record its spaces,
-//! opening its own again as [`Spaces::import_below`] does and leaving those
-//! it carries recorded for the caller to open after it, parents first.
+//! Only once the whole package checks out does the daemon record its spaces,
+//! leaving those it carries recorded for the caller to open after it, parents
+//! first.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,9 +29,6 @@ mod input;
 use destinations::Destinations;
 pub use input::PackageInput;
 
-/// Its spaces as recorded here, its own first, then those it carries,
-/// parents first, with the warnings of reading it, while the directory its
-/// parts are in lives.
 struct Package {
     own: SpaceImport,
     parent: Option<SpaceRef>,
@@ -42,10 +38,6 @@ struct Package {
 }
 
 impl Spaces {
-    /// Reads it whole and checks it, then records its spaces as removed here
-    /// and opens its own again. A scoped `caller` imports only into its own
-    /// repository and clones none. An error before anything is recorded
-    /// says so.
     pub async fn import_package(
         &self,
         daemon: &dyn Daemon,
@@ -70,9 +62,6 @@ impl Spaces {
         Ok(ImportedPackage { restored, carried })
     }
 
-    /// For a removed space another joined machine moves here with the move
-    /// `ticket`. Opens none, and returns the IDs of the carried spaces it
-    /// recorded. An error before its own space is recorded says so.
     pub async fn import_removed(
         &self,
         daemon: &dyn Daemon,
@@ -149,10 +138,6 @@ impl Spaces {
         })
     }
 
-    /// In order, after the package's own space, which `opened` maps from its
-    /// ID in the package to the one it opened under. Each goes below the
-    /// copy this import made of the space it was below. Goes on after one
-    /// fails.
     async fn record_carried(
         &self,
         daemon: &dyn Daemon,
@@ -181,7 +166,6 @@ impl Spaces {
         records
     }
 
-    /// Refuses while a space here has the ID one of its spaces keeps.
     async fn ensure_none_here(&self, manifest: &Manifest) -> Result<()> {
         let copy = manifest.copy.is_some();
         for packaged in manifest.packaged() {
@@ -192,15 +176,12 @@ impl Spaces {
     }
 }
 
-/// The IDs they have here, and those by their IDs in the package.
 struct Before {
     copies: BTreeMap<SpaceId, SpaceId>,
     recorded: BTreeSet<SpaceId>,
 }
 
 impl Before {
-    /// `opened` maps the package's own space from its ID in the package to
-    /// the one it opened under.
     fn new(opened: (SpaceId, SpaceId)) -> Self {
         Self {
             recorded: BTreeSet::from([opened.1.clone()]),
@@ -208,7 +189,6 @@ impl Before {
         }
     }
 
-    /// Places `import` after them, below the copies a copy was below.
     fn place(&self, import: &mut SpaceImport) {
         if import.copy {
             import.copies = self.copies.clone();
@@ -222,7 +202,6 @@ impl Before {
     }
 }
 
-/// Refuses it when `sessions` keeps the sessions its agents start forks of.
 pub fn copy_warnings(manifest: &Manifest, sessions: Option<bool>) -> Result<Vec<String>> {
     let Some(copied) = manifest.copy else {
         return Ok(Vec::new());
@@ -243,9 +222,6 @@ pub fn copy_warnings(manifest: &Manifest, sessions: Option<bool>) -> Result<Vec<
         .collect())
 }
 
-/// Its own and those it carries. Their agents keep their sessions on this
-/// machine as `sessions` says. Each is claimed at the hub as `claim` says,
-/// unless they are copies.
 fn space_imports(
     manifest: &Manifest,
     (sessions, claim): (Option<bool>, Claim),

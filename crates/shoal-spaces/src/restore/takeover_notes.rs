@@ -3,20 +3,12 @@ use shoal_protocol::model::{ContinuedFrom, TakenOver};
 
 use crate::time::UnixTime;
 
-/// What became of the machine a space was taken over from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Left<'a> {
-    /// The machine named so handed the space over with a final package.
     HandedOver(&'a str),
-    /// The machine named so went away, so work after its package stays
-    /// there.
     Away(&'a str),
 }
 
-/// What the agent of a space taken over from its package reads of it, at
-/// `now`: when the machine it `left` built the package, which work stayed
-/// there, the copy it continues from as `taken_over` says, and for a
-/// `worktree` the Git operation the package cut off.
 pub(crate) fn taken_over_note(
     taken_over: &TakenOver,
     left: Left<'_>,
@@ -49,8 +41,6 @@ pub(crate) fn taken_over_note(
     sentences.join(" ")
 }
 
-/// What the agent reads of the copy its worktree continues `from`; none for
-/// the package that holds the branch as pushed.
 fn continued(from: &ContinuedFrom) -> Option<String> {
     match from {
         ContinuedFrom::Package => None,

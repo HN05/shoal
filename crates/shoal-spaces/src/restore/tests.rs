@@ -20,7 +20,6 @@ use crate::removal::{InspectionPolicy, UnsavedWork};
 use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Sorted.
 fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> {
     let mut refs: Vec<String> = git(
         repo,
@@ -33,8 +32,6 @@ fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> {
     refs
 }
 
-/// A new checkpoint of `workspace`, as a removal takes before it records
-/// the space.
 async fn removal_checkpoint(
     manager: &Fixture,
     workspace: &crate::model::Workspace,
@@ -64,9 +61,6 @@ async fn removal_checkpoint_keeps_files_workspace_processes_write_as_they_stop()
         .create_workspace(&repo.id, "topic".into(), None, None, None)
         .await
         .unwrap();
-    // A process started with the workspace identity, as hooks and `shoal
-    // internal env` exports start them, that saves its work when asked to
-    // stop.
     let ready = root.path().join("ready");
     let mut process = tokio::process::Command::new("python3")
         .args([
@@ -146,7 +140,6 @@ async fn a_started_restore_keeps_expiry_from_its_record_checkpoints_and_files() 
         )
         .await
         .unwrap();
-    // All expire before a restore's claim would end.
     let id = workspace.id.clone();
     let worktree = workspace.repository.worktree.id.clone();
     let soon = crate::time::UnixTime::now() + RESTORE_CLAIM / 2;
@@ -266,7 +259,6 @@ async fn restore_reopens_the_branch_of_a_workspace_removed_with_a_detached_head(
         .unwrap();
     fs::write(workspace.path.join("work"), "work\n").unwrap();
     commit(&workspace.path, "work");
-    // As during a rebase, HEAD is off the branch when the removal comes.
     git(&workspace.path, &["checkout", "--detach"]);
     manager
         .spaces
@@ -308,7 +300,6 @@ async fn restore_reopens_a_head_its_branch_lost_on_a_branch_of_its_own() {
         .await
         .unwrap();
     let tip = git(&checkout, &["rev-parse", "topic"]);
-    // As in a rebase, HEAD left the branch and gained a commit it lacks.
     git(&workspace.path, &["checkout", "--detach"]);
     fs::write(workspace.path.join("work"), "work\n").unwrap();
     commit(&workspace.path, "work");
@@ -395,7 +386,6 @@ async fn a_failed_removal_keeps_its_checkpoint() {
     );
 }
 
-/// A workspace created without setup comes back without it.
 #[tokio::test]
 async fn restore_skips_setup_a_workspace_skipped() {
     let manager = Fixture::new().await;
@@ -513,7 +503,6 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
     };
     fs::write(workspace.path.join("first"), "first\n").unwrap();
     let first = save().await;
-    // The failed attempt deleted the file; the retry finds the rest.
     fs::remove_file(workspace.path.join("first")).unwrap();
     fs::write(workspace.path.join("second"), "second\n").unwrap();
     let second = save().await;
@@ -531,7 +520,6 @@ async fn a_retried_removal_keeps_earlier_checkpoints_and_reuses_an_unchanged_one
             .checkpoint,
         second
     );
-    // An unchanged retry extends the latest checkpoint instead.
     let third = save().await;
     assert_eq!(third.number, second.number);
     let mut kept = vec![
@@ -592,7 +580,6 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
         )
         .await
         .unwrap();
-    // Disk cleanup lists the removed workspace before the restore.
     let listed = manager.spaces.kept_results().await.unwrap();
     let restored = manager
         .restore_workspace(&SpaceSelector::id(&workspace.id))
@@ -600,7 +587,6 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
         .unwrap();
     let id = SpaceSelector::id(&restored.space.id);
 
-    // They stay where the agent's session saw them, as the workspace's own.
     manager.spaces.expire_results(&*manager).await.unwrap();
     let files = manager.spaces.attached_files(&id).await.unwrap();
     let [file] = files.as_slice() else {
@@ -610,8 +596,6 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
         (&file.path().unwrap(), file.expires_at),
         (&added.path().unwrap(), None)
     );
-    // The restored workspace goes below its parent again, which reaches
-    // them as before.
     let state = manager.store.state();
     let parents: Vec<&SpaceId> = (shoal_store::space_files::files(&state).into_iter())
         .map(|file| &file.parent_id)
@@ -629,7 +613,6 @@ async fn restore_gives_the_workspace_the_files_the_removed_one_kept() {
     );
     assert!(added.path().unwrap().exists());
 
-    // Removed again, they expire with it.
     manager
         .spaces
         .remove_selected(&*manager, &id, UnsavedWork::All, InspectionPolicy::GitOnly)
@@ -698,7 +681,6 @@ async fn a_scoped_caller_restores_only_below_a_parent_in_its_scope() {
         device: None,
     };
 
-    // It sees and restores only the child, whose parent its scope reaches.
     let listed = manager
         .spaces
         .restorable_spaces(&*manager, &caller)
@@ -785,7 +767,6 @@ async fn a_restored_workspace_goes_below_its_parent_while_that_exists() {
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
     assert_eq!(parent_of(child.id.clone()).await, parent.id);
 
-    // Removed with its parent, it restores alone, at the top level.
     remove(SpaceSelector::id(&parent.id)).await;
     let restored = manager.restore_workspace(&child_selector).await.unwrap();
     assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
@@ -847,7 +828,6 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
         .await
         .unwrap();
     fs::write(workspace.path.join("unsaved"), "kept").unwrap();
-    // Its branch builds on a fork's PR, as one a branch creation gave it.
     let id = workspace.id.clone();
     (manager.store)
         .write(move |db| {
@@ -870,8 +850,6 @@ async fn a_restore_whose_worktree_fails_finishes_and_retries_it_with_its_unsaved
         .await
         .unwrap();
     let blocked = crate::stand_in::block_worktrees(&checkout);
-    // The restore goes on without its worktree, which a warning names, and
-    // takes its removal record.
     let restored = manager.restore_workspace(&selector).await.unwrap();
     drop(blocked);
     assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
@@ -922,8 +900,6 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .remove_selected(&*manager, &selector, removal, inspection))
     .await
     .unwrap();
-    // As a move of the record to another machine left it, whose arrival
-    // is unknown, and which no hub settles here.
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {
@@ -958,8 +934,6 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .unwrap();
 }
 
-/// A hub that says the machine it holds claimed each space it settles a
-/// move of, and that any other did not; none when it cannot be asked.
 struct ClaimedBy(Option<MemberId>);
 
 impl crate::daemon::Claims for ClaimedBy {
@@ -1002,8 +976,6 @@ impl crate::daemon::Claims for ClaimedBy {
 #[tokio::test]
 async fn restore_settles_a_record_move_with_the_machine_it_went_to_whatever_its_name() {
     let claimant = MemberId::from("machine-1");
-    // This machine resolves no machine's name, as once the name the move
-    // gave names no machine, or another one.
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
         daemon.alone();
         daemon.claims = Box::new(ClaimedBy(Some(claimant.clone())));
@@ -1108,8 +1080,6 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
     let master = manager.chat("master", "orchestrate", None, None).await;
     let worker = manager.chat("worker", "chat", None, Some(&master.id)).await;
     let elsewhere = SpaceSelector::id(&SpaceId::from("elsewhere".to_owned()));
-    // The user and a master session take it over at once; a chat below
-    // asks its coordinator.
     (manager
         .spaces
         .ensure_takeover_allowed(&*manager, Caller::root(), &elsewhere, None)
@@ -1128,8 +1098,6 @@ async fn an_agent_takes_a_space_over_only_as_its_admin_permission_allows() {
     assert_eq!(request.target, Target::Action(PermissionKey::Admin));
 }
 
-/// A caller whose scope reaches space 0 restores a top-level chat only with
-/// the permissions it holds, as below any other parent.
 #[tokio::test]
 async fn a_top_level_chat_restores_only_with_permissions_the_caller_holds() {
     let manager = Fixture::new().await;
@@ -1319,7 +1287,6 @@ async fn a_chat_without_a_repository_gets_back_the_session_files_its_root_dir_ke
     assert!(handed.contents.starts_with(root_dir.join(".sessions")));
     assert_eq!(std::fs::read_to_string(&handed.contents).unwrap(), "{}\n");
 
-    // Once the caller put them in place, the daemon deletes them.
     manager
         .spaces
         .drop_restored_sessions(&*manager, &SpaceSelector::id(&removed.id))
@@ -1388,8 +1355,6 @@ async fn a_disposable_chat_below_a_removed_parent_leaves_nothing_to_restore() {
     assert!(restored.await.is_err());
 }
 
-/// Records the removal record of `chat` again with a launch the restore
-/// cannot keep, which stops it once it recorded the space.
 async fn with_unkeepable_launch(manager: &Fixture, chat: &SpaceId) {
     let mut removed = record(manager, chat.as_str()).await.unwrap();
     let launch = serde_json::json!({"launch": {"agent": "codex", "prompt": "Fix it"}});
@@ -1419,8 +1384,6 @@ async fn a_restore_stopped_after_it_recorded_the_space_leaves_no_record() {
     assert_eq!(record(&manager, chat.id.as_str()).await, None);
 }
 
-/// Removes a workspace of `repo` whose agents ran in `review`, narrowed to
-/// `given`.
 async fn removed_workspace_with(
     manager: &Fixture,
     repo: &crate::model::Repository,
@@ -1488,8 +1451,6 @@ async fn a_workspace_restores_only_with_permissions_the_caller_holds() {
     );
 }
 
-/// A registered repository with the workspace `parent`, and its chat
-/// `notes` in the `plan` mode below that workspace.
 async fn chat_below_workspace(
     manager: &Fixture,
 ) -> (crate::model::Repository, SpaceId, crate::model::Space) {
@@ -1542,7 +1503,6 @@ async fn a_removed_chat_keeps_a_record_of_how_and_where_it_ran() {
     assert!(record.expires_at > crate::time::UnixTime::now());
     assert!(record.worktree.is_none(), "{record:?}");
     assert_eq!(record.mode.as_ref().map(|mode| mode.as_str()), Some("plan"));
-    // A chat is no workspace to open, export or copy.
     assert!(
         manager
             .spaces
@@ -1645,8 +1605,6 @@ fn branches(repo: &std::path::Path) -> Vec<String> {
     branches
 }
 
-/// The checkout of a repository whose workspace `topic` was removed, kept
-/// as the package of a disposable workspace keeps it.
 async fn disposable_package(manager: &Fixture) -> (std::path::PathBuf, RemovedSpace) {
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager
@@ -1690,15 +1648,12 @@ async fn a_disposable_workspace_restores_disposable_on_a_branch_of_its_own() {
     assert_eq!(restored.warnings.len(), 1, "{:?}", restored.warnings);
     let kept = fs::read_to_string(reopened.path.join("unsaved")).unwrap();
     assert_eq!(kept, "kept");
-    // Its removal keeps nothing and deletes only the branch it made.
     remove(&manager, &packaged.space_id).await;
     assert!(removed_ids(&manager).await.is_empty());
     assert_eq!(branches(&checkout), ["main", "topic"]);
     assert_eq!(git(&checkout, &["rev-parse", "topic"]).trim(), head);
 }
 
-/// A restore whose worktree fails after it made the branch is retried by
-/// the workspace's preparation, which takes that branch.
 #[tokio::test]
 async fn a_retried_disposable_restore_takes_the_branch_its_first_try_made() {
     let manager = Fixture::new().await;
@@ -1723,8 +1678,6 @@ async fn a_retried_disposable_restore_takes_the_branch_its_first_try_made() {
     assert!(created.disposable);
 }
 
-/// Its package says whether an agent started in it, as another machine's
-/// would.
 async fn packaged_disposable_chat(manager: &Fixture, agent_started: bool) -> SpaceId {
     let repo = manager.repository("repo").await;
     let chat = manager.disposable_chat("scratch", Some(&repo), None).await;
@@ -1816,9 +1769,6 @@ async fn a_disposable_chat_restored_from_a_package_an_agent_started_in_tells_of_
     assert!(packaging.await.unwrap().agent_started);
 }
 
-/// The removal of a disposable chat restored from a package that says
-/// whether an agent started in it, on a machine joined with `desk`: the
-/// chat, and the openers whose threads the removal closes on `desk`.
 async fn removal_told(agent_started: bool) -> (SpaceId, Vec<SpaceId>) {
     use crate::stand_in::{machines::Desk, relay::Telling, relay::Told};
     use shoal_protocol::protocol::{Operation, ThreadMethod};

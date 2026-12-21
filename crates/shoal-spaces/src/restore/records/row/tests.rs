@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// A worktree's removal checkpoint, as its record keeps it.
 fn checkpoint(number: u64, cause: &str, expires_at: i64) -> Value {
     json!({"worktree_id": "work", "repository_id": "repo", "number": number,
         "expires_at": expires_at, "cause": cause, "branch": "topic", "head": "a".repeat(40),
@@ -34,7 +33,6 @@ fn progress() -> Value {
     ], "updated_at":23, "blockers": blockers})
 }
 
-/// A narrowing that sets every permission.
 fn every_permission() -> Value {
     json!({
         "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
@@ -46,7 +44,6 @@ fn every_permission() -> Value {
     })
 }
 
-/// Stopped agents, which take every part of their record.
 fn agents() -> Value {
     json!([{
         "execution": "run-1",
@@ -77,7 +74,6 @@ fn agents() -> Value {
     }])
 }
 
-/// Last sessions, which take every part of theirs.
 fn last_sessions() -> Value {
     json!([{
         "execution": "run-4", "agent": "claude", "session": "s3", "moved": true,
@@ -98,7 +94,6 @@ fn last_sessions() -> Value {
     }])
 }
 
-/// A stopped agent for each cause.
 fn stopped_for_each_cause() -> Value {
     let causes = shoal_protocol::test_support::end_causes::samples().into_iter();
     let agents = causes.enumerate().map(|(number, cause)| {
@@ -108,7 +103,6 @@ fn stopped_for_each_cause() -> Value {
     Value::Array(agents.collect())
 }
 
-/// A last session for each cause.
 fn ended_for_each_cause() -> Value {
     let causes = shoal_protocol::test_support::end_causes::samples().into_iter();
     let sessions = causes.enumerate().map(|(number, cause)| {
@@ -118,8 +112,6 @@ fn ended_for_each_cause() -> Value {
     Value::Array(sessions.collect())
 }
 
-/// Removal records as their rows keep them, which take every part of their
-/// shape.
 pub(super) fn samples() -> Vec<StoredRemoval> {
     let mut samples = vec![
         json!({
@@ -237,25 +229,19 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         "links": links(), "cause": "manual", "removed_at": 51, "mode": "chat",
         "agents": stopped_for_each_cause(), "last_sessions": ended_for_each_cause(),
     }));
-    // A space with a worktree keeps its mode and permissions too.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 52, "mode": "worker",
         "narrowing": {"push": "propose", "agent_tool_calls": "deny"},
         "worktree": {"checkpoint": checkpoint(8, "removal", 217), "branch": "topic"},
     }));
-    // A worker whose worktree stayed for the spaces that hold it.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 53, "mode": "worker",
         "worked_in": "kept-worktree",
     }));
-    // A holder that took worktrees whose worker was gone, each of which a
-    // worktree removal record keeps.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 54, "mode": "chat",
         "held_worktrees": ["held-worktree", "other-held-worktree"],
     }));
-    // A package of a workspace that goes on elsewhere, with the `shoal run`
-    // commands that wait or run there.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 55, "mode": "worker",
         "worktree": {"checkpoint": checkpoint(11, "removal", 220), "branch": "topic"},
@@ -272,8 +258,6 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "working_directory": "", "arrived_at": 32},
         ],
     }));
-    // Packages of workspaces still preparing, which carry the inputs of their
-    // preparation in place of their worktrees.
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 56, "mode": "worker",
         "preparing": {"worktree_id": "work-12", "branch": "topic", "from": "new",
@@ -293,7 +277,6 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     serde_json::from_value(Value::Array(samples)).unwrap()
 }
 
-/// The removal records of the samples' spaces, each under an ID of its own.
 pub(super) fn rows() -> Vec<RemovalRow> {
     (samples().into_iter().enumerate())
         .map(|(number, record)| RemovalRow {

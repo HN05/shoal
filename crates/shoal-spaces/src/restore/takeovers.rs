@@ -1,5 +1,3 @@
-//! Taking over a space whose machine is offline from the package the hub
-//! keeps of it. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result};
@@ -23,15 +21,11 @@ pub(super) struct Takeover {
     id: SpaceId,
     machine: String,
     kept: KeptPackage,
-    /// Since when that machine had changes the package lacks, as it last
-    /// reported.
     unsent_since: Option<UnixTime>,
 }
 
 impl Spaces {
-    /// None for a space this machine has a record of, one whose machine is
-    /// connected, one no package keeps, and while the hub cannot be asked,
-    /// as a restore goes on then.
+    /// None while the hub cannot be asked, as a restore goes on then.
     pub(super) async fn takeover(
         &self,
         daemon: &dyn Daemon,
@@ -51,7 +45,6 @@ impl Spaces {
         }
     }
 
-    /// As the hub answers.
     async fn offline_package(
         &self,
         daemon: &dyn Daemon,
@@ -75,8 +68,6 @@ impl Spaces {
         }))
     }
 
-    /// Here, or for a space whose machine is offline, as the hub's package of
-    /// it records it.
     pub async fn restorable_space(
         &self,
         daemon: &dyn Daemon,
@@ -121,8 +112,6 @@ impl Spaces {
         Ok(kept.record)
     }
 
-    /// Imports it under its ID for `caller`, warning of the changes its
-    /// machine made that the package lacks.
     pub(super) async fn take_over_from_package(
         &self,
         daemon: &dyn Daemon,
@@ -154,8 +143,8 @@ impl Spaces {
         Ok(restored)
     }
 
-    /// Allowed only by the `admin` permission, since a takeover moves the
-    /// space here as an import does.
+    /// Allowed only by the `admin` permission, since a takeover moves the space
+    /// here as an import does.
     pub async fn ensure_takeover_allowed(
         &self,
         daemon: &dyn Daemon,
@@ -174,10 +163,6 @@ impl Spaces {
     }
 }
 
-/// Names how old the oldest change `machine` made is at `now`, and where
-/// that work goes: a workspace's, with a `worktree`, comes here as a
-/// checkpoint once the machine returns. None for a package that has them
-/// all.
 pub fn lacking(
     (machine, worktree): (&str, bool),
     unsent_since: Option<UnixTime>,
