@@ -1,5 +1,3 @@
-//! What Git left of a worktree it disowned, which a removal deletes without
-//! Git.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -12,9 +10,8 @@ use shoal_daemon_base::ownership::directory_identity;
 use std::path::Path;
 
 impl Spaces {
-    /// The leftover must be the workspace's: a `.git` link proves it, and
-    /// without one the identity of the directory a removal began deleting
-    /// must still match.
+    /// Without a `.git` link, the identity of the directory a removal began
+    /// deleting must still match.
     pub async fn disowned(&self, workspace: &Workspace, repo: &Path) -> Result<bool> {
         Ok(match crate::inspection::disowned(workspace, repo).await? {
             None => false,
@@ -23,8 +20,6 @@ impl Spaces {
         })
     }
 
-    /// Read against the branch's commit. `None` while Git knows the
-    /// worktree.
     pub async fn left_files(
         &self,
         daemon: &dyn Daemon,
@@ -71,7 +66,6 @@ impl Spaces {
             return Ok(false);
         };
         let path = workspace.path.clone();
-        // A path that no longer names a directory is not the one recorded.
         off_runtime::run(move || Ok(directory_identity(&path).is_ok_and(|now| now == recorded)))
             .await
     }

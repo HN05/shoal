@@ -5,7 +5,6 @@ use shoal_store::test_support::{migrated_with, seeds, write};
 use super::*;
 use crate::state::WorkspaceState::{Failed, Preparing, Ready, Removing, Stopping};
 
-/// A database holding the workspace `work` in `state`.
 fn database(state: WorkspaceState) -> (Connection, SpaceId) {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let tx = write(&mut db).unwrap();

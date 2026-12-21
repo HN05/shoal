@@ -1,5 +1,3 @@
-//! Bringing a workspace that holds nothing of its own up to date with what
-//! it was made from. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
@@ -22,8 +20,6 @@ use own_work::{HoldsOwnWork, OwnWork};
 use target::{Found, Move, Target};
 
 impl Spaces {
-    /// Refuses a workspace that holds work of its own, or where an execution
-    /// other than `caller`'s own runs.
     pub async fn refresh_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -38,12 +34,9 @@ impl Spaces {
         self.refresh_to(daemon, &workspace, target, caller).await
     }
 
-    /// Runs before an admitted agent starts, as `shoal refresh` does, with
-    /// what the checkout has of the default branch. A fast-forward that
-    /// cannot happen leaves the branch as it was. A workspace at a commit, a
-    /// copy, whose preparation already brought it up to date, or one that
-    /// holds work of its own stays as it is. One that cannot be refreshed
-    /// starts its agent as it is.
+    /// A fast-forward that cannot happen leaves the branch as it was. A copy,
+    /// whose preparation already brought it up to date, stays as it is. One
+    /// that cannot be refreshed starts its agent as it is.
     pub async fn refresh_admitted(&self, daemon: &dyn Daemon, workspace: &Workspace) {
         if workspace.copied_from.is_some() || workspace.branch().is_none() {
             return;
@@ -93,9 +86,8 @@ impl Spaces {
         })
     }
 
-    /// The sync takes the repository's Git gate itself and records a failure
-    /// for status to show. The refresh then goes on with the local default
-    /// branch as the checkout has it.
+    /// The sync records a failure for status to show, and the refresh goes on
+    /// with the local default branch as the checkout has it.
     async fn sync_default_branch(&self, daemon: &dyn Daemon, workspace: &Workspace) {
         let repository = (workspace.repository_id()).into();
         if let Err(error) = daemon.syncs().sync_repository(&repository).await {
@@ -106,7 +98,6 @@ impl Spaces {
         }
     }
 
-    /// Refuses while anything but the execution `own` runs in the workspace.
     async fn refresh_reserved(
         &self,
         daemon: &dyn Daemon,
@@ -147,8 +138,6 @@ impl Spaces {
         })
     }
 
-    /// The workspace must be ready, its worktree must verify with no Git
-    /// operation under way, and no execution but `own` may run in it.
     async fn ensure_refreshable(
         &self,
         daemon: &dyn Daemon,
@@ -167,9 +156,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Does nothing while the source still has what the copy started with.
-    /// Returns whether it copied. Work of the copy's own refuses it, naming
-    /// `fresh`, which makes a fresh copy.
     async fn copy_source_again(
         &self,
         daemon: &dyn Daemon,
@@ -188,7 +174,6 @@ impl Spaces {
         Ok(true)
     }
 
-    /// Returns whether it moved. Work of its own refuses the move.
     async fn move_to_target(
         &self,
         daemon: &dyn Daemon,

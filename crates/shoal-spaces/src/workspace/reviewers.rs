@@ -1,6 +1,3 @@
-//! The workspaces reviewers run in: each at the commit it reviews, without
-//! a branch or setup, holding nothing worth keeping. See
-//! `docs/design/reviews.md`.
 use anyhow::{Context as _, Result};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -19,9 +16,7 @@ use crate::{
 };
 
 impl Spaces {
-    /// Create a reviewer's workspace named `name` at `commit` of
-    /// `repository`, below `parent`. The daemon
-    /// creates it for the request that passed its own checks.
+    /// The daemon creates it for the request that passed its own checks.
     pub async fn create_reviewer_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -42,8 +37,6 @@ impl Spaces {
         (self.create_commit_workspace(daemon, repository.into(), parent, start, options)).await
     }
 
-    /// Move the reviewer's workspace `id` to `commit`, which its repository
-    /// has.
     pub async fn move_reviewer_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -53,8 +46,6 @@ impl Spaces {
         self.move_job_workspace(daemon, id, commit, None).await
     }
 
-    /// Fetch `pull`'s head and base branch from `origin` into `repository`:
-    /// the head's commit and the base's.
     pub async fn fetch_pull(
         &self,
         daemon: &dyn Daemon,
@@ -86,9 +77,6 @@ impl Spaces {
         Ok((head, base))
     }
 
-    /// The workspace of `repository` whose reviews are `pull`'s: the one
-    /// that owns its head branch, or for a fork's, the one at a commit made
-    /// for or linked to it.
     pub async fn pull_owner(
         &self,
         repository: &RepositoryId,

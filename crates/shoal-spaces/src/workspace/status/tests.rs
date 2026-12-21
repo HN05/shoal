@@ -35,7 +35,6 @@ async fn status_reports_git_checks_that_stall_as_unavailable() {
         .create_workspace(&repo.id, "stalled".into(), None, None, None)
         .await
         .unwrap();
-    // A saved conflict check makes status read HEAD.
     manager
         .spaces
         .check_conflicts(&*manager, &SpaceSelector::id(&workspace.id), None)

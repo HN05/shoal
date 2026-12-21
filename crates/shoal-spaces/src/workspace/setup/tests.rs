@@ -5,12 +5,10 @@ use super::*;
 use crate::state::WorkspaceState;
 use shoal_ids::space_ids::SpaceId;
 
-/// The worktree the space `id` works in.
 fn worktree_of(tx: &shoal_store::Write<'_>, id: &SpaceId) -> WorktreeId {
     shoal_store::spaces::worktree_of(&tx.state(), id).unwrap()
 }
 
-/// The workspace `work`, which a removal took from `before`.
 fn removing(db: &mut Connection, before: WorkspaceState) -> SpaceId {
     let tx = write(db).unwrap();
     let id = seeds::ready_workspace(&tx, "repo", "work", "fix")

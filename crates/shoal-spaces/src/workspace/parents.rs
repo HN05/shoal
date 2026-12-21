@@ -1,5 +1,3 @@
-//! Giving a workspace the space it is opened below: the space of the
-//! caller that opened it, or another space it names.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::tree::Parent;
@@ -19,7 +17,6 @@ use shoal_core::repository::ChildRepository;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Leaves out what `options` say.
     pub async fn create_child(
         &self,
         daemon: &dyn Daemon,
@@ -51,9 +48,6 @@ impl Spaces {
         .await
     }
 
-    /// Returns the repository the child goes in: the parent's own, or for a
-    /// chat without one that of the workspace `copy` copies. A child on a
-    /// branch of such a chat names none.
     pub async fn child_parent(
         &self,
         daemon: &dyn Daemon,
@@ -77,8 +71,6 @@ impl Spaces {
         Ok((parent, repository))
     }
 
-    /// Makes it top-level, below space 0, when `parent` is gone. A
-    /// workspace split from another stays below it.
     pub async fn assign_parent(
         &self,
         daemon: &dyn Daemon,
@@ -93,8 +85,6 @@ impl Spaces {
             .await
     }
 
-    /// [`Self::open_branch_with`] below `parent`. A scoped `caller` takes over no
-    /// existing workspace outside its scope.
     #[expect(
         clippy::too_many_arguments,
         reason = "what the branch opens with and below, beside the daemon"
@@ -167,7 +157,6 @@ impl Spaces {
             .await
     }
 
-    /// Refuses before creating anything.
     pub async fn ensure_parent_repository(
         &self,
         daemon: &dyn Daemon,
@@ -178,8 +167,6 @@ impl Spaces {
             .await
     }
 
-    /// Judges a parent another joined machine runs as the hub lists it. A
-    /// chat without a repository has none.
     pub async fn ensure_parent_takes(
         &self,
         daemon: &dyn Daemon,
@@ -223,8 +210,6 @@ impl Spaces {
         }
     }
 
-    /// The ID of the space `selector` names as a parent, which may be
-    /// space 0.
     pub(crate) async fn parent_id(
         &self,
         daemon: &dyn Daemon,
@@ -236,9 +221,6 @@ impl Spaces {
         }
     }
 
-    /// A child shares its parent's repository. For a parent another joined
-    /// machine runs, this machine's registration of the repository the hub
-    /// lists it in.
     pub async fn parent_repository(
         &self,
         daemon: &dyn Daemon,
@@ -267,13 +249,10 @@ impl Spaces {
     }
 }
 
-/// An unknown parent, or a chat being removed, leaves the workspace
-/// top-level. A workspace below a chat being removed stays there: the removal
-/// listed it after reserving the chat, on this one thread, and takes it. A
-/// parent the workspace already has stays, as one another joined machine
-/// runs, which its creation recorded once the hub listed it. A new `parent`
-/// the hub lists elsewhere takes it, and its own machine decides what it
-/// takes.
+/// A workspace below a chat being removed stays there: the removal listed it
+/// after reserving the chat, on this one thread, and takes it. A parent another
+/// joined machine runs, which its creation recorded once the hub listed it,
+/// stays, and its own machine decides what it takes.
 fn assign(
     tx: &Write<'_>,
     workspace: &SpaceId,

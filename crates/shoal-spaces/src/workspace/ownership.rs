@@ -1,5 +1,3 @@
-//! Verifying that a recorded Git worktree is still the workspace's before
-//! execution, recovery or removal.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::refusal::{Reason, Refusal};
@@ -21,27 +19,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Whether the workspace's claim on the admin directory refuses another's:
-/// its marker names it, or its record names the directory by any path. Only
-/// the marker proves ownership. A recorded path alone keeps a directory from
-/// passing to another workspace without a reclaim at it.
+/// Only the marker proves ownership. A recorded path alone keeps a directory
+/// from passing to another workspace without a reclaim at it.
 pub fn claims_git_dir(workspace: &Workspace, git_dir: &Path, marker: Option<&str>) -> bool {
     marker.is_some_and(|marker| names_worktree(workspace, marker))
         || records_git_dir(workspace, git_dir)
 }
 
-/// Whether `marker` names the worktree of `workspace`: by the worktree's
-/// ID, or by the ID of the space working there, as releases before
-/// worktrees had IDs of their own wrote it until something rewrites it
-/// (#5715).
+/// A marker naming the space working there is what releases before worktrees
+/// had IDs of their own wrote, until something rewrites it (#5715).
 fn names_worktree(workspace: &Workspace, marker: &str) -> bool {
     marker == worktree_id(workspace).as_str() || marker == workspace.id.as_str()
 }
 
-/// The marker of `git_dir`, rewritten to name the worktree of `workspace`
-/// where it names the space working there, as one the startup step could
-/// not reach on a volume mounted later or in a worktree a cut-off
-/// repository move took away does.
+/// The startup step could not rewrite the marker on a volume mounted later or
+/// in a worktree a cut-off repository move took away.
 fn owned_marker(workspace: &Workspace, git_dir: &Path) -> Result<Option<String>> {
     let worktree = worktree_id(workspace).as_str();
     match marked_owner(git_dir)? {
@@ -53,12 +45,10 @@ fn owned_marker(workspace: &Workspace, git_dir: &Path) -> Result<Option<String>>
     }
 }
 
-/// The ID its admin directory's owner marker names.
 fn worktree_id(workspace: &Workspace) -> &WorktreeId {
     &workspace.repository.worktree.id
 }
 
-/// Compares real paths where both exist.
 fn records_git_dir(workspace: &Workspace, git_dir: &Path) -> bool {
     let real = fs::canonicalize(git_dir).ok();
     workspace.checkout.git_dir().is_some_and(|recorded| {
@@ -69,10 +59,8 @@ fn records_git_dir(workspace: &Workspace, git_dir: &Path) -> bool {
     })
 }
 
-/// The Git directory every worktree of a repository shares. It is read from
-/// the checkout when a verification first needs it and kept for the rest of
-/// one operation, which verifies its worktree's own directories afresh each
-/// time.
+/// Read when a verification first needs it and kept for the rest of one
+/// operation, which verifies its worktree's own directories afresh each time.
 pub struct CommonDir {
     checkout: PathBuf,
     read: tokio::sync::OnceCell<PathBuf>,
@@ -99,14 +87,12 @@ impl CommonDir {
 }
 
 pub struct VerifiedWorktree {
-    /// Whether recording its admin directory changed it. A failure leaves
-    /// the existing record and marker, which verification just accepted.
+    /// A failure leaves the existing record and marker, which verification just
+    /// accepted.
     pub identity: Result<bool>,
 }
 
 impl Spaces {
-    /// Validates and reactivates the workspace for a launch in it. A removed
-    /// workspace fails rather than being created again.
     pub async fn reopen_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -143,8 +129,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses a workspace that is not ready, no longer its verified
-    /// worktree, or off `expected_branch`, without touching it.
     pub async fn check_reopen(
         &self,
         daemon: &dyn Daemon,
@@ -156,7 +140,6 @@ impl Spaces {
             .await
     }
 
-    /// `None` expects a detached HEAD.
     pub async fn verify_checkout(
         &self,
         daemon: &dyn Daemon,
@@ -182,7 +165,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// With `on_branch`, it must also be on its recorded branch.
     pub async fn verify_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -197,12 +179,10 @@ impl Spaces {
         Ok(workspace)
     }
 
-    /// Refuses a workspace whose worktree Git has yet to create.
     pub async fn verify_worktree(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         self.verified_git_dir(daemon, workspace).await.map(drop)
     }
 
-    /// As the verification read it.
     pub async fn verified_git_dir(
         &self,
         daemon: &dyn Daemon,
@@ -213,7 +193,6 @@ impl Spaces {
         self.verify_worktree_against(workspace, &common_dir).await
     }
 
-    /// `common_dir` is the repository's shared Git directory.
     async fn verify_worktree_against(
         &self,
         workspace: &Workspace,
@@ -230,11 +209,8 @@ impl Spaces {
             .map_err(|error| Refusal::wrap(Reason::NotReady, error))
     }
 
-    /// Also accepts what is left of a worktree Git disowned, once the admin
-    /// directory a cut-short creation left is recorded. Otherwise what a
-    /// workspace that recorded no admin directory holds at its path is the
-    /// user's to delete. `common_dir` is the repository's shared Git
-    /// directory.
+    /// Otherwise what a workspace that recorded no admin directory holds at its
+    /// path is the user's to delete.
     pub async fn verify_removed_worktree(
         &self,
         workspace: &Workspace,
@@ -257,7 +233,6 @@ impl Spaces {
         })
     }
 
-    /// Uses `common_dir` where the removal read it, else reads it now.
     pub async fn verify_removed_worktree_with(
         &self,
         daemon: &dyn Daemon,
@@ -273,10 +248,9 @@ impl Spaces {
         }
     }
 
-    /// Git marks an add as under way until its checkout finishes. Deleting
-    /// what a cut-short add left for a workspace without a recorded admin
-    /// directory lets its creation add the worktree again. `common_dir` is
-    /// the repository's shared Git directory.
+    /// Git marks an add as under way until its checkout finishes. Deleting what
+    /// a cut-short add left for a workspace without a recorded admin directory
+    /// lets its creation add the worktree again.
     pub async fn discard_unfinished_add(
         &self,
         workspace: &Workspace,
@@ -295,15 +269,10 @@ impl Spaces {
         Ok(())
     }
 
-    /// Records the admin directory of the worktree Git created for the
-    /// pending workspace when its creation, failed or cut short, did not:
-    /// the one among the repository's that records the workspace's path,
-    /// once it is marked as the workspace's, which refuses one another
-    /// workspace claims. A creation never marks it before recording it, so
-    /// one marked for any other workspace is not its own, nor one whose HEAD
-    /// is not on the workspace's branch, or detached for a workspace at a
-    /// commit, as a worktree someone else added at its path may be. A
-    /// workspace that still has none has no worktree it can prove its own.
+    /// A creation never marks the admin directory before recording it, so one
+    /// marked for any other workspace is not its own, nor one whose HEAD is not
+    /// on the workspace's branch, or detached for a workspace at a commit, as a
+    /// worktree someone else added at its path may be.
     pub async fn recover_git_dir(
         &self,
         workspace: &Workspace,
@@ -325,8 +294,6 @@ impl Spaces {
         self.reread(workspace).await
     }
 
-    /// Marked for no other workspace, with its HEAD where the creation put
-    /// it.
     async fn created_for(&self, workspace: &Workspace, git_dir: &Path) -> Result<bool> {
         let marked = {
             let (workspace, git_dir) = (workspace.clone(), git_dir.to_owned());
@@ -339,7 +306,6 @@ impl Spaces {
         Ok(branch.as_ref() == workspace.branch())
     }
 
-    /// Verifies it as the one its record and marker name.
     async fn verify_worktree_identity(
         &self,
         workspace: &Workspace,
@@ -354,9 +320,7 @@ impl Spaces {
         .await
     }
 
-    /// Records the admin directory only after verification passes, and only
-    /// when `record` is set. An error means the worktree is not proven to be
-    /// this workspace's.
+    /// An error means the worktree is not proven to be this workspace's.
     pub async fn verify_and_record_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -372,10 +336,9 @@ impl Spaces {
         Ok(VerifiedWorktree { identity })
     }
 
-    /// Re-establishes ownership after a person confirmed the worktree is
-    /// this workspace's, whatever made verification fail. It must still be a
-    /// linked worktree of the recorded repository on the recorded branch,
-    /// and no other workspace may own it.
+    /// A person confirmed the worktree is this workspace's, whatever made
+    /// verification fail. It must still be a linked worktree of the recorded
+    /// repository on the recorded branch, and no other workspace may own it.
     pub async fn reclaim_worktree(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         let common_dir = self.common_dir(daemon, workspace).await?;
         let git_dir = self.linked_git_dir(workspace, &common_dir).await?;
@@ -405,9 +368,8 @@ impl Spaces {
             .await
     }
 
-    /// Refuses an admin directory another recorded workspace claims, and
-    /// clears a marker naming no recorded workspace, as one a forgotten
-    /// record or a reset state directory leaves.
+    /// A marker naming no recorded workspace is one a forgotten record or a
+    /// reset state directory leaves.
     pub(super) async fn release_stale_owner(
         &self,
         git_dir: &Path,
@@ -419,7 +381,6 @@ impl Spaces {
         off_runtime::run(move || release_stale_marker(&git_dir, &worktree, &workspaces)).await
     }
 
-    /// Read when first needed.
     pub async fn common_dir(
         &self,
         daemon: &dyn Daemon,
@@ -432,8 +393,6 @@ impl Spaces {
         Ok(CommonDir::of(&repo.path))
     }
 
-    /// The admin directory of the linked worktree at the recorded path, of
-    /// the repository whose shared Git directory is `common_dir`.
     async fn linked_git_dir(
         &self,
         workspace: &Workspace,
@@ -460,15 +419,11 @@ impl Spaces {
         Ok(actual.git_dir)
     }
 
-    /// Marks the admin directory as this workspace's and records its
-    /// location. Returns whether anything changed.
     pub async fn record_worktree_identity(&self, workspace: &Workspace) -> Result<bool> {
         let git_dir = git::git_dir(&workspace.path).await?;
         self.record_git_dir(workspace, git_dir).await
     }
 
-    /// `git_dir` is the admin directory as the caller read it. Returns
-    /// whether anything changed.
     pub async fn record_git_dir(&self, workspace: &Workspace, git_dir: PathBuf) -> Result<bool> {
         let marked = {
             let (git_dir, id) = (git_dir.clone(), worktree_id(workspace).clone());
@@ -486,9 +441,6 @@ impl Spaces {
             .await
     }
 
-    /// Rewrites each admin directory marker that names the space working
-    /// in the worktree, as releases before worktrees had IDs of their own
-    /// wrote it, to name the worktree, under the file access time limit.
     /// Runs at startup, before anything verifies the markers.
     pub async fn mark_worktrees_by_their_ids(&self) -> Result<()> {
         for workspace in self.list_workspaces().await? {
@@ -509,7 +461,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The worktree may be missing.
     pub async fn is_registered_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -532,10 +483,9 @@ impl Spaces {
         .await
     }
 
-    /// A missing worktree may have been moved outside Shoal, not deleted.
-    /// Only a link to another existing path needs proof, from the recorded
-    /// admin directory, that the directory is the workspace's. A worktree
-    /// whose creation is pending was never ready to be moved.
+    /// A missing worktree may have been moved outside Shoal, not deleted. Only
+    /// a link to another existing path needs proof, from the recorded admin
+    /// directory, that the directory is the workspace's.
     pub async fn missing_worktree(&self, workspace: &Workspace) -> Result<Option<PathBuf>> {
         let Checkout::Created { git_dir, .. } = &workspace.checkout else {
             return Ok(None);
@@ -546,14 +496,11 @@ impl Spaces {
     }
 }
 
-/// Refuses unless the owner marker makes the directory the workspace's own,
-/// whatever its worktree holds.
 pub async fn verify_admin_dir_owner(workspace: &Workspace, git_dir: &Path) -> Result<()> {
     let (workspace, git_dir) = (workspace.clone(), git_dir.to_owned());
     off_runtime::run(move || verify_owned(&workspace, &git_dir)).await
 }
 
-/// Refuses unless the marker of `git_dir` names the worktree of `workspace`.
 fn verify_owned(workspace: &Workspace, git_dir: &Path) -> Result<()> {
     verify_marked(
         owned_marker(workspace, git_dir)?,
@@ -572,8 +519,6 @@ fn verify_git_dir(workspace: &Workspace, git_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Refuses an admin directory another of the `workspaces` owns, and clears a
-/// marker naming a worktree other than `worktree` that none of them is.
 fn release_stale_marker(
     git_dir: &Path,
     worktree: &WorktreeId,
@@ -593,14 +538,11 @@ fn release_stale_marker(
     Ok(())
 }
 
-/// Marks `git_dir` as the worktree's of `workspace` where its marker names
-/// the space working there.
 async fn remark_space_marker(workspace: &Workspace, git_dir: PathBuf) -> Result<()> {
     let workspace = workspace.clone();
     off_runtime::run(move || owned_marker(&workspace, &git_dir).map(drop)).await
 }
 
-/// Returns whether it already was.
 fn mark_git_dir(git_dir: &Path, worktree: &WorktreeId) -> Result<bool> {
     let marked = marked_owner(git_dir)?.as_deref() == Some(worktree.as_str());
     if !marked {
@@ -609,7 +551,6 @@ fn mark_git_dir(git_dir: &Path, worktree: &WorktreeId) -> Result<bool> {
     Ok(marked)
 }
 
-/// None unless the directory proves it is still the workspace's.
 fn moved_worktree(workspace: &Workspace, directory: &Path) -> Result<Option<PathBuf>> {
     let destination = match fs::read_to_string(directory.join("gitdir")) {
         Ok(destination) => PathBuf::from(destination.trim_end_matches('\n')),

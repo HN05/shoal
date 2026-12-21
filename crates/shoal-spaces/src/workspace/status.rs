@@ -95,9 +95,6 @@ impl Spaces {
 }
 
 impl Spaces {
-    /// In link order, each with the relations the space links it under. With
-    /// `elsewhere`, an issue or PR URL of another repository selects that
-    /// item.
     pub async fn select_items(
         &self,
         daemon: &dyn Daemon,
@@ -126,7 +123,6 @@ impl Spaces {
         })
     }
 
-    /// None when the URL is of the repository whose origin `checkout` has.
     pub async fn item_elsewhere(
         &self,
         checkout: &std::path::Path,
@@ -144,7 +140,6 @@ impl Spaces {
         Ok(Some(item))
     }
 
-    /// In whichever repository, with that repository's forge.
     pub async fn item_at_url(
         &self,
         selection: &link::Selection,

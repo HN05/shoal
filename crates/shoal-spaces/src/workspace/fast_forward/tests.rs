@@ -6,7 +6,6 @@ use shoal_core::test_support::{git, repository};
 struct Fixture {
     manager: stand_in::Fixture,
     workspace: Workspace,
-    /// The commit `origin/topic` names, one ahead of the workspace.
     pushed: String,
 }
 

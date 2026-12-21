@@ -8,8 +8,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository whose `origin` has its main branch, and a clone
-/// of that remote for pushing as someone else would.
 async fn fixture() -> (Fixture, Repository, PathBuf) {
     let manager = Fixture::new().await;
     let root = &manager.root;
@@ -46,7 +44,6 @@ async fn fixture() -> (Fixture, Repository, PathBuf) {
     (manager, repo, other)
 }
 
-/// Remove a new workspace on `name` after committing work only it has.
 async fn kept(manager: &Fixture, repo: &Repository, name: &str) -> String {
     let workspace = manager
         .create_workspace(&repo.id, name.into(), None, None, None)
@@ -77,7 +74,6 @@ fn remembered(manager: &Fixture, repo: &Repository) -> Vec<String> {
         .collect()
 }
 
-/// One kept-branch pass with what the remotes advertise now.
 async fn sweep_kept(manager: &Fixture, repo: &Repository) {
     let heads = manager
         .spaces
@@ -114,7 +110,6 @@ async fn a_kept_branch_goes_once_a_remote_has_its_commits() {
     sweep_kept(&manager, &repo).await;
     assert!(!branch_exists(&repo, "topic"));
     assert!(remembered(&manager, &repo).is_empty());
-    // A branch created later under the name starts without the old upstream.
     let config = git(&repo.path, &["config", "--local", "--list", "--name-only"]);
     assert!(!config.contains("branch.topic."), "{config}");
     assert!(config.contains("branch.main."), "{config}");
@@ -133,7 +128,6 @@ async fn a_moved_reopened_or_deleted_branch_is_forgotten_and_left_alone() {
         .await
         .unwrap();
     git(&repo.path, &["branch", "-D", "deleted"]);
-    // Every remaining one would otherwise be deleted.
     git(&repo.path, &["push", "-q", "origin", "moved", "reopened"]);
 
     sweep_kept(&manager, &repo).await;
@@ -267,7 +261,6 @@ async fn a_branch_a_bisect_started_from_stays() {
         ],
     );
     git(&elsewhere, &["bisect", "start"]);
-    // Bisecting moves HEAD off the branch it returns to.
     git(&elsewhere, &["switch", "-q", "--detach", "main"]);
 
     sweep_kept(&manager, &repo).await;
@@ -318,7 +311,6 @@ async fn a_branch_a_paused_rebase_will_update_stays() {
         ],
     );
     commit_on(&elsewhere, "stacked");
-    // The failing exec pauses the rebase after it reserved topic.
     let paused = std::process::Command::new("git")
         .current_dir(&elsewhere)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -340,8 +332,6 @@ async fn a_ref_outside_the_fetch_mapping_does_not_approve_deletion() {
     let (manager, repo, other) = fixture().await;
     kept(&manager, &repo, "topic").await;
     git(&repo.path, &["push", "-q", "origin", "topic"]);
-    // Fetching origin no longer refreshes origin/topic, which the remote
-    // then drops.
     git(&repo.path, &["remote", "set-branches", "origin", "main"]);
     git(&other, &["push", "-q", "origin", "--delete", "topic"]);
 
@@ -349,8 +339,6 @@ async fn a_ref_outside_the_fetch_mapping_does_not_approve_deletion() {
     assert!(!git(&repo.path, &["rev-parse", "refs/remotes/origin/topic"]).is_empty());
     assert!(branch_exists(&repo, "topic"));
     assert_eq!(remembered(&manager, &repo), ["topic"]);
-    // The stale ref hides its commits from the count, not the branch from
-    // shoal cleanup branches.
     let listed = manager
         .spaces
         .list_kept_branches(&*manager, None)

@@ -1,6 +1,3 @@
-//! Preparing a local merge: validating the workspace's branch, saying what
-//! merging it does, and refreshing the default branch before the merge
-//! worker merges it.
 mod approval;
 pub mod pushed;
 pub mod records;
@@ -57,7 +54,6 @@ struct MergeSource {
 }
 
 impl Spaces {
-    /// Runs the checks `caller`'s merge makes before it changes anything.
     pub async fn preview_merge(
         &self,
         daemon: &dyn Daemon,
@@ -82,8 +78,8 @@ impl Spaces {
     }
 
     /// The merge holds the repository's Git gate until the tracked execution
-    /// completes. A review gate's `Unreviewed` refusal is left for the
-    /// caller to queue once it releases the gate.
+    /// completes. A review gate's `Unreviewed` refusal is left for the caller
+    /// to queue once it releases the gate.
     pub async fn prepare_merge(
         &self,
         daemon: &dyn Daemon,
@@ -134,8 +130,6 @@ impl Spaces {
         })
     }
 
-    /// For the approval of a scoped merge, which asks there before it
-    /// pushes.
     async fn plan_preview(&self, daemon: &dyn Daemon, plan: &MergePlan) -> Result<MergePreview> {
         let merged = Merged {
             workspace: &plan.workspace,
@@ -149,8 +143,7 @@ impl Spaces {
             .await
     }
 
-    /// The review gate comes last and queues no review. A merge that pushes
-    /// needs an upstream for the default branch.
+    /// The review gate comes last and queues no review.
     async fn validate_merge(
         &self,
         daemon: &dyn Daemon,
@@ -206,7 +199,6 @@ impl Spaces {
         })
     }
 
-    /// As this machine resolves them.
     async fn merge_settings(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<Merge> {
         let settings = daemon.settings().workspace_settings(workspace).await?;
         Ok(settings.merge.clone())
@@ -231,7 +223,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Leaves it as it is when it has no upstream.
     async fn refresh_default(
         &self,
         repo: &Repository,
@@ -253,8 +244,6 @@ impl Spaces {
             .with_context(|| format!("could not refresh {default} before merging"))
     }
 
-    /// Its commits, where it pushes, whether it asks first, and the
-    /// sensitive files it brings to a default branch that changed them too.
     async fn merge_preview(
         &self,
         daemon: &dyn Daemon,
@@ -315,9 +304,6 @@ impl Spaces {
     }
 }
 
-/// As `options` ask, else by `[merge] method`, else by a merge commit or
-/// fast-forward. Refused where `[merge] enabled` turns local merges off, as
-/// in a repository that merges only through PRs.
 fn merge_method(settings: &Merge, options: &MergeOptions) -> Result<(MergeMethod, Option<String>)> {
     ensure!(
         settings.enabled,
@@ -327,9 +313,8 @@ fn merge_method(settings: &Merge, options: &MergeOptions) -> Result<(MergeMethod
     Ok((method, squash_message(method, options.message.as_deref())?))
 }
 
-/// As `options` say, else `[merge] push`. Also returns whether it asks the
-/// caller first, as `[merge] confirm` says. An agent's merge asks the user
-/// through its approval request instead.
+/// An agent's merge asks the user through its approval request instead of a
+/// confirmation.
 async fn merge_push(
     repo: &Repository,
     default: &BranchName,
@@ -346,7 +331,6 @@ async fn merge_push(
     ))
 }
 
-/// Refused for a method other than a squash, or when empty.
 pub fn squash_message(method: MergeMethod, message: Option<&str>) -> Result<Option<String>> {
     let Some(message) = message else {
         return Ok(None);
@@ -359,10 +343,8 @@ pub fn squash_message(method: MergeMethod, message: Option<&str>) -> Result<Opti
     Ok(Some(message.to_owned()))
 }
 
-/// Refuses a merge that is no longer the one the user confirmed: the branch
-/// moved, the default branch took commits its upstream lacks, which the
-/// push would publish too, its upstream changed, or a conflict check found
-/// other sensitive files than the `warned` ones the question named.
+/// The default branch taking commits its upstream lacks refuses it too, since
+/// the push would publish them.
 async fn ensure_confirmed(
     merge: &MergeSource,
     confirmed: &MergeConfirmation,
@@ -393,9 +375,8 @@ async fn ensure_confirmed(
     Ok(())
 }
 
-/// Whether the default branch moved from the confirmed commit only along its
-/// upstream, as a sync does, so the push publishes nothing the user did not
-/// confirm.
+/// A sync moves it along its upstream, so the push publishes nothing the user
+/// did not confirm.
 async fn synced_to(
     merge: &MergeSource,
     confirmed: &MergeConfirmation,
@@ -418,8 +399,8 @@ async fn synced_to(
         && git::is_ancestor(path, current.as_str(), &tracking, git::isolated_command).await?)
 }
 
-/// It must be clean and between Git operations before a merge or unmerge
-/// moves it.
+/// The default branch's checkout must be clean and between Git operations
+/// before a merge or unmerge moves it.
 async fn clean_checkout(repo: &Repository, default: &BranchName) -> Result<Option<PathBuf>> {
     let checkout = git::checkout_of(&repo.path, default, git::run)
         .await?
@@ -433,8 +414,6 @@ async fn clean_checkout(repo: &Repository, default: &BranchName) -> Result<Optio
     Ok(checkout)
 }
 
-/// As the last fetch saw the upstream; all of them when nothing was fetched
-/// from it yet.
 async fn unpushed(path: &Path, default: &BranchName, default_commit: &CommitId) -> Result<u64> {
     match tracking_ref(path, default).await? {
         Some(tracking) => {
@@ -454,7 +433,6 @@ async fn local_commit(repo: &Repository, branch: &BranchName) -> Result<CommitId
     )
 }
 
-/// Refused when there is none.
 async fn push_target(repo: &Repository, default: &BranchName) -> Result<MergePush> {
     let (remote, reference) = git::upstream::branch(repo, &git::local_ref(default))
         .await?

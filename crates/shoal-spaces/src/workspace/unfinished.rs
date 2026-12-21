@@ -1,6 +1,5 @@
-//! The branches of this machine's workspaces whose work is not done, which
-//! [conflicts between spaces](../../../../docs/design/git.md#conflicts-between-spaces)
-//! checks against each other.
+//! See [conflicts between
+//! spaces](../../../../docs/design/git.md#conflicts-between-spaces).
 use shoal_store::State;
 
 use anyhow::Result;
@@ -11,8 +10,6 @@ use shoal_protocol::{hub::directory::UnfinishedBranch, state::WorkspaceState, ti
 use crate::{Spaces, model::Workspace};
 
 impl Spaces {
-    /// Each ready workspace of this machine with a branch and no recorded
-    /// completion, with that branch as other machines read it.
     pub(crate) async fn unfinished_records(&self) -> Result<Vec<(Workspace, UnfinishedBranch)>> {
         let workspaces = self.list_workspaces().await?;
         let state = self.store.state();
@@ -25,9 +22,6 @@ impl Spaces {
     }
 }
 
-/// The branch of `workspace` while it is ready and its work is not done,
-/// with the stack below it, its PR and when it started, as `state` records
-/// them; none for a workspace at a commit.
 pub fn unfinished_branch(state: &State, workspace: &Workspace) -> Option<UnfinishedBranch> {
     if workspace.done() || workspace.repository.worktree.state != WorkspaceState::Ready {
         return None;
@@ -50,14 +44,12 @@ pub fn unfinished_branch(state: &State, workspace: &Workspace) -> Option<Unfinis
     })
 }
 
-/// When the workspace `id` was created.
 fn started_at(state: &State, id: &SpaceId) -> Option<UnixTime> {
     let workspace = shoal_store::spaces::workspace_row(state, id)?;
     let space = shoal_store::spaces::worker(state, workspace)?;
     Some(space.record.created_at)
 }
 
-/// The spaces the workspace `id` builds on, nearest first, done or not.
 fn stack(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     let mut stack: Vec<SpaceId> = Vec::new();
     let mut below = super::stack::base_writer(state, id);

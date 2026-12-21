@@ -1,7 +1,3 @@
-//! Workspace lifecycle reservations: a transient state that excludes every
-//! other lifecycle operation, the state it leaves the workspace in, and
-//! waiting for such a state to pass.
-
 use crate::Spaces;
 use crate::{state::WorkspaceState, store};
 use anyhow::{Result, anyhow, bail, ensure};
@@ -17,8 +13,7 @@ pub use shoal_store::lifecycle::{Generation, Reservation};
 use std::sync::Arc;
 
 impl Spaces {
-    /// Move the workspace `id` to `to` with `error` while it holds one of
-    /// `from`. The caller decides what a stale or gone workspace means.
+    /// The caller decides what a stale or gone workspace means.
     pub async fn move_state(
         &self,
         id: &SpaceId,
@@ -32,8 +27,6 @@ impl Spaces {
             .await
     }
 
-    /// End the lifecycle operation that holds `reservation`, moving its
-    /// workspace on to `to` with `error`.
     pub async fn finish_lifecycle(
         &self,
         reservation: Reservation,
@@ -48,8 +41,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// End the lifecycle operation that holds `reservation`, returning its
-    /// workspace to the state it had, with `error`.
     pub async fn release_lifecycle(
         &self,
         reservation: Reservation,
@@ -59,8 +50,6 @@ impl Spaces {
         self.finish_lifecycle(reservation, previous, error).await
     }
 
-    /// Put the workspace `id` in `state` with `error`, from whatever state
-    /// it holds, for a test that starts there.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn set_state(
         &self,
@@ -88,8 +77,8 @@ impl Spaces {
         }
     }
 
-    /// Also true when the lifecycle changed since `seen`, as an operation
-    /// that came and went changes it. A chat has none.
+    /// Also true when the lifecycle changed since `seen`, as an operation that
+    /// came and went changes it.
     pub async fn reserved_since(&self, id: &SpaceId, seen: Option<Generation>) -> Result<bool> {
         Ok(match self.lifecycle(id).await? {
             Some(Lifecycle { state, generation }) => state.passes() || seen != Some(generation),
@@ -97,8 +86,6 @@ impl Spaces {
         })
     }
 
-    /// Gives up with the error `wanted` returns, which it asks each time it
-    /// looks. Returns the generation the workspace then has.
     pub async fn await_reservation_end(
         &self,
         id: &SpaceId,
@@ -117,8 +104,6 @@ impl Spaces {
         }
     }
 
-    /// What fails a workspace whose reservation was dropped before it
-    /// ended.
     pub(crate) fn abandoned(&self) -> Arc<dyn Abandon> {
         Arc::new(crate::lifecycle::abandoned::Abandoned::new(
             self.store.clone(),
@@ -129,8 +114,6 @@ impl Spaces {
         Ok(lifecycle(&self.store.state(), id))
     }
 
-    /// Excludes every other lifecycle operation until
-    /// [`finish_lifecycle`](Self::finish_lifecycle) ends it.
     pub async fn reserve_lifecycle(
         &self,
         id: &SpaceId,
@@ -157,8 +140,6 @@ impl Spaces {
             .await
     }
 
-    /// Holds the worktree of `workspace` for its removal by the space that
-    /// acts in it, whether or not that space's agent works there.
     pub async fn reserve_lifecycle_for_removal(
         &self,
         workspace: &crate::model::Workspace,
@@ -188,8 +169,6 @@ impl Spaces {
         self.reserve_held(id, None, state, rules, check).await
     }
 
-    /// Holds `worktree` for the space `id`, or without one the worktree that
-    /// space works in.
     async fn reserve_held(
         &self,
         id: &SpaceId,
@@ -224,8 +203,6 @@ impl Spaces {
     }
 }
 
-/// Hold `worktree` in `state` for the space `id`, refusing one another
-/// operation holds.
 fn hold(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -241,8 +218,6 @@ fn hold(
     held(super::lifecycle::hold(tx, worktree, &from, state, abandon)?)
 }
 
-/// The reservation `hold` made, refusing a workspace another operation
-/// holds, or one that went.
 pub(crate) fn held(hold: Hold) -> Result<Reservation> {
     match hold {
         Hold::Held(reservation) => Ok(reservation),
@@ -251,9 +226,6 @@ pub(crate) fn held(hold: Hold) -> Result<Reservation> {
     }
 }
 
-/// The states a lifecycle operation that holds the workspace `id` in
-/// `state`, or that only checks when `None`, takes it from. Refuses a
-/// workspace whose rename or move is pending.
 fn reservable_from(
     db: &Read<'_>,
     id: &SpaceId,
@@ -292,15 +264,12 @@ fn gone() -> anyhow::Error {
     anyhow!("workspace no longer exists")
 }
 
-/// What reserving for removal accepts besides a ready or failed workspace.
 #[derive(Clone, Copy, Default)]
 pub struct RemovalRules {
     pub unattended: bool,
-    /// A pending rename, which removing a deleted worktree releases.
     pub allow_pending_rename: bool,
-    /// A preparing workspace whose setup never started. The caller waited
-    /// for its creation to end and holds the repository's Git gate, under
-    /// which setup starts.
+    /// The caller waited for its creation to end and holds the repository's Git
+    /// gate, under which setup starts.
     pub awaiting_setup: bool,
 }
 

@@ -4,7 +4,6 @@ use shoal_store::test_support::{migrated_with, seeds, write};
 
 use super::*;
 
-/// The workspace `work` of the repository `repo`, in `state` with `error`.
 fn workspace(db: &mut Connection, state: WorkspaceState, error: Option<&str>) -> SpaceId {
     let tx = write(db).unwrap();
     let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
@@ -64,7 +63,6 @@ fn a_failed_workspace_keeps_its_error_through_its_repository_s_move() {
     assert_eq!(recorded(&tx, &id), (Failed, failure));
 }
 
-/// Record the workspace `id` of `repository` with its worktree at `path`.
 fn worktree(db: &Write<'_>, repository: &str, id: &str, path: &str) {
     seeds::ready_workspace(db, repository, id, id).unwrap();
     crate::spaces::records::update_workspace(db, &id.into(), |row| {

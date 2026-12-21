@@ -1,7 +1,6 @@
-//! The records of local merges into the default branch, which `shoal
-//! unmerge` undoes. They follow what the default branch holds when a merge
-//! execution or an unmerge ends, not what the worker reports, and the ones
-//! that can no longer be undone go.
+//! The records follow what the default branch holds when a merge execution or
+//! an unmerge ends, not what the worker reports, and the ones that can no
+//! longer be undone go.
 use crate::Spaces;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -27,14 +26,10 @@ pub struct LocalMerge {
     pub repository_id: RepositoryId,
     pub default_branch: BranchName,
     pub workspace_id: SpaceId,
-    /// The workspace's name when it merged.
     pub workspace: String,
     pub branch: BranchName,
-    /// The branch's commit that merged.
     pub source: CommitId,
-    /// The default branch's commit before the merge.
     pub previous: CommitId,
-    /// The default branch's commit the merge left it at.
     pub result: CommitId,
     pub method: MergeMethod,
 }
@@ -48,8 +43,8 @@ pub struct RecordedMerge {
 pub use shoal_daemon_base::merges::RecordChange;
 
 impl Spaces {
-    /// The caller holds the repository's Git gate. A failure only logs, so
-    /// the execution's outcome stands.
+    /// The caller holds the repository's Git gate. A failure only logs, so the
+    /// execution's outcome stands.
     pub async fn update_merge_records(&self, change: &RecordChange) {
         let RecordChange::Merge(plan) = change;
         if let Err(error) = self.record_merge(plan).await {
@@ -57,18 +52,17 @@ impl Spaces {
         }
     }
 
-    /// The caller holds the repository's Git gate. A failure only logs, so
-    /// the unmerge's outcome stands.
+    /// The caller holds the repository's Git gate. A failure only logs, so the
+    /// unmerge's outcome stands.
     pub(crate) async fn update_unmerged_records(&self, plan: &UnmergePlan, now: &CommitId) {
         if let Err(error) = self.record_unmerge(plan, now).await {
             log!("merge records not updated after the unmerge: {error:#}");
         }
     }
 
-    /// Records the merge as the default branch's first-parent history shows
-    /// it, so a commit made after it is not taken for part of it. A failed,
-    /// rolled back or empty merge records nothing. Records the upstream now
-    /// has go, since they can no longer be undone.
+    /// Records the merge as the default branch's first-parent history shows it,
+    /// so a commit made after it is not taken for part of it. The records the
+    /// upstream now has go, since they can no longer be undone.
     pub async fn record_merge(&self, plan: &MergePlan) -> Result<()> {
         let repo = &plan.repo.path;
         let default = &plan.default_refresh.branch;
@@ -101,7 +95,6 @@ impl Spaces {
         self.forget_merges(pushed).await
     }
 
-    /// Oldest first. Records of merges it no longer holds go.
     pub async fn held_merges(
         &self,
         repo: &Repository,
@@ -121,9 +114,6 @@ impl Spaces {
         Ok(held)
     }
 
-    /// Drops the undone merge's record, and rewrites the commits of later
-    /// merges a replay recreated, once the default branch stands at `now`.
-    /// A default branch the unmerge left as it was changes nothing.
     async fn record_unmerge(&self, plan: &UnmergePlan, now: &CommitId) -> Result<()> {
         if *now == plan.tip {
             return Ok(());
@@ -147,7 +137,6 @@ impl Spaces {
             .await
     }
 
-    /// As the last fetch saw it.
     async fn pushed_merges(&self, repo: &Repository, default: &BranchName) -> Result<Vec<i64>> {
         let Some(tracking) = tracking_ref(&repo.path, default).await? else {
             return Ok(Vec::new());
@@ -182,18 +171,15 @@ impl Spaces {
             .await
     }
 
-    /// Every recorded merge, oldest first.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn recorded_local_merges(&self) -> Result<Vec<RecordedMerge>> {
         Ok(rows::all(&self.store.state()))
     }
 }
 
-/// Maps each commit a replay recreated, and the merge's result, to the
-/// commit that took its place. `None` unless `now` is that replay: the
-/// merged branch's commits gone, and each commit in place of one before with
-/// the same author, date and message, so other changes to the default
-/// branch rewrite no record.
+/// Requires the merged branch's commits gone, and each commit in place of one
+/// before with the same author, date and message, so other changes to the
+/// default branch rewrite no record.
 async fn replayed_commits(
     plan: &UnmergePlan,
     now: &CommitId,
@@ -222,7 +208,6 @@ async fn replayed_commits(
     Ok(Some(rewritten))
 }
 
-/// Does both in one transaction.
 fn replace_replayed(
     tx: &Write<'_>,
     undone: i64,

@@ -13,7 +13,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 use std::{fs, path::PathBuf};
 
-/// A registered repository whose workspaces merge into `main`.
 pub(crate) struct Fixture {
     pub(crate) repo: PathBuf,
     pub(crate) manager: stand_in::Fixture,
@@ -36,7 +35,6 @@ impl Fixture {
         }
     }
 
-    /// A workspace whose branch has one commit writing `file`.
     pub(crate) async fn add(&self, name: &str, file: &str) -> Workspace {
         let workspace = self
             .manager
@@ -47,14 +45,10 @@ impl Fixture {
         workspace
     }
 
-    /// Merge the workspace `name` and update the records, as a merge
-    /// execution does.
     pub(crate) async fn merge(&self, name: &str) {
         self.merge_by(name, MergeMethod::Merge).await.unwrap();
     }
 
-    /// Merge the workspace `name` by `method` and update the records, as a
-    /// merge execution does, whether or not the worker succeeds.
     async fn merge_by(&self, name: &str, method: MergeMethod) -> anyhow::Result<()> {
         let _guard = self.manager.gates.lock_git(&self.repo_id).await;
         let options = MergeOptions {
@@ -71,7 +65,6 @@ impl Fixture {
         merged.map(drop)
     }
 
-    /// The method and result of each recorded merge, oldest first.
     async fn recorded(&self) -> Vec<(String, String)> {
         let merges = self.manager.spaces.recorded_local_merges().await.unwrap();
         (merges.into_iter())
@@ -82,8 +75,6 @@ impl Fixture {
             .collect()
     }
 
-    /// Undo the workspace `name`'s latest merge as a recorded unmerge whose
-    /// worker takes each step.
     async fn unmerge(&self, name: &str) -> anyhow::Result<Unmerged> {
         let workspace = self.manager.named(name).await;
         let spec = OperationSpec::Unmerge { workspace };
@@ -96,14 +87,12 @@ impl Fixture {
         rev(&self.repo, "main")
     }
 
-    /// Whether `main` holds `commit`.
     fn holds(&self, commit: &str) -> bool {
         let branches = ["branch", "--contains", commit, "--list", "main"];
         git(&self.repo, &branches).contains("main")
     }
 }
 
-/// Take the Git steps of an unmerge of `plan` as the daemon takes them.
 async fn finish(plan: &UnmergePlan) -> anyhow::Result<()> {
     let target = match plan.tip == plan.result {
         true => plan.previous.clone(),
@@ -213,7 +202,6 @@ async fn a_merge_pushed_after_the_unmerge_was_planned_is_kept() {
 #[tokio::test]
 async fn a_default_branch_checked_out_during_the_unmerge_is_left_as_it_is() {
     let f = Fixture::new().await;
-    // The remote names main the default branch while it is not checked out.
     let origin = f.manager.root.path().join("origin.git");
     let origin = origin.to_str().unwrap();
     git(&f.repo, &["init", "-q", "--bare", "-b", "main", origin]);
@@ -300,7 +288,6 @@ async fn the_latest_merge_moves_main_back_whether_it_fast_forwarded_or_not() {
         "{error:#}"
     );
 
-    // Diverged histories merged with a merge commit.
     write_commit(&f.repo, "tracked", "main side");
     let before = f.main();
     f.merge("worker").await;
@@ -309,8 +296,6 @@ async fn the_latest_merge_moves_main_back_whether_it_fast_forwarded_or_not() {
     assert_eq!(f.main(), before);
     assert!(!f.repo.join("feature").exists());
 
-    // A branch that merged main in fast-forwards main, whose commit before
-    // the merge is then a second parent.
     git(&worker.path, &["merge", "-q", "--no-edit", "main"]);
     f.merge("worker").await;
     assert_eq!(f.main(), rev(&worker.path, "HEAD"));
@@ -335,15 +320,10 @@ async fn an_older_merge_is_taken_out_by_replaying_later_merges() {
     assert_eq!(rev(&f.repo, "main^1"), before);
     assert_eq!(rev(&f.repo, "main^2"), rev(&second.path, "HEAD"));
     assert_eq!(git(&f.repo, &["status", "--porcelain"]), "");
-    // The replayed merge's record follows its new commit, so it can be
-    // undone in turn.
     f.unmerge("second").await.unwrap();
     assert_eq!(f.main(), before);
 }
 
-/// Merge a workspace of two commits by `method` after a commit of main's
-/// own, and another after it with a merge commit, then undo the first,
-/// replaying the second, and the second in turn.
 async fn later_merges_replay_when_a_merge_by(method: MergeMethod) {
     let f = Fixture::new().await;
     let first = f.add("first", "first").await;
@@ -419,7 +399,6 @@ async fn a_rebase_merge_onto_a_renamed_file_is_undone_whole() {
     );
 }
 
-/// Merge by `method` a workspace whose change conflicts with main's.
 async fn a_conflicting_merge_by(method: MergeMethod) {
     let f = Fixture::new().await;
     f.add("first", "tracked").await;
@@ -442,8 +421,6 @@ async fn a_conflicting_rebase_merge_leaves_main_as_it_was() {
     a_conflicting_merge_by(MergeMethod::Rebase).await;
 }
 
-/// The refusal to unmerge a merge by `method` once main went to its
-/// upstream, with main's commit before the merge and after it.
 async fn pushed_refusal(method: MergeMethod) -> (String, String, String) {
     let f = Fixture::new().await;
     let first = f.add("first", "first").await;
@@ -481,7 +458,6 @@ async fn unmerge_refuses_stacked_conflicting_and_pushed_merges_changing_nothing(
     f.add("first", "first").await;
     write_commit(&f.repo, "tracked", "main side");
     f.merge("first").await;
-    // A workspace stacked on first's commits.
     let stacked = f
         .manager
         .create_workspace(
@@ -508,7 +484,6 @@ async fn unmerge_refuses_stacked_conflicting_and_pushed_merges_changing_nothing(
     assert_eq!(f.main(), main);
     f.unmerge("stacked").await.unwrap();
 
-    // A later commit that changes what the merge brought conflicts.
     write_commit(&f.repo, "first", "changed on main");
     let main = f.main();
     let error = f.unmerge("first").await.unwrap_err();
@@ -517,7 +492,6 @@ async fn unmerge_refuses_stacked_conflicting_and_pushed_merges_changing_nothing(
     assert_eq!(git(&f.repo, &["status", "--porcelain"]), "");
     assert!(!f.repo.join(".git/rebase-merge").exists());
 
-    // Once main went to its upstream, only a revert undoes the merge.
     let origin = f.manager.root.path().join("origin.git");
     git(
         &f.repo,

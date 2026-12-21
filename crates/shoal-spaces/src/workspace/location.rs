@@ -1,4 +1,3 @@
-//! Validating worktree locations before claiming ownership.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
@@ -17,10 +16,8 @@ use std::{
 };
 
 impl Spaces {
-    /// A validated explicit path, or one named after `from`, such as its
-    /// branch, inside the repository's reserved directory. Resolved, so
-    /// overlap checks compare real locations. Refuses any existing entry,
-    /// including a dangling symlink, and a directory the daemon cannot
+    /// Resolved, so overlap checks compare real locations. Refuses any existing
+    /// entry, including a dangling symlink, and a directory the daemon cannot
     /// write.
     pub(super) async fn new_workspace_path(
         &self,
@@ -41,8 +38,8 @@ impl Spaces {
         Ok(path)
     }
 
-    /// Without `from`, an explicit path may still reopen the workspace
-    /// already there, so only its location is checked.
+    /// Without `from`, an explicit path may still reopen the workspace already
+    /// there, so only its location is checked.
     pub(super) async fn check_new_workspace_path(
         &self,
         daemon: &dyn Daemon,
@@ -114,7 +111,6 @@ impl Spaces {
                 Err(error) => return Err(error),
             };
             for tree in trees {
-                // The candidate itself can be an explicitly adopted worktree.
                 ensure!(
                     path == tree.path || !overlaps(&path, &tree.path),
                     "workspace path overlaps Git worktree {}",
@@ -122,7 +118,6 @@ impl Spaces {
                 );
             }
         }
-        // Also refuse nesting in an unregistered checkout.
         let mut ancestor = path.parent();
         while let Some(parent) = ancestor {
             ensure!(
@@ -139,7 +134,6 @@ fn overlaps(a: &Path, b: &Path) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// Including a dangling symlink.
 fn ensure_unused(path: &Path) -> Result<()> {
     ensure!(
         path.symlink_metadata()

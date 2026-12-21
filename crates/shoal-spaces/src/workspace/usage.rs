@@ -1,5 +1,4 @@
-//! Workspace activity, which restarts idle timers, and process usage. Each
-//! lock is held only inside an operation, never across an await.
+//! Each lock is held only inside an operation, never across an await.
 use shoal_ids::space_ids::SpaceId;
 use std::{
     collections::HashMap,
@@ -10,7 +9,6 @@ use crate::workspace_usage::WorkspaceUsages;
 
 #[derive(Default)]
 pub struct Usage {
-    /// Folded into cleanup fingerprints.
     activity: Mutex<HashMap<SpaceId, u64>>,
     workspaces: Mutex<WorkspaceUsages>,
 }

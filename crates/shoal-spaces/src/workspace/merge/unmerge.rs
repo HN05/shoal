@@ -1,5 +1,3 @@
-//! Preparing an unmerge: finding a workspace's latest local merge and
-//! checking that undoing it changes only what it should.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail};
@@ -87,7 +85,6 @@ fn removed_name(state: &State, id: &SpaceId) -> Option<String> {
     Some(removed.name.to_string())
 }
 
-/// Also returns the merges after it.
 fn latest_merge_of<'a>(
     held: &'a [RecordedMerge],
     branch: &BranchName,
@@ -99,8 +96,8 @@ fn latest_merge_of<'a>(
 }
 
 impl Spaces {
-    /// Refuses while a merge of the repository has yet to push, which would
-    /// publish the default branch the unmerge rewrites.
+    /// A merge that has yet to push would publish the default branch the
+    /// unmerge rewrites.
     async fn ensure_no_merge_pushes(&self, repo: &Repository, default: &BranchName) -> Result<()> {
         let pushing = crate::merges::operation::pending_pushes_in(&self.store.state(), &repo.id)?;
         if let Some(id) = pushing.first() {
@@ -116,8 +113,7 @@ impl Spaces {
     }
 }
 
-/// Refuses a merge whose result the upstream holds, as the last fetch saw
-/// it: others may have its commits.
+/// Others may have the commits of a merge whose result the upstream holds.
 async fn ensure_unpushed(
     repo: &Repository,
     default: &BranchName,
@@ -143,10 +139,8 @@ async fn ensure_unpushed(
     )
 }
 
-/// Reverts a squash commit, or a merge commit made on the default branch,
-/// as one. A rebase or fast-forward reverts each commit it brought, unless
-/// merges among them, which `git revert` takes only one at a time, need the
-/// inverse diff.
+/// A rebase or fast-forward reverts each commit it brought, unless merges among
+/// them, which `git revert` takes only one at a time, need the inverse diff.
 async fn revert_command(repo: &Repository, merge: &RecordedMerge) -> Result<String> {
     let path = &repo.path;
     let (previous, result) = (merge.merge.previous.as_str(), merge.merge.result.as_str());
@@ -164,10 +158,8 @@ async fn revert_command(repo: &Repository, merge: &RecordedMerge) -> Result<Stri
     })
 }
 
-/// Refuses history that does not follow first parents, or a merge in it
-/// that brings in the commits the unmerge takes out: the replay would put
-/// them back. A recorded merge is named by its workspace, so the user can
-/// unmerge it first.
+/// The replay would put back what a merge in the history brings in. A recorded
+/// merge is named by its workspace, so the user can unmerge it first.
 async fn ensure_replayable(
     store: &Store,
     repo: &Repository,

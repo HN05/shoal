@@ -1,5 +1,3 @@
-//! Reverting a merged PR's merge in a workspace's worktree, as `shoal pr
-//! revert` does where the forge cannot.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::forge::items::revert::MergeFacts;
@@ -13,15 +11,12 @@ use shoal_refs::CommitId;
 use git::revert::{Merge, Merged, Publishing, Reverted, Reverting};
 
 impl Spaces {
-    /// Commit the revert of `merged`'s merge with `message` on `start`,
-    /// the worktree's HEAD before the revert began, unless an earlier
-    /// call committed it there. The lifecycle reservation and the
-    /// repository's Git gate exclude removal, renames and restores
-    /// meanwhile. A worktree that is no longer the recorded one, or is off
-    /// its branch, is refused before Git changes anything, and a revert
-    /// that conflicts is abandoned. Whatever fails, the revert is made once
-    /// its commit is there, as the revert's decisions take a failure here
-    /// for one before the commit.
+    /// The lifecycle reservation and the repository's Git gate exclude removal,
+    /// renames and restores meanwhile. A worktree that is no longer the
+    /// recorded one, or is off its branch, is refused before Git changes
+    /// anything, and a revert that conflicts is abandoned. Whatever fails, the
+    /// revert is made once its commit is there, as the revert's decisions take
+    /// a failure here for one before the commit.
     pub async fn revert_merge(
         &self,
         daemon: &dyn Daemon,
@@ -47,8 +42,6 @@ impl Spaces {
         }
     }
 
-    /// Commit the revert under the lifecycle reservation of the workspace
-    /// `id`.
     async fn commit_revert(
         &self,
         daemon: &dyn Daemon,
@@ -91,9 +84,8 @@ impl Spaces {
         outcome(git::revert::revert(&workspace.path, &reverting, &publishing).await?)
     }
 
-    /// The workspace's configured `[env]` and the settings of its
-    /// `agents.git_profile`, which every publish's Git commands take, so the
-    /// revert commits as a published change would.
+    /// Every publish's Git commands take these, so the revert commits as a
+    /// published change would.
     async fn publishing(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<Publishing> {
         let config = self.config.current();
         let settings = daemon
@@ -113,8 +105,6 @@ impl Spaces {
     }
 }
 
-/// The settings of the Git profile `name` names among `profiles`; none
-/// without one.
 fn profile_settings(profiles: &Profiles, name: Option<&str>) -> Result<Vec<(String, String)>> {
     match name {
         Some(name) => (profiles.profile(name))
@@ -124,7 +114,6 @@ fn profile_settings(profiles: &Profiles, name: Option<&str>) -> Result<Vec<(Stri
     }
 }
 
-/// A revert that conflicts needs a person or an agent to resolve.
 fn outcome(reverted: Reverted) -> Result<()> {
     match reverted {
         Reverted::Committed => Ok(()),

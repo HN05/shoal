@@ -1,5 +1,5 @@
-//! A workspace's diff streamed to a caller on another machine. It runs as a
-//! plain read of the worktree, so it counts as no use of the workspace.
+//! The diff runs as a plain read of the worktree, so it counts as no use of the
+//! workspace.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::process::Stdio;
@@ -24,7 +24,6 @@ use crate::{
 pub struct RunningDiff(Child);
 
 impl Spaces {
-    /// Compares against the commit `shoal diff` compares against.
     pub async fn start_diff(
         &self,
         daemon: &dyn Daemon,
@@ -42,8 +41,8 @@ impl Spaces {
         Ok(RunningDiff(child))
     }
 
-    /// Sends the exit code last. Stops when the client hangs up, which stops
-    /// Git, or a daemon restart closes the answer.
+    /// Stops when the client hangs up, which stops Git, or a daemon restart
+    /// closes the answer.
     pub async fn stream_diff(
         &self,
         stream: UnixStream,
@@ -86,7 +85,6 @@ impl Spaces {
     }
 }
 
-/// None once `source` ends.
 async fn read_some<'b>(
     source: &mut (impl AsyncRead + Unpin),
     buffer: &'b mut [u8],

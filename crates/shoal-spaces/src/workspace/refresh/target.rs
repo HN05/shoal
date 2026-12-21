@@ -1,4 +1,3 @@
-//! What a workspace was made from, and the commit that has now.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context, Result, bail};
@@ -17,41 +16,31 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub(super) enum Target {
-    /// The branch `reference` on `remote`.
-    Upstream { remote: String, reference: String },
-    /// The revision the branch builds on, resolved as `--base` resolves it:
-    /// its base workspace's branch, or the branch its recorded base names.
+    Upstream {
+        remote: String,
+        reference: String,
+    },
     Base(String),
-    /// Synced first.
     DefaultBranch,
-    /// The branch a workspace at a commit was made for, by the name given.
     BranchTip(String),
-    /// As the forge reported it.
     PrHead(PullHead),
-    /// The head of the fork's PR that the workspace's branch pushes to, as
-    /// the forge reported it, fetched through `origin`'s ref for it, which
-    /// needs no login for the fork. The workspace is read again under the
-    /// Git gate, since its branch may be renamed meanwhile.
-    ForkHead { head: PullHead, workspace: SpaceId },
-    /// The live workspace a copy copied, whose files it takes again.
+    /// Fetched through `origin`'s ref for it, which needs no login for the
+    /// fork. The workspace is read again under the Git gate, since its branch
+    /// may be renamed meanwhile.
+    ForkHead {
+        head: PullHead,
+        workspace: SpaceId,
+    },
     Copy(SpaceId),
-    /// Something that never moves, such as a tag, by how a reader knows it.
     Fixed(String),
 }
 
 pub(super) enum Found {
     Fixed(String),
     Moving(Move),
-    /// The live workspace as a copy starts from it, and the command that
-    /// makes a fresh copy of it.
-    Copy {
-        source: Box<Source>,
-        fresh: String,
-    },
+    Copy { source: Box<Source>, fresh: String },
 }
 
-/// The commit, how Git or Shoal names what holds it, and how the workspace
-/// gets there.
 pub(super) struct Move {
     pub(super) commit: CommitId,
     pub(super) label: String,
@@ -60,12 +49,10 @@ pub(super) struct Move {
 
 pub(super) enum How {
     FastForward,
-    /// Check out the commit, without a branch, as where it starts.
     Restart,
 }
 
 impl Spaces {
-    /// Reads a PR's head from the forge as `caller`.
     pub(super) async fn refresh_target(
         &self,
         daemon: &dyn Daemon,
@@ -100,8 +87,7 @@ impl Spaces {
         }
     }
 
-    /// The live workspace it copied, which `caller`'s scope must reach as it
-    /// must to copy it. A copy of a checkpoint never moves.
+    /// A copy of a checkpoint never moves.
     async fn copy_target(
         &self,
         daemon: &dyn Daemon,
@@ -142,7 +128,6 @@ impl Spaces {
         }
     }
 
-    /// Read as `caller`.
     async fn pr_head(
         &self,
         daemon: &dyn Daemon,
@@ -154,7 +139,6 @@ impl Spaces {
         Ok(Target::PrHead(head.await?))
     }
 
-    /// PR `number`'s head as the forge reports it to `caller`.
     async fn read_pull_head(
         &self,
         daemon: &dyn Daemon,
@@ -168,8 +152,7 @@ impl Spaces {
         pull_head(pull)
     }
 
-    /// Fetches what it names on a remote. The caller holds the repository's
-    /// Git gate.
+    /// The caller holds the repository's Git gate.
     pub(super) async fn find_target(
         &self,
         daemon: &dyn Daemon,
@@ -225,8 +208,6 @@ impl Spaces {
     }
 }
 
-/// Its upstream, else its base workspace's branch or the branch its
-/// recorded base names, else the default branch.
 async fn branch_target(
     repo: &Repository,
     workspace: &Workspace,
@@ -249,7 +230,6 @@ async fn branch_target(
     })
 }
 
-/// A branch's tip. A tag never moves.
 async fn made_for_ref(repo: &Repository, name: &str) -> Result<Target> {
     // A branch only a remote has, never fetched, resolves to nothing here.
     let reference = git::symbolic_revision(&repo.path, name, git::run_isolated).await;
@@ -261,8 +241,6 @@ async fn made_for_ref(repo: &Repository, name: &str) -> Result<Target> {
     })
 }
 
-/// The ref its forge serves it under, else its branch here, at the commit
-/// the forge reported.
 fn pull_head(pull: PullRequest) -> Result<PullHead> {
     let reference = match pull.head_ref {
         Some(reference) => reference,

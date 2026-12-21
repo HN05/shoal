@@ -30,7 +30,6 @@ async fn cleanup_skips_a_busy_repository_and_recorded_worktrees() {
             .unwrap();
         worktrees.push(workspace.repository.worktree.path);
     }
-    // A worktree moved outside Shoal keeps its record and DerivedData.
     fs::rename(&worktrees[1], root.path().join("moved")).unwrap();
     let location = derived_data::location(&manager.paths.home).unwrap();
     let directory = repo.workspaces_dir.clone();
@@ -47,7 +46,6 @@ async fn cleanup_skips_a_busy_repository_and_recorded_worktrees() {
     let old = SystemTime::now() - 2 * crate::workspace::xcode::CHECKOUTS_UNUSED_FOR;
     fs::File::open(&cache).unwrap().set_modified(old).unwrap();
 
-    // Creating a workspace or merging holds the gate.
     let gate = manager.gates.lock_git(&repo.id).await;
     manager
         .spaces
@@ -121,7 +119,6 @@ async fn removal_prunes_package_checkouts_nothing_pins() {
             .create_workspace(&repo.id, name.into(), None, None, None)
             .await
             .unwrap();
-        // A generated project is often ignored, with its pins.
         let generated = workspace
             .path
             .join("App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm");

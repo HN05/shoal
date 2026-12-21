@@ -26,16 +26,11 @@ fn workspace() -> Workspace {
     )
 }
 
-/// Open the FIFO at `path` for writing, which ends a wait to open it for
-/// reading; fails with `ENXIO` instead of waiting when no reader waits.
 fn open_writer(path: &Path) -> rustix::io::Result<fs::File> {
     let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
     Ok(open(path, flags, Mode::empty())?.into())
 }
 
-/// A workspace on branch `name` of a new repository whose creation, as a
-/// restart cut it short, left the worktree Git created without recording or
-/// marking its admin directory: failed, with its pending worktree.
 async fn cut_short(name: &str) -> Result<(Fixture, Workspace)> {
     let manager = Fixture::new().await;
     let temp = &manager.root;
@@ -80,7 +75,6 @@ fn a_marker_or_a_recorded_path_claims_an_admin_directory() -> Result<()> {
         &different,
         Some(other.repository.worktree.id.as_str())
     ));
-    // A marker an earlier release wrote names the space (#5715).
     assert!(claims_git_dir(&other, &different, Some(other.id.as_str())));
     assert!(!claims_git_dir(&other, &different, Some("another")));
     Ok(())
@@ -153,7 +147,6 @@ async fn a_marker_read_that_waits_in_open_leaves_the_runtime_thread_free() -> Re
 async fn a_retried_creation_records_the_admin_directory_a_cut_short_one_left() -> Result<()> {
     let (manager, workspace) = cut_short("topic").await?;
     assert!(workspace.checkout.unborn());
-    // A worktree whose creation is pending was never ready to be moved.
     assert_eq!(manager.spaces.missing_worktree(&workspace).await?, None);
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
@@ -198,7 +191,6 @@ async fn removal_takes_the_worktree_a_cut_short_creation_left() -> Result<()> {
 #[tokio::test]
 async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()> {
     let (manager, workspace) = cut_short("topic").await?;
-    // Git keeps an add's admin directory locked until its checkout ends.
     let repo = manager.find_repository(workspace.repository_id()).await?;
     crate::stand_in::git(
         &repo.path,
@@ -211,7 +203,6 @@ async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()>
         .recover_git_dir(&workspace, &common_dir)
         .await?;
     assert!(recovered.checkout.unborn());
-    // Files there may be someone's work, which a retry keeps.
     let selector = SpaceSelector::id(&workspace.id);
     let refused = manager
         .spaces
@@ -219,7 +210,6 @@ async fn a_retried_creation_adds_again_what_a_cut_short_add_left() -> Result<()>
         .await;
     assert!(refused.is_err(), "{refused:?}");
     assert!(workspace.path.join("edited").exists());
-    // Once only the `.git` link the add wrote is left, it adds it again.
     for entry in fs::read_dir(&workspace.path)? {
         let entry = entry?;
         match entry.file_name() == ".git" {
@@ -288,7 +278,6 @@ async fn verifying_a_worktree_leaves_a_marker_that_names_it_alone() -> Result<()
     let repo = manager
         .register_repository(checkout.to_string_lossy().into_owned().into(), None, None)
         .await?;
-    // A migrated worktree keeps its space's ID, so its marker names both.
     let id = shoal_ids::space_ids::SpaceId::generate();
     let new = crate::workspace::NewWorkspace {
         id: Some(id.clone()),

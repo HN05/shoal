@@ -1,5 +1,3 @@
-//! The records of local merges: each merge's repository, method and
-//! commits, numbered in the order they merged.
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
@@ -17,7 +15,6 @@ use crate::forge::items::action::MergeMethod;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A local merge, which goes with its repository.
     pub(crate) MergeKind(StoredMerge) kind merges {
         const REFERENCES: &'static [Reference<StoredMerge>] = &[Reference::kind::<RepositoryKind>(
             "repository",
@@ -35,13 +32,11 @@ shoal_store::stored_record! {
     samples = tests::merges();
 }
 
-/// The merges of each repository.
 const BY_REPOSITORY: Index<StoredMerge> = Index {
     name: "by_repository",
     key: |merge| Some(Key::new(merge.repository_id.as_str())),
 };
 
-/// A local merge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredMerge {
     id: i64,
@@ -49,7 +44,6 @@ pub(crate) struct StoredMerge {
     method: MergeMethod,
     default_branch: BranchName,
     workspace_id: SpaceId,
-    /// The workspace's name when it merged.
     workspace: String,
     branch: BranchName,
     source_commit: CommitId,
@@ -77,8 +71,7 @@ impl StoredMerge {
     }
 }
 
-/// The key of the merge `id`, whose digits pad it so that the kind holds
-/// the merges in the order they merged.
+/// Padded so that the kind holds the merges in the order they merged.
 fn key(id: i64) -> Key {
     Key::new(format!("{id:020}"))
 }
@@ -100,8 +93,6 @@ pub(super) fn insert(db: &Write<'_>, merge: &LocalMerge) {
     db.put(&MergeWriter::new(), stored);
 }
 
-/// The merges of the repository `repository_id` into `default`, oldest
-/// first.
 pub(super) fn list(
     state: &State,
     repository_id: &RepositoryId,
@@ -112,14 +103,12 @@ pub(super) fn list(
     into(merges.map(StoredMerge::recorded).collect(), default)
 }
 
-/// Of `merges`, those into `default`.
 fn into(merges: Vec<RecordedMerge>, default: &BranchName) -> Vec<RecordedMerge> {
     (merges.into_iter())
         .filter(|recorded| recorded.merge.default_branch == *default)
         .collect()
 }
 
-/// Every recorded merge, oldest first.
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn all(state: &State) -> Vec<RecordedMerge> {
     state
@@ -128,8 +117,6 @@ pub(super) fn all(state: &State) -> Vec<RecordedMerge> {
         .collect()
 }
 
-/// Point `recorded` at the commits that took the place of its own in
-/// `rewritten`, where any did.
 pub(super) fn rewrite(
     db: &Write<'_>,
     recorded: &RecordedMerge,

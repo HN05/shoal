@@ -34,8 +34,6 @@ impl Fixture {
         created.await.unwrap()
     }
 
-    /// A bare `origin` of the checkout, which tracks its default branch,
-    /// with a clone that pushed a commit to it, which this returns.
     fn remote(&self) -> PathBuf {
         let root = self.manager.root.path();
         let branch = git(&self.repo, &["branch", "--show-current"]);
@@ -59,8 +57,6 @@ impl Fixture {
         self.merge_and_push(name, false).await
     }
 
-    /// Merge the workspace `name` as the user, which with `push` pushes
-    /// the default branch afterwards, as the merge's push step does.
     async fn merge_and_push(&self, name: &str, push: bool) -> anyhow::Result<MergedBranch> {
         let selector = self.manager.named(name).await;
         let _guard = self.manager.gates.lock_git(&self.repo_id).await;
@@ -126,8 +122,6 @@ async fn merge_refreshes_the_default_branch_and_needs_it_outside_workspaces() {
         "remote\n"
     );
     assert_eq!(git(&f.repo, &["for-each-ref", "refs/shoal/"]), "");
-    // Without a checkout of the default branch the merge commit is made
-    // aside and the default branch moves to it.
     git(&f.repo, &["switch", "-c", "side"]);
     let main = git(&f.repo, &["rev-parse", "main"]);
     fs::write(workspace.path.join("feature"), "diverged\n").unwrap();
@@ -139,7 +133,6 @@ async fn merge_refreshes_the_default_branch_and_needs_it_outside_workspaces() {
         merged.commit.as_str()
     );
     assert_eq!(git(&f.repo, &["rev-parse", "main^1"]), main);
-    // A branch that has the default branch fast-forwards it.
     git(&workspace.path, &["merge", "--no-edit", "main"]);
     fs::write(workspace.path.join("feature"), "ahead\n").unwrap();
     commit(&workspace.path, "feature");
@@ -147,7 +140,6 @@ async fn merge_refreshes_the_default_branch_and_needs_it_outside_workspaces() {
     let merged = f.merge("worker").await.unwrap();
     assert!(merged.updated && merged.fast_forward);
     assert_eq!(git(&f.repo, &["rev-parse", "main"]), expected);
-    // A managed workspace holding the default branch blocks merging.
     let holder = f.add("holder").await;
     git(&holder.path, &["switch", "main"]);
     fs::write(workspace.path.join("feature"), "held\n").unwrap();
@@ -175,7 +167,6 @@ async fn merge_pushes_the_default_branch_to_its_upstream() {
         git(&f.repo, &["rev-parse", "origin/main"]).trim(),
         merged.commit
     );
-    // A rejected push keeps the merge and says so.
     let hook = origin.join("hooks/pre-receive");
     install_test_script(&hook, "#!/bin/sh\nexit 1\n");
     fs::write(workspace.path.join("feature"), "more\n").unwrap();

@@ -19,8 +19,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A fixture whose checkout ignores `build/`, with the workspace
-    /// `topic` to copy.
     async fn copied() -> (Self, Workspace) {
         let manager = stand_in::Fixture::new().await;
         let repo = manager.repository("repo").await;
@@ -34,8 +32,6 @@ impl Fixture {
         (Self { manager, repo }, source)
     }
 
-    /// A copy of `source`'s files, or of its checkpoint `checkpoint`, on
-    /// the branch `branch`.
     async fn copy(
         &self,
         source: &Workspace,
@@ -79,7 +75,6 @@ impl Fixture {
     }
 }
 
-/// The agent of the space `space`, as one of its commands calls.
 fn agent_caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
     Caller {
         execution: Some(crate::scope::ScopedExecution {
@@ -135,7 +130,6 @@ async fn a_copy_takes_its_sources_files_again_and_keeps_what_it_had() {
     let now = refreshed.workspace.repository.worktree.copied_from.unwrap();
     assert_ne!(now.starting_checkpoint, started.starting_checkpoint);
     assert_eq!(now.head, committed);
-    // A checkpoint still keeps what it had, which restore returns to.
     let checkpoints = (f
         .manager
         .spaces

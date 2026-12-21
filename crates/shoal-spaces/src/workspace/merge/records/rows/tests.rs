@@ -1,6 +1,5 @@
 use super::*;
 
-/// Merges as their records keep them, one by each method.
 pub(super) fn merges() -> Vec<StoredMerge> {
     let methods = [MergeMethod::Merge, MergeMethod::Rebase, MergeMethod::Squash];
     (1..)

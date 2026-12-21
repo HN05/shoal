@@ -1,5 +1,3 @@
-//! The writes of a workspace's lifecycle: its moves, and the reservations
-//! that hold it in a transient state, which excludes every other operation.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -13,9 +11,8 @@ use shoal_store::workspace_records::StoredWorkspace;
 use crate::state::WorkspaceState;
 use shoal_protocol::events::SpaceEvent;
 
-/// Move the worktree `id` to `to` with `error` while it holds one of
-/// `from`. A conversion into a space that works there learns in the same
-/// transaction that it went back to preparing.
+/// A conversion into a space that works there learns in the same transaction
+/// that it went back to preparing.
 pub fn move_to(
     tx: &Write<'_>,
     id: &WorktreeId,
@@ -34,7 +31,6 @@ pub fn move_to(
     Ok(moved)
 }
 
-/// [`move_to`] for the worktree the space `id` works in; gone without one.
 pub fn move_space_to(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -48,7 +44,6 @@ pub fn move_space_to(
     }
 }
 
-/// [`hold`] the worktree the space `id` works in; gone without one.
 pub fn hold_space(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -62,8 +57,6 @@ pub fn hold_space(
     }
 }
 
-/// Move the worktree `id` to `to` while it holds one of `from`, keeping
-/// the error it records.
 pub fn move_keeping_error(
     tx: &Write<'_>,
     id: &WorktreeId,
@@ -73,9 +66,6 @@ pub fn move_keeping_error(
     transition(tx, id, from, to, |_| {})
 }
 
-/// Move the worktree `id` to `to` while it holds one of `from`, with its
-/// record as `change` leaves it, and journal the move in the spaces that
-/// work there.
 fn transition(
     tx: &Write<'_>,
     id: &WorktreeId,
@@ -107,16 +97,12 @@ fn transition(
     Ok(Transition::Moved)
 }
 
-/// The spaces whose agents work in the worktree `id`.
 fn workers(tx: &Write<'_>, id: &WorktreeId) -> Vec<SpaceId> {
     (shoal_store::spaces::working_in(&tx.state(), id))
         .map(|space| space.id.clone())
         .collect()
 }
 
-/// The event a move from `from` to `to` journals, which ends with `error`:
-/// a workspace that became ready without an error, or one whose setup
-/// failed.
 fn journaled(from: WorkspaceState, to: WorkspaceState, error: Option<&str>) -> Option<SpaceEvent> {
     use WorkspaceState::{Failed, Preparing, Ready, Reconciling};
     match (from, to) {
@@ -126,8 +112,6 @@ fn journaled(from: WorkspaceState, to: WorkspaceState, error: Option<&str>) -> O
     }
 }
 
-/// The record of a workspace in `state` that moves to `to`, as `change`
-/// leaves it, counting a change of state.
 fn moved(
     mut stored: StoredWorkspace,
     state: WorkspaceState,
@@ -141,19 +125,15 @@ fn moved(
     stored
 }
 
-/// What [`hold`] found.
 #[must_use]
 #[derive(Debug)]
 pub enum Hold {
     Held(Reservation),
-    /// The workspace holds this state, which is none of those it is held
-    /// from.
     Stale(WorkspaceState),
     Gone,
 }
 
-/// Hold the worktree `id` in `held` while it holds one of `from`. A
-/// reservation dropped before it ends hands the worktree to `abandon`.
+/// A reservation dropped before it ends hands the worktree to `abandon`.
 pub fn hold(
     tx: &Write<'_>,
     id: &WorktreeId,
@@ -179,11 +159,8 @@ pub fn hold(
     Ok(Hold::Held(reservation))
 }
 
-/// Move the workspace `reservation` holds on to `to`, recording `error`. A
-/// workspace that went, or that another operation already moved to `to`,
-/// needs nothing more; one another operation moved elsewhere is refused.
-/// The caller ends `reservation` once the transaction commits, so a
-/// rollback still fails the workspace it leaves held.
+/// The caller ends `reservation` once the transaction commits, so a rollback
+/// still fails the workspace it leaves held.
 pub fn finish(
     tx: &Write<'_>,
     reservation: &Reservation,

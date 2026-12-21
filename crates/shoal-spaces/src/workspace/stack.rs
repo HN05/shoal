@@ -1,5 +1,3 @@
-//! Base workspaces: the workspace whose branch a stacked workspace builds
-//! on.
 use crate::Spaces;
 use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
@@ -24,7 +22,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Whatever base workspace the other links.
     pub async fn branch_built_on(&self, workspace: &Workspace) -> Result<bool> {
         let Some(branch) = workspace.branch() else {
             return Ok(false);
@@ -59,7 +56,6 @@ impl Spaces {
         ensure_acyclic(&state, &workspace.id, &base)
     }
 
-    /// Fails when it would not change.
     pub async fn set_base_workspace(
         &self,
         selector: &SpaceSelector,
@@ -90,7 +86,6 @@ fn proposed_base(state: &State, workspace: &Workspace, base: &str) -> Result<Spa
     base_workspace(state, workspace.repository_id(), base)
 }
 
-/// Journals the change. Fails when nothing would change.
 fn change_base(
     tx: &Write<'_>,
     repository_id: &RepositoryId,
@@ -122,8 +117,7 @@ fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a base that would make the workspace build on itself. The
-/// caller holds the item claims of both, as every base change takes them.
+/// The caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(&tx.state(), id, base)?;
     let base = base_worktree(&tx.state(), base)?;
@@ -131,8 +125,6 @@ pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause)
     record_base_changed(tx, id, cause)
 }
 
-/// Leaves a workspace that has a base already, as `shoal stack` gives one,
-/// and one that `base` came to build on, which would make a cycle.
 pub fn stack_unless_stacked(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -147,9 +139,6 @@ pub fn stack_unless_stacked(
     stack_on(tx, id, base, cause)
 }
 
-/// Move the workspace `id`, while it builds on `base`, onto `new_base`, or
-/// off any base for `None`, journaling the change for `cause`. Returns
-/// whether it still built on `base`.
 pub fn replace_base(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -172,8 +161,6 @@ pub fn replace_base(
     Ok(changed)
 }
 
-/// The worktrees that build on the worktree `going` build on its own base
-/// instead, or on none.
 pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
     let state = tx.state();
     let Some(going) = shoal_store::spaces::worktree_row(&state, going) else {
@@ -190,15 +177,11 @@ pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
     Ok(())
 }
 
-/// The worktree of the workspace `base`, which another builds on.
 fn base_worktree(state: &State, base: &SpaceId) -> Result<WorktreeId> {
     (shoal_store::spaces::worktree_of(state, base))
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("no worktree of {base}")).into())
 }
 
-/// Have the worktree of the workspace `id` build on the worktree `base`, or
-/// on none, while the base it builds on now is one `from` takes. Returns
-/// whether it did.
 fn rebase_if(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -221,7 +204,6 @@ fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Resul
     store::journal::append_caused(db, id, event, Some(cause), None)
 }
 
-/// By number or ID, else by branch.
 fn base_workspace(state: &State, repository_id: &RepositoryId, selector: &str) -> Result<SpaceId> {
     let selected = match SpaceSelector::parse(selector) {
         Ok(selector) => crate::spaces::selected(state, &selector)?,
@@ -237,7 +219,6 @@ fn base_workspace(state: &State, repository_id: &RepositoryId, selector: &str) -
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("unknown workspace: {selector}")))?)
 }
 
-/// `shown` is how the refusal names it.
 fn ensure_base(
     state: &State,
     repository_id: &RepositoryId,
@@ -262,7 +243,6 @@ fn ensure_base(
     Ok(())
 }
 
-/// The space that writes in the worktree the workspace `id` builds on.
 pub(super) fn base_writer(state: &State, id: &SpaceId) -> Option<SpaceId> {
     let row = shoal_store::spaces::workspace_row(state, id)?;
     let base = row.base_worktree_id.as_ref()?;
@@ -284,7 +264,6 @@ pub(super) fn load(state: &State, workspace: &mut Workspace) {
     workspace.repository.worktree.stacked_worktrees = stacked;
 }
 
-/// The workspace `id` as another names it, while it exists.
 pub(super) fn workspace_ref(state: &State, id: &SpaceId) -> Option<WorkspaceRef> {
     Some(WorkspaceRef {
         id: id.clone(),
@@ -295,8 +274,7 @@ pub(super) fn workspace_ref(state: &State, id: &SpaceId) -> Option<WorkspaceRef>
     })
 }
 
-/// The branch may be local or on a remote, and another workspace may own
-/// it. An unresolvable base infers nothing; creation reports it.
+/// An unresolvable base infers nothing; creation reports it.
 pub(super) async fn base_branch(repo: &Path, base: &str) -> Result<Option<BranchName>> {
     if let Some((_, branch)) = git::remote_branch(repo, base).await? {
         return Ok(Some(branch));
@@ -307,7 +285,6 @@ pub(super) async fn base_branch(repo: &Path, base: &str) -> Result<Option<Branch
     Ok(git::strip_local(reference.trim_end()).map(BranchName::from))
 }
 
-/// A workspace that becomes a chat is not one a new workspace may build on.
 pub(super) fn owner(
     state: &State,
     repository_id: &RepositoryId,
@@ -317,8 +294,6 @@ pub(super) fn owner(
     Some(shoal_store::spaces::worker(state, worktree)?.id.clone())
 }
 
-/// The worktree on `branch` that a new workspace builds on, while there is
-/// one.
 pub(super) fn base_on(
     state: &State,
     repository_id: &RepositoryId,
@@ -327,8 +302,6 @@ pub(super) fn base_on(
     Some(owning_worktree(state, repository_id, branch)?.id.clone())
 }
 
-/// The worktree on `branch` that a new workspace may build on: not one
-/// whose workspace becomes a chat.
 fn owning_worktree<'a>(
     state: &'a State,
     repository_id: &RepositoryId,
@@ -342,7 +315,8 @@ fn owning_worktree<'a>(
         })
 }
 
-/// Once it does, nothing may build on it, as its worktree goes then.
+/// Nothing may build on a workspace that becomes a chat, as its worktree goes
+/// then.
 fn converting_to_chat(state: &State, id: &SpaceId) -> bool {
     let kind = SpaceOperationKind::ToChat;
     shoal_store::operation_kinds::exists::<SpaceOperations>(state, id, kind)

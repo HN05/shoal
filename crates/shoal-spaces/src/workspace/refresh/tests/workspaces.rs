@@ -20,12 +20,10 @@ impl Fixture {
         Self::registered(manager, &checkout).await
     }
 
-    /// A fixture whose registered checkout is a clone of `origin`.
     async fn cloned() -> (Self, std::path::PathBuf) {
         Self::cloned_over(stand_in::Fixture::new().await).await
     }
 
-    /// [`Self::cloned`], whose forge reports the PR `reported` holds.
     async fn cloned_reporting(reported: Reported) -> (Self, std::path::PathBuf) {
         let manager = stand_in::Fixture::supplying(stand_in::CONFIG, move |daemon| {
             daemon.alone();
@@ -79,7 +77,6 @@ fn head(path: &Path) -> String {
     git(path, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
-/// Commit a new file `name` at `path`, returning the commit.
 fn add_commit(path: &Path, name: &str) -> String {
     fs::write(path.join(name), format!("{name}\n")).unwrap();
     commit(path, name);
@@ -120,7 +117,6 @@ async fn a_failed_sync_refreshes_to_the_local_default_branch() {
         &f.repo.path,
         &["remote", "add", "origin", missing.to_str().unwrap()],
     );
-    // What a clone of the now missing origin left.
     git(
         &f.repo.path,
         &["update-ref", "refs/remotes/origin/main", "main"],
@@ -314,11 +310,8 @@ async fn a_prs_workspace_at_a_commit_moves_to_the_head_its_forge_reports() {
     assert_eq!(head(&opened.workspace.path), second);
 }
 
-/// A PR the forge reports, which its test may change.
 type Reported = Arc<std::sync::Mutex<crate::forge::PullRequest>>;
 
-/// PR 9 from the branch `topic`, whose head the forge serves as
-/// `refs/pull/9/head` and reports at `head`.
 fn pull_nine(head: Option<&str>) -> crate::forge::PullRequest {
     crate::forge::PullRequest {
         number: crate::forge::numbers::PullNumber::new(9),
@@ -335,7 +328,6 @@ fn pull_nine(head: Option<&str>) -> crate::forge::PullRequest {
     }
 }
 
-/// The scoped execution `execution` of the space `space`.
 fn caller(space: &SpaceId, execution: &str) -> Caller {
     Caller {
         space_id: space.clone(),

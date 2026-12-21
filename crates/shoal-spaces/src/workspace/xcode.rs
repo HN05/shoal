@@ -1,5 +1,3 @@
-//! What the `xcode` preset leaves outside worktrees: each project's
-//! DerivedData and the package checkouts in the preset's shared cache.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{
@@ -22,14 +20,11 @@ use crate::{
     presets::{self, Preset, derived_data, xcode},
 };
 
-/// How long a package checkout nothing pins stays after a build last used
-/// it.
 pub const CHECKOUTS_UNUSED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 impl Spaces {
-    /// Read while the worktree's own config is there to read. A missing
-    /// worktree's settings come from its repository. Failing to read them
-    /// keeps Xcode's data rather than the workspace.
+    /// Read while the worktree's own config is there to read. Failing to read
+    /// them keeps Xcode's data rather than the workspace.
     pub async fn xcode_settings(
         &self,
         daemon: &dyn Daemon,
@@ -56,9 +51,6 @@ impl Spaces {
         }
     }
 
-    /// Deletes the DerivedData of every project inside the removed worktree,
-    /// which Xcode rebuilds on demand, and package checkouts nothing pins
-    /// any more.
     pub async fn delete_xcode_data(
         &self,
         daemon: &dyn Daemon,
@@ -86,9 +78,6 @@ impl Spaces {
         }
     }
 
-    /// Deletes, where `on` selects, the DerivedData of projects whose
-    /// worktree is gone and package checkouts nothing pins any more. Returns
-    /// whether anything was deleted.
     pub async fn delete_xcode_leftovers(
         &self,
         daemon: &dyn Daemon,
@@ -116,13 +105,12 @@ impl Spaces {
         deleted
     }
 
-    /// Deletes only projects whose worktree directory is gone and no
-    /// workspace record holds. A project missing from a live worktree may be
-    /// regenerating, and an absent repository directory, such as an
-    /// unmounted volume, proves nothing gone. Creating, restoring and
-    /// renaming a workspace hold the repository's Git gate, so holding it
-    /// keeps a worktree from coming back meanwhile. Merging holds it through
-    /// a whole build, so a busy gate leaves the deletion to a later pass.
+    /// A project missing from a live worktree may be regenerating, and an
+    /// absent repository directory, such as an unmounted volume, proves nothing
+    /// gone. Creating, restoring and renaming a workspace hold the repository's
+    /// Git gate, so holding it keeps a worktree from coming back meanwhile.
+    /// Merging holds it through a whole build, so a busy gate leaves the
+    /// deletion to a later pass.
     async fn delete_left_derived_data(&self, repo: &Repository, location: PathBuf) -> bool {
         let name = repo.display_name();
         let directory = repo.workspaces_dir.clone();
@@ -149,7 +137,6 @@ impl Spaces {
         .await
     }
 
-    /// Whether or not they exist.
     async fn recorded_worktrees(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
         Ok(self
             .list_workspaces()
@@ -160,11 +147,11 @@ impl Spaces {
             .collect())
     }
 
-    /// Deletes those nothing pins and no build used lately. A workspace being
-    /// created, restored or renamed may be about to use checkouts no
-    /// worktree pins yet. Each of those holds the repository's Git gate, and
-    /// so does repository removal, which may be removing this workspace, so
-    /// a busy gate leaves pruning to a later pass rather than waiting.
+    /// A workspace being created, restored or renamed may be about to use
+    /// checkouts no worktree pins yet. Each of those holds the repository's Git
+    /// gate, and so does repository removal, which may be removing this
+    /// workspace, so a busy gate leaves pruning to a later pass rather than
+    /// waiting.
     async fn prune_checkouts(&self, repo: &Repository, cache: PathBuf) -> bool {
         let name = repo.display_name();
         let Some(_git) = self.gates.try_lock_git(&repo.id) else {
@@ -197,8 +184,6 @@ impl Spaces {
         }
     }
 
-    /// Pinned by the repository's checkout, a worktree of it, or its default
-    /// branch's tip.
     async fn pinned_checkouts(&self, repo: &Repository) -> Result<HashSet<String>> {
         let mut pins = Vec::new();
         for worktree in self.repository_worktrees(repo).await? {
@@ -210,7 +195,6 @@ impl Spaces {
         Ok(pins.iter().map(|pins| xcode::checkouts_key(pins)).collect())
     }
 
-    /// One that cannot be inspected stops pruning.
     async fn repository_worktrees(&self, repo: &Repository) -> Result<Vec<PathBuf>> {
         let mut worktrees = vec![repo.path.clone()];
         for workspace in self.list_workspaces().await? {
@@ -235,8 +219,6 @@ fn uses_xcode(settings: &Effective) -> bool {
         .contains(&Preset::Xcode)
 }
 
-/// None unless the preset configures it and the repository owns the caches
-/// directory.
 fn xcode_cache(repo: &Repository, settings: &Effective) -> Option<PathBuf> {
     if !settings.caches.contains_key(presets::XCODE_CACHE) {
         return None;
@@ -252,8 +234,8 @@ fn worktree_gone(directory: &Path, project: &Path) -> bool {
         .is_some_and(|worktree| matches!(directory.join(worktree).try_exists(), Ok(false)))
 }
 
-/// A file deleted since the listing pins nothing, and one that cannot be
-/// read stops pruning.
+/// A file deleted since the listing pins nothing, and one that cannot be read
+/// stops pruning.
 pub async fn worktree_pins(worktree: &Path) -> Result<Vec<Vec<u8>>> {
     let files = git::files::in_worktree(worktree, xcode::PINS).await?;
     off_runtime::run(move || {
@@ -272,7 +254,6 @@ pub async fn worktree_pins(worktree: &Path) -> Result<Vec<Vec<u8>>> {
     .await
 }
 
-/// Logs what went. A failure keeps the data.
 async fn delete_derived_data(
     owner: &str,
     location: PathBuf,

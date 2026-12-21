@@ -3,7 +3,6 @@ use shoal_refs::CommitId;
 
 use crate::time::UnixTime;
 
-/// Kept branches as their records keep them.
 pub(super) fn kept() -> Vec<Record> {
     vec![record("topic", 1)]
 }

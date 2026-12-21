@@ -1,6 +1,5 @@
-//! Branches removal kept because only they had some commits. A branch that
-//! moved, went away or belongs to a workspace again is forgotten. See
-//! `docs/design/cleanup.md`.
+//! A branch that moved, went away or belongs to a workspace again is forgotten.
+//! See `docs/design/cleanup.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
@@ -25,7 +24,6 @@ pub(crate) mod records;
 
 pub use records::kept_in;
 
-/// A branch removal kept, with the commit it kept it at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Record {
     pub repository_id: RepositoryId,
@@ -36,25 +34,16 @@ pub struct Record {
 
 #[derive(Debug, Clone, Copy)]
 enum Evidence<'a> {
-    /// The remote-tracking refs, which may be stale: enough to show a count.
+    /// The remote-tracking refs may be stale: enough to show a count.
     TrackingRefs,
-    /// What the remotes advertise now and this repository has, for deleting
-    /// without asking.
     Advertised(&'a [git::RemoteHead]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Status {
-    /// Deleted, moved, made symbolic, the default branch or a workspace's:
-    /// no longer Shoal's to delete.
     Released,
-    /// Checked out by a worktree Shoal does not manage, or the start of a
-    /// rebase or bisect in one.
     CheckedOut,
-    /// The branch a workspace builds on, which keeps it while that workspace
-    /// does.
     BuiltOn,
-    /// Still at the kept commit, with this many commits only it has.
     Kept { unkept_commits: u64 },
 }
 
@@ -88,13 +77,11 @@ impl Spaces {
         .await
     }
 
-    /// In a stable order.
     pub fn kept_branch_repositories(&self) -> Vec<RepositoryId> {
         records::repositories(&self.store.state())
     }
 
-    /// `heads` is what the remotes advertise now. The caller has fetched the
-    /// default branch.
+    /// The caller has fetched the default branch.
     pub async fn delete_kept_branches_kept_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -128,10 +115,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Each with the commits no remote-tracking ref or the default branch
-    /// has. The count reads refs that may be stale, so a branch it shows
-    /// none for is listed too. Only of the repository `repository` selects,
-    /// when given.
+    /// The count reads refs that may be stale, so a branch it shows none for is
+    /// listed too.
     pub async fn list_kept_branches(
         &self,
         daemon: &dyn Daemon,
@@ -172,9 +157,7 @@ impl Spaces {
         Ok(listed)
     }
 
-    /// Checks every target before deleting any. A target must be a kept
-    /// branch still at the commit removal left it on and the user saw, not
-    /// checked out, in a repository whose default branch resolves.
+    /// Checks every target before deleting any.
     pub async fn delete_kept_branches(
         &self,
         daemon: &dyn Daemon,
@@ -240,8 +223,7 @@ impl Spaces {
         Ok(deleted)
     }
 
-    /// Forgets the released ones. The caller holds the repository's Git
-    /// gate. `default` is its default branch when that resolves.
+    /// The caller holds the repository's Git gate.
     async fn kept_statuses(
         &self,
         repo: &Repository,
@@ -260,7 +242,6 @@ impl Spaces {
         Ok(statuses)
     }
 
-    /// Replaces an earlier record of the same branch.
     async fn save_kept_branch(&self, record: Record) -> Result<()> {
         self.store
             .write(move |db| {

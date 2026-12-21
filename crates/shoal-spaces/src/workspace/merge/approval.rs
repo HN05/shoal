@@ -1,5 +1,3 @@
-//! The approval of a merge or unmerge its caller's permissions do not let it
-//! run directly, bound to the commit it merges or the merge it undoes.
 use crate::Spaces;
 use crate::approvals::ApprovalRequestExt;
 use crate::daemon::Daemon;
@@ -21,11 +19,8 @@ use crate::{
 };
 
 impl Spaces {
-    /// Needs approval for the branch at the commit `plan` merges, and the
-    /// push it makes, unless the `merge` permission is `direct` and the
-    /// `push` permission lets the merge push without it. A `merge` of
-    /// `deny` refuses it. The caller holds the repository's Git gate, so the
-    /// approved commit is the one that merges.
+    /// The caller holds the repository's Git gate, so the approved commit is
+    /// the one that merges.
     pub async fn authorize_merge(
         &self,
         daemon: &dyn Daemon,
@@ -42,7 +37,6 @@ impl Spaces {
         self.await_merge_decision(daemon, request).await
     }
 
-    /// Follows the settings a merge does.
     pub async fn authorize_unmerge(
         &self,
         daemon: &dyn Daemon,
@@ -59,7 +53,6 @@ impl Spaces {
             .await
     }
 
-    /// Refuses a caller whose `merge` permission is `deny`.
     async fn merges_directly(
         &self,
         daemon: &dyn Daemon,
@@ -79,7 +72,6 @@ impl Spaces {
         Ok(merge == Opening::Direct && permissions.push.value == Pushes::Direct)
     }
 
-    /// Refuses until the user approves.
     async fn await_merge_decision(
         &self,
         daemon: &dyn Daemon,
@@ -96,9 +88,7 @@ impl Spaces {
         }
     }
 
-    /// Before approving the merge `request`, drops it when pending and its
-    /// branch has moved since, and tells the agent to request again. A
-    /// failed Git lookup keeps the request. The merge itself merges only
+    /// A failed Git lookup keeps the request. The merge itself merges only
     /// the approved commit.
     pub async fn ensure_merge_current(
         &self,
@@ -131,7 +121,6 @@ impl Spaces {
         )
     }
 
-    /// Failing to queue the message only logs.
     async fn retire_stale_merge_request(
         &self,
         daemon: &dyn Daemon,
@@ -158,7 +147,6 @@ impl Spaces {
     }
 }
 
-/// Says what `preview` says the merge does.
 fn merge_request(plan: &MergePlan, preview: &MergePreview) -> ApprovalRequest {
     ApprovalRequest::new(
         &plan.workspace.id,

@@ -19,7 +19,6 @@ fn process(pid: u32, parent: u32, workspace: &str, cpu: u64) -> (Identity, (Spac
     reaping(pid, parent, workspace, cpu, 0)
 }
 
-/// `process` with `reaped` nanoseconds of children it waited for.
 fn reaping(
     pid: u32,
     parent: u32,
@@ -62,7 +61,6 @@ fn sample(
     }
 }
 
-/// A process whose usage reads: this test's own.
 fn own_process() -> Identity {
     Identity {
         pid: std::process::id(),
@@ -81,13 +79,11 @@ async fn each_read_of_a_sample_tells_what_it_found_when_taken() {
             process(20, 1, "b", SECOND),
         ],
     );
-    // 12 exited, unreaped.
     taken.unreaped.insert(Identity {
         pid: 12,
         birth: "birth-12".into(),
         unique: None,
     });
-    // Each process runs a program named for its PID's tens.
     taken.count_programs(|pids| {
         let mut programs = std::collections::BTreeMap::new();
         for pid in pids {
@@ -193,7 +189,6 @@ async fn exited_children_count_once_their_parent_reaps_them() {
         start,
         [process(10, 1, "a", 0), process(11, 10, "a", 2 * SECOND)],
     );
-    // 11 used one more second and exited; 10 has not reaped it yet.
     let mut second = sample(
         start + Duration::from_secs(10),
         [process(10, 1, "a", 0), process(11, 10, "a", 3 * SECOND)],
@@ -231,7 +226,6 @@ fn processes_exiting_after_the_scan_are_followed_unreaped() {
 fn processes_the_scan_misses_count_only_while_unreaped() {
     let own = own_process();
     let missed = || vec![(SpaceId::from("a"), own.clone())];
-    // Running without the identity, such as after an exec that dropped it.
     let running = read(Vec::new(), missed(), usage::read, |_| Ok(State::Running)).unwrap();
     assert!(running.processes.is_empty());
     let exited = read(Vec::new(), missed(), usage::read, |_| Ok(State::Unreaped)).unwrap();
@@ -243,7 +237,6 @@ fn every_process_is_read_before_any_is_kept() {
     let child = process(11, 10, "a", 0);
     let parent = process(10, 1, "a", 0);
     let calls = std::cell::RefCell::new(Vec::new());
-    // The child was reaped after its reading, before the parent's.
     let sample = read(
         vec![child.clone(), parent.clone()]
             .into_iter()
@@ -308,7 +301,6 @@ async fn time_a_reaper_shows_a_sample_late_counts_once() {
         Some(20.0)
     );
     assert!(pending.is_empty());
-    // A gap in sampling forgets what was pending with the readings.
     let waiting = Counted {
         nanoseconds: SECOND,
         direct: true,
@@ -342,7 +334,6 @@ async fn orphans_reaped_outside_the_workspace_are_not_subtracted_again() {
         usage(Some(&first), &second, &mut pending)["a"].cpu_percent,
         Some(10.0)
     );
-    // What 10 never reaps is dropped after one sample rather than owed.
     let third = sample(
         start + Duration::from_secs(20),
         [reaping(10, 1, "a", SECOND, 2 * SECOND)],
@@ -367,7 +358,6 @@ async fn time_awaited_by_an_ended_parent_passes_to_its_reaper() {
         ],
     );
     usage(None, &first, &mut pending);
-    // 10 was read before it reaped 11, which used one more second.
     let second = sample(
         start + Duration::from_secs(10),
         [process(20, 1, "a", 0), process(10, 20, "a", 0)],
@@ -376,7 +366,6 @@ async fn time_awaited_by_an_ended_parent_passes_to_its_reaper() {
         usage(Some(&first), &second, &mut pending)["a"].cpu_percent,
         Some(0.0)
     );
-    // 10 reaped 11 and exited, and 20 reaped it.
     let third = sample(
         start + Duration::from_secs(20),
         [reaping(20, 1, "a", 0, 6 * SECOND)],
@@ -395,7 +384,6 @@ fn reaped_time_shows_direct_children_first_and_whole_descendants() {
         direct,
         carried: false,
     };
-    // A deeper descendant too large for what is left was not reaped there.
     let (shown, waiting) = reconcile(2, vec![counted(5, false), counted(1, true)]);
     assert_eq!(shown, 1);
     assert_eq!(
@@ -407,7 +395,6 @@ fn reaped_time_shows_direct_children_first_and_whole_descendants() {
     );
     let (shown, waiting) = reconcile(6, vec![counted(5, false), counted(1, true)]);
     assert_eq!((shown, waiting), (6, Vec::new()));
-    // A direct child waits for the rest of its time once.
     let (shown, waiting) = reconcile(1, vec![counted(3, true)]);
     assert_eq!(shown, 1);
     assert_eq!(
@@ -495,7 +482,6 @@ async fn containers_add_to_their_workspaces_usage_unless_unreadable() {
     let mut usages = WorkspaceUsages::default();
     usages.record(Ok(sample(start, processes())), readings());
     let usage = |id: &str, now| usages.get(&SpaceId::from(id), now).unwrap();
-    // Without a previous sample, no CPU is measured, the containers' either.
     assert_eq!(usage("a", start).memory_bytes, 1024 + 4096);
     assert_eq!(usage("a", start).cpu_percent, None);
 
@@ -504,15 +490,12 @@ async fn containers_add_to_their_workspaces_usage_unless_unreadable() {
     let usage = |id: &str| usages.get(&SpaceId::from(id), later).unwrap();
     assert_eq!(usage("a").cpu_percent, Some(25.0));
     assert_eq!(usage("a").processes, 1);
-    // A workspace with only containers running has their usage alone.
     assert_eq!(usage("b").cpu_percent, Some(5.0));
     assert_eq!(usage("b").memory_bytes, 4096);
     assert_eq!(usage("b").processes, 0);
-    // One its runtime could not read keeps its processes' usage.
     assert_eq!(usage("c").memory_bytes, 1024);
     assert_eq!(usage("c").cpu_percent, Some(0.0));
 
-    // A runtime that reads nothing in time leaves every workspace its own.
     let latest = later + SAMPLE_INTERVAL;
     let unread = Err(anyhow::anyhow!("no answer"));
     usages.record(Ok(sample(latest, processes())), unread);
@@ -548,9 +531,7 @@ async fn a_sample_missing_containers_gives_no_work_memory() {
         usages.memory(start)
     };
     assert!(readings(Ok(Vec::new())).is_some());
-    // The runtime could not be read at all.
     assert_eq!(readings(Err(anyhow::anyhow!("timed out"))), None);
-    // One project's reading failed.
     let failed = vec![("a".into(), Err(anyhow::anyhow!("no such project")))];
     assert_eq!(readings(Ok(failed)), None);
 }
@@ -559,7 +540,6 @@ async fn a_sample_missing_containers_gives_no_work_memory() {
 async fn one_shot_runs_count_in_the_work_memory_in_the_slice_or_beside_it() {
     let found = [process(30, 1, "a", 0).0, process(31, 1, "a", 0).0];
     let reading = |pid: u32| Ok(Some(process(pid, 1, "a", 0).1.1));
-    // A reviewer in a scope of the slice; its child started directly beside it.
     let oneshots = Oneshots::read(&found, reading, |pid| pid == 30).unwrap();
     assert_eq!(
         oneshots,

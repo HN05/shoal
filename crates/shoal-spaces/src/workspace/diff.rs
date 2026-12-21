@@ -1,4 +1,3 @@
-//! The fork point `shoal diff` compares against.
 mod streaming;
 
 use crate::Spaces;
@@ -12,8 +11,6 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// The patch of the workspace's changes against what `shoal diff`
-    /// compares it with.
     pub async fn worktree_patch(
         &self,
         daemon: &dyn Daemon,
@@ -23,8 +20,6 @@ impl Spaces {
         git::diff::patch(&base.path, base.commit.as_str()).await
     }
 
-    /// Where the branch starts on the recorded base ref, or without a ref
-    /// the merge base with the recorded base commit.
     pub async fn diff_base(
         &self,
         daemon: &dyn Daemon,

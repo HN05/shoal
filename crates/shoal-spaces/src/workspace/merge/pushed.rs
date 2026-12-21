@@ -1,5 +1,3 @@
-//! Following the default branch's CI runs for the commit a merge pushed,
-//! through the lookup that follows a merged PR's.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::PushedMerge;
@@ -13,9 +11,7 @@ use crate::{
 };
 
 impl Spaces {
-    /// Follow the CI runs of `merged`, a merge of the workspace `workspace`
-    /// whose push to `push` published it from the repository at `path`. A
-    /// failure only logs, so the merge's outcome stands.
+    /// A failure only logs, so the merge's outcome stands.
     pub async fn follow_pushed_merge_runs(
         &self,
         daemon: &dyn Daemon,
