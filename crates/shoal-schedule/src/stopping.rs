@@ -1,5 +1,3 @@
-//! The order Shoal stops running work in to free resources.
-//! `docs/design/protection.md` gives the order and why.
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -13,7 +11,6 @@ use shoal_protocol::{
     rank::{Band, Tier},
 };
 
-/// The running work a stop may free resources from.
 #[derive(Debug, Default)]
 pub struct Running {
     pub jobs: Vec<RunningJob>,
@@ -27,23 +24,18 @@ pub struct Running {
     pub unreachable: HashSet<SpaceId>,
 }
 
-/// A CI job running in a workspace of its own.
 #[derive(Debug)]
 pub struct RunningJob {
     pub space: SpaceId,
     pub started: UnixTime,
 }
 
-/// A running `shoal run` command or seed build, which protection stops
-/// through its admission.
 #[derive(Debug)]
 pub struct RunningRun {
-    /// The queue ID it waited under.
     pub id: QueueEntryId,
     /// None for a seed build.
     pub space: Option<SpaceId>,
     pub running_for: Duration,
-    /// Whether higher-ranked work paused it, so a stop loses less of it.
     pub paused: bool,
 }
 
@@ -63,7 +55,6 @@ pub struct RunningAgent {
     /// one second the newest still goes first.
     pub running_for: Duration,
     pub interacted_at: Option<UnixTime>,
-    /// When it went idle, while it is between turns.
     pub idle_since: Option<UnixTime>,
     /// Its own memory, without its space's commands, at its space's latest
     /// usage sample; none before one.
@@ -82,15 +73,10 @@ pub struct Stop {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Work {
-    /// The CI job of the stop's workspace.
     Job,
-    /// The `shoal run` command or seed build that waited under this ID.
     Run(QueueEntryId),
     Demo(ExecutionId),
-    Agent {
-        execution: ExecutionId,
-        light: bool,
-    },
+    Agent { execution: ExecutionId, light: bool },
 }
 
 impl Stop {
@@ -102,14 +88,12 @@ impl Stop {
     }
 }
 
-/// The running work in the order it stops, first first.
 #[derive(Debug, Default)]
 pub struct StopOrder {
     stops: Vec<Stop>,
     parents: HashMap<SpaceId, SpaceId>,
 }
 
-/// A space of running work with the rank the queue gives its agent.
 #[derive(Debug, Clone)]
 pub struct RankedSpace {
     pub space: SpaceId,
@@ -118,9 +102,8 @@ pub struct RankedSpace {
 }
 
 impl StopOrder {
-    /// `running` in stop order. `ranked` orders the spaces of its commands,
-    /// demos and agents, first to start first; a space it leaves out ranks
-    /// last.
+    /// `ranked` orders the spaces of its commands, demos and agents, first to
+    /// start first; a space it leaves out ranks last.
     pub fn new(running: &Running, ranked: &[RankedSpace]) -> Self {
         let mut jobs: Vec<&RunningJob> = running.jobs.iter().collect();
         jobs.sort_by_key(|job| std::cmp::Reverse(job.started));
@@ -166,7 +149,6 @@ impl StopOrder {
     }
 }
 
-/// The spaces above `space`, nearest first; a cycle ends the walk.
 fn ancestors<'a>(
     parents: &'a HashMap<SpaceId, SpaceId>,
     space: &'a SpaceId,
@@ -176,7 +158,6 @@ fn ancestors<'a>(
         .take_while(move |above| seen.insert(*above))
 }
 
-/// Each ranked space's rank and its place in the start order.
 struct Ranks<'a>(HashMap<&'a SpaceId, (Band, usize)>);
 
 impl<'a> Ranks<'a> {
@@ -194,7 +175,6 @@ impl<'a> Ranks<'a> {
         )
     }
 
-    /// The band and place of `space`; one left out ranks and places last.
     fn of(&self, space: &SpaceId) -> (Band, usize) {
         (self.0.get(space).copied()).unwrap_or((Band::Unranked, usize::MAX))
     }
@@ -242,8 +222,6 @@ enum Loss {
     WorkingAgent,
 }
 
-/// Running work that ranks with the queue, which every kind but a CI job
-/// does.
 #[derive(Clone, Copy)]
 enum Held<'a> {
     Run(&'a RunningRun),
@@ -281,8 +259,6 @@ impl Held<'_> {
         }
     }
 
-    /// What its stop costs, least first: the lowest rank first, then the
-    /// least loss, then the tie-breaks of its kind.
     fn cost(self, ranks: &Ranks, memory: &MemoryBelow) -> impl Ord + use<> {
         let (rank, place) = self.rank(ranks);
         let agent = match self {
@@ -305,8 +281,6 @@ impl Held<'_> {
         )
     }
 
-    /// Its rank and place in the start order: a seed build's goes ahead of
-    /// every space's, and the rest take their space's.
     fn rank(self, ranks: &Ranks) -> (Band, usize) {
         match self {
             Self::Run(RunningRun { space: None, .. }) => (Band::First, usize::MAX),
@@ -337,8 +311,7 @@ impl Held<'_> {
     }
 }
 
-/// How long work has run, the newest least. One kind of work always gives
-/// the same variant.
+/// One kind of work always gives the same variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Age {
     /// A duration rather than a start time, so that of work started in one
@@ -347,9 +320,6 @@ enum Age {
     Since(std::cmp::Reverse<UnixTime>),
 }
 
-/// The running commands, demos and agents, lowest rank first, each agent
-/// after every agent below its space, leaving out the agents above an
-/// unreachable space.
 fn lowest_rank_first<'a>(
     running: &'a Running,
     ranks: &Ranks,

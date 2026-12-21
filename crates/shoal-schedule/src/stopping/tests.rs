@@ -24,8 +24,6 @@ fn using(execution: &str, space: &str, memory_mib: u64) -> RunningAgent {
     }
 }
 
-/// `running` in stop order, its spaces ranked by `ranked`, first to start
-/// first, all at the default priority and tier.
 fn order(running: &Running, ranked: &[&str]) -> Vec<String> {
     let ranked: Vec<RankedSpace> = (ranked.iter())
         .map(|&space| ranked_space(space, Priority::default(), Tier::New))

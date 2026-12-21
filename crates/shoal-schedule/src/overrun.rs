@@ -1,17 +1,12 @@
-//! What Shoal does when memory runs past what admission planned for: ride
-//! the overrun out, pause a run or stop one, whichever loses the least
-//! work. `docs/design/protection.md` gives the rule under Overruns.
 use std::{cmp::Reverse, time::Duration};
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
-/// How long a pause lasts at most, and shorter where a key's runs survive
+/// A pause lasts at most this long, and shorter where a key's runs survive
 /// pauses only so long. A paused command may hold what the work it gave way
 /// to waits for, such as a file lock, so it then stops.
 pub const PAUSE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
-/// How far a machine can run over its plan, and for how long, before the
-/// overrun hurts its work.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Margin {
     pub bytes: u64,
@@ -29,14 +24,12 @@ impl Margin {
     }
 }
 
-/// A share of something whole, from none to all of it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, PartialOrd)]
 pub struct Share(f64);
 
 impl Share {
     pub const NONE: Self = Self(0.0);
 
-    /// `value` clamped to a share; one that is not a number is none.
     pub fn new(value: f64) -> Self {
         match value.is_nan() {
             true => Self::NONE,
@@ -53,7 +46,6 @@ impl Share {
     }
 }
 
-/// A running command or seed build the overrun may pause or stop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Run {
     pub id: QueueEntryId,
@@ -66,7 +58,6 @@ pub struct Run {
     pub stop_frees: u64,
     /// The bytes its pause frees, none where it cannot pause.
     pub pause_frees: Option<u64>,
-    /// How long its pause may last before it stops.
     pub pause_limit: Duration,
     /// The share of its work its build tool keeps across a stop.
     pub kept: Share,
@@ -80,7 +71,6 @@ pub struct Ending {
     pub frees: u64,
 }
 
-/// Memory running past what admission planned for, with what may answer it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Overrun {
     /// How far, in bytes, memory runs past the plan.
@@ -93,19 +83,14 @@ pub struct Overrun {
     pub others: Vec<Ending>,
 }
 
-/// What the overrun calls for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
-    /// Hold new work and wait: the running work frees enough within the
-    /// margin.
     RideOut,
     Pause(QueueEntryId),
     Stop(QueueEntryId),
-    /// No run may answer it.
     Nothing,
 }
 
-/// One way to answer the overrun, with what it frees and the work it loses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Choice {
     response: Response,
@@ -113,8 +98,6 @@ struct Choice {
     loses: Duration,
 }
 
-/// What `overrun` calls for: riding it out where the running work frees
-/// enough within the margin, else what [`choose`] chooses.
 pub fn decide(overrun: &Overrun) -> Response {
     match rides_out(overrun) {
         true => Response::RideOut,
@@ -122,10 +105,6 @@ pub fn decide(overrun: &Overrun) -> Response {
     }
 }
 
-/// The pause or stop that answers `overrun` once it no longer rides out:
-/// the one that frees enough and loses least, else the one that frees most.
-/// A run predicted to end within the margin's time is neither paused nor
-/// stopped.
 pub fn choose(overrun: &Overrun) -> Response {
     let choices = (overrun.runs.iter())
         .filter(|run| !spared(overrun, run))
@@ -139,9 +118,6 @@ pub fn choose(overrun: &Overrun) -> Response {
         .map_or(Response::Nothing, |choice| choice.response)
 }
 
-/// Whether the running work frees what `overrun` runs past the plan within
-/// its margin's amount and time, or sheds concurrency within it. Without a
-/// margin nothing rides out.
 fn rides_out(overrun: &Overrun) -> bool {
     if !within_margin(overrun) {
         return false;
@@ -150,20 +126,14 @@ fn rides_out(overrun: &Overrun) -> bool {
     overrun.shedding || freed_within(overrun, None).is_some_and(|within| within <= lasts)
 }
 
-/// Whether `run` is predicted to end before `overrun` hurts.
 fn spared(overrun: &Overrun, run: &Run) -> bool {
     within_margin(overrun) && (run.ends_in).is_some_and(|ends_in| ends_in <= overrun.margin.lasts)
 }
 
-/// Whether `overrun` stays within its margin's amount. Without a margin, or
-/// past its amount, the overrun hurts at once.
 fn within_margin(overrun: &Overrun) -> bool {
     !overrun.margin.is_none() && overrun.bytes <= overrun.margin.bytes
 }
 
-/// How long until the running work, but the run `without`, frees what
-/// `overrun` runs past the plan by ending, none where its predicted ends
-/// never do.
 fn freed_within(overrun: &Overrun, without: Option<&QueueEntryId>) -> Option<Duration> {
     let runs = (overrun.runs.iter())
         .filter(|run| Some(&run.id) != without)
@@ -196,9 +166,6 @@ fn stop_loses(run: &Run) -> Duration {
     run.active.saturating_sub(run.kept.of(run.active))
 }
 
-/// The work a pause of `run` loses: the time it waits until the others
-/// free room for it again. One that would wait past its pause limit stops
-/// there, losing that wait and its stop.
 fn pause_loses(overrun: &Overrun, run: &Run) -> Duration {
     let limit = run.pause_limit;
     match freed_within(overrun, Some(&run.id)).filter(|wait| *wait < limit) {

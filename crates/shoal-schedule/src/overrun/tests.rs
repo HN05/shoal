@@ -41,7 +41,6 @@ fn margin(gib: u64, lasts_minutes: u64) -> Margin {
     }
 }
 
-/// An overrun of `gib` GiB within `margin`, of `runs`.
 fn overrun(gib: u64, margin: Margin, runs: Vec<Run>) -> Overrun {
     Overrun {
         bytes: gib * GIB,
@@ -219,8 +218,6 @@ fn a_share_clamps_to_whole_and_none() {
     assert_eq!(Share::new(f64::NAN), Share::NONE);
 }
 
-/// Runs with ids `0` up, each predicted to end within 20 minutes or not,
-/// that ran up to an hour, freeing up to 8 GiB by a stop and maybe a pause.
 fn any_runs() -> impl Strategy<Value = Vec<Run>> {
     let run = (
         prop::option::of(0..20u64),
@@ -269,7 +266,6 @@ fn any_overrun() -> impl Strategy<Value = Overrun> {
         )
 }
 
-/// What `response` frees of `overrun`, none for a ride-out or nothing.
 fn freed_by(overrun: &Overrun, response: &Response) -> u64 {
     let run = |id: &QueueEntryId| overrun.runs.iter().find(|run| run.id == *id).unwrap();
     match response {
@@ -282,8 +278,6 @@ fn freed_by(overrun: &Overrun, response: &Response) -> u64 {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A ride-out stays within the margin's amount, and the work it waits
-    /// on frees enough within the margin's time, or a build sheds tokens.
     #[test]
     fn a_ride_out_stays_within_the_margin(overrun in any_overrun()) {
         if decide(&overrun) != Response::RideOut {
@@ -300,9 +294,6 @@ proptest! {
         prop_assert!(overrun.shedding || freed >= overrun.bytes, "{overrun:?}");
     }
 
-    /// A pause or stop never takes a spared run, a pause only a run that
-    /// can pause, and whenever some choice frees enough, the one taken
-    /// does.
     #[test]
     fn a_pause_or_stop_frees_enough_where_any_choice_does(overrun in any_overrun()) {
         let response = decide(&overrun);
