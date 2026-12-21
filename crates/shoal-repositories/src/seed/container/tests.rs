@@ -132,7 +132,6 @@ fn a_directory_whose_path_holds_a_colon_is_refused() {
     assert!(format!("{refused:#}").contains("colon"), "{refused:#}");
 }
 
-/// A runtime whose removals fail until `failures` of them have.
 struct Refusing {
     failures: std::sync::Mutex<u32>,
     attempts: std::sync::Mutex<u32>,
@@ -196,7 +195,6 @@ impl Containers for Refusing {
     }
 }
 
-/// The messages of the removals that kept failing.
 #[derive(Default)]
 struct Alerts(std::sync::Mutex<Vec<String>>);
 
@@ -207,7 +205,6 @@ impl RemovalAlerts for Alerts {
     }
 }
 
-/// A seed directory of the repository `r1` in a temporary directory.
 fn seed_layout(root: &Path) -> Layout {
     let layout = Layout::new(root, &"r1".into());
     layout.claim().unwrap();

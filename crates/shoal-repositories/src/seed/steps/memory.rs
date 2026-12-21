@@ -16,23 +16,17 @@ use std::sync::{
 use std::{process::ExitStatus, time::Duration};
 use tokio::{sync::watch, time::Instant};
 
-/// How often a running step's process tree is read.
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
-/// What a running seed build holds, which its admission hears, and the
-/// most it held, with its memory and CPU over time.
 pub(in crate::seed) struct BuildMemory<'a> {
     pub(super) admission: &'a dyn SeedAdmission,
     peak: AtomicU64,
-    /// When the build started, from which its curve's steps count.
     started: Instant,
     curve: Mutex<Recording>,
     /// A step ended other than by itself: a signal, its deadline, a cancel
     /// or protection's stop.
     cut_short: AtomicBool,
-    /// The kernel's OOM killer killed a step.
     oom_killed: AtomicBool,
-    /// Every step of the build shares it.
     jobs: Option<SeedJobs>,
 }
 
@@ -52,9 +46,8 @@ impl<'a> BuildMemory<'a> {
         Ok(Self::with_jobs(admission, jobs.transpose()?))
     }
 
-    /// What a build in a container holds, whose steps no jobserver
-    /// reaches: the runtime starts their processes, which inherit no
-    /// descriptor of the CLI's.
+    /// The runtime starts the steps' processes, which inherit no descriptor of
+    /// the CLI's.
     pub(in crate::seed) fn without_jobserver(admission: &'a dyn SeedAdmission) -> Self {
         Self::with_jobs(admission, None)
     }
@@ -75,30 +68,24 @@ impl<'a> BuildMemory<'a> {
         self.jobs.as_ref().map(|jobs| &jobs.jobserver)
     }
 
-    /// The most the build held.
     pub(in crate::seed) fn peak(&self) -> u64 {
         self.peak.load(Ordering::Relaxed)
     }
 
-    /// The build's memory, CPU and programs over time.
     pub(in crate::seed) fn curve(&self) -> Curve {
         self.curve.lock().expect("curve reads do not panic").curve()
     }
 
-    /// Whether a step ended other than by itself.
     pub(in crate::seed) fn cut_short(&self) -> bool {
         self.cut_short.load(Ordering::Relaxed)
     }
 
-    /// Whether the kernel's OOM killer killed a step.
     pub(in crate::seed) fn oom_killed(&self) -> bool {
         self.oom_killed.load(Ordering::Relaxed)
     }
 
-    /// Record how a step ended: with `status`, `stopped` early, or after the
-    /// kernel's OOM killer killed one of its processes, `oom`. The kill may
-    /// hit a process below the step, such as `rustc` under a `cargo` that
-    /// then exits by itself.
+    /// The kill may hit a process below the step, such as `rustc` under a
+    /// `cargo` that then exits by itself.
     pub(super) fn step_ended(&self, status: ExitStatus, stopped: bool, oom: bool) {
         if oom && !stopped {
             self.oom_killed.store(true, Ordering::Relaxed);
@@ -107,8 +94,6 @@ impl<'a> BuildMemory<'a> {
         }
     }
 
-    /// Read what the step `probe` finds holds and used, every
-    /// [`SAMPLE_INTERVAL`] until dropped.
     pub(super) async fn follow(&self, probe: Probe<'_>) -> ! {
         let mut interval = tokio::time::interval(SAMPLE_INTERVAL);
         let mut cpu = self.step_counter();
@@ -137,8 +122,7 @@ impl<'a> BuildMemory<'a> {
         }
     }
 
-    /// The jobs the build runs, none without a jobserver or where its fifo
-    /// cannot be read, and what its tokens show of the fifo.
+    /// None without a jobserver or where its fifo cannot be read.
     fn follow_jobs(&self) -> (Option<u32>, FifoUse) {
         let held = self
             .jobserver()
@@ -150,14 +134,10 @@ impl<'a> BuildMemory<'a> {
         (held.map(Tokens::jobs), fifo)
     }
 
-    /// The counter of the CPU time of a step that starts now, which counts
-    /// from the step's start.
     fn step_counter(&self) -> CpuCounter {
         CpuCounter::starting(self.started.elapsed())
     }
 
-    /// Count a read of a step's tree, which found it holding, using and
-    /// running `usage`, its CPU time counted by `cpu`.
     fn add_read(&self, sample: Sample, cpu: &mut CpuCounter) {
         let Sample {
             usage,
@@ -182,18 +162,12 @@ impl<'a> BuildMemory<'a> {
     }
 }
 
-/// Where a running step's reads find what it holds.
 pub(super) enum Probe<'a> {
-    /// The process `pid` and those below it, in the control group `scope`
-    /// where the step has one.
     Tree { pid: u32, scope: Option<&'a Path> },
-    /// The step's container, whose processes the runtime runs.
     Container(&'a StepContainer<'a>),
 }
 
 impl<'a> Probe<'a> {
-    /// Where the reads of the step whose process group is `group`, in
-    /// `scope`, find what it holds: in `container`, for a build in an image.
     pub(super) fn of(
         container: Option<&'a StepContainer<'a>>,
         (group, scope): (u32, Option<&'a Path>),
@@ -204,7 +178,6 @@ impl<'a> Probe<'a> {
         }
     }
 
-    /// What the step holds and has used now, if it can be read.
     async fn read(&self) -> Option<Sample> {
         match self {
             Self::Tree { pid, scope } => {
@@ -245,14 +218,11 @@ impl Kills {
         (self.before, Self::read(self.group.as_deref()))
     }
 
-    /// Whether the step's control group counted an OOM kill since its start.
     pub(super) fn killed(&self) -> bool {
         killed_between(self.counts())
     }
 }
 
-/// Whether a control group counted an OOM kill between `before` and `after`,
-/// its counts at a step's start and end, where both could be read.
 fn killed_between((before, after): (Option<u64>, Option<u64>)) -> bool {
     matches!((before, after), (Some(before), Some(after)) if after > before)
 }
@@ -294,7 +264,7 @@ fn sample(pid: u32, scope: Option<&Path>) -> Result<Sample> {
     tree_usage(pid).map(Into::into)
 }
 
-/// Resolves with each grant; never without a jobserver.
+/// Never resolves without a jobserver.
 async fn next_grant(grants: &mut Option<watch::Receiver<u32>>) -> u32 {
     let Some(grants) = grants else {
         return std::future::pending().await;

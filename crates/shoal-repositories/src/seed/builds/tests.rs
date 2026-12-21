@@ -18,8 +18,6 @@ use crate::{
     stand_in::{self, Fixture},
 };
 
-/// Record the workspace `name` of `repo` and start it from the seed build,
-/// as its creation does.
 async fn start(fixture: &Fixture, repo: &Repository, name: &str) -> Workspace {
     let workspace = fixture.record_workspace(repo, name, None).await;
     let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
@@ -39,7 +37,6 @@ async fn refresh(fixture: &Fixture) {
     fixture.repositories.refresh_seeds(&*fixture.daemon).await;
 }
 
-/// The messages of the unread seed failures.
 async fn seed_failures(fixture: &Fixture) -> Vec<String> {
     let notifications = fixture.repositories.notifications.list(true, 10).await;
     (notifications.unwrap().into_iter())
@@ -56,12 +53,10 @@ async fn assert_clone_refused(fixture: &Fixture, layout: &Layout) {
     assert!(!failures.is_empty(), "{failures:?}");
 }
 
-/// A repository whose checkout configures `script` as its seed.
 async fn seeded(fixture: &Fixture, script: &str) -> (PathBuf, Repository) {
     seeded_as(fixture, "repo", script).await
 }
 
-/// [`seeded`], with its checkout called `name`.
 async fn seeded_as(fixture: &Fixture, name: &str, script: &str) -> (PathBuf, Repository) {
     let checkout = repository(fixture.root.path(), name);
     install_test_script(checkout.join("seed.sh"), script);
@@ -114,7 +109,6 @@ async fn a_failed_build_is_reported_once_per_commit() {
     assert!(Snapshot::open(&layout).unwrap().is_none());
 }
 
-/// Commit a change to `checkout`'s default branch.
 fn move_branch(checkout: &std::path::Path) {
     fs::write(checkout.join("other"), "moved\n").unwrap();
     commit(checkout, "other");
@@ -646,7 +640,6 @@ async fn a_build_protection_stops_is_no_failure_and_builds_again() {
     );
 }
 
-/// Whether the stopped build of the test above has started its loop.
 fn layout_started(layout: &Layout) -> bool {
     layout.worktree().join("stopped").exists()
 }
@@ -721,8 +714,7 @@ async fn a_controlled_build_s_step_takes_the_token_the_daemon_grants() {
     assert!(log.contains("took-a-token"), "{log}");
 }
 
-/// Give `checkout` the empty bare repository `mirror` as its remote
-/// `mirror`, whose HEAD keeps the checkout's default branch known.
+/// Its HEAD keeps the checkout's default branch known.
 fn with_remote(checkout: &std::path::Path, mirror: &std::path::Path) {
     let parent = mirror.parent().unwrap();
     git(parent, &["init", "--bare", "-q", mirror.to_str().unwrap()]);

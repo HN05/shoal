@@ -1,5 +1,3 @@
-//! The container image a repository's seed builds in on this machine, as
-//! `docs/design/repositories.md` describes under Seeds in an image.
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -15,26 +13,20 @@ use crate::{
     daemon::{Containers, Daemon},
 };
 
-/// How long a seed's build reads its image as the runtime has it before it
-/// pulls the image again, which finds a tag pushed again.
+/// Pulling again finds a tag pushed again.
 const PULL_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// The image a seed builds in, as this machine's runtime has it.
 #[derive(Debug, Clone)]
 pub(crate) struct SeedImage {
     pub(crate) runtime: JobRuntime,
     pub(crate) name: String,
-    /// The image's ID, which names its content whatever tag names it.
+    /// Names its content whatever tag names it.
     pub(crate) id: String,
 }
 
-/// Whether reading an image may pull it first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Fetch {
-    /// Read it as the runtime has it, as a new workspace does.
     Local,
-    /// Pull it when the runtime lacks it or its last pull is due, as a
-    /// refresh of the seed does.
     Refresh,
 }
 
@@ -42,7 +34,6 @@ pub(super) fn pull_due(pulled: Option<Instant>, now: Instant) -> bool {
     pulled.is_none_or(|pulled| now.duration_since(pulled) >= PULL_INTERVAL)
 }
 
-/// Where a repository's seed builds on this machine.
 #[derive(Debug)]
 pub(super) enum SeedPlace {
     Host,
@@ -53,10 +44,8 @@ pub(super) enum SeedPlace {
 }
 
 impl Repositories {
-    /// Where the seed of `repository`, under `settings`, builds on this
-    /// machine: in the configured image where the machine's runner runs the
-    /// repository's `[shoal, docker]` jobs, with its ID as the runtime has
-    /// it after `fetch`, else on the host.
+    /// In the configured image where the machine's runner runs the repository's
+    /// `[shoal, docker]` jobs, else on the host.
     pub(super) async fn seed_image(
         &self,
         daemon: &dyn Daemon,
@@ -95,8 +84,6 @@ impl Repositories {
     }
 }
 
-/// The runtime a seed of `repository` builds in on this machine, or where
-/// the seed builds without it.
 async fn image_runtime(
     daemon: &dyn Daemon,
     repository: &RepositoryId,
@@ -116,10 +103,8 @@ async fn image_runtime(
     }
 }
 
-/// The ID of `name` once `containers` pulled it through `runtime`, or
-/// `local`, the ID the runtime had, where the pull fails: a registry out of
-/// reach, or an image built only on this machine, leaves the seed building in
-/// the image the runtime has.
+/// Where the pull fails, as for a registry out of reach or an image built
+/// only on this machine, the seed builds in the image the runtime has.
 async fn pulled_id(
     containers: &dyn Containers,
     runtime: &JobRuntime,

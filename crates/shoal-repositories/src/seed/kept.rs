@@ -1,6 +1,3 @@
-//! The older snapshots a seed keeps beside its current one, for worktrees
-//! whose commits an older build serves better, as
-//! `docs/design/repositories.md#kept-snapshots` describes.
 use std::{
     fs,
     io::ErrorKind,
@@ -20,25 +17,20 @@ use super::{
 };
 use crate::Repositories;
 
-/// How many snapshots a seed keeps besides its current one.
 const KEPT: usize = 2;
 
-/// The suffix of a kept snapshot that a newer one retired.
 const RETIRED: &str = ".old";
 
-/// An older snapshot, as a new build compares it before it installs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Older {
     pub dir: PathBuf,
-    /// Whether its commit has the new build's build inputs, `None` once
-    /// the repository lost its commit.
+    /// `None` once the repository lost its commit.
     pub same_inputs: Option<bool>,
 }
 
-/// The directories of `older`, newest first, that a new snapshot keeps:
-/// at most [`KEPT`] of those whose build inputs differ from its own. One
-/// with the same inputs shares the new snapshot's third-party outputs, and
-/// one whose commit is gone cannot be compared with a worktree.
+/// At most [`KEPT`] of those whose build inputs differ from its own, newest
+/// first. One with the same inputs shares the new snapshot's third-party
+/// outputs, and one whose commit is gone cannot be compared with a worktree.
 pub(super) fn retained(older: &[Older]) -> Vec<PathBuf> {
     (older.iter())
         .filter(|older| older.same_inputs == Some(false))
@@ -47,9 +39,7 @@ pub(super) fn retained(older: &[Older]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Which of the seed's `snapshots` a new snapshot of the seed `worktree`,
-/// built at `tip` by `build`, keeps, as [`retained`] picks them. The
-/// caller holds the build slot.
+/// The caller holds the build slot.
 pub(super) async fn retained_beside(
     worktree: &Path,
     snapshots: Vec<Snapshot>,
@@ -70,9 +60,7 @@ pub(super) async fn retained_beside(
 }
 
 impl Repositories {
-    /// Every snapshot of the seed at `layout`, as [`Layout::snapshots`]
-    /// lists them, read on the blocking pool under the stall check of the
-    /// seed directory.
+    /// Read on the blocking pool under the stall check of the seed directory.
     pub(super) async fn snapshots(&self, layout: &Layout) -> Result<Vec<Snapshot>> {
         let path = layout.root().to_owned();
         let layout = layout.clone();
@@ -80,9 +68,8 @@ impl Repositories {
         (self.file_access.checked(&self.notifications, &path, read)).await
     }
 
-    /// Delete the kept snapshots of `repo` on the filesystem `device` to
-    /// free disk space, unless a worktree clones from a snapshot now.
-    /// Returns whether it deleted any.
+    /// Unless a worktree clones from a snapshot now. Returns whether it deleted
+    /// any.
     #[must_use = "Recheck free space after any deletion, even a partial one"]
     pub async fn delete_kept_snapshots_on(&self, repo: &Repository, device: u64) -> bool {
         let slot = self.seeds.slot(&repo.id);
@@ -105,9 +92,8 @@ impl Repositories {
         true
     }
 
-    /// What disk cleanup deletes of the kept snapshots of `repo` on the
-    /// filesystem `device`, read under the stall check of the seed
-    /// directory; none when there is nothing or the check failed.
+    /// Read under the stall check of the seed directory; none when there is
+    /// nothing or the check failed.
     async fn kept_cleanup_on(&self, repo: &Repository, device: u64) -> Option<KeptCleanup> {
         let layout = Layout::of(repo);
         let path = layout.root().to_owned();
@@ -121,9 +107,8 @@ impl Repositories {
     }
 }
 
-/// The kept snapshots of a seed on one filesystem that disk cleanup
-/// deletes: those a build still keeps and those a build or an earlier
-/// cleanup retired without deleting them.
+/// Those a build still keeps and those a build or an earlier cleanup retired
+/// without deleting them.
 #[derive(Debug)]
 struct KeptCleanup {
     kept: Vec<PathBuf>,
@@ -131,8 +116,8 @@ struct KeptCleanup {
 }
 
 impl KeptCleanup {
-    /// Retire the kept snapshots, so no worktree chooses them, returning
-    /// every retired directory to delete. Callers exclude readers.
+    /// Retires the kept snapshots so no worktree chooses them. Returns every
+    /// retired directory to delete. Callers exclude readers.
     fn retire(self) -> Result<Vec<PathBuf>> {
         let mut retired = self.retired;
         for dir in self.kept {
@@ -159,8 +144,7 @@ impl Layout {
         self.root().join("kept")
     }
 
-    /// Every snapshot, the current one first, then the kept ones newest
-    /// first.
+    /// The current one first, then the kept ones newest first.
     pub fn snapshots(&self) -> Result<Vec<Snapshot>> {
         let current = Snapshot::open(self)?;
         let kept = (self.kept_dirs()?.into_iter())
@@ -169,7 +153,7 @@ impl Layout {
         current.into_iter().map(Ok).chain(kept).collect()
     }
 
-    /// The kept snapshots' directories with their numbers, newest first.
+    /// Newest first.
     fn kept_dirs(&self) -> Result<Vec<(u64, PathBuf)>> {
         let entries = match fs::read_dir(self.kept()) {
             Ok(entries) => entries,
@@ -191,9 +175,8 @@ impl Layout {
         Ok(kept)
     }
 
-    /// Before a new snapshot replaces the current one, keep the current
-    /// snapshot among `keep`, else retire it, and retire every kept
-    /// snapshot `keep` lacks. Callers exclude readers.
+    /// Keeps the current snapshot among `keep`, else retires it, and retires
+    /// every kept snapshot `keep` lacks. Callers exclude readers.
     pub(super) fn shelve(&self, keep: &[PathBuf]) -> Result<()> {
         let kept = self.kept_dirs()?;
         for (_, dir) in &kept {
@@ -219,9 +202,7 @@ impl Layout {
         }
     }
 
-    /// The kept and retired snapshots on the filesystem `device`, none
-    /// when there are none there. A seed directory Shoal did not create is
-    /// refused.
+    /// A seed directory Shoal did not create is refused.
     fn kept_cleanup_on(&self, device: u64) -> Result<Option<KeptCleanup>> {
         use std::os::unix::fs::MetadataExt;
         match self.kept().symlink_metadata() {
@@ -238,7 +219,6 @@ impl Layout {
         Ok((!kept.is_empty() || !retired.is_empty()).then_some(KeptCleanup { kept, retired }))
     }
 
-    /// Delete the kept snapshots newer ones retired.
     pub(super) fn remove_retired_kept(&self) -> Result<()> {
         let retired: Vec<PathBuf> = (self.kept_entries()?.into_iter())
             .filter(|dir| is_retired(dir))
@@ -246,7 +226,6 @@ impl Layout {
         delete_retired(&retired)
     }
 
-    /// Delete every kept snapshot and the directory that holds them.
     pub(super) fn remove_kept(&self) -> Result<()> {
         for dir in self.kept_entries()? {
             remove_snapshot_dir(&dir, &[])?;
@@ -268,9 +247,8 @@ impl Layout {
     }
 }
 
-/// Move the spares of the snapshot in `dir`, which only the current
-/// snapshot uses, into a retired directory beside it with a copy of its
-/// manifest, so their deletion destroys the subvolumes it records.
+/// Only the current snapshot uses spares. The retired directory gets a copy
+/// of its manifest, so their deletion destroys the subvolumes it records.
 fn retire_spares(dir: &Path) -> Result<()> {
     let retired = retired_name(dir);
     remove_snapshot_dir(&retired, &[])?;

@@ -25,8 +25,6 @@ fn a_new_snapshot_keeps_the_newest_two_whose_build_inputs_differ() {
     assert_eq!(retained(&older), [PathBuf::from("a"), "b".into()]);
 }
 
-/// Freeze the seed worktree's `target` as the snapshot of `commit`,
-/// keeping the older snapshots `keep` names by commit.
 async fn freeze(layout: &Layout, commit: &str, keep: &[&str]) {
     let paths = ["target".to_owned()];
     let dirs: Vec<PathBuf> = (layout.snapshots().unwrap().into_iter())
@@ -82,8 +80,6 @@ async fn kept_snapshots_follow_the_current_one_newest_first_until_retired() {
     assert!(!kept.exists());
 }
 
-/// Delete what disk cleanup finds of the kept snapshots on `device`,
-/// returning whether it found any.
 fn clean_up(layout: &Layout, device: u64) -> bool {
     let Some(cleanup) = layout.kept_cleanup_on(device).unwrap() else {
         return false;

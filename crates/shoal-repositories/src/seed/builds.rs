@@ -1,6 +1,5 @@
-//! Keeping each repository's seed at its default branch's tip. A seed
-//! failure never fails the operation that met it: a workspace without a
-//! seed still builds, only from scratch.
+//! A seed failure never fails the operation that met it: a workspace without
+//! a seed still builds, only from scratch.
 use std::{
     collections::{BTreeMap, HashMap, hash_map},
     sync::Arc,
@@ -45,29 +44,24 @@ use crate::{
 
 mod decide;
 
-/// How often the daemon looks for a default branch that moved.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
 
-/// What a repository's seed settings call for on this machine.
 pub(super) enum SeedPlan {
     Build(Box<Plan>),
     NoSeed,
-    /// The seed builds in an image whose ID is unknown now.
     Unavailable,
 }
 
-/// What one repository's seed builds, from its resolved `[setup.seed]` table.
 pub(super) struct Plan {
     pub(super) branch: BranchName,
     pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
-    /// The image the build runs in, none for a build on the host.
     pub(super) image: Option<SeedImage>,
 }
 
 impl Plan {
-    /// Where work would start from the seed's snapshots: a snapshot built
-    /// in an image suits only a job in its workspace's containers.
+    /// A snapshot built in an image suits only a job in its workspace's
+    /// containers.
     pub(super) fn place(&self) -> WorkPlace {
         match self.image {
             Some(_) => WorkPlace::JobContainers,
@@ -75,9 +69,8 @@ impl Plan {
         }
     }
 
-    /// How many jobs the build's steps run at once: a build in an image's
-    /// container runs without the jobserver, whose descriptor no process the
-    /// runtime starts inherits.
+    /// A build in an image's container runs without the jobserver, whose
+    /// descriptor no process the runtime starts inherits.
     pub(super) fn jobs(&self) -> SeedJobs {
         match self.image {
             Some(_) => SeedJobs::Unbounded,
@@ -85,8 +78,6 @@ impl Plan {
         }
     }
 
-    /// The seed `settings` describe, built in `image` or on the host, or
-    /// `None` when they configure none.
     pub(super) async fn new(
         repo: &Repository,
         layout: &Layout,
@@ -129,9 +120,8 @@ impl Plan {
     }
 }
 
-/// Refresh each repository's seed every [`REFRESH_INTERVAL`], on a task of
-/// its own, so a build that waits for its admission or fails never delays
-/// another repository's.
+/// Each repository refreshes on a task of its own, so a build that waits for
+/// its admission or fails never delays another repository's.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     repositories.purge_resets().await;
     let mut refreshes = Refreshes::default();
@@ -142,14 +132,12 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// The running refresh of each repository's seed. Dropping it aborts them,
-/// as the daemon's end drops the task that refreshes.
+/// Dropping it aborts them, as the daemon's end drops the task that
+/// refreshes.
 #[derive(Default)]
 struct Refreshes(HashMap<RepositoryId, JoinHandle<()>>);
 
 impl Refreshes {
-    /// Refresh the seed of each of `listed` on a task of its own, unless
-    /// its last refresh still runs.
     fn start(
         &mut self,
         repositories: &Arc<Repositories>,
@@ -198,16 +186,12 @@ pub async fn run_spares(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>
 }
 
 impl Repositories {
-    /// Refresh every repository's seed at once, as [`run`] does, and wait
-    /// for each refresh to end.
     pub async fn refresh_seeds(&self, daemon: &dyn Daemon) {
         let repositories = self.list();
         let refreshes = (repositories.iter()).map(|repo| self.refresh_one(daemon, repo));
         futures_util::future::join_all(refreshes).await;
     }
 
-    /// Rebuild the seed of `repo` when its default branch or its settings
-    /// changed since its snapshot, and alert its failure.
     async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository) {
         if let Err(error) = self.refresh_seed(daemon, repo).await {
             let name = repo.display_name();
@@ -247,19 +231,16 @@ impl Repositories {
         }
     }
 
-    /// Remove the step's container an earlier daemon's end left running in
-    /// the seed worktree of `repository`, under the seed's gate, before a
-    /// refresh plans or waits for a build, either of which a registry or
-    /// memory pressure may hold up. Within one daemon's run, every build
-    /// removes its containers before it ends.
+    /// Runs under the seed's gate, before a refresh plans or waits for a build,
+    /// either of which a registry or memory pressure may hold up. Within one
+    /// daemon's run, every build removes its containers before it ends.
     async fn remove_earlier_daemons_container(&self, daemon: &dyn Daemon, repo: &Repository) {
         let slot = self.seeds.slot(&repo.id);
         let _build = slot.gate().lock().await;
         self.remove_seed_container(daemon, repo).await;
     }
 
-    /// The build the default branch's tip asks for under `plan`, or `None`
-    /// when the snapshot holds it or it last failed.
+    /// `None` when the snapshot holds it or it last failed.
     async fn wanted_build(
         &self,
         repo: &Repository,
@@ -280,9 +261,8 @@ impl Repositories {
         Ok((refresh == Refresh::Build).then_some(wanted))
     }
 
-    /// Build the seed once the agent queue admits a build that runs its
-    /// `jobs` so, at the default branch's tip then, so one build covers
-    /// every commit that arrived while it waited. A failure before the
+    /// The build takes the default branch's tip once admitted, so one build
+    /// covers every commit that arrived while it waited. A failure before the
     /// admission counts against `queued`, the build that asked for it.
     async fn build_when_admitted(
         &self,
@@ -323,11 +303,9 @@ impl Repositories {
         self.record_build(daemon, repo, build, result).await
     }
 
-    /// Remember how the build `build` of the seed of `repo` ended, and
-    /// report its failures. A build protection stopped builds again once it
-    /// fits. A failed build is not retried until the branch or the settings
-    /// change or the daemon restarts; one whose soft steps alone failed
-    /// built a current snapshot.
+    /// A build protection stopped builds again once it fits. A failed build is
+    /// not retried until the branch or the settings change or the daemon
+    /// restarts; one whose soft steps alone failed built a current snapshot.
     async fn record_build(
         &self,
         daemon: &dyn Daemon,
@@ -348,8 +326,6 @@ impl Repositories {
         Ok(())
     }
 
-    /// Tell the user which soft steps of the repository's installed seed
-    /// failed, so new workspaces start without their outputs.
     async fn report_soft_failures(
         &self,
         daemon: &dyn Daemon,
@@ -367,7 +343,6 @@ impl Repositories {
         }
     }
 
-    /// The repository's seed settings, with its image read after `fetch`.
     pub(super) async fn seed_plan(
         &self,
         daemon: &dyn Daemon,
@@ -387,7 +362,6 @@ impl Repositories {
         })
     }
 
-    /// Delete the seed of a repository that no longer configures one.
     async fn discard_seed(
         &self,
         daemon: &dyn Daemon,
@@ -406,13 +380,10 @@ impl Repositories {
         Ok(())
     }
 
-    /// Check the seed worktree out at `build`'s commit, build it under
-    /// `plan` with the agent queue's `admission`, keep what it used for the
-    /// next build's estimate and freeze the outputs. Returns how its soft
-    /// steps failed. The caller holds `slot`'s gate. Repository removal
-    /// cancels the build and waits for it to return, and protection's stop
-    /// fails it with [`SeedStopped`]. A build in an image runs its steps
-    /// in a container through `daemon`'s runtime.
+    /// Returns how its soft steps failed. The caller holds `slot`'s gate.
+    /// Repository removal cancels the build and waits for it to return, and
+    /// protection's stop fails it with [`SeedStopped`]. A build in an image runs
+    /// its steps in a container through `daemon`'s runtime.
     async fn build_seed(
         &self,
         daemon: &dyn Daemon,
@@ -467,10 +438,9 @@ impl Repositories {
         Ok(built.soft_failures)
     }
 
-    /// The admission of a build of the seed of `repository` once the agent
-    /// queue grants it, after healthy readings too when protection stopped
-    /// the last build. Removal's cancel of the build `slot` ends the wait,
-    /// and `shoal queue cancel` ends it as protection's stop does.
+    /// Waits for healthy readings too when protection stopped the last build.
+    /// Removal's cancel of the build `slot` ends the wait, and
+    /// `shoal queue cancel` ends it as protection's stop does.
     async fn admitted_build<'a>(
         &self,
         daemon: &'a dyn Daemon,
@@ -490,10 +460,9 @@ impl Repositories {
         }
     }
 
-    /// Replace the snapshot with the outputs the seed worktree built with
-    /// `toolchains`, cloning them while clones of the current snapshot go on
-    /// and deleting the replaced one once nothing reads it. The caller holds the build slot,
-    /// which keeps every other change to the snapshots out.
+    /// Clones of the current snapshot go on meanwhile, and the replaced one is
+    /// deleted once nothing reads it. The caller holds the build slot, which
+    /// keeps every other change to the snapshots out.
     async fn freeze_seed(
         &self,
         repo: &Repository,
@@ -509,9 +478,8 @@ impl Repositories {
         off_runtime::run(move || retired.remove_retired()).await
     }
 
-    /// Make `staged` the snapshot of the seed worktree built at `tip` with
-    /// `toolchains`, checked under the Git gate while the repository is
-    /// available, once the clones of the current snapshot end.
+    /// Checked under the Git gate while the repository is available, once the
+    /// clones of the current snapshot end.
     async fn install_snapshot(
         &self,
         repo: &Repository,
@@ -537,8 +505,6 @@ impl Repositories {
         off_runtime::run(move || staged.install(&layout, built, files, &keep)).await
     }
 
-    /// Give each repository's current snapshot a spare clone of its outputs,
-    /// which the next new workspace takes instead of cloning them.
     pub async fn refill_spares(&self, daemon: &dyn Daemon) {
         for repo in self.list() {
             if let Err(error) = self.refill_spare(daemon, &repo.id).await {
@@ -548,10 +514,9 @@ impl Repositories {
         }
     }
 
-    /// Clone a spare of the repository's snapshot when it has none, a new
-    /// workspace under its settings would start from the snapshot and the
-    /// host has headroom for it.
-    /// Starts clone and take the spare meanwhile.
+    /// Only when a new workspace under its settings would start from the
+    /// snapshot and the host has headroom for it. Starts clone and take the spare
+    /// meanwhile.
     async fn refill_spare(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
         let slot = self.seeds.slot(id);
         let _snapshot = slot.snapshot().read().await;
@@ -578,17 +543,13 @@ impl Repositories {
         Ok(())
     }
 
-    /// Whether memory and disk space are clear of their overload warning
-    /// thresholds, so a spare adds no load to a strained host. A spare takes
-    /// no admission in the agent queue, unlike a build.
+    /// A spare takes no admission in the agent queue, unlike a build.
     fn seed_headroom(&self, daemon: &dyn Daemon, layout: &Layout) -> bool {
         daemon
             .host()
             .clear_of_overload(&[self.paths.state.as_path(), layout.root()])
     }
 
-    /// Tell the user, or the coordinator of the space `about` names, that a
-    /// seed failed.
     pub(super) async fn alert_seed_failed(
         &self,
         daemon: &dyn Daemon,
@@ -649,9 +610,7 @@ async fn measured_build(
     built
 }
 
-/// What the current snapshot was built from, with the files changed between
-/// its commit and `tip`, or `None` without a snapshot. The caller holds the
-/// build slot, which keeps the snapshot from changing.
+/// The caller holds the build slot, which keeps the snapshot from changing.
 async fn previous_build(layout: &Layout, tip: &CommitId) -> Result<Option<Previous>> {
     let Some(snapshot) = Snapshot::open(layout)? else {
         return Ok(None);

@@ -1,7 +1,3 @@
-//! The container a seed build in an image runs each step in, as a
-//! `[shoal, docker]` job's steps run: the seed worktree, the repository's
-//! Git directory and its caches mounted at their host paths, so the outputs
-//! and the paths they record are those a job's workspace sees.
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -33,26 +29,24 @@ use super::{
 };
 use crate::daemon::Containers;
 
-/// The container a seed build's steps run in, one at a time under one name.
+/// Steps run one at a time under one name.
 pub(super) struct StepContainer<'a> {
     image: &'a SeedImage,
     name: String,
-    /// What of the host it mounts, each at its host path.
     mounts: Vec<Mount>,
     containers: &'a dyn Containers,
-    /// Where the build records that a step's container may run.
     marker: PathBuf,
     repository: RepositoryId,
-    /// Where the daemon keeps what the container holds, which runs outside
-    /// the work slice.
+    /// The container runs outside the work slice.
     seeds: &'a Seeds,
     alerts: &'a dyn RemovalAlerts,
-    /// The system config file of the container's Git, which denies its
-    /// pushes, since the push gate's helper on the host is out of its reach.
+    /// Denies the container's pushes, since the push gate's helper on the host
+    /// is out of its reach.
     git_system: PathBuf,
 }
 
-/// A path of the host that a step's container mounts at the same path.
+/// Mounted at its host path, so the outputs and the paths they record are
+/// those a job's workspace sees.
 struct Mount {
     path: PathBuf,
     read_only: bool,
@@ -72,10 +66,8 @@ impl Mount {
 const IMAGE_SYSTEM_CONFIG: &str = "/etc/gitconfig";
 
 impl<'a> StepContainer<'a> {
-    /// The container the steps of the seed of `repository`, in `layout`,
-    /// run in, in `image`, through `containers`, its readings kept in
-    /// `seeds`. It mounts the seed worktree, the repository's Git directory,
-    /// `caches` and, read-only, the Git config that denies its pushes.
+    /// It mounts the seed worktree, the repository's Git directory, `caches`
+    /// and, read-only, the Git config that denies its pushes.
     pub(super) async fn prepare(
         image: &'a SeedImage,
         (repository, layout): (&RepositoryId, &Layout),
@@ -128,9 +120,8 @@ impl<'a> StepContainer<'a> {
         Ok(())
     }
 
-    /// `argv` as the runtime's CLI runs it in this container, in
-    /// `worktree`, with the variables of `environment` and the one
-    /// [`Self::deny_pushes`] sets taken from the CLI's own environment.
+    /// The variables of `environment` and the one [`Self::deny_pushes`] sets
+    /// come from the CLI's own environment.
     pub(super) fn argv(
         &self,
         argv: &[OsString],
@@ -149,15 +140,11 @@ impl<'a> StepContainer<'a> {
         )
     }
 
-    /// Point the container's Git, through the environment of `command`,
-    /// the runtime's CLI, at the system config file that denies its pushes,
-    /// whatever the image's environment sets.
+    /// Whatever the image's environment sets.
     pub(super) fn deny_pushes(&self, command: &mut tokio::process::Command) {
         command.env(SYSTEM, &self.git_system).env(NO_SYSTEM, "0");
     }
 
-    /// What the running step's container holds and has used, or nothing
-    /// while it does not run or the runtime does not say.
     pub(super) async fn usage(&self) -> Option<TreeUsage> {
         let docker_host = &self.image.runtime.docker_host;
         let usage = self.containers.container_usage(docker_host, &self.name);
@@ -173,9 +160,8 @@ impl<'a> StepContainer<'a> {
         usage
     }
 
-    /// Whether the kernel's OOM killer killed a process of the step's
-    /// container, which the container's state keeps until its removal. A
-    /// state that cannot be read counts as no kill.
+    /// The container's state keeps it until its removal. A state that cannot be
+    /// read counts as no kill.
     pub(super) async fn oom_killed(&self) -> bool {
         let docker_host = &self.image.runtime.docker_host;
         let killed = self
@@ -184,8 +170,7 @@ impl<'a> StepContainer<'a> {
         killed.await.unwrap_or(false)
     }
 
-    /// Remove the step's container, which outlives the CLI that a stop or
-    /// a deadline kills, once the runtime confirms it gone.
+    /// The container outlives the CLI that a stop or a deadline kills.
     pub(super) async fn remove(&self) {
         let docker_host = &self.image.runtime.docker_host;
         let container = (docker_host.as_str(), self.name.as_str());
@@ -195,10 +180,8 @@ impl<'a> StepContainer<'a> {
     }
 }
 
-/// Remove the container of a step of the seed of `repository`, in
-/// `layout`, that an earlier daemon's end left running, on the API its
-/// record names. The name is the same for every build of the repository.
-/// Without a record, every container a build started has gone.
+/// The name is the same for every build of the repository. Without a
+/// record, every container a build started has gone.
 pub(super) async fn remove_leftover(
     (containers, seeds, alerts): (&dyn Containers, &Seeds, &dyn RemovalAlerts),
     (repository, layout): (&RepositoryId, &Layout),
@@ -216,18 +199,15 @@ pub(super) async fn remove_leftover(
     forget_launch(&marker);
 }
 
-/// Delete the record of a launch whose container is gone; one left behind
-/// only costs a removal of a container that has gone.
+/// One left behind only costs a removal of a container that has gone.
 fn forget_launch(marker: &Path) {
     if let Err(error) = shoal_core::shoal_dirs::remove_file(marker) {
         log!("{}: {error:#}", marker.display());
     }
 }
 
-/// How many removals of a container fail before the user hears of it.
 const ALERTED_AFTER_FAILURES: u32 = 5;
 
-/// Who hears of a container whose removal keeps failing.
 pub(super) trait RemovalAlerts: Send + Sync {
     fn removal_fails(&self, message: String) -> BoxFuture<'_, ()>;
 }
@@ -295,11 +275,9 @@ fn container_name(repository: &RepositoryId) -> String {
     format!("shoal-seed-{repository}")
 }
 
-/// `argv` as the CLI of `image`'s runtime runs it in a container of the
-/// image named `name`, which stays once it exits so its state can be read
-/// before its removal, mounting `mounts` each at its
-/// host path, in `worktree`, with the variables `names` from the CLI's own
-/// environment, so no value shows on its command line.
+/// The container stays once it exits so its state can be read before its
+/// removal. The variables `names` come from the CLI's own environment, so no
+/// value shows on its command line.
 fn run_argv<'a>(
     image: &SeedImage,
     name: &str,
@@ -327,7 +305,7 @@ fn run_argv<'a>(
     Ok(run)
 }
 
-/// `path` as a `--volume` takes it, which separates its fields by colons.
+/// `--volume` separates its fields by colons.
 fn mount_path(path: &Path) -> Result<&str> {
     match path.to_str() {
         Some(text) if !text.contains(':') => Ok(text),

@@ -120,7 +120,6 @@ fn an_explicit_tracks_env_wins_over_the_presets() {
     }
 }
 
-/// Settings that `tag` tells apart from others.
 fn settings(tag: &str) -> Settings {
     Settings {
         build: Build::Presets(vec![Preset::Cargo, Preset::Bun]),
@@ -152,13 +151,10 @@ fn a_reset_runs_before_the_build_and_a_script_has_none() {
     assert!(script.toolchain_steps().is_empty());
 }
 
-/// The toolchains a Cargo build saw.
 fn rust(version: &str) -> Toolchains {
     Toolchains::from([(Preset::Cargo, format!("rustc {version}\n"))])
 }
 
-/// A snapshot built under settings `s` with Rust 1.100, followed by
-/// changes to `changed`.
 fn previous(changed: &[&str]) -> Previous {
     Previous {
         settings: settings("s"),

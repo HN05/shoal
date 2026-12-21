@@ -1,5 +1,3 @@
-//! A repository's seed: the default-branch build new workspaces start from,
-//! as `docs/design/repositories.md` describes it.
 use shoal_git::seed::TrackedFiles;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::CommitId;
@@ -48,7 +46,6 @@ const SPARE: &str = "spare";
 const SPARE_STAGING: &str = "spare.new";
 const SPARE_TAKEN: &str = "spare.taken";
 
-/// Where one repository's seed lives, beside its workspaces.
 #[derive(Debug, Clone)]
 pub struct Layout {
     dir: ShoalDir,
@@ -61,14 +58,12 @@ impl Layout {
         }
     }
 
-    /// The repository's seed.
     pub fn of(repo: &shoal_protocol::model::Repository) -> Self {
         Self {
             dir: ShoalDir::of(repo, Contents::Seed),
         }
     }
 
-    /// Whether `path`, as Git lists worktrees, is this seed's worktree.
     pub fn is_worktree(&self, path: &Path) -> bool {
         let worktree = self.worktree();
         path == worktree || fs::canonicalize(&worktree).is_ok_and(|real| real == path)
@@ -82,30 +77,23 @@ impl Layout {
         self.root().join("worktree")
     }
 
-    /// Create the seed directory, or require the existing one to be this
-    /// repository's.
     pub fn claim(&self) -> Result<()> {
         self.dir.create()
     }
 
-    /// Require the seed directory to be marked as this repository's, so Shoal
-    /// never builds in or deletes from one it did not create.
+    /// Shoal never builds in or deletes from a seed directory it did not create.
     pub fn ensure_owned(&self) -> Result<()> {
         self.dir.ensure_own()
     }
 
-    /// The owner marker of the seed worktree's Git admin directory.
     pub fn worktree_owner(&self) -> String {
         format!("seed:{}", self.dir.owner())
     }
 
-    /// The lock reason that keeps Git from pruning the seed worktree.
     pub fn lock_reason(&self) -> String {
         format!("Shoal seed of repository {}", self.dir.owner())
     }
 
-    /// Delete what Shoal keeps beside the seed worktree, then the seed
-    /// directory if nothing else is left in it.
     pub fn remove_owned(&self) -> Result<()> {
         if self.root().symlink_metadata().is_err() {
             return Ok(());
@@ -130,12 +118,10 @@ impl Layout {
         self.root().join("container")
     }
 
-    /// The system config file of the Git in a step's container.
     pub(super) fn container_git_config(&self) -> PathBuf {
         self.root().join("container.gitconfig")
     }
 
-    /// Output of the latest seed build, for diagnosing a failure.
     pub fn log(&self) -> PathBuf {
         self.root().join("build.log")
     }
@@ -152,19 +138,14 @@ impl Layout {
         self.root().join("snapshot.old")
     }
 
-    /// Where a freeze moves the plain output directories it replaced with
-    /// subvolumes.
     fn converted(&self) -> PathBuf {
         self.root().join("converted")
     }
 
-    /// Where a freeze tries whether it can make and remove subvolumes.
     fn subvolume_probe(&self) -> PathBuf {
         self.root().join("subvolume.probe")
     }
 
-    /// Empty the staging directory of a new snapshot's outputs among
-    /// `paths`, delete the retired snapshots, and return the directory.
     fn empty_staging(&self, paths: &[String]) -> Result<PathBuf> {
         self.ensure_owned()?;
         let staging = self.staging();
@@ -174,28 +155,23 @@ impl Layout {
         Ok(staging)
     }
 
-    /// Delete the snapshots a new one retired, and the output directories
-    /// subvolumes replaced.
     pub fn remove_retired(&self) -> Result<()> {
         remove_snapshot_dir(&self.retired(), &[])?;
         self.remove_retired_kept()?;
         remove_tree(&self.converted(), &[])
     }
 
-    /// Destroy the subvolumes among the seed worktree's outputs that the
-    /// snapshot records, so removing the worktree need not delete their
-    /// files one by one.
+    /// Destroys the recorded subvolumes so removing the worktree need not
+    /// delete their files one by one.
     pub fn destroy_worktree_outputs(&self) {
         let outputs = recorded_outputs(&self.snapshot());
         subvolume::destroy_outputs(&Btrfs, &self.worktree(), &outputs);
     }
 
-    /// A ready clone of the snapshot's outputs, which goes with the snapshot.
     fn spare(&self) -> PathBuf {
         self.snapshot().join(SPARE)
     }
 
-    /// Whether the snapshot has a spare ready.
     pub fn has_spare(&self) -> bool {
         self.spare().symlink_metadata().is_ok()
     }
@@ -218,25 +194,20 @@ impl Layout {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub commit: CommitId,
-    /// The settings the outputs were built with.
     pub settings: Settings,
-    /// The toolchains the outputs were built with.
     pub toolchains: Toolchains,
     paths: Vec<String>,
     times: Vec<(String, u64, u32)>,
     modified: Vec<String>,
-    /// Where the snapshot lies: the current one's directory or a kept one's.
     #[serde(skip)]
     dir: PathBuf,
 }
 
 impl Snapshot {
-    /// The current snapshot, if a seed build has completed.
     pub fn open(layout: &Layout) -> Result<Option<Self>> {
         Self::read(&layout.snapshot())
     }
 
-    /// The manifest of the snapshot directory `dir`, live or retired.
     fn read(dir: &Path) -> Result<Option<Self>> {
         let path = dir.join(MANIFEST);
         match fs::read(&path) {
@@ -253,16 +224,13 @@ impl Snapshot {
         }
     }
 
-    /// Clone the seed worktree's outputs among `paths` for the next
-    /// snapshot, while the current one stays in use. On a filesystem with
+    /// The current snapshot stays in use meanwhile. On a filesystem with
     /// subvolumes, each output becomes one, so this and later freezes take
     /// snapshots of it. Callers exclude other stages and installs.
     pub async fn stage(layout: &Layout, paths: &[String]) -> Result<Staged> {
         Self::stage_with(&clone_tree, &Btrfs, layout, paths).await
     }
 
-    /// [`Self::stage`], copying each output tree with `copy` and making
-    /// subvolumes with `volumes`.
     async fn stage_with(
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
         volumes: &impl Subvolumes,
@@ -296,18 +264,16 @@ impl Snapshot {
         Ok(Staged { paths: staged })
     }
 
-    /// Whether this is the seed's current snapshot, which alone has spares.
+    /// Only the current snapshot has spares.
     pub fn is_current(&self, layout: &Layout) -> bool {
         self.dir == layout.snapshot()
     }
 
-    /// Clone the frozen outputs among `paths` into a new worktree, leaving
-    /// any path that already exists there, and return the paths cloned.
+    /// Leaves any path that already exists there.
     pub async fn clone_outputs(&self, worktree: &Path, paths: &[String]) -> Result<Vec<String>> {
         self.clone_outputs_with(&clone_tree, worktree, paths).await
     }
 
-    /// [`Self::clone_outputs`], copying each output tree with `copy`.
     async fn clone_outputs_with(
         &self,
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
@@ -349,15 +315,13 @@ impl Snapshot {
         Ok(cloned)
     }
 
-    /// Clone the outputs into the spare a new worktree takes instead of
-    /// cloning them itself, unless one is ready. Returns whether it cloned.
-    /// Callers exclude other refills and changes to the snapshot, but not
-    /// clones or takers.
+    /// A new worktree takes the spare instead of cloning the outputs itself.
+    /// Returns whether it cloned. Callers exclude other refills and changes to
+    /// the snapshot, but not clones or takers.
     pub async fn refill_spare(&self, layout: &Layout) -> Result<bool> {
         self.refill_spare_with(&clone_tree, layout).await
     }
 
-    /// [`Self::refill_spare`], copying each output tree with `copy`.
     async fn refill_spare_with(
         &self,
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
@@ -379,12 +343,9 @@ impl Snapshot {
         Ok(true)
     }
 
-    /// Move the spare's outputs into a new worktree, as
-    /// [`Self::clone_outputs`] would clone them, and return the paths moved.
-    /// `None` leaves the worktree to clone them: no spare is ready, the
-    /// worktree already has one of the outputs, or a move failed, as onto
-    /// another filesystem, which puts the spare back. Callers exclude other
-    /// takers.
+    /// `None` leaves the worktree to clone them: no spare is ready, the worktree
+    /// already has one of the outputs, or a move failed, as onto another
+    /// filesystem, which puts the spare back. Callers exclude other takers.
     pub fn take_spare(
         &self,
         layout: &Layout,
@@ -454,9 +415,7 @@ impl Snapshot {
         Ok(())
     }
 
-    /// Give each recorded file and directory that is not
-    /// [stale](Self::stale) the seed's modification time. Cargo's
-    /// `rerun-if-changed` on a directory reads its time too.
+    /// Cargo's `rerun-if-changed` on a directory reads its time too.
     fn restore_times(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
         let stale = self.stale(changed);
         for (entry, seconds, nanos) in &self.times {
@@ -479,19 +438,14 @@ impl Snapshot {
     }
 }
 
-/// Outputs cloned for the next snapshot, which [`Staged::install`] makes the
-/// current one.
 pub struct Staged {
     paths: Vec<String>,
 }
 
 impl Staged {
-    /// Make the staged outputs, built from `commit` under `settings` with
-    /// `toolchains`, the snapshot, recording the times of the unmodified
-    /// tracked `files` and the names of the modified ones. The older
-    /// snapshots among `keep` stay, and the others, with the replaced
-    /// snapshot's spare, wait for [`Layout::remove_retired`]. Callers
-    /// exclude readers.
+    /// The older snapshots among `keep` stay, and the others, with the replaced
+    /// snapshot's spare, wait for [`Layout::remove_retired`]. Callers exclude
+    /// readers.
     pub fn install(
         self,
         layout: &Layout,
@@ -527,9 +481,8 @@ struct Conversion<'a, V> {
 }
 
 impl<V: Subvolumes> Conversion<'_, V> {
-    /// Where the output `path` at `source` moves when it becomes a
-    /// subvolume, or `None` when it stays as it is. An output reached
-    /// through a symbolic link stays, so nothing outside the worktree moves.
+    /// `None` when it stays as it is. An output reached through a symbolic link
+    /// stays, so nothing outside the worktree moves.
     fn aside(&mut self, source: &Path, path: &str) -> Option<PathBuf> {
         let plain = source
             .symlink_metadata()
@@ -544,10 +497,8 @@ impl<V: Subvolumes> Conversion<'_, V> {
     }
 }
 
-/// Stage the seed worktree's output `source` at `destination` with `copy`,
-/// which snapshots a subvolume. Given `aside`, the plain directory `source`
-/// becomes a subvolume first, its tree moved there; when that fails, it
-/// stays as it was.
+/// Given `aside`, the plain directory `source` becomes a subvolume first,
+/// its tree moved there; when that fails, it stays as it was.
 async fn stage_output(
     copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
     volumes: &impl Subvolumes,
@@ -590,7 +541,6 @@ async fn convert_output(
     Ok(())
 }
 
-/// Copy the snapshot's `outputs` among `paths` into `staging` with `copy`.
 async fn clone_spare(
     copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
     outputs: &Path,
@@ -608,9 +558,7 @@ async fn clone_spare(
     Ok(())
 }
 
-/// Move the spare out of the way of refills and return where it went, or
-/// `None` when no spare is ready. A spare an earlier taker left, of the
-/// outputs among `paths`, goes first.
+/// A spare an earlier taker left, of the outputs among `paths`, goes first.
 fn claim_spare(layout: &Layout, paths: &[String]) -> Result<Option<PathBuf>> {
     let taken = layout.spare_taken();
     remove_tree(&taken, paths)?;
@@ -621,7 +569,6 @@ fn claim_spare(layout: &Layout, paths: &[String]) -> Result<Option<PathBuf>> {
     }
 }
 
-/// Move the outputs `moved` from `worktree` back into the spare `taken`.
 fn return_outputs(worktree: &Path, taken: &Path, moved: &[String]) -> Result<()> {
     for path in moved {
         // The rename back cannot cross filesystems, as it came.
@@ -631,7 +578,6 @@ fn return_outputs(worktree: &Path, taken: &Path, moved: &[String]) -> Result<()>
     Ok(())
 }
 
-/// Move the output `path` from the spare `taken` into `worktree`.
 fn move_output(taken: &Path, worktree: &Path, path: &str) -> Result<()> {
     ensure_no_symlink(worktree, path)?;
     let destination = worktree.join(path);
@@ -642,8 +588,7 @@ fn move_output(taken: &Path, worktree: &Path, path: &str) -> Result<()> {
         .with_context(|| format!("move {}", destination.display()))
 }
 
-/// Make the spare `taken`, of the outputs among `paths`, the spare again,
-/// or delete it when a refill has made another meanwhile.
+/// Deletes it when a refill has made another meanwhile.
 fn put_back(layout: &Layout, taken: &Path, paths: &[String]) -> Result<()> {
     match fs::rename(taken, layout.spare()) {
         Ok(()) => Ok(()),
@@ -651,7 +596,6 @@ fn put_back(layout: &Layout, taken: &Path, paths: &[String]) -> Result<()> {
     }
 }
 
-/// The modification times of `files` and of the directories that hold them.
 fn modification_times(worktree: &Path, files: Vec<String>) -> Result<Vec<(String, u64, u32)>> {
     let entries = with_directories(files.iter().map(String::as_str));
     let mut times = Vec::new();
@@ -671,7 +615,6 @@ fn modification_times(worktree: &Path, files: Vec<String>) -> Result<Vec<(String
     Ok(times)
 }
 
-/// The Git `paths` with every directory above them but the worktree's root.
 fn with_directories<'a>(paths: impl Iterator<Item = &'a str>) -> BTreeSet<&'a str> {
     let mut entries = BTreeSet::new();
     for path in paths {
@@ -681,8 +624,7 @@ fn with_directories<'a>(paths: impl Iterator<Item = &'a str>) -> BTreeSet<&'a st
     entries
 }
 
-/// Refuse an output whose existing parents inside `worktree` include a
-/// symlink, which could lead the clone, or its rollback, outside the worktree.
+/// A symlink could lead the clone, or its rollback, outside the worktree.
 fn ensure_no_symlink(worktree: &Path, path: &str) -> Result<()> {
     let mut current = worktree.to_path_buf();
     for component in Path::new(path)
@@ -703,9 +645,8 @@ fn ensure_no_symlink(worktree: &Path, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Delete the snapshot directory `dir`, live, staged or retired, destroying
-/// first the subvolumes its outputs and spares hold of the outputs among
-/// `paths` and those its manifest records.
+/// Destroys first the subvolumes its outputs and spares hold of the outputs
+/// among `paths` and those its manifest records.
 fn remove_snapshot_dir(dir: &Path, paths: &[String]) -> Result<()> {
     let mut recorded = recorded_outputs(dir);
     recorded.extend_from_slice(paths);
@@ -716,8 +657,6 @@ fn remove_snapshot_dir(dir: &Path, paths: &[String]) -> Result<()> {
     remove_tree(dir, &outputs)
 }
 
-/// The outputs the manifest of the snapshot directory `dir` records; none
-/// when it has no readable one.
 fn recorded_outputs(dir: &Path) -> Vec<String> {
     match Snapshot::read(dir) {
         Ok(Some(snapshot)) => snapshot.paths,
@@ -725,8 +664,8 @@ fn recorded_outputs(dir: &Path) -> Vec<String> {
     }
 }
 
-/// Delete the file or tree at `path`, if any, destroying first the
-/// subvolumes at `outputs` below it and `path` itself when it is one.
+/// Destroys first the subvolumes at `outputs` below it and `path` itself
+/// when it is one.
 fn remove_tree(path: &Path, outputs: &[String]) -> Result<()> {
     subvolume::remove_tree(&Btrfs, path, outputs)
         .with_context(|| format!("remove {}", path.display()))

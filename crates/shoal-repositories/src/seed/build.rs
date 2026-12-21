@@ -1,4 +1,3 @@
-//! What a seed build runs and keeps.
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
@@ -12,10 +11,8 @@ use shoal_core::{
     presets::{Preset, Reset, SeedCommand},
 };
 
-/// The output of each preset's toolchain command, as a build ran it.
 pub type Toolchains = HashMap<Preset, String>;
 
-/// The commands a seed build runs in its worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Build {
@@ -23,44 +20,31 @@ pub enum Build {
     Presets(Vec<Preset>),
 }
 
-/// What a seed build depends on besides its commit, which its snapshot
-/// records.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub build: Build,
-    /// The outputs new workspaces start with.
     pub paths: Vec<String>,
-    /// Whether the build tool rebuilds what an `[env]` change affects.
     pub tracks_env: bool,
-    /// The `[env]` the build runs under, rendered for the seed worktree.
     pub environment: BTreeMap<String, OsString>,
-    /// The ID of the container image the build runs in, which names its
-    /// content; none for a build on the host.
+    /// Names the image's content; none for a build on the host.
     pub image: Option<String>,
 }
 
-/// One command of a seed build, and how errors and the log name it.
 #[derive(Debug)]
 pub struct Step {
     pub label: String,
     pub argv: Vec<OsString>,
-    /// Whether the build goes on, keeping its outputs, when the command
-    /// exits non-zero.
     pub soft: bool,
 }
 
-/// What the current snapshot was built from, as the next build compares it.
 pub struct Previous {
     pub settings: Settings,
     pub toolchains: Toolchains,
-    /// The tracked files that changed since its commit, or `None` when the
-    /// repository no longer has that commit.
+    /// `None` when the repository no longer has that commit.
     pub changed: Option<HashSet<String>>,
 }
 
 impl Build {
-    /// The build `seed` and `presets` describe for the seed worktree, if
-    /// the seed builds.
     pub fn of(seed: &Seed, presets: &[Preset], worktree: &Path) -> Option<Self> {
         if !seed.builds(presets) {
             return None;
@@ -71,7 +55,6 @@ impl Build {
         })
     }
 
-    /// The commands that name each preset's toolchain.
     pub fn toolchain_steps(&self) -> Vec<(Preset, Step)> {
         self.presets()
             .iter()
@@ -79,9 +62,8 @@ impl Build {
             .collect()
     }
 
-    /// The presets whose outputs the build resets first, each with what it
-    /// deletes: all of every preset's when no snapshot exists, since no
-    /// toolchain is known for them, else what [`Previous::outdated`] says.
+    /// All of every preset's when no snapshot exists, since no toolchain is
+    /// known for them.
     pub fn resets(
         &self,
         previous: Option<&Previous>,
@@ -100,8 +82,6 @@ impl Build {
             .collect()
     }
 
-    /// The commands to run, in order: the reset of each of `resets`, then
-    /// the build's own.
     pub fn steps(&self, resets: &[(Preset, Reset)]) -> Vec<Step> {
         match self {
             Self::Script(command) => vec![Step {
@@ -121,8 +101,7 @@ impl Build {
         }
     }
 
-    /// Whether the Git path `file` is one of the presets' build inputs. A
-    /// command of the repository's own names none.
+    /// A command of the repository's own names none.
     pub fn reads_input(&self, file: &str) -> bool {
         (self.presets().iter()).any(|preset| preset.reads_input(file))
     }
@@ -155,16 +134,13 @@ impl Previous {
         (self.settings != *settings || self.may_have_changed(preset)).then_some(Reset::Own)
     }
 
-    /// Whether `preset`'s build inputs changed since this build, which is
-    /// unknown once the repository lost its commit.
+    /// Unknown once the repository lost its commit.
     fn may_have_changed(&self, preset: Preset) -> bool {
         (self.changed.as_ref())
             .is_none_or(|changed| changed.iter().any(|file| preset.reads_input(file)))
     }
 }
 
-/// The outputs new workspaces start with: `seed.paths`, or else each
-/// preset's.
 pub fn outputs(seed: &Seed, presets: &[Preset]) -> Vec<String> {
     if !seed.paths.is_empty() {
         return seed.paths.clone();
@@ -196,7 +172,6 @@ fn step(command: &SeedCommand) -> Step {
     }
 }
 
-/// `argv` as a step whose failure fails the build.
 fn required(argv: &[&str]) -> Step {
     Step {
         label: argv.join(" "),

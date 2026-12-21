@@ -1,5 +1,5 @@
-//! Running a seed build's commands in its worktree. Each runs in a process
-//! group of its own, which is gone once the command ends.
+//! Each command runs in a process group of its own, which is gone once the
+//! command ends.
 use std::{
     fmt, fs,
     io::{Read as _, Seek as _, Write as _},
@@ -27,10 +27,9 @@ mod memory;
 mod scope;
 pub(super) use memory::BuildMemory;
 
-/// Longest a seed build may run before it is killed and reported.
 const BUILD_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// Protection stopped the seed build, which builds again once it fits.
+/// The seed build builds again once it fits.
 #[derive(Debug)]
 pub(crate) struct SeedStopped;
 
@@ -42,14 +41,11 @@ impl fmt::Display for SeedStopped {
 
 impl std::error::Error for SeedStopped {}
 
-/// What a seed build that went to its end built with, and how its soft
-/// steps failed.
 pub(super) struct Built {
     pub(super) toolchains: Toolchains,
     pub(super) soft_failures: Vec<StepFailure>,
 }
 
-/// A step that ran to its end and exited non-zero.
 pub(super) struct StepFailure {
     label: String,
     code: i32,
@@ -67,13 +63,9 @@ impl fmt::Display for StepFailure {
     }
 }
 
-/// Run the seed build in its worktree, writing its output to `log`: name
-/// each preset's toolchain, reset the outputs `previous` left that this build
-/// would not reuse, then run the build's commands in order, until one that
-/// is not soft fails, the build times out, `cancel` is set or protection
-/// stops it, telling `memory` what it holds. The daemon, which inherited
-/// `inherited`, runs the commands, each in `container` for a build in an
-/// image.
+/// Runs until a step that is not soft fails, the build times out, `cancel` is
+/// set or protection stops it. The daemon, which inherited `inherited`, runs
+/// the commands, each in `container` for a build in an image.
 pub(super) async fn run_build(
     (plan, inherited): (&Plan, &Environment),
     previous: Option<&Previous>,
@@ -99,7 +91,6 @@ pub(super) async fn run_build(
     })
 }
 
-/// Run each preset's toolchain command and keep what it printed.
 async fn identify_toolchains(steps: &mut Steps<'_>, build: &Build) -> Result<Toolchains> {
     let mut toolchains = Toolchains::new();
     for (preset, step) in build.toolchain_steps() {
@@ -119,8 +110,6 @@ pub(super) struct StepIdentity<'a> {
 }
 
 impl<'a> StepIdentity<'a> {
-    /// The identity of the steps that run in `worktree` with `token`,
-    /// which the daemon of `paths` issued.
     pub(super) async fn prepare(
         paths: &'a Paths,
         token: &'a ScopeToken,
@@ -133,8 +122,6 @@ impl<'a> StepIdentity<'a> {
         })
     }
 
-    /// Have `command` act as this identity, over `inherited`, the daemon's
-    /// environment.
     fn apply(&self, command: &mut Command, inherited: &Environment) -> Result<()> {
         command
             .env(shoal_core::env::SCOPE_TOKEN, self.token.expose())
@@ -143,11 +130,8 @@ impl<'a> StepIdentity<'a> {
     }
 }
 
-/// Runs a seed build's commands one at a time in its worktree, each in the
-/// log, until the build's deadline.
 struct Steps<'a> {
     plan: &'a Plan,
-    /// The environment the daemon inherited.
     inherited: &'a Environment,
     identity: &'a StepIdentity<'a>,
     worktree: &'a Path,
@@ -155,10 +139,8 @@ struct Steps<'a> {
     output: fs::File,
     deadline: tokio::time::Instant,
     cancel: watch::Receiver<bool>,
-    /// Set once protection stopped the build.
     stop: watch::Receiver<bool>,
     memory: &'a BuildMemory<'a>,
-    /// The container each step runs in, for a build in an image.
     container: Option<&'a StepContainer<'a>>,
 }
 
@@ -184,8 +166,7 @@ impl<'a> Steps<'a> {
         })
     }
 
-    /// Run `step`, writing its output to the log. Returns how a soft step
-    /// failed; any other failure is an error.
+    /// Returns how a soft step failed; any other failure is an error.
     async fn run(&mut self, step: &Step) -> Result<Option<StepFailure>> {
         writeln!(self.output, "$ {}", step.label)?;
         let stdout = self.output.try_clone()?;
@@ -196,8 +177,7 @@ impl<'a> Steps<'a> {
         }
     }
 
-    /// Run `step` and return what it printed to standard output, which the
-    /// log gets too.
+    /// The log gets the output too.
     async fn capture(&mut self, step: &Step) -> Result<String> {
         writeln!(self.output, "$ {}", step.label)?;
         let mut stdout = tempfile::tempfile()?;
@@ -212,8 +192,6 @@ impl<'a> Steps<'a> {
         Ok(String::from_utf8_lossy(&printed).into_owned())
     }
 
-    /// How `step` failed when it exited with `status`, or `None` when it
-    /// succeeded.
     fn failure(&self, step: &Step, status: ExitStatus) -> Option<StepFailure> {
         (!status.success()).then(|| StepFailure {
             label: step.label.clone(),
@@ -239,10 +217,8 @@ impl<'a> Steps<'a> {
         }
     }
 
-    /// Run `step`, its standard output to `stdout` and its errors to the
-    /// log, until it exits, the build's deadline passes or `cancel` is set,
-    /// and return how it exited. Whatever it leaves in its process group,
-    /// or of its container, is gone before this returns.
+    /// Whatever it leaves in its process group, or of its container, is gone
+    /// before this returns.
     async fn wait(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
         if let Some(container) = self.container {
             container.record_launch()?;
@@ -254,8 +230,6 @@ impl<'a> Steps<'a> {
         waited
     }
 
-    /// [`Self::wait`] for `step`'s process group, which is gone once this
-    /// returns.
     async fn wait_in_group(&mut self, step: &Step, stdout: &fs::File) -> Result<ExitStatus> {
         let mut command = step_command(
             step,
@@ -312,13 +286,11 @@ impl<'a> Steps<'a> {
     }
 }
 
-/// `step` as its own process group in the seed worktree, with the
-/// repository's `[env]` and none of the Shoal variables or secrets of
-/// `inherited`, the daemon's environment, printing to `stdout` and `stderr`.
-/// It acts as `identity`, its task space, which the system space above
-/// denies every permission. In `container`, the runtime's CLI runs it there
-/// and passes it the `[env]` alone, with the Git config that denies its
-/// pushes in place of the gate, whose helper it cannot reach.
+/// It runs without the Shoal variables or secrets of `inherited`, the
+/// daemon's environment. It acts as `identity`, its task space, which the
+/// system space above denies every permission. In `container`, the runtime's
+/// CLI runs it there and passes it the `[env]` alone, with the Git config
+/// that denies its pushes in place of the gate, whose helper it cannot reach.
 fn step_command(
     step: &Step,
     (plan, inherited): (&Plan, &Environment),
@@ -377,15 +349,12 @@ impl Drop for GroupGuard {
     }
 }
 
-/// SIGKILL to each member of process `group`, which may have none left.
 fn kill_group(group: i32) {
     if let Some(group) = Pid::from_raw(group) {
         let _ = kill_process_group(group, Signal::KILL);
     }
 }
 
-/// How long killed members of a seed build's group may take to exit before
-/// the wait is logged.
 const GROUP_EXIT_WARNING: Duration = Duration::from_secs(30);
 
 /// Wait until no live process remains in `group`, so nothing writes to the
@@ -420,7 +389,6 @@ async fn group_gone(group: i32) {
     }
 }
 
-/// Wait for the process `pid` to exit without reaping it.
 async fn exited(pid: i32) -> Result<()> {
     let pid = Pid::from_raw(pid).context("seed build process ID unavailable")?;
     tokio::task::spawn_blocking(move || {

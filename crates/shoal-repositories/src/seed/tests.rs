@@ -35,7 +35,7 @@ fn copier(root: &Path) -> impl AsyncFn(&Path, &Path) -> Result<()> {
     }
 }
 
-/// `cp -pPR`, which fills an existing directory as [`clone_tree`] does.
+/// Fills an existing directory as [`clone_tree`] does.
 pub(super) async fn copy(source: &Path, destination: &Path) -> Result<()> {
     let source = match destination.is_dir() {
         true => source.join("."),
@@ -51,8 +51,6 @@ pub(super) async fn copy(source: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-/// [`copy`], snapshotting the subvolumes of `volumes` as [`clone_tree`]
-/// snapshots btrfs ones.
 pub(super) fn snapshotting(volumes: &FakeSubvolumes) -> impl AsyncFn(&Path, &Path) -> Result<()> {
     async move |source: &Path, destination: &Path| {
         if volumes.is_root(source) && volumes.snapshot(source, destination).is_ok() {
@@ -62,7 +60,6 @@ pub(super) fn snapshotting(volumes: &FakeSubvolumes) -> impl AsyncFn(&Path, &Pat
     }
 }
 
-/// Stage, install and retire a snapshot as a seed build does.
 async fn freeze(
     copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
     layout: &Layout,
@@ -73,7 +70,6 @@ async fn freeze(
     freeze_with(copy, &Btrfs, layout, commit, paths, files).await
 }
 
-/// [`freeze`], making subvolumes with `volumes`.
 pub(super) async fn freeze_with(
     copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
     volumes: &impl Subvolumes,
@@ -96,7 +92,6 @@ pub(super) async fn freeze_with(
     layout.remove_retired()
 }
 
-/// The settings of a Cargo build under one variable.
 pub(super) fn settings() -> Settings {
     Settings {
         build: build::Build::Presets(vec![shoal_core::presets::Preset::Cargo]),
@@ -107,7 +102,6 @@ pub(super) fn settings() -> Settings {
     }
 }
 
-/// A seed whose worktree built `files`, each holding its own path.
 pub(super) fn built(root: &Path, files: &[&str]) -> Layout {
     let layout = Layout::new(root, &"repo".into());
     layout.claim().unwrap();

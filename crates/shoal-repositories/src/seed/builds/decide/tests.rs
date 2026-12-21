@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::seed::build::{self, Settings};
 
-/// The build of `commit` under settings that `tag` tells apart from others.
 fn build(commit: &str, tag: &str) -> Build {
     let settings = Settings {
         build: build::Build::Presets(vec![]),
