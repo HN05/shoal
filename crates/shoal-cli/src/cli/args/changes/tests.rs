@@ -51,3 +51,26 @@ fn branch_delete_requires_names_or_merged_and_reserves_force_for_names() -> anyh
     assert!(parse(&["--force", "--merged"]).is_err());
     Ok(())
 }
+
+/// `shoal issue edit`'s arguments, as its subcommand takes them.
+#[derive(Parser)]
+struct IssueEdit {
+    #[command(flatten)]
+    args: IssueEditArgs,
+}
+
+#[test]
+fn sub_issue_flags_take_a_bare_number_as_an_issue() -> anyhow::Result<()> {
+    for flag in ["--add-sub-issue", "--remove-sub-issue"] {
+        let parsed = IssueEdit::try_parse_from(["edit", "i4650", flag, "6099"])?.args;
+        let sub_issues = [parsed.add_sub_issue, parsed.remove_sub_issue].concat();
+        assert_eq!(sub_issues, [ItemInput::Number(6099)], "{flag}");
+
+        let refusal = IssueEdit::try_parse_from(["edit", flag, "pr6099"])
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(refusal.contains("i6099"), "{refusal}");
+    }
+    Ok(())
+}

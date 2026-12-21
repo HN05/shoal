@@ -10,6 +10,7 @@ use crate::{
         AgentParser, BodyArgs, ConfirmationArgs, ItemArg, ModelArgs, issue_arg, issue_input,
         item_input, pull_input,
     },
+    forge::items::reference::ItemInput,
 };
 use shoal_protocol::protocol::NewBranch;
 use shoal_selectors::{Kind, Position, Selector};
@@ -233,7 +234,7 @@ pub struct DiffArgs {
     /// Show the changes of the space this issue, by number or URL, is
     /// assigned to or was opened by.
     #[arg(short = 'i', long, value_name = "NUMBER_OR_URL", value_parser = issue_input, conflicts_with = "target")]
-    pub issue: Option<crate::forge::items::reference::ItemInput>,
+    pub issue: Option<ItemInput>,
     /// Show the changes made for this thread instead, such as s3/t4.
     #[arg(long, conflicts_with_all = ["target", "issue"])]
     pub thread: Option<shoal_protocol::threads::ThreadNumber>,
@@ -591,12 +592,12 @@ pub struct IssueEditArgs {
     pub remove_blocker: Vec<ItemArg>,
     /// Record an issue, by number or URL, as a sub-issue of the issue;
     /// repeat for more.
-    #[arg(long, value_name = "ISSUE", value_parser = item_input)]
-    pub add_sub_issue: Vec<ItemArg>,
+    #[arg(long, value_name = "ISSUE", value_parser = issue_input)]
+    pub add_sub_issue: Vec<ItemInput>,
     /// Stop recording an issue, by number or URL, as a sub-issue of the
     /// issue; repeat for more.
-    #[arg(long, value_name = "ISSUE", value_parser = item_input)]
-    pub remove_sub_issue: Vec<ItemArg>,
+    #[arg(long, value_name = "ISSUE", value_parser = issue_input)]
+    pub remove_sub_issue: Vec<ItemInput>,
 }
 
 #[derive(Debug, Args)]

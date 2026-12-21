@@ -242,8 +242,8 @@ pub(super) async fn issue(ctx: Context, command: IssueCommand) -> Result<i32> {
                     remove: ui::named_items(&ctx, args.remove_blocker).await?,
                 },
                 sub_issues: SubIssueChanges {
-                    add: ui::named_items(&ctx, args.add_sub_issue).await?,
-                    remove: ui::named_items(&ctx, args.remove_sub_issue).await?,
+                    add: args.add_sub_issue,
+                    remove: args.remove_sub_issue,
                 },
             };
             edit_issue(&ctx, args.item, changes).await
