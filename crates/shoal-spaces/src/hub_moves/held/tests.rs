@@ -71,7 +71,6 @@ async fn a_read_of_a_held_package_waits_for_the_claim_its_packing_worker_holds()
         .export_moving_space(&*manager, &selector, packing))
     .await
     .unwrap();
-    // As the worker that packed it holds its claim until it ends.
     let wanted = Wanted::exclusive(ClaimKind::OperationStep, [work.id.as_str()]);
     let packer = manager
         .spaces
@@ -85,7 +84,6 @@ async fn a_read_of_a_held_package_waits_for_the_claim_its_packing_worker_holds()
     let of = HeldPackageOf::Move(MoveTicket::from("ticket".to_owned()));
     let reading = manager.spaces.held_package(&selector, &of);
     tokio::pin!(reading);
-    // The read waits for the claim rather than failing.
     tokio::select! {
         read = &mut reading => panic!("the read did not wait: {:?}", read.err()),
         () = refused => {}
@@ -119,7 +117,6 @@ async fn a_read_or_release_of_a_held_package_never_takes_a_later_move_s() {
         .export_moving_space(&*manager, &selector, held(&earlier))
         .await
         .unwrap();
-    // As a finisher that holds the move's claim while the read waits.
     let wanted = Wanted::exclusive(ClaimKind::OperationStep, [work.id.as_str()]);
     let finisher = manager.spaces.claims.try_take(wanted).await.unwrap();
     let refused = manager.spaces.claims.refused.notified();
@@ -130,7 +127,6 @@ async fn a_read_or_release_of_a_held_package_never_takes_a_later_move_s() {
         read = &mut reading => panic!("the read did not wait: {:?}", read.err()),
         () = refused => {}
     }
-    // The finisher gives the move up, and a later move takes its place.
     let (id, ticket) = (work.id.clone(), earlier.clone());
     (manager.store)
         .write(move |tx| crate::spaces::export::records::forget(tx, &id, &ticket))
@@ -182,8 +178,6 @@ async fn a_held_move_given_back_goes_on_under_the_claim_its_release_took() {
         .await
         .unwrap();
 
-    // The finisher holds the claim the release took, which no other step
-    // took meanwhile.
     let wanted = Wanted::exclusive(ClaimKind::OperationStep, [work.id.as_str()]);
     assert!(
         manager

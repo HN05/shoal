@@ -1,9 +1,5 @@
-//! Moving a removed space's record to another joined machine, as a move's
-//! package goes. This machine forgets each record that machine claimed. A
-//! record whose claim the destination could not report stays recorded as
-//! settling until the hub settles it, and one it did not claim stays here.
-//! A claim on each record keeps its restore here from running while a
-//! request moves it, and a restore between requests settles it first.
+//! A claim on each record keeps its restore here from running while a request
+//! moves it, and a restore between requests settles it first.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail};
@@ -21,9 +17,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Also carries the records of the spaces its removal took that
-    /// `carrying` carries. The destination records them as removed, its
-    /// claims carrying `ticket`, and this machine forgets those it claimed.
     /// The records stay while its claim is unknown.
     pub async fn deliver_removed(
         &self,
@@ -68,10 +61,6 @@ impl Spaces {
         Ok(RemovedDelivery { exported, arrival })
     }
 
-    /// For a move whose arrival the destination could not report. Forgets
-    /// here each record that machine claimed, and returns how the hub
-    /// settled the space's own. Fails while the hub cannot be asked,
-    /// forgetting none.
     pub async fn settle_removed_move(
         &self,
         daemon: &dyn Daemon,
@@ -104,8 +93,7 @@ impl Spaces {
         Ok(settled)
     }
 
-    /// Record that the records `ids` go to `machine`, its claims carrying
-    /// `ticket`, before their package leaves.
+    /// Records the move before the package leaves.
     async fn record_moving(
         &self,
         ids: &[SpaceId],
@@ -141,10 +129,8 @@ impl Spaces {
         Ok(receiver)
     }
 
-    /// Settles at the hub each earlier move of the records `ids` whose
-    /// arrival is unknown, before another move of them starts: a record
-    /// another machine may have taken moves nowhere else. The caller holds
-    /// the records' claims.
+    /// Settles before another move starts: a record another machine may have
+    /// taken moves nowhere else. The caller holds the records' claims.
     async fn settle_earlier_moves(&self, daemon: &dyn Daemon, ids: &[SpaceId]) -> Result<()> {
         for id in ids {
             self.settle_record_moves(daemon, id).await?;
@@ -152,9 +138,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Forgets the records `ids` that the move `ticket` still moves, which
-    /// its destination claimed. One whose move ended meanwhile stays: a
-    /// later move may have brought the space's record back here.
+    /// A record whose move ended meanwhile stays: a later move may have brought
+    /// the space's record back here.
     async fn forget_moved_by(&self, ids: Vec<SpaceId>, ticket: &MoveTicket) -> Result<()> {
         let ticket = ticket.clone();
         (self.store)
@@ -169,8 +154,6 @@ impl Spaces {
             .await
     }
 
-    /// Whether the destination of the move `ticket` claimed the records
-    /// `ids` stays unknown until the hub settles it.
     async fn records_settling(&self, ids: &[SpaceId], ticket: &MoveTicket) -> Result<()> {
         let (ids, ticket) = (ids.to_vec(), ticket.clone());
         (self.store)
@@ -183,8 +166,6 @@ impl Spaces {
             .await
     }
 
-    /// The records `ids` stay here, which the destination of the move
-    /// `ticket` did not claim.
     async fn records_stay(&self, ids: &[SpaceId], ticket: &MoveTicket) -> Result<()> {
         let (ids, ticket) = (ids.to_vec(), ticket.clone());
         (self.store)
@@ -197,7 +178,6 @@ impl Spaces {
             .await
     }
 
-    /// Only those still here. None is restored while they move.
     async fn lock_carried_records(&self, manifest: &Manifest) -> Result<Claim> {
         let ids = carried_records(manifest).map(|record| &record.space_id);
         let claim = self.claim_removal_records(ids).await?;
@@ -210,8 +190,6 @@ impl Spaces {
         Ok(claim)
     }
 
-    /// Claim the removal records of `ids`, once no restore or move here
-    /// claims any of them.
     pub(crate) async fn claim_removal_records(
         &self,
         ids: impl IntoIterator<Item = &SpaceId>,
@@ -220,8 +198,6 @@ impl Spaces {
         self.claims.take(wanted).await
     }
 
-    /// Runs once this machine forgot the records that machine claimed. Warns
-    /// for each carried record that stays here.
     async fn record_arrival(
         &self,
         daemon: &dyn Daemon,
@@ -251,9 +227,6 @@ impl Spaces {
         Ok((arrival, Vec::new()))
     }
 
-    /// Its own and those it lists in `recorded`, and each other carried record
-    /// the hub says it claimed with `ticket`, as when the answer to its claim
-    /// never came there. Warns for each that stays here.
     async fn forget_arrived(
         &self,
         daemon: &dyn Daemon,
@@ -295,7 +268,6 @@ impl Spaces {
     }
 }
 
-/// Only its ID can name a removed space.
 fn removed_id(selector: &SpaceSelector) -> Result<SpaceId> {
     match selector.given_id() {
         Some(id) => Ok(id.clone()),
@@ -309,8 +281,6 @@ fn carried_records(manifest: &Manifest) -> impl Iterator<Item = &RemovedSpace> {
     manifest.carried.iter().map(|carried| &carried.space.record)
 }
 
-/// The IDs of the records `manifest`'s package moves: its own and those
-/// it carries.
 fn moved_records(manifest: &Manifest) -> Vec<SpaceId> {
     let own = std::iter::once(&manifest.space.record);
     (own.chain(carried_records(manifest)))

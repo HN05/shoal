@@ -1,6 +1,3 @@
-//! Finding the removal record of a space another joined machine removed:
-//! the hub's directory lists the machine that keeps it, which answers for
-//! it as it answers its own callers.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     hub::Member,
@@ -12,8 +9,6 @@ use shoal_protocol::{
 use crate::{Spaces, daemon::Daemon, scope::Caller};
 
 impl Spaces {
-    /// Kept here, where `caller` may restore it, or on the other joined
-    /// machine the hub lists as keeping it, which checks that for `caller`.
     pub async fn locate_removed(
         &self,
         daemon: &dyn Daemon,
@@ -38,7 +33,6 @@ impl Spaces {
     }
 }
 
-/// As `machine` answers `caller`.
 async fn record_kept_on(
     daemon: &dyn Daemon,
     machine: &Member,

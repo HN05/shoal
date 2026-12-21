@@ -1,5 +1,3 @@
-//! The start a package of a space places it by when the hub continues the
-//! space on another machine, as when its own shuts down or sleeps.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -13,14 +11,8 @@ use crate::{
 };
 
 impl Spaces {
-    /// The origin of its repository, the tool of the launch it carries, else
-    /// of the agent that continues there, else each machine's default one,
-    /// the mode whose definition the launch's mode, else its own, takes,
-    /// which a setup's is, and its lifetime. Its mode must
-    /// start a space in its repository or without one as it is, which it
-    /// keeps. Whether it has a worktree may differ from what its mode
-    /// starts, as for a start without a branch in `worker`, so either
-    /// fits.
+    /// Whether the space has a worktree may differ from what its mode starts,
+    /// as for a start without a branch in `worker`, so either fits.
     pub async fn package_start(
         &self,
         daemon: &dyn Daemon,
@@ -58,8 +50,6 @@ impl Spaces {
         })
     }
 
-    /// By the key machines match repositories by: none for a space without
-    /// one.
     async fn handover_origin(&self, daemon: &dyn Daemon, space: &Space) -> Result<Option<String>> {
         let Some(id) = space.repository_id() else {
             return Ok(None);

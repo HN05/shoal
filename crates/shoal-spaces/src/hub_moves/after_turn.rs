@@ -1,6 +1,3 @@
-//! Moves to a joined machine that would stop the agent that asks for them,
-//! as one of its own space does: Shoal records the move as waiting and
-//! starts it once that agent's turn ends. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::RunningAgent;
@@ -19,8 +16,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The caller's space is among them, or goes with one of them. A copy
-    /// stops nothing.
     pub async fn move_stops_caller(
         &self,
         daemon: &dyn Daemon,
@@ -35,7 +30,6 @@ impl Spaces {
         Ok(moved.contains(&caller.space_id))
     }
 
-    /// Replaces a move it recorded before that has not started.
     pub async fn move_after_turn(&self, caller: &Caller, order: MoveOrder) -> Result<DeferredMove> {
         let space = caller.space_id.clone();
         let mover = space.clone();
@@ -45,7 +39,6 @@ impl Spaces {
         Ok(DeferredMove { space })
     }
 
-    /// Acts with the scope of that agent's space.
     pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
         for (space, mut waiting) in records::all_waiting(&self.store.state()) {
             if waiting.worker.is_some()
@@ -95,10 +88,9 @@ impl Spaces {
             .map(Some)
     }
 
-    /// Runs once the worker `id` ended. A move that still waits for it
-    /// never took its space, which stayed here, so its agent hears how the
-    /// worker ended. One the worker took tells its agent when it ends with
-    /// the space here.
+    /// A move that still waits for the ended worker never took its space, which
+    /// stayed here, so its agent hears how the worker ended. One the worker
+    /// took tells its agent when it ends with the space here.
     pub async fn tell_move_after_turn(&self, daemon: &dyn Daemon, id: &str, ended: &Ended) {
         let waiting = records::all_waiting(&self.store.state());
         let mut movers = waiting.into_iter();
@@ -114,10 +106,8 @@ impl Spaces {
         }
     }
 
-    /// One whose worker ended without telling, as when it went without
-    /// reporting, tells its agent how it ended. One whose worker this
-    /// daemon does not know, as one a restart cut off before the worker took
-    /// its space, waits to start again.
+    /// A waiting move whose worker this daemon does not know, as one a restart
+    /// cut off before the worker took its space, waits to start again.
     pub async fn restart_moves_cut_off(&self, daemon: &dyn Daemon) -> Result<()> {
         for (space, waiting) in records::all_waiting(&self.store.state()) {
             let Some(worker) = waiting.worker else {

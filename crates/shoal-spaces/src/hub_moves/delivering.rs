@@ -1,6 +1,3 @@
-//! The source's side of a move between joined machines: the package goes
-//! to the destination's daemon with the ticket its claims carry, and a move
-//! whose arrival the destination could not report settles at the hub.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::scope::Caller;
@@ -30,8 +27,7 @@ pub(super) enum Delivery<'a> {
 }
 
 impl Spaces {
-    /// Returns how the import there went. An error leaves it unknown whether
-    /// that machine claimed the space.
+    /// An error leaves it unknown whether that machine claimed the space.
     pub async fn deliver_move(
         &self,
         daemon: &dyn Daemon,
@@ -48,7 +44,6 @@ impl Spaces {
         self.deliver_package(daemon, destination, delivery).await
     }
 
-    /// Returns how the import there went.
     pub async fn deliver_copy(
         &self,
         daemon: &dyn Daemon,
@@ -63,10 +58,8 @@ impl Spaces {
         self.deliver_package(daemon, destination, delivery).await
     }
 
-    /// For a move whose arrival the destination could not report: that
-    /// machine claimed the space, or now no longer can. Records the move as
-    /// settling before it asks. Fails while the hub cannot be asked, which
-    /// leaves it settling.
+    /// Records the move as settling before it asks. Fails while the hub cannot
+    /// be asked, which leaves it settling.
     pub async fn settle_move(
         &self,
         daemon: &dyn Daemon,
@@ -93,8 +86,6 @@ impl Spaces {
         })
     }
 
-    /// Another one than this, which is online, as a move needs both
-    /// machines.
     pub async fn receiving_machine(&self, daemon: &dyn Daemon, named: &str) -> Result<Member> {
         let (machine, own) = daemon.machines().named_machine(named).await?;
         ensure!(
@@ -150,8 +141,7 @@ impl Spaces {
         (self.paths.move_packages()).join(crate::transfer::package_name(id))
     }
 
-    /// Whether or not it was delivered. One left behind goes with the next
-    /// move of the space.
+    /// A staged package left behind goes with the next move of the space.
     pub(super) fn discard_staged_package(&self, id: &SpaceId) {
         let _ = std::fs::remove_file(self.staged_package(id));
     }

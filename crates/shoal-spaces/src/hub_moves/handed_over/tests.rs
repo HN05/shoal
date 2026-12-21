@@ -5,10 +5,9 @@ use shoal_protocol::state::WorkspaceState;
 
 use crate::{Spaces, stand_in::Fixture};
 
-/// Wait until `task` watches the store's changes beside the `watchers`
-/// before it, or ended. A wait subscribes and queues its read of the state
-/// in one poll, and the store runs its operations in order, so what the
-/// test writes next comes after that read.
+/// A wait subscribes and queues its read of the state in one poll, and the
+/// store runs its operations in order, so what the test writes next comes after
+/// that read.
 async fn until_watching<T>(spaces: &Spaces, watchers: usize, task: &tokio::task::JoinHandle<T>) {
     let watching = async {
         while spaces.store.record_watchers() == watchers && !task.is_finished() {
@@ -31,7 +30,6 @@ async fn a_chat_waits_until_the_workspace_it_follows_is_prepared() {
         .await
         .unwrap();
     let spaces = &fixture.spaces;
-    // As the import or takeover that brought it still runs its setup.
     let setup = spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Preparing)
         .await
@@ -62,7 +60,6 @@ async fn a_repeated_ask_for_a_space_this_machine_claimed_answers_once_it_is_prep
         .await
         .unwrap();
     let spaces = &fixture.spaces;
-    // As the import an earlier ask began still runs its setup.
     let setup = spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Preparing)
         .await

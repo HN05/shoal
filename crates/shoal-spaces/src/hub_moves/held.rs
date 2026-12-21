@@ -1,9 +1,3 @@
-//! The package a move holds for what reads it: the joined machine that
-//! started it, over a stream of the hub's links, or the command that copies
-//! it to its standard output. A copy's package,
-//! and that of a removed space's record, which no move record keeps, waits
-//! apart until its reader reads it, or as long as a move waits for its
-//! reader.
 use crate::Spaces;
 use crate::fsutil::off_runtime;
 use std::{
@@ -29,7 +23,6 @@ use crate::{
     transfer::{MovePhase, MoveRecord, held_copies, package_name},
 };
 
-/// Open, with its size and what keeps it until it is read.
 pub struct HeldPackage {
     file: File,
     size: u64,
@@ -37,22 +30,19 @@ pub struct HeldPackage {
 }
 
 enum Kept {
-    /// The recorded move `ticket` of the space, under a claim of the
-    /// move's step, which keeps Shoal from finishing the move while it is
-    /// read.
+    /// The claim of the move's step keeps Shoal from finishing the move while
+    /// it is read.
     Move {
         claim: Claim,
         space: SpaceId,
         ticket: MoveTicket,
     },
-    /// Nothing: a copy's package, whose file its reader took on opening it,
-    /// so no other reader takes it too.
+    /// A copy's reader took its file on opening it, so no other reader takes it
+    /// too.
     Copy,
 }
 
 impl Spaces {
-    /// The package `of` names: a copy's, or that of the recorded move its
-    /// ticket names.
     pub async fn held_package(
         &self,
         selector: &SpaceSelector,
@@ -64,8 +54,6 @@ impl Spaces {
         }
     }
 
-    /// Under a claim of the move's step, once the worker that packed it,
-    /// or another read, released theirs.
     async fn held_move_package(
         &self,
         selector: &SpaceSelector,
@@ -86,10 +74,9 @@ impl Spaces {
         })
     }
 
-    /// The move `ticket` of `selector` that holds its package for what
-    /// reads it, under a claim of the move's step. Reads it again under the
-    /// claim: a step that held it meanwhile, such as a finisher, may have
-    /// ended the move, and a later move of the space taken its place.
+    /// Reads the move again under the claim: a step that held it meanwhile,
+    /// such as a finisher, may have ended the move, and a later move of the
+    /// space taken its place.
     async fn claim_held_move(
         &self,
         selector: &SpaceSelector,
@@ -102,8 +89,7 @@ impl Spaces {
         Ok((claim, record))
     }
 
-    /// Also the package of the space's record once it is removed. Takes the
-    /// package: its file goes once open, whether or not the read ends whole,
+    /// The package's file goes once open, whether or not the read ends whole,
     /// since its reader cannot read it again.
     async fn held_copy(&self, selector: &SpaceSelector) -> Result<HeldPackage> {
         let id = self.live_or_removed_id(selector).await?;
@@ -118,8 +104,6 @@ impl Spaces {
         })
     }
 
-    /// One this machine has neither of is refused as absent, which the
-    /// machine that has it answers for.
     async fn live_or_removed_id(&self, selector: &SpaceSelector) -> Result<SpaceId> {
         let absent = match self.space(selector).await {
             Ok(space) => return Ok(space.id),
@@ -131,31 +115,26 @@ impl Spaces {
         }
     }
 
-    /// Those no machine read within [`HELD_FOR_READER`] of their writing, as
-    /// when the machine that started the copy went.
     pub async fn forget_unread_copies(&self) -> Result<()> {
         let directory = held_copies(&self.paths.move_packages());
         let cutoff = SystemTime::now() - HELD_FOR_READER;
         off_runtime::run_io(move || remove_written_before(&directory, cutoff)).await
     }
 
-    /// The machine that started it could not take the package. Nothing of it
-    /// is left here, so Shoal finishes the move as one that packed only, and
-    /// the space stays here with its agents' restores queued.
+    /// Nothing of the package is left here, so Shoal finishes the move as one
+    /// that packed only, and the space stays here with its agents' restores
+    /// queued.
     pub async fn release_held_move(
         &self,
         selector: &SpaceSelector,
         ticket: &MoveTicket,
     ) -> Result<()> {
-        // After a read of it that broke off ends here.
         let (claim, mut record) = self.claim_held_move(selector, ticket).await?;
         self.record_unread_move(&record.space, ticket).await?;
         record.phase = MovePhase::Packing;
         self.start_finisher(claim, record).await.map(drop)
     }
 
-    /// The move `ticket` of `selector`, whose package what reads it, a
-    /// joined machine or the command, may still read.
     async fn held_move(&self, selector: &SpaceSelector, ticket: &MoveTicket) -> Result<MoveRecord> {
         let space = self.space(selector).await?;
         let record = self.move_record(&space.id).await?;
@@ -169,7 +148,6 @@ impl Spaces {
         }
     }
 
-    /// Answers with the size first, then writes the bytes.
     pub async fn send_held_package(
         &self,
         mut stream: UnixStream,
@@ -184,7 +162,6 @@ impl Spaces {
         sent
     }
 
-    /// A move waits for its reader to end the space after a whole read.
     async fn package_read(&self, kept: Kept, whole: bool) {
         match kept {
             Kept::Move {
@@ -213,7 +190,7 @@ async fn open_package(path: PathBuf) -> Result<(File, u64)> {
     .await
 }
 
-/// Deletes its file, which the open file still reads.
+/// The open file still reads the deleted file.
 async fn take_package(path: PathBuf) -> Result<(File, u64)> {
     off_runtime::run_io(move || {
         let file = File::open(&path)?;
@@ -224,7 +201,6 @@ async fn take_package(path: PathBuf) -> Result<(File, u64)> {
     .await
 }
 
-/// Answers with `size` first, then writes the bytes.
 async fn send_package(
     stream: &mut UnixStream,
     request_id: u64,
@@ -238,7 +214,6 @@ async fn send_package(
     Ok(())
 }
 
-/// Reads off the runtime.
 async fn copy_package(mut file: File, stream: &mut UnixStream) -> Result<()> {
     loop {
         let (read, chunk) = off_runtime::run_io(move || {
@@ -258,7 +233,6 @@ async fn copy_package(mut file: File, stream: &mut UnixStream) -> Result<()> {
 
 const CHUNK: usize = 64 * 1024;
 
-/// Passes over a file its reader took meanwhile.
 pub fn remove_written_before(directory: &Path, cutoff: SystemTime) -> std::io::Result<()> {
     let entries = match std::fs::read_dir(directory) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),

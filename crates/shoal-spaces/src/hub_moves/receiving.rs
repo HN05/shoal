@@ -1,7 +1,5 @@
-//! The destination's side of a move between joined machines: the package
-//! goes into `shoal internal import-moved`, which continues its spaces
-//! here. A removed space's package the daemon records as removed itself,
-//! since nothing of it opens.
+//! A removed space's package the daemon records as removed itself, since
+//! nothing of it opens.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::process::Stdio;
@@ -25,18 +23,13 @@ use shoal_protocol::model::TakenOver;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub struct Receiving {
-    /// The ticket its claims carry, which a copy lacks.
     pub ticket: Option<MoveTicket>,
     pub resume: bool,
     pub from: String,
-    /// It moves a removed space's record, which stays removed here.
     pub removed: bool,
 }
 
 impl Spaces {
-    /// Answers `request_id` first, then again with how it went, holding
-    /// `guard` until then. The agents of the spaces a move, not a copy,
-    /// brings are told where they are as each space opens.
     pub async fn receive_move(
         &self,
         daemon: &dyn Daemon,
@@ -75,8 +68,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The claims at the hub carry `ticket`. Answers `request_id` with how
-    /// that went, holding `guard` until then.
     async fn receive_removed(
         &self,
         daemon: &dyn Daemon,
@@ -96,7 +87,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The claims at the hub carry `ticket`.
     async fn record_removed(
         &self,
         daemon: &dyn Daemon,
@@ -122,8 +112,7 @@ impl Spaces {
         }
     }
 
-    /// Claims the spaces at the hub as `claim` says. Runs as the user, in
-    /// this daemon's environment.
+    /// Runs as the user, in this daemon's environment.
     pub(super) async fn import_moved(
         &self,
         input: Package<'_>,
@@ -157,26 +146,20 @@ impl Spaces {
 }
 
 pub(super) enum Package<'a> {
-    /// A request's stream, until the caller ends its side.
     Stream(&'a mut UnixStream),
     File(std::fs::File),
 }
 
 impl Spaces {
-    /// Tell the agent of the space `id`, which just opened here, where it
-    /// is when a move's import here claimed it. The restore of its agent,
-    /// which the import queues once the space is prepared, then opens with
-    /// the alert.
+    /// Tells the agent of the space `id`, which a move's import here claimed,
+    /// where it is now. The restore of that agent, which the import queues
+    /// once the space is prepared, opens with the alert.
     pub(crate) async fn tell_arrival(&self, daemon: &dyn Daemon, id: &SpaceId) {
         if let Some(from) = self.arrivals.opened(id) {
             self.tell_moved_here(daemon, id, &from, None).await;
         }
     }
 
-    /// Tell the agent of the space `id`, which moved here from the machine
-    /// named `from`, where it is now, with what its takeover from a package
-    /// continued from, as `taken_over` says, and what stayed on the machine
-    /// it `left`.
     pub(crate) async fn tell_moved_here(
         &self,
         daemon: &dyn Daemon,
@@ -213,7 +196,6 @@ fn arrived_message(space: &Space, from: &str) -> String {
     )
 }
 
-/// Its last line of standard output.
 pub fn reported(output: &std::process::Output) -> Result<ImportedMove> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let last = stdout.lines().rev().find(|line| !line.trim().is_empty());

@@ -9,7 +9,6 @@ use shoal_protocol::hub::routing::VouchedSpace;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
-/// A move of `spaces` to `destination`, or copies of them with `keep`.
 fn order(spaces: &[&SpaceId], destination: MoveDestination, keep: bool) -> MoveOrder {
     MoveOrder {
         spaces: spaces.iter().map(|&id| id.clone()).collect(),
@@ -22,8 +21,6 @@ fn order(spaces: &[&SpaceId], destination: MoveDestination, keep: bool) -> MoveO
     }
 }
 
-/// A caller another machine vouches for, with the permissions of the
-/// space `like` but `admin`.
 async fn vouched_admin(manager: &Fixture, like: &SpaceId, admin: Acting) -> Caller {
     let permissions = manager
         .coordination
@@ -74,8 +71,6 @@ async fn a_space_without_a_recorded_move_moves_to_no_joined_machine() {
     );
 }
 
-/// A caller on another machine has this machine hold a space's package for
-/// it as its `admin` permission allows, and never moves one to a file here.
 #[tokio::test]
 async fn another_machine_s_caller_has_a_package_held_as_admin_allows() {
     let manager = Fixture::new().await;
@@ -129,8 +124,6 @@ fn only_a_copy_of_the_caller_s_own_space_there_takes_a_permission() {
     ));
 }
 
-/// So that the request goes to the machine that runs the space, where its
-/// scope is checked.
 #[tokio::test]
 async fn a_move_of_a_space_neither_here_nor_kept_here_is_refused_as_absent() {
     let manager = Fixture::new().await;

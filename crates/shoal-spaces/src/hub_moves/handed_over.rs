@@ -1,7 +1,3 @@
-//! Continuing here a space another machine handed over as it shut down, or
-//! that the hub took over from a machine that slept, from the package the
-//! hub keeps of it. See `docs/design/hub.md`.
-
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
@@ -20,14 +16,12 @@ use crate::{
 };
 
 impl Spaces {
-    /// Continue here the space `id`, which left the machine named `from`
-    /// for `departure`, from the package the hub keeps of it, and queue its
-    /// agents' restores. Asked again for a space it `claimed` already, as
-    /// once the hub lost its answer, it answers once the space is here and
-    /// prepared, and at once while it is not here: its import recorded the
-    /// space before it claimed it, so this machine removed it since, or the
-    /// import did not open it, which `shoal restore` does. It never imports
-    /// the package again, which would bring back a space removed here.
+    /// Asked again for a space it claimed already, as once the hub lost its
+    /// answer, it answers once the space is here and prepared, and at once
+    /// while it is not here: its import recorded the space before it claimed
+    /// it, so this machine removed it since, or the import did not open it,
+    /// which `shoal restore` does. It never imports the package again, which
+    /// would bring back a space removed here.
     pub async fn continue_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -44,11 +38,9 @@ impl Spaces {
         }
     }
 
-    /// Import the space `id`, which left the machine named `from` for
-    /// `departure`, from the package the hub keeps of it. An import whose
-    /// claim the hub took is this machine's space even when it then fails
-    /// to open, which the user hears of here. Any other failure leaves the
-    /// space on `from`.
+    /// An import whose claim the hub took is this machine's space even when it
+    /// then fails to open, which the user hears of here. Any other failure
+    /// leaves the space on `from`.
     async fn import_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -99,9 +91,6 @@ impl Spaces {
         }
     }
 
-    /// Wait until `space`, which an import or a takeover brought here, is
-    /// prepared: its worktree made and its setup run. A space without a
-    /// worktree has nothing to wait for.
     async fn wait_until_prepared(&self, space: &Space) -> Result<()> {
         if space.worktree().is_none() {
             return Ok(());
@@ -114,8 +103,6 @@ impl Spaces {
     }
 }
 
-/// What a takeover continued a space its package carries from: the
-/// package `own` continued from, which holds the carried space as it was.
 fn from_the_package(own: &TakenOver) -> TakenOver {
     TakenOver {
         packaged_at: own.packaged_at,
