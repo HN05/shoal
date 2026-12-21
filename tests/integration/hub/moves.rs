@@ -10,8 +10,9 @@ use super::routing::{message_with, scope_of};
 use super::shutdowns::{hosting, running, runs_agent};
 use super::support::{
     fixture::{Base, home},
-    git, git_with_identity, install_test_script, printed,
+    git, git_with_identity, install_hook_script, install_test_script, printed,
     prompt::{AnswerOptions, answer},
+    shoal_binary,
     wait::{try_wait_for, wait_for},
 };
 
@@ -640,6 +641,72 @@ fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
         own_spaces(&laptop)
             .iter()
             .all(|space| space["id"] != queued)
+    );
+}
+
+const RESUMING_CLAUDE: &str = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
+
+/// Records the arguments of a restore, and otherwise reports a session
+/// whose transcript a move carries.
+fn resuming_agent() -> String {
+    format!(
+        "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/resumed.tmp\"; mv \"$HOME/resumed.tmp\" \"$HOME/resumed\"; exec sleep 600; fi\n\
+         mkdir -p \"$HOME/.claude/projects/p\"\n\
+         printf '{{\"type\":\"user\"}}\\n' > \"$HOME/.claude/projects/p/moved-session.jsonl\"\n\
+         printf '{{\"session_id\":\"moved-session\"}}' | '{shoal}' internal agent-state idle >/dev/null || exit 3\n\
+         touch \"$HOME/reported\"\n\
+         exec sleep 600\n",
+        shoal = shoal_binary()
+    )
+}
+
+#[test]
+fn a_moved_space_s_restored_agent_opens_with_where_its_space_moved() {
+    let root = home();
+    // The child's setup holds the import open until the parent's restore,
+    // which the import queued before it, has resolved its command.
+    let hook = root.path().join("post-setup.sh");
+    let held_child = format!(
+        "[ \"$(git branch --show-current)\" = child ] || exit 0\n\
+         i=0\n\
+         while [ ! -e '{}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done\n",
+        root.path().join("resumed").display()
+    );
+    install_hook_script(&hook, &held_child);
+    let hub = format!(
+        "{RESUMING_CLAUDE}[hooks]\npost_setup = '{}'\n[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n",
+        hook.display()
+    );
+    // The hub puts the carried transcript where its Claude Code looks.
+    let hub = (&*hub, &[("SHOAL_DEV_USER_FILES", "1")][..]);
+    let hub = hosting(Base::start_with_env(root, hub, "app", &[]));
+    let laptop = hosting(Base::start(home(), RESUMING_CLAUDE, "app", &[]));
+    give_origin(&laptop);
+    join(&laptop, &hub, "laptop");
+    for machine in [&hub, &laptop] {
+        fs::write(machine.root.path().join("agent.sh"), resuming_agent()).unwrap();
+    }
+    let work = workspace(&laptop, "work");
+    let repo = laptop.repo.to_str().unwrap();
+    laptop.ok(&["create", repo, "--branch", "child", "--parent", &work]);
+    let started = laptop.run(&["start", "--in", &work, "--agent", "claude", "--json"]);
+    assert!(started.status.success(), "{}", printed(&started));
+    let reported = laptop.root.path().join("reported");
+    wait_for("the agent's session", || reported.exists().then_some(()));
+
+    let hub_id = hub_machine(&hub);
+    let moved = laptop.ok(&["move", &work, "--machine", &hub_id, "--recursive", "--yes"]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    let resumed = hub.root.path().join("resumed");
+    let resumed = wait_for("the restored agent", || fs::read_to_string(&resumed).ok());
+    assert!(
+        resumed.starts_with("--resume\0moved-session\0"),
+        "{resumed}"
+    );
+    assert!(
+        resumed.contains("moved here from machine laptop"),
+        "{resumed}"
     );
 }
 

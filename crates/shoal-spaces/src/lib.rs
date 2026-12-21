@@ -143,6 +143,7 @@ pub struct Spaces {
     /// restart forgets them, and the hub asks again at the next link.
     retiring_after_moves:
         std::sync::Mutex<std::collections::HashSet<shoal_ids::space_ids::SpaceId>>,
+    arrivals: hub_moves::arrivals::Arrivals,
     /// The sessions followed as events, each read once for all followers.
     pub session_feeds: spaces::following::feeds::Feeds,
     pub records: Arc<dyn daemon::Records>,
@@ -199,6 +200,7 @@ impl Spaces {
             receiving: Default::default(),
             move_steps: Default::default(),
             retiring_after_moves: Default::default(),
+            arrivals: Default::default(),
             session_feeds: Default::default(),
             records,
         }

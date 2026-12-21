@@ -336,6 +336,13 @@ forgets the record. Once the claim stands, the record stays there for
 `shoal restore` whatever fails after it. [One machine per
 space](hub.md#one-machine-per-space) says how the hub keeps that claim.
 
+The daemon queues a `space_moved` alert for each space the move's import
+claimed as the space opens, before the import queues its agent's restore. The
+restore's command resolves with the alert waiting, so the agent's first prompt
+says where the space moved. The daemon keeps the move's source machine only
+while the import runs, so a space that `shoal restore` opens later is not
+told. A copy's agents are not told, since the originals run on.
+
 The source sends the package only once the hub lists the space's parent, as a
 start there waits for it. The destination drops a parent it finds neither
 there nor at the hub, so a parent created just before would otherwise be lost.

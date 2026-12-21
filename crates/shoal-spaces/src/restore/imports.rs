@@ -130,6 +130,7 @@ impl Spaces {
             Ok(()) => {
                 if let Claim::Move(ticket) = &claim {
                     self.import_claimed(&id, ticket).await?;
+                    self.arrivals.claimed(ticket, &id);
                 }
                 Ok(recorded)
             }

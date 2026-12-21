@@ -35,8 +35,8 @@ pub struct Receiving {
 
 impl Spaces {
     /// Answers `request_id` first, then again with how it went, holding
-    /// `guard` until then. Tells the agents of the spaces a move, not a
-    /// copy, brought where they are now.
+    /// `guard` until then. The agents of the spaces a move, not a copy,
+    /// brings are told where they are as each space opens.
     pub async fn receive_move(
         &self,
         daemon: &dyn Daemon,
@@ -51,23 +51,20 @@ impl Spaces {
                 .receive_removed(daemon, stream, request_id, receiving.ticket, guard)
                 .await;
         }
-        let claim = match &receiving.ticket {
-            Some(ticket) => Claim::Move(ticket.clone()),
-            None => Claim::Plain,
+        let (claim, _expected) = match &receiving.ticket {
+            Some(ticket) => (
+                Claim::Move(ticket.clone()),
+                Some(self.arrivals.expect(ticket, &receiving.from)),
+            ),
+            None => (Claim::Plain, None),
         };
         let body = match self
             .import_moved(Package::Stream(&mut stream), &claim, receiving.resume)
             .await
         {
             Ok(mut imported) => {
-                if let ImportedMove::Arrived { arrived, carried } = &mut imported {
+                if let ImportedMove::Arrived { arrived, .. } = &mut imported {
                     (self.add_tree_elsewhere(daemon, &mut arrived.space)).await;
-                    // A copy's agents start as copies, while the originals
-                    // run on.
-                    if receiving.ticket.is_some() {
-                        let arrived = std::iter::once(&arrived.space.id).chain(&*carried);
-                        self.tell_arrived(daemon, arrived, &receiving.from).await;
-                    }
                 }
                 Body::ImportedMove(imported)
             }
@@ -166,14 +163,13 @@ pub(super) enum Package<'a> {
 }
 
 impl Spaces {
-    pub(super) async fn tell_arrived(
-        &self,
-        daemon: &dyn Daemon,
-        arrived: impl Iterator<Item = &SpaceId>,
-        from: &str,
-    ) {
-        for id in arrived {
-            self.tell_moved_here(daemon, id, from, None).await;
+    /// Tell the agent of the space `id`, which just opened here, where it
+    /// is when a move's import here claimed it. The restore of its agent,
+    /// which the import queues once the space is prepared, then opens with
+    /// the alert.
+    pub(crate) async fn tell_arrival(&self, daemon: &dyn Daemon, id: &SpaceId) {
+        if let Some(from) = self.arrivals.opened(id) {
+            self.tell_moved_here(daemon, id, &from, None).await;
         }
     }
 

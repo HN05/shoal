@@ -129,6 +129,7 @@ impl Spaces {
             .context("keep the shoal run commands it carried")?;
         self.adopt_removal(&removed).await?;
         tell_failed_launch(daemon, &removed).await;
+        self.tell_arrival(daemon, id).await;
         let space = (self.find_space(id).await?).context("the space was removed meanwhile")?;
         Ok(RestoredSpace {
             machine: None,

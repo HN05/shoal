@@ -1,6 +1,7 @@
 //! Moves between machines joined to the same hub. See `docs/design/moves.md`
 //! and `docs/design/hub.md`.
 pub mod after_turn;
+pub(crate) mod arrivals;
 pub mod authorization;
 mod delivering;
 mod handed_over;
