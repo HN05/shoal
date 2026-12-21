@@ -159,13 +159,12 @@ impl<'a> AgentHome<'a> {
 
     /// The worktrees its space has access to besides where its agent works.
     fn read_dirs(self) -> impl Iterator<Item = PathBuf> + 'a {
-        let (accesses, workdir) = match self {
-            Self::Workspace(workspace) => (&workspace.accesses, &workspace.workdir),
-            Self::Chat { chat, .. } => (&chat.accesses, &chat.workdir),
+        let accesses: Vec<_> = match self {
+            Self::Workspace(workspace) => workspace.accesses_elsewhere().collect(),
+            Self::Chat { chat, .. } => chat.accesses_elsewhere().collect(),
         };
-        (accesses.iter())
+        (accesses.into_iter())
             .map(|access| &access.worktree)
-            .filter(move |worktree| workdir.worktree().is_none_or(|own| own.id != worktree.id))
             .map(|worktree| {
                 std::fs::canonicalize(&worktree.path).unwrap_or_else(|_| worktree.path.clone())
             })

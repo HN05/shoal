@@ -97,10 +97,11 @@ pub enum Place<'a> {
 }
 
 impl<'a> Place<'a> {
-    fn accesses(self) -> &'a [WorktreeAccess] {
+    /// Its accesses to worktrees other than the one its agent works in.
+    fn accesses_elsewhere(self) -> Vec<&'a WorktreeAccess> {
         match self {
-            Self::Workspace { workspace, .. } => &workspace.accesses,
-            Self::Chat { accesses, .. } => accesses,
+            Self::Workspace { workspace, .. } => workspace.accesses_elsewhere().collect(),
+            Self::Chat { accesses, .. } => accesses.iter().collect(),
         }
     }
 }
@@ -165,14 +166,14 @@ fn system_text(
         system.push(rule.text.clone());
     }
     // After the fields, which a path must not fill in.
-    let reads = reads_fact(place.accesses());
+    let reads = reads_fact(&place.accesses_elsewhere());
     Ok(join(
         [fields.render(&join(system))].into_iter().chain(reads),
     ))
 }
 
-fn reads_fact(accesses: &[WorktreeAccess]) -> Option<String> {
-    let reads: Vec<&WorktreeAccess> = (accesses.iter())
+fn reads_fact(accesses: &[&WorktreeAccess]) -> Option<String> {
+    let reads: Vec<&WorktreeAccess> = (accesses.iter().copied())
         .filter(|access| access.access == Access::Read)
         .collect();
     if reads.is_empty() {

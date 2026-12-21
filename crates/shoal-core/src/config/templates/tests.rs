@@ -203,6 +203,25 @@ fn a_reader_is_told_each_worktree_it_reads_last() {
 }
 
 #[test]
+fn a_space_that_reads_only_its_own_worktree_is_told_of_no_reads() {
+    let settings = settings("");
+    let mut workspace = workspace();
+    workspace.accesses = serde_json::from_value(serde_json::json!([
+        {"worktree": {"id": "id", "number": 1, "path": "/work/topic"}, "access": "read",
+            "hold": true},
+    ]))
+    .unwrap();
+    let place = Place::Workspace {
+        workspace: &workspace,
+        delivery: Delivery::Pushed,
+    };
+    let system = brief(&settings, &"review".into(), place, None)
+        .unwrap()
+        .system;
+    assert!(!system.contains("reads the worktrees"), "{system}");
+}
+
+#[test]
 fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
     let settings = settings("[rules.worker]\ntext = 'Check out {head}.'\n");
     let mut workspace = workspace();

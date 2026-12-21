@@ -182,6 +182,12 @@ impl<R: RepositoryPart> Space<R> {
         self.space_state.work.done.is_some()
     }
 
+    /// Its accesses to worktrees other than the one its agent works in.
+    pub fn accesses_elsewhere(&self) -> impl Iterator<Item = &super::super::WorktreeAccess> {
+        let own = self.workdir.worktree().map(|own| &own.id);
+        (self.accesses.iter()).filter(move |access| Some(&access.worktree.id) != own)
+    }
+
     fn with_repository<P: RepositoryPart>(
         self,
         repository: P,

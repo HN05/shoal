@@ -56,7 +56,7 @@ pub(in crate::cli::commands) fn acting(reading: Reading, reads: Vec<SpaceSelecto
 
 fn text(reads: &Reads) -> String {
     let reader = &reads.reader;
-    let read: Vec<&WorktreeAccess> = (reader.accesses.iter())
+    let read: Vec<&WorktreeAccess> = (reader.accesses_elsewhere())
         .filter(|access| access.access == Access::Read)
         .collect();
     if read.is_empty() {
