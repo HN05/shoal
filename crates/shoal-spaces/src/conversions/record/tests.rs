@@ -33,7 +33,6 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
     let (kept, replaced): (Vec<(String, String)>, _) = (manager.store)
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", "w", "fix")?;
-            // The conversion holds the worktree it removes.
             let removing = crate::state::WorkspaceState::Removing;
             shoal_store::test_support::lifecycles::put_workspace(tx, &"w".into(), removing)?;
             let number = |item| shoal_protocol::item_numbers::ItemNumber {
@@ -71,9 +70,7 @@ async fn a_workspace_becoming_a_chat_keeps_its_threads_and_requests_to_take_acti
         .await
         .unwrap();
     let owned = |item: &str| (item.to_owned(), "w".to_owned());
-    // A request for the worktree's port goes with it.
     assert_eq!(kept, [owned("action"), owned("thread")]);
-    // It decided none of them, and passes none on.
     let released = crate::approvals::Released {
         above: shoal_ids::space_ids::SpaceId::root(),
         requests: Vec::new(),

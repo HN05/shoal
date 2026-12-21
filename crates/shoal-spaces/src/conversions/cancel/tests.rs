@@ -3,9 +3,6 @@ use crate::conversions::pending::tests::{to_chat, to_workspace};
 use crate::conversions::steps::{HandoffState, Step, ToWorkspaceState};
 use crate::stand_in::Fixture;
 
-/// The step of the conversion `pending` of space `id` after a cancel of
-/// the worker operation `operation`, with what follows the cancel, none
-/// when none waited for it.
 async fn cancelled(pending: Pending, operation: &str) -> (Option<FollowUps>, Option<Step>) {
     let manager = Fixture::new().await;
     let id = SpaceId::from("w");
@@ -26,7 +23,6 @@ async fn cancelled(pending: Pending, operation: &str) -> (Option<FollowUps>, Opt
 async fn a_cancel_of_its_preparation_reaches_the_conversion_which_goes_on() {
     let pending = Pending::Workspace(to_workspace());
     let (follow_ups, step) = cancelled(pending, "operation").await;
-    // The conversion goes on as it was, which wakes nothing.
     assert_eq!(follow_ups, Some(FollowUps::default()));
     assert_eq!(step, Some(Step::ToWorkspace(ToWorkspaceState::Creating)));
 }

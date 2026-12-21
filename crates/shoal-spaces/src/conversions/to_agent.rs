@@ -1,5 +1,3 @@
-//! Handing a space's work over to another agent tool: at once for a stopped
-//! or asleep agent, else once the running agent's turn ends.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
@@ -16,7 +14,6 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// In `mode`, else the space's own. Refuses the space's own tool.
     pub async fn convert_agent(
         &self,
         daemon: &dyn Daemon,
@@ -65,8 +62,6 @@ impl Spaces {
         })
     }
 
-    /// Refuses where its mode and the permissions given to it exceed what
-    /// the caller's own space holds.
     pub(super) async fn ensure_taking_held(
         &self,
         daemon: &dyn Daemon,
@@ -85,9 +80,8 @@ impl Spaces {
         .await
     }
 
-    /// Returns whether it went over at once. The hand-overs are held
-    /// throughout, so the relocation, which takes a recorded switch over
-    /// from the end of a turn, never runs it too.
+    /// The hand-overs are held throughout, so the relocation, which takes a
+    /// recorded switch over from the end of a turn, never runs it too.
     async fn switch_agent(
         &self,
         daemon: &dyn Daemon,
@@ -101,9 +95,8 @@ impl Spaces {
     }
 
     /// Call once the hand-overs are held. The switch of a stopped or asleep
-    /// agent is recorded first, under the space's admission claim, so no
-    /// agent starts there while its sessions are copied. A switch that fails
-    /// forgets it.
+    /// agent is recorded first, under the space's admission claim, so no agent
+    /// starts there while its sessions are copied.
     async fn switch_held(
         &self,
         daemon: &dyn Daemon,
@@ -120,7 +113,6 @@ impl Spaces {
             self.follow_up(daemon, follow_ups).await?;
             return Ok(false);
         }
-        // Not one that waits in the agent queue.
         daemon.agents().ensure_replaceable(space).await?;
         let saved = crate::spaces::sessions::newest_saved(&self.saved_entries(&id).await?);
         let execution = (saved.map(|saved| saved.execution)).unwrap_or_else(ExecutionId::generate);
@@ -157,9 +149,6 @@ impl Spaces {
     }
 }
 
-/// Refused as a start under `settings` refuses it, for the daemon that
-/// inherited `inherited`. Takes the
-/// permissions `change` gives over `narrowing`, those of the space's agent.
 pub(super) fn taking(
     narrowing: PermissionsConfig,
     (settings, inherited): (&Effective, &shoal_core::env::Environment),
@@ -182,8 +171,6 @@ pub(super) fn taking(
     })
 }
 
-/// The mode of `space`'s agent when it has none: a worker in a worktree,
-/// else a chat.
 fn default_mode(space: &Space) -> ModeName {
     match space.worktree() {
         Some(_) => ModeName::DEFAULT,

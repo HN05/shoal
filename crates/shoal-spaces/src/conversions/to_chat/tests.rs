@@ -16,7 +16,6 @@ async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
         .unwrap()
 }
 
-/// The refusal of removing the worktree of the workspace `id`.
 async fn refusal(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> String {
     let refused = manager
         .spaces
@@ -169,8 +168,6 @@ async fn restoring_a_recorded_worktree_whose_creation_failed_creates_it_for_its_
     let manager = Fixture::new().await;
     let root = &manager.root;
     let repo = registered(root.path(), &manager).await;
-    // Recorded, with its creation left to come, as a restore whose
-    // creation failed leaves it.
     let new = crate::workspace::NewWorkspace {
         pending: true,
         ..Default::default()
@@ -324,7 +321,6 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
         .unwrap();
 
     assert!(!workspace.path.exists());
-    // The agent carries on where it ran, in a place the chat keeps.
     assert!(manager.closed_places.lock().unwrap().is_empty());
     let checkout = repo.path.clone();
     git(
@@ -360,7 +356,6 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
         .await
         .unwrap();
     assert_ne!(checkpoint.commit, checkpoint.head);
-    // The chat carries the agent on, and no record of the space keeps it.
     let removed = manager.spaces.removed_workspaces().await.unwrap();
     assert!(removed.is_empty(), "{removed:?}");
 }
@@ -465,7 +460,6 @@ async fn a_workspace_built_on_after_the_command_keeps_its_worktree() {
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    // Built on once the conversion was accepted, before the agent's turn ended.
     let selector = SpaceSelector::id(&stacked.id);
     (manager
         .spaces
@@ -567,8 +561,6 @@ async fn a_failed_conversion_leaves_the_workspace_its_record_and_checkpoints() {
     git(&repo.path, &["worktree", "unlock", path]);
     assert!(converted.is_err());
 
-    // Nothing to restore while the workspace exists, which keeps its
-    // checkpoints.
     assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
     let checkpoints = manager
         .spaces
@@ -609,7 +601,6 @@ async fn only_a_conversion_that_restarts_its_agent_moves_it() {
         .unwrap();
     assert!(moves().await.unwrap());
 
-    // A stop holds the chat it becomes for `shoal resume`.
     let space = id.clone();
     (manager.store)
         .write(move |tx| pending::hold(tx, &space))
@@ -617,7 +608,6 @@ async fn only_a_conversion_that_restarts_its_agent_moves_it() {
         .unwrap();
     assert!(!moves().await.unwrap());
 
-    // A relocation moves it until its restart is queued.
     let space = id.clone();
     (manager.store)
         .write(move |db| pending::forget(db, &space))

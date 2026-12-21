@@ -1,5 +1,3 @@
-//! Handing a space's work from one agent tool to another through copies of
-//! its sessions in its attached files. See `docs/design/spaces.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -26,8 +24,6 @@ mod copies;
 
 pub use copies::Listed;
 
-/// Its tool and mode, the model asked of it, the permissions given to it and
-/// the note it is told after its mode's instructions.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Taking {
     pub agent: Agent,
@@ -41,11 +37,7 @@ pub struct Taking {
 }
 
 impl Spaces {
-    /// The recorded conversion keeps any agent from starting there
-    /// meanwhile. Copies the agents' sessions into the attached files and
-    /// saves `taking` in place of `leaving`, if any. The conversion then
-    /// records how `taking` restarts, or ends when a stop held it for
-    /// `shoal resume`.
+    /// The recorded conversion keeps any agent from starting there meanwhile.
     pub async fn hand_off(
         &self,
         daemon: &dyn Daemon,
@@ -66,9 +58,6 @@ impl Spaces {
             .await
     }
 
-    /// `taking` is told what the space is and where the sessions `listed`
-    /// are. Returns the execution `taking` is saved as, `leaving`'s when
-    /// there was one.
     pub(crate) async fn save_taking(
         &self,
         daemon: &dyn Daemon,
@@ -81,8 +70,6 @@ impl Spaces {
         self.carry_out_handoff(daemon, handoff).await
     }
 
-    /// Settles what can fail before `leaving` is stopped, and the last
-    /// session `taking` is saved as.
     async fn plan_handoff(
         &self,
         daemon: &dyn Daemon,
@@ -112,9 +99,8 @@ impl Spaces {
         })
     }
 
-    /// Stops and discards the leaving agent, putting `taking` in its place in
-    /// the transaction that discards it, so a failure keeps the leaving one.
-    /// Only recording the handoff follows.
+    /// Puts `taking` in the leaving agent's place in the transaction that
+    /// discards it, so a failure keeps the leaving one.
     async fn carry_out_handoff(
         &self,
         daemon: &dyn Daemon,
@@ -139,8 +125,6 @@ impl Spaces {
         Ok(execution)
     }
 
-    /// Keeps nothing of it, and discards what a stop saved of it, so
-    /// `taking`, saved with the discard, is the space's only agent.
     async fn retire_leaving(
         &self,
         daemon: &dyn Daemon,
@@ -155,7 +139,6 @@ impl Spaces {
         daemon.agents().hand_over_agent(space, taking).await
     }
 
-    /// Each with the tool the space's settings give it.
     async fn handoff_sides(
         &self,
         daemon: &dyn Daemon,
@@ -178,9 +161,7 @@ impl Spaces {
     }
 }
 
-/// A handoff whose refusals are settled: the agent taking over, staged as
-/// the space's last session under the execution it is saved as, and the
-/// sides it records. Only [`Spaces::plan_handoff`] builds one, and only
+/// Only [`Spaces::plan_handoff`] builds one, and only
 /// [`Spaces::carry_out_handoff`] stops and discards the leaving agent.
 struct Handoff {
     space: crate::model::Space,
@@ -190,8 +171,6 @@ struct Handoff {
 }
 
 impl Taking {
-    /// Saved as `execution`, which ran at `origin`. It starts a new session
-    /// told `told`.
     fn saved(self, execution: ExecutionId, origin: Option<Origin>, told: String) -> LastSession {
         LastSession {
             execution,

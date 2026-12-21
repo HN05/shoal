@@ -14,7 +14,6 @@ fn workspace(preparation: Option<&str>) -> Pending {
     })
 }
 
-/// The workspace record of `decision`, which must have changed it.
 fn changed_workspace(decision: &Decision) -> &ToWorkspace {
     match &decision.record {
         Some(Pending::Workspace(to)) => to,

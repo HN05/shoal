@@ -6,7 +6,6 @@ use crate::model::{LinkedItem, Space, Workdir, Workspace};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
 
-/// A workspace on branch `fix-login` that links issue 7.
 fn workspace() -> Space {
     let mut workspace = Workspace::new_record(
         "repo".into(),
@@ -22,7 +21,6 @@ fn workspace() -> Space {
     Space::from(workspace)
 }
 
-/// A chat in the checkout at `/repos/repo`, without links.
 fn chat() -> Space {
     let mut chat = Space {
         workdir: Workdir::Checkout {

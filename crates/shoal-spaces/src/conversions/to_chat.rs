@@ -1,6 +1,3 @@
-//! Removing the worktree a space's agent works in for every space: the
-//! space becomes a chat once its agent's turn ends, and the agent restarts
-//! in the repository's checkout.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail, ensure};
@@ -18,11 +15,6 @@ use shoal_protocol::removal::WorktreeGoes;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Removes the worktree the agent of `worker` works in for every space,
-    /// once a checkpoint keeps its unsaved files. A running agent carries
-    /// on in the repository's checkout once its turn ends, when the
-    /// worktree goes. A stopped agent's space becomes a stopped chat there,
-    /// and a space whose agent never ran a chat without one.
     pub async fn remove_worked_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -76,8 +68,6 @@ impl Spaces {
         Ok(goes)
     }
 
-    /// The chat the stopped agent `workspace` saved last carries on in,
-    /// stopped. None when no agent ran there.
     async fn stopped_chat(
         &self,
         workspace: &Workspace,
@@ -94,13 +84,9 @@ impl Spaces {
         }))
     }
 
-    /// Refuses while the space converts: a workspace that becomes a chat,
-    /// whose agent carries on there; a chat that became it, whose agent's
-    /// turn end, which another agent's reports would hide, moves it there;
-    /// or a space whose work goes over to another agent tool. Takes the
-    /// agent a conversion restarts once it was handed over, whose restore
-    /// may start before the conversion ends. The caller claims the space's
-    /// agent admission.
+    /// Refuses a chat that became the workspace, since another agent's reports
+    /// would hide the turn end that moves its agent there. The caller claims
+    /// the space's agent admission.
     pub async fn ensure_takes_agents(&self, selector: &SpaceSelector) -> Result<()> {
         let space = self.space(selector).await?;
         let id = space.id.clone();
@@ -125,7 +111,6 @@ impl Spaces {
         }
     }
 
-    /// Its agent runs as `execution`.
     async fn converted_chat(
         &self,
         id: &SpaceId,
@@ -150,9 +135,6 @@ impl Spaces {
         })
     }
 
-    /// Refuses a chat, and a workspace that cannot become one now: one the
-    /// user holds, another builds on, or whose unsaved files no checkpoint
-    /// can keep.
     async fn convertible_workspace(
         &self,
         daemon: &dyn Daemon,

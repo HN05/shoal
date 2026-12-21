@@ -7,7 +7,6 @@ use shoal_store::Write;
 use shoal_store::kinds::Kind as _;
 use shoal_store::watches::Changes;
 
-/// A narrowing that sets every permission.
 fn every_permission() -> serde_json::Value {
     json!({
         "issue_open": "propose", "pr_open": "gate", "issue_other_repositories": "deny",
@@ -19,8 +18,6 @@ fn every_permission() -> serde_json::Value {
     })
 }
 
-/// The narrowings that take the values [`every_permission`] leaves out,
-/// each leaving out the permissions that one sets.
 fn other_permissions() -> [serde_json::Value; 3] {
     [
         json!({"issue_open": "gate", "issue_other_repositories": "propose", "push": "propose",
@@ -32,8 +29,6 @@ fn other_permissions() -> [serde_json::Value; 3] {
     ]
 }
 
-/// Conversions as their rows keep them, which take every part of their
-/// shape.
 pub(crate) fn samples() -> Vec<Pending> {
     let [some, more, rest] = other_permissions();
     let completion = |cause: &str| {
@@ -146,8 +141,6 @@ pub(crate) fn to_agent() -> ToAgent {
     }
 }
 
-/// `pending` after recording it as space `id`'s conversion in `store`,
-/// `edit` and reading it back.
 async fn stored_in(
     store: &shoal_store::Store,
     id: &str,
@@ -318,7 +311,6 @@ async fn a_step_other_than_the_one_found_due_is_not_begun() {
         ["w"],
     );
 
-    // Giving the chat back is due, where the caller checked a hand-over.
     let begun = manager
         .spaces
         .claims

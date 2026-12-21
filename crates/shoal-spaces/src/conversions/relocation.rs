@@ -1,6 +1,3 @@
-//! Restarting a converted space's agent in the new place once its turn
-//! ends, from a fork of its session, or handing the space's work over to
-//! another agent tool.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::{FollowUp, FollowUps};
@@ -37,13 +34,10 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// From the hand-over until the agent's restart in the new place is queued,
-/// or fails to be.
 #[derive(Default)]
 pub struct Relocating(std::sync::Mutex<std::collections::HashSet<SpaceId>>);
 
 impl Relocating {
-    /// Marked until the guard drops.
     pub(crate) fn mark(&self, id: &SpaceId) -> RelocatingMark<'_> {
         self.0.lock().unwrap().insert(id.clone());
         RelocatingMark(self, id.clone())
@@ -64,13 +58,9 @@ impl Drop for RelocatingMark<'_> {
 
 #[derive(Clone, Copy)]
 pub struct ConversionStop {
-    /// The stop keeps them down until `shoal resume`, which keeps the chat a
-    /// conversion makes of the workspace stopped too.
     pub holds: bool,
 }
 
-/// The mode its agent goes on in, the row the chat had, and the execution
-/// its agent runs or ran as.
 struct Converted {
     mode: ModeName,
     chat: ChatRow,
@@ -78,12 +68,11 @@ struct Converted {
 }
 
 impl Spaces {
-    /// A conversion whose step fails is logged and tried again by a later
-    /// pass, and the others go on. Each runs under an operation guard, so
-    /// an update waits for it. The hand-overs stay held until the new
-    /// agent is admitted, so a stop of
-    /// the workspace's agents, which takes them too, comes either before,
-    /// and the relocation reads the conversion as that stop left it, or
+    /// A conversion whose step fails is logged and tried again by a later pass,
+    /// and the others go on. Each runs under an operation guard, so an update
+    /// waits for it. The hand-overs stay held until the new agent is admitted,
+    /// so a stop of the workspace's agents, which takes them too, comes either
+    /// before, and the relocation reads the conversion as that stop left it, or
     /// after the new agent runs, which it stops.
     pub async fn relocate_finished_turns(&self, daemon: &dyn Daemon) -> Result<()> {
         let converting = super::pending::all_conversions(&self.store.state())?;
@@ -97,8 +86,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads the conversion again under the hand-overs, and carries out
-    /// its next step once it is due.
     async fn relocate(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let conversion = super::pending::conversion(&self.store.state(), id)?;
         // A claimed one has a step running.
@@ -123,9 +110,6 @@ impl Spaces {
         claim.release().await
     }
 
-    /// Carries the agent or the work over to the new place, unless a step
-    /// a crash cut off did, and restarts it there. Tells the user of a
-    /// failure, which forgets the conversion.
     async fn hand_over_conversion(
         &self,
         daemon: &dyn Daemon,
@@ -152,8 +136,6 @@ impl Spaces {
         }
     }
 
-    /// Carries the agent or the work over to the new place as `pending`
-    /// asks, which records the restart that follows.
     async fn hand_over_pending(
         &self,
         daemon: &dyn Daemon,
@@ -181,11 +163,8 @@ impl Spaces {
         }
     }
 
-    /// Restarts the agent the conversion handed over, as
-    /// [`super::decide::follows`] decides, then forgets the conversion. Does
-    /// nothing unless the conversion stands at its restart, as one whose
-    /// hand-over failed does not. Safe to repeat after a crash: a restore of
-    /// the space's agent that waits or runs already starts nothing more.
+    /// Safe to repeat after a crash: a restore of the space's agent that waits
+    /// or runs already starts nothing more.
     pub(super) async fn restart_handed_over(
         &self,
         daemon: &dyn Daemon,
@@ -202,8 +181,6 @@ impl Spaces {
             .await
     }
 
-    /// Does what `follows` says of the agent the conversion `pending`
-    /// handed over.
     async fn carry_out_restart(
         &self,
         daemon: &dyn Daemon,
@@ -234,8 +211,6 @@ impl Spaces {
         }
     }
 
-    /// The conversion's record once it stands at its restart, with whether
-    /// the space's agent waits in the queue or runs.
     async fn restart_due(&self, id: &SpaceId) -> Result<Option<(Pending, bool)>> {
         let state = self.store.state();
         let conversion = super::pending::conversion(&state, id)?;
@@ -251,11 +226,6 @@ impl Spaces {
         Ok(Some((conversion.pending, queued || runs)))
     }
 
-    /// Records the step `event` starts under a claim of this daemon run, as
-    /// its decision moves the conversion there, and returns the claim, which
-    /// the step holds until it ends, with the conversion as the step finds
-    /// it. None when the decision starts another step than `expected`, or
-    /// none, or the conversion went.
     pub(super) async fn begin_step(
         &self,
         id: &SpaceId,
@@ -271,11 +241,6 @@ impl Spaces {
             .await
     }
 
-    /// The conversion's next step, once it is due: the agent's restart or
-    /// giving the chat back at once, or a hand-over once the agent ended its
-    /// turn, or its process its run, and the new place is ready, which a
-    /// new workspace is once its setup, or the repair of a setup that
-    /// failed, is over.
     async fn step_due(
         &self,
         daemon: &dyn Daemon,
@@ -306,10 +271,6 @@ impl Spaces {
         }
     }
 
-    /// Whether the hand-over of the space `id`'s agent to its workspace is
-    /// due once it is `prepared`: the workspace is ready and the agent's
-    /// turn ended. A setup that failed waits for its repair, which readies
-    /// it.
     async fn hand_over_due(
         &self,
         daemon: &dyn Daemon,
@@ -323,8 +284,6 @@ impl Spaces {
         self.turn_ended(daemon, id).await
     }
 
-    /// Whether the turn of the agent that runs for the space `id`, which a
-    /// chat that became the workspace gave it, ended.
     async fn turn_ended(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         daemon
             .executions()
@@ -332,9 +291,8 @@ impl Spaces {
             .await
     }
 
-    /// Post-setup hook included. One no longer followed ended long before,
-    /// unless a restart cut it off, which keeps its record until the
-    /// daemon that resumes it ends it.
+    /// A preparation no longer followed ended long before, unless a restart cut
+    /// it off, which keeps its record until the daemon that resumes it ends it.
     fn preparation_over(&self, id: &SpaceId, operation: Option<&str>) -> bool {
         let Some(operation) = operation else {
             return true;
@@ -343,8 +301,7 @@ impl Spaces {
     }
 
     /// Kept beyond the operation's own record, which goes some time after it
-    /// ends and with the daemon. A workspace without such a conversion keeps
-    /// nothing.
+    /// ends and with the daemon.
     pub async fn keep_preparation_end(&self, id: &SpaceId, operation: &str, ended: &Ended) {
         let hook_failure = match ended {
             Ended::Failed(Failure::HookFailed { message }) => Some(message.clone()),
@@ -360,8 +317,6 @@ impl Spaces {
         }
     }
 
-    /// Tells the user that the post-setup hook failed with `failure`, so
-    /// the agent stays stopped in the workspace for `shoal resume`.
     async fn tell_failed_hook(
         &self,
         daemon: &dyn Daemon,
@@ -385,9 +340,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Keeps the agent as [`Self::hand_over`] does. A hand-over that fails
-    /// leaves the agent running where it was and the conversion pending, to
-    /// try again.
+    /// A hand-over that fails leaves the agent running where it was and the
+    /// conversion pending, to try again.
     async fn relocate_to_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -400,8 +354,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// As `shoal resume` does, where the agent ran at `restart`'s origin or
-    /// in a background place.
     async fn restart_in_workspace(&self, id: &SpaceId, restart: &Restart) -> Result<()> {
         restore_workspace(
             (&self.paths, self.config.inherited()),
@@ -412,8 +364,6 @@ impl Spaces {
         .await
     }
 
-    /// As [`Self::hand_off`] does, once the agent `execution` runs or ran
-    /// ended its turn.
     pub(super) async fn switch_after_turn(
         &self,
         daemon: &dyn Daemon,
@@ -425,7 +375,6 @@ impl Spaces {
         self.hand_off(daemon, id, leaving, taking).await
     }
 
-    /// Queues the restore `restart` names, and starts it at once.
     async fn queue_restart(
         &self,
         daemon: &dyn Daemon,
@@ -444,12 +393,8 @@ impl Spaces {
             .map(drop)
     }
 
-    /// Runs with the hand-overs held. A stop that keeps the agents down holds
-    /// a conversion into a chat. The agent of a chat that became the
-    /// workspace, which the stop finds nowhere else, is handed over to it,
-    /// once its session is kept as the workspace's last session, which
-    /// `shoal resume` continues. Returns whether it had such an agent. A
-    /// stop within `handovers` held finds them held already.
+    /// Runs with the hand-overs held. A stop within `handovers` held finds them
+    /// held already.
     pub async fn stop_converting_agent(
         &self,
         daemon: &dyn Daemon,
@@ -464,8 +409,7 @@ impl Spaces {
         }
     }
 
-    /// Call once the hand-overs are held. Hands the agent over under the
-    /// claim of that step, which it records first.
+    /// Call once the hand-overs are held.
     async fn settle_for_stop(
         &self,
         daemon: &dyn Daemon,
@@ -509,7 +453,6 @@ impl Spaces {
         Ok(true)
     }
 
-    /// As [`Self::stop_converting_agent`] does, within `handovers`.
     pub async fn hand_over_before_removal(
         &self,
         daemon: &dyn Daemon,
@@ -525,9 +468,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Keeps the chat the workspace becomes, or the agent tool that takes
-    /// its work over, stopped, as a stop keeps that agent down until `shoal
-    /// resume`.
     async fn hold_converting_agent(&self, id: &SpaceId) -> Result<()> {
         let id = id.to_owned();
         (self.store)
@@ -535,14 +475,8 @@ impl Spaces {
             .await
     }
 
-    /// Keeps what carries on first, then stops the agent where it ran and
-    /// forgets the scope the agent carried there. What carries on is the
-    /// agent's session as the workspace's last session under its execution,
-    /// marked converted, or else the agent tool that takes the work over
-    /// from copies of its sessions. It is saved before the conversion moves
-    /// on, so a failure leaves it to be tried again. The conversion then
-    /// records how the agent restarts, unless it `restarts` not, as after a
-    /// stop, which ends the conversion.
+    /// What carries on is saved before the conversion moves on, so a failure
+    /// leaves it to be tried again.
     async fn hand_over(
         &self,
         daemon: &dyn Daemon,
@@ -574,9 +508,6 @@ impl Spaces {
         self.follow_up(daemon, follow_ups).await
     }
 
-    /// Saves `leaving`'s session to carry on forked in the new place, in
-    /// the mode with the permissions `carried_on` names. Returns the
-    /// execution it is saved under, none when no agent left.
     async fn save_forked(
         &self,
         daemon: &dyn Daemon,
@@ -595,7 +526,6 @@ impl Spaces {
         Ok(Some(saved))
     }
 
-    /// With the session it continues.
     async fn converted_agent(&self, id: &SpaceId, chat: &ConvertedChat) -> Result<Leaving> {
         Ok(Leaving {
             agent: chat.agent.clone(),
@@ -605,8 +535,6 @@ impl Spaces {
         })
     }
 
-    /// The one that runs or ran as `execution`, with the session it
-    /// continues, else the one the space saved last.
     async fn leaving_agent(
         &self,
         id: &SpaceId,
@@ -625,9 +553,6 @@ impl Spaces {
         }))
     }
 
-    /// With where it ran in a terminal host: as its execution records it
-    /// while it runs, else as its last session kept it when it exited. None
-    /// once neither does.
     async fn converting_agent(
         &self,
         id: &SpaceId,
@@ -644,7 +569,6 @@ impl Spaces {
         Ok(last.map(|last| (last.agent, last.origin)))
     }
 
-    /// The last session `execution` of the space `id` kept, if it kept one.
     async fn last_session_of(
         &self,
         id: &SpaceId,
@@ -657,10 +581,6 @@ impl Spaces {
         }))
     }
 
-    /// Records the agent whose work carries on, read before the removal
-    /// stops it. Then stops the agent and removes the worktree as `shoal
-    /// rm` does, whose commit makes the space the chat and records the
-    /// agent's restart there.
     async fn relocate_to_chat(&self, daemon: &dyn Daemon, id: &SpaceId, to: ToChat) -> Result<()> {
         let leaving = Some(self.converted_agent(id, &to.chat).await?);
         let space = id.to_owned();
@@ -671,9 +591,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// Saves the leaving agent's session to carry on in the chat, forked and
-    /// told what the space is now. Then restarts it in the repository's
-    /// checkout through the agent queue when it `restarts`.
     async fn restart_in_chat(
         &self,
         daemon: &dyn Daemon,
@@ -695,9 +612,6 @@ impl Spaces {
         self.queue_restart(daemon, id, &restart).await
     }
 
-    /// While the agent runs, the one it reported last, or else carried from
-    /// the agent it restored. Otherwise as its last session kept it when it
-    /// exited, or as its record kept it when `shoal stop` stopped it.
     async fn latest_session(
         &self,
         id: &SpaceId,
@@ -721,7 +635,6 @@ impl Spaces {
             }))
     }
 
-    /// Forgets the conversion, which is not tried again.
     async fn report_failed_relocation(
         &self,
         daemon: &dyn Daemon,
@@ -783,15 +696,10 @@ impl Spaces {
     }
 }
 
-/// The restart a hand-over recorded, which every hand-over that restarts
-/// the agent records.
 fn recorded(restart: Option<&Restart>) -> Result<&Restart> {
     restart.ok_or_else(|| anyhow::anyhow!("the hand-over recorded no restart"))
 }
 
-/// `leaving` continues from a fork of its session in the space it
-/// converted, in `mode` with `model` and the permissions `narrowing` gives
-/// it.
 fn forked(
     leaving: Leaving,
     mode: ModeName,
@@ -814,8 +722,6 @@ fn forked(
     }
 }
 
-/// As `shoal resume` does, where the agent ran at `origin` or in a
-/// background place.
 async fn restore_workspace(
     (paths, inherited): (&crate::paths::Paths, &shoal_core::env::Environment),
     id: &SpaceId,

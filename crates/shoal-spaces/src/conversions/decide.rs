@@ -1,37 +1,20 @@
-//! The decisions of a conversion: pure functions of where it stands, its
-//! record and an event, which return its next state, its record's change
-//! and the step that follows.
 use super::pending::{Pending, Restart, ToAgent, ToChat, ToWorkspace};
 use super::steps::{HandoffState, Step, ToWorkspaceState};
 use crate::spaces::sessions::Leaving;
 
-/// What happens to a conversion: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event<'a> {
-    /// The new workspace's preparation `0` started.
     PreparationStarted(&'a str),
-    /// The preparation `operation` ended, its post-setup hook failing with
-    /// `hook_failure` when it did.
     PreparationEnded {
         operation: &'a str,
         hook_failure: Option<&'a str>,
     },
-    /// A stop keeps the agent that carries on down until `shoal resume`.
     Held,
-    /// The step that follows is due: the agent's turn ended and the new
-    /// place is ready, a stop hands the agent over now, or a chat is given
-    /// back.
     Proceed,
-    /// The new workspace's worktree was not made.
     WorktreeFailed,
-    /// Cancel the conversion.
     Cancel,
-    /// Giving the chat back failed, which is not tried again.
     UndoFailed,
-    /// The workspace went back to preparing, as a retried creation or
-    /// setup takes it.
     PreparationRetried,
-    /// The hand-off into a chat read the agent whose work carries on there.
     Leaving(Option<&'a Leaving>),
     WorkspaceReplaced {
         restore_queued: bool,
@@ -39,35 +22,24 @@ pub enum Event<'a> {
     HandedOver(Option<&'a Restart>),
 }
 
-/// What a decision changes, and the step the shell carries out after the
-/// commit.
 #[derive(Debug, Clone)]
 pub struct Decision {
     pub next: Next,
-    /// The record, when the decision changed it.
     pub record: Option<Pending>,
     pub effect: Option<Effect>,
 }
 
-/// Where the conversion goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
     Stay,
     Move(Step),
-    /// It is over, with nothing left to undo.
     Finish,
 }
 
-/// The step that follows a decision, recorded as the state it moved to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
-    /// Hand the agent or the work over to the new place.
     HandOver,
-    /// Remove the new workspace's worktree and give the chat back, once
-    /// its preparation is over.
     GiveChatBack,
-    /// Restart the agent in the new place as [`follows`] decides, then
-    /// forget the conversion.
     Restart,
 }
 
@@ -103,8 +75,6 @@ impl Decision {
     }
 }
 
-/// How `event` changes the conversion that stands at `step` and carries
-/// `pending`.
 pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
     match (step, pending) {
         (Step::ToWorkspace(state), Pending::Workspace(to)) => to_workspace(*state, to, event),
@@ -115,10 +85,11 @@ pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
     }
 }
 
-/// Its point of no return is its worktree's creation: a worktree that
-/// failed gives the chat back, since nothing ran there. Once the worktree
-/// exists, a cancel lets the conversion go on, and the workspace waits for
-/// its setup, or for the repair of a setup a cancel cut off.
+/// The point of no return of a chat's conversion into a workspace is its
+/// worktree's creation: a worktree that failed gives the chat back, since
+/// nothing ran there. Once the worktree exists, a cancel lets the conversion go
+/// on, and the workspace waits for its setup, or for the repair of a setup a
+/// cancel cut off.
 fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) -> Decision {
     use ToWorkspaceState::{
         Creating, HandingOver, Prepared, Preparing, Repairing, Restarting, Undoing,
@@ -191,21 +162,13 @@ fn to_workspace(state: ToWorkspaceState, to: &ToWorkspace, event: &Event<'_>) ->
     }
 }
 
-/// Whether giving the chat back may hold its workspace for removal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GiveBack {
     Hold,
-    /// A retried creation or setup took the workspace over, and the
-    /// conversion no longer gives the chat back.
     TakenOver,
-    /// These executions of the workspace, besides the chat's agent, still
-    /// run, whose records giving the chat back would forget.
     Busy(Vec<String>),
 }
 
-/// Whether the conversion, which stands at `step`, may hold its workspace
-/// to give the chat back, while the workspace records `others`, its
-/// executions besides the chat's agent.
 pub fn give_back(step: Option<Step>, others: Vec<String>) -> GiveBack {
     if step != Some(Step::ToWorkspace(ToWorkspaceState::Undoing)) {
         return GiveBack::TakenOver;
@@ -216,10 +179,10 @@ pub fn give_back(step: Option<Step>, others: Vec<String>) -> GiveBack {
     }
 }
 
-/// Its point of no return is the hand-off: until then, nothing has
-/// changed, and a cancel only forgets it. The chat restarts its agent even
-/// when a stop held it, since its restart keeps the session that carries
-/// on, which the removal's commit could not.
+/// The point of no return of a workspace's conversion into a chat is the
+/// hand-off: until then, nothing has changed, and a cancel only forgets it. The
+/// chat restarts its agent even when a stop held it, since its restart keeps
+/// the session that carries on, which the removal's commit could not.
 fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
     let moved = Step::ToChat;
     match (state, event) {
@@ -250,8 +213,6 @@ fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
     }
 }
 
-/// As [`to_chat`]. The switch of a stopped agent hands its work over
-/// from where it waits.
 fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
     let moved = Step::ToAgent;
     match (state, event) {
@@ -281,8 +242,6 @@ fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
     }
 }
 
-/// A conversion that acts once the agent's turn ends: `held` gives its
-/// record once a stop held it, and `moved` its step at a state.
 fn after_turn(
     state: HandoffState,
     event: &Event<'_>,
@@ -302,25 +261,16 @@ fn after_turn(
     }
 }
 
-/// What the restart of a handed-over agent does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Follows {
-    /// Restart it in the new place, a chat saving first the session that
-    /// carries on.
     Restart,
-    /// A chat saves the session that carries on, which stays stopped for
-    /// `shoal resume`, as the stop that held it asked.
     KeepStopped,
-    /// The new workspace's post-setup hook failed: tell the user, who
-    /// resumes the agent once it is repaired.
     TellHookFailure,
-    /// A restore of the space's agent waits in the queue or runs, as a
-    /// restart that a crash cut off before its end left it.
+    /// A restore of the space's agent waits in the queue or runs, as a restart
+    /// that a crash cut off before its end left it.
     Restarted,
 }
 
-/// What the restart of the agent `pending` hands over does, while the
-/// space's agent is `present`: queued to start, or running.
 pub fn follows(pending: &Pending, present: bool) -> Follows {
     if present {
         return Follows::Restarted;

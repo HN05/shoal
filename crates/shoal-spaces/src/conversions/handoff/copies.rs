@@ -1,6 +1,5 @@
-//! Which sessions of a space a handoff copies into its attached files, and
-//! how it lists them for the new tool. A session is copied again only when
-//! its files changed since an earlier handoff copied them.
+//! A session is copied again only when its files changed since an earlier
+//! handoff copied them.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{collections::BTreeMap, path::Path, path::PathBuf};
@@ -16,8 +15,6 @@ use shoal_protocol::integrations::IntegrationKind;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{self, Environments, ReportedSession, SpaceSessions};
 
-/// The copy of its conversation and how many other files of it were copied,
-/// or why its files are not here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     pub agent: Agent,
@@ -28,8 +25,6 @@ pub struct Listed {
     pub missing: Option<String>,
 }
 
-/// As its tool keeps it now: its path in the tool's session directory, its
-/// path here and its length.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Present {
     pub relative: PathBuf,
@@ -45,8 +40,6 @@ enum Located {
 }
 
 impl Spaces {
-    /// Oldest first, once the ones whose files changed since a handoff
-    /// copied them are copied again.
     pub(crate) async fn copy_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -105,7 +98,6 @@ fn locate(
         .collect()
 }
 
-/// In the first of `environments` that has them.
 fn located(
     reported: &ReportedSession,
     integration: IntegrationKind,
@@ -124,7 +116,6 @@ fn located(
     }
 }
 
-/// With their lengths now. One gone meanwhile drops out.
 fn present(found: &transcripts::Found) -> Vec<Present> {
     (found.files.files.iter())
         .filter_map(|relative| {
@@ -140,8 +131,6 @@ fn present(found: &transcripts::Found) -> Vec<Present> {
         .collect()
 }
 
-/// Compares with what the handoff copies among `attached` last copied of
-/// it: a file it never copied, or one whose length changed.
 pub fn changed_since_copied(
     session: &AgentSessionId,
     files: &[Present],
@@ -158,8 +147,6 @@ pub fn changed_since_copied(
     })
 }
 
-/// By session, then by the session file each copies, the newest copy of
-/// each.
 fn copied_files(
     attached: &[AttachedFile],
 ) -> BTreeMap<&AgentSessionId, BTreeMap<&PathBuf, &AttachedFile>> {
@@ -208,8 +195,6 @@ fn session_copies(
         .collect()
 }
 
-/// In the order they were first copied, each with the newest copy of its
-/// conversation, then the `missing` ones that no copy holds.
 pub fn listing(attached: &[AttachedFile], missing: Vec<Listed>) -> Vec<Listed> {
     let copied = copied_files(attached);
     let mut first_copied: Vec<(i64, Listed)> = copied

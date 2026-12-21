@@ -26,9 +26,6 @@ use crate::{
 };
 use shoal_daemon_base::signals::Wake;
 
-/// The agent still runs where the space was, until its turn ends. Its
-/// operation keeps its kind in a column, and its record tells the kinds
-/// apart by their fields.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Pending {
@@ -37,64 +34,46 @@ pub enum Pending {
     Agent(ToAgent),
 }
 
-/// A chat that became a workspace. The row the chat had gives its running
-/// agent, and gives the chat back should the workspace's worktree fail. The
-/// agent runs as `execution`, whose session files hold its session and
-/// under which its last session in the workspace is kept.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToWorkspace {
     pub mode: ModeName,
     pub chat: Box<ChatRow>,
     pub execution: ExecutionId,
-    /// The agent waits for this preparation to end, post-setup hook
-    /// included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preparation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_failure: Option<String>,
-    /// A stop that keeps the agent down until `shoal resume` held it, as
-    /// when a move's step kept the stop from handing it over: the hand-over
-    /// then leaves it stopped.
+    /// A stop that keeps the agent down until `shoal resume` held it, as when a
+    /// move's step kept the stop from handing it over: the hand-over then
+    /// leaves it stopped.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    /// Recorded by the hand-over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<Box<Restart>>,
 }
 
-/// The agent's details outlive its execution, as when the agent exits
-/// first. A stop that keeps the workspace's agents down until `shoal
-/// resume` `held` it: the workspace still becomes the chat, which stays
-/// stopped.
+/// The agent's details outlive its execution, as when the agent exits first.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToChat {
     pub chat: Box<ConvertedChat>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    /// The agent whose work carries on in the chat, which the hand-off
-    /// records before the removal forgets the executions that report its
-    /// session.
+    /// The hand-off records it before the removal forgets the executions that
+    /// report its session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaving: Option<Box<Leaving>>,
 }
 
-/// Runs once the turn of the agent `execution` runs ends. A stop that keeps
-/// that agent down until `shoal resume` `held` it: `taking` then waits
-/// stopped too.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ToAgent {
     pub execution: ExecutionId,
     pub taking: Box<Taking>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
-    /// Recorded by the hand-off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<Box<Restart>>,
 }
 
-/// How the agent restarts once it was handed over: as the execution the
-/// session it continues, or the agent tool that takes over, is saved
-/// under, where it ran.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Restart {
     pub execution: ExecutionId,
@@ -103,8 +82,6 @@ pub struct Restart {
 }
 
 impl Pending {
-    /// Rather than leave it for `shoal resume`: true unless a stop held it or
-    /// the new workspace's post-setup hook failed.
     pub fn restarts_agent(&self) -> bool {
         match self {
             Self::Workspace(to) => to.hook_failure.is_none() && !to.held,
@@ -112,7 +89,6 @@ impl Pending {
         }
     }
 
-    /// The kind of its operation.
     pub fn kind(&self) -> SpaceOperationKind {
         match self {
             Self::Workspace(_) => SpaceOperationKind::ToWorkspace,
@@ -140,19 +116,15 @@ impl<'de> Deserialize<'de> for Pending {
     }
 }
 
-/// A space's conversion as its operation records it: where it stands, what
-/// it carries and whether a step of it runs.
 #[derive(Debug, Clone)]
 pub struct Conversion {
     pub id: OperationId,
     pub step: Step,
     pub pending: Pending,
-    /// A step of it runs under a claim of this daemon run.
     pub claimed: bool,
 }
 
 impl Conversion {
-    /// Refuses a state its kind lacks, and a record of another kind.
     fn read(operation: &SpaceOperationRecord) -> Result<Self> {
         let step = match operation.kind {
             SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
@@ -184,8 +156,6 @@ impl Conversion {
     }
 }
 
-/// Its agent, the execution it ran as, whose session it carries on, the
-/// place it ran in, its mode and the permissions given to it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ConvertedChat {
     pub agent: Agent,
@@ -195,8 +165,6 @@ pub struct ConvertedChat {
     pub narrowing: PermissionsConfig,
 }
 
-/// Records the conversion of the space `id` in its first step, refusing a
-/// space that converts already.
 pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<OperationId> {
     shoal_protocol::target_checks::conversion::require_available(
         "the space",
@@ -207,19 +175,16 @@ pub fn record(tx: &Write<'_>, id: &SpaceId, pending: &Pending) -> Result<Operati
     Ok(SpaceOperations::start(tx, id, pending.kind(), step, record))
 }
 
-/// The space's conversion, while it runs.
 pub fn conversion(state: &State, id: &SpaceId) -> Result<Option<Conversion>> {
     let found = operation_kinds::of_subject::<SpaceOperations>(state, id).into_iter();
     let mut converting = found.filter(|operation| operation.kind.converts());
     converting.next().map(Conversion::read).transpose()
 }
 
-/// One whose agent has yet to start in the new place.
 pub fn pending(state: &State, id: &SpaceId) -> Result<Option<Pending>> {
     Ok(conversion(state, id)?.map(|conversion| conversion.pending))
 }
 
-/// The spaces that convert, with their conversions, oldest first.
 pub fn all_conversions(state: &State) -> Result<Vec<(SpaceId, Conversion)>> {
     (operation_kinds::all::<SpaceOperations>(state).into_iter())
         .filter(|operation| operation.kind.converts())
@@ -227,7 +192,6 @@ pub fn all_conversions(state: &State) -> Result<Vec<(SpaceId, Conversion)>> {
         .collect()
 }
 
-/// Each change of a conversion into a workspace, as its space.
 pub fn converting_interest() -> Interest {
     Interest::all::<Converting>()
 }
@@ -248,8 +212,6 @@ impl Route for Converting {
     }
 }
 
-/// The chats that became workspaces, until each one's agent is handed
-/// over there.
 pub fn converting_to_workspaces(state: &State) -> Vec<SpaceId> {
     let kind = SpaceOperationKind::ToWorkspace;
     (operation_kinds::of_kind::<SpaceOperations>(state, kind).into_iter())
@@ -257,9 +219,6 @@ pub fn converting_to_workspaces(state: &State) -> Vec<SpaceId> {
         .collect()
 }
 
-/// Decides how `event` changes the space's conversion and records what the
-/// decision changed, returning the decision, or none without a
-/// conversion.
 pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<Decision>> {
     let Some(conversion) = conversion(&tx.state(), id)? else {
         return Ok(None);
@@ -269,7 +228,6 @@ pub fn change(tx: &Write<'_>, id: &SpaceId, event: &Event<'_>) -> Result<Option<
     Ok(Some(decision))
 }
 
-/// Records what `decision` changed of `conversion`.
 pub fn apply(tx: &Write<'_>, conversion: &Conversion, decision: &Decision) -> Result<()> {
     let id = conversion.id;
     match decision.next {
@@ -289,8 +247,6 @@ pub fn apply(tx: &Write<'_>, conversion: &Conversion, decision: &Decision) -> Re
     }
 }
 
-/// Moves the operation `id` from `from` to `to`, which its decision,
-/// read and recorded in one transaction, chose.
 fn transition(tx: &Write<'_>, id: OperationId, from: Step, to: Step) -> Result<()> {
     let moved = match (from, to) {
         (Step::ToWorkspace(from), Step::ToWorkspace(to)) => {
@@ -311,11 +267,6 @@ fn transition(tx: &Write<'_>, id: OperationId, from: Step, to: Step) -> Result<(
     Ok(())
 }
 
-/// Records that `claim` carries out the step `event` starts, as its
-/// decision moves the conversion there, returning the conversion with what
-/// it now holds. None when the decision starts another step than
-/// `expected`, which its caller checked was due, or none, or without a
-/// conversion.
 pub fn begin_step(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -342,21 +293,15 @@ pub fn begin_step(
     }))
 }
 
-/// The agent's restart in the workspace waits for its end.
 pub fn record_preparation(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<FollowUps> {
     change(tx, id, &Event::PreparationStarted(operation))?;
     Ok(waits_for_turn())
 }
 
-/// The relocation waits for the agent's turn to end, which it may have
-/// already.
 fn waits_for_turn() -> FollowUps {
     FollowUps::wake(Wake::Agents)
 }
 
-/// Records why its post-setup hook failed, when it did. An end reported
-/// before the conversion recorded its preparation, which starts first,
-/// records that preparation too.
 pub fn record_prepared(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -370,7 +315,6 @@ pub fn record_prepared(
     change(tx, id, &ended).map(drop)
 }
 
-/// The agent that carries on stays stopped once the conversion is made.
 pub fn hold(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     change(tx, id, &Event::Held).map(drop)
 }
@@ -384,12 +328,10 @@ pub fn handed_over(tx: &Write<'_>, id: &SpaceId, restart: Option<&Restart>) -> R
     change(tx, id, &Event::HandedOver(restart)).map(drop)
 }
 
-/// The agent whose work carries on in the chat a workspace becomes.
 pub fn record_leaving(tx: &Write<'_>, id: &SpaceId, leaving: Option<&Leaving>) -> Result<()> {
     change(tx, id, &Event::Leaving(leaving)).map(drop)
 }
 
-/// Runs once its agent restarted in the new place, or it failed for good.
 pub fn forget(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(conversion) = conversion(&tx.state(), id)? {
         SpaceOperations::finish(tx, conversion.id);
@@ -397,10 +339,9 @@ pub fn forget(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Records only while the workspace is ready and the agent's execution
-/// runs, as a stop, which first reserves the workspace, has not ended it.
-/// A `held` conversion, which leaves the chat stopped, records only while
-/// no agent runs.
+/// Records only while the workspace is ready and the agent's execution runs, as
+/// a stop, which first reserves the workspace, has not ended it. A `held`
+/// conversion, which leaves the chat stopped, records only while no agent runs.
 pub fn record_chat_conversion(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -434,7 +375,6 @@ pub fn record_chat_conversion(
     Ok(waits_for_turn())
 }
 
-/// Records only while that agent's execution runs.
 pub fn record_agent_switch(
     tx: &Write<'_>,
     id: &SpaceId,

@@ -8,7 +8,6 @@ use shoal_protocol::integrations::IntegrationKind;
 
 use super::{Listed, Present, changed_since_copied, listing};
 
-/// The handoff copy `id` of `file` of claude's `session`, `bytes` long.
 fn copy(id: i64, session: &str, file: &str, bytes: u64) -> AttachedFile {
     AttachedFile {
         id,

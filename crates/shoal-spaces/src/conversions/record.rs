@@ -1,5 +1,3 @@
-//! The store side of a conversion: giving a space a worktree's row or
-//! taking it away.
 use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,8 +23,6 @@ use crate::{
 };
 use shoal_protocol::scope_tokens::ScopeToken;
 
-/// The chat's row, which a failed conversion gives back: where it ran and
-/// how its agent ran, its agent's scope token and its completion.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ChatRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -37,7 +33,6 @@ pub struct ChatRow {
     columns: ChatColumns,
 }
 
-/// The chat's columns that name where it ran and how its agent ran.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct ChatColumns {
     id: SpaceId,
@@ -48,7 +43,6 @@ struct ChatColumns {
     narrowing: PermissionsConfig,
 }
 
-/// The chat's completion, with its cleanup error and cause.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct KeptCompletion {
     record: StoredCompletion,
@@ -58,22 +52,18 @@ struct KeptCompletion {
 }
 
 impl ChatRow {
-    /// The permissions `--permission` gave the chat's agent.
     pub fn narrowing(&self) -> PermissionsConfig {
         self.columns.narrowing
     }
 
-    /// The scope token the chat's agent ran with.
     pub fn scope_token(&self) -> Option<&ScopeToken> {
         self.scope_token.as_ref()
     }
 }
 
-/// Does nothing when a stop saved the chat meanwhile. The chat's threads,
-/// approval requests and unread messages become the workspace's, and its
-/// agent's scope token, which it keeps, acts for the workspace until the
-/// agent restarts there. Returns the row the chat had and the execution its
-/// agent runs as.
+/// Does nothing when a stop saved the chat meanwhile. The chat's agent's scope
+/// token, which it keeps, acts for the workspace until the agent restarts
+/// there.
 pub fn replace_chat(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -91,11 +81,9 @@ pub fn replace_chat(
     Ok((row, execution))
 }
 
-/// The agent restarts under a scope of its own, so the chat's `token`
-/// goes. So do the tokens the chat issued, as a workspace's exported
-/// environments go with its worktree when it becomes a chat. The
-/// conversion moves on to the agent's restart as `restart` says, which
-/// changes the space's agent.
+/// The agent restarts under a scope of its own, so the chat's `token` goes. So
+/// do the tokens the chat issued, as a workspace's exported environments go
+/// with its worktree when it becomes a chat.
 pub fn relocated_chat(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -110,9 +98,6 @@ pub fn relocated_chat(
     Ok(FollowUps::wake(Wake::Agents))
 }
 
-/// The workspace's completion, threads, approval requests and unread
-/// messages return to the chat. Of its scope tokens only the chat's own
-/// stays. The chat's agent runs on as the space's agent.
 pub fn restore_chat(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -131,11 +116,8 @@ pub fn restore_chat(
     Ok(FollowUps::wake(Wake::Agents).and(reads_ended))
 }
 
-/// The chat's agent restarts in its repository's checkout as `restart`,
-/// as the conversion's next step, and the worktree goes for every space. The workspace's threads, unread messages and
-/// action requests become the chat's, and what only a workspace has goes
-/// with its row. The requests the workspace decided pass on to new
-/// deciders, since a stopped chat decides none.
+/// The requests the workspace decided pass on to new deciders, since a stopped
+/// chat decides none.
 pub fn replace_workspace(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -158,9 +140,6 @@ pub fn replace_workspace(
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
-/// The CI job's workspace `id` waits again as the space of its `task`, whose
-/// claim gave way before the job started. What only a workspace has goes
-/// with its row, the job's claim included.
 pub fn return_to_task(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -180,10 +159,6 @@ pub fn return_to_task(
     Ok(FollowUps::call(FollowUp::PassOnReleased(released)).and(reads_ended))
 }
 
-/// The space keeps no worktree, nor the ports and permits that went with
-/// it, nor pending reviews of its work, which none could submit without
-/// it, and what built on it builds on its base. Returns what tells the
-/// spaces that read it.
 fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     records.leases().release_ports_and_permits(tx, id);
     records.reviews().cancel_pending_reviews_of(tx, id)?;
@@ -199,9 +174,6 @@ fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     Ok(reads_ended)
 }
 
-/// The worktree of the space `id` goes for every space, with the ports and
-/// permits that went with it and pending reviews of its work. Returns what
-/// tells the other spaces with access to it that their access ended.
 fn remove_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     records.leases().release_ports_and_permits(tx, id);
     records.reviews().cancel_pending_reviews_of(tx, id)?;
@@ -214,15 +186,14 @@ fn remove_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     Ok(told)
 }
 
-/// The chat's `kept` completion takes the place of the workspace's, which
-/// it replaces rather than withdraws: a withdrawal journals at the commit,
-/// after the completion that follows it.
+/// The chat's `kept` completion replaces the workspace's rather than withdraws
+/// it: a withdrawal journals at the commit, after the completion that follows
+/// it.
 fn give_back_completion(tx: &Write<'_>, id: &SpaceId, kept: &KeptCompletion) -> Result<()> {
     let completion = kept.record.clone().completion(kept.error.clone());
     crate::spaces::done::rows::write(tx, id, &completion, kept.cause)
 }
 
-/// The completion ends with the kind the space had.
 fn forget_completion(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     crate::spaces::done::rows::forget(tx, id);
     Ok(())
@@ -236,7 +207,6 @@ fn chat_row(state: &State, id: &SpaceId) -> Result<ChatRow> {
     })
 }
 
-/// The chat's columns, by name.
 fn chat_columns(state: &State, id: &SpaceId) -> Result<ChatColumns> {
     let space = shoal_store::spaces::space(state, id).with_context(|| format!("no chat {id}"))?;
     let mode = (space.record.mode.clone()).with_context(|| format!("chat {id} has no mode"))?;

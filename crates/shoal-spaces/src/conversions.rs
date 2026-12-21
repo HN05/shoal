@@ -1,5 +1,3 @@
-//! Converting a space into the other kind, and handing its work over to
-//! another agent tool. See `docs/design/spaces.md`.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
@@ -23,7 +21,6 @@ pub use pending::{Conversion, Pending};
 pub use relocation::{ConversionStop, Relocating};
 pub use to_workspace::WorkspaceConversion;
 
-/// Also the mode the workspace's agent starts in.
 #[derive(Debug, Clone)]
 pub struct Converting {
     pub chat: crate::model::Space,
@@ -35,8 +32,6 @@ impl ReplacedChat for Converting {
         Some(&self.mode)
     }
 
-    /// Takes the chat's ID, number and name, and the mode and permissions the
-    /// chat's agent was given.
     fn workspace(&self, record: Workspace) -> Workspace {
         Workspace {
             id: self.chat.id.clone(),
@@ -48,8 +43,6 @@ impl ReplacedChat for Converting {
         }
     }
 
-    /// Records that the chat's agent restarts in the workspace once its turn
-    /// ends.
     fn replace_chat(&self, tx: &Write<'_>) -> Result<()> {
         let agent = (&self.mode, &self.chat.narrowing);
         let (chat, execution) = record::replace_chat(tx, &self.chat.id, agent)?;
@@ -66,7 +59,6 @@ impl ReplacedChat for Converting {
     }
 }
 
-/// One whose agent has yet to start in the new place.
 pub fn pending(state: &shoal_store::State, id: &SpaceId) -> Result<Option<Pending>> {
     pending::pending(state, id)
 }

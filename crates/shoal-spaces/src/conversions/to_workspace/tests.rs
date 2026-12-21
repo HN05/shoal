@@ -22,7 +22,6 @@ fn conversion() -> WorkspaceConversion {
     }
 }
 
-/// The refusal of converting the space `selector` names for `caller`.
 async fn refusal(manager: &Fixture, selector: SpaceSelector, caller: &Caller) -> String {
     let refused = manager
         .spaces
@@ -79,8 +78,6 @@ async fn a_mode_no_config_defines_is_refused_before_anything_changes() {
     );
 }
 
-/// The conversion holds the hand-overs while it makes the worktree, which
-/// takes them no second time.
 #[tokio::test]
 async fn a_running_chat_converts_when_its_repository_makes_the_target_mode_light() {
     let manager = Fixture::with_config("[machine]\nmax_heavy_agents = 0\n").await;

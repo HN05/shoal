@@ -1,12 +1,8 @@
-//! What the new tool of a handoff is told before its mode's instructions:
-//! what the space is, that it continues work another tool started, and
-//! where the copies of the earlier sessions are.
 use shoal_refs::BranchName;
 
 use super::{Leaving, copies::Listed};
 use crate::{agent::Agent, model::Space};
 
-/// The sessions `listed` come oldest first.
 pub fn told(space: &Space, leaving: Option<&Leaving>, taking: &Agent, listed: &[Listed]) -> String {
     let mut parts = vec![taken_over(space, leaving, taking)];
     if !listed.is_empty() {
@@ -41,8 +37,6 @@ fn taken_over(space: &Space, leaving: Option<&Leaving>, taking: &Agent) -> Strin
     )
 }
 
-/// Oldest first, each with where its copy is. The one `leaving` stopped is
-/// marked to read first.
 fn sessions(space: &Space, leaving: Option<&Leaving>, listed: &[Listed]) -> String {
     let stale = match space.worktree() {
         Some(_) => "the worktree",

@@ -1,5 +1,3 @@
-//! What `shoal resume` records in tests: each workspace whose last session
-//! a relocation continued, for the daemon that continued it.
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{paths::Paths, per_daemon::PerDaemon};

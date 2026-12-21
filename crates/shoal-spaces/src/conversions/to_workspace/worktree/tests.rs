@@ -12,7 +12,6 @@ use shoal_protocol::{progress::ProgressChange, space_names::SpaceSelector};
 use shoal_refs::BranchName;
 use std::path::Path;
 
-/// The kinds of the journal's events about the space `id`.
 async fn kinds(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> Vec<String> {
     (manager.space_events(None, 100).await.unwrap().into_iter())
         .filter_map(|item| match item {
@@ -24,7 +23,6 @@ async fn kinds(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> Vec<Str
         .collect()
 }
 
-/// The worktree the journal's conversion event about the space `id` names.
 async fn converted_worktree(manager: &Fixture, id: &SpaceId) -> Option<EventWorktree> {
     (manager.space_events(None, 100).await.unwrap().into_iter())
         .find_map(|item| match item {
@@ -102,14 +100,12 @@ async fn a_chat_becomes_a_workspace_under_its_id_number_name_and_parent() {
     let Some(Pending::Workspace(converting)) = pending else {
         panic!("expected the chat's restart to wait: {pending:?}");
     };
-    // The chat's agent hands its session over under the execution it runs as.
     let executions = manager.spaces.workspace_executions(&talk.id).await.unwrap();
     let agent = (executions.iter()).find(|recorded| recorded.agent.is_some());
     assert_eq!(
         agent.map(|recorded| &recorded.id),
         Some(&converting.execution)
     );
-    // The space stays: its conversion is neither a removal nor a creation.
     let kinds = kinds(&manager, &talk.id).await;
     let converted = (kinds.iter())
         .position(|kind| *kind == EventKind::Converted.to_string())
@@ -319,14 +315,10 @@ async fn refused_branch(mode: &str, reason: &str) {
             .unwrap()
             .is_some_and(|space| space.worktree().is_none())
     );
-    // It was never ready for commands or leases to use.
     let kinds = kinds(&manager, &talk.id).await;
     assert!(!kinds.contains(&EventKind::Ready.to_string()), "{kinds:?}");
 }
 
-/// Converts the running disposable chat `scratch` to a workspace on
-/// `branch`, where a branch `existing` exists. Returns the chat's ID with
-/// the outcome.
 async fn convert_disposable(
     manager: &Fixture,
     branch: &str,
@@ -374,9 +366,6 @@ async fn a_disposable_chat_takes_no_existing_branch() {
     assert!(space.worktree().is_none() && space.disposable);
 }
 
-/// A chat of `manager` that became a workspace on `fix-login`, whose
-/// worktree then failed, as a creation that stops partway leaves it, and
-/// whose conversion moved on to giving the chat back.
 async fn failed_conversion(manager: &Fixture) -> SpaceId {
     let repo = manager.repository("repo").await;
     let talk = manager.chat("talk", "worker", Some(&repo), None).await;
@@ -408,8 +397,6 @@ async fn failed_conversion(manager: &Fixture) -> SpaceId {
     talk.id
 }
 
-/// A fixture whose chats can give back what a workspace recorded, leasing
-/// what `leases` holds.
 async fn giving_back(leases: fn() -> Box<dyn crate::daemon::Leases>) -> Fixture {
     Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
         daemon.alone();
@@ -421,7 +408,6 @@ async fn giving_back(leases: fn() -> Box<dyn crate::daemon::Leases>) -> Fixture 
     .await
 }
 
-/// The step the conversion of `id` stands at, while it runs.
 async fn step(manager: &Fixture, id: &SpaceId) -> Option<crate::conversions::steps::Step> {
     let id = id.clone();
     let conversion = (manager.store)
@@ -460,7 +446,6 @@ async fn a_workspace_whose_containers_stay_waits_for_its_repair() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::StuckContainers)).await;
     let id = failed_conversion(&manager).await;
 
-    // The failure stays with this conversion: the pass itself goes on.
     manager
         .spaces
         .relocate_finished_turns(&*manager)
@@ -507,11 +492,9 @@ async fn a_failed_worktree_git_disowned_is_taken_down() {
 async fn a_retried_setup_takes_over_from_an_undo_a_restart_left() {
     use crate::conversions::steps::{Step, ToWorkspaceState};
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    // The undo was recorded, and the daemon restarted before it ran.
     let id = failed_conversion(&manager).await;
     let space = id.clone();
 
-    // A retried setup takes the workspace, then fails.
     let moves = (manager.store)
         .write(move |tx| {
             use crate::workspace::lifecycle::move_space_to as move_to;
@@ -546,7 +529,6 @@ async fn an_undo_a_retried_setup_took_over_from_meanwhile_removes_nothing() {
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
     let id = failed_conversion(&manager).await;
     let space = id.clone();
-    // The undo read its conversion before the retry took over.
     let stale = (manager.store)
         .read(move |db| crate::conversions::pending::conversion(db.state(), &space))
         .await
@@ -607,11 +589,8 @@ async fn a_chat_not_given_back_leaves_its_workspace_out_of_removal() {
 async fn a_failed_creation_s_undo_a_retry_took_over_from_removes_nothing() {
     use crate::conversions::steps::{Step, ToWorkspaceState};
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
-    // The creation failed and recorded its undo, then let go of the
-    // workspace.
     let id = failed_conversion(&manager).await;
     let space = id.clone();
-    // A retried setup took the workspace over and failed.
     let moves = (manager.store)
         .write(move |tx| {
             use crate::workspace::lifecycle::move_space_to as move_to;
@@ -623,7 +602,6 @@ async fn a_failed_creation_s_undo_a_retry_took_over_from_removes_nothing() {
         .await
         .unwrap();
 
-    // Only then does the creation's caller carry out the undo.
     manager.spaces.undo_failed_worktree(&*manager, &id).await;
 
     use shoal_store::transitions::Transition;
@@ -644,8 +622,6 @@ async fn a_retried_creation_that_fails_once_a_retry_took_over_removes_nothing() 
     let manager = giving_back(|| Box::new(crate::stand_in::leases::Unheld)).await;
     let id = failed_conversion(&manager).await;
     let space = id.clone();
-    // A retried creation takes the workspace over, then fails as the
-    // original did.
     (manager.store)
         .write(move |tx| {
             use crate::workspace::lifecycle::move_space_to as move_to;

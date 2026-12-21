@@ -1,5 +1,3 @@
-//! A chat becoming a workspace, after which its agent restarts there when
-//! its turn ends.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -18,8 +16,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace on `branch`, which `issue` links when given, as `claim` says,
-/// from `base` when the branch is new.
 pub struct WorkspaceConversion {
     pub branch: String,
     pub issue: Option<crate::forge::items::reference::ItemInput>,
@@ -29,9 +25,6 @@ pub struct WorkspaceConversion {
 }
 
 impl Spaces {
-    /// Starts preparing it in the caller's environment `env`. The agent
-    /// restarts there in the mode it has, resuming its session, once its
-    /// turn ends and the workspace is ready.
     pub async fn convert_to_workspace(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -46,7 +39,6 @@ impl Spaces {
             .settings()
             .repository_settings_with_templates(&repository)
             .await?;
-        // The chat's running agent carries on there in the mode it has.
         let mode = (chat.mode.clone()).unwrap_or_else(crate::model::chat_mode);
         self.ensure_local_mode(&settings, &mode)?;
         ensure!(
@@ -75,8 +67,7 @@ impl Spaces {
         Ok(started)
     }
 
-    /// Records the preparation the chat's agent waits for. Call once the
-    /// hand-overs are held.
+    /// Call once the hand-overs are held.
     async fn make_converted(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -122,8 +113,6 @@ impl Spaces {
         Ok(started)
     }
 
-    /// Refuses a workspace, and a chat that cannot become one wherever its
-    /// agent stands.
     async fn convertible_chat(&self, selector: &SpaceSelector) -> Result<Space> {
         let chat = self.space(selector).await?;
         shoal_protocol::target_checks::Conversion::Workspace
@@ -137,8 +126,6 @@ impl Spaces {
         Ok(chat)
     }
 
-    /// Refuses while the space's agent has yet to restart after another
-    /// conversion.
     pub(super) async fn ensure_not_converting(&self, id: &SpaceId, name: &str) -> Result<()> {
         shoal_protocol::target_checks::conversion::require_available(
             name,
@@ -155,8 +142,6 @@ impl Spaces {
         Ok(pending.is_some())
     }
 
-    /// One that restarts it waits for its turn to end, or a relocation is
-    /// moving it now.
     pub async fn moves_agent(&self, id: &SpaceId) -> Result<bool> {
         if self.relocating.contains(id) {
             return Ok(true);
