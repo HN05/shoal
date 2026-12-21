@@ -18,7 +18,7 @@ use std::{
 
 use support::{
     cli as command, daemon_client,
-    fixture::HOST_INDEPENDENT,
+    fixture::{HOST_INDEPENDENT, STUB_AGENT},
     wait::{try_wait_for, wait_for, wait_until},
 };
 
@@ -847,12 +847,16 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
     assert_eq!(fs::read_to_string(&config).unwrap(), seeded);
     // Under the seeded config, the runner's load would hold the executions
     // below.
-    fs::write(&config, format!("{HOST_INDEPENDENT}{seeded}")).unwrap();
+    fs::write(&config, format!("{HOST_INDEPENDENT}{seeded}{STUB_AGENT}")).unwrap();
     run(&["config", "reload"]);
 
     let repo = support::repository_with(root.path(), "repo", &[]);
     run(&["repo", "add", repo.to_str().unwrap()]);
-    run(&["create", repo.to_str().unwrap(), "--branch", "keep-running"]);
+    run(&support::fixture::stub_start(&[
+        repo.to_str().unwrap(),
+        "--branch",
+        "keep-running",
+    ]));
     let keep_running = support::daemon_client::space_id(root.path(), "keep-running");
     let usage = || {
         let listed: Value = serde_json::from_slice(&run(&["--json", "list"]).stdout).unwrap();

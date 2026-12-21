@@ -373,7 +373,11 @@ fn approval_list_shortcuts_find_requests_of_workspaces_below_the_caller() {
     let fixture = Fixture::new();
     set_repository_toml(&fixture, "[ports.web]\nrequires_approval=true\n");
     fixture.add("parent");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     let pending = pending_approval(scoped_command(
         &fixture,
@@ -1333,12 +1337,11 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
         let output = scoped(&args);
         assert!(output.status.success(), "{args:?}: {}", printed(&output));
     }
-    let below = scoped(&[
-        "create",
+    let below = scoped(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "below",
-    ]);
+    ]));
     assert!(below.status.success(), "{}", printed(&below));
     let below = fixture.space(&fixture.id("below"));
     assert_eq!(below["parent"]["name"], "external", "{below}");
@@ -1422,12 +1425,7 @@ fn exported_tokens_expire_on_revocation_and_successful_removal() {
     fixture.ok(&["rm", "--wait", &fixture.id("external"), "--yes"]);
     let removed = inspect(second_token);
     assert!(!removed.status.success());
-    fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "external",
-    ]);
+    fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "external"]);
     assert!(!inspect(second_token).status.success());
     assert!(
         fixture.ok(&["internal", "env", &fixture.id("external")])["SHOAL_SCOPE_TOKEN"].is_string()

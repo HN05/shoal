@@ -119,7 +119,12 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     fs::create_dir_all(root.path().join(".config/shoal")).unwrap();
     fs::write(
         root.path().join(".config/shoal/config.toml"),
-        format!("hooks.pre_setup = '{}'\n", hook.display()),
+        format!(
+            "{}hooks.pre_setup = '{}'\n{}",
+            support::fixture::HOST_INDEPENDENT,
+            hook.display(),
+            support::fixture::STUB_AGENT
+        ),
     )
     .unwrap();
     let mut launch = support::isolated(root.path(), &launcher);
@@ -175,13 +180,13 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     };
 
     let request = shoal()
-        .args([
-            "--json",
-            "create",
-            repo.to_str().unwrap(),
-            "--branch",
-            "before",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[repo.to_str().unwrap(), "--branch", "before"]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -193,8 +198,10 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     fs::write(&gate, "").unwrap();
     let request = request.wait_with_output().unwrap();
     assert!(request.status.success(), "{}", printed(&request));
-    let workspace: Value = serde_json::from_slice(&request.stdout).unwrap();
-    assert_eq!(workspace["state"], "ready");
+    let listed = shoal().args(["--json", "list"]).output().unwrap();
+    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let before = (listed.as_array().unwrap().iter()).find(|space| space["name"] == "before");
+    assert_eq!(before.unwrap()["state"], "ready", "{listed}");
     let mut seen = receive_until_ready("before");
 
     wait_until("daemon handoff", || {
@@ -205,13 +212,13 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     let status: Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(status["daemon"]["pid"], daemon.child.id());
     let after = shoal()
-        .args([
-            "--json",
-            "create",
-            repo.to_str().unwrap(),
-            "--branch",
-            "after",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[repo.to_str().unwrap(), "--branch", "after"]),
+            ]
+            .concat(),
+        )
         .output()
         .unwrap();
     assert!(after.status.success(), "{}", printed(&after));

@@ -98,7 +98,7 @@ fn registered_here(machine: &Base) -> Vec<Value> {
 }
 
 fn workspace_of(machine: &Base, repository: &str, name: &str) -> String {
-    machine.ok(&["create", repository, "--branch", name]);
+    machine.started(&[repository, "--branch", name]);
     machine.id(name)
 }
 
@@ -350,9 +350,15 @@ fn a_copy_on_another_machine_forks_the_copied_workspace_s_agent() {
         let token = scope_of(&machines.hub, &machines.coordinator);
         let mut create = machines.hub.command();
         create.env("SHOAL_SCOPE_TOKEN", &token);
-        let created = machines
-            .hub
-            .output(create.args(["create", "--branch", "kid"]));
+        let (here, repo) = (hub_machine(&machines.hub), machines.hub.repo.clone());
+        let kid = [
+            repo.to_str().unwrap(),
+            "--branch",
+            "kid",
+            "--machine",
+            &here,
+        ];
+        let created = (machines.hub).output(create.args(support::fixture::stub_start(&kid)));
         assert!(created.status.success(), "{}", printed(&created));
         // The laptop decides the start, by the hub's directory, which
         // learns that the child is ready after the hub's own state does.
@@ -440,9 +446,16 @@ fn a_space_copies_to_another_machine_only_what_it_copies_here() {
     let token = scope_of(&machines.hub, &machines.coordinator);
     let mut create = machines.hub.command();
     create.env("SHOAL_SCOPE_TOKEN", &token);
-    let created = machines
-        .hub
-        .output(create.args(["create", "--branch", "kid", "--json"]));
+    let (here, repo) = (hub_machine(&machines.hub), machines.hub.repo.clone());
+    let kid = [
+        repo.to_str().unwrap(),
+        "--branch",
+        "kid",
+        "--machine",
+        &here,
+        "--json",
+    ];
+    let created = (machines.hub).output(create.args(support::fixture::stub_start(&kid)));
     assert!(created.status.success(), "{}", printed(&created));
     let kid = machines.hub.id("kid");
     machines.hub.ok(&["rm", &kid, "--yes", "--wait"]);

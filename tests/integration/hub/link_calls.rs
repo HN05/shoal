@@ -41,7 +41,12 @@ fn a_request_for_another_machine_s_space_makes_one_link_call_and_none_there() {
     let there = workspace(&laptop, "on-laptop");
     let number = listed(&desk, &there, &laptop_id)["number"].to_string();
     let (desk_from, laptop_from) = (desk.daemon.output().len(), laptop.daemon.output().len());
-    desk.ok(&["log", &number]);
+    let log = desk.run(&["--json", "log", &number]);
+    assert!(
+        log.status.success(),
+        "{}",
+        String::from_utf8_lossy(&log.stderr)
+    );
     wait_for("the laptop's answer", || {
         let answers = timed(&laptop, laptop_from, "answer");
         answers

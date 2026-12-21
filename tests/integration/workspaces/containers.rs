@@ -283,9 +283,9 @@ fn setup_starts_the_project_once_the_workspace_is_ready() {
     let space = fixture.id("worker");
     let listed = fixture.ok(&["leases", "containers", "--space", &space]);
     let project = &listed["projects"][0];
-    assert_eq!(project["state"], "running");
-    assert_eq!(project["acquirer"]["kind"], "user");
-    assert_eq!(commands(&fixture, &project["project"]), ["up"]);
+    // The stub agent took the project over and stopped it as it ended.
+    assert_eq!(project["state"], "stopped", "{listed}");
+    assert_eq!(commands(&fixture, &project["project"]), ["up", "stop"]);
     let status = fixture.section(&space, "lease");
     assert_eq!(status["containers"]["project"], project["project"]);
 }
@@ -294,12 +294,11 @@ fn setup_starts_the_project_once_the_workspace_is_ready() {
 fn containers_that_do_not_start_fail_setup_until_it_is_retried() {
     let fixture = with_containers(SETUP);
     fs::write(fixture.root.path().join("compose-fail"), "up").unwrap();
-    let failed = fixture.run(&[
-        "create",
+    let failed = fixture.run(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "worker",
-    ]);
+    ]));
     assert!(!failed.status.success(), "{}", printed(&failed));
     let space = fixture.id("worker");
     assert_eq!(fixture.space(&space)["state"], "failed");

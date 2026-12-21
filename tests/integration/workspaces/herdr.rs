@@ -603,7 +603,7 @@ fn a_reopened_workspaces_tab_takes_its_closed_issue() {
     fixture.script_github(&issue);
     let url = "https://github.com/team/project/issues/34";
     let repo = fixture.repo.to_str().unwrap();
-    let added = fixture.ok(&["create", repo, "--branch", "topic", "--issue", url]);
+    let added = fixture.started(&[repo, "--branch", "topic", "--issue", url]);
     let id = added["id"].as_str().unwrap();
     issue["GET repos/team/project/issues/34"]["body"]["state"] = "closed".into();
     fixture.script_github(&issue);
@@ -730,22 +730,18 @@ fn herdr_plans_name_the_launch_instead_of_its_issue() {
 
 #[test]
 fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
-    for (focus, agent, flag, expected) in [
-        (Some(false), None, false, "--no-focus"),
-        (None, Some("pi"), false, "--focus"),
-        (Some(false), Some("pi"), false, "--no-focus"),
-        (Some(false), Some("pi"), true, "--focus"),
+    for (focus, flag, expected) in [
+        (None, false, "--focus"),
+        (Some(false), false, "--no-focus"),
+        (Some(false), true, "--focus"),
     ] {
         let mut config =
             focus.map_or_else(String::new, |focus| format!("terminal.focus = {focus}\n"));
         config.push_str("[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n");
         let fixture = Fixture::with_config(Some(&config));
         install_fake_herdr(&fixture);
-        let command = if agent.is_some() { "start" } else { "create" };
-        let mut args = vec![command, fixture.repo.to_str().unwrap(), "--branch", "focus"];
-        if let Some(agent) = agent {
-            args.extend(["--agent", agent]);
-        }
+        let repo = fixture.repo.to_str().unwrap();
+        let mut args = vec!["start", repo, "--branch", "focus", "--agent", "pi"];
         if flag {
             args.push("--focus");
         }
@@ -753,18 +749,6 @@ fn herdr_focus_defaults_follow_the_agent_input_and_allow_overrides() {
         assert!(caller.status.success(), "{} {transcript}", printed(&caller));
         assert!(herdr_calls(&fixture)[0].iter().any(|arg| arg == expected));
     }
-
-    let fixture = Fixture::new();
-    fixture.add_github_origin();
-    install_fake_herdr(&fixture);
-    fixture.script_github(&github_issue(34, "Focus", ""));
-    let (caller, transcript) = herdr_call(
-        &fixture,
-        &["create", "34", "--repo", fixture.repo.to_str().unwrap()],
-        "",
-    );
-    assert!(caller.status.success(), "{} {transcript}", printed(&caller));
-    assert!(herdr_calls(&fixture)[0].iter().any(|arg| arg == "--focus"));
 }
 
 #[test]
@@ -861,49 +845,16 @@ fn attach_previous_returns_to_the_herdr_tab_a_focused_add_opened() {
 }
 
 #[test]
-fn herdr_no_agent_opens_workspace_shell_and_honors_focus_setting() {
-    let fixture = Fixture::with_config(Some("terminal.focus = false\n"));
-    install_fake_herdr(&fixture);
-    let (caller, _) = herdr_call(
-        &fixture,
-        &[
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "herdr-shell",
-        ],
-        "",
-    );
-    assert!(caller.status.success());
-    assert!(
-        herdr_calls(&fixture)[0]
-            .iter()
-            .any(|arg| arg == "--no-focus")
-    );
-    let shell = fixture.root.path().join("bin/test-shell");
-    install_test_script(&shell, "#!/bin/sh\npwd > \"$HOME/shell-cwd\"\n");
-    let (worker, transcript) =
-        fixture.interactive_command(herdr_worker_command(&fixture).env("SHELL", shell), "");
-    assert!(worker.status.success(), "{} {transcript}", printed(&worker));
-    let workspace = fixture.space(&fixture.id("herdr-shell"));
-    assert_eq!(
-        fs::read_to_string(fixture.root.path().join("shell-cwd"))
-            .unwrap()
-            .trim(),
-        workspace["path"].as_str().unwrap()
-    );
-    assert_eq!(herdr_changes(&fixture).len(), 3);
-    fixture.ok(&["rm", "--wait", &fixture.id("herdr-shell"), "--yes"]);
-    wait_for_herdr_close(&fixture);
-}
-
-#[test]
 fn herdr_opt_out_and_noninteractive_calls_stay_in_place() {
     let fixture = Fixture::new();
     install_fake_herdr(&fixture);
     for (name, mode) in [("pipe", "pipe"), ("outside", "outside")] {
         let mut command = fixture.command();
-        command.args(["create", fixture.repo.to_str().unwrap(), "--branch", name]);
+        command.args(support::fixture::stub_start(&[
+            fixture.repo.to_str().unwrap(),
+            "--branch",
+            name,
+        ]));
         if mode != "outside" {
             command
                 .env("HERDR_ENV", "1")
@@ -925,7 +876,7 @@ fn herdr_opt_out_and_noninteractive_calls_stay_in_place() {
         fs::write(fixture.repo.join(".shoal.toml"), config).unwrap();
         let (output, _) = herdr_call(
             &fixture,
-            &["create", fixture.repo.to_str().unwrap(), "--branch", name],
+            &support::fixture::stub_start(&[fixture.repo.to_str().unwrap(), "--branch", name]),
             "",
         );
         assert!(output.status.success(), "{}", printed(&output));

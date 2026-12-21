@@ -52,7 +52,8 @@ fn restore_completes_a_workspaces_checkpoints_with_their_names() {
     assert!(output.status.success(), "{}", printed(&output));
     let choices = String::from_utf8(output.stdout).unwrap();
     assert!(
-        choices.lines().any(|line| line == "1:before the rebase"),
+        // The stub agent's exit took checkpoint 1.
+        choices.lines().any(|line| line == "2:before the rebase"),
         "{choices}"
     );
 }
@@ -146,7 +147,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     };
     let choices = resumable();
     assert!(
-        choices.contains("s1:first: stopped: 1 command"),
+        choices.contains("s1:first: stopped: stub, 1 command"),
         "{choices}"
     );
     let described = |args: &[&str]| {
@@ -190,19 +191,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     ]);
     let completions = described(&["release", "hold", "--space", ""]);
     assert!(completions.contains(&"s2:second".into()), "{completions:?}");
-    let failed = fixture
-        .command()
-        .args([
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "broken",
-            "--base",
-            "not-a-ref",
-        ])
-        .output()
-        .unwrap();
-    assert!(!failed.status.success());
+    fixture.start_failing("broken");
     let choices = described(&["run", "--workspace", ""]);
     assert!(
         choices
@@ -1050,16 +1039,16 @@ fn noninteractive_missing_targets_do_not_open_pickers() {
 }
 
 #[test]
-fn bash_function_navigates_after_add_and_away_after_rm() {
-    shell_function_navigates_after_add_and_away_after_rm("bash");
+fn bash_function_navigates_with_cd_and_away_after_rm() {
+    shell_function_navigates_with_cd_and_away_after_rm("bash");
 }
 
 #[test]
-fn zsh_function_navigates_after_add_and_away_after_rm() {
-    shell_function_navigates_after_add_and_away_after_rm("zsh");
+fn zsh_function_navigates_with_cd_and_away_after_rm() {
+    shell_function_navigates_with_cd_and_away_after_rm("zsh");
 }
 
-fn shell_function_navigates_after_add_and_away_after_rm(shell: &str) {
+fn shell_function_navigates_with_cd_and_away_after_rm(shell: &str) {
     let fixture = Fixture::new();
     let integration = fixture.root.path().join("integration.sh");
     fs::write(&integration, fixture.run(&["shell", "init"]).stdout).unwrap();
@@ -1070,14 +1059,20 @@ set -e
 here() {
   shoal --json status . | python3 -c 'import json,sys; print(json.load(sys.stdin)["lines"][0]["selector"])'
 }
+# Starts a workspace on branch $1 with an agent that ends at once and
+# enters it.
+add() {
+  shoal start "$REPO" --branch "$1" --wait --here --agent stub --prompt wait >/dev/null
+  shoal cd "$(shoal --json list | python3 -c 'import json,sys; print([s["id"] for s in json.load(sys.stdin) if s.get("branch")==sys.argv[1]][0])' "$1")"
+}
 cd "$REPO"
-shoal create "$REPO" --branch navigate
+add navigate
 test "${PWD##*/}" = navigate
 navigate=$(here)
 shoal_repo_dir="$(dirname "$PWD")"
 # Made outside a space, it is a top-level workspace, not a child.
 cd "$REPO"
-shoal create "$REPO" --branch other
+add other
 test "${PWD##*/}" = other
 shoal cd "$navigate"
 shoal cd -
@@ -1111,7 +1106,7 @@ if shoal cd -; then
   exit 1
 fi
 test "$PWD" = "$shoal_repo_dir"
-shoal create "$REPO" --branch acknowledged
+add acknowledged
 test "${PWD##*/}" = acknowledged
 acknowledged=$(here)
 printf 'retained' > untracked
@@ -1123,7 +1118,7 @@ shoal done .
 until ! shoal status "$acknowledged" >/dev/null 2>&1; do sleep 0.1; done
 _shoal_recover_directory
 test "$PWD" = "$shoal_repo_dir"
-shoal create "$REPO" --branch held
+add held
 held=$(here)
 shoal acquire hold --space "$held" --name review
 shoal done --cleanup .
@@ -1132,7 +1127,7 @@ shoal release hold --space "$held" --name review
 until ! shoal status "$held" >/dev/null 2>&1; do sleep 0.1; done
 _shoal_recover_directory
 test "$PWD" = "$shoal_repo_dir"
-shoal create "$REPO" --branch completed
+add completed
 completed=$(here)
 printf 'keep me' > untracked
 shoal done --cleanup .
@@ -1687,42 +1682,29 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let idle = fixture.add("idle");
     let gone = fixture.add("gone");
     let idle_path = Path::new(idle["path"].as_str().unwrap());
-    let (output, rows) = fixture.pick(&["resume"], "--all", "");
-    assert!(output.status.success(), "{}", printed(&output));
-    assert!(rows.is_empty(), "{rows}");
     fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);
     let gone = gone["id"].as_str().unwrap();
     fixture.save_stopped_command(&second);
     let (output, rows) = fixture.pick(&["resume"], second["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
-    let rows = rows.lines().collect::<Vec<_>>();
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(
-        rows[0].contains("second") && rows[0].contains("stopped: 1 command"),
-        "{rows:?}"
-    );
+    let row = |name: &str| {
+        let row = rows.lines().find(|row| row.contains(name));
+        row.unwrap_or_else(|| panic!("{name}: {rows}")).to_owned()
+    };
+    assert!(row("second").contains("stopped: stub, 1 command"), "{rows}");
+    assert!(row("idle").ends_with("stopped: stub"), "{rows}");
     let (_, rows) = fixture.pick(&["restore"], "", "");
     let rows = rows.lines().collect::<Vec<_>>();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].starts_with(&format!("{gone}\t")), "{rows:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stdout)
-            .contains(&format!("Stopped commands in s{} second", second["number"])),
-        "{}",
-        printed(&output)
-    );
+    // The stopped command comes back with its space's agent.
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("Starting 1 agent"), "{}", printed(&output));
     fixture.save_stopped_command(&first);
-    let (output, rows) = fixture.pick_in(idle_path, &["resume"], first["id"].as_str().unwrap(), "");
+    let (output, _) = fixture.pick_in(idle_path, &["resume"], first["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
-    assert_eq!(rows.lines().count(), 1, "{rows}");
-    assert!(
-        String::from_utf8_lossy(&output.stdout)
-            .contains(&format!("Stopped commands in s{} first", first["number"])),
-        "{}",
-        printed(&output)
-    );
-    let refused = fixture.run(&["resume", &fixture.id("first"), &fixture.id("idle")]);
-    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("Starting 1 agent"), "{}", printed(&output));
     let refused = fixture.run(&[
         "resume",
         &fixture.id("first"),
@@ -1741,17 +1723,7 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let (output, _) = fixture.pick(&["resume"], &picked, "");
     assert!(output.status.success(), "{}", printed(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);
-    for workspace in [&first, &second] {
-        let label = format!(
-            "s{} {}",
-            workspace["number"],
-            workspace["name"].as_str().unwrap()
-        );
-        assert!(
-            stdout.contains(&format!("Stopped commands in {label}")),
-            "{stdout}"
-        );
-    }
+    assert!(stdout.contains("Starting 2 agents"), "{stdout}");
 }
 
 #[test]
@@ -1789,13 +1761,21 @@ fn omitted_repositories_come_from_the_current_checkout() {
     };
     let output = run(&["repo", "config"]);
     assert!(output.status.success(), "{}", printed(&output));
-    let output = run(&["--json", "create", "--branch", "topic"]);
+    let output = run(&[
+        &["--json"][..],
+        &support::fixture::stub_start(&["--branch", "topic"]),
+    ]
+    .concat());
     assert!(output.status.success(), "{}", printed(&output));
     for args in [&["start"][..], &["repo", "rename"]] {
         assert!(!run(args).status.success(), "{args:?}");
     }
     let repo = fixture.repo.to_str().unwrap();
-    let output = run(&["--json", "create", repo, "--branch", "fresh"]);
+    let output = run(&[
+        &["--json"][..],
+        &support::fixture::stub_start(&[repo, "--branch", "fresh"]),
+    ]
+    .concat());
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 2);
     let output = run(&["repo", "rename", repo, "renamed"]);
@@ -1810,7 +1790,7 @@ fn base_set_picks_a_workspace_of_the_same_repository() {
     fixture.add("upper");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
-    let foreign = fixture.ok(&["create", other.to_str().unwrap(), "--branch", "foreign"]);
+    let foreign = fixture.started(&[other.to_str().unwrap(), "--branch", "foreign"]);
     let lower = lower["id"].as_str().unwrap();
     let (output, rows) = fixture.pick(
         &["branch", "base", "set", "--workspace", &fixture.id("upper")],
@@ -1833,7 +1813,7 @@ fn work_lists_only_the_selected_repository() {
     fixture.add("local");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
-    fixture.ok(&["create", other.to_str().unwrap(), "--branch", "foreign"]);
+    fixture.started(&[other.to_str().unwrap(), "--branch", "foreign"]);
     let names = |repository: &str| -> Vec<_> {
         fixture
             .ok(&["list", "--repo", repository])
@@ -1853,8 +1833,7 @@ fn work_lists_only_the_selected_repository() {
 fn work_lists_only_the_selected_statuses() {
     let fixture = Fixture::new();
     fixture.add("quiet");
-    fixture.add("reviewed");
-    fixture.ok(&["ready", "--space", &fixture.id("reviewed")]);
+    fixture.start_failing("broken");
     let names = |statuses: &[&str]| -> Vec<_> {
         let mut args = vec!["list"];
         for status in statuses {
@@ -1868,14 +1847,14 @@ fn work_lists_only_the_selected_statuses() {
             .map(|w| w["name"].clone())
             .collect()
     };
-    assert_eq!(names(&["inactive"]), ["quiet"]);
-    assert_eq!(names(&["ready"]), ["reviewed"]);
-    assert_eq!(names(&["inactive,ready"]), ["quiet", "reviewed"]);
-    assert_eq!(names(&["failed", "ready"]), ["reviewed"]);
+    assert_eq!(names(&["stopped"]), ["quiet"]);
+    assert_eq!(names(&["failed"]), ["broken"]);
+    assert_eq!(names(&["stopped,failed"]), ["broken", "quiet"]);
+    assert_eq!(names(&["finished", "failed"]), ["broken"]);
     assert!(names(&["working"]).is_empty());
-    let listed = String::from_utf8(fixture.run(&["list", "--status", "inactive"]).stdout).unwrap();
+    let listed = String::from_utf8(fixture.run(&["list", "--status", "stopped"]).stdout).unwrap();
     assert!(
-        listed.contains("quiet") && !listed.contains("reviewed"),
+        listed.contains("quiet") && !listed.contains("broken"),
         "{listed}"
     );
     assert!(
@@ -2125,19 +2104,8 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
     let fixture = Fixture::new();
     let first = fixture.add("first");
     let second = fixture.add("second");
-    let mut broken = fixture.command();
-    let failed = broken
-        .args([
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "missing",
-            "--base",
-            "not-a-ref",
-        ])
-        .output()
-        .unwrap();
-    assert!(!failed.status.success());
+    // Its directory gone, the failed workspace is one `cd` cannot enter.
+    fs::remove_dir_all(fixture.start_failing("missing")).unwrap();
     let bin = fixture.root.path().join("bin");
     let fzf = bin.join("fzf");
     install_test_script(

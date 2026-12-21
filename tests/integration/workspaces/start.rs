@@ -361,10 +361,9 @@ fn a_scoped_start_records_a_blocked_workspace_at_once() {
     assert!(!path.join("blocked-on").exists());
 }
 
-/// A workspace created without an agent copies one still preparing once
-/// that one is prepared, as `create` says while it waits.
+/// A copy of a workspace still preparing waits for that preparation.
 #[test]
-fn a_copy_created_without_an_agent_waits_for_its_source_to_prepare() {
+fn a_copy_waits_for_its_source_to_prepare() {
     let fixture = Fixture::with_config(Some(
         "[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\n",
     ));
@@ -376,12 +375,11 @@ fn a_copy_created_without_an_agent_waits_for_its_source_to_prepare() {
     let started = fixture.run(&[&["start", repo, "--branch", "source"][..], &held].concat());
     assert!(started.status.success(), "{}", printed(&started));
     let source = fixture.id("source");
-    let created = fixture.run(&["create", "1", "--copy", &source, "--branch", "copied"]);
-    let said = printed(&created).to_string();
-    assert!(
-        said.contains("waits for the preparation of source"),
-        "{said}"
-    );
+    let copied = [
+        "start", "1", "--copy", &source, "--branch", "copied", "--agent", "waiter",
+    ];
+    let created = fixture.run(&copied);
+    assert!(created.status.success(), "{}", printed(&created));
     let copy = fixture.id("copied");
     let waiting = &fixture.space(&copy);
     assert_eq!(waiting["preparation_waits"]["for"], "copy", "{waiting}");
@@ -703,13 +701,19 @@ fn start_branch_opens_or_creates_its_branch_as_typed() {
     let repo = fixture.repo.to_str().unwrap();
     git(&fixture.repo, &["branch", "kept"]);
     git(&fixture.repo, &["branch", "topic"]);
-    let opened = fixture.ok(&["create", repo, "--branch", "kept"]);
+    let opened = fixture.started(&[repo, "--branch", "kept"]);
     assert_eq!(opened["branch"], "kept");
-    let created = fixture.ok(&["create", repo, "--branch", "fresh/part"]);
+    let created = fixture.started(&[repo, "--branch", "fresh/part"]);
     assert_eq!(created["branch"], "fresh/part");
-    let blocked = fixture.run(&["create", repo, "--branch", "topic/part"]);
+    let blocked = fixture.run(&support::fixture::stub_start(&[
+        repo,
+        "--branch",
+        "topic/part",
+    ]));
     assert!(!blocked.status.success(), "{}", printed(&blocked));
-    let into = fixture.run(&["create", repo, "--branch", "kept", "--name", "Other"]);
+    let into = fixture.run(&support::fixture::stub_start(&[
+        repo, "--branch", "kept", "--name", "Other",
+    ]));
     assert!(!into.status.success(), "{}", printed(&into));
     assert!(
         String::from_utf8_lossy(&into.stderr).contains("--in"),
@@ -727,7 +731,11 @@ fn start_branch_opens_or_creates_its_branch_as_typed() {
         &["remote", "add", "origin", origin.to_str().unwrap()],
     );
     git(&fixture.repo, &["fetch", "origin"]);
-    let untracked = fixture.run(&["create", repo, "--branch", "origin/kept"]);
+    let untracked = fixture.run(&support::fixture::stub_start(&[
+        repo,
+        "--branch",
+        "origin/kept",
+    ]));
     assert!(
         String::from_utf8_lossy(&untracked.stderr).contains("does not track"),
         "{}",
@@ -1153,9 +1161,13 @@ fn worker_rules_resolve_per_launch_and_reach_native_instruction_options() {
 fn a_starting_subagent_learns_which_workspace_it_works_in() {
     let fixture = Fixture::new();
     let parent = fixture.add("parent");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
-    let child: Value = serde_json::from_slice(&split.stdout).unwrap();
+    let child: Value = support::fixture::first_json(&split.stdout);
     let brief = |cwd: &Value| {
         let input = serde_json::json!({"hook_event_name": "SubagentStart", "cwd": cwd});
         let output: Value =
@@ -1418,8 +1430,7 @@ fn trust_entries_follow_the_config_directories_env_gives_agents() {
     ]);
     fixture.add("early");
     git(&fixture.repo, &["branch", "side"]);
-    fixture.ok(&[
-        "create",
+    fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "late",
@@ -1828,8 +1839,7 @@ fn codex_launches_trust_checkout_shared_repository_directory_and_external_worksp
     let fixture = Fixture::new();
     let home = fixture.root.path();
     let external = home.join("external/workspace");
-    let workspace = fixture.ok(&[
-        "create",
+    let workspace = fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "trusted",
@@ -2037,8 +2047,7 @@ fn a_picked_agent_without_its_session_host_creates_no_workspace() {
 #[test]
 fn cli_agent_command_defaults_can_be_replaced_at_launch() {
     let fixture = Fixture::new();
-    let workspace = fixture.ok(&[
-        "create",
+    let workspace = fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "configured-agent",
@@ -3708,10 +3717,12 @@ fn resume_now_without_a_terminal_has_the_daemon_start_its_restores() {
         "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    // Every workspace is added before a saved agent can take the one
+    // heavy slot.
+    let workspaces = ["first", "second"].map(|name| fixture.add(name));
     let mut paths = Vec::new();
-    for (name, record) in [("first", "recovery"), ("second", "last-session")] {
-        let workspace = fixture.add(name);
-        save_waiter(&mut fixture, &workspace, name, record == "last-session");
+    for (workspace, name) in workspaces.iter().zip(["first", "second"]) {
+        save_waiter(&mut fixture, workspace, name, name == "second");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     let (first, second) = (fixture.id("first"), fixture.id("second"));
@@ -3776,11 +3787,14 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
         "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
+    // Every workspace is added before a saved agent can take the one
+    // heavy slot.
+    let names = ["first", "second", "third", "finished"];
+    let workspaces = names.map(|name| fixture.add(name));
     let (mut paths, mut numbers) = (Vec::new(), Vec::new());
-    for name in ["first", "second", "third", "finished"] {
-        let workspace = fixture.add(name);
+    for (workspace, name) in workspaces.iter().zip(names) {
         numbers.push(workspace["number"].to_string());
-        save_waiter(&mut fixture, &workspace, name, name == "third");
+        save_waiter(&mut fixture, workspace, name, name == "third");
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     fixture.ok(&["done", &fixture.id("finished")]);
@@ -3884,7 +3898,7 @@ fn an_issue_start_refuses_a_workspace_that_cannot_reopen_before_prompting() {
     ]);
     commit_resource_config(&fixture.repo, "git_profile = 'work'\n");
     git(&fixture.repo, &["config", "core.worktree", repo]);
-    let failed = fixture.run(&["create", repo, "--issue", "37"]);
+    let failed = fixture.run(&support::fixture::stub_start(&[repo, "--issue", "37"]));
     assert!(!failed.status.success(), "{}", printed(&failed));
     let args = ["start", repo, "--mode", "worker", "--issue", "37"];
     fixture.assert_refused_before_prompting(&args, "is failed");
@@ -3895,7 +3909,7 @@ fn a_copy_takes_a_numeric_repository_beside_a_branch() {
     let fixture = Fixture::new();
     let source = fixture.add("source");
     let id = source["id"].as_str().unwrap();
-    let copy = fixture.ok(&["create", "1", "--copy", id, "--branch", "new"]);
+    let copy = fixture.started(&["1", "--copy", id, "--branch", "new"]);
     assert_eq!(copy["branch"], "new");
 }
 

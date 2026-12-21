@@ -257,19 +257,24 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
     for mut child in children {
         assert!(!child.wait().unwrap().success());
     }
+    // Every space's agent ended, so resuming queues each one's restore,
+    // which brings its stopped commands back with it.
     let resumed = fixture.ok(&["resume", "--all"]);
+    let mut restored: Vec<&str> = (resumed["queued"].as_array().unwrap().iter())
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect();
+    restored.sort_unstable();
     assert_eq!(
-        resumed["commands"].as_array().unwrap().len(),
-        3,
+        restored,
+        ["first", "second", "third", "unused"],
         "{resumed}"
     );
-    assert!(resumed["queued"].as_array().unwrap().is_empty());
     assert!(
-        fixture.ok(&["resume", "--all"])["commands"]
-            .as_array()
-            .unwrap()
-            .is_empty()
+        resumed["commands"].as_array().unwrap().is_empty(),
+        "{resumed}"
     );
+    let again = fixture.ok(&["resume", "--all"]);
+    assert!(again["commands"].as_array().unwrap().is_empty(), "{again}");
 }
 
 #[test]
@@ -337,7 +342,11 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
     let mut fixture = Fixture::new();
     fixture.add("parent");
     fixture.add("other");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     let save_agent = |name: &str| {
         let id = fixture.space(&fixture.id(name))["id"]
@@ -403,7 +412,11 @@ fn a_parent_discards_only_the_stopped_agents_of_its_children() {
 fn a_parents_stop_with_yes_acknowledges_nothing_the_daemon_proves() {
     let fixture = Fixture::new();
     fixture.add("parent");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     let child = fixture.id("child");
     let output = scoped_command(&fixture, "parent", &["stop", &child, "--yes"]);
@@ -418,9 +431,17 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
     fixture.add("other");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
-    let split = scoped_command(&fixture, "child", &["create", "--branch", "grandchild"]);
+    let split = scoped_command(
+        &fixture,
+        "child",
+        &support::fixture::stub_start(&["--branch", "grandchild"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     let paths = ["child", "grandchild"].map(|name| {
         let workspace = fixture.space(&fixture.id(name)).clone();
@@ -466,8 +487,11 @@ fn a_parent_stops_its_children_and_resumes_them_whoever_stopped_them() {
     }
     let output = scoped_command(&fixture, "parent", &["resume", "--all"]);
     assert!(output.status.success(), "{}", printed(&output));
+    // The stub agents in the parent's reach restore with them.
     let queued: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(queued["queued"].as_array().unwrap().len(), 2, "{queued}");
+    let names = restored_names(&queued);
+    let children = ["child", "grandchild"].map(|name| names.iter().any(|named| named == name));
+    assert_eq!(children, [true, true], "{queued}");
     wait_until("the parent's restores", restored);
     fixture.ok(&["stop", &fixture.id("child")]);
 }
@@ -479,7 +503,11 @@ fn stopping_a_workspace_stops_the_workspaces_below_it() {
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add("parent");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     let child = fixture.space(&fixture.id("child")).clone();
     fixture.save_agent(

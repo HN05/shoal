@@ -106,8 +106,7 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
     let workspace = fixture.add("original");
     let path = Path::new(workspace["path"].as_str().unwrap());
     let id = workspace["id"].as_str().unwrap();
-    fixture.ok(&[
-        "create",
+    fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "dependent",
@@ -438,7 +437,11 @@ fn concurrent_adds_take_their_own_branches_and_directories() {
     let start = |branch: &str| {
         fixture
             .command()
-            .args(["create", fixture.repo.to_str().unwrap(), "--branch", branch])
+            .args(support::fixture::stub_start(&[
+                fixture.repo.to_str().unwrap(),
+                "--branch",
+                branch,
+            ]))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -531,7 +534,11 @@ fn invalid_branch_names_fail_and_normalized_directories_take_suffixes() {
     ] {
         assert!(
             !fixture
-                .run(&["create", fixture.repo.to_str().unwrap(), "--branch", branch])
+                .run(&support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    branch
+                ]))
                 .status
                 .success(),
             "{branch}"

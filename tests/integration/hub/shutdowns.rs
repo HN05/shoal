@@ -189,8 +189,8 @@ fn batch_restore_checks_an_offline_space_against_the_local_repository() {
     wait_for_starts(&hub, &laptop, &[&work]);
     let origin = super::support::git(&laptop.repo, &["remote", "get-url", "origin"]);
     hub.ok(&["repo", "add", origin.trim(), "--name", "shared"]);
-    let parent = hub.ok(&["create", "shared", "--branch", "parent"]);
-    let local = hub.ok(&["create", "shared", "--branch", "local"]);
+    let parent = hub.started(&["shared", "--branch", "parent"]);
+    let local = hub.started(&["shared", "--branch", "local"]);
     let parent = parent["id"].as_str().unwrap();
     let local = local["id"].as_str().unwrap();
     hub.ok(&["rm", "--wait", local, "--yes"]);

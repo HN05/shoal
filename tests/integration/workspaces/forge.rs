@@ -73,7 +73,7 @@ pub(crate) fn script_all(home: &Path, responses: serde_json::Map<String, Value>)
     }
 }
 
-fn github_pr(number: u64, branch: &str) -> serde_json::Map<String, Value> {
+pub(crate) fn github_pr(number: u64, branch: &str) -> serde_json::Map<String, Value> {
     let pull = format!("repos/team/project/pulls/{number}");
     let commit = "repos/team/project/commits/head";
     let responses = serde_json::json!({
@@ -105,7 +105,7 @@ fn a_prs_start_refuses_a_head_workspace_that_cannot_reopen_before_prompting() {
     ]);
     commit_resource_config(&fixture.repo, "git_profile = 'work'\n");
     git(&fixture.repo, &["config", "core.worktree", repo]);
-    let failed = fixture.run(&["create", repo, "--branch", "topic"]);
+    let failed = fixture.run(&support::fixture::stub_start(&[repo, "--branch", "topic"]));
     assert!(!failed.status.success(), "{}", printed(&failed));
     let link = "https://github.com/team/project/pull/7";
     let args = ["start", link, "--mode", "worker"];
@@ -620,6 +620,7 @@ fn pr_wait_wakes_for_failed_ci_reviews_and_conflicts_with_own_scope() {
     responses.insert(runs, answer);
     fixture.script_github(&responses);
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
+    fixture.take_assignment(&fixture.id("watch"));
     responses.insert(
         "GET repos/team/project/pulls/7/comments?per_page=100&page=1".into(),
         serde_json::json!({"body": [{"id":1,"body":"review finding","user":{"login":"bot"}}]}),
@@ -707,6 +708,7 @@ fn a_newer_pr_wait_supersedes_the_older_one_without_taking_its_updates() {
     // Lookups after linking hold until released, so the first wait is still polling when
     // the second starts.
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("waits")]);
+    fixture.take_assignment(&fixture.id("waits"));
     responses.insert(
         "GET repos/team/project/issues/7/comments?per_page=100&page=1".into(),
         serde_json::json!({"body": [{"id":1,"node_id":"IC_1","body":"review"}]}),
@@ -784,6 +786,7 @@ fn unified_items_link_filter_and_watch_explicit_targets_without_completion() {
         "--space",
         &fixture.id("items"),
     ]);
+    fixture.take_assignment(&fixture.id("items"));
     write_issue(&fixture, 1, Some("first"));
     let binary = support::shoal_binary();
     let filtered = fixture.ok(&[
@@ -1003,6 +1006,7 @@ fn watch_forgejo_issue_reports_comments_closure_and_reopening() {
         "--space",
         &fixture.id("issue-watch"),
     ]);
+    fixture.take_assignment(&fixture.id("issue-watch"));
     comments(serde_json::json!([{"id": 1, "body": "first comment"}]));
     let first = fixture.ok(&["watch", "i", "--space", &fixture.id("issue-watch")]);
     assert_eq!(first["updates"][0]["kind"], "comment");
@@ -1044,6 +1048,8 @@ fn pr_wait_reads_forgejo_ci_and_conflicts_from_the_api() {
         "repos/team/repo/pulls/7/reviews?limit=50&page=1",
         &serde_json::json!([]),
     );
+    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("api")]);
+    fixture.take_assignment(&fixture.id("api"));
     script_api(
         home,
         &format!("repos/team/repo/commits/{sha}/status?limit=50"),
@@ -1051,7 +1057,6 @@ fn pr_wait_reads_forgejo_ci_and_conflicts_from_the_api() {
             {"context": "rust", "status": "failure"}, {"context": "gate", "status": "pending"}
         ]}),
     );
-    fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("api")]);
     let watched = fixture.ok(&["watch", "pr", "--space", &fixture.id("api")]);
     let updates = watched["updates"].as_array().unwrap();
     assert_eq!(
@@ -1118,6 +1123,7 @@ fn pr_wait_reports_forgejo_reviews_when_the_ci_lookup_fails() {
     script_api(home, &status, &checks("pending"));
     script_api(home, reviews, &serde_json::json!([]));
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("watch")]);
+    fixture.take_assignment(&fixture.id("watch"));
     script_api(home, reviews, &review("A finding"));
     let first = fixture.ok(&["watch", "pr", "--space", &fixture.id("watch")]);
     assert_eq!(first["updates"].as_array().unwrap().len(), 1, "{first}");
@@ -1578,7 +1584,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     ));
     let lower = fixture.add("lower");
     let repo = fixture.repo.to_str().unwrap().to_owned();
-    fixture.ok(&["create", &repo, "--branch", "upper", "--base", "lower"]);
+    fixture.started(&[&repo, "--branch", "upper", "--base", "lower"]);
     let origin = if github {
         "git@github.com:team/project.git"
     } else {
@@ -1710,7 +1716,7 @@ fn failed_restacks_are_reported_even_when_pr_cleanup_is_disabled() {
     let mut fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n"));
     let lower = fixture.add("lower");
     let repo = fixture.repo.to_str().unwrap().to_owned();
-    fixture.ok(&["create", &repo, "--branch", "upper", "--base", "lower"]);
+    fixture.started(&[&repo, "--branch", "upper", "--base", "lower"]);
     fixture.add_github_origin();
     let root = fixture.root.path().to_owned();
     // The scripted forge fails the requests whose URL holds the text of
@@ -1846,7 +1852,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     };
     let first = push_fork_head("first");
     script(&first);
-    let output = run(&["--json", "create", url]);
+    let output = run(&[&["--json"][..], &support::fixture::stub_start(&[url])].concat());
     assert!(output.status.success(), "{}", printed(&output));
     let workspace = &fixture.space(&fixture.id("PR 8"));
     assert!(
@@ -1863,7 +1869,7 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let pr = serde_json::json!({"kind": "pr", "url": url, "title": "PR 8"});
     assert_eq!(workspace["links"]["prs"], serde_json::json!([pr]));
 
-    let output = run(&["--json", "create", url]);
+    let output = run(&[&["--json"][..], &support::fixture::stub_start(&[url])].concat());
     assert!(output.status.success(), "{}", printed(&output));
     let added: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(added["id"], workspace["id"]);
@@ -1882,19 +1888,23 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     let (output, transcript) = fixture.interactive_command(
         fixture
             .command()
-            .args(["create", url])
+            .args(support::fixture::stub_start(&[url]))
             .current_dir(&fixture.repo)
             .env("PATH", &path),
         "",
     );
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     assert!(!transcript.contains("Workspace>"), "{transcript}");
-    let output = run(&["create", url, "--git-profile", "work"]);
+    let output = run(&support::fixture::stub_start(&[
+        url,
+        "--git-profile",
+        "work",
+    ]));
     assert!(!output.status.success());
 
     let second = push_fork_head("second");
     script(&second);
-    let output = run(&["create", url]);
+    let output = run(&support::fixture::stub_start(&[url]));
     assert!(output.status.success(), "{}", printed(&output));
     let moved = &fixture.space(&fixture.id("PR 8"));
     assert_eq!(moved["id"], workspace["id"]);
@@ -1907,9 +1917,9 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
     install_hook_script(&hook, "echo ran >> \"$HOME/post-setup-ran\"\n");
     fs::write(&local, format!("hooks.post_setup = '{}'\n", hook.display())).unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &local);
-    let output = run(&["create", url]);
+    let output = run(&support::fixture::stub_start(&[url]));
     assert!(output.status.success(), "{}", printed(&output));
-    let output = run(&["create", url]);
+    let output = run(&support::fixture::stub_start(&[url]));
     assert!(output.status.success(), "{}", printed(&output));
     let ran = fs::read_to_string(fixture.root.path().join("post-setup-ran")).unwrap();
     assert_eq!(ran, "ran\n");

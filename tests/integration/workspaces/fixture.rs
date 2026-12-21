@@ -165,9 +165,10 @@ impl Fixture {
         support::forge::respond(self.root.path(), &Value::from(responses.clone()));
     }
 
+    /// A workspace on the new branch `name`, ready, whose space's agent
+    /// has ended, as every space but the user's has an agent.
     pub(crate) fn add(&self, name: &str) -> Value {
-        let repo = self.repo.to_str().unwrap();
-        self.ok(&["create", repo, "--branch", name])
+        self.started(&[self.repo.to_str().unwrap(), "--branch", name])
     }
 
     pub(crate) fn queued(&self, name: &str) -> String {
@@ -185,6 +186,23 @@ impl Fixture {
 
     pub(crate) fn interactive(&self, args: &[&str], answer: &str) -> (Output, String) {
         self.interactive_command(self.command().args(args), answer)
+    }
+
+    /// Starts a workspace on the branch `name` whose setup fails, which
+    /// leaves it failed, and answers with its path. The repository's config
+    /// is as it was again afterwards.
+    pub(crate) fn start_failing(&self, name: &str) -> PathBuf {
+        let kept = fs::read_to_string(self.repo.join(".shoal.toml")).unwrap_or_default();
+        install_test_script(self.repo.join("fail-setup"), "#!/bin/sh\nexit 1\n");
+        let failing = format!("{kept}\n[setup]\ncommand = 'fail-setup'\n");
+        commit_resource_config(&self.repo, &failing);
+        let args = [self.repo.to_str().unwrap(), "--branch", name];
+        let output = self.run(&support::fixture::stub_start(&args));
+        commit_resource_config(&self.repo, &kept);
+        assert!(!output.status.success(), "{}", printed(&output));
+        let failed = self.space(&self.id(name));
+        assert_eq!(failed["state"], "failed", "{failed}");
+        PathBuf::from(failed["path"].as_str().unwrap())
     }
 
     pub(crate) fn assert_refused_before_prompting(&self, args: &[&str], refusal: &str) {
@@ -526,6 +544,17 @@ pub(crate) fn scoped_hook(
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{command}: {}", printed(&output));
     String::from_utf8(output.stdout).unwrap()
+}
+
+/// The names of the spaces whose agents `resumed`, what `shoal resume`
+/// printed, queued to restore, in order.
+pub(crate) fn restored_names(resumed: &Value) -> Vec<String> {
+    let queued = resumed["queued"].as_array().unwrap().iter();
+    let mut names: Vec<_> = queued
+        .map(|entry| entry["name"].as_str().unwrap().to_owned())
+        .collect();
+    names.sort_unstable();
+    names
 }
 
 pub(crate) fn scoped_command(fixture: &Fixture, workspace: &str, args: &[&str]) -> Output {

@@ -141,7 +141,15 @@ fn sync_fetches_the_remote_and_fast_forwards_only_the_default_branch() {
         feature
     );
     assert_eq!(git(path, &["rev-parse", "HEAD"]), head);
-    assert_eq!(git(&fixture.repo, &["for-each-ref", "refs/shoal/"]), "");
+    // Only the checkpoint the stub agent's exit took remains.
+    let refs = git(
+        &fixture.repo,
+        &["for-each-ref", "--format=%(refname)", "refs/shoal/"],
+    );
+    let synced = refs
+        .lines()
+        .filter(|name| !name.starts_with("refs/shoal/checkpoints/"));
+    assert_eq!(synced.count(), 0, "{refs}");
     commit_file(&fixture.repo, "local", "local\n");
     let local = git(&fixture.repo, &["rev-parse", "main"]);
     git(&author, &["switch", "main"]);

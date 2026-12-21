@@ -1,6 +1,6 @@
 use super::forge::{
-    forge_origin, forgejo_issue, github_issue, github_open_items, requested_urls, script_all,
-    script_api,
+    forge_origin, forgejo_issue, github_issue, github_open_items, github_pr, requested_urls,
+    script_all, script_api,
 };
 use super::recovery::recovery_report;
 use super::start::strip_shoal_arguments;
@@ -48,20 +48,9 @@ fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
         "touch \"$HOME/pre-remove-ran\"\n",
     );
     commit_resource_config(&fixture.repo, "hooks.pre_remove = 'pre-remove.sh'\n");
-    let failed = fixture.run(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "reserved",
-        "--base",
-        "does-not-exist",
-    ]);
-    assert!(!failed.status.success());
-    let reserved = PathBuf::from(
-        fixture.space(&fixture.id("reserved"))["path"]
-            .as_str()
-            .unwrap(),
-    );
+    let reserved = fixture.start_failing("reserved");
+    let path = reserved.to_str().unwrap();
+    git(&fixture.repo, &["worktree", "remove", "--force", path]);
     git(
         &fixture.repo,
         &[
@@ -134,17 +123,14 @@ fn an_agent_creates_copies_of_its_own_workspace_only() {
     let parent = fixture.space(&fixture.id("parent")).clone();
     let path = PathBuf::from(parent["path"].as_str().unwrap());
     fs::write(path.join("untracked"), "work in progress\n").unwrap();
-    for (args, branch) in [
-        (&["create", "--copy"][..], Some("parent-copy")),
-        (
-            &["create", "--no-branch", "--copy", &fixture.id("parent")],
-            None,
-        ),
-    ] {
-        let split = scoped_command(&fixture, "parent", args);
+    for args in [&["--copy"][..], &["--copy", &fixture.id("parent")]] {
+        let split = scoped_command(&fixture, "parent", &support::fixture::stub_start(args));
         assert!(split.status.success(), "{args:?}: {}", printed(&split));
-        let child: Value = serde_json::from_slice(&split.stdout).unwrap();
-        assert_eq!(child["branch"].as_str(), branch, "{child}");
+        let child = support::fixture::first_json(&split.stdout);
+        assert!(
+            child["branch"].as_str().unwrap().starts_with("parent-copy"),
+            "{child}"
+        );
         assert_eq!(
             child["copied_from"]["workspace"]["id"], parent["id"],
             "{child}"
@@ -156,7 +142,7 @@ fn an_agent_creates_copies_of_its_own_workspace_only() {
     let refused = scoped_command(
         &fixture,
         "parent",
-        &["create", "--copy", &fixture.id("other")],
+        &support::fixture::stub_start(&["--copy", &fixture.id("other")]),
     );
     assert!(!refused.status.success(), "{}", printed(&refused));
     assert_eq!(fixture.ok(&["list"]).as_array().unwrap().len(), 4);
@@ -232,7 +218,13 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
     );
     let repo = fixture.repo.to_str().unwrap();
     fs::write(&release, "").unwrap();
-    let output = fixture.run(&["--json", "create", repo, "--branch", "quick"]);
+    let output = fixture.run(
+        &[
+            &["--json"][..],
+            &support::fixture::stub_start(&[repo, "--branch", "quick"]),
+        ]
+        .concat(),
+    );
     assert!(output.status.success(), "{}", printed(&output));
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("preparing"),
@@ -242,7 +234,13 @@ fn setup_continues_after_the_cli_that_started_it_exits() {
     fs::remove_file(&release).unwrap();
     let mut add = fixture
         .command()
-        .args(["--json", "create", repo, "--branch", "slow"])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[repo, "--branch", "slow"]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -333,13 +331,17 @@ fn interrupting_the_cli_during_the_pre_setup_hook_stops_setup_as_it_starts() {
     );
     let mut add = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "gated",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "gated",
+                ]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
@@ -378,13 +380,17 @@ fn interrupting_the_cli_stops_the_post_setup_hook_and_what_ignores_sigterm_below
     commit_resource_config(&fixture.repo, "hooks.post_setup = 'post-setup.sh'\n");
     let mut add = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "hooked",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "hooked",
+                ]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -465,8 +471,7 @@ fn add_base_accepts_branches_tags_commits_and_revision_expressions() {
     .enumerate()
     {
         let name = format!("from-base-{index}");
-        let workspace = fixture.ok(&[
-            "create",
+        let workspace = fixture.started(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             &name,
@@ -489,16 +494,16 @@ fn add_base_accepts_branches_tags_commits_and_revision_expressions() {
     }
     // A remote branch base is fetched first, so an unreachable remote stops
     // creation instead of starting from a stale tracking ref.
-    let output = fixture.run(&[
-        "create",
+    let output = fixture.run(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "from-remote",
         "--base",
         "origin/topic",
-    ]);
+    ]));
     assert!(!output.status.success());
-    assert_eq!(fixture.space(&fixture.id("from-remote"))["state"], "failed");
+    let listed = fixture.ok(&["list"]);
+    assert!(!listed.to_string().contains("from-remote"), "{listed}");
     assert_eq!(git(&fixture.repo, &["rev-parse", "main"]), initial);
     assert_eq!(git(&fixture.repo, &["rev-parse", "feature/source"]), source);
 }
@@ -516,8 +521,7 @@ fn add_fetches_a_remote_branch_base_before_creating_the_worktree() {
         git(&author, &["push", "origin", "feature/api"]);
         let expected = git(&author, &["rev-parse", "HEAD"]);
         let name = format!("on-api-{index}");
-        let workspace = fixture.ok(&[
-            "create",
+        let workspace = fixture.started(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             &name,
@@ -615,12 +619,7 @@ fn ignored_files_are_copied_before_setup_unless_turned_off() {
     fs::write(fixture.repo.join(".env"), "TOKEN=1\n").unwrap();
     fs::create_dir(fixture.repo.join("local")).unwrap();
     fs::write(fixture.repo.join("local/signing"), "team\n").unwrap();
-    let workspace = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "copied",
-    ]);
+    let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "copied"]);
     assert_eq!(workspace["state"], "ready");
     let path = Path::new(workspace["path"].as_str().unwrap());
     assert_eq!(
@@ -636,12 +635,7 @@ fn ignored_files_are_copied_before_setup_unless_turned_off() {
     assert_eq!(fs::read_to_string(path.join(".env")).unwrap(), "TOKEN=2\n");
 
     commit_resource_config(&fixture.repo, "setup.copy_ignored = false\n");
-    let workspace = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "uncopied",
-    ]);
+    let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "uncopied"]);
     assert_eq!(workspace["state"], "ready");
     let path = Path::new(workspace["path"].as_str().unwrap());
     assert!(!path.join(".env").exists());
@@ -656,12 +650,7 @@ fn ignored_files_are_copied_whatever_git_location_setup_inherits() {
         "[env]\nGIT_WORK_TREE = '{workspace_path}'\nGIT_DIR = '{workspace_path}/.git'\n",
     );
     fs::write(fixture.repo.join(".env"), "TOKEN=1\n").unwrap();
-    let workspace = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "copied",
-    ]);
+    let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "copied"]);
     assert_eq!(workspace["state"], "ready");
     let path = Path::new(workspace["path"].as_str().unwrap());
     assert_eq!(fs::read_to_string(path.join(".env")).unwrap(), "TOKEN=1\n");
@@ -688,12 +677,11 @@ fn work_setup_skip_accepts_a_failed_setup() {
     )
     .unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &input);
-    let output = fixture.run(&[
-        "create",
+    let output = fixture.run(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "skipped",
-    ]);
+    ]));
     assert!(!output.status.success());
     assert_eq!(fixture.space(&fixture.id("skipped"))["state"], "failed");
 
@@ -851,7 +839,7 @@ fn resume_refuses_a_failed_setup_naming_setup() {
     let fixture = failing_setup_fixture();
     fail_setup(&fixture, "failing");
     let repo = fixture.repo.to_str().unwrap();
-    fixture.ok(&["create", repo, "--branch", "plain", "--skip-setup"]);
+    fixture.started(&[repo, "--branch", "plain", "--skip-setup"]);
     let refused = fixture.run(&["resume", &fixture.id("plain"), &fixture.id("failing")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
     let failing = &fixture.space(&fixture.id("failing"));
@@ -1019,12 +1007,13 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
         Path::new(&ignored_path).join("agent-started").exists()
     });
     let (deleted, transcript) = fixture.interactive(
-        &[
-            "create",
+        &support::fixture::stub_start(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             "deleted",
-        ],
+            "--mode",
+            "worker",
+        ]),
         "d\ny\n",
     );
     assert!(!deleted.status.success(), "{transcript}");
@@ -1042,12 +1031,13 @@ fn setup_failure_prompt_ignores_or_deletes_only_new_workspace() {
     assert!(fixture.repo.is_dir());
     assert_eq!(fixture.space(&fixture.id("existing"))["state"], "ready");
     let (canceled, transcript) = fixture.interactive(
-        &[
-            "create",
+        &support::fixture::stub_start(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             "canceled",
-        ],
+            "--mode",
+            "worker",
+        ]),
         "\n",
     );
     assert!(!canceled.status.success(), "{transcript}");
@@ -1124,13 +1114,17 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let mut add = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "interrupted",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "interrupted",
+                ]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -1288,23 +1282,27 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
     }
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "custom-issue-name",
-            "--base",
-            "HEAD",
-            "--issue",
-            "37",
-            "--yes",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "custom-issue-name",
+                    "--base",
+                    "HEAD",
+                    "--issue",
+                    "37",
+                    "--yes",
+                ]),
+            ]
+            .concat(),
+        )
         .env("PATH", fixture.restricted_path(&bin))
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let custom = serde_json::from_slice::<Value>(&output.stdout).unwrap();
+    let custom = support::fixture::first_json(&output.stdout);
     assert_eq!(custom["branch"], "custom-issue-name");
     assert_eq!(custom["name"], title);
 }
@@ -1423,62 +1421,6 @@ fn add_item_finds_the_repository_and_starts_the_default_agent() {
             serde_json::json!([])
         );
     }
-    fs::remove_file(&agent_args).unwrap();
-    for (number, repository, input) in [
-        (44, None, "https://github.com/team/project/issues/44"),
-        (68, Some(fixture.repo.to_str().unwrap()), "68"),
-    ] {
-        let issue = format!("repos/team/project/issues/{number}");
-        script_api(
-            fixture.root.path(),
-            &issue,
-            &serde_json::json!({"state": "open", "number": number, "title": "Create workspace",
-                "body": body, "labels": []}),
-        );
-        script_api(
-            fixture.root.path(),
-            &format!("{issue}/dependencies/blocked_by?per_page=100&page=1"),
-            &serde_json::json!([]),
-        );
-        let mut command = fixture.command();
-        command.args(["--json", "create"]);
-        if let Some(repository) = repository {
-            command.arg(repository);
-        }
-        let output = command
-            .args(["--issue", input, "--base", "HEAD"])
-            .env("PATH", fixture.restricted_path(&bin))
-            .env("AGENT_ARGS", &agent_args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{}", printed(&output));
-        let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(workspace["name"], "Create workspace");
-        assert_eq!(workspace["branch"], format!("{number}-create-workspace"));
-        let inspection = fixture.space(workspace["id"].as_str().unwrap());
-        let inspection_usage = fixture.section(workspace["id"].as_str().unwrap(), "usage");
-        assert_eq!(inspection["state"], "ready");
-        assert_eq!(inspection_usage["executions"], serde_json::json!([]));
-        assert!(!agent_args.exists());
-    }
-
-    let output = fixture
-        .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "plain",
-            "--base",
-            "HEAD",
-        ])
-        .env("PATH", fixture.restricted_path(&bin))
-        .env("AGENT_ARGS", &agent_args)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", printed(&output));
-    assert!(!agent_args.exists());
 }
 
 #[test]
@@ -1749,19 +1691,14 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
     git(&fixture.repo, &["add", "."]);
     git_with_identity(&fixture.repo, &["commit", "-m", "hooks"]);
     git(&fixture.repo, &["branch", "coworker"]);
-    let args = [
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "coworker",
-    ];
-    let opened = fixture.ok(&args);
+    let args = [fixture.repo.to_str().unwrap(), "--branch", "coworker"];
+    let opened = fixture.started(&args);
     let path = Path::new(opened["path"].as_str().unwrap());
     assert_eq!(
         fs::read_to_string(path.join("runs")).unwrap(),
         "setup\npost\n"
     );
-    let reopened = fixture.ok(&args);
+    let reopened = fixture.started(&[&args[..], &["--replace"]].concat());
     assert_eq!(opened["id"], reopened["id"]);
     assert_eq!(
         fs::read_to_string(path.join("runs")).unwrap(),
@@ -1784,18 +1721,7 @@ fn add_existing_branch_runs_setup_once_and_keeps_scoped_callers_to_their_tree() 
     let elsewhere = fixture.space(&fixture.id("elsewhere"));
     assert_eq!(elsewhere["parent"], serde_json::json!(SpaceRef::root()));
     for flag in [["--base", "HEAD"], ["--issue", "7"]] {
-        let output = fixture.run(
-            &[
-                &[
-                    "create",
-                    fixture.repo.to_str().unwrap(),
-                    "--branch",
-                    "coworker",
-                ][..],
-                &flag,
-            ]
-            .concat(),
-        );
+        let output = fixture.run(&support::fixture::stub_start(&[&args[..], &flag].concat()));
         let error = String::from_utf8_lossy(&output.stderr);
         assert!(error.contains("--in does"), "{flag:?}: {error}");
     }
@@ -1812,13 +1738,14 @@ fn interactive_add_picks_existing_branch_and_reopens_workspace() {
         "#!/bin/sh\nawk -F '\\t' '$2 == \"Use an existing branch\" || $1 == \"coworker/topic\" {print}'\n",
     );
     let directive = fixture.root.path().join("destination");
-    for _ in 0..2 {
+    for answer in ["", "p\n"] {
+        let start = [fixture.repo.to_str().unwrap(), "--mode", "worker"];
         let (output, transcript) = fixture.interactive_command(
             fixture
                 .command()
                 .env("SHOAL_SHELL_DIRECTIVE", &directive)
-                .args(["create", fixture.repo.to_str().unwrap()]),
-            "",
+                .args(support::fixture::stub_start(&start)),
+            answer,
         );
         assert!(output.status.success(), "{transcript}");
         let workspace = fixture.space(&fixture.id("coworker/topic"));
@@ -1837,8 +1764,12 @@ fn interactive_add_picks_an_open_issue_or_pull_request() {
     fixture.add_github_origin();
     // An existing branch avoids refreshing the default branch from GitHub.
     git(&fixture.repo, &["branch", "34-fix-api-timeout"]);
-    let mut responses =
-        github_open_items(&[(34, "Fix API timeout"), (35, "Other")], &[(7, "Topic")]);
+    // The agent's start reads the PR it starts on.
+    let mut responses = github_pr(7, "topic");
+    responses.extend(github_open_items(
+        &[(34, "Fix API timeout"), (35, "Other")],
+        &[(7, "Topic")],
+    ));
     responses.extend(github_issue(34, "Fix API timeout", ""));
     fixture.script_github(&responses);
     let picker = fixture.root.path().join("bin/fzf");
@@ -1854,7 +1785,11 @@ fn interactive_add_picks_an_open_issue_or_pull_request() {
             fixture
                 .command()
                 .env("SHOAL_SHELL_DIRECTIVE", &directive)
-                .args(["create", fixture.repo.to_str().unwrap()]),
+                .args(support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--mode",
+                    "worker",
+                ])),
             "",
         )
     };
@@ -1900,16 +1835,22 @@ pub(crate) fn issue_fixture(host: &str) -> Fixture {
             &format!("https://{host}/team/repo"),
         ],
     );
-    if host == "github.com" {
-        script_api(
-            fixture.root.path(),
-            "repos/team/repo/issues/316/dependencies/blocked_by?per_page=100&page=1",
-            &serde_json::json!([]),
-        );
+    // The agent's start reads the issue's discussion.
+    let reads: &[&str] = match host {
+        "github.com" => &[
+            "dependencies/blocked_by?per_page=100&page=1",
+            "dependencies/blocking?per_page=100&page=1",
+            "comments?per_page=100&page=1",
+            "reactions?per_page=100&page=1",
+        ],
+        _ => &["comments?limit=50&page=1"],
+    };
+    for read in reads {
+        let path = format!("repos/team/repo/issues/316/{read}");
+        script_api(fixture.root.path(), &path, &serde_json::json!([]));
     }
     write_issue_state(&fixture, "Open");
-    fixture.ok(&[
-        "create",
+    fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "issue-work",
@@ -1929,14 +1870,13 @@ fn a_new_workspace_is_named_by_name_else_its_issue_else_its_branch() {
     let repo = fixture.repo.to_str().unwrap();
     let named = &fixture.space(&fixture.id("issue-work"));
     assert_eq!(named["branch"], "issue-work", "{named}");
-    let plain = fixture.ok(&["create", repo, "--branch", "fix/login", "--base", "HEAD"]);
+    let plain = fixture.started(&[repo, "--branch", "fix/login", "--base", "HEAD"]);
     assert_eq!(plain["name"], "fix/login");
     assert!(
         plain["path"].as_str().unwrap().ends_with("/fix-login"),
         "{plain}"
     );
-    let typed = fixture.ok(&[
-        "create",
+    let typed = fixture.started(&[
         repo,
         "--branch",
         "typed",
@@ -1947,9 +1887,9 @@ fn a_new_workspace_is_named_by_name_else_its_issue_else_its_branch() {
     ]);
     assert_eq!(typed["name"], "Login retries");
     for refused in ["a\u{202e}b", "two\nlines", &"x".repeat(41)] {
-        let output = fixture.run(&[
-            "create", repo, "--branch", "refused", "--base", "HEAD", "--name", refused,
-        ]);
+        let output = fixture.run(&support::fixture::stub_start(&[
+            repo, "--branch", "refused", "--base", "HEAD", "--name", refused,
+        ]));
         assert!(
             !output.status.success(),
             "{refused:?}: {}",
@@ -1970,8 +1910,7 @@ fn already_closed_issues_are_rejected_before_creating_workspaces() {
         let fixture = issue_fixture(host);
         write_issue_state(&fixture, "Closed");
         let before = fixture.ok(&["list"]);
-        let output = fixture.run(&[
-            "create",
+        let output = fixture.run(&support::fixture::stub_start(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             "closed-work",
@@ -1979,7 +1918,7 @@ fn already_closed_issues_are_rejected_before_creating_workspaces() {
             "316",
             "--base",
             "HEAD",
-        ]);
+        ]));
         assert!(!output.status.success());
         assert_eq!(fixture.ok(&["list"]), before);
     }
@@ -2238,7 +2177,7 @@ fn an_app_follows_the_setup_of_a_workspace_it_creates() {
 }
 
 #[test]
-fn create_without_a_branch_makes_a_workspace_at_a_commit() {
+fn a_mode_without_a_branch_makes_a_workspace_at_a_commit() {
     let fixture = Fixture::new();
     fixture.add("parent");
     let main = git(&fixture.repo, &["rev-parse", "HEAD"]);
@@ -2246,11 +2185,17 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
     let top = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["--json", "create", "--no-branch"])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&["--mode", "audit"]),
+            ]
+            .concat(),
+        )
         .output()
         .unwrap();
     assert!(top.status.success(), "{}", printed(&top));
-    let top: Value = serde_json::from_slice(&top.stdout).unwrap();
+    let top = support::fixture::first_json(&top.stdout);
     assert_eq!(top["name"], format!("main at {short}"));
     assert_eq!(top["branch"], Value::Null);
     assert_eq!(top["at"]["commit"], main.trim());
@@ -2261,12 +2206,18 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
         git(Path::new(path), &["branch", "--show-current"]).trim(),
         ""
     );
-    let child = fixture.ok(&["create", "--no-branch", "--parent", &fixture.id("parent")]);
+    let child = fixture.started(&["--mode", "audit", "--parent", &fixture.id("parent")]);
     assert_eq!(child["parent"]["name"], "parent");
     let below_root = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["--json", "create", "--no-branch", "--parent", "0"])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&["--mode", "audit", "--parent", "0"]),
+            ]
+            .concat(),
+        )
         .output()
         .unwrap();
     assert!(below_root.status.success(), "{}", printed(&below_root));
@@ -2280,10 +2231,11 @@ fn create_without_a_branch_makes_a_workspace_at_a_commit() {
             .ends_with(&format!("main-{short}-2"))
     );
     for args in [
-        &["create", "--no-branch", "--branch", "child"][..],
-        &["create", "--no-branch", "--issue", "4"],
+        &["--mode", "audit", "--branch", "child"][..],
+        &["--mode", "audit", "--issue", "4"],
     ] {
-        assert!(!fixture.run(args).status.success(), "{args:?}");
+        let refused = fixture.run(&support::fixture::stub_start(args));
+        assert!(!refused.status.success(), "{args:?}");
     }
 }
 
@@ -2310,12 +2262,12 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     );
     let ran = |hook: &str| fs::read_to_string(home.join(format!("{hook}-ran"))).unwrap_or_default();
     let repo = fixture.repo.to_str().unwrap();
-    let skipped = fixture.ok(&["create", repo, "--branch", "skipped", "--skip-setup"]);
+    let skipped = fixture.started(&[repo, "--branch", "skipped", "--skip-setup"]);
     assert_eq!(skipped["state"], "ready");
     assert_eq!(skipped["setup_skipped"], true);
-    let at_commit = fixture.ok(&[
-        "create",
-        "--no-branch",
+    let at_commit = fixture.started(&[
+        "--mode",
+        "audit",
         "--parent",
         &fixture.id("skipped"),
         "--skip-setup",
@@ -2328,7 +2280,7 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     fixture.ok(&["rm", "--wait", &fixture.id("skipped"), "--yes"]);
     assert_eq!(ran("pre-remove"), "");
 
-    fixture.ok(&["create", repo, "--branch", "later", "--skip-setup"]);
+    fixture.started(&[repo, "--branch", "later", "--skip-setup"]);
     let set_up = fixture.ok(&["setup", &fixture.id("later")]);
     assert_eq!(set_up["setup_skipped"], false);
     assert_eq!(
@@ -2338,7 +2290,7 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
     fixture.ok(&["rm", "--wait", &fixture.id("later"), "--yes"]);
     assert_eq!(ran("pre-remove"), "later\n");
     commit_resource_config(&fixture.repo, "hooks.post_setup = 'post-setup.sh'\n");
-    fixture.ok(&["create", repo, "--branch", "hooked", "--skip-setup"]);
+    fixture.started(&[repo, "--branch", "hooked", "--skip-setup"]);
     let set_up = fixture.ok(&["setup", &fixture.id("hooked")]);
     assert_eq!(set_up["setup_skipped"], false);
     assert!(
@@ -2352,7 +2304,7 @@ fn a_workspace_created_without_setup_skips_its_hooks_until_setup_runs() {
 fn branch_only_commands_refuse_a_workspace_at_a_commit() {
     let fixture = Fixture::new();
     fixture.add("parent");
-    let created = fixture.ok(&["create", "--no-branch", "--parent", &fixture.id("parent")]);
+    let created = fixture.started(&["--mode", "audit", "--parent", &fixture.id("parent")]);
     let name = created["name"].as_str().unwrap().to_owned();
     let path = PathBuf::from(created["path"].as_str().unwrap());
     let run = |args: &[&str]| {
@@ -2399,15 +2351,29 @@ fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
     let created = fixture
         .command()
         .current_dir(&fixture.repo)
-        .args(["--json", "create", "--no-branch"])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&["--mode", "audit"]),
+            ]
+            .concat(),
+        )
         .output()
         .unwrap();
     assert!(created.status.success(), "{}", printed(&created));
-    let created: Value = serde_json::from_slice(&created.stdout).unwrap();
+    let created = support::fixture::first_json(&created.stdout);
     let id = created["id"].as_str().unwrap();
     let output = fixture
         .command()
-        .args(["start", "--in", id, "--here", "--agent", "worker"])
+        .args([
+            "start",
+            "--in",
+            id,
+            "--replace",
+            "--here",
+            "--agent",
+            "worker",
+        ])
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -2423,7 +2389,7 @@ fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
 }
 
 #[test]
-fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
+fn a_start_outside_a_space_makes_top_level_workspaces() {
     let fixture = Fixture::new();
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
@@ -2432,12 +2398,12 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     let elsewhere = fixture.root.path().join("elsewhere");
     fs::create_dir_all(&elsewhere).unwrap();
 
-    let at_path = ["create", repo, "--branch", "scratch", "--path", "../placed"];
-    let on_branch = fixture.ok_from(fixture.command().current_dir(&elsewhere), &at_path);
-    let on_issue = fixture.ok(&["create", url, "--repo", repo]);
-    let at_commit = fixture.ok_from(
+    let at_path = [repo, "--branch", "scratch", "--path", "../placed"];
+    let on_branch = fixture.started_from(fixture.command().current_dir(&elsewhere), &at_path);
+    let on_issue = fixture.started(&[url, "--repo", repo]);
+    let at_commit = fixture.started_from(
         fixture.command().current_dir(&elsewhere),
-        &["create", repo, "--no-branch", "--name", "Read only"],
+        &[repo, "--mode", "audit", "--name", "Read only"],
     );
 
     for created in [&on_branch, &on_issue, &at_commit] {
@@ -2446,7 +2412,6 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
             serde_json::json!(SpaceRef::root()),
             "{created}"
         );
-        assert!(!support::runs(created), "{created}");
     }
     assert_eq!(on_branch["branch"], "scratch");
     // The daemon records the path as the file system resolves it, such as
@@ -2457,60 +2422,59 @@ fn create_outside_a_space_makes_top_level_workspaces_without_an_agent() {
     assert_eq!(on_branch["path"], placed.to_str().unwrap());
     assert_eq!(on_issue["name"], "Clarify retries");
     assert_eq!(on_issue["links"]["issues"][0]["url"], url);
-    assert_eq!(at_commit["name"], "Read only");
+    let named = fixture.space(at_commit["id"].as_str().unwrap());
+    assert_eq!(named["name"], "Read only", "{named}");
     assert_eq!(at_commit["repository_id"], on_branch["repository_id"]);
-    assert_eq!(
-        support::queued_entries(fixture.ok(&["queue"])),
-        serde_json::json!([])
-    );
 }
 
 #[test]
-fn create_with_dot_as_parent_makes_a_child_and_reopens_it() {
+fn a_start_with_dot_as_parent_makes_a_child_and_reopens_it() {
     let fixture = Fixture::new();
     let parent = fixture.add("parent");
     let path = PathBuf::from(parent["path"].as_str().unwrap());
     let create = |args: &[&str]| {
         let mut command = fixture.command();
         command.current_dir(&path);
-        fixture.ok_from(&mut command, args)
+        fixture.started_from(&mut command, args)
     };
 
-    let child = create(&["create", "--branch", "child", "--parent", "."]);
+    let child = create(&["--branch", "child", "--parent", "."]);
     // A named parent keeps a creation out of an existing branch's
     // workspace, so the branch reopens without one.
-    let again = create(&["create", "r.", "--branch", "child"]);
+    let again = create(&["r.", "--branch", "child", "--replace"]);
 
     assert_eq!(child["parent"]["id"], parent["id"], "{child}");
     assert_eq!(again["id"], child["id"], "{again}");
 }
 
 #[test]
-fn create_takes_a_numeric_repository_beside_a_branch() {
+fn a_start_takes_a_numeric_repository_beside_a_branch() {
     let fixture = Fixture::new();
-    let created = fixture.ok(&["create", "1", "--branch", "fix"]);
+    let created = fixture.started(&["1", "--branch", "fix"]);
 
     assert_eq!(created["branch"], "fix");
 }
 
 #[test]
-fn create_refuses_an_unknown_repository_before_its_copy_picker() {
+fn a_start_refuses_an_unknown_repository_before_its_copy_picker() {
     let fixture = Fixture::new();
-    for args in [
-        &["create", "--repo", "missing", "--copy"][..],
-        &["create", "--repo", "missing", "--copy", "--no-branch"],
-    ] {
-        fixture.assert_refused_before_prompting(args, "missing");
-    }
+    let args = support::fixture::stub_start(&["--repo", "missing", "--copy"]);
+    fixture.assert_refused_before_prompting(&args, "missing");
 }
 
 #[test]
-fn create_offers_to_register_an_unregistered_checkout() {
+fn a_start_offers_to_register_an_unregistered_checkout() {
     let fixture = Fixture::new();
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
 
     let (output, transcript) = fixture.interactive(
-        &["create", other.to_str().unwrap(), "--branch", "fix"],
+        &support::fixture::stub_start(&[
+            other.to_str().unwrap(),
+            "--branch",
+            "fix",
+            "--mode",
+            "worker",
+        ]),
         "y\n",
     );
 
@@ -2531,7 +2495,10 @@ fn a_base_names_the_space_the_user_is_in_with_s_dot() {
         command.current_dir(&path);
         fixture.ok_from(&mut command, args)
     };
-    let at = run(&["create", "--no-branch", "--base", "s.", "--parent", "0"]);
+    let at = fixture.started_from(
+        fixture.command().current_dir(&path),
+        &["--mode", "audit", "--base", "s.", "--parent", "0"],
+    );
     let head = git(&path, &["rev-parse", "HEAD"]);
     assert_eq!(at["at"]["commit"], head.trim(), "{at}");
     run(&[
@@ -2548,7 +2515,7 @@ fn a_base_names_the_space_the_user_is_in_with_s_dot() {
     // for the workspace or repository.
     for args in [
         &["branch", "base", "set", "s."][..],
-        &["create", "--no-branch", "--base", "s."],
+        &support::fixture::stub_start(&["--mode", "audit", "--base", "s."]),
     ] {
         let output = (fixture.command().current_dir(fixture.root.path()))
             .args(args)
@@ -2578,7 +2545,13 @@ fn hang_report_names_the_setup_a_create_waits_for() {
     let repo = fixture.repo.to_str().unwrap();
     let mut create = fixture
         .command()
-        .args(["--json", "create", repo, "--branch", "stuck"])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[repo, "--branch", "stuck"]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()

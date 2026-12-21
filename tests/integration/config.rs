@@ -149,7 +149,6 @@ fn clearing_scope_in_a_child_keeps_the_ancestor_scope_for_its_state() {
         (config, "without its scope"),
         ("send s1/t1 yes", "only with their scope token"),
         ("start . --branch child", "only with their scope token"),
-        ("create . --branch child", "only with their scope token"),
         ("queue start s1", "only with their scope token"),
         ("queue cancel s1", "only with their scope token"),
         ("rpc", "without its scope"),
@@ -359,8 +358,7 @@ fn checkout_profile_labels_use_the_repository_layer_and_leave_global_settings_al
 fn current_label_selectors_follow_the_worktree_checkout_and_standalone_machine() {
     use support::fixture::{Base, home};
     let base = Base::start(home(), "", "app", &[]);
-    base.ok(&[
-        "create",
+    base.started(&[
         base.repo.to_str().unwrap(),
         "--branch",
         "topic",

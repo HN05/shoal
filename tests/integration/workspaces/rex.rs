@@ -491,14 +491,12 @@ fn a_workspace_whose_block_is_gone_has_no_session_to_attach() {
     rex.wait_until("the command's place to be recorded", || {
         sessions(&fixture, "gone").len() == 1
     });
+    // Named, the session is attached as it is, and the space's stopped agent
+    // stays as it is.
+    let session = sessions(&fixture, "gone").remove(0);
     let attach = || {
-        fixture.interactive_command(
-            rex.inside(
-                fixture.command().args(["attach", &fixture.id("gone")]),
-                &block,
-            ),
-            "",
-        )
+        let args = ["attach", &fixture.id("gone"), "--session", &session];
+        fixture.interactive_command(rex.inside(fixture.command().args(args), &block), "")
     };
     let (attached, transcript) = attach();
     assert!(

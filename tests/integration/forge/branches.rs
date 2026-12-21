@@ -356,7 +356,7 @@ fn merged_deletion_keeps_branches_published_from_another_registered_repository()
     let fixture = &branches.fixture;
     let other = repository_with(fixture.root.path(), "upstream", &[("tracked", "base\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
-    fixture.ok(&["create", other.to_str().unwrap(), "--branch", "squashed"]);
+    fixture.started(&[other.to_str().unwrap(), "--branch", "squashed"]);
     git(&other, &["remote", "add", "origin", &fixture.web]);
     git(&other, &["remote", "add", "fork", &fixture.web]);
     git(&other, &["config", "remote.fork.push", "squashed:rebased"]);
@@ -503,13 +503,13 @@ fn an_agent_deletes_an_active_spaces_branch_only_within_its_scope() {
     let mut branches = Branches::new("[permissions]\npush = 'direct'\n");
     let topic = branches.fixture.id("topic");
     let repo = branches.fixture.repo.to_str().unwrap().to_owned();
-    let created = ["create", &repo, "--branch", "child", "--parent", &topic];
-    let child = branches.fixture.ok(&created);
+    let created = [repo.as_str(), "--branch", "child", "--parent", &topic];
+    let child = branches.fixture.started(&created);
     let child = PathBuf::from(child["path"].as_str().unwrap());
     commit(&child, "e");
     branches.heads.insert("child", head(&child));
     for name in ["other", "finished"] {
-        branches.fixture.ok(&["create", &repo, "--branch", name]);
+        branches.fixture.started(&[&repo, "--branch", name]);
         let path = branches.fixture.space(&branches.fixture.id(name))["path"]
             .as_str()
             .unwrap()

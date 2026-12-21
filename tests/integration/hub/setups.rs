@@ -35,7 +35,7 @@ fn laptop_workspace(
     (hub, laptop, laptop_id): (&Base, &Base, &str),
     args: &[&str],
 ) -> (String, PathBuf) {
-    let created = laptop.ok(&[&["create"], args].concat());
+    let created = laptop.started(args);
     let id = created["id"].as_str().unwrap().to_owned();
     listed(hub, &id, laptop_id);
     let path = created["path"].as_str().unwrap().into();

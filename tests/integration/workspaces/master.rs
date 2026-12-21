@@ -240,7 +240,7 @@ fn create_from_master(fixture: &Fixture, directory: &Path, args: &str) -> (Strin
     install_test_script(
         home.join("bin/claude"),
         format!(
-            "#!/bin/sh\ncd \"$(cat \"$HOME/create-dir\")\" && '{}' --json create {args} > \"$HOME/created.json\" 2> \"$HOME/created.err\"\ntrue\n",
+            "#!/bin/sh\ncd \"$(cat \"$HOME/create-dir\")\" && '{}' --json start {args} --wait --here --agent stub --prompt wait > \"$HOME/created.json\" 2> \"$HOME/created.err\"\ntrue\n",
             support::shoal_binary(),
         ),
     );

@@ -92,24 +92,25 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     let missing = fixture.run(&["restore", &fixture.id("missing")]);
     assert!(!missing.status.success());
 
+    // The stub agent's exit took the first checkpoint.
     let checkpoints = fixture.ok(&["restore", &fixture.id("Scratch notes"), "--checkpoint"]);
-    assert_eq!(checkpoints[0]["number"], 1);
-    assert_eq!(checkpoints[0]["cause"], "removal");
+    assert_eq!(checkpoints[1]["number"], 2, "{checkpoints}");
+    assert_eq!(checkpoints[1]["cause"], "removal");
     let checkpoint = fixture.ok(&[
         "checkpoint",
         &fixture.id("Scratch notes"),
         "--name",
         "draft",
     ]);
-    assert_eq!(checkpoint["number"], 2);
+    assert_eq!(checkpoint["number"], 3);
     fs::write(path.join("notes"), "rewritten\n").unwrap();
-    let restored = fixture.ok(&["restore", &fixture.id("Scratch notes"), "--checkpoint", "2"]);
-    assert_eq!(restored["replaced"]["number"], 3);
+    let restored = fixture.ok(&["restore", &fixture.id("Scratch notes"), "--checkpoint", "3"]);
+    assert_eq!(restored["replaced"]["number"], 4);
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
     let workspace = fixture.id("Scratch notes");
     for args in [
-        &[workspace.as_str(), workspace.as_str(), "--checkpoint", "2"][..],
-        &[workspace.as_str(), "--checkpoint", "2", "--discard-agent"],
+        &[workspace.as_str(), workspace.as_str(), "--checkpoint", "3"][..],
+        &[workspace.as_str(), "--checkpoint", "3", "--discard-agent"],
         &[workspace.as_str(), "--checkpoint", "--now"],
         &["--all", "--checkpoint"],
     ] {
@@ -117,7 +118,7 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
         assert!(!refused.status.success(), "{args:?}");
     }
     let checkpoints = fixture.ok(&["restore", &workspace, "--checkpoint"]);
-    assert_eq!(checkpoints.as_array().unwrap().len(), 3, "{checkpoints}");
+    assert_eq!(checkpoints.as_array().unwrap().len(), 4, "{checkpoints}");
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn restore_checks_the_parent_for_every_repository_before_reopening() {
     let first = fixture.add("first");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
     fixture.ok(&["repo", "add", other.to_str().unwrap()]);
-    let second = fixture.ok(&["create", "other", "--branch", "second"]);
+    let second = fixture.started(&["other", "--branch", "second"]);
     let first = first["id"].as_str().unwrap();
     let second = second["id"].as_str().unwrap();
     fixture.ok(&["rm", "--wait", first, second, "--yes"]);
@@ -142,14 +143,15 @@ fn restore_checks_the_parent_for_every_repository_before_reopening() {
 }
 
 #[test]
-fn restore_refuses_focus_without_one_agent_before_reopening() {
+fn restore_refuses_focus_for_two_agents_before_reopening() {
     let fixture = Fixture::new();
-    fixture.add("gone");
-    fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);
-    let refused = fixture.run(&["restore", &fixture.id("gone"), "--focus"]);
+    let (gone, also) = (fixture.add("gone"), fixture.add("also"));
+    let ids = [gone["id"].as_str().unwrap(), also["id"].as_str().unwrap()];
+    fixture.ok(&[&["rm", "--wait", "--yes"][..], &ids].concat());
+    let refused = fixture.run(&[&["restore", "--focus"][..], &ids].concat());
     assert!(!refused.status.success(), "{}", printed(&refused));
     let listed = fixture.ok(&["restore"]);
-    assert_eq!(listed["removed"][0]["name"], "gone", "{listed}");
+    assert_eq!(listed["removed"].as_array().unwrap().len(), 2, "{listed}");
 }
 
 #[test]
@@ -205,10 +207,10 @@ fn without_a_terminal_resume_lists_stopped_spaces_and_restore_removed_ones() {
         "{listed}"
     );
 
+    // The stopped command comes back with its space's agent.
     let resumed = fixture.ok(&["resume", "--all"]);
-    assert_eq!(resumed["commands"][0]["workspace"], "stopped", "{resumed}");
+    assert_eq!(restored_names(&resumed), ["stopped"], "{resumed}");
     assert_eq!(resumed.get("reopened"), None, "{resumed}");
-    assert_eq!(fixture.ok(&["resume"])["spaces"], serde_json::json!([]));
     let listed = fixture.ok(&["restore"]);
     assert_eq!(listed["removed"][0]["name"], "gone", "{listed}");
 }
@@ -284,11 +286,12 @@ fn restore_pickers_reopen_the_picked_workspace_and_return_to_the_picked_checkpoi
 
     fixture.ok(&["checkpoint", &fixture.id("picked"), "--name", "draft"]);
     fs::write(path.join("notes"), "rewritten\n").unwrap();
-    let (output, rows) = fixture.pick(&["restore", &fixture.id("picked"), "--checkpoint"], "2", "");
+    // The stub agent's exit took checkpoint 1 and the removal 2.
+    let (output, rows) = fixture.pick(&["restore", &fixture.id("picked"), "--checkpoint"], "3", "");
     assert!(output.status.success(), "{}", printed(&output));
     let rows = rows.lines().collect::<Vec<_>>();
-    assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows[1].starts_with("2\t"), "{rows:?}");
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows[2].starts_with("3\t"), "{rows:?}");
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
 }
 
@@ -533,20 +536,7 @@ fn dirty_workspace_is_retained_and_failed_creation_can_be_removed() {
     assert_eq!(fixture.space(&fixture.id("dirty"))["state"], "ready");
     fixture.ok(&["rm", "--wait", &fixture.id("dirty"), "--yes"]);
     assert!(!Path::new(workspace["path"].as_str().unwrap()).exists());
-    assert!(
-        !fixture
-            .run(&[
-                "create",
-                fixture.repo.to_str().unwrap(),
-                "--branch",
-                "broken",
-                "--base",
-                "does-not-exist"
-            ])
-            .status
-            .success()
-    );
-    assert_eq!(fixture.space(&fixture.id("broken"))["state"], "failed");
+    fixture.start_failing("broken");
     fixture.ok(&["rm", "--wait", &fixture.id("broken")]);
 }
 
@@ -712,8 +702,7 @@ fn branch_removal_deletes_branches_main_or_a_remote_has() {
         true
     );
 
-    let divergent = fixture.ok(&[
-        "create",
+    let divergent = fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "divergent",
@@ -735,7 +724,11 @@ fn a_parent_removes_its_child_and_creates_it_again() {
     let fixture = Fixture::new();
     fixture.add("parent");
     fixture.add("other");
-    let split = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let split = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(split.status.success(), "{}", printed(&split));
     for name in ["parent", "other"] {
         let output = scoped_command(
@@ -745,7 +738,11 @@ fn a_parent_removes_its_child_and_creates_it_again() {
         );
         assert!(!output.status.success(), "{name}: {}", printed(&output));
     }
-    let held = scoped_command(&fixture, "parent", &["create", "--branch", "held"]);
+    let held = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "held"]),
+    );
     assert!(held.status.success(), "{}", printed(&held));
     fixture.ok(&[
         "acquire",
@@ -774,7 +771,11 @@ fn a_parent_removes_its_child_and_creates_it_again() {
         &["rm", "--wait", &fixture.id("child"), "--yes"],
     );
     assert!(removed.status.success(), "{}", printed(&removed));
-    let again = scoped_command(&fixture, "parent", &["create", "--branch", "child"]);
+    let again = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&["--branch", "child"]),
+    );
     assert!(again.status.success(), "{}", printed(&again));
     assert_eq!(
         fixture.space(&fixture.id("child"))["parent"]["name"],
@@ -1172,13 +1173,7 @@ fn holds_are_visible_and_manual_removal_confirms_holders() {
 fn removing_a_parent_lists_and_removes_its_children() {
     let fixture = Fixture::new();
     fixture.add("parent");
-    let child = fixture.ok(&[
-        "create",
-        "--branch",
-        "child",
-        "--parent",
-        &fixture.id("parent"),
-    ]);
+    let child = fixture.started(&["--branch", "child", "--parent", &fixture.id("parent")]);
     let child_path = Path::new(child["path"].as_str().unwrap()).to_owned();
     let piped = fixture.run(&["rm", "--wait", &fixture.id("parent")]);
     assert!(!piped.status.success());
@@ -1197,13 +1192,7 @@ fn removing_a_parent_lists_and_removes_its_children() {
     );
 
     fixture.add("parent");
-    fixture.ok(&[
-        "create",
-        "--branch",
-        "child",
-        "--parent",
-        &fixture.id("parent"),
-    ]);
+    fixture.started(&["--branch", "child", "--parent", &fixture.id("parent")]);
     let removed = fixture.ok(&["rm", "--wait", &fixture.id("parent"), "--yes"]);
     assert_eq!(
         removed["children"],
@@ -1222,7 +1211,7 @@ fn a_named_child_its_failed_parent_took_is_not_removed_again() {
     commit_resource_config(&fixture.repo, "");
     fixture.add("parent");
     let parent = fixture.id("parent");
-    let child = fixture.ok(&["create", "--branch", "child", "--parent", &parent]);
+    let child = fixture.started(&["--branch", "child", "--parent", &parent]);
     let child_id = child["id"].as_str().unwrap();
     let output = fixture.run(&["--json", "rm", "--wait", child_id, &parent, "--yes"]);
     assert!(!output.status.success());
@@ -1241,15 +1230,15 @@ fn a_named_child_its_failed_parent_took_is_not_removed_again() {
 fn a_disposable_workspace_goes_whatever_it_holds_without_a_checkpoint() {
     let fixture = Fixture::new();
     let repo = fixture.repo.to_str().unwrap();
-    let workspace = fixture.ok(&["create", repo, "--branch", "scratch", "--disposable"]);
+    let workspace = fixture.started(&[repo, "--branch", "scratch", "--disposable"]);
     assert_eq!(workspace["disposable"], true);
     let path = PathBuf::from(workspace["path"].as_str().unwrap());
     fs::write(path.join("tracked"), "changed\n").unwrap();
     git_with_identity(&path, &["commit", "-qam", "unpushed"]);
     fs::write(path.join("untracked"), "draft\n").unwrap();
-    let child = fixture.ok(&[
-        "create",
-        "--no-branch",
+    let child = fixture.started(&[
+        "--mode",
+        "audit",
         "--parent",
         &fixture.id("scratch"),
         "--disposable",
@@ -1267,7 +1256,7 @@ fn a_disposable_workspace_goes_whatever_it_holds_without_a_checkpoint() {
     );
 
     fixture.add("kept");
-    fixture.ok(&["create", repo, "--branch", "scratch-2", "--disposable"]);
+    fixture.started(&[repo, "--branch", "scratch-2", "--disposable"]);
     let directory = fixture.root.path().join("exports");
     let refused = fixture.run(&[
         "move",
@@ -1286,13 +1275,7 @@ fn a_disposable_workspace_goes_whatever_it_holds_without_a_checkpoint() {
 fn removing_a_parent_does_not_skip_another_target_its_child_shares_a_name_with() {
     let fixture = Fixture::new();
     fixture.add("parent");
-    let child = fixture.ok(&[
-        "create",
-        "--branch",
-        "child",
-        "--parent",
-        &fixture.id("parent"),
-    ]);
+    let child = fixture.started(&["--branch", "child", "--parent", &fixture.id("parent")]);
     let other = fixture.add("other");
     let (child, other) = (child["id"].as_str().unwrap(), other["id"].as_str().unwrap());
     for id in [child, other] {

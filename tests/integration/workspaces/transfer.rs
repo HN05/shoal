@@ -774,7 +774,12 @@ fn streaming_export_to_a_closed_reader_removes_its_temporary_archive() {
         .output()
         .unwrap();
     assert_eq!(exported.status.code(), Some(141), "{}", printed(&exported));
-    assert!(exported.stderr.is_empty(), "{}", printed(&exported));
+    // The stub agent reported no session to carry along.
+    let stderr = String::from_utf8_lossy(&exported.stderr);
+    assert!(
+        stderr.lines().all(|line| line.contains("saved no session")),
+        "{stderr}"
+    );
     assert_eq!(fs::read_dir(&temporary).unwrap().count(), 0);
 }
 
@@ -1281,13 +1286,7 @@ fn a_carried_space_finds_its_sessions_with_a_profile_only_its_config_defines() {
         "[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
     ));
     fixture.add("lead");
-    let child = fixture.ok(&[
-        "create",
-        "--branch",
-        "profiled",
-        "--parent",
-        &fixture.id("lead"),
-    ]);
+    let child = fixture.started(&["--branch", "profiled", "--parent", &fixture.id("lead")]);
     let path = Path::new(child["path"].as_str().unwrap());
     fs::write(
         path.join(".shoal.toml"),
@@ -1445,13 +1444,7 @@ fn restore_with_user_files(fixture: &Fixture, workspace: &str) {
 fn exporting_a_parent_takes_its_children_which_import_opens_below_it() {
     let fixture = Fixture::new();
     let parent = PathBuf::from(fixture.add("parent")["path"].as_str().unwrap());
-    let child = fixture.ok(&[
-        "create",
-        "--branch",
-        "child",
-        "--parent",
-        &fixture.id("parent"),
-    ]);
+    let child = fixture.started(&["--branch", "child", "--parent", &fixture.id("parent")]);
     let child = PathBuf::from(child["path"].as_str().unwrap());
     fs::write(child.join("notes"), "draft\n").unwrap();
     let ids = ["parent", "child"].map(|name| fixture.id(name));
@@ -1493,13 +1486,7 @@ fn an_import_whose_carried_space_fails_to_open_fails() {
     );
     commit_resource_config(&fixture.repo, "hooks.post_setup = 'post-setup.sh'\n");
     fixture.add("parent");
-    fixture.ok(&[
-        "create",
-        "--branch",
-        "child",
-        "--parent",
-        &fixture.id("parent"),
-    ]);
+    fixture.started(&["--branch", "child", "--parent", &fixture.id("parent")]);
     let file = fixture.root.path().join("parent.shoal");
     let file = file.to_str().unwrap();
     fixture.ok(&["move", &fixture.id("parent"), "-o", file, "--yes"]);
@@ -1518,7 +1505,7 @@ fn a_batch_writes_a_file_per_tree_unless_children_stay() {
     let fixture = Fixture::new();
     let split = |parent: &str, name: &str| {
         fixture.add(parent);
-        let child = fixture.ok(&["create", "--branch", name, "--parent", &fixture.id(parent)]);
+        let child = fixture.started(&["--branch", name, "--parent", &fixture.id(parent)]);
         PathBuf::from(child["path"].as_str().unwrap())
     };
     let child = split("parent", "child");

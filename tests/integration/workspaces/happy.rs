@@ -674,13 +674,17 @@ done
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let setup = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "concurrent",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "concurrent",
+                ]),
+            ]
+            .concat(),
+        )
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -720,7 +724,7 @@ done
     fs::write(fixture.root.path().join("setup-release"), "").unwrap();
     let output = setup.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let workspace: Value = support::fixture::first_json(&output.stdout);
     assert_eq!(workspace["state"], "ready");
 }
 

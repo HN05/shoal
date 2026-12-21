@@ -41,18 +41,22 @@ test ! -f fail-removal || { echo 'session still busy' >&2; exit 3; }
     );
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "hooked",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "hooked",
+                ]),
+            ]
+            .concat(),
+        )
         .env("SHOAL_SHELL_DIRECTIVE", home.join("directive"))
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let workspace: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let workspace: Value = support::fixture::first_json(&output.stdout);
     assert_eq!(workspace["state"], "ready");
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("post-setup output"),
@@ -444,12 +448,11 @@ test ! -f "$HOME/fail-before" || { echo 'prepare failed' >&2; exit 7; }
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let home = fixture.root.path();
     fs::write(home.join("fail-before"), "").unwrap();
-    let output = fixture.run(&[
-        "create",
+    let output = fixture.run(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "hooked",
-    ]);
+    ]));
     assert!(!output.status.success());
     let inspection = fixture.space(&fixture.id("hooked"));
     let inspection_usage = fixture.section(&fixture.id("hooked"), "usage");

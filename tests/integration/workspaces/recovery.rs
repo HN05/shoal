@@ -434,12 +434,11 @@ echo ended >> "$HOME/hook-ends"
     };
     let mut creating = fixture
         .command()
-        .args([
-            "create",
+        .args(support::fixture::stub_start(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             "resumed",
-        ])
+        ]))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

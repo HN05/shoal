@@ -307,29 +307,37 @@ fn a_chats_commands_act_on_the_chat_whatever_directory_they_run_in() {
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "opened",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "opened",
+                ]),
+            ]
+            .concat(),
+        )
         .env("SHOAL_SPACE", &chat)
         .stdin(Stdio::null())
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    let opened: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let opened: Value = support::fixture::first_json(&output.stdout);
     let (mut nested_agent, nested) = fixture.run_chat("nested", &["--parent", &chat]);
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "deeper",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "deeper",
+                ]),
+            ]
+            .concat(),
+        )
         .env("SHOAL_SPACE", &nested)
         .stdin(Stdio::null())
         .output()
@@ -541,13 +549,17 @@ fn completion_cleanup_removes_a_done_chat_with_the_workspaces_below_it() {
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "opened",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "opened",
+                ]),
+            ]
+            .concat(),
+        )
         .env("SHOAL_SPACE", &chat)
         .stdin(Stdio::null())
         .output()
@@ -939,7 +951,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     install_test_script(
         home.join("bin/claude"),
         format!(
-            "#!/bin/sh\nshoal='{}'\n\"$shoal\" --json create \"$PWD\" --branch chat-worker </dev/null > \"$HOME/chat-add\"\n\"$shoal\" --text list > \"$HOME/chat-work\"\n\"$shoal\" --json list --chats > \"$HOME/chat-chats\"\nprintf '%s' \"$TMPDIR\" > \"$HOME/chat-tmpdir\"\n",
+            "#!/bin/sh\nshoal='{}'\n\"$shoal\" --json start \"$PWD\" --branch chat-worker --wait --here --agent stub --prompt wait </dev/null > \"$HOME/chat-add\"\n\"$shoal\" --text list > \"$HOME/chat-work\"\n\"$shoal\" --json list --chats > \"$HOME/chat-chats\"\nprintf '%s' \"$TMPDIR\" > \"$HOME/chat-tmpdir\"\n",
             support::shoal_binary()
         ),
     );
@@ -963,8 +975,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     );
     let started = chat_created(&fixture);
     let chat = &started["space_id"];
-    let added: Value =
-        serde_json::from_str(&fs::read_to_string(home.join("chat-add")).unwrap()).unwrap();
+    let added = support::fixture::first_json(&fs::read(home.join("chat-add")).unwrap());
     assert_eq!(added["parent"]["id"], *chat, "{added}");
     assert_eq!(added["parent"].get("worktree"), None, "{added}");
     let created = journal(&fixture)
@@ -1017,25 +1028,23 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     let output = fixture
         .command()
-        .args([
-            "--json",
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "opened",
-        ])
+        .args(
+            [
+                &["--json"][..],
+                &support::fixture::stub_start(&[
+                    fixture.repo.to_str().unwrap(),
+                    "--branch",
+                    "opened",
+                ]),
+            ]
+            .concat(),
+        )
         .env("SHOAL_SPACE", &chat)
         .stdin(Stdio::null())
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    fixture.ok(&[
-        "create",
-        "--branch",
-        "below",
-        "--parent",
-        &fixture.id("opened"),
-    ]);
+    fixture.started(&["--branch", "below", "--parent", &fixture.id("opened")]);
     let (output, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("planning")], "n\n");
     assert!(!output.status.success(), "{prompt}");
     for name in ["opened", "below"] {
@@ -1061,13 +1070,17 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
     let add = |repository: &Path, name: &str| {
         fixture
             .command()
-            .args([
-                "--json",
-                "create",
-                repository.to_str().unwrap(),
-                "--branch",
-                name,
-            ])
+            .args(
+                [
+                    &["--json"][..],
+                    &support::fixture::stub_start(&[
+                        repository.to_str().unwrap(),
+                        "--branch",
+                        name,
+                    ]),
+                ]
+                .concat(),
+            )
             .env("SHOAL_SPACE", &chat)
             .stdin(Stdio::null())
             .output()
@@ -1075,13 +1088,7 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
     };
     let output = add(&fixture.repo, "opened");
     assert!(output.status.success(), "{}", printed(&output));
-    fixture.ok(&[
-        "create",
-        "--branch",
-        "below",
-        "--parent",
-        &fixture.id("opened"),
-    ]);
+    fixture.started(&["--branch", "below", "--parent", &fixture.id("opened")]);
 
     let opened = fixture.space(&fixture.id("opened"));
     assert_eq!(opened["parent"]["id"], chat.as_str());
@@ -1103,7 +1110,7 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
         .command()
         .args([
             "--json",
-            "create",
+            "start",
             other.to_str().unwrap(),
             "--branch",
             "queued",
@@ -1148,8 +1155,8 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
 fn create_in_chat(fixture: &Fixture, chat: &str, dir: &Path, args: &[&str]) -> Value {
     let output = fixture
         .command()
-        .args(["--json", "create"])
-        .args(args)
+        .args(["--json"])
+        .args(support::fixture::stub_start(args))
         .env("SHOAL_SPACE", chat)
         .env("SHOAL_SCOPE_TOKEN", fixture.chat_scope(chat))
         .current_dir(dir)
@@ -1157,7 +1164,7 @@ fn create_in_chat(fixture: &Fixture, chat: &str, dir: &Path, args: &[&str]) -> V
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-    serde_json::from_slice(&output.stdout).unwrap()
+    support::fixture::first_json(&output.stdout)
 }
 
 #[test]
@@ -1177,7 +1184,7 @@ fn a_chat_creates_children_and_refreshes_the_child_containing_its_directory() {
     );
     assert_eq!(refreshed["workspace"]["id"], child["id"], "{refreshed}");
     let planning = fixture.id("planning");
-    let at_commit = fixture.ok(&["create", "--no-branch", "--parent", &planning]);
+    let at_commit = fixture.started(&["--mode", "audit", "--parent", &planning]);
     assert_eq!(at_commit["parent"]["id"], chat.as_str(), "{at_commit}");
     assert_eq!(at_commit["branch"], Value::Null, "{at_commit}");
     assert_eq!(
@@ -1207,7 +1214,7 @@ fn a_chat_receives_the_events_of_the_workers_it_coordinates() {
     install_test_script(
         home.join("bin/claude"),
         format!(
-            "#!/bin/sh\nshoal='{}'\n\"$shoal\" create \"$PWD\" --branch chat-worker </dev/null >/dev/null\n\"$shoal\" internal agent-state working --space chat-worker 2>/dev/null; echo $? > \"$HOME/chat-report\"\ntouch \"$HOME/worker-opened\"\nwhile [ ! -e \"$HOME/worker-reported\" ]; do sleep 0.1; done\necho '{{\"hook_event_name\":\"PostToolUse\"}}' | \"$shoal\" internal deliver --integration claude > \"$HOME/chat-hook\"\n\"$shoal\" internal deliver --integration claude </dev/null > \"$HOME/chat-hook-again\"\n",
+            "#!/bin/sh\nshoal='{}'\n\"$shoal\" start \"$PWD\" --branch chat-worker --wait --here --agent stub --prompt wait </dev/null >/dev/null\n\"$shoal\" internal agent-state working --space chat-worker 2>/dev/null; echo $? > \"$HOME/chat-report\"\ntouch \"$HOME/worker-opened\"\nwhile [ ! -e \"$HOME/worker-reported\" ]; do sleep 0.1; done\necho '{{\"hook_event_name\":\"PostToolUse\"}}' | \"$shoal\" internal deliver --integration claude > \"$HOME/chat-hook\"\n\"$shoal\" internal deliver --integration claude </dev/null > \"$HOME/chat-hook-again\"\n",
             support::shoal_binary()
         ),
     );
@@ -1272,8 +1279,8 @@ fn a_chats_agent_is_scoped_to_the_chat_and_the_spaces_below_it() {
             r#"#!/bin/sh
 shoal='{}'
 run() {{ name=$1; shift; "$shoal" "$@" </dev/null >"$HOME/$name.out" 2>"$HOME/$name.err"; echo $? > "$HOME/$name"; }}
-run start --json create "$PWD" --branch below
-below=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$HOME/start.out")
+run start --json start "$PWD" --branch below --wait --here --agent stub --prompt wait
+below=$(python3 -c 'import json,sys; print(json.loads(open(sys.argv[1]).readline())["id"])' "$HOME/start.out")
 run interrupt interrupt "$below"
 run env internal env "$below"
 run ownenv internal env
@@ -1633,7 +1640,11 @@ fn control_any_space_opens_any_kind_of_child() {
     .unwrap();
     fixture.add("parent");
     let repo = fixture.repo.to_str().unwrap();
-    let below = scoped_command(&fixture, "parent", &["create", repo, "--branch", "below"]);
+    let below = scoped_command(
+        &fixture,
+        "parent",
+        &support::fixture::stub_start(&[repo, "--branch", "below"]),
+    );
     assert!(below.status.success(), "{}", printed(&below));
     let parent = |space: &Value| space["parent"]["name"].as_str().map(str::to_owned);
     let status = fixture.space(&fixture.id("below"));
@@ -1735,7 +1746,7 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
              while [ ! -e \"$HOME/release\" ]; do sleep 0.1; done\n\
              exit 0\n\
              fi\n\
-             \"$shoal\" create \"$PWD\" --branch deep </dev/null > \"$HOME/deep\" 2>&1\n\
+             \"$shoal\" start \"$PWD\" --branch deep --wait --here --agent stub --prompt wait </dev/null > \"$HOME/deep\" 2>&1\n\
              touch \"$HOME/chat-ready\"\n\
              trap 'exit 0' TERM\n\
              while :; do sleep 1; done\n",
@@ -2275,7 +2286,8 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
         rows.lines()
             .map(|row| row.split('\t').nth(1).unwrap())
             .collect::<Vec<_>>(),
-        ["claude"]
+        // The fixture configures the stub agent.
+        ["claude", "stub"]
     );
     let args = ["start", "--mode", "chat", repo, "--agent", "happy-claude"];
     let (output, rows) = fixture.pick(&args, "chat", "");

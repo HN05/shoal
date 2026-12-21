@@ -5,12 +5,7 @@ fn configured_commands_preserve_arguments_scope_and_exit_status() {
     let fixture = Fixture::with_config(Some(
         "[commands]\ncheck = ['sh', '-c', 'cat; printf \"%s\\n\" \"$SHOAL_WORKSPACE\" \"$@\"; test -n \"$SHOAL_SCOPE_TOKEN\" || exit 99; exit 7', 'check', 'literal $HOME']\n",
     ));
-    let workspace = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "custom",
-    ]);
+    let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "custom"]);
     let path = workspace["path"].as_str().unwrap();
     let mut child = fixture
         .command()
@@ -358,7 +353,7 @@ fn users_and_parent_processes_run_and_diff_in_the_child_after_cd() {
     let fixture = Fixture::new();
     let parent = fixture.add("parent");
     let id = parent["id"].as_str().unwrap();
-    let child = fixture.ok(&["create", "--parent", id, "--branch", "child"]);
+    let child = fixture.started(&["--parent", id, "--branch", "child"]);
     let parent_path = Path::new(parent["path"].as_str().unwrap());
     let child_path = Path::new(child["path"].as_str().unwrap());
     let api = child_path.join("crates/api");

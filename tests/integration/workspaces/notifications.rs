@@ -535,7 +535,7 @@ fn a_title_request_reaches_only_a_running_agent() {
 }
 
 #[test]
-fn a_message_to_a_set_reaches_running_chats_and_waits_in_spaces_without_an_agent() {
+fn a_message_to_a_set_reaches_running_chats_and_waits_for_stopped_agents() {
     let fixture = Fixture::new();
     fixture.add("idle");
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
@@ -544,8 +544,8 @@ fn a_message_to_a_set_reaches_running_chats_and_waits_in_spaces_without_an_agent
     assert!(!refused.status.success(), "{}", printed(&refused));
     let sent = fixture.ok(&["send", "s", "The network works again", "--yes"]);
     assert_eq!(sent["now"][0]["id"], chat.as_str(), "{sent}");
-    assert_eq!(sent["without_agent"][0]["id"], idle, "{sent}");
-    assert_eq!(sent["without_agent"][0]["worktree"], true, "{sent}");
+    assert_eq!(sent["on_start"][0]["id"], idle, "{sent}");
+    assert_eq!(sent["on_start"][0]["worktree"], true, "{sent}");
     let held = fixture.ok(&["alert", "list", "--unread", "--space", &idle]);
     assert_eq!(held.as_array().unwrap().len(), 1, "{held}");
     agent.kill().unwrap();

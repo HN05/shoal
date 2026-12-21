@@ -277,70 +277,6 @@ fn terminal_add_detaches_launches_with_input_and_attaches_the_rest() {
     assert_eq!(attach[3], "focused");
     assert_eq!(runs(), "background tracked go\nfocused tracked \n");
     assert!(!directive.exists(), "{transcript}");
-
-    let (output, transcript) = fixture.terminal_command(
-        fixture
-            .command()
-            .env("SHOAL_SHELL_DIRECTIVE", &directive)
-            .args(["create", repo, "--branch", "shell-here"]),
-        "",
-        true,
-    );
-    assert!(
-        output.status.success(),
-        "{}\n{transcript}",
-        printed(&output)
-    );
-    let workspace = fixture.space(&fixture.id("shell-here"));
-    assert_eq!(
-        fs::read_to_string(&directive).unwrap().trim(),
-        workspace["path"].as_str().unwrap()
-    );
-}
-
-#[test]
-fn background_create_opens_the_workspace_shell_in_its_session() {
-    let fixture = Fixture::with_config(Some("terminal.focus = false\n"));
-    let home = fixture.root.path();
-    let shell = home.join("bin/test-shell");
-    install_test_script(&shell, "#!/bin/sh\npwd > \"$HOME/shell-cwd\"\n");
-    let (output, transcript) = fixture.terminal_command(
-        fixture.command().env("SHELL", &shell).args([
-            "create",
-            fixture.repo.to_str().unwrap(),
-            "--branch",
-            "shell-only",
-        ]),
-        "",
-        true,
-    );
-    assert!(
-        output.status.success(),
-        "{}\n{transcript}",
-        printed(&output)
-    );
-    wait_until("the detached workspace shell", || {
-        fs::read_to_string(home.join("shell-cwd")).is_ok_and(|cwd| !cwd.is_empty())
-    });
-    let workspace = fixture.space(&fixture.id("shell-only"));
-    let log = fs::read_to_string(home.join("zmx-shell-only.log")).unwrap_or_default();
-    assert_eq!(
-        fs::read_to_string(home.join("shell-cwd"))
-            .unwrap_or_default()
-            .trim(),
-        fs::canonicalize(workspace["path"].as_str().unwrap())
-            .unwrap()
-            .to_str()
-            .unwrap(),
-        "{log}"
-    );
-    let id = workspace["id"].as_str().unwrap();
-    let labels = ["set", "shell-only", &format!("shoal.workspace={id}")];
-    assert!(
-        zmx_calls(&fixture)
-            .iter()
-            .any(|call| call.starts_with(&labels.map(str::to_owned)))
-    );
 }
 
 #[test]
@@ -756,11 +692,6 @@ fn attach_selects_a_session_of_the_workspace() {
             .rfind(|call| call[0] == "attach")
             .unwrap()
     };
-    let (output, _) = fixture.interactive(&["attach", &fixture.id("persist")], "");
-    assert!(!output.status.success());
-    let (output, _) = fixture.interactive(&["attach"], "");
-    assert!(!output.status.success());
-
     let session = |name: &str| format!("  name={name}\tpid=1\tclients=0\tshoal.workspace=w0\n");
     fs::write(
         home.join("zmx-sessions"),
@@ -1128,39 +1059,4 @@ fn terminal_agent_launches_refuse_a_missing_zmx_before_creating_anything() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
-}
-
-#[test]
-fn background_create_at_a_commit_opens_the_workspace_shell_in_its_session() {
-    let fixture = Fixture::with_config(Some("terminal.focus = false\n"));
-    let home = fixture.root.path();
-    let shell = home.join("bin/test-shell");
-    install_test_script(&shell, "#!/bin/sh\npwd > \"$HOME/shell-cwd\"\n");
-    let repo = fixture.repo.to_str().unwrap();
-    let (output, transcript) = fixture.terminal_command(
-        fixture
-            .command()
-            .env("SHELL", &shell)
-            .args(["create", repo, "--no-branch"]),
-        "",
-        true,
-    );
-    assert!(
-        output.status.success(),
-        "{}\n{transcript}",
-        printed(&output)
-    );
-    wait_until("the detached workspace shell", || {
-        fs::read_to_string(home.join("shell-cwd")).is_ok_and(|cwd| !cwd.is_empty())
-    });
-    let listed = fixture.ok(&["list"]);
-    let workspace = &listed.as_array().unwrap()[0];
-    assert_eq!(workspace["branch"], Value::Null, "{workspace}");
-    assert_eq!(
-        fs::read_to_string(home.join("shell-cwd")).unwrap().trim(),
-        fs::canonicalize(workspace["path"].as_str().unwrap())
-            .unwrap()
-            .to_str()
-            .unwrap(),
-    );
 }

@@ -82,14 +82,7 @@ fn tree_on(extra: &str, laptop_config: &str, parent: impl FnOnce(&Base) -> Strin
     let coordinator = parent(&hub);
     ready_at(&laptop, &coordinator, &hub_machine(&hub));
     let repo = hub.repo.to_str().unwrap().to_owned();
-    hub.ok(&[
-        "create",
-        &repo,
-        "--branch",
-        "child",
-        "--parent",
-        &coordinator,
-    ]);
+    hub.started(&[&repo, "--branch", "child", "--parent", &coordinator]);
     let child = hub.id("child");
     let moved = hub.ok(&["move", "--ssh", "laptop", &child, "--shoal", shoal_binary()]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
@@ -788,7 +781,7 @@ fn an_offline_machine_closes_a_finished_writer_s_comment_once_it_connects() {
 fn holding_a_laptop_thread(tree: &Tree) -> (String, String) {
     let hub = &tree.hub;
     let repo = hub.repo.to_str().unwrap().to_owned();
-    hub.ok(&["create", &repo, "--branch", "holder"]);
+    hub.started(&[&repo, "--branch", "holder"]);
     let holder = hub.id("holder");
     ready_at(&tree.laptop, &holder, &hub_machine(hub));
     let asked = ask(&tree.laptop, &tree.child);
@@ -931,14 +924,7 @@ fn a_thread_for_an_offline_coordinator_goes_on_to_the_user() {
     let coordinator = workspace(&desk, "coordinator");
     ready_at(&laptop, &coordinator, &desk_id);
     let repo = desk.repo.to_str().unwrap().to_owned();
-    desk.ok(&[
-        "create",
-        &repo,
-        "--branch",
-        "child",
-        "--parent",
-        &coordinator,
-    ]);
+    desk.started(&[&repo, "--branch", "child", "--parent", &coordinator]);
     let child = desk.id("child");
     let moved = desk.ok(&["move", "--ssh", "laptop", &child, "--shoal", shoal_binary()]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
@@ -1079,7 +1065,7 @@ fn a_remote_restore_checks_the_callers_scope_on_the_keeper() {
     } = tree_across_machines();
     let repo = laptop.root.path().join("clone");
     let repo = repo.to_str().unwrap();
-    laptop.ok(&["create", repo, "--branch", "below", "--parent", &parent]);
+    laptop.started(&[repo, "--branch", "below", "--parent", &parent]);
     let child = laptop.id("below");
     listed(&hub, &child, &laptop_id);
     laptop.ok(&["rm", &child, "--wait", "--yes"]);

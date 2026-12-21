@@ -9,7 +9,7 @@ fn one_off_workspace_paths_preserve_repository_defaults_and_ownership() {
         .path()
         .join("elsewhere/one off ' {{ branch }} path");
     let path = destination.to_str().unwrap();
-    let workspace = fixture.ok(&["create", repo, "--branch", "custom/topic", "--path", path]);
+    let workspace = fixture.started(&[repo, "--branch", "custom/topic", "--path", path]);
     assert_eq!(
         Path::new(workspace["path"].as_str().unwrap()),
         fs::canonicalize(path).unwrap()
@@ -17,14 +17,13 @@ fn one_off_workspace_paths_preserve_repository_defaults_and_ownership() {
     assert_eq!(workspace["name"], "custom/topic");
     assert!(
         !fixture
-            .run(&[
-                "create",
+            .run(&support::fixture::stub_start(&[
                 repo,
                 "--branch",
                 "custom/topic",
                 "--path",
                 fixture.root.path().join("different").to_str().unwrap()
-            ])
+            ]))
             .status
             .success()
     );
@@ -34,7 +33,7 @@ fn one_off_workspace_paths_preserve_repository_defaults_and_ownership() {
     assert!(!destination.exists());
     assert!(destination.parent().unwrap().exists());
     git(&fixture.repo, &["branch", "existing-path"]);
-    fixture.ok(&["create", repo, "--branch", "existing-path", "--path", path]);
+    fixture.started(&[repo, "--branch", "existing-path", "--path", path]);
 }
 
 #[test]
@@ -58,14 +57,13 @@ fn one_off_workspace_paths_reject_existing_and_protected_directories() {
         owned.parent().unwrap().to_path_buf(),
         fixture.root.path().to_path_buf(),
     ] {
-        let output = fixture.run(&[
-            "create",
+        let output = fixture.run(&support::fixture::stub_start(&[
             repo,
             "--branch",
             "rejected",
             "--path",
             path.to_str().unwrap(),
-        ]);
+        ]));
         assert!(!output.status.success(), "accepted {}", path.display());
     }
     assert_eq!(
@@ -341,8 +339,7 @@ fn explicit_locations_do_not_require_unrelated_checkouts_to_be_readable() {
     let registration = fixture.ok(&["repo", "add", offline.to_str().unwrap()]);
     fs::remove_dir_all(&offline).unwrap();
     let destination = fixture.root.path().join("custom");
-    fixture.ok(&[
-        "create",
+    fixture.started(&[
         repo,
         "--branch",
         "custom",
@@ -374,14 +371,13 @@ fn explicit_locations_do_not_require_unrelated_checkouts_to_be_readable() {
     ] {
         assert!(
             !fixture
-                .run(&[
-                    "create",
+                .run(&support::fixture::stub_start(&[
                     repo,
                     "--branch",
                     "rejected",
                     "--path",
                     protected.to_str().unwrap()
-                ])
+                ]))
                 .status
                 .success()
         );

@@ -81,7 +81,7 @@ impl Fixture {
             web,
         };
         let repo = fixture.repo.to_str().unwrap();
-        fixture.ok(&["create", repo, "--branch", "topic"]);
+        fixture.started(&[repo, "--branch", "topic"]);
         git(&fixture.repo, &["remote", "add", "origin", &origin]);
         git(
             &fixture.repo,
@@ -117,6 +117,10 @@ impl Fixture {
         }
         self.respond(quiet);
         let linked = self.ok(args);
+        let space = (args.iter().position(|arg| *arg == "--space")).map(|at| args[at + 1]);
+        if let Some(space) = space.filter(|_| args.contains(&"assigned")) {
+            self.take_assignment(space);
+        }
         self.respond(responses);
         linked
     }
@@ -2526,6 +2530,8 @@ fn a_rate_limited_forge_slows_watches_instead_of_failing_lookups() {
             discussion_page(forge, 8): refusal,
         }));
         fixture.ok(&["link", "i8", "assigned", "--space", &fixture.id("topic")]);
+        fixture.take_assignment(&fixture.id("topic"));
+        fixture.requests();
         let mut watch = fixture
             .command()
             .args(["--json", "watch", "i", "--space", &fixture.id("topic")])
@@ -2550,7 +2556,8 @@ fn a_rate_limited_forge_slows_watches_instead_of_failing_lookups() {
             .into_iter()
             .filter(|request| request[0].as_str().unwrap().contains("/comments"))
             .count();
-        assert_eq!(discussion, 1);
+        // The assignment's read met the limit, so the watch asks no more.
+        assert_eq!(discussion, 0);
         let failures = fixture
             .events()
             .into_iter()
@@ -2688,7 +2695,6 @@ fn the_current_pr_selects_the_linked_pull_for_actions_and_space_lookup() {
         &["review", "request", "--pr", "pr."],
         &["review", "request", "pr."],
         &["start", "--pr", "pr."],
-        &["create", "pr."],
         &["ci", "ls", "--pr", "pr."],
         &["progress", "--remove-blocker", "pr."],
         &["start", "--add-blocker", "pr."],
@@ -3477,8 +3483,7 @@ fn scoped_check_logs_resolve_web_indices_and_use_the_agent_account() {
     assert_eq!(result["type"], "error", "{result}");
     assert_eq!(fixture.requests().len(), 2);
 
-    fixture.ok(&[
-        "create",
+    fixture.started(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "other",
@@ -3980,7 +3985,9 @@ fn github_views_and_watches_read_timed_out_jobs_but_not_commit_statuses() {
     let rust = message("rust");
     assert!(rust.starts_with("rust: timed_out"), "{rust}");
     assert_eq!(message("deploy"), "deploy: failure");
-    assert_eq!(result["updates"].as_array().unwrap().len(), 2, "{result}");
+    let updates = result["updates"].as_array().unwrap().iter();
+    let checks = updates.filter(|update| !support::fixture::is_assignment(update));
+    assert_eq!(checks.count(), 2, "{result}");
 }
 
 #[test]
@@ -5616,14 +5623,7 @@ fn a_parent_with_the_permission_opens_a_proposal_below_it_with_its_edits() {
     let fixture = Fixture::new(Forge::GitHub, config);
     let (mut agent, chat) = fixture.run_chat("lead", &[]);
     let repo = fixture.repo.to_str().unwrap();
-    fixture.ok(&[
-        "create",
-        repo,
-        "--branch",
-        "helper",
-        "--parent",
-        &fixture.id("lead"),
-    ]);
+    fixture.started(&[repo, "--branch", "helper", "--parent", &fixture.id("lead")]);
     let working = fixture.request(
         json!({"set_agent_state": {"workspace": fixture.id("helper"),
         "state": "working"}}),

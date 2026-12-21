@@ -272,7 +272,7 @@ fn a_start_that_reopens_a_workspace_here_stays_and_waits_for_its_blocker_elsewhe
     let parent = ["--parent", &machines.coordinator];
     machines
         .hub
-        .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
+        .started(&[&[repo, "--branch", "topic"][..], &parent].concat());
     let topic = machines.hub.id("topic");
     placed(&machines, &["--branch", "topic", "--add-blocker", &child]);
     let queue = queued_entries(machines.hub.ok(&["queue"]));
@@ -313,7 +313,7 @@ fn a_start_this_machine_refuses_for_its_workspace_is_refused_whatever_its_blocke
     let parent = ["--parent", &machines.coordinator];
     machines
         .hub
-        .ok(&[&["create", repo, "--branch", "topic"][..], &parent].concat());
+        .started(&[&[repo, "--branch", "topic"][..], &parent].concat());
     let args = ["--branch", "topic", "--name", "other"];
     let started = started(&machines, &[&args[..], &["--add-blocker", &child]].concat());
     assert!(!started.status.success(), "{}", printed(&started));

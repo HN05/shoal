@@ -62,7 +62,7 @@ pub(super) fn hub_machine(hub: &Base) -> String {
 
 pub(super) fn workspace(machine: &Base, name: &str) -> String {
     let repo = machine.repo.to_str().unwrap();
-    machine.ok(&["create", repo, "--branch", name]);
+    machine.started(&[repo, "--branch", name]);
     machine.id(name)
 }
 

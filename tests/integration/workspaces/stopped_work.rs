@@ -230,20 +230,6 @@ fn a_restored_stopped_agent_is_told_the_commands_stopped_with_it() {
 }
 
 #[test]
-fn resume_without_an_agent_reports_stopped_commands_once() {
-    let fixture = Fixture::with_config(Some(AGENT));
-    let workspace = Stopped::new(&fixture, "stopped");
-    let command = workspace.start_command(&fixture);
-    workspace.stop(&fixture, vec![command]);
-    assert!(workspace.pending(&fixture));
-
-    let output = workspace.resume(&fixture, &["--focus"]);
-    assert!(output.status.success(), "{}", printed(&output));
-    assert!(!workspace.pending(&fixture));
-    assert!(!workspace.resume(&fixture, &["--focus"]).status.success());
-}
-
-#[test]
 fn resume_refuses_a_failed_setup_and_resumes_the_others() {
     let fixture = Fixture::with_config(Some(&format!("{WAITER}{AGENT}")));
     let workspace = Stopped::new(&fixture, "stopped");
@@ -270,7 +256,8 @@ fn resume_refuses_a_failed_setup_and_resumes_the_others() {
         "{}",
         printed(&refused)
     );
-    assert_eq!(report["commands"][0]["workspace"], "stopped", "{report}");
+    // The stopped command comes back with its space's agent.
+    assert_eq!(restored_names(&report), ["stopped"], "{report}");
 }
 
 fn failed_error(report: &Value) -> &str {

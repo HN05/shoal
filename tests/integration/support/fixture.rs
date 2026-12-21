@@ -67,7 +67,7 @@ impl Base {
         name: &str,
         files: &[(&str, &str)],
     ) -> Self {
-        write_global_config(root.path(), config);
+        write_global_config(root.path(), &format!("{config}{STUB_AGENT}"));
         let repo = offline_repository(root.path(), name, files);
         let mut command = support::cli(root.path());
         command.envs(env.iter().copied());
@@ -85,6 +85,59 @@ impl Base {
 
     pub fn restart(&mut self) {
         self.restart_with_env(&[]);
+    }
+
+    /// The space `shoal start` starts with `args` and the stub agent, once
+    /// its workspace is ready and the stub agent has ended. On a joined
+    /// machine the start stays on this machine, so the space is here.
+    pub fn started(&self, args: &[&str]) -> Value {
+        let machine = self.own_machine().filter(|_| !args.contains(&"--machine"));
+        let here = machine.as_deref().map(|machine| ["--machine", machine]);
+        let args = [args, here.as_ref().map_or(&[][..], |here| &here[..])].concat();
+        let output = self.run(&[&["--json"][..], &stub_start(&args)].concat());
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let started = first_json(&output.stdout);
+        let id = started["id"].as_str().unwrap().to_owned();
+        let space = support::wait::wait_for("the started space's agent to end", || {
+            let space = self.space(&id);
+            let agent = space["space_state"]["agent"]["state"].as_str()?;
+            let ended = matches!(agent, "stopped" | "asleep" | "failed");
+            let settled = space["state"] == "ready" || space["state"] == "failed";
+            (settled && ended).then_some(space)
+        });
+        // The stub's exit alerts its coordinator, which tests do not expect.
+        self.ok(&["alert", "clear"]);
+        space
+    }
+
+    /// Takes the assignment Shoal tells the agent of the space `space`, by
+    /// ID, when an item is linked to it as assigned, so that the next wait
+    /// shows only forge activity.
+    pub fn take_assignment(&self, space: &str) {
+        support::wait::wait_for("the assignment Shoal tells the agent", || {
+            let taken = self.ok(&["watch", "--space", space, "--timeout", "1"]);
+            let updates = taken["updates"].as_array().unwrap();
+            assert!(updates.iter().all(is_assignment), "{taken}");
+            (!updates.is_empty()).then_some(())
+        });
+    }
+
+    /// This machine's ID in the network it joined or hosts.
+    fn own_machine(&self) -> Option<String> {
+        let hub = self.ok(&["status"])["daemon"]["hub"].clone();
+        let id = match hub["role"].as_str()? {
+            "member" => hub["membership"]["member"].clone(),
+            _ => {
+                let members = self.ok(&["network", "ls"])["members"].clone();
+                let own = (members.as_array()?.iter()).find(|member| member["hub"] == true)?;
+                own["id"].clone()
+            }
+        };
+        id.as_str().map(str::to_owned)
     }
 
     /// A running daemon would not read a change to its store until it
@@ -139,6 +192,18 @@ impl Base {
             String::from_utf8_lossy(&output.stderr)
         );
         serde_json::from_slice(&output.stdout).unwrap()
+    }
+
+    /// The space `shoal start` starts with `args` and the stub agent from
+    /// `command`, once its workspace is set up.
+    pub fn started_from(&self, command: &mut Command, args: &[&str]) -> Value {
+        let output = self.output(command.arg("--json").args(stub_start(args)));
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        first_json(&output.stdout)
     }
 
     pub fn request(&self, method: Value) -> Value {
@@ -319,11 +384,14 @@ impl Base {
         self.restart_after(|| change(shoal_store::test_support::open_database(path).unwrap()));
     }
 
+    /// Saves `json` as the agent of the space `id`, in place of the stub
+    /// agent it started with, since a space has one agent.
     pub fn save_agent(&mut self, id: &str, execution: &str, json: &str) {
         let (space, execution) = (id.into(), execution.into());
         self.edit_database(|mut db| {
-            let save = shoal_agents::saved_agents::seeds::saved_json_into;
-            save(&mut db, &space, &execution, json).unwrap();
+            forget_stub(&mut db, id);
+            shoal_agents::saved_agents::seeds::saved_json_into(&mut db, &space, &execution, json)
+                .unwrap();
         });
     }
 
@@ -335,8 +403,11 @@ impl Base {
         });
     }
 
+    /// Saves `json` as the last session of the space `id`'s agent, in
+    /// place of the stub agent it started with.
     pub fn save_last_session(&mut self, id: &str, json: &str) {
         self.edit_database(|mut db| {
+            forget_stub(&mut db, id);
             let save = shoal_agents::saved_agents::seeds::last_session_into;
             save(&mut db, &id.into(), json).unwrap();
         });
@@ -450,4 +521,43 @@ fn offline_repository(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBu
     // that serves SSH itself sets its own command.
     support::set_config(&repo, &[("core.sshCommand", "false")]);
     repo
+}
+
+/// The first of the JSON documents a command printed, such as the space a
+/// start prints before its agent's queue entry.
+pub fn first_json(stdout: &[u8]) -> Value {
+    let mut documents = serde_json::Deserializer::from_slice(stdout).into_iter::<Value>();
+    documents.next().expect("the command prints JSON").unwrap()
+}
+
+/// Whether `update` is the assignment Shoal tells a space's agent when an
+/// item is linked to it as assigned.
+pub fn is_assignment(update: &Value) -> bool {
+    let message = update["message"].as_str().unwrap_or_default();
+    update["kind"] == "assigned" || message.starts_with("Shoal assigned")
+}
+
+/// Forgets what the stub agent the space `space` started with saved.
+fn forget_stub(db: &mut rusqlite::Connection, space: &str) {
+    use shoal_agents::saved_agents::seeds;
+    let saved = seeds::saved_in(db, &space.into()).unwrap().into_iter();
+    let stub = |saved: &shoal_core::execution::recovery::SavedEntry| {
+        saved.agent().is_some_and(|agent| agent.name() == "stub")
+    };
+    for stub in saved.filter(stub) {
+        seeds::forget_in(db, &stub.execution).unwrap();
+    }
+}
+
+/// The agent of the spaces tests start, which ends at once, so a space has
+/// an agent without running one. As a table of its own, it follows whatever
+/// table a test's config ends with.
+pub const STUB_AGENT: &str =
+    "\n[agents.profiles.stub]\ncommand = ['true']\nresume_command = ['true']\n";
+
+/// `shoal start` with `args` and the stub agent, returning once the
+/// workspace is set up.
+pub fn stub_start<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let stub = ["--wait", "--here", "--agent", "stub", "--prompt", "wait"];
+    [&["start"][..], args, &stub].concat()
 }

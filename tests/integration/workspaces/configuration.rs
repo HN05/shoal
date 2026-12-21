@@ -489,12 +489,7 @@ fn git_profiles_layer_and_isolate_worktree_settings_before_setup() {
     fs::write(&saved, "git_profile = 'personal'\n").unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &saved);
     git(&fixture.repo, &["branch", "existing"]);
-    let existing = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "existing",
-    ]);
+    let existing = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "existing"]);
     let existing_path = Path::new(existing["path"].as_str().unwrap());
     assert_eq!(
         git(existing_path, &["config", "user.email"]).trim(),
@@ -509,12 +504,7 @@ fn git_profiles_layer_and_isolate_worktree_settings_before_setup() {
             "edited@example.invalid",
         ],
     );
-    fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "existing",
-    ]);
+    fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "existing"]);
     assert_eq!(
         git(existing_path, &["config", "user.email"]).trim(),
         "edited@example.invalid"
@@ -545,12 +535,7 @@ fn git_profiles_leave_unselected_repositories_alone_and_skip_missing_profiles() 
         "false"
     );
     commit_resource_config(&fixture.repo, "git_profile = 'missing'\n");
-    let workspace = fixture.ok(&[
-        "create",
-        fixture.repo.to_str().unwrap(),
-        "--branch",
-        "unknown",
-    ]);
+    let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "unknown"]);
     let git_dir = Path::new(workspace["checkout"]["git_dir"].as_str().unwrap());
     assert!(!git_dir.join("config.worktree").exists());
     let check = fixture.run(&[
@@ -572,27 +557,25 @@ fn git_profile_flag_overrides_config_for_new_and_existing_branches() {
     git(&fixture.repo, &["branch", "existing-profile"]);
     for name in ["new-profile", "existing-profile"] {
         let args = [
-            "create",
             fixture.repo.to_str().unwrap(),
             "--branch",
             name,
             "--git-profile",
             "manual",
         ];
-        let workspace = fixture.ok(&args);
+        let workspace = fixture.started(&args);
         let path = Path::new(workspace["path"].as_str().unwrap());
         assert_eq!(
             git(path, &["config", "user.email"]).trim(),
             "manual@example.invalid"
         );
-        let output = fixture.run(&[
-            "create",
+        let output = fixture.run(&support::fixture::stub_start(&[
             fixture.repo.to_str().unwrap(),
             "--branch",
             name,
             "--git-profile",
             "manual",
-        ]);
+        ]));
         assert!(!output.status.success());
         assert_eq!(
             git(path, &["config", "user.email"]).trim(),
@@ -600,14 +583,13 @@ fn git_profile_flag_overrides_config_for_new_and_existing_branches() {
         );
     }
     let before = fixture.ok(&["list"]);
-    let output = fixture.run(&[
-        "create",
+    let output = fixture.run(&support::fixture::stub_start(&[
         fixture.repo.to_str().unwrap(),
         "--branch",
         "bad-profile",
         "--git-profile",
         "unknown",
-    ]);
+    ]));
     assert!(!output.status.success());
     assert_eq!(fixture.ok(&["list"]), before);
     assert!(git(&fixture.repo, &["branch", "--list", "bad-profile"]).is_empty());

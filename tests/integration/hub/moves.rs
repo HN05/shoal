@@ -153,7 +153,7 @@ fn a_space_left_behind_keeps_the_moved_space_as_its_parent() {
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&["create", &repo, "--branch", "child", "--parent", &work]);
+    laptop.started(&[&repo, "--branch", "child", "--parent", &work]);
     let child = laptop.id("child");
 
     let moved = laptop.ok(&["move", &work, "--machine", "desk"]);
@@ -172,7 +172,7 @@ fn a_space_moved_without_its_parent_stays_below_it() {
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&["create", &repo, "--branch", "child", "--parent", &work]);
+    laptop.started(&[&repo, "--branch", "child", "--parent", &work]);
     let child = laptop.id("child");
 
     let moved = laptop.ok(&["move", &child, "--machine", "desk"]);
@@ -246,14 +246,7 @@ fn a_space_s_agent_moves_the_spaces_below_it_with_no_permission() {
     give_origin(&laptop);
     let coordinator = workspace(&laptop, "coordinator");
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&[
-        "create",
-        &repo,
-        "--branch",
-        "child",
-        "--parent",
-        &coordinator,
-    ]);
+    laptop.started(&[&repo, "--branch", "child", "--parent", &coordinator]);
     let child = laptop.id("child");
     let outside = workspace(&laptop, "outside");
     let scoped = |space: &str| {
@@ -281,7 +274,7 @@ fn a_space_s_agent_moves_a_child_it_left_behind_to_its_new_machine() {
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&["create", &repo, "--branch", "child", "--parent", &work]);
+    laptop.started(&[&repo, "--branch", "child", "--parent", &work]);
     let child = laptop.id("child");
     let moved = laptop.ok(&["move", &work, "--machine", "desk"]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
@@ -514,7 +507,7 @@ fn a_move_of_two_machines_spaces_asks_what_the_other_ends_before_either_ends() {
     let (hub, laptop, _desk, laptop_id, _) = machines("");
     let work = laptop_work(&hub, &laptop, &laptop_id);
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&["create", &repo, "--branch", "below", "--parent", &work]);
+    laptop.started(&[&repo, "--branch", "below", "--parent", &work]);
     let here = workspace(&hub, "here");
     let directory = hub.root.path().join("moved");
     let to = directory.to_str().unwrap();
@@ -536,7 +529,7 @@ fn a_move_of_two_machines_spaces_asks_what_the_other_ends_before_either_ends() {
 fn a_space_another_machine_refuses_ends_none_here_even_with_yes() {
     let (hub, laptop, _desk, laptop_id, _) = machines("");
     let repo = laptop.repo.to_str().unwrap().to_owned();
-    laptop.ok(&["create", &repo, "--branch", "scratch", "--disposable"]);
+    laptop.started(&[&repo, "--branch", "scratch", "--disposable"]);
     let scratch = laptop.id("scratch");
     listed(&hub, &scratch, &laptop_id);
     let here = workspace(&hub, "here");
@@ -698,7 +691,7 @@ fn a_moved_space_s_restored_agent_opens_with_where_its_space_moved() {
     }
     let work = workspace(&laptop, "work");
     let repo = laptop.repo.to_str().unwrap();
-    laptop.ok(&["create", repo, "--branch", "child", "--parent", &work]);
+    laptop.started(&[repo, "--branch", "child", "--parent", &work]);
     let started = laptop.run(&["start", "--in", &work, "--agent", "claude", "--json"]);
     assert!(started.status.success(), "{}", printed(&started));
     let reported = laptop.root.path().join("reported");
