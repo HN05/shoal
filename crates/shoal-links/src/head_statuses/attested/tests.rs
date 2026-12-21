@@ -90,3 +90,38 @@ fn an_attestation_succeeds_under_its_check_s_context() {
         status.description
     );
 }
+
+fn on(path: &str, commit: &str) -> anyhow::Result<AttestedCommit> {
+    let forge = ForgeRepo::parse(&format!("https://forge.example/{path}.git"))?;
+    Ok(AttestedCommit::new(&forge, &CommitId::from(commit)))
+}
+
+fn attestation(check: &str, description: &str) -> CommitStatus {
+    CommitStatus {
+        context: attestation_context(check),
+        state: StatusState::Success,
+        description: description.into(),
+        target_url: None,
+    }
+}
+
+#[test]
+fn attested_statuses_keep_the_latest_of_each_check_of_the_most_recent_commits() -> anyhow::Result<()>
+{
+    let attested = AttestedStatuses::default();
+    let first = on("team/repo", "first")?;
+    attested.record(first.clone(), attestation("unit", "shoal run test passed"));
+    let latest = attestation("unit", "shoal run unit passed");
+    attested.record(first.clone(), latest.clone());
+    let lint = attestation("lint", "shoal run lint passed");
+    attested.record(first.clone(), lint.clone());
+    assert_eq!(attested.of(&first), [latest, lint]);
+    assert_eq!(attested.of(&on("other/repo", "first")?), []);
+    for commit in 0..REMEMBERED_ATTESTATIONS {
+        let commit = on("team/repo", &commit.to_string())?;
+        attested.record(commit, attestation("unit", "shoal run test passed"));
+    }
+    assert_eq!(attested.of(&first), []);
+    assert_eq!(attested.of(&on("team/repo", "0")?).len(), 1);
+    Ok(())
+}

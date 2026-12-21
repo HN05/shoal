@@ -702,8 +702,7 @@ once the forge has the commit: right after a push Shoal makes, as
 each poll of a PR the space follows. A plain `git push` thus posts within a
 poll, and the action waits longer than one before the job runs its steps.
 
-The daemon keeps attestations in memory, as it keeps the statuses it posted.
-A restart loses the ones not posted yet, and their jobs then run as they
+The daemon keeps attestations in memory. A restart loses the ones not posted yet, and their jobs then run as they
 would without them.
 
 ## Proposals

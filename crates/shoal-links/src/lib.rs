@@ -77,8 +77,7 @@ pub struct Links {
     waits: wait::ActiveWaits,
     watch_starts: Arc<wait::starts::WatchStarts>,
     agent_settles: issue::agent_settles::AgentSettles,
-    posted_statuses: head_statuses::CommitStatuses,
-    attested_statuses: head_statuses::CommitStatuses,
+    attested_statuses: head_statuses::AttestedStatuses,
 }
 
 impl Links {
@@ -121,7 +120,6 @@ impl Links {
             waits: Default::default(),
             watch_starts: Default::default(),
             agent_settles: Default::default(),
-            posted_statuses: Default::default(),
             attested_statuses: Default::default(),
         }
     }

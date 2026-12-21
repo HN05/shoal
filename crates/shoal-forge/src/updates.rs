@@ -469,11 +469,11 @@ impl Snapshot {
         (self.details.as_ref()).and_then(|details| details.base.as_ref())
     }
 
-    pub fn head_checks(&self) -> impl Iterator<Item = (&str, CheckState)> {
+    pub fn head_checks(&self) -> impl Iterator<Item = CheckResult> {
         self.checks
             .values()
             .filter(|check| (self.head.as_ref()).is_none_or(|head| check.ran_on(head)))
-            .map(|check| (check.name.as_str(), check.state))
+            .map(Check::result)
     }
 
     pub fn errors(&self) -> impl Iterator<Item = (&str, &str)> {

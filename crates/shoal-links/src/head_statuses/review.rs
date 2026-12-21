@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_forge_types::{ForgeRepo, ci::check_state::CheckState};
+use shoal_forge_types::{ForgeRepo, activity::status::CheckResult};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Workspace;
 use shoal_refs::CommitId;
@@ -27,7 +27,7 @@ impl Links {
         owner: &Workspace,
         forge: &ForgeRepo,
         head: &CommitId,
-        checks: &[(String, CheckState)],
+        checks: &[CheckResult],
     ) -> Result<()> {
         let wanted = daemon.reviews().head_status(owner, head).await?;
         (self.post_status_where_lacking(forge, head, wanted, checks)).await

@@ -837,8 +837,10 @@ fn head_checks_leave_out_failures_kept_from_an_earlier_head() {
         snapshot.checks.insert(key.into(), check);
     }
     snapshot.errors.insert("CI".into(), "timed out".into());
-    let checks: Vec<_> = snapshot.head_checks().collect();
-    assert_eq!(checks, [("new", CheckState::Failure)]);
+    let checks: Vec<_> = (snapshot.head_checks())
+        .map(|check| (check.name, check.result))
+        .collect();
+    assert_eq!(checks, [("new".to_owned(), CheckState::Failure)]);
     assert_eq!(snapshot.errors().collect::<Vec<_>>(), [("CI", "timed out")]);
 }
 
@@ -862,8 +864,10 @@ fn head_checks_keep_the_runs_a_forge_tells_apart_on_the_head() {
         };
         snapshot.checks.insert(key.into(), check);
     }
-    let checks: Vec<_> = snapshot.head_checks().collect();
-    assert_eq!(checks, [("new", CheckState::Pending)]);
+    let checks: Vec<_> = (snapshot.head_checks())
+        .map(|check| (check.name, check.result))
+        .collect();
+    assert_eq!(checks, [("new".to_owned(), CheckState::Pending)]);
 }
 
 #[test]

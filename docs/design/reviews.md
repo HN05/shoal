@@ -407,13 +407,16 @@ deciding review where it was published to the PR.
 Each background poll of a space's open PRs, those it is assigned or opened,
 compares the status the reviews give each head with the checks it read
 there. The poll reads the PRs a space opened for their statuses whatever
-other settings say. A pure decision posts the status when it differs from
-what the daemon last posted on that commit of that repository, or when the
-forge shows it in another state. So
-settling a finding reaches the forge within a poll, and nothing posts while
-the head's reviews stay the same. The forge's checks carry no link to the
-deciding review, so the daemon remembers what it posted on recent commits,
-in memory: a restart posts each status once more.
+other settings say. A pure decision posts the status when the forge shows no
+check of its context, or shows it in another state or with another
+description. So settling a finding reaches the forge within a poll, nothing
+posts while the head's reviews stay the same, and a restart posts nothing
+the forge already shows.
+
+The forge's checks carry no link, so a status whose link alone changed is not
+posted again, such as when the deciding review is published after its status
+was posted. The link names the PR the review was published to, which already
+shows the status.
 
 Shoal also posts right after its own pushes, by `shoal pr open` and by an
 approved push, so a rebase that keeps its attestation shows success without

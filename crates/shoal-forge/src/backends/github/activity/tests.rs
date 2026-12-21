@@ -122,8 +122,10 @@ fn github_checks_read_as_the_heads_they_ran_on() {
          "created_at": "2026-10-01T11:00:00Z"},
     ]));
     let snapshot = snapshot(json!(true), &runs(json!([])), &statuses);
-    let checks: Vec<_> = snapshot.head_checks().collect();
-    assert_eq!(checks, [("shoal/review", CheckState::Pending)]);
+    let checks: Vec<_> = (snapshot.head_checks())
+        .map(|check| (check.name, check.result))
+        .collect();
+    assert_eq!(checks, [("shoal/review".to_owned(), CheckState::Pending)]);
 }
 
 #[test]

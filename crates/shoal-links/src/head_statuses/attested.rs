@@ -1,14 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::Mutex;
 
 use anyhow::Result;
 use shoal_core::named_commands::CommandEntries;
 use shoal_daemon_base::{attestations::Attestable, callers::Caller, log};
 use shoal_forge_types::{
     ForgeRepo,
-    ci::{
-        check_state::CheckState,
-        commit_status::{CommitStatus, StatusState},
-    },
+    activity::status::CheckResult,
+    ci::commit_status::{CommitStatus, StatusState},
 };
 use shoal_git as git;
 use shoal_ids::space_ids::SpaceId;
@@ -20,8 +19,53 @@ use shoal_protocol::{
 };
 use shoal_refs::CommitId;
 
-use super::PostedOn;
 use crate::{Links, daemon::Daemon};
+
+const REMEMBERED_ATTESTATIONS: usize = 1024;
+
+/// The statuses that successful runs attest on recent commits, posted
+/// wherever the forge lacks them.
+#[derive(Default)]
+pub struct AttestedStatuses(Mutex<VecDeque<(AttestedCommit, CommitStatus)>>);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AttestedCommit {
+    repository: String,
+    commit: CommitId,
+}
+
+impl AttestedCommit {
+    fn new(forge: &ForgeRepo, commit: &CommitId) -> Self {
+        Self {
+            repository: forge.repository_url(),
+            commit: commit.clone(),
+        }
+    }
+}
+
+impl AttestedStatuses {
+    fn of(&self, commit: &AttestedCommit) -> Vec<CommitStatus> {
+        (self.lock().iter())
+            .filter(|(attested, _)| attested == commit)
+            .map(|(_, status)| status.clone())
+            .collect()
+    }
+
+    fn record(&self, commit: AttestedCommit, status: CommitStatus) {
+        let mut recorded = self.lock();
+        recorded.retain(|(attested, kept)| *attested != commit || kept.context != status.context);
+        recorded.push_back((commit, status));
+        if recorded.len() > REMEMBERED_ATTESTATIONS {
+            recorded.pop_front();
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<(AttestedCommit, CommitStatus)>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
 
 struct AttestedRun<'a> {
     command: &'a CommandKey,
@@ -147,7 +191,7 @@ impl Links {
         };
         let forge = self.forges.origin_forge(&workspace.path).await?;
         let status = attestation_status(attestable);
-        (self.attested_statuses).record(PostedOn::new(&forge, &attestable.commit), status);
+        (self.attested_statuses).record(AttestedCommit::new(&forge, &attestable.commit), status);
         (self.post_attested_statuses(&forge, &attestable.commit, &[])).await;
         Ok(())
     }
@@ -156,9 +200,9 @@ impl Links {
         &self,
         forge: &ForgeRepo,
         head: &CommitId,
-        checks: &[(String, CheckState)],
+        checks: &[CheckResult],
     ) {
-        let attested = self.attested_statuses.all_of(&PostedOn::new(forge, head));
+        let attested = self.attested_statuses.of(&AttestedCommit::new(forge, head));
         for status in attested {
             let context = status.context.clone();
             let posted = self.post_status_where_lacking(forge, head, Some(status), checks);

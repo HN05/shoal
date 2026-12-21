@@ -1,5 +1,5 @@
 use proptest::prelude::Strategy;
-use shoal_forge_types::ci::commit_status::StatusState;
+use shoal_forge_types::ci::{check_state::CheckState, commit_status::StatusState};
 
 use super::*;
 
@@ -12,122 +12,72 @@ fn status(state: StatusState, description: &str) -> CommitStatus {
     }
 }
 
-fn checks(state: CheckState) -> Vec<(String, CheckState)> {
-    vec![
-        ("ci".into(), CheckState::Failure),
-        ("shoal/review".into(), state),
-    ]
+fn shown(state: CheckState, description: &str) -> CheckResult {
+    CheckResult {
+        name: "shoal/review".into(),
+        result: state,
+        description: Some(description.into()),
+    }
+}
+
+fn ci() -> CheckResult {
+    CheckResult {
+        name: "ci".into(),
+        result: CheckState::Failure,
+        description: None,
+    }
 }
 
 #[test]
 fn a_head_without_a_wanted_status_gets_none() {
-    let posted = status(StatusState::Pending, "0/1 commit reviewed, review running");
-    assert_eq!(
-        status_to_post(None, &checks(CheckState::Pending), Some(&posted)),
-        None
-    );
+    let checks = [shown(
+        CheckState::Pending,
+        "0/1 commit reviewed, review running",
+    )];
+    assert_eq!(status_to_post(None, &checks), None);
 }
 
 #[test]
-fn a_status_not_posted_yet_is_posted() {
+fn a_status_the_forge_lacks_is_posted() {
     let wanted = status(StatusState::Pending, "0/2 commits reviewed, review running");
-    assert_eq!(
-        status_to_post(Some(wanted.clone()), &[], None),
-        Some(wanted)
-    );
+    assert_eq!(status_to_post(Some(wanted.clone()), &[ci()]), Some(wanted));
 }
 
 #[test]
-fn a_posted_status_is_posted_again_only_once_it_changes() {
-    let posted = status(
-        StatusState::Failure,
-        "2/2 commits reviewed, 2 findings open",
-    );
-    let shown = checks(CheckState::Failure);
-    assert_eq!(
-        status_to_post(Some(posted.clone()), &shown, Some(&posted)),
-        None
-    );
-    assert_eq!(
-        status_to_post(Some(posted.clone()), &[], Some(&posted)),
-        None
-    );
+fn a_status_the_forge_shows_is_posted_again_only_once_it_changes() {
+    let open = "2/2 commits reviewed, 2 findings open";
+    let checks = [ci(), shown(CheckState::Failure, open)];
+    let posted = status(StatusState::Failure, open);
+    assert_eq!(status_to_post(Some(posted), &checks), None);
     let settled = status(StatusState::Failure, "2/2 commits reviewed, 1 finding open");
     assert_eq!(
-        status_to_post(Some(settled.clone()), &shown, Some(&posted)),
+        status_to_post(Some(settled.clone()), &checks),
         Some(settled)
     );
 }
 
 #[test]
 fn a_status_the_forge_shows_in_another_state_is_posted_again() {
-    let wanted = status(StatusState::Success, "2/2 commits reviewed");
+    let reviewed = "2/2 commits reviewed";
+    let wanted = status(StatusState::Success, reviewed);
     assert_eq!(
         status_to_post(
             Some(wanted.clone()),
-            &checks(CheckState::Pending),
-            Some(&wanted)
+            &[shown(CheckState::Pending, reviewed)]
         ),
-        Some(wanted.clone())
-    );
-    let other = vec![("ci".into(), CheckState::Failure)];
-    assert_eq!(
-        status_to_post(Some(wanted.clone()), &other, Some(&wanted)),
-        None
-    );
-}
-
-fn on(path: &str, commit: &str) -> anyhow::Result<PostedOn> {
-    let forge = ForgeRepo::parse(&format!("https://forge.example/{path}.git"))?;
-    Ok(PostedOn::new(&forge, &CommitId::from(commit)))
-}
-
-#[test]
-fn recorded_statuses_keep_the_latest_of_each_context_of_the_most_recent_commits()
--> anyhow::Result<()> {
-    let recorded = CommitStatuses::default();
-    let first = on("team/repo", "first")?;
-    recorded.record(first.clone(), status(StatusState::Pending, "running"));
-    recorded.record(first.clone(), status(StatusState::Success, "reviewed"));
-    let attested = CommitStatus {
-        context: "shoal/attest/test".into(),
-        ..status(StatusState::Success, "shoal run test passed")
-    };
-    recorded.record(first.clone(), attested.clone());
-    assert_eq!(
-        recorded
-            .of(&first, "shoal/review")
-            .map(|status| status.state),
-        Some(StatusState::Success)
-    );
-    assert_eq!(recorded.all_of(&first).len(), 2);
-    assert_eq!(recorded.of(&first, "shoal/attest/test"), Some(attested));
-    for commit in 0..REMEMBERED_STATUSES {
-        let commit = on("team/repo", &commit.to_string())?;
-        recorded.record(commit, status(StatusState::Success, "reviewed"));
-    }
-    assert_eq!(recorded.all_of(&first), []);
-    assert!(
-        recorded
-            .of(&on("team/repo", "0")?, "shoal/review")
-            .is_some()
-    );
-    Ok(())
-}
-
-#[test]
-fn a_status_posted_in_one_repository_leaves_another_with_the_commit_to_post() -> anyhow::Result<()>
-{
-    let posted = CommitStatuses::default();
-    let wanted = status(StatusState::Success, "1/1 commit reviewed");
-    posted.record(on("team/repo", "shared")?, wanted.clone());
-    let fork = posted.of(&on("other/repo", "shared")?, "shoal/review");
-    assert_eq!(fork, None);
-    assert_eq!(
-        status_to_post(Some(wanted.clone()), &[], fork.as_ref()),
         Some(wanted)
     );
-    Ok(())
+}
+
+#[test]
+fn a_change_of_link_alone_posts_nothing() {
+    let reviewed = "1/1 commit reviewed";
+    let wanted = CommitStatus {
+        target_url: Some("https://forge.example/team/repo/pulls/1".into()),
+        ..status(StatusState::Success, reviewed)
+    };
+    let checks = [shown(CheckState::Success, reviewed)];
+    assert_eq!(status_to_post(Some(wanted), &checks), None);
 }
 
 const HEAD: &str = "1111111111111111111111111111111111111111";
@@ -154,7 +104,11 @@ fn an_open_prs_head_is_polled_with_the_checks_on_it() -> anyhow::Result<()> {
             pr: pr.clone(),
             head: CommitId::from(HEAD),
             local_branch: None,
-            checks: vec![("shoal/review".into(), CheckState::Pending)],
+            checks: vec![CheckResult {
+                name: "shoal/review".into(),
+                result: CheckState::Pending,
+                description: None,
+            }],
         })
     );
     assert_eq!(PolledHead::of(&pr, &read(SnapshotState::Merged)?), None);
@@ -169,10 +123,19 @@ fn wanted() -> impl Strategy<Value = Option<CommitStatus>> {
     proptest::option::of((state, description).prop_map(|(state, text)| status(state, text)))
 }
 
-fn shown() -> impl Strategy<Value = Vec<(String, CheckState)>> {
+fn shown_checks() -> impl Strategy<Value = Vec<CheckResult>> {
     let name = proptest::sample::select(vec!["shoal/review", "ci"]);
     let state = proptest::sample::select(CheckState::ALL);
-    proptest::collection::vec((name.prop_map(str::to_owned), state), 0..3)
+    let description = proptest::option::of(proptest::sample::select(vec![
+        "1/1 commit reviewed",
+        "0/2 commits reviewed",
+    ]));
+    let check = (name, state, description).prop_map(|(name, result, description)| CheckResult {
+        name: name.into(),
+        result,
+        description: description.map(str::to_owned),
+    });
+    proptest::collection::vec(check, 0..3)
 }
 
 fn check_showing(state: StatusState) -> CheckState {
@@ -189,18 +152,21 @@ proptest::proptest! {
     #[test]
     fn a_posted_status_settles_once_the_forge_shows_it(
         wanted in wanted(),
-        checks in shown(),
-        posted in wanted(),
+        checks in shown_checks(),
     ) {
-        let post = status_to_post(wanted.clone(), &checks, posted.as_ref());
+        let post = status_to_post(wanted.clone(), &checks);
         proptest::prop_assert!(post.is_none() || post == wanted);
         if let Some(post) = post {
             let mut shown: Vec<_> = (checks.iter())
-                .filter(|(name, _)| *name != post.context)
+                .filter(|check| check.name != post.context)
                 .cloned()
                 .collect();
-            shown.push((post.context.clone(), check_showing(post.state)));
-            proptest::prop_assert_eq!(status_to_post(Some(post.clone()), &shown, Some(&post)), None);
+            shown.push(CheckResult {
+                name: post.context.clone(),
+                result: check_showing(post.state),
+                description: Some(post.description.clone()),
+            });
+            proptest::prop_assert_eq!(status_to_post(Some(post), &shown), None);
         }
     }
 }

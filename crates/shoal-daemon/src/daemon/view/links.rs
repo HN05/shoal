@@ -54,10 +54,10 @@ pub(super) fn space_links(state: &State, space: &Space) -> Vec<Link> {
 fn checks(observed: &Snapshot) -> Vec<Check> {
     observed
         .head_checks()
-        .map(|(name, state)| Check {
-            name: name.into(),
-            state,
-            complete: state.complete(),
+        .map(|check| Check {
+            name: check.name,
+            state: check.result,
+            complete: check.result.complete(),
         })
         .collect()
 }
