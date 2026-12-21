@@ -262,7 +262,7 @@ fn pauses(pressure: Pressure, pressed: Pressed) -> bool {
 
 /// The commands and seed builds that follow one another from the start of
 /// `stops`, of one band, as the stop order puts them.
-fn runs_in_turn(stops: &[&Stop]) -> Vec<QueueEntryId> {
+pub(crate) fn runs_in_turn(stops: &[&Stop]) -> Vec<QueueEntryId> {
     let band = stops.first().map(|stop| stop.band);
     (stops.iter())
         .take_while(|stop| Some(stop.band) == band)

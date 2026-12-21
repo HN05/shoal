@@ -13,7 +13,7 @@ use tokio::{
 
 use super::{
     Monitor, Pressure, Recovery,
-    overruns::{OverrunRecord, Overruns, Sample},
+    overruns::{self, OverrunRecord, Overruns, Sample},
     pressure_log::PressureLog,
     protection_changed, publish_busy_cpu,
 };
@@ -196,7 +196,7 @@ impl Sampler {
         let changed = protection_changed(&self.config, &current);
         self.config = current;
         let config = &self.config;
-        (self.overruns).reload(|swap_free| overrun_margin(config, swap_free));
+        (self.overruns).reload(|swap_free| overruns::margin(&config.machine, swap_free));
         if changed {
             self.monitor = Monitor::default();
             self.pressing.send_replace(None);
@@ -267,7 +267,7 @@ impl Sampler {
             true => (0, Margin::NONE),
             false => {
                 let swap_free = overrun_swap_free();
-                (swap_free, overrun_margin(&config, swap_free))
+                (swap_free, overruns::margin(&config.machine, swap_free))
             }
         };
         let rides = |left: Margin, over: u64| rides_out(&agents, now, left, over);
@@ -363,16 +363,6 @@ fn overrun_swap_free() -> u64 {
     load::overrun_swap_free()
         .inspect_err(|error| log!("swap for an overrun's margin: {error:#}"))
         .unwrap_or(0)
-}
-
-/// The margin an overrun has under `config`, where `swap_free` bytes of swap
-/// on disk were free as it began.
-fn overrun_margin(config: &Config, swap_free: u64) -> Margin {
-    let margin = config.machine.overrun_margin(swap_free);
-    Margin {
-        bytes: margin.bytes,
-        lasts: margin.lasts,
-    }
 }
 
 /// Whether the running work frees `over` bytes within the margin `left` at

@@ -131,17 +131,17 @@ shoal_states::states! {
 
 /// What one sample tells an overrun.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(super) struct Sample {
+pub(crate) struct Sample {
     /// Whether memory in use passed its stop level.
-    pub(super) past_stop: bool,
+    pub(crate) past_stop: bool,
     /// Whether full stall passed its stop level, held or not.
-    pub(super) stalled: bool,
+    pub(crate) stalled: bool,
     /// How far, in bytes, memory runs past admission's plan.
-    pub(super) over: u64,
+    pub(crate) over: u64,
     /// The full stall over ten seconds, in percent.
-    pub(super) stall: Option<f64>,
+    pub(crate) stall: Option<f64>,
     /// The bytes of swap in use.
-    pub(super) swap_used: Option<u64>,
+    pub(crate) swap_used: Option<u64>,
 }
 
 impl Sample {
@@ -193,19 +193,19 @@ struct Overrun {
 
 /// What following one sample came to.
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Followed {
+pub(crate) struct Followed {
     /// Whether protection rides the overrun out, stopping nothing for
     /// memory in use.
-    pub(super) riding: bool,
+    pub(crate) riding: bool,
     /// The margin left: none once the ride-out ended, or under stall.
-    pub(super) left: Margin,
+    pub(crate) left: Margin,
     /// The record of the overrun this sample ended.
-    pub(super) ended: Option<OverrunRecord>,
+    pub(crate) ended: Option<OverrunRecord>,
 }
 
 /// The overrun the monitor follows, if any.
 #[derive(Debug, Default)]
-pub(super) struct Overruns {
+pub(crate) struct Overruns {
     current: Option<Overrun>,
 }
 
@@ -214,7 +214,7 @@ impl Overruns {
     /// overrun takes the margin `margin` gives, with the swap on disk free
     /// that margin comes from. While it rides out, `rides` says whether the
     /// running work frees what it runs past the plan within the margin left.
-    pub(super) fn follow(
+    pub(crate) fn follow(
         &mut self,
         (now, at): (Instant, UnixTime),
         sample: Option<&Sample>,
@@ -345,6 +345,16 @@ impl Overrun {
             peak_stall: (self.peak_stall).and_then(|stall| Percent::try_from(stall).ok()),
             ride: self.ended.unwrap_or(RideEnd::Recovered),
         }
+    }
+}
+
+/// The margin an overrun has under `machine`, where `swap_free` bytes of
+/// swap on disk were free as it began.
+pub(crate) fn margin(machine: &crate::config::machine::Machine, swap_free: u64) -> Margin {
+    let margin = machine.overrun_margin(swap_free);
+    Margin {
+        bytes: margin.bytes,
+        lasts: margin.lasts,
     }
 }
 

@@ -1,24 +1,29 @@
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_schedule::{
+    overrun::{Margin, Response},
     scheduler::Scheduler,
     stopping::{self, Stop},
 };
 
 use super::{Machine, Resume, State, Work};
-use crate::overload::stops::{Holdings, frees};
+use crate::overload::stops::{Holdings, frees, runs_in_turn};
 use crate::queue::replay::estimator::Ended;
 use crate::queue::waits::WaitKind;
 
 impl Machine {
-    /// Stop one piece of work, as protection does, while the running work
-    /// holds more than memory's critical level.
+    /// Answer memory past its critical level as protection does: ride the
+    /// overrun out while it may, else stop the newest running review, else
+    /// pause or stop one piece of work from the stop order.
     pub(super) fn protect(&mut self, scheduler: &dyn Scheduler) {
-        if self.in_use() <= self.memory.critical {
+        let overrun = self.follow_overrun();
+        if self.in_use() <= self.memory.critical || overrun.riding {
             return;
         }
-        if let Some(index) = self.protection_target(scheduler) {
-            self.stop_for_protection(index);
+        if let Some(review) = self.newest_review() {
+            self.stop_for_protection(review);
+            return;
         }
+        self.answer_from_stop_order(scheduler, overrun.left);
     }
 
     /// Kill the CI job, command or seed build that holds the most, as the
@@ -53,16 +58,51 @@ impl Machine {
         self.tallies.oom_kills += 1;
     }
 
-    /// The work protection stops next, as the daemon's stop for memory
-    /// picks it: the newest running review, else the first entry of the
-    /// stop order whose stop frees memory.
-    fn protection_target(&self, scheduler: &dyn Scheduler) -> Option<usize> {
-        if let Some(review) = self.newest_review() {
-            return Some(review);
-        }
+    /// Stop the first entry of the stop order whose stop frees memory, as
+    /// the daemon's stop for memory does. Of the commands and seed builds
+    /// of one band that follow one another in the order, the overrun
+    /// decision picks which to pause or stop while memory runs past the
+    /// plan, with `margin` left.
+    fn answer_from_stop_order(&mut self, scheduler: &dyn Scheduler, margin: Margin) {
         let order = scheduler.stop_order(&self.snapshot());
-        let stop = (order.stops().iter()).find(|stop| frees(stop, self))?;
-        self.stopped_by(stop)
+        let freeing: Vec<&Stop> = (order.stops().iter())
+            .filter(|stop| frees(stop, self))
+            .collect();
+        let mut next = 0;
+        while let Some(stop) = freeing.get(next).copied() {
+            if matches!(stop.work, stopping::Work::Run(_)) && self.over_plan() > 0 {
+                let runs = runs_in_turn(&freeing[next..]);
+                next += runs.len();
+                if self.answer_with_runs(&runs, margin) {
+                    return;
+                }
+                continue;
+            }
+            next += 1;
+            if let Some(index) = self.stopped_by(stop) {
+                self.stop_for_protection(index);
+                return;
+            }
+        }
+    }
+
+    /// Pause or stop the one of the running commands and seed builds `runs`
+    /// that the overrun decision chooses, returning whether one paused or
+    /// stopped, with `margin` left.
+    fn answer_with_runs(&mut self, runs: &[QueueEntryId], margin: Margin) -> bool {
+        match self.choose_among(runs, margin) {
+            Response::Pause(id) => {
+                self.pause(&id);
+                true
+            }
+            Response::Stop(id) => {
+                let index = (self.work.iter()).position(|work| work.arrival.id == id);
+                index
+                    .inspect(|index| self.stop_for_protection(*index))
+                    .is_some()
+            }
+            Response::RideOut | Response::Nothing => false,
+        }
     }
 
     /// The running review that started last.

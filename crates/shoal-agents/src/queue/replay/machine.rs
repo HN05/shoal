@@ -37,6 +37,7 @@ pub(super) use pool::{Bidding, PooledEvent};
 mod cpu;
 mod followed;
 mod outside;
+mod overrun;
 mod pool;
 mod protection;
 mod swap;
@@ -556,6 +557,8 @@ pub(super) struct Machine {
     spaces: HashMap<SpaceId, Space>,
     estimator: Estimator,
     tallies: Tallies,
+    /// The overruns past memory's critical level.
+    overruns: overrun::Watch,
 }
 
 /// What one admission pass decided.
@@ -583,6 +586,7 @@ impl Machine {
             spaces: HashMap::new(),
             estimator,
             tallies: Tallies::new(start),
+            overruns: overrun::Watch::new(start),
         }
     }
 

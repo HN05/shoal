@@ -859,6 +859,132 @@ fn a_full_machine_plans_work_past_its_room_into_free_swap() {
     assert!(full.past_ram > 0, "{}", full.render());
 }
 
+/// A build of 8 GiB for ten minutes beside one counted at 4 GiB that holds
+/// each of `gib` for a minute, a minute into its run, under `load`. The
+/// machine's work may use 16 GiB before memory is critical, of 20 GiB of
+/// RAM, beside 16 GiB of swap.
+fn overrun_of(gib: &[u64], load: Load) -> Recording {
+    let held: Vec<u64> = std::iter::once(4)
+        .chain(gib.iter().copied())
+        .chain([4])
+        .collect();
+    let builds = vec![
+        build("a", 0, 8, minutes(10)),
+        holding(&held, build("b", 0, 4, minutes(1))),
+    ];
+    with_swap(
+        20,
+        16,
+        Recording {
+            load,
+            ..recording(16, builds)
+        },
+    )
+}
+
+/// What protection did of `report`: its pauses and stops.
+fn answered(report: &Report) -> usize {
+    report.pauses + report.protection.stops()
+}
+
+#[test]
+fn an_overrun_the_running_work_frees_within_the_margin_rides_out_into_swap() {
+    let balanced = replay(
+        &overrun_of(&[14], Load::Balanced),
+        HORIZON,
+        Estimates::Recorded,
+    );
+    let light = replay(
+        &overrun_of(&[14], Load::Light),
+        HORIZON,
+        Estimates::Recorded,
+    );
+
+    assert_eq!(answered(&balanced), 0, "{}", balanced.render());
+    assert!(balanced.past_ram > 0, "{}", balanced.render());
+    assert!(answered(&light) > 0, "{}", light.render());
+}
+
+#[test]
+fn an_overrun_past_the_margin_s_time_is_paused_or_stopped() {
+    let long = [14; 5];
+    let balanced = replay(
+        &overrun_of(&long, Load::Balanced),
+        HORIZON,
+        Estimates::Recorded,
+    );
+    let full = replay(&overrun_of(&long, Load::Full), HORIZON, Estimates::Recorded);
+
+    assert!(answered(&balanced) > 0, "{}", balanced.render());
+    assert_eq!(answered(&full), 0, "{}", full.render());
+}
+
+/// A build of 8 GiB for twenty minutes beside one that holds 4 GiB for six
+/// and 14 for three more. Its end lies past the `balanced` margin's two
+/// minutes, so the overrun does not ride out. Either stop loses six
+/// minutes of work, while a pause of the first loses only the three it
+/// waits for the second to end, and free swap takes its 8 GiB.
+#[test]
+fn an_overrun_pauses_the_run_whose_pause_loses_least_into_free_swap() {
+    let builds = vec![
+        build("a", 0, 8, minutes(20)),
+        holding(
+            &[4, 4, 4, 4, 4, 4, 14, 14, 14],
+            build("b", 0, 4, minutes(1)),
+        ),
+    ];
+    let recording = Recording {
+        load: Load::Balanced,
+        ..recording(16, builds)
+    };
+
+    let report = replay(&with_swap(20, 16, recording), HORIZON, Estimates::Recorded);
+
+    assert_eq!(
+        (report.pauses, report.protection.stops()),
+        (1, 0),
+        "{}",
+        report.render()
+    );
+    assert_eq!(report.finished, 2, "{}", report.render());
+}
+
+/// The CI job of 8 GiB ends a minute into the build's overrun of five,
+/// which its end alone frees within the `balanced` margin of two minutes.
+#[test]
+fn an_overrun_a_ci_job_s_end_frees_within_the_margin_rides_out_into_swap() {
+    let ci_job = Arrival {
+        runs_for: Some(minutes(2)),
+        ..job("a", 0, 8)
+    };
+    let overrunning = holding(&[4, 14, 14, 14, 14, 14, 4], build("b", 0, 4, minutes(1)));
+    let recording = Recording {
+        load: Load::Balanced,
+        ..recording(16, vec![ci_job, overrunning])
+    };
+
+    let report = replay(&with_swap(20, 16, recording), HORIZON, Estimates::Recorded);
+
+    assert_eq!(answered(&report), 0, "{}", report.render());
+    assert!(report.past_ram > 0, "{}", report.render());
+}
+
+/// Under `full`, the overrun begins with 2 GiB in swap and a margin of the
+/// 14 GiB left free. Growing to 28 GiB fills 6 GiB more of swap, leaving 8,
+/// while RAM runs 4 GiB past the plan. Counted in RAM and in swap alike,
+/// the 8 GiB past RAM would run 12 GiB past the plan, beyond the margin.
+#[test]
+fn memory_growing_past_ram_counts_once_against_a_ride_out_s_margin() {
+    let report = replay(
+        &overrun_of(&[14, 20], Load::Full),
+        HORIZON,
+        Estimates::Recorded,
+    );
+
+    assert_eq!(answered(&report), 0, "{}", report.render());
+    assert_eq!(report.oom_kills, 0, "{}", report.render());
+}
+
 #[test]
 fn a_displaced_command_that_swap_cannot_hold_stops_rather_than_pauses() {
     let low = Arrival {

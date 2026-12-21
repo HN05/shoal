@@ -16,6 +16,11 @@ impl Machine {
         paused.saturating_add(self.past_ram(swap))
     }
 
+    /// The bytes swap on disk holds, none where the replay leaves swap out.
+    pub(super) fn swap_used(&self) -> u64 {
+        self.memory.swap.map_or(0, |swap| self.swapped(swap))
+    }
+
     /// The bytes the running work and growth outside it hold past RAM.
     pub(super) fn past_ram(&self, swap: Swap) -> u64 {
         self.in_use().saturating_sub(swap.ram)

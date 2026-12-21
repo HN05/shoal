@@ -2236,12 +2236,28 @@ it as one the OOM killer hit. Without RAM and swap, as by default, pauses swap
 without limit, swap holds no margins, the replay kills nothing, and
 protection alone answers memory that runs out.
 
-#### Protection stops
+#### Protection
 
-While what the running work holds passes the critical level, the replay stops
-one piece of work each step, as [protection](protection.md#stop-order)
-chooses it: the newest review, else the first entry of the stop order that
-frees memory. Every running agent counts as working. A stopped CI job,
+While what the running work holds passes the critical level, the replay
+answers it as [protection](protection.md#overruns) does. It rides the
+overrun out, stopping nothing, while the margin the machine's `load` sets
+from free swap lasts: until swap fills by the margin's bytes past what it
+held as the overrun began, the margin's time passes, or the running work is
+no longer predicted to free what runs past the plan within the margin left.
+Each run is predicted to end as its recorded run did. The replay follows the
+overrun with the overload monitor's own code, which reads how far memory in
+RAM runs past the plan, so what runs past RAM counts once, as swap. Once the
+ride-out ends, it stays ended until memory falls back below the critical
+level.
+
+Past the ride-out, the replay stops or pauses one piece of work each step,
+as [protection](protection.md#stop-order) chooses it: the newest review,
+else the first entry of the stop order that frees memory. Of the commands
+and seed builds of one band that follow one another in the order, the
+overrun decision pauses or stops the one that frees enough and loses the
+least while memory runs past the plan. A pause frees memory only where free
+swap takes what the command holds. Without swap, nothing rides out. Every
+running agent counts as working. A stopped CI job,
 command, seed build or review waits again at once, for healthy readings and
 its new estimate, though the forge offers a stopped job again only once its
 run has finished. A stopped agent waits to be restored and then runs for the
@@ -2390,6 +2406,9 @@ result with these gaps in mind:
   measurement covered, and a slower disk slows them more. Memory bandwidth,
   disk and page cache slow nothing else, and a paused command leaves RAM at
   no cost.
+- Memory never stalls. On the machine, stall past its stop level ends a
+  ride-out and rules out pauses. The replay rides overruns out until swap
+  fills or the margin's time passes, however hard the machine would thrash.
 - Curves are coarse. A recorded curve keeps at most 720 steps, each its
   highest memory, so a long run's brief peaks last a whole step.
 - Memory outside Shoal follows its recorded growth, whatever the replay runs
