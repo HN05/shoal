@@ -3,7 +3,7 @@
 //! is named after its space: a command's the space it runs in, a seed
 //! build's its task space.
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 use shoal_store::State;
 
 use crate::model::{QueueEntry, RunningBuild};
@@ -47,8 +47,14 @@ pub(super) fn waiting(state: &State, oneshots: Vec<WaitingOneShot>) -> Vec<Queue
     entries
 }
 
-pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<RunningBuild> {
+/// The running `oneshots` as `shoal queue` lists them at `now`.
+pub(super) fn running(
+    state: &State,
+    oneshots: Vec<RunningOneShot>,
+    now: UnixTime,
+) -> Vec<RunningBuild> {
     let running = oneshots.into_iter().filter_map(|oneshot| {
+        let end = oneshot.end(now);
         let (kind, space_id, name, runs) = named(state, &oneshot.measured.kind, oneshot.serving)?;
         Some(RunningBuild {
             kind,
@@ -57,6 +63,7 @@ pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<Runni
             name,
             runs,
             reservation: oneshot.reservation,
+            end,
             machine: None,
             repository: None,
         })

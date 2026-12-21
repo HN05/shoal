@@ -2140,9 +2140,12 @@ simulation holds one key's runs and memory outside Shoal that does not
 grow, so it shows the rule's effect on overlap, not a machine's whole load.
 
 `shoal queue` lists the commands, seed builds and CI jobs its machine runs,
-above the waiting entries, each with what it holds, what it reserves beyond
-that and how many earlier runs its prediction read. A command's run in `shoal log` names the least its prediction counted
-it at.
+above the waiting entries, each with when it is predicted to end as the
+timeline counts it, what it holds, what it reserves beyond that and how many
+earlier runs its prediction read. A build with no predicted end is the one
+an unknown booking waits for. A paused command reads as paused, since the
+timeline counts it as waiting work rather than as a running build. A command's run in `shoal log` names the least
+its prediction counted it at.
 
 ### Replay
 

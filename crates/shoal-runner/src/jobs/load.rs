@@ -7,7 +7,7 @@ use shoal_daemon_base::run_usage::{RunKey, earlier_curves, earlier_shortfalls};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
-    model::{QueuedJob, Reservation, RunningBuild},
+    model::{PredictedEnd, QueuedJob, Reservation, RunningBuild},
     rank::Band,
     state::QueueKind,
 };
@@ -49,7 +49,7 @@ impl Runner {
         let loaded = self.loaded_jobs(daemon).await?;
         let state = self.store.state();
         Ok((loaded.into_iter())
-            .filter_map(|(job, load)| running_build(&state, job, load))
+            .filter_map(|(job, load)| running_build(&state, job, load, UnixTime::now()))
             .collect())
     }
 
@@ -147,10 +147,12 @@ impl Runner {
     }
 }
 
+/// The running `job` as `shoal queue` lists it at `now`.
 fn running_build(
     state: &shoal_store::State,
     job: ActiveJob,
     load: JobLoad,
+    now: UnixTime,
 ) -> Option<RunningBuild> {
     job.claimed.as_ref()?;
     let space_id = job.space_id?;
@@ -169,9 +171,16 @@ fn running_build(
         name,
         runs: Some(job.job.job.name.clone()),
         reservation,
+        end: PredictedEnd::after(ends_in(&load), now),
         machine: None,
         repository: None,
     })
+}
+
+/// How long until the job `load` is predicted to end, none while how long it
+/// takes is unknown and once it ran past that.
+fn ends_in(load: &JobLoad) -> Option<Duration> {
+    (load.cost.estimate?.runs_for()?).checked_sub(load.age)
 }
 
 fn workspace_memory(daemon: &dyn Daemon, id: &SpaceId) -> Option<u64> {

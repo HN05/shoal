@@ -1,4 +1,9 @@
-use shoal_protocol::{byte_counts::ByteCount, model::Reservation, state::QueueKind};
+use shoal_protocol::{
+    byte_counts::ByteCount,
+    model::{PredictedEnd, Reservation},
+    state::QueueKind,
+    time::UnixTime,
+};
 
 use super::*;
 
@@ -14,26 +19,40 @@ fn build(name: &str, kind: QueueKind, runs: Option<&str>) -> RunningBuild {
             reserves: ByteCount(1 << 30),
             predicted_from: Some(3),
         },
+        end: None,
         machine: None,
         repository: None,
     }
 }
 
 #[test]
-fn running_builds_list_under_a_heading_with_their_space_and_what_they_reserve() {
+fn running_builds_list_under_a_heading_with_their_space_end_and_what_they_reserve() {
+    let ends = UnixTime::from_seconds(1_700_000_000);
     let running = [
-        build("ui", QueueKind::Command, Some("test")),
+        RunningBuild {
+            end: Some(PredictedEnd::By { at: ends }),
+            ..build("ui", QueueKind::Command, Some("test"))
+        },
         build("seed", QueueKind::SeedBuild, None),
+        RunningBuild {
+            end: Some(PredictedEnd::Paused),
+            ..build("api", QueueKind::Command, Some("lint"))
+        },
     ];
     let numbers = SpaceNumbers::from([("ui".into(), 12.into())]);
     let running: Vec<&RunningBuild> = running.iter().collect();
     let lines = running_build_lines("Running".into(), &running, &numbers, Palette::stdout(true));
+    let reserves = "holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs";
+    let ends = format!("ends by {}", ends.local_minutes());
+    let unknown = "no predicted end";
+    let width = ends.len().max(unknown.len());
     assert_eq!(
         lines,
         [
-            "Running",
-            "s12  ui    test        holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs",
-            "     seed  seed_build  holds 2.0 GiB, reserves 1.0 GiB more, predicted from 3 earlier runs",
+            "Running".to_owned(),
+            format!("s12  ui    test        {ends:width$}  {reserves}"),
+            format!("     seed  seed_build  {unknown:width$}  {reserves}"),
+            format!("     api   lint        {:width$}  {reserves}", "paused"),
         ]
     );
 }

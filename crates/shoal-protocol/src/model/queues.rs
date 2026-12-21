@@ -118,6 +118,24 @@ pub struct Queues {
     pub pooled: Vec<PooledEntry>,
 }
 
+/// When a running build is predicted to end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum PredictedEnd {
+    By {
+        at: crate::time::UnixTime,
+    },
+    /// It waits to resume as waiting work, so no booking waits for its end.
+    Paused,
+}
+
+impl PredictedEnd {
+    /// The end `left` from `now`, none without one.
+    pub fn after(left: Option<std::time::Duration>, now: crate::time::UnixTime) -> Option<Self> {
+        left.map(|left| Self::By { at: now + left })
+    }
+}
+
 /// A command, seed build or CI job running on this machine, named after the
 /// space it runs in, with what admission reserves for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -129,6 +147,11 @@ pub struct RunningBuild {
     /// A command's key, or a CI job's name.
     pub runs: Option<String>,
     pub reservation: super::Reservation,
+    /// When it is predicted to end, as admission books the memory its end
+    /// frees; none while how long it takes is unknown and once it ran past
+    /// that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<PredictedEnd>,
     /// The other machine that runs it, whose repository ID is that
     /// machine's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,4 +1,4 @@
-use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource};
+use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, ExpectedDuration};
 
 use super::super::MeasuredKind;
 use super::*;
@@ -7,13 +7,27 @@ const GIB: u64 = 1 << 30;
 
 /// A running command estimated at `estimate` bytes, holding 1 GiB.
 fn running<'a>(queue: &'a AgentQueue, estimate: Option<u64>) -> super::super::OneShotAdmission<'a> {
+    timed(queue, estimate.map(|memory| (memory, None)))
+}
+
+/// A running command estimated at `estimate` bytes and to take its
+/// seconds, holding 1 GiB.
+fn timed<'a>(
+    queue: &'a AgentQueue,
+    estimate: Option<(u64, Option<u64>)>,
+) -> super::super::OneShotAdmission<'a> {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),
-        estimate: estimate.map(|memory| Estimate {
+        estimate: estimate.map(|(memory, seconds)| Estimate {
             memory,
             source: EstimateSource::Own,
             margin: None,
-            duration: None,
+            duration: seconds.map(|seconds| ExpectedDuration {
+                seconds,
+                margin: 0,
+                source: EstimateSource::Own,
+                errors: EstimateSource::Own,
+            }),
         }),
         per_job: None,
     };
@@ -63,4 +77,37 @@ fn a_paused_build_reserves_nothing() {
     assert!(queue.pause_measured(&admission.id(), "for a test"));
     queue.keep_counting(counting(None));
     assert_eq!(reserves(&queue), 0);
+}
+
+fn end(queue: &AgentQueue, now: UnixTime) -> Option<PredictedEnd> {
+    let [running] = queue.running_oneshots().try_into().ok().unwrap();
+    running.end(now)
+}
+
+#[test]
+fn a_running_build_ends_within_its_expected_duration() {
+    let queue = AgentQueue::default();
+    let _admission = timed(&queue, Some((GIB, Some(3600))));
+    let now = UnixTime::now();
+    let end = end(&queue, now);
+    assert!(
+        matches!(end, Some(PredictedEnd::By { at }) if at > now && at <= now + Duration::from_secs(3600)),
+        "{end:?}"
+    );
+}
+
+#[test]
+fn a_build_of_unknown_length_has_no_predicted_end() {
+    let queue = AgentQueue::default();
+    let _unknown = timed(&queue, Some((GIB, None)));
+    assert_eq!(end(&queue, UnixTime::now()), None);
+}
+
+#[test]
+fn a_paused_build_reads_as_paused_rather_than_ending() {
+    let queue = AgentQueue::default();
+    let paused = timed(&queue, Some((GIB, Some(3600))));
+    paused.pauses_with(|_| {});
+    assert!(queue.pause_measured(&paused.id(), "for a test"));
+    assert_eq!(end(&queue, UnixTime::now()), Some(PredictedEnd::Paused));
 }

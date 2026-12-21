@@ -336,7 +336,7 @@ impl Agents {
     /// admission reserves for each.
     pub async fn running_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
         let oneshots = self.agent_queue.running_oneshots();
-        let mut running = measured::running(&self.store.state(), oneshots);
+        let mut running = measured::running(&self.store.state(), oneshots, UnixTime::now());
         running.extend(self.running_job_builds(daemon).await?);
         Ok(running)
     }

@@ -1,5 +1,7 @@
 use shoal_protocol::{
-    model::{EntryWait, HeldBy, HoldCause, NativePressure, QueueEntry, Queues, Reservation},
+    model::{
+        EntryWait, HeldBy, HoldCause, NativePressure, PredictedEnd, QueueEntry, Queues, Reservation,
+    },
     queue::holds::{held_by_label, reading_label, size_label},
     runs::{Estimate, EstimateSource, ExpectedDuration},
     state::QueueState,
@@ -120,6 +122,15 @@ pub fn command_held_label(held: &HeldBy, estimate: Option<&Estimate>) -> String 
             format!("{label}; estimate {}", estimate_label(estimate))
         }
         _ => label,
+    }
+}
+
+/// When a running build is predicted to end, as a booking counts it.
+pub fn running_end_label(end: Option<PredictedEnd>) -> String {
+    match end {
+        Some(PredictedEnd::By { at }) => format!("ends by {}", at.local_minutes()),
+        Some(PredictedEnd::Paused) => "paused".to_owned(),
+        None => "no predicted end".to_owned(),
     }
 }
 

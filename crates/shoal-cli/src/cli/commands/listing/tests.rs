@@ -80,6 +80,7 @@ fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
             reserves: shoal_protocol::byte_counts::ByteCount(0),
             predicted_from: None,
         },
+        end: None,
         machine: None,
         repository: None,
     };
@@ -89,6 +90,7 @@ fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
     assert!(filter(None, None).keeps_running(&running("other")));
     // Another machine's ID for the repository is its own.
     let elsewhere = |id: &str, origin: Option<&str>| RunningBuild {
+        end: None,
         machine: Some(shoal_protocol::hub::Machine {
             id: "m2".into(),
             name: "laptop".into(),

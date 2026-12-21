@@ -56,6 +56,7 @@ fn build(name: &str, on: Option<&str>) -> RunningBuild {
             reserves: ByteCount(GIB),
             predicted_from: None,
         },
+        end: None,
         machine: on.map(machine),
         repository: None,
     }
@@ -69,7 +70,11 @@ fn headings(queues: &Queues) -> Vec<String> {
     );
     (lines.into_iter())
         .filter(|line| line.starts_with(|first: char| first.is_ascii_uppercase()))
-        .filter(|line| ["Memory", "Use", "Running"].iter().any(|heading| line.starts_with(heading)))
+        .filter(|line| {
+            ["Memory", "Use", "Running"]
+                .iter()
+                .any(|heading| line.starts_with(heading))
+        })
         .map(|line| line.split(", read ").next().unwrap_or_default().to_owned())
         .collect()
 }
@@ -78,7 +83,10 @@ fn headings(queues: &Queues) -> Vec<String> {
 fn the_memory_heading_says_when_admission_read_the_memory() {
     let mut load = load(None, true);
     let read = UnixTime::from_seconds(1_797_818_400);
-    load.memory = load.memory.map(|account| MemoryAccount { at: read, ..account });
+    load.memory = load.memory.map(|account| MemoryAccount {
+        at: read,
+        ..account
+    });
     let queues = Queues {
         loads: vec![load],
         ..Queues::default()

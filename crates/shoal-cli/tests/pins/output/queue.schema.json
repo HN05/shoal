@@ -1466,6 +1466,38 @@
       ],
       "type": "object"
     },
+    "PredictedEnd": {
+      "oneOf": [
+        {
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/UnixTime"
+            },
+            "state": {
+              "const": "by",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "at"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "paused",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Priority": {
       "format": "uint8",
       "maximum": 255,
@@ -1879,6 +1911,16 @@
     },
     "RunningBuild": {
       "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PredictedEnd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "kind": {
           "$ref": "#/$defs/QueueKind"
         },

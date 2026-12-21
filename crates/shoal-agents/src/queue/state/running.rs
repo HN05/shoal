@@ -1,14 +1,17 @@
 //! The admitted commands and seed builds, with what admission reserves for
 //! each, and how it counted the machine's memory, which `shoal queue` lists.
+use std::time::Duration;
+
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
-    model::{MemoryAccount, Reservation},
+    model::{MemoryAccount, PredictedEnd, Reservation},
     time::UnixTime,
 };
 
 use super::{AgentQueue, Measured, OneShot, OneShotWork, oneshot_id};
 use crate::capacity::MachineCap;
+use crate::queue::timeline;
 
 /// An admitted command or seed build, with what admission reserves for it.
 pub struct RunningOneShot {
@@ -19,6 +22,18 @@ pub struct RunningOneShot {
     pub measured: Measured,
     pub requested_at: UnixTime,
     pub reservation: Reservation,
+    ends_in: Option<Duration>,
+    paused: bool,
+}
+
+impl RunningOneShot {
+    /// When it is predicted to end from `now`, as the timeline counts it.
+    pub fn end(&self, now: UnixTime) -> Option<PredictedEnd> {
+        match self.paused {
+            true => Some(PredictedEnd::Paused),
+            false => PredictedEnd::after(self.ends_in, now),
+        }
+    }
 }
 
 /// How an admission pass counted builds.
@@ -75,6 +90,8 @@ impl AgentQueue {
                     measured: measured.clone(),
                     requested_at: run.arrival.requested_at,
                     reservation: run.reservation(counting),
+                    ends_in: run.ends_in(measured),
+                    paused: run.pause_state.paused(),
                 })
             })
             .collect()
@@ -82,6 +99,12 @@ impl AgentQueue {
 }
 
 impl OneShot {
+    /// How long until it is predicted to end.
+    fn ends_in(&self, measured: &Measured) -> Option<Duration> {
+        let runs_for = measured.estimate.and_then(|estimate| estimate.runs_for());
+        timeline::remaining(runs_for, self.active()?)
+    }
+
     /// A paused command reserves nothing, as admission counts it.
     fn reservation(&self, counting: Counting) -> Reservation {
         let reserves = match self.pause_state.paused() {
