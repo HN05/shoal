@@ -253,6 +253,15 @@ pub fn workspaces_within(
     Ok(workspaces)
 }
 
+/// Every worktree, by name, each with its details: as the space working
+/// in it acts in it, else as [`held_worktrees`] lists it.
+pub fn every_worktree(db: &Read<'_>, records: &dyn Records) -> Result<Vec<Workspace>> {
+    let mut worktrees = workspaces_within(db, records, None)?;
+    worktrees.extend(held_worktrees(db, records)?);
+    worktrees.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(worktrees)
+}
+
 /// The worktrees no space works in, each with its details, as the first
 /// space with access to it, its holder, acts in it. A worktree no space
 /// reaches is left out.
@@ -349,3 +358,6 @@ fn tmp_dir(
         .find(|repository| Some(&repository.id) == Some(workspace.repository_id()))
         .map(|repository| shoal_core::tmp_dirs::locate(repository, &workspace.id))
 }
+
+#[cfg(test)]
+mod tests;

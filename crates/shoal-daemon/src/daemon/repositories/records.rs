@@ -56,6 +56,10 @@ impl SpaceRecords for RepositoryRecords {
         workspace::workspaces_within(db, &*self.0, None)
     }
 
+    fn worktrees(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
+        workspace::every_worktree(db, &*self.0)
+    }
+
     fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {
         super::super::tree::removal_depth(state, id)
     }

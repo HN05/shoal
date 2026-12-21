@@ -181,6 +181,10 @@ removes every workspace through the shared removal path. It records its
 progress, which the daemon resumes when it starts, and a retry finishes
 too. Until the removal finishes, the repository takes no new workspace.
 
+Every worktree Shoal records for the repository is Shoal's, whether a space
+works in it or only holds it. A held worktree goes with the removal of its
+last holder, as any space's removal takes it.
+
 A linked worktree outside Shoal may hold work Shoal cannot see, so it refuses
 the removal unless the request forces its deletion. The forced removal checks
 each such worktree's boundaries as the checkout's and deletes it through Git

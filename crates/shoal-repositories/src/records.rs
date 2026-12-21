@@ -125,6 +125,18 @@ impl Repositories {
             .filter(|workspace| workspace.repository_id() == id)
             .collect())
     }
+
+    /// The worktrees of the repository `id`, whether a space works in each
+    /// or only holds it.
+    pub(crate) async fn repository_worktrees(&self, id: &RepositoryId) -> Result<Vec<Workspace>> {
+        let records = self.records.clone();
+        let worktrees = (self.store)
+            .read(move |db| records.spaces().worktrees(db))
+            .await?;
+        Ok((worktrees.into_iter())
+            .filter(|worktree| worktree.repository_id() == id)
+            .collect())
+    }
 }
 
 /// The URL of the origin of `source`, the repository `name`, which the

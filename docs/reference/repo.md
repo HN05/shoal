@@ -283,10 +283,11 @@ entry per machine, and names each other machine as `machine`.
 
 ### Refusals and failures
 
-A linked worktree of the checkout that is no Shoal workspace, such as one an
-agent tool made, refuses the removal. The refusal names each one.
-`--force` deletes them with the checkout, with their changes, locked ones
-included. Prunable stale records refuse nothing.
+A linked worktree of the checkout that Shoal does not record, such as one an
+agent tool made, refuses the removal. The refusal names each one. `--force`
+deletes them with the checkout, with their changes, locked ones included.
+Prunable stale records refuse nothing. A worktree a space holds without
+working in it is Shoal's and goes with that space.
 
 Shoal refuses:
 

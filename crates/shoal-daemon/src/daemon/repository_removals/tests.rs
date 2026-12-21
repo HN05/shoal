@@ -88,6 +88,8 @@ async fn a_preview_lists_a_held_worktree_under_its_holder_with_its_work() {
         .await
         .unwrap();
 
+    assert!(preview.foreign_worktrees.is_empty(), "{preview:?}");
+    assert!(preview.refusal.is_none(), "{preview:?}");
     let [listed] = preview.spaces.as_slice() else {
         panic!("{preview:?}");
     };

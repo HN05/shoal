@@ -20,6 +20,10 @@ impl SpaceRecords for Stored {
         Ok(workspaces)
     }
 
+    fn worktrees(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
+        self.workspaces(db)
+    }
+
     fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {
         Absent.removal_depth(state, id)
     }
@@ -80,6 +84,10 @@ pub(super) struct Unused;
 impl SpaceRecords for Unused {
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
         Stored.workspaces(db)
+    }
+
+    fn worktrees(&self, db: &Read<'_>) -> Result<Vec<Workspace>> {
+        Stored.worktrees(db)
     }
 
     fn removal_depth(&self, state: &State, id: &SpaceId) -> u32 {

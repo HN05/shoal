@@ -327,11 +327,11 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
         ))
         .await?
         .ok_or_else(|| anyhow::anyhow!("creation was already claimed"))?;
+    let held_path = std::fs::canonicalize(&held.path)?;
     let removing = manager.repositories.remove(
         &*manager,
         &repo.id,
-        // Until #6095, a removal counts a held worktree as outside Shoal.
-        shoal_repositories::ForeignWorktrees::Delete,
+        shoal_repositories::ForeignWorktrees::Refuse,
     );
     tokio::pin!(removing);
     tokio::select! {
@@ -339,6 +339,9 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
         _ = manager.claims.refused.notified() => {}
     }
     creation.release().await?;
-    tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    assert_eq!(removed.workspaces_removed, 1, "{removed:?}");
+    assert!(removed.workspace_paths.contains(&held_path), "{removed:?}");
+    assert!(!held.path.exists());
     Ok(())
 }

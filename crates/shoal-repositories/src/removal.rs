@@ -1,4 +1,5 @@
 //! Explicit repository deletion, retaining ownership and progress for retries.
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
@@ -222,13 +223,13 @@ impl Repositories {
         run: RemovalRun<'_>,
     ) -> Result<RepositoryRemoval> {
         self.ensure_no_move_or_borrower(&repo.id)?;
-        let workspaces = self.repository_workspaces(&repo.id).await?;
-        self.check_repository_boundaries(&repo, &workspaces).await?;
+        let worktrees = self.repository_worktrees(&repo.id).await?;
+        self.check_repository_boundaries(&repo, &worktrees).await?;
         // A gate run works in the checkout and writes into `.gate`.
         daemon.gate().ensure_no_gate_runs_in(&repo.id).await?;
         daemon.runner().delete_runner_of_removed(&repo).await?;
         let progress = self.removal_progress(&repo).await?;
-        let workspace_paths = progress.with_paths_of(&workspaces);
+        let workspace_paths = progress.with_paths_of(&worktrees);
         let identity = progress.directory_id.as_deref();
         verify_directory(&repo.path, identity, progress.deleting_files)?;
         if progress.deleting_files {
@@ -240,7 +241,7 @@ impl Repositories {
             let removal = self.remove_repository_spaces(
                 daemon,
                 &repo,
-                &workspaces,
+                &worktrees,
                 identity,
                 &workspace_paths,
                 run,
@@ -263,7 +264,7 @@ impl Repositories {
             removed: true,
             repository_id: repo.id,
             path: repo.path,
-            workspaces_removed: workspaces.len(),
+            workspaces_removed: spaces_listed_in(&worktrees),
             workspace_paths,
         })
     }
@@ -491,8 +492,8 @@ impl Repositories {
         if !is_real_directory(&repo.path)? || checkout::check_plain(repo).await.is_err() {
             return Ok(Vec::new());
         }
-        let workspaces = self.repository_workspaces(&repo.id).await?;
-        checkout::worktrees_outside_shoal(repo, &workspaces).await
+        let worktrees = self.repository_worktrees(&repo.id).await?;
+        checkout::worktrees_outside_shoal(repo, &worktrees).await
     }
 
     /// The deletion of the worktrees outside Shoal of the checkout of
@@ -523,6 +524,13 @@ impl Repositories {
             .write(move |tx| operation::record(tx, &id, &Event::SpacesRemoved, claim))
             .await
     }
+}
+
+/// How many spaces `worktrees` are listed for, each held worktree under
+/// its holder.
+fn spaces_listed_in(worktrees: &[Workspace]) -> usize {
+    let spaces: HashSet<&SpaceId> = worktrees.iter().map(|worktree| &worktree.id).collect();
+    spaces.len()
 }
 
 fn verify_directory(path: &Path, expected: Option<&str>, allow_missing: bool) -> Result<()> {

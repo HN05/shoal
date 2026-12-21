@@ -387,6 +387,10 @@ pub trait SpaceRecords: Send + Sync {
     /// Every workspace, by name.
     fn workspaces(&self, db: &Read<'_>) -> Result<Vec<Workspace>>;
 
+    /// Every worktree, by name, whether a space works in it or only holds
+    /// it: as the space working in it acts in it, else as a holder does.
+    fn worktrees(&self, db: &Read<'_>) -> Result<Vec<Workspace>>;
+
     /// How many spaces the removal of the space `id` takes before it.
     fn removal_depth(&self, state: &State, id: &SpaceId) -> u32;
 
