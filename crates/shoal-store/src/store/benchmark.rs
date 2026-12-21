@@ -152,8 +152,6 @@ async fn inspection(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> R
         .await
 }
 
-/// Rename the space `id`, then name it back, each in a write of its own,
-/// as the daemon rewrites a space's record.
 async fn recording(backend: &Backend, metrics: &Arc<Metrics>, id: SpaceId) -> Result<()> {
     for name in ["renamed", id.as_str()] {
         let (id, record) = (id.clone(), crate::test_support::seeds::space_record(name));

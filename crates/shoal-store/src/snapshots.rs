@@ -1,7 +1,3 @@
-//! Snapshots: every live record at one sequence number, in rows of
-//! `snapshots` that each hold a part of a kind's records, compressed with
-//! zstd on its own, with the version of the kind's schema that wrote it. `docs/design/daemon.md`, under
-//! Snapshots, says when the store takes one.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
 use serde_bytes::ByteBuf;
@@ -11,39 +7,32 @@ use crate::log::Sequence;
 use crate::state::State;
 use crate::store::Taken;
 
-/// The zstd level a snapshot's rows take: the store takes few snapshots,
-/// and each is read once per start.
+/// The store takes few snapshots, and each is read once per start.
 const LEVEL: i32 = 9;
 
-/// The most bytes a snapshot's row holds once decompressed, which a read
-/// refuses to pass rather than allocate.
+/// A read refuses to pass it rather than allocate.
 const LARGEST: usize = 1 << 40;
 
-/// The latest snapshot, as its rows keep it.
 pub(crate) struct Snapshot {
     pub sequence: Sequence,
     pub kinds: Vec<KindRecords>,
 }
 
-/// One kind's records in a snapshot, each as MessagePack under its key.
 pub(crate) struct KindRecords {
     pub kind: String,
     pub version: i64,
     pub records: Vec<(Key, Vec<u8>)>,
 }
 
-/// The most bytes of encoded records a part holds before compression,
-/// beyond its last record. A part stays far below SQLite's limit on a
-/// value, a billion bytes, even with the largest record a body holds.
+/// Beyond its last record. A part stays far below SQLite's limit on a value,
+/// a billion bytes, even with the largest record a body holds.
 const PART_BYTES: usize = 64 << 20;
 
-/// A snapshot ready to insert: its rows compressed.
 pub(crate) struct Built {
     pub sequence: Sequence,
     rows: Vec<Row>,
 }
 
-/// One part of a kind's records, compressed.
 struct Row {
     kind: String,
     part: usize,
@@ -52,20 +41,15 @@ struct Row {
 }
 
 impl Built {
-    /// The bytes its rows take.
     pub fn bytes(&self) -> u64 {
         self.rows.iter().map(|row| row.records.len() as u64).sum()
     }
 }
 
-/// The snapshot of `state`, built off the store's thread: it encodes and
-/// compresses every record.
 pub(crate) fn build(state: &State) -> Result<Built> {
     build_in_parts(state, PART_BYTES)
 }
 
-/// [`build`] with parts of at most `most` bytes of encoded records beyond
-/// their last one.
 fn build_in_parts(state: &State, most: usize) -> Result<Built> {
     let mut rows = Vec::new();
     for records in state.kinds() {
@@ -88,9 +72,8 @@ fn build_in_parts(state: &State, most: usize) -> Result<Built> {
     })
 }
 
-/// `encoded` in runs that each end at the record that takes them past
-/// `most` bytes, and one empty run for a kind without records, so the
-/// snapshot keeps its version.
+/// Each run ends at the record that takes it past `most` bytes, and a kind
+/// without records gets one empty run, so the snapshot keeps its version.
 fn parts(encoded: &[(String, ByteBuf)], most: usize) -> Vec<&[(String, ByteBuf)]> {
     let mut parts = Vec::new();
     let (mut start, mut bytes) = (0, 0);
@@ -112,9 +95,8 @@ fn compress(records: &[(String, ByteBuf)]) -> Result<Vec<u8>> {
     zstd::bulk::compress(&packed, LEVEL).context("compress a snapshot's row")
 }
 
-/// Insert `built` in `tx` as the latest snapshot, replacing the older
-/// ones, and say whether it did: a snapshot taken at a later sequence
-/// number keeps its place.
+/// Returns whether it did: a snapshot taken at a later sequence number keeps
+/// its place.
 pub(crate) fn insert(tx: &Connection, built: &Built) -> Result<bool> {
     let newer = crate::exists(
         tx,
@@ -137,7 +119,6 @@ pub(crate) fn insert(tx: &Connection, built: &Built) -> Result<bool> {
     Ok(true)
 }
 
-/// The latest snapshot `db` keeps.
 pub(crate) fn latest(db: &Connection) -> Result<Option<Snapshot>> {
     let mut statement = db.prepare_cached(
         "SELECT sequence,kind,version,records FROM snapshots
@@ -188,8 +169,6 @@ fn decompress(compressed: &[u8]) -> Result<Vec<(Key, Vec<u8>)>> {
         .collect())
 }
 
-/// The latest snapshot's sequence number and the bytes its rows take, or
-/// [`Taken::NONE`] without one.
 pub(crate) fn taken(db: &Connection) -> Result<Taken> {
     let (sequence, bytes): (Option<Sequence>, i64) = db.query_row(
         "SELECT max(sequence), COALESCE(sum(length(records)), 0) FROM snapshots

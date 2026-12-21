@@ -1,5 +1,3 @@
-//! The checks a change makes in its transaction before it goes ahead.
-
 use std::path::Path;
 
 use anyhow::{Result, bail, ensure};
@@ -10,8 +8,8 @@ use shoal_protocol::target_checks::ready_record;
 use crate::State;
 use crate::repositories::{RepositoryState, repository_state};
 
-/// Refuse a new workspace path that contains or lies inside a recorded
-/// workspace's path, whether or not that directory still exists.
+/// Refuses a path that contains or lies inside a recorded worktree's,
+/// whether or not that directory still exists.
 pub fn ensure_path_unrecorded(state: &State, path: &Path) -> Result<()> {
     for other in crate::spaces::worktree_paths(state) {
         ensure!(
@@ -23,7 +21,6 @@ pub fn ensure_path_unrecorded(state: &State, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Refuse lifecycle changes while the worktree's repository directory moves.
 pub fn ensure_no_pending_move(state: &State, worktree: &WorktreeId) -> Result<()> {
     match crate::spaces::worktree_row(state, worktree) {
         Some(row) => ensure_repository_not_moving(state, &row.repository_id),
@@ -31,7 +28,6 @@ pub fn ensure_no_pending_move(state: &State, worktree: &WorktreeId) -> Result<()
     }
 }
 
-/// Refuse new users of a repository whose directory is moving.
 pub fn ensure_repository_not_moving(state: &State, repository_id: &RepositoryId) -> Result<()> {
     ensure!(
         !repository_moving(state, repository_id),
@@ -40,14 +36,11 @@ pub fn ensure_repository_not_moving(state: &State, repository_id: &RepositoryId)
     Ok(())
 }
 
-/// Whether the repository's directory move has begun and not finished.
 pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
     repository_state(state, repository_id) == Some(RepositoryState::Moving)
 }
 
-/// Refuse a change to the records of the space `id`, such as its links or
-/// threads, while it is a workspace that is not ready; a chat takes one
-/// whenever it is recorded.
+/// A chat takes one whenever it is recorded.
 pub fn require_ready_space(state: &State, id: &SpaceId) -> Result<()> {
     if crate::spaces::is_chat(state, id) {
         return Ok(());
@@ -55,7 +48,7 @@ pub fn require_ready_space(state: &State, id: &SpaceId) -> Result<()> {
     require_ready(state, id)
 }
 
-/// Fail unless the workspace is ready; resources may only change then.
+/// Resources may only change then.
 pub fn require_ready(state: &State, workspace_id: &SpaceId) -> Result<()> {
     let (Some(space), Some(workspace)) = (
         crate::spaces::space(state, workspace_id),
@@ -74,7 +67,6 @@ pub fn require_ready(state: &State, workspace_id: &SpaceId) -> Result<()> {
 
 pub use shoal_protocol::target_checks::not_ready;
 
-/// Whether the repository's removal has begun, which refuses new work in it.
 pub fn repository_removing(state: &State, repository_id: &RepositoryId) -> bool {
     repository_state(state, repository_id) == Some(RepositoryState::Removing)
 }

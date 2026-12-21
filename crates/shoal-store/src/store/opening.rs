@@ -1,6 +1,3 @@
-//! Opening the store on its thread: migrating every schema, then
-//! rebuilding the live state from the latest snapshot and the log's tail,
-//! migrating its records first when the snapshot is older than this build.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
 
@@ -16,8 +13,7 @@ mod floor;
 #[cfg(test)]
 mod tests;
 
-/// Migrate `db` to `schemas`, which start with core, and load its live
-/// state.
+/// `schemas` start with core.
 pub(super) fn open(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
     floor::check(db, schemas)?;
     crate::schema::migrate::migrate(db, schemas).context("migrate Shoal state database")?;
@@ -30,9 +26,9 @@ pub(super) fn open(db: &mut Connection, schemas: &[&'static Schema]) -> Result<L
     load_live(db, schemas)
 }
 
-/// The live state of `schemas` that `db` keeps. An upgrade migrates the
-/// records of the latest snapshot and the tail as MessagePack values
-/// before decoding them, and writes the result as a new snapshot.
+/// An upgrade migrates the records of the latest snapshot and the tail as
+/// MessagePack values before decoding them, and writes the result as a new
+/// snapshot.
 fn load_live(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
     let kinds: Vec<&'static dyn KindInfo> = (schemas.iter())
         .flat_map(|schema| schema.kinds.iter().copied())
@@ -61,8 +57,6 @@ fn load_live(db: &mut Connection, schemas: &[&'static Schema]) -> Result<Live> {
     Ok(Live::new(schemas, state, snapshot, tail))
 }
 
-/// The bytes of the state entries after the latest snapshot, before
-/// `end`, the log's last entry.
 fn tail_bytes(db: &Connection, end: Sequence) -> Result<u64> {
     let bytes: i64 = db.query_row(
         "SELECT COALESCE(sum(length(body)), 0) FROM log WHERE class=?1 AND sequence<=?2

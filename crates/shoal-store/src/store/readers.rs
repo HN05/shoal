@@ -1,5 +1,3 @@
-//! A small pool of read-only connections that serve reads of the log
-//! beside the store's thread, which WAL lets run while it writes.
 use super::*;
 use std::{
     path::Path,
@@ -8,7 +6,6 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
-/// How many reads run at once.
 const READERS: usize = 4;
 
 pub(super) struct Readers {
@@ -26,10 +23,8 @@ impl Readers {
         }
     }
 
-    /// Run `operation` in a deferred transaction on an idle connection, or
-    /// a new one, on a blocking thread, with how long it waited for a
-    /// connection and how long it ran. The read holds its place in the pool
-    /// until it ends, even when its caller stops waiting for it.
+    /// The read holds its place in the pool until it ends, even when its caller
+    /// stops waiting for it.
     pub(super) async fn run<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -58,16 +53,13 @@ impl Readers {
         Ok((result, timing))
     }
 
-    /// Take no more reads, and close the idle connections. A read that
-    /// runs closes its own once it ends.
+    /// A read that runs closes its own connection once it ends.
     pub(super) fn close(&self) {
         self.permits.close();
         self.idle.lock().unwrap().clear();
     }
 }
 
-/// Run `operation` on `idle`, or on a new connection to `path`, with the
-/// connection to keep: none when it failed to open.
 fn read_on<T>(
     idle: Option<Connection>,
     path: &Path,
@@ -81,7 +73,6 @@ fn read_on<T>(
     (Some(db), result)
 }
 
-/// A connection that only reads, so a write through it fails.
 pub(super) fn connect(path: &Path) -> Result<Connection> {
     let db = super::open_database(path).context("open Shoal state database for reading")?;
     db.busy_timeout(Duration::from_secs(5))?;

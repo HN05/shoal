@@ -1,6 +1,5 @@
-//! The task that takes a snapshot whenever a commit finds the log's tail
-//! outgrew the last one. It holds the store only weakly and ends with the
-//! store's last handle.
+//! The task holds the store only weakly and ends with the store's last
+//! handle.
 use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context, Result};
@@ -10,12 +9,9 @@ use tokio::task::JoinHandle;
 use super::worker::{Access, Worker};
 use super::{Live, Taken};
 
-/// The running snapshot task, which dropping stops.
 pub(super) struct Snapshots(Mutex<Option<JoinHandle<()>>>);
 
 impl Snapshots {
-    /// Start taking a snapshot of `live` each time a commit asks for one,
-    /// through `worker`, while both last.
     pub fn start(worker: &Arc<Worker>, live: &Arc<Live>) -> Self {
         let due = live.due.clone();
         let (worker, live): (Weak<Worker>, Weak<Live>) =
@@ -34,7 +30,6 @@ impl Snapshots {
         Self(Mutex::new(Some(task)))
     }
 
-    /// Stop the task, and say whether it ran.
     pub fn stop(&self) -> bool {
         let task = self.0.lock().unwrap().take();
         task.inspect(JoinHandle::abort).is_some()
@@ -47,8 +42,6 @@ impl Drop for Snapshots {
     }
 }
 
-/// Take a snapshot of `live`: build it off the store's thread, then insert
-/// it through `worker` in one write, which replaces the older ones.
 pub(super) async fn take(worker: &Worker, live: &Arc<Live>) -> Result<()> {
     if live.kinds().is_empty() {
         return Ok(());

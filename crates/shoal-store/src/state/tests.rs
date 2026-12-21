@@ -32,8 +32,6 @@ fn an_index_follows_each_put_and_removal() {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// The indexes kept up to date through any puts and removals match
-    /// the indexes built from the records they leave.
     #[test]
     fn kept_indexes_match_rebuilt_ones(changes in prop::collection::vec((any::<bool>(), 0u8..6, 0u8..3), 0..40)) {
         let mut state = State::empty(&[Notes::info()]);

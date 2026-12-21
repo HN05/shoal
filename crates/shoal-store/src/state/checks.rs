@@ -1,7 +1,3 @@
-//! The checks a test build makes of live state: after each commit that
-//! changes records, and after each snapshot, the indexes kept up to date
-//! match indexes built from scratch, and a replay of the log from the
-//! latest snapshot matches the live state.
 use std::collections::BTreeSet;
 
 use anyhow::{Result, bail};
@@ -11,11 +7,9 @@ use super::State;
 use super::load::{self, Unknown};
 use crate::kinds::{Key, KindInfo};
 
-/// Check `state`, which a commit in `tx` leaves on `base`: the indexes of
-/// each kind it `touched`, and each record it touched or appended an entry
-/// for against `base` with those entries applied. A store's first state is
-/// a replay of the log, and [`after_snapshot`] checks each new snapshot, so
-/// when `base` matched a replay of the log, `state` does too.
+/// A store's first state is a replay of the log, and [`after_snapshot`]
+/// checks each new snapshot, so when `base` matched a replay of the log,
+/// `state` does too.
 pub(crate) fn after_commit(
     tx: &Connection,
     base: &State,
@@ -48,9 +42,6 @@ pub(crate) fn after_commit(
     Ok(())
 }
 
-/// Check `state`, the live state once a snapshot was inserted in `tx`,
-/// against its indexes built from scratch and against a replay of the log
-/// from that snapshot, of `kinds`.
 pub(crate) fn after_snapshot(
     tx: &Connection,
     state: &State,
@@ -76,13 +67,11 @@ fn check_indexes<'a>(kinds: impl Iterator<Item = &'a super::Records>) -> Result<
     Ok(())
 }
 
-/// The record of `info` under `key` that `state` holds, encoded.
 fn encoded(info: &dyn KindInfo, state: &State, key: &Key) -> Result<Option<Vec<u8>>> {
     let record = state.kind(info.name()).and_then(|records| records.get(key));
     record.map(|record| info.encode(record)).transpose()
 }
 
-/// How the live and replayed encodings of `info`'s record `key` differ.
 fn differing(
     info: &dyn KindInfo,
     key: &Key,
@@ -98,7 +87,6 @@ fn differing(
     }
 }
 
-/// The first record that `live` and `replayed` hold differently.
 fn difference(live: &State, replayed: &State) -> Result<Option<String>> {
     for records in live.kinds() {
         let info = records.info;

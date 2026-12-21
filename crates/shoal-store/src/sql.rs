@@ -1,4 +1,3 @@
-//! The SQL helpers every record function shares.
 use anyhow::Result;
 use rusqlite::{Connection, Params, Row};
 use serde::de::DeserializeOwned;
@@ -9,7 +8,7 @@ pub fn exists(db: &Connection, sql: &str, params: impl Params) -> Result<bool> {
         .query_row(params, |row| row.get(0))?)
 }
 
-/// Parse an optional JSON text column, reporting failures as SQL conversions.
+/// Reports failures as SQL conversions.
 pub fn json_column<T: DeserializeOwned>(row: &Row<'_>, name: &str) -> rusqlite::Result<Option<T>> {
     let index = row.as_ref().column_index(name)?;
     row.get::<_, Option<String>>(index)?

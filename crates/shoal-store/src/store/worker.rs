@@ -1,4 +1,3 @@
-//! The connections a blocking thread owns, behind a bounded queue.
 use super::*;
 use crate::log::Sequence;
 use std::{
@@ -9,17 +8,14 @@ use std::{
 use tokio::sync::{mpsc, oneshot, watch};
 
 const QUEUE_CAPACITY: usize = 128;
-/// Parsed statements each connection keeps, the most recently used first:
-/// enough for every statement that fills in a listed space, which a listing
+/// Enough for every statement that fills in a listed space, which a listing
 /// runs once per space.
 pub(super) const STATEMENT_CACHE_CAPACITY: usize = 128;
-/// The size SQLite truncates the write-ahead log to once a checkpoint has
-/// copied all of it into the database. Without a limit, the file keeps the
-/// largest size it ever reached, as while a long read held checkpoints off.
+/// Without a limit, the file keeps the largest size it ever reached, as
+/// while a long read held checkpoints off.
 pub(super) const WAL_SIZE_LIMIT: i64 = 16 << 20;
 type Job = Box<dyn FnOnce(&mut Connections, &Path, Syncs) + Send>;
 
-/// The thread's connections, each opened when an operation first needs it.
 #[derive(Default)]
 struct Connections {
     writer: Option<Connection>,
@@ -29,8 +25,7 @@ struct Connections {
 }
 
 impl Connections {
-    /// Close each connection an operation may have left unsettled: every
-    /// one after a panic, else one left inside a transaction.
+    /// Every connection after a panic, else one left inside a transaction.
     fn discard_unsettled(&mut self, panicked: bool) {
         for connection in [&mut self.writer, &mut self.reader] {
             if panicked || connection.as_ref().is_some_and(|db| !db.is_autocommit()) {
@@ -40,18 +35,14 @@ impl Connections {
     }
 }
 
-/// Which connection an operation runs on.
 #[derive(Clone, Copy)]
 pub(super) enum Access {
-    /// The writer, whose commits publish the log's sequence.
     Write,
-    /// The reader, through which no write succeeds.
     Read,
 }
 
-/// How long an operation waited for the connection's thread, and how long
-/// it ran there. The thread measures both with the system clock, since it
-/// runs outside the async runtime.
+/// The thread measures both with the system clock, since it runs outside
+/// the async runtime.
 pub(super) struct Timing {
     pub queue: Duration,
     pub run: Duration,
@@ -61,7 +52,6 @@ pub(super) struct Worker {
     sender: Mutex<Option<mpsc::Sender<Job>>>,
     stopped: watch::Receiver<()>,
     pub(super) full: watch::Sender<()>,
-    /// The sequence number of the log's last committed entry.
     pub(super) published: watch::Sender<Sequence>,
     #[cfg(test)]
     pub(super) opens: Arc<std::sync::atomic::AtomicU64>,
@@ -121,8 +111,6 @@ impl Worker {
         }))
     }
 
-    /// Run `operation` on the connection's thread, with how long it waited
-    /// there and how long it ran.
     pub(super) async fn run<T: Send + 'static>(
         &self,
         access: Access,
@@ -144,9 +132,8 @@ impl Worker {
         receive.await.context("database worker failed")
     }
 
-    /// Queue `operation` without waiting for room, so it runs after every
-    /// operation queued before and before every one queued after. None when
-    /// the queue is full or shut down.
+    /// It runs after every operation queued before and before every one queued
+    /// after. None when the queue is full or shut down.
     pub(super) fn try_run<T: Send + 'static>(
         &self,
         access: Access,
@@ -158,8 +145,6 @@ impl Worker {
         Some(receive)
     }
 
-    /// The job that runs `operation` on the worker, and where its result
-    /// arrives with how long it waited and ran.
     fn job<T: Send + 'static>(
         &self,
         access: Access,
@@ -203,12 +188,10 @@ impl Worker {
         (job, receive)
     }
 
-    /// Whether the worker accepts no more work.
     pub(super) fn is_shut_down(&self) -> bool {
         self.sender.lock().unwrap().is_none()
     }
 
-    /// Stop accepting work and wait for admitted operations and connection close.
     /// Cancellation of a caller does not cancel or retry its admitted operation.
     pub(super) async fn shutdown(&self) {
         self.sender.lock().unwrap().take();
@@ -217,8 +200,7 @@ impl Worker {
     }
 }
 
-/// Run one admitted operation on the worker thread, opening the connection when
-/// needed and publishing a change before the caller receives the result.
+/// Publishes a change before the caller receives the result.
 fn execute_operation<T>(
     connection: &mut Option<Connection>,
     path: &Path,
@@ -244,9 +226,8 @@ fn execute_operation<T>(
     result
 }
 
-/// Run one admitted read on the worker thread, on its reader, opening the
-/// reader when needed. It runs after every write queued before it, so it
-/// reads what each of them committed.
+/// It runs after every write queued before it, so it reads what each of them
+/// committed.
 fn execute_read<T>(
     reader: &mut Option<Connection>,
     path: &Path,
@@ -259,9 +240,8 @@ fn execute_read<T>(
     operation(db)
 }
 
-/// Publish the sequence number of the log's last committed entry when it
-/// moved. An unfinished transaction, which the worker discards, publishes
-/// nothing, and neither does a rolled-back one, which leaves it as it was.
+/// An unfinished transaction, which the worker discards, publishes nothing,
+/// and neither does a rolled-back one, which leaves it as it was.
 pub(super) fn publish_sequence(db: &Connection, published: &watch::Sender<Sequence>) {
     if !db.is_autocommit() {
         return;

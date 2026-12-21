@@ -1,26 +1,21 @@
-//! The record changes a write makes, over the state it began from.
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::kinds::{Key, KindInfo, Stored};
 use crate::state::State;
 
-/// A write's records: the state it began from, and that state with its
-/// changes made.
 pub(crate) struct Overlay {
     pub base: Arc<State>,
     state: State,
-    /// Each record a change touched, by kind and key.
     pub touched: BTreeSet<(&'static str, Key)>,
     /// The removed records whose referrers the commit has yet to remove or
     /// refuse.
     pub unsettled: Vec<Removed>,
-    /// Each removed record, which a referrer that remains may not name.
+    /// A referrer that remains may not name them.
     pub removed: Vec<(&'static str, Key)>,
     /// Each lifecycle move its kind does not declare.
     pub undeclared: Vec<String>,
 }
 
-/// A record a change removed.
 pub(crate) struct Removed {
     pub info: &'static dyn KindInfo,
     pub key: Key,
@@ -55,7 +50,6 @@ impl Overlay {
         self.touched.insert((info.name(), key));
     }
 
-    /// Put `record` whatever state the record it replaces holds.
     #[cfg(any(test, feature = "test-support"))]
     pub fn put_in_any_state(&mut self, info: &'static dyn KindInfo, record: Stored) {
         let key = info.key(&record);
@@ -77,14 +71,12 @@ impl Overlay {
         true
     }
 
-    /// The state with the changes made, once the commit has settled them.
+    /// Once the commit has settled the changes.
     pub fn into_state(self) -> State {
         self.state
     }
 }
 
-/// Why `info`'s record `key` may not move from `old` to `new`, when its
-/// lifecycle declares no such move.
 fn undeclared_move(info: &dyn KindInfo, key: &Key, old: &Stored, new: &Stored) -> Option<String> {
     let (field, moves) = info.moves()?;
     let (from, to) = (info.state(old)?, info.state(new)?);

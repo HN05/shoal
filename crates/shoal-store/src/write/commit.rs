@@ -1,7 +1,3 @@
-//! What a write's commit does with its record changes before SQLite
-//! commits: it removes or refuses what refers to each removed record,
-//! checks every invariant the kinds declare, and appends the changes to
-//! the log, as `docs/design/daemon.md` says under Invariants.
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
@@ -14,16 +10,13 @@ use crate::log::{self, Sequence};
 use crate::state::State;
 use crate::store::Live;
 
-/// The state a commit publishes, with the records it changed and the
-/// bytes of the state entries it appended.
 pub(crate) struct Committed {
     pub state: State,
     pub changed: Vec<(&'static str, Key)>,
     pub bytes: u64,
 }
 
-/// Settle `overlay`'s changes in `tx`: expand their cascades, check them,
-/// and append them to the log. None when they change no record.
+/// None when they change no record.
 pub(super) fn settle(
     tx: &Connection,
     mut overlay: Overlay,
@@ -47,8 +40,6 @@ pub(super) fn settle(
     }))
 }
 
-/// Remove what the cascades of each removed record remove, until no
-/// removal remains unsettled.
 fn cascade(tx: &Connection, overlay: &mut Overlay) -> Result<()> {
     loop {
         let removals = std::mem::take(&mut overlay.unsettled);
@@ -61,8 +52,6 @@ fn cascade(tx: &Connection, overlay: &mut Overlay) -> Result<()> {
     }
 }
 
-/// Remove what refers to `removed` with a cascade, and journal its
-/// removal.
 fn settle_removal(tx: &Connection, overlay: &mut Overlay, removed: &Removed) -> Result<()> {
     remove_referrers(overlay, removed.info.name(), &removed.key);
     if let Some((space, event)) = removed.info.removal_event(&removed.record) {
@@ -71,8 +60,6 @@ fn settle_removal(tx: &Connection, overlay: &mut Overlay, removed: &Removed) -> 
     Ok(())
 }
 
-/// Remove each record whose cascading reference names `key` of the kind
-/// `target`, and clear each reference that clears instead.
 fn remove_referrers(overlay: &mut Overlay, target: &str, key: &Key) {
     for (info, _, children) in referrers(overlay.state(), target, key, OnRemove::Cascade) {
         for child in children {
@@ -91,9 +78,6 @@ fn remove_referrers(overlay: &mut Overlay, target: &str, key: &Key) {
     }
 }
 
-/// The records of each kind whose reference, at its position among the
-/// kind's references, names `key` of the kind `target` and does
-/// `on_remove`.
 fn referrers(
     state: &State,
     target: &str,
@@ -115,8 +99,6 @@ fn referrers(
     found
 }
 
-/// Refuse the changes when a record they leave breaks an invariant of its
-/// kind, or a removal leaves something that refused it.
 fn check(overlay: &Overlay, live: &Live) -> Result<()> {
     if let Some(undeclared) = overlay.undeclared.first() {
         bail!("{undeclared}");
@@ -137,8 +119,6 @@ fn check(overlay: &Overlay, live: &Live) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a removal of `key` of the kind `target` that a remaining
-/// record's reference refuses.
 fn refuse_referrers(state: &State, target: &str, key: &Key) -> Result<()> {
     if let Some((info, _, children)) = referrers(state, target, key, OnRemove::Refuse).first() {
         bail!(
@@ -150,8 +130,6 @@ fn refuse_referrers(state: &State, target: &str, key: &Key) -> Result<()> {
     Ok(())
 }
 
-/// Check the references and unique indexes of the record `key` of
-/// `kind`, while the changes leave it.
 fn check_record(state: &State, live: &Live, kind: &str, key: &Key) -> Result<()> {
     let Some(records) = state.kind(kind) else {
         return Ok(());
@@ -193,17 +171,14 @@ fn check_record(state: &State, live: &Live, kind: &str, key: &Key) -> Result<()>
     Ok(())
 }
 
-/// The state entries a commit appended: the records they change, the last
-/// entry's sequence number and the bytes their bodies take.
 struct Appended {
     changed: Vec<(&'static str, Key)>,
     last: Sequence,
     bytes: u64,
 }
 
-/// Append a state entry for each record of `touched` that `state` changes
-/// from `base`, with the journal event of each put whose kind names one;
-/// none when they change nothing.
+/// With the journal event of each put whose kind names one; none when they
+/// change nothing.
 fn append(
     tx: &Connection,
     base: &State,

@@ -1,6 +1,3 @@
-//! A workspace as its records hold it, as its rows held it, and what a
-//! workspace at a commit was made for.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::numbers::PullNumber;
@@ -10,18 +7,15 @@ use crate::space_records::SpaceRow;
 use crate::workspace_records::WorkspaceRow;
 
 crate::stored_record! {
-    /// What a workspace at a commit was created for, as its row keeps it.
     pub MadeForRecord(StoredMadeFor) in workspaces.made_for;
     samples = tests::made_for();
 }
 
-/// What a workspace at a commit was created for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StoredMadeFor {
-    /// A branch or tag, by the name it was given.
+    /// By the name it was given.
     Ref(String),
-    /// A PR's head, by its number.
     Pr(PullNumber),
 }
 
@@ -43,8 +37,6 @@ impl From<StoredMadeFor> for MadeFor {
     }
 }
 
-/// The workspace whose space's record is `space` and whose own is
-/// `workspace`.
 pub fn workspace_of(space: &SpaceRow, workspace: &WorkspaceRow) -> anyhow::Result<Workspace> {
     let mut recorded = Workspace::record(
         space.id.clone(),

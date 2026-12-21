@@ -4,12 +4,10 @@ use super::*;
 use crate::log::{Query, Sequence, entries};
 use crate::store::tests::append_event;
 
-/// Every entry of the log.
 fn everything() -> Query {
     Query::after(Sequence::START, 100)
 }
 
-/// The sequence numbers of the entries `store`'s readers read.
 async fn read_sequences(store: &Store) -> Result<Vec<i64>> {
     let read = store.read_log(|db| entries(db, &everything()));
     let entries = read.await?;

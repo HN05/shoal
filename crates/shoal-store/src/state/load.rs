@@ -1,6 +1,3 @@
-//! Rebuilding live state from what the store keeps: the latest snapshot,
-//! then the state entries of the log after it, replayed without decoding
-//! their records' shapes.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
@@ -11,12 +8,10 @@ use crate::kinds::{Key, KindInfo};
 use crate::log::{self, EntryClass, Query, Sequence};
 use crate::snapshots;
 
-/// The entries one read of the tail returns.
 const PAGE: u32 = 1000;
 
-/// The records the store keeps, as MessagePack, by kind and key.
+/// As MessagePack, by kind and key.
 pub(crate) struct Kept {
-    /// The last entry of the log.
     pub sequence: Sequence,
     /// The kinds the latest snapshot holds, with the version of each
     /// kind's schema that wrote it.
@@ -24,19 +19,16 @@ pub(crate) struct Kept {
     pub records: BTreeMap<String, BTreeMap<Key, Vec<u8>>>,
 }
 
-/// What a load does with the records of a kind it does not know.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unknown {
-    /// Refuse them: the store would lose them.
+    /// The store would lose them.
     Refuse,
-    /// Leave them out, as a write on a test's own connection does, which
-    /// knows only core's kinds.
+    /// As a write on a test's own connection does, which knows only core's
+    /// kinds.
     #[cfg(any(test, feature = "test-support"))]
     Skip,
 }
 
-/// The records `db` keeps: its latest snapshot's, with each state entry
-/// after it applied.
 pub(crate) fn kept(db: &Connection) -> Result<Kept> {
     let snapshot = snapshots::latest(db)?;
     let mut kept = Kept {
@@ -57,7 +49,6 @@ pub(crate) fn kept(db: &Connection) -> Result<Kept> {
     Ok(kept)
 }
 
-/// Apply each state entry of `db` after `after` to `kept`.
 fn replay(db: &Connection, after: Sequence, kept: &mut Kept) -> Result<()> {
     each_state_entry(db, after, |kind, key, body| {
         let records = kept.records.entry(kind.to_owned()).or_default();
@@ -68,12 +59,10 @@ fn replay(db: &Connection, after: Sequence, kept: &mut Kept) -> Result<()> {
     })
 }
 
-/// The record each of some state entries leaves, by kind and key: its
-/// body, or none for a removal.
+/// None for a removal.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) type Changes = BTreeMap<String, BTreeMap<Key, Option<Vec<u8>>>>;
 
-/// The records the state entries of `db` after `after` leave.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn changes_after(db: &Connection, after: Sequence) -> Result<Changes> {
     let mut changes = Changes::new();
@@ -86,8 +75,7 @@ pub(crate) fn changes_after(db: &Connection, after: Sequence) -> Result<Changes>
     Ok(changes)
 }
 
-/// Pass each state entry of `db` after `after` to `apply`, oldest first,
-/// as its record's kind, key and body, none for a removal.
+/// Oldest first, none for a removal.
 fn each_state_entry(
     db: &Connection,
     mut after: Sequence,
@@ -114,7 +102,6 @@ fn each_state_entry(
     }
 }
 
-/// The state that `kept` holds, of `kinds`, decoded into their types.
 pub(crate) fn decoded(
     kept: Kept,
     kinds: &[&'static dyn KindInfo],
@@ -140,7 +127,6 @@ pub(crate) fn decoded(
     Ok(state)
 }
 
-/// The state `db` keeps, of `kinds`.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn load(
     db: &Connection,

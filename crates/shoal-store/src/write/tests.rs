@@ -15,7 +15,6 @@ async fn store() -> Result<(TempDir, Store)> {
     Ok((dir, store))
 }
 
-/// Run `change` in a write of `store`, as its error when it fails.
 async fn write(store: &Store, change: impl FnOnce(&Write<'_>) + Send + 'static) -> Result<()> {
     store
         .write(move |tx| {
@@ -44,7 +43,6 @@ fn notes(store: &Store) -> Vec<String> {
     state.all::<Notes>().map(|note| note.id.clone()).collect()
 }
 
-/// The kind, key and whether it puts, of each state entry the log keeps.
 async fn state_entries(store: &Store) -> Result<Vec<(String, String, bool)>> {
     let query = Query {
         class: Some(EntryClass::State),

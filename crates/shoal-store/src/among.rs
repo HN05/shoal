@@ -1,11 +1,9 @@
-//! Reads of several spaces' records in one query, so that a read of many
-//! spaces makes as many queries as a read of one.
 use rusqlite::ToSql;
 use rusqlite::types::ToSqlOutput;
 use shoal_ids::space_ids::SpaceId;
 
-/// The records a read covers, spaces unless `I` names another kind of ID,
-/// which a query binds as the parameter `?1`.
+/// A query binds the IDs as the parameter `?1`, so a read of many spaces
+/// makes as many queries as a read of one.
 #[derive(Debug, Clone)]
 pub struct Among<I = SpaceId>(Vec<I>);
 
@@ -29,7 +27,6 @@ impl Among {
     }
 }
 
-/// The JSON array of the IDs, which [`Among::condition`] reads.
 impl<I: AsRef<str>> ToSql for Among<I> {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
         let ids = self.0.iter().map(AsRef::as_ref).collect::<Vec<&str>>();

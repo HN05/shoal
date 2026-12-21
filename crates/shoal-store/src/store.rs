@@ -1,7 +1,3 @@
-//! The store: the one connection to the state database that writes, which
-//! a blocking worker owns, the read-only connections that read the log
-//! beside it, the live state its writes publish, and the transactions
-//! operations run in on them.
 use std::{
     panic::Location,
     path::{Path, PathBuf},
@@ -27,7 +23,7 @@ mod worker;
 
 pub(crate) use live::{Live, Taken};
 
-/// Whether the store's commits sync to disk, which tests skip.
+/// Tests skip the syncs.
 #[derive(Clone, Copy)]
 pub(crate) enum Syncs {
     Kept,
@@ -40,8 +36,6 @@ pub struct Store {
     readers: Arc<readers::Readers>,
     schemas: Schemas,
     live: Arc<Live>,
-    /// The task that takes a snapshot once the log's tail outgrows the
-    /// last one, until shutdown or the last handle goes.
     snapshots: Arc<snapshotting::Snapshots>,
 }
 
@@ -50,9 +44,9 @@ fn open_database(path: &Path) -> rusqlite::Result<Connection> {
 }
 
 impl Store {
-    /// Open persistence and migrate core and `schemas` without changing
-    /// active operations. A build with `test-support`, which only tests
-    /// enable, skips the syncs, as do the daemons other crates' tests run.
+    /// Migrates without changing active operations. A build with
+    /// `test-support`, which only tests enable, skips the syncs, as do the
+    /// daemons other crates' tests run.
     pub async fn open(path: PathBuf, schemas: Schemas) -> Result<Self> {
         let syncs = match cfg!(any(test, feature = "test-support")) {
             true => Syncs::Skipped,
@@ -81,8 +75,7 @@ impl Store {
         Ok(store)
     }
 
-    /// Publish the sequence number of the log's last entry, as each commit
-    /// that appends does, for a store that opens without one.
+    /// As each commit that appends does, for a store that opens without one.
     async fn publish_log_end(&self) -> Result<()> {
         let published = self.worker.published.clone();
         let publish = move |db: &mut Connection| {
@@ -92,27 +85,24 @@ impl Store {
         self.run(publish).await
     }
 
-    /// Take a snapshot of the live state: build it off the store's thread,
-    /// then insert it in one write, which replaces the older ones.
+    /// Builds it off the store's thread, then inserts it in one write, which
+    /// replaces the older ones.
     pub async fn take_snapshot(&self) -> Result<()> {
         snapshotting::take(&self.worker, &self.live).await
     }
 
-    /// The live state as the last commit published it, read without
-    /// waiting for the store's thread.
+    /// Read without waiting for the store's thread.
     pub fn state(&self) -> Arc<State> {
         self.live.state()
     }
 
-    /// The version of the state this build writes, as
-    /// [`state_version`](crate::state_version) gives it.
     pub fn state_version(&self) -> i64 {
         crate::state_version(self.schemas)
     }
 
-    /// Run once on the connection's blocking worker, waiting for queue space.
-    /// Only the store's own code reaches the raw connection: the migration
-    /// opens its own transaction, since tests migrate plain connections.
+    /// Waits for queue space. Only the store's own code reaches the raw
+    /// connection: the migration opens its own transaction, since tests migrate
+    /// plain connections.
     #[track_caller]
     pub(crate) fn run<T: Send + 'static>(
         &self,
@@ -240,9 +230,8 @@ impl Store {
         }
     }
 
-    /// Give the pages that deletions freed back to the file system, as the
-    /// store's incremental auto-vacuum keeps them for, in writes of at most
-    /// [`FREED_PER_WRITE`] pages, so other operations run between them.
+    /// Each write gives back at most [`FREED_PER_WRITE`] pages, so other
+    /// operations run between them.
     pub async fn release_free_pages(&self) -> Result<()> {
         loop {
             let freed = self.write(|tx| free_pages(tx, FREED_PER_WRITE)).await?;
@@ -252,8 +241,6 @@ impl Store {
         }
     }
 
-    /// Run `operation` on the worker, counting its wait there and its run
-    /// as steps of the unit of work this task does, named by `caller`.
     async fn timed<T: Send + 'static>(
         &self,
         caller: &'static Location<'static>,
@@ -294,13 +281,11 @@ impl Store {
         self.live.watchers.count()
     }
 
-    /// Whether [`Self::shutdown`] has begun, after which every operation
-    /// fails.
+    /// Every operation fails once shutdown has begun.
     pub fn is_shut_down(&self) -> bool {
         self.worker.is_shut_down()
     }
 
-    /// Take a last snapshot, as a clean shutdown does, then stop.
     pub async fn shutdown(&self) {
         if self.snapshots.stop()
             && !self.is_shut_down()
@@ -314,12 +299,10 @@ impl Store {
     }
 }
 
-/// The most pages one write of [`Store::release_free_pages`] gives back: a
-/// few MiB, which takes the store's thread for milliseconds.
+/// A few MiB, which takes the store's thread for milliseconds.
 const FREED_PER_WRITE: i64 = 1024;
 
-/// Give back at most `most` of the pages deletions freed in `tx`'s store,
-/// and say how many it gave back.
+/// Returns how many it gave back.
 pub(crate) fn free_pages(tx: &Write<'_>, most: i64) -> Result<i64> {
     let free = || tx.query_row("PRAGMA freelist_count", [], |row| row.get::<_, i64>(0));
     let before = free()?;
@@ -330,15 +313,11 @@ pub(crate) fn free_pages(tx: &Write<'_>, most: i64) -> Result<i64> {
     Ok(before - free()?)
 }
 
-/// Count how long an operation of `caller` waited for the worker and ran
-/// there as steps of the unit of work this task does.
 fn count(caller: &'static Location<'static>, timing: worker::Timing) {
     profile::step(Kind::StoreQueue, timing.queue, || Source::Line(caller));
     profile::step(Kind::StoreRun, timing.run, || Source::Line(caller));
 }
 
-/// Run `operation` in an immediate transaction on `db`, committing when it
-/// succeeds.
 pub(crate) fn write_transaction<T>(
     db: &mut Connection,
     live: Arc<Live>,
@@ -350,9 +329,8 @@ pub(crate) fn write_transaction<T>(
     Ok(value)
 }
 
-/// Run `operation` in a deferred transaction on `db`, with the records
-/// `live` holds. The store's thread publishes each write before it runs the
-/// next operation, so they are those of the commit the transaction reads.
+/// The store's thread publishes each write before it runs the next
+/// operation, so the records are those of the commit the transaction reads.
 fn read_with_state<T>(
     db: &mut Connection,
     live: &Live,

@@ -5,8 +5,6 @@ use std::path::Path;
 use super::*;
 use crate::log::Sequence;
 
-/// Seed a workspace in each state and an execution, as a daemon that
-/// stopped mid-operation leaves them.
 fn seed_interrupted_operations(db: &mut Connection) -> Result<()> {
     let preparing = WorkspaceState::Preparing.as_str().into();
     let running = shoal_protocol::state::ExecutionState::Running;
@@ -151,7 +149,6 @@ async fn an_operation_that_decides_its_outcome_keeps_only_what_it_commits() {
     );
 }
 
-/// Append a journal entry of `text` in `tx`.
 pub(super) fn append_event(tx: &Write<'_>, text: &str) -> Result<Sequence> {
     let value = text.to_owned();
     let entry = crate::log::NewEntry {

@@ -1,7 +1,3 @@
-//! Live state: the records of every kind the store holds, with the
-//! indexes their kinds declare, as persistent maps that a write overlays
-//! and the store publishes whole. `docs/design/daemon.md`, under Live
-//! state, describes it.
 use std::fmt;
 
 use imbl::{OrdMap, OrdSet};
@@ -13,7 +9,6 @@ use crate::log::Sequence;
 pub(crate) mod checks;
 pub(crate) mod load;
 
-/// The records of every kind, as of the log's entry [`State::sequence`].
 /// Cloning it is cheap: clones share what neither changes.
 #[derive(Clone)]
 pub struct State {
@@ -22,8 +17,7 @@ pub struct State {
 }
 
 impl State {
-    /// A state holding only the built-in records of `kinds`, before the
-    /// log's first entry.
+    /// Holds only the built-in records of `kinds`, before the log's first entry.
     pub(crate) fn empty(kinds: &[&'static dyn KindInfo]) -> Self {
         let kinds = (kinds.iter())
             .map(|info| (info.name(), Records::empty(*info)))
@@ -34,7 +28,6 @@ impl State {
         }
     }
 
-    /// The log's last entry this state holds the changes of.
     pub fn sequence(&self) -> Sequence {
         self.sequence
     }
@@ -43,13 +36,11 @@ impl State {
         Self { sequence, ..self }
     }
 
-    /// The record of `K` under `key`.
     pub fn get<K: Kind>(&self, key: &Key) -> Option<&K::Record> {
         let records = self.kinds.get(K::NAME)?;
         records.records.get(key).map(typed::<K>)
     }
 
-    /// Every record of `K`, by key, from either end.
     pub fn all<K: Kind>(&self) -> impl DoubleEndedIterator<Item = &K::Record> + use<'_, K> {
         let records = self.kinds.get(K::NAME).map(|records| &records.records);
         (records.into_iter())
@@ -57,8 +48,6 @@ impl State {
             .map(typed::<K>)
     }
 
-    /// The records of `K` that `index`, one of its unique or other indexes,
-    /// maps to `value`, by key.
     pub fn find<K: Kind>(
         &self,
         index: &Index<K::Record>,
@@ -73,7 +62,6 @@ impl State {
             .map(typed::<K>)
     }
 
-    /// Every record, as its kind, its key and its JSON, by kind and key.
     pub fn dump(&self) -> anyhow::Result<Vec<(&'static str, &Key, serde_json::Value)>> {
         let mut dumped = Vec::new();
         for records in self.kinds.values() {
@@ -84,7 +72,6 @@ impl State {
         Ok(dumped)
     }
 
-    /// The kinds this state holds, by name.
     pub(crate) fn kinds(&self) -> impl Iterator<Item = &Records> {
         self.kinds.values()
     }
@@ -93,8 +80,7 @@ impl State {
         self.kinds.get(name)
     }
 
-    /// The records of the kind `info`, which a write adds when its state
-    /// lacks the kind.
+    /// A write adds the kind when its state lacks it.
     pub(crate) fn kind_mut(&mut self, info: &'static dyn KindInfo) -> &mut Records {
         (self.kinds.entry(info.name())).or_insert_with(|| Records::empty(info))
     }
@@ -112,16 +98,14 @@ impl fmt::Debug for State {
     }
 }
 
-/// An index as live state keeps it: each key it maps a record to, with
-/// that record's key.
+/// Each key it maps a record to, with that record's key.
 pub(crate) type Indexed = OrdSet<(Key, Key)>;
 
-/// The records of one kind, with the indexes it declares.
 #[derive(Clone)]
 pub(crate) struct Records {
     pub info: &'static dyn KindInfo,
     records: OrdMap<Key, Stored>,
-    /// Its unique indexes, then its other indexes, by name.
+    /// Its unique indexes, then its other indexes.
     indexes: OrdMap<&'static str, Indexed>,
     /// For each of its references, the records each target key has
     /// referring to it.
@@ -129,8 +113,7 @@ pub(crate) struct Records {
 }
 
 impl Records {
-    /// The records of `info` before the log's first entry: its built-in
-    /// ones.
+    /// Its built-in ones.
     fn empty(info: &'static dyn KindInfo) -> Self {
         let (unique, others) = info.index_names();
         let indexes = (unique.into_iter().chain(others))
@@ -156,7 +139,6 @@ impl Records {
         self.records.iter()
     }
 
-    /// Put `record` under its key, and return the record it replaces.
     pub fn insert(&mut self, record: Stored) -> Option<Stored> {
         let key = self.info.key(&record);
         let old = self.remove(&key);
@@ -166,7 +148,6 @@ impl Records {
         old
     }
 
-    /// Remove the record under `key`, and return it.
     pub fn remove(&mut self, key: &Key) -> Option<Stored> {
         let old = self.records.remove(key)?;
         let keys = self.info.keys(&old);
@@ -174,7 +155,6 @@ impl Records {
         Some(old)
     }
 
-    /// The keys of the records that the index `name` maps to `value`.
     pub fn indexed(&self, name: &str, value: &Key) -> Vec<Key> {
         let Some(index) = self.indexes.get(name) else {
             return Vec::new();
@@ -182,13 +162,10 @@ impl Records {
         holders(index, value)
     }
 
-    /// The keys of the records whose reference `at` names `target`.
     pub fn referring_to(&self, at: usize, target: &Key) -> Vec<Key> {
         holders(&self.references[at], target)
     }
 
-    /// Add the record `key`, whose index keys are `keys`, to each index,
-    /// or take it out, as `change` does to one.
     fn index<T>(&mut self, key: &Key, keys: &Keys, change: impl Fn(&mut Indexed, (Key, Key)) -> T) {
         let (unique, others) = self.info.index_names();
         let named = unique.into_iter().chain(others);
@@ -206,8 +183,7 @@ impl Records {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    /// These records with every index built from scratch, which a test
-    /// compares with the indexes kept up to date.
+    /// A test compares it with the indexes kept up to date.
     pub fn rebuilt(&self) -> Self {
         let mut rebuilt = Self::empty(self.info);
         for record in self.records.values() {
@@ -217,7 +193,6 @@ impl Records {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    /// The first index whose entries differ from `other`'s, by name.
     pub fn index_differing(&self, other: &Self) -> Option<String> {
         let named =
             (self.indexes.iter()).find(|(name, index)| other.indexes.get(*name) != Some(index));
@@ -230,7 +205,6 @@ impl Records {
     }
 }
 
-/// The record keys `index` holds beside `value`.
 fn holders(index: &Indexed, value: &Key) -> Vec<Key> {
     let from = (value.clone(), Key::new(""));
     (index.range(from..))

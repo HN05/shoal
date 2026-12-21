@@ -30,13 +30,12 @@ fn ids(store: &Store) -> Vec<String> {
     state.all::<Notes>().map(|note| note.id.clone()).collect()
 }
 
-/// The sequence number of the latest snapshot the store at `path` keeps.
 fn latest_at(path: &Path) -> Result<Option<Sequence>> {
     let db = rusqlite::Connection::open(path)?;
     Ok(latest(&db)?.map(|snapshot| snapshot.sequence))
 }
 
-/// Text of `bytes` hex digits that zstd cannot shrink much, from `seed`.
+/// zstd cannot shrink it much.
 fn noise(seed: u64, bytes: usize) -> String {
     let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     (0..bytes)
@@ -188,14 +187,12 @@ fn a_snapshot_older_than_the_latest_is_not_inserted() -> Result<()> {
     Ok(())
 }
 
-/// An item as the first version of the upgrades schema held it.
 #[derive(Serialize, Deserialize)]
 struct ItemV1 {
     id: String,
     text: String,
 }
 
-/// An item once version 2 renamed its text to its body.
 #[derive(Serialize, Deserialize)]
 struct ItemV2 {
     id: String,
