@@ -324,3 +324,46 @@ async fn a_machine_listing_cannot_forward_an_action_or_escape_to_another_space()
     }
     assert_eq!(asked.route.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn a_worktree_setup_lookup_goes_to_the_machine_its_request_names() {
+    use shoal_protocol::{hub::Location, model::WorktreeSelector};
+
+    let daemon = TestDaemon::start().await;
+    let forwarded = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = forwarded.clone();
+    let frames = vec![serde_json::to_value(Response::new(1, Body::Ok)).unwrap()];
+    let answer = move |call| match call {
+        Call::Forward {
+            machine, request, ..
+        } => {
+            seen.lock().unwrap().push((machine, request.method));
+            Reply::Answered(Answered {
+                frames: frames.clone(),
+            })
+        }
+        _ => Reply::Left,
+    };
+    let _link = join_stand_in(&daemon.manager.hub, "laptop", answer).await;
+    let desktop = shoal_ids::member_ids::MemberId::from("desktop".to_owned());
+    let setup = SpaceMethod::WorktreeSetup {
+        worktree: WorktreeSelector::Number(12.into()),
+    };
+    let request = Request {
+        listing_on: Some(Location::Other(desktop.clone())),
+        ..Request::new(setup)
+    };
+    let mut stream = daemon.raw().await;
+    protocol::write(&mut stream, &request).await.unwrap();
+    let response: Response = protocol::read(&mut stream).await.unwrap();
+    assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+    let forwarded = forwarded.lock().unwrap();
+    let [(machine, method)] = forwarded.as_slice() else {
+        panic!("the lookup is forwarded once: {forwarded:?}");
+    };
+    assert_eq!(machine, &desktop);
+    assert_eq!(
+        method,
+        &serde_json::json!({"worktree_setup": {"worktree": {"number": 12}}})
+    );
+}

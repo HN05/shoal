@@ -111,7 +111,9 @@ pub enum SpaceMethod {
         directory: Option<std::path::PathBuf>,
     },
     /// Who sets up the worktree `worktree` names, which the caller reads.
-    /// Answers with [`super::Body::WorktreeSetup`].
+    /// Worktree numbers belong to their machine, so the request reads this
+    /// machine's, or the one its `listing_on` names. Answers with
+    /// [`super::Body::WorktreeSetup`].
     WorktreeSetup {
         worktree: crate::model::WorktreeSelector,
     },
@@ -427,6 +429,7 @@ impl SpaceMethod {
             | Self::UnreadWorktrees { .. }
             | Self::ListSpaces { .. }
             | Self::SpaceLog { .. }
+            | Self::WorktreeSetup { .. }
             | Self::ReadSessionFile { .. }
             | Self::ReadSessionPage { .. } => Forwarding::Online,
             Self::SpaceStatus { .. } => Forwarding::Reported,
@@ -445,7 +448,6 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
-            | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }

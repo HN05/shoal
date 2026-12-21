@@ -863,9 +863,12 @@ does so on a machine in no network too.
 The caller's daemon resolves a machine selector once. A remote selection
 names the member by ID for every read, including the individual workspace
 reads of a lease listing. A space that moves during the listing cannot
-redirect a read to another machine. Only space lists, lease overviews and
-the machine log accept this route. The selected daemon checks the caller
-as it would for the same local read.
+redirect a read to another machine. Only space lists, lease overviews, the
+machine log and the lookup of who sets up a worktree accept this route. Each
+machine numbers its own worktrees, so `shoal setup w12 --machine laptop`
+looks up `laptop`'s worktree 12 there. The setup it then runs names its
+space, so it goes to that space's machine as any request does. The selected
+daemon checks the caller as it would for the same local read.
 
 A machine log subscription carries only the log. The relay checks the
 caller's scope while the stream runs. The receiving daemon checks the

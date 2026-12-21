@@ -50,7 +50,9 @@ fn supported(operation: &Operation) -> bool {
     matches!(
         operation,
         Operation::Space(
-            SpaceMethod::ListSpaces { .. } | SpaceMethod::SpaceLog { space: None, .. }
+            SpaceMethod::ListSpaces { .. }
+                | SpaceMethod::SpaceLog { space: None, .. }
+                | SpaceMethod::WorktreeSetup { .. }
         ) | Operation::Port(PortMethod::PortOverview { .. })
             | Operation::Resource(ResourceMethod::ResourceOverview { .. })
             | Operation::Simulator(SimulatorMethod::SimOverview { workspace: Some(_) })
