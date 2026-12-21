@@ -56,7 +56,7 @@ impl Shared {
     pub fn files(paths: &Paths) -> Result<BTreeMap<FileName, String>> {
         Self::migrate(paths)?;
         let directory = Self::directory(paths);
-        let mut names = vec![FileName::Config];
+        let mut names = vec![FileName::Config, FileName::Rex];
         for kind in [modes::MODES_DIR, modes::RULES_DIR] {
             names.extend(names_in(&directory.join(kind), kind)?);
         }

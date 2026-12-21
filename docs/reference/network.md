@@ -402,7 +402,7 @@ value it received cannot be taken back.
 
 Every machine of the network, the hub's own included, shares the
 [shared config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#files-and-layers):
-`shared/config.toml`, `shared/modes/` and `shared/rules/`.
+`shared/config.toml`, `shared/rex.lua`, `shared/modes/` and `shared/rules/`.
 
 A machine sends the hub each of those files it edited within ten seconds, or
 at once on `shoal config reload` and `shoal config set --shared`. It sends the

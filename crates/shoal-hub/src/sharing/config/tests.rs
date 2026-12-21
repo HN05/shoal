@@ -208,3 +208,24 @@ async fn a_copy_the_hub_sends_waits_for_the_round_under_way() {
     taken.unwrap();
     assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("hub\n"));
 }
+
+#[tokio::test]
+async fn a_rex_copy_writes_shared_rex_lua_and_keeps_the_machine_s_own() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, daemon) = hub(&root).await;
+    write_beside_global_config(&hub.paths, "rex.lua", "-- This machine's.\n");
+    let shared = "rex.bind('cmd+d', 'pane.split')\n";
+    let sent = vec![edit(FileName::Rex, Some(shared))];
+    let copies = (hub.store)
+        .write(move |tx| copies::record::<SharedFiles>(tx, sent))
+        .await
+        .unwrap();
+    hub.take_sent_copies::<SharedFiles>(&daemon, true, copies)
+        .await
+        .unwrap();
+    assert_eq!(read(&hub, "shared/rex.lua").as_deref(), Some(shared));
+    assert_eq!(
+        read(&hub, "rex.lua").as_deref(),
+        Some("-- This machine's.\n")
+    );
+}

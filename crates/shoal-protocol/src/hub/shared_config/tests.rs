@@ -4,6 +4,7 @@ use super::*;
 fn a_file_name_reads_back_what_it_writes() {
     for (text, name) in [
         ("shared.toml", FileName::Config),
+        ("rex.lua", FileName::Rex),
         ("modes/review.md", FileName::Mode("review".into())),
         ("rules/tests_first.md", FileName::Rule("tests_first".into())),
     ] {
@@ -16,6 +17,7 @@ fn a_file_name_reads_back_what_it_writes() {
 fn a_file_name_names_no_other_file() {
     for text in [
         "config.toml",
+        "modes/rex.lua",
         "modes/../../config.toml.md",
         "modes/a/b.md",
         "modes/.md",

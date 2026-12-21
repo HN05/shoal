@@ -168,9 +168,11 @@ fn a_global_trigger_replaces_the_shared_one_of_its_name() {
 }
 
 #[test]
-fn the_shared_files_are_the_config_and_its_mode_and_rule_files() {
+fn the_shared_files_are_the_config_rex_lua_and_mode_and_rule_files() {
     let (_home, paths) = home("", "agents.default = 'claude'\n");
     for (name, text) in [
+        ("shared/rex.lua", "rex.bind('cmd+d', 'pane.split')"),
+        ("rex.lua", "-- This machine's."),
         ("shared/modes/review.md", "Review it."),
         ("shared/rules/tests.md", "Test it."),
         ("shared/modes/review.md.backup", "Older."),
@@ -188,6 +190,7 @@ fn the_shared_files_are_the_config_and_its_mode_and_rule_files() {
         listed,
         [
             ("shared.toml".to_owned(), "agents.default = 'claude'\n"),
+            ("rex.lua".to_owned(), "rex.bind('cmd+d', 'pane.split')"),
             ("modes/review.md".to_owned(), "Review it."),
             ("rules/tests.md".to_owned(), "Test it."),
         ]
