@@ -1,19 +1,10 @@
-// A workspace's lifecycle on one machine, as docs/design/spaces.md
-// describes it: the transient states its operations hold it in, the
-// reservations that keep those operations apart, and what a failed step,
-// work that ends early or a daemon restart between two steps leaves. Each
-// action names the code whose decision it models.
 module lifecycle {
   import presence as P from "../../shoal-protocol/specs/presence"
 
-  // The transient states an operation leaves once it ends, which a
-  // command's start waits out (`WorkspaceState::passes`).
+  // Models `WorkspaceState::passes`.
   type Passing = Stopping | Reconciling | Restoring | Updating
 
-  // The workspace's lifecycle (`WorkspaceState`). A preparation waits for
-  // its blockers or runs its setup, as presence names its stages; a
-  // removal carries the state it replaced. `Gone` stands for a workspace
-  // a removal deleted.
+  // Models `WorkspaceState`.
   type Life =
     | Preparing(P::PrepStage)
     | Ready
@@ -22,21 +13,13 @@ module lifecycle {
     | Removing(P::Prior)
     | Gone
 
-  // The operations that reserve the workspace: a stop
-  // (`stop_workspace_executions`, `stop_space_untracked_after`), a
-  // return to a checkpoint (`restore_checkpoint`), an update (fast-forward,
-  // refresh, revert, a PR's or a CI job's new head, an absorb), a repair
-  // (`shoal reconcile`, the startup audit's recheck), a branch change, and
-  // a removal.
+  // Models `stop_workspace_executions`, `stop_space_untracked_after`,
+  // `restore_checkpoint`.
   type Kind = Stop | Restore | Update | Repair | BranchChange | Removal
 
-  // An operation of this daemon run, from its reservation to its finish:
-  // idle, or holding the workspace with the state it reserved it from
-  // (`Reservation`).
+  // Models `Reservation`.
   type Op = Idle | Holding({ kind: Kind, previous: Life })
 
-  // How an operation's work ends: its result, or a task that ends without
-  // it, as when its work panics.
   type Outcome = Succeeded | Errored | EndedEarly
 
   type Creation = NoCreation | GitWork | Seeding
@@ -46,17 +29,11 @@ module lifecycle {
     creation: Creation,
     pendingWorktree: bool,
     ops: int -> Op,
-    // The setup's execution is recorded and has not ended. Its wrapper is
-    // a process of its own, which outlives the daemon.
     setupRuns: bool,
-    // The merge or unmerge connection holds the repository's Git gate
-    // (`PreparedExecution::lifetime_guard`).
+    // Models `PreparedExecution::lifetime_guard`.
     executionHoldsGit: bool,
-    // A repository move holds the workspace, recorded in the repository's
-    // operations, and the state it returns the workspace to.
     moveRecorded: bool,
     moveReturnsTo: Life,
-    // The daemon has just started and nothing has run since.
     restarted: bool,
   }
 
@@ -70,8 +47,6 @@ module lifecycle {
 
   pure def previousOf(op: Op): Life = match op { | Holding(h) => h.previous | _ => Ready }
 
-  // The transient state an operation of `kind` holds a workspace in that
-  // was `from`.
   pure def heldFor(kind: Kind, from: Life): Life = match kind {
     | Stop => Held(Stopping)
     | Restore => Held(Restoring)
@@ -81,7 +56,6 @@ module lifecycle {
     | Removal => Removing(priorOf(from))
   }
 
-  // The state a removal replaced, which a failed removal returns to.
   pure def priorOf(l: Life): P::Prior =
     if (l == Failed) P::WasFailed
     else if (l == Preparing(P::AwaitingBlockers)) P::WasAwaitingBlockers
@@ -111,12 +85,8 @@ module lifecycle {
 
   def ran(after: State): State = { ...after, restarted: false }
 
-  // ---- Reservations
-
-  // The states an operation of `kind` reserves the workspace from, which a
-  // pending repository move refuses (`reservable_from`): a branch change
-  // only a ready one (`branch_change::reserve`), a removal also a
-  // preparation whose setup never started (`RemovalRules::awaiting_setup`).
+  // Models `reservable_from`, `branch_change::reserve`,
+  // `RemovalRules::awaiting_setup`.
   def reservable(kind: Kind): bool = and {
     s.creation == NoCreation,
     not(s.moveRecorded),
@@ -129,10 +99,7 @@ module lifecycle {
     },
   }
 
-  // Operation `o` holds the workspace in its transient state, in one
-  // transaction that checks the state it moves from (`lifecycle::hold`).
-  // A hold whose transaction rolls back is no step: its reservation only
-  // fails the workspace once that transaction committed (`Reservation`).
+  // Models `lifecycle::hold`, `Reservation`.
   action reserve(o: int, kind: Kind): bool = all {
     s.ops.get(o) == Idle,
     reservable(kind),
@@ -142,13 +109,8 @@ module lifecycle {
     }),
   }
 
-  // Where an operation's finish moves the workspace: a stop, a return to a
-  // checkpoint and an update return it to its state, a repair and a branch
-  // change leave it ready or failed, an error returns a repair to its
-  // state, and a removal deletes it or returns it to the state it replaced
-  // (`release_lifecycle`, `finalize_repair`, `finish_pending_change`,
-  // `release_space`). `failsAfter` is a repair's verdict on a worktree it
-  // could not verify.
+  // Models `release_lifecycle`, `finalize_repair`, `finish_pending_change`,
+  // `release_space`.
   pure def finishedAt(op: Op, succeeds: bool, failsAfter: bool): Life = match kindOf(op) {
     | Repair => if (not(succeeds)) previousOf(op) else if (failsAfter) Failed else Ready
     | BranchChange => if (succeeds) Ready else Failed
@@ -156,19 +118,14 @@ module lifecycle {
     | _ => previousOf(op)
   }
 
-  // The finish moves the workspace only out of the state its operation
-  // holds it in. One another path moved where it would go, or deleted,
-  // needs nothing more; one moved elsewhere fails the operation and stays
-  // (`lifecycle::finish`).
+  // Models `lifecycle::finish`.
   pure def finished(life: Life, held: Life, target: Life): Life =
     if (life == held) target else life
 
-  // Work that ends early drops its reservation, which fails the workspace
-  // it still holds (`Abandoned`).
+  // Models `Abandoned`.
   def endedEarly(op: Op): Life =
     if (s.life == heldFor(kindOf(op), previousOf(op))) Failed else s.life
 
-  // Operation `o`'s work ends, and its finish moves the workspace on.
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
     not(kindOf(s.ops.get(o)) == Removal and outcome == Succeeded and s.executionHoldsGit),
@@ -184,12 +141,7 @@ module lifecycle {
     }),
   }
 
-  // ---- Setup
-
-  // Setup registers its execution as it reserves the workspace, ready,
-  // failed or preparing, while no other execution runs there and no
-  // repository move is pending (`ExecutionKindExt::reserve`,
-  // `setup::reserve`).
+  // Models `ExecutionKindExt::reserve`, `setup::reserve`.
   action setupStarts = all {
     not(s.executionHoldsGit),
     s.creation == NoCreation,
@@ -200,9 +152,7 @@ module lifecycle {
     s' = ran({ ...s, life: Preparing(P::SettingUp), setupRuns: true }),
   }
 
-  // The setup's execution ends, readying or failing the workspace while it
-  // prepares; one another operation took meanwhile, such as a removal, is
-  // that operation's (`setup::end`).
+  // Models `setup::end`.
   action setupEnds(fails: bool): bool = all {
     s.setupRuns,
     s' = ran({ ...s,
@@ -214,15 +164,12 @@ module lifecycle {
     }),
   }
 
-  // `shoal restore` records a removed workspace again, its preparation
-  // waiting to run.
   action workspaceRestored = all {
     s.life == Gone,
     s' = ran({ ...s, life: Preparing(P::AwaitingBlockers), pendingWorktree: true }),
   }
 
-  // Workspace insertion records an immediate attempt and its claim together
-  // (`insert_workspace_as`); a deferred plan has no active claim.
+  // Models `insert_workspace_as`.
   action workspaceRecorded(immediate: bool): bool = all {
     s.life == Gone,
     not(s.setupRuns),
@@ -233,8 +180,7 @@ module lifecycle {
     }),
   }
 
-  // Taking the claim and moving to preparing share a transaction
-  // (`claim_pending_worktree`).
+  // Models `claim_pending_worktree`.
   action creationStarts = all {
     s.pendingWorktree,
     s.creation == NoCreation,
@@ -244,8 +190,7 @@ module lifecycle {
     s' = ran({ ...s, life: Preparing(P::AwaitingBlockers), creation: GitWork }),
   }
 
-  // Seeding releases the Git gate while retaining the claim
-  // (`settle_creation`, `settle_copy`).
+  // Models `settle_creation`, `settle_copy`.
   action creationSeeds = all {
     s.creation == GitWork,
     s' = ran({ ...s, creation: Seeding }),
@@ -264,8 +209,7 @@ module lifecycle {
     }),
   }
 
-  // A merge or unmerge keeps the Git gate until its connection ends
-  // (`prepare_execution_kind`, `StartedExecution`).
+  // Models `prepare_execution_kind`, `StartedExecution`.
   action executionTakesGit = all {
     s.life == Ready,
     not(s.pendingWorktree),
@@ -281,8 +225,7 @@ module lifecycle {
     s' = ran({ ...s, executionHoldsGit: false }),
   }
 
-  // Removal reserves a created worktree before stopping its execution,
-  // which releases the gate (`reserve_worktree`, `stop_for_removal`).
+  // Models `reserve_worktree`, `stop_for_removal`.
   action removalStopsExecution(o: int): bool = all {
     holding(s.ops.get(o)),
     kindOf(s.ops.get(o)) == Removal,
@@ -290,12 +233,7 @@ module lifecycle {
     s' = ran({ ...s, executionHoldsGit: false }),
   }
 
-  // ---- A repository move
-
-  // The move records the state each workspace returns to and holds it as
-  // reconciling, in one transaction that refuses a workspace another
-  // operation holds or one that runs a command (`record_move`,
-  // `movable_records`, `repository_move::reconcile`).
+  // Models `record_move`, `movable_records`, `repository_move::reconcile`.
   action repositoryMoveStarts = all {
     not(s.executionHoldsGit),
     s.creation == NoCreation,
@@ -305,9 +243,7 @@ module lifecycle {
     s' = ran({ ...s, life: Held(Reconciling), moveRecorded: true, moveReturnsTo: s.life }),
   }
 
-  // The move finishes or rolls back, returning the workspace to its state
-  // from reconciling, or from the failed state a restart's quarantine left
-  // (`repository_move::restore`).
+  // Models `repository_move::restore`.
   def moveFinished: State = { ...s,
     life: if (s.life == Held(Reconciling) or s.life == Failed) s.moveReturnsTo else s.life,
     moveRecorded: false,
@@ -318,14 +254,7 @@ module lifecycle {
     s' = ran(moveFinished),
   }
 
-  // ---- A daemon restart
-
-  // The daemon stops, and every operation of its run with it. The next one
-  // quarantines what they held before it serves anything: a removal and
-  // every other transient state fail, except a preparation that waits,
-  // which goes on waiting (`interrupted_operations`). It then finishes a
-  // pending repository move, which may fail and stay pending
-  // (`finish_moves`).
+  // Models `interrupted_operations`, `finish_moves`.
   pure def quarantined(l: Life): Life = match l {
     | Preparing(stage) => if (stage == P::AwaitingBlockers) l else Failed
     | Held(_) => Failed
@@ -365,35 +294,22 @@ module lifecycle {
     },
   }
 
-  // ---- Invariants
-
-  // What holds the workspace in a transient state: this daemon run's
-  // operations, the setup's execution while the workspace prepares, and a
-  // pending repository move.
   def holders: int =
     OPS.filter(o => holding(s.ops.get(o))).size()
       + (if (s.setupRuns and s.life == Preparing(P::SettingUp)) 1 else 0)
       + (if (s.moveRecorded) 1 else 0)
 
-  // At most one operation holds the workspace at a time.
   val oneHolderAtATime = holders <= 1
 
-  // Each operation holds the workspace in the state it reserved, which no
-  // other path moves it out of; a pending repository move finds it
-  // reconciling, or failed by a restart.
   val anOperationKeepsWhatItHolds = and {
     OPS.forall(o => holding(s.ops.get(o)) implies
       s.life == heldFor(kindOf(s.ops.get(o)), previousOf(s.ops.get(o)))),
     s.moveRecorded implies (s.life == Held(Reconciling) or s.life == Failed),
   }
 
-  // A transient state has the holder that leaves it, except a preparation
-  // that waits for its blockers, which the agent queue starts.
   val aTransientStateHasItsHolder =
     (isTransient(s.life) and s.life != Preparing(P::AwaitingBlockers)) implies holders == 1
 
-  // A daemon restart leaves no workspace in a transient state but a
-  // waiting preparation.
   val aRestartLeavesNoneHeld =
     s.restarted implies (not(isTransient(s.life)) or s.life == Preparing(P::AwaitingBlockers))
 
@@ -421,9 +337,6 @@ module lifecycle {
     aRestartLeavesNoneHeld,
   }
 
-  // ---- Scenarios
-
-  // A second operation is refused while the first holds the workspace.
   run anOperationExcludesAnotherTest =
     init
       .then(s' = { ...s, life: Ready })
@@ -432,8 +345,6 @@ module lifecycle {
       .then(operationEnds(1, Succeeded, false))
       .then(all { assert(s.life == Ready), s' = s })
 
-  // A restart fails a workspace an update held, which a stop may then
-  // reserve.
   run aRestartFailsAHeldWorkspaceTest =
     init
       .then(s' = { ...s, life: Ready })
@@ -444,8 +355,6 @@ module lifecycle {
       .then(operationEnds(2, Succeeded, false))
       .then(all { assert(s.life == Failed), s' = s })
 
-  // A restart during a repository move fails its workspace, and finishing
-  // the move at startup returns it to the state the move recorded.
   run aRestartedRepositoryMoveReturnsTheStateTest =
     init
       .then(s' = { ...s, life: Ready })
@@ -455,9 +364,6 @@ module lifecycle {
       .then(repositoryMoveEnds)
       .then(all { assert(s.life == Ready), s' = s })
 
-  // A removal refuses a preparation whose setup runs. Once a restart
-  // failed it, the removal takes it, and the setup's late end leaves it to
-  // the removal.
   run aSetupsLateEndLeavesTheRemovalItsWorkspaceTest =
     init
       .then(s' = { ...s, life: Preparing(P::AwaitingBlockers) })
@@ -470,9 +376,6 @@ module lifecycle {
       .then(operationEnds(1, Succeeded, false))
       .then(all { assert(s.life == Gone), s' = s })
 
-  // Each operation whose work ends early fails the workspace, instead of
-  // leaving it held with no operation running, which a command's start
-  // would wait out until the daemon restarts.
   run anOperationThatEndsEarlyFailsTheWorkspaceTest =
     init
       .then(s' = { ...s, life: Ready })

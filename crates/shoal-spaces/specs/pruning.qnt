@@ -1,5 +1,3 @@
-// One repository, two old objects. Reachability includes the objects
-// behind a ref, reflog entry or index entry (docs/design/git.md).
 module pruning {
   type Phase = Idle | Scanning | Waiting | Checked | Deleting | Detached
   type Location = Original | Moved | Removed
@@ -20,7 +18,6 @@ module pruning {
     present: Set(1, 2), reachable: Set(), writing: Set(), candidates: Set(),
   }
 
-  // expire_repository_checkpoints pins the path before prune::scan.
   action scan = all {
     s.phase == Idle, s.location != Removed,
     s' = { ...s, phase: Scanning, pinned: true,
@@ -32,8 +29,6 @@ module pruning {
     s' = { ...s, phase: Waiting },
   }
 
-  // A snapshot, fetch or ref update can reuse an old object before
-  // publishing it. finish_prune must wait for each writer's gate.
   action beginWrite(id: int): bool = all {
     s.location != Removed, not(s.exclusive), s.present.contains(id),
     not(s.writing.contains(id)),
@@ -46,7 +41,6 @@ module pruning {
            reachable: s.reachable.union(Set(id)) },
   }
 
-  // Scan::recheck holds all three writer gates.
   action recheck = all {
     s.phase == Waiting, s.writing == Set(),
     s' = { ...s, phase: Checked, exclusive: true,
@@ -58,7 +52,6 @@ module pruning {
     s' = { ...s, phase: Deleting },
   }
 
-  // Dropping the JoinHandle leaves the guards with Deletion::apply.
   action cancel = all {
     s.phase != Idle, s.phase != Detached,
     s' = if (s.phase == Deleting) { ...s, phase: Detached }
@@ -71,7 +64,6 @@ module pruning {
            present: s.present.exclude(s.candidates) },
   }
 
-  // Repository moves and lock_for_removal take the path gate first.
   action relocate(destination: Location): bool = all {
     not(s.pinned), s.writing == Set(), s.location != Removed,
     s' = { ...s, location: destination },

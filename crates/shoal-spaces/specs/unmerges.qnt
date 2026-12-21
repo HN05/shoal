@@ -1,15 +1,12 @@
-// The actions model the decisions in
-// `crates/shoal-spaces/src/unmerges/decide.rs` and the steps the daemon
-// takes for the worker in `crates/shoal-spaces/src/unmerges/step.rs`.
 module unmerges {
   type Recorded = NoUnmerge | Starting | Replaying | Moving | Finishing
 
   type Ending = NotEnded | Unmerged | Failed | Cancelled
 
   var recorded: Recorded
-  // Models whether `PlannedUnmerge::latest` holds.
+  // Models `PlannedUnmerge::latest`.
   var latest: bool
-  // Models whether `UnmergeRecord::target` is known.
+  // Models `UnmergeRecord::target`.
   var targetKnown: bool
   var cancelled: bool
   // Models `UnmergeRecord::resumed`.
@@ -19,13 +16,10 @@ module unmerges {
   type Report = NoReport | Did | StepFailed
 
   var working: bool
-  // The worker asked for the step it stands at, which the daemon takes.
   var asked: bool
   var report: Report
   var reportedAt: Recorded
 
-  // Where the default branch stands: at the tip the unmerge planned for,
-  // at its target, or where something else moved it.
   type Main = AtTip | AtTarget | Elsewhere
 
   var main: Main
@@ -60,7 +54,7 @@ module unmerges {
     moves' = moves,
   }
 
-  // Models `start_unmerge` and `decide::begun`.
+  // Models `start_unmerge`, `decide::begun`.
   action beginWith(isLatest: bool): bool = all {
     recorded == NoUnmerge,
     recorded' = Starting,
@@ -87,7 +81,7 @@ module unmerges {
 
   pure def first(isLatest: bool): Recorded = if (isLatest) Moving else Replaying
 
-  // Models `Event::Take` in `decide::decide`.
+  // Models `Event::Take`, `decide::decide`.
   action workerAsks = all {
     working,
     not(asked),
@@ -123,8 +117,7 @@ module unmerges {
     asked' = asked,
   }
 
-  // Models `git::unmerge::replay_unmerge`, which leaves the default branch
-  // as it was.
+  // Models `git::unmerge::replay_unmerge`.
   action replayed = all {
     mayTakeStep,
     recorded == Replaying,
@@ -133,9 +126,7 @@ module unmerges {
     unchangedWorld,
   }
 
-  // Models `Spaces::move_default_branch`: a branch at the target took the
-  // move already, and `git::unmerge::undo_merge` refuses a branch that no
-  // longer stands at the tip.
+  // Models `Spaces::move_default_branch`, `git::unmerge::undo_merge`.
   action moved = all {
     mayTakeStep,
     recorded == Moving,
@@ -152,7 +143,7 @@ module unmerges {
     },
   }
 
-  // Models `git::unmerge::recreate_branch` and the merge records' update.
+  // Models `git::unmerge::recreate_branch`.
   action finished = all {
     mayTakeStep,
     recorded == Finishing,
@@ -175,7 +166,7 @@ module unmerges {
     else if (at == Moving) (Finishing, NotEnded)
     else (NoUnmerge, Unmerged)
 
-  // Models `Spaces::step_unmerge` recording how the step went.
+  // Models `Spaces::step_unmerge`.
   action reportArrives = all {
     working,
     report != NoReport,
@@ -196,7 +187,7 @@ module unmerges {
     },
   }
 
-  // Models `cancel_unmerge` and `decide::cancelled`.
+  // Models `cancel_unmerge`, `decide::cancelled`.
   action cancel = all {
     recorded != NoUnmerge,
     cancelled' = (cancelled or recorded == Starting or recorded == Replaying),
@@ -212,7 +203,6 @@ module unmerges {
     unchangedWorld,
   }
 
-  // Another merge or a commit moves the default branch.
   action mainMovesElsewhere = all {
     recorded != NoUnmerge,
     main' = Elsewhere,
@@ -230,8 +220,6 @@ module unmerges {
     else if (at == Moving and stands == Elsewhere) (NoUnmerge, Failed)
     else (at, NotEnded)
 
-  // A lost worker's step, and its report, are cut off, as a daemon that
-  // restarts cuts them off.
   action recoverWith(restarted: bool): bool = all {
     recorded != NoUnmerge,
     val after = recoveredTo(recorded, cancelled, main)
@@ -250,10 +238,10 @@ module unmerges {
     unchangedWorld,
   }
 
-  // Models `Event::Restarted` in `decide::decide`.
+  // Models `Event::Restarted`, `decide::decide`.
   action daemonRestarts = recoverWith(true)
 
-  // Models `Event::Lost` in `decide::decide`.
+  // Models `Event::Lost`, `decide::decide`.
   action workerLost = all {
     working,
     recoverWith(false),
@@ -275,8 +263,6 @@ module unmerges {
 
   val ended = recorded == NoUnmerge and ending != NotEnded
 
-  // A repeated step never moves the default branch a second time, so it
-  // never undoes an earlier merge.
   val atMostOneMove = moves <= 1
 
   val aMoveHasATarget = recorded == Moving implies targetKnown

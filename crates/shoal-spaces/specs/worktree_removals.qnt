@@ -1,53 +1,31 @@
-// What the removals of the spaces with access to a worktree do to it on one
-// machine, as docs/design/spaces.md#removing-a-worktree-with-a-space
-// describes it: a removal keeps a worktree that a space it leaves holds, and
-// takes one with the removal record of its worker, or else keeps it in a
-// record of its own that the removal record of the last holder it takes
-// names. `shoal worktree rm` removes it for every space, as
-// docs/design/spaces.md#removing-a-worktree describes, keeping such a record
-// too. Grants of access, the end of read access, restores and daemon
-// restarts arrive between a removal's steps. Each action names the code whose decision it
-// models.
 module worktreeRemovals {
-  // Space 1 is the parent of space 2; space 3 stands at the top.
   pure val SPACES = Set(1, 2, 3)
 
   pure def parentOf(s: int): int = if (s == 2) 1 else 0
 
   pure def childrenOf(s: int): Set[int] = SPACES.filter(c => parentOf(c) == s)
 
-  // The space a removal begins at and the spaces below it, which it takes
-  // (`taken_with`).
+  // Models `taken_with`.
   pure def subtree(s: int): Set[int] = Set(s).union(childrenOf(s))
 
-  // Where a space stands: here, taken by the removal that began at `root`
-  // and not yet at its own step, at its step (`remove_reserved`), or kept
-  // as a removal record.
+  // Models `remove_reserved`.
   type Life = Alive | Taken(int) | Removing(int) | Removed
 
   type Access = NoAccess | Read | Write
 
-  // The worktree: here, held for its removal by the removal that began at
-  // `root` (`reserve_lifecycle_for_removal`) or by `shoal worktree rm`, or
-  // gone.
+  // Models `reserve_lifecycle_for_removal`.
   type Tree = Present | Reserved(int) | RemovingForAll | Gone
 
-  // What a removal does to the worktree (`accesses::fate`): nothing, keep
-  // it, or take it with the removal record of the space it names.
+  // Models `accesses::fate`.
   type Fate = Untouched | Stays | Goes(int)
 
-  // What a removal record keeps of the space's ties to the worktree: the
-  // worktree's checkpoint, whether the space worked there, its access, and
-  // whether it names the worktree's own record, which keeps a worktree the
-  // space held last.
   type Kept = { tree: bool, worker: bool, access: Access, hold: bool, names: bool }
 
   pure val NOTHING_KEPT: Kept = {
     tree: false, worker: false, access: NoAccess, hold: false, names: false,
   }
 
-  // What the worktree's own removal record keeps (`worktree_removals`):
-  // whether it keeps the worktree, its worker, and each access and hold.
+  // Models `worktree_removals`.
   type TreeKept = { tree: bool, worker: int, access: int -> Access, hold: int -> bool }
 
   pure val NO_TREE_KEPT: TreeKept = {
@@ -60,7 +38,6 @@ module worktreeRemovals {
   type State = {
     life: int -> Life,
     tree: Tree,
-    // The space whose agent works in the worktree; 0 for none.
     worker: int,
     access: int -> Access,
     hold: int -> bool,
@@ -78,14 +55,9 @@ module worktreeRemovals {
     | _ => 0
   }
 
-  // The spaces the removal that began at `root` still takes.
   def takenBy(root: int): Set[int] = SPACES.filter(s => rootOf(w.life.get(s)) == root)
 
-  // The removal's decision for the worktree, from the worker, the accesses
-  // and the spaces it takes, nearest the root first (`accesses::fate`). A
-  // space it leaves that works there or holds the worktree keeps it;
-  // otherwise it goes with the worker's record when the removal takes the
-  // worker, else with the record of the first holder it takes.
+  // Models `accesses::fate`.
   pure def fate(st: State, taken: Set[int]): Fate = {
     val accessors = SPACES.filter(s => st.access.get(s) != NoAccess)
     val touched = taken.exists(s => accessors.contains(s) or s == st.worker)
@@ -98,8 +70,6 @@ module worktreeRemovals {
     else Goes(nearestRoot(taken.filter(s => st.hold.get(s))))
   }
 
-  // The first of `spaces` in the order a removal lists the spaces it
-  // takes: a parent before its child.
   pure def nearestRoot(spaces: Set[int]): int =
     if (spaces.contains(1)) 1 else if (spaces.contains(3)) 3 else 2
 
@@ -123,9 +93,7 @@ module worktreeRemovals {
     }
   }
 
-  // A start or `shoal read` gives `s` an access it lacks, refused while a
-  // removal holds the worktree or takes `s` (`accesses::records::grant`).
-  // No grant changes an access a space has, so none drops a hold.
+  // Models `accesses::records::grant`.
   action grants(s: int, a: Access, h: bool): bool = all {
     w.life.get(s) == Alive,
     w.tree == Present,
@@ -135,15 +103,13 @@ module worktreeRemovals {
     w' = { ...w, access: w.access.set(s, a), hold: w.hold.set(s, h) },
   }
 
-  // `shoal unread` ends a read access, which keeps nothing.
   action unreads(s: int): bool = all {
     w.life.get(s) == Alive,
     w.access.get(s) == Read,
     w' = { ...w, access: w.access.set(s, NoAccess) },
   }
 
-  // A removal begins at `root`, reserving each space it takes
-  // (`space_removals::reserve`); one already taken refuses it.
+  // Models `space_removals::reserve`.
   action begins(root: int): bool = all {
     w.life.get(root) == Alive,
     subtree(root).forall(s => w.life.get(s) == Alive or gone(w.life.get(s))),
@@ -152,10 +118,7 @@ module worktreeRemovals {
       else w.life.get(s)) },
   }
 
-  // A space's own step begins once the spaces below it are gone. The
-  // removal that takes the worktree with this space's record holds it for
-  // its removal (`reserve_space_guarded`); a worktree another operation
-  // holds refuses it, which `fails` then models.
+  // Models `reserve_space_guarded`.
   action stepBegins(s: int): bool = {
     val root = rootOf(w.life.get(s))
     all {
@@ -172,14 +135,7 @@ module worktreeRemovals {
     }
   }
 
-  // The transaction that deletes the space's record decides again
-  // (`delete_record`). A worktree the removal takes goes, with every access
-  // to it; otherwise only the space's access ends. The worker's record keeps
-  // its worktree; a worktree a holder takes goes into a record of its own
-  // with every access and hold (`keep_held_worktrees`), which the holder's
-  // record names. A worktree the decision now takes, which the step did not
-  // reserve, refuses the step, as the removal of a holder or worker that
-  // ended meanwhile would leave it behind.
+  // Models `delete_record`, `keep_held_worktrees`.
   action stepEnds(s: int): bool = {
     val root = rootOf(w.life.get(s))
     val now = fate(w, takenBy(root))
@@ -208,8 +164,7 @@ module worktreeRemovals {
     }
   }
 
-  // A check fails or a step refuses: the spaces the removal still takes
-  // stay, and the worktree it held returns (`release_space`).
+  // Models `release_space`.
   action fails(root: int): bool = all {
     takenBy(root).size() > 0,
     w' = { ...w,
@@ -218,11 +173,7 @@ module worktreeRemovals {
     },
   }
 
-  // The daemon restarts: the reservations go, and the worktree a removal
-  // held fails, which a later removal takes from (`fail_interrupted_removals`).
-  // A worktree removed for every space whose directory is still there loses
-  // the record that removal kept, as when it fails; one Git deleted partway
-  // keeps it, which the model leaves out.
+  // Models `fail_interrupted_removals`.
   action restarts = all {
     w' = { ...w,
       life: w.life.keys().mapBy(s => if (gone(w.life.get(s))) Removed else Alive),
@@ -231,18 +182,14 @@ module worktreeRemovals {
     },
   }
 
-  // `shoal worktree rm` holds the worktree for its removal for every space
-  // (`remove_unworked_worktree`, or the worker's conversion, whose space
-  // stays). A worktree another removal holds refuses it.
+  // Models `remove_unworked_worktree`.
   action removesForAll = all {
     w.tree == Present,
     w.worker == 0 or w.life.get(w.worker) == Alive,
     w' = { ...w, tree: RemovingForAll },
   }
 
-  // Once a checkpoint keeps its files, and before Git deletes it, the
-  // worktree's record keeps its accesses and its worker
-  // (`worktree_removals::records::keep`).
+  // Models `worktree_removals::records::keep`.
   action keepsForAll = all {
     w.tree == RemovingForAll,
     not(w.treeKept.tree),
@@ -251,9 +198,7 @@ module worktreeRemovals {
     },
   }
 
-  // The record transaction (`spaces::records::remove_worktree`): the
-  // worktree goes with every access to it, and the worker stays without a
-  // worktree.
+  // Models `spaces::records::remove_worktree`.
   action removedForAll = all {
     w.tree == RemovingForAll,
     w.treeKept.tree,
@@ -265,21 +210,13 @@ module worktreeRemovals {
     },
   }
 
-  // A check, hook, checkpoint or Git's deletion fails: the worktree
-  // returns, and a record kept for it goes, since its directory is still
-  // there (`forget_record_of_kept_worktree`). One Git deleted partway keeps
-  // its record for the retry, which the model leaves out.
+  // Models `forget_record_of_kept_worktree`.
   action removalForAllFails = all {
     w.tree == RemovingForAll,
     w' = { ...w, tree: Present, treeKept: NO_TREE_KEPT },
   }
 
-  // `shoal restore` of the worktree's record gives each space that is here
-  // its access and hold back. The worker works there again when it is here
-  // and its agent never ran (`agentless`); one with a saved agent only gets
-  // its access back. Otherwise `opener`, a space here that held the
-  // worktree, opens it. A restore with neither is refused, since nothing
-  // would keep the worktree (`worktree_removals::restore::plan`).
+  // Models `worktree_removals::restore::plan`.
   action restoresTree(opener: int, agentless: bool): bool = {
     val k = w.treeKept
     val here = SPACES.filter(s => w.life.get(s) == Alive)
@@ -298,12 +235,7 @@ module worktreeRemovals {
     }
   }
 
-  // A restore reopens `s` below a parent that is here. Its record's
-  // worktree comes back with its access and hold; a space that worked in a
-  // worktree that stayed takes its access back and works there again,
-  // which a gone worktree or another worker refuses (`restore`). A worktree
-  // the record names comes back from its own record, as `restoresTree`
-  // opens it with `s` holding it (`reopen_held_worktrees`).
+  // Models `restore`, `reopen_held_worktrees`.
   action restores(s: int): bool = {
     val k = w.kept.get(s)
     val t = w.treeKept
@@ -355,33 +287,22 @@ module worktreeRemovals {
     restoresTree(opener, agentless),
   }
 
-  // ---- Invariants
-
   def keeper(s: int): bool = not(gone(w.life.get(s)))
 
-  // A worktree that is here has a space that works there or holds it.
   val neverLeftBehind = w.tree != Gone implies
     ((w.worker != 0 and keeper(w.worker)) or SPACES.exists(s => w.hold.get(s) and keeper(s)))
 
-  // Every access is to a worktree that is here.
   val noAccessToAGoneWorktree = w.tree == Gone implies SPACES.forall(s => w.access.get(s) == NoAccess)
 
-  // A gone worktree is kept in exactly one removal record: a space's or
-  // its own.
   val goneIsKeptOnce = w.tree == Gone implies
     SPACES.filter(s => w.kept.get(s).tree and gone(w.life.get(s))).size()
       + (if (w.treeKept.tree) 1 else 0) == 1
 
-  // A holder that no removal takes loses the worktree only to its own
-  // removal record.
   val holdersKeepIt = SPACES.forall(s => w.hold.get(s) and w.life.get(s) == Alive implies w.tree != Gone)
 
-  // The worktree's own record keeps it only while it goes or is gone, so no
-  // restore takes a worktree that is here.
   val treeKeptOnlyWhileGone = w.treeKept.tree implies
     (w.tree == Gone or w.tree == RemovingForAll)
 
-  // The worker writes the worktree and holds it.
   val workerWritesAndHolds = w.worker != 0 implies
     (w.access.get(w.worker) == Write and w.hold.get(w.worker))
 
@@ -393,8 +314,6 @@ module worktreeRemovals {
     workerWritesAndHolds,
     treeKeptOnlyWhileGone,
   }
-
-  // ---- Scenarios
 
   action start(worker: int, holders: Set[int]): bool = all {
     w' = {
@@ -408,8 +327,6 @@ module worktreeRemovals {
     },
   }
 
-  // The worker's removal keeps a worktree another space holds, ending only
-  // the worker's access.
   run aHeldWorktreeStaysWhenItsWorkerGoesTest =
     start(3, Set(1))
       .then(begins(3))
@@ -418,7 +335,6 @@ module worktreeRemovals {
       .expect(w.tree == Present and w.worker == 0 and w.hold.get(1)
         and w.kept.get(3).worker and not(w.kept.get(3).tree))
 
-  // The worker's removal, then the removal of the worktree's last holder.
   run workerThenHolderRemoved =
     start(3, Set(1))
       .then(begins(3))
@@ -428,9 +344,6 @@ module worktreeRemovals {
       .then(stepBegins(2))
       .then(stepEnds(2))
 
-  // The last holder's removal takes the worktree whose worker went into a
-  // record of its own, which the holder's record names, and the holder's
-  // restore brings it back with the holder's access and hold.
   run theLastHolderTakesAWorktreeWithoutAWorkerTest =
     workerThenHolderRemoved
       .then(stepBegins(1))
@@ -441,9 +354,6 @@ module worktreeRemovals {
       .then(restores(1))
       .expect(w.tree == Present and w.hold.get(1) and w.access.get(1) == Write)
 
-  // The worker that worked in a worktree its holder took cannot come back
-  // while the worktree is gone, and comes back to work there once the
-  // holder's restore brought it back.
   run aWorkerWaitsForTheWorktreeItsHolderTookTest =
     workerThenHolderRemoved.then(stepBegins(1)).then(stepEnds(1)).then(restores(3)).fail()
 
@@ -455,7 +365,6 @@ module worktreeRemovals {
       .then(restores(3))
       .expect(w.worker == 3 and w.hold.get(1) and w.hold.get(3))
 
-  // The worker comes back to work in the worktree that stayed.
   run aRestoredWorkerWorksThereAgainTest =
     start(3, Set(1))
       .then(begins(3))
@@ -464,8 +373,6 @@ module worktreeRemovals {
       .then(restores(3))
       .expect(w.worker == 3 and w.hold.get(1) and w.hold.get(3) and w.tree == Present)
 
-  // The removals of a worker and its worktree's only holder, run together,
-  // each keep the worktree for the other.
   run concurrentRemovalsOfWorkerAndHolder =
     start(3, Set(1))
       .then(begins(3))
@@ -477,13 +384,9 @@ module worktreeRemovals {
       .expect(w.tree == Present)
       .then(stepEnds(3))
 
-  // The record transaction that ends last finds the worktree left behind
-  // and refuses.
   run theLastOfConcurrentRemovalsRefusesTest =
     concurrentRemovalsOfWorkerAndHolder.then(stepEnds(1)).fail()
 
-  // A worker whose worktree went with it comes back as its worker, and
-  // its next removal takes the worktree again.
   run aRestoredWorkerIsRemovedAgainWithItsWorktreeTest =
     start(3, Set())
       .then(begins(3))
@@ -497,7 +400,6 @@ module worktreeRemovals {
       .then(stepEnds(3))
       .expect(w.tree == Gone and w.kept.get(3).tree)
 
-  // The holder's next removal takes the worktree.
   run aRetryAfterConcurrentRemovalsTakesTheWorktreeTest =
     concurrentRemovalsOfWorkerAndHolder
       .then(fails(1))
@@ -506,8 +408,6 @@ module worktreeRemovals {
       .then(stepEnds(1))
       .expect(w.tree == Gone and w.treeKept.tree and w.kept.get(1).names)
 
-  // `shoal worktree rm` of a worktree a space works in and another holds
-  // takes it from both, and its restore gives it back to both.
   run aWorktreeRemovedForEverySpaceComesBackTest =
     start(3, Set(1))
       .then(removesForAll)
@@ -518,8 +418,6 @@ module worktreeRemovals {
       .then(restoresTree(1, true))
       .expect(w.tree == Present and w.worker == 3 and w.hold.get(1) and w.hold.get(3))
 
-  // Git's deletion fails after the record was kept: the worktree stays,
-  // its record goes, and no restore takes it.
   run aFailedRemovalForEverySpaceForgetsItsRecordTest =
     start(3, Set(1))
       .then(removesForAll)
@@ -529,8 +427,6 @@ module worktreeRemovals {
       .then(restoresTree(1, true))
       .fail()
 
-  // A worker with a saved agent gets its write access and hold back, but
-  // works elsewhere until its agent moves there.
   run aWorkerWithASavedAgentHoldsItsRestoredWorktreeTest =
     start(3, Set(1))
       .then(removesForAll)
@@ -540,8 +436,6 @@ module worktreeRemovals {
       .expect(w.tree == Present and w.worker == 0 and w.hold.get(3)
         and w.access.get(3) == Write and w.hold.get(1))
 
-  // With only a reader left, nothing would keep the worktree, so its
-  // restore is refused.
   run aRestoreWithOnlyAReaderLeftIsRefusedTest =
     start(3, Set())
       .then(grants(2, Read, false))
@@ -554,16 +448,12 @@ module worktreeRemovals {
       .then(restoresTree(2, true))
       .fail()
 
-  // While `shoal worktree rm` holds the worktree, the last holder's removal
-  // cannot take it, and its record transaction refuses.
   run aHolderCannotTakeAWorktreeRemovedForEverySpaceTest =
     workerThenHolderRemoved
       .then(removesForAll)
       .then(stepBegins(1))
       .fail()
 
-  // A worker's restore refuses a worktree held for its removal for every
-  // space.
   run aWorkerWaitsForAWorktreeRemovedForEverySpaceTest =
     start(3, Set(1))
       .then(begins(3))

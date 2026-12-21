@@ -178,7 +178,8 @@ reads the workspace's lifecycle as presence, and the space's
 `OperationStep` claim, which a conversion's step and a move's worker take in
 turn. Its invariants keep the space one kind or the other, its agent running
 where the space now is, and a workspace without its worktree waiting for
-repair.
+repair. A workspace whose agent never ran becomes a chat at once, with no
+step and no agent to carry on, which the spec leaves out.
 
 `crates/shoal-spaces/specs/lifecycle.qnt` models a workspace's
 [lifecycle](spaces.md#ending-a-lifecycle-operation) on one machine: the
@@ -197,7 +198,9 @@ each space's step makes, the reservation of a worktree that goes, and the
 grants, restores and daemon restarts between the steps. Its invariants keep
 every worktree with a space that works there or holds it, every holder that
 no removal takes with its worktree, and each worktree that went in exactly
-one removal record.
+one removal record. A worktree that Git deleted partway keeps its removal
+record for the retry, after a failure or a daemon restart, which the spec
+leaves out.
 
 `crates/shoal-spaces/specs/preparations.qnt` models a workspace's
 [preparation](spaces.md#recorded-steps): its steps, the worker's reports,
