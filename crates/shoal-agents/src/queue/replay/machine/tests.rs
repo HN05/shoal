@@ -3,7 +3,7 @@ use shoal_protocol::{priority::Priority, rank::Tier};
 use shoal_schedule::ranking::Ranking;
 
 use super::*;
-use crate::queue::replay::{Estimates, RunOf, STEP};
+use crate::queue::replay::{Estimates, RunOf, STEP, Swap};
 
 const GIB: u64 = 1 << 30;
 
@@ -64,10 +64,15 @@ fn a_paused_command_weighs_at_least_the_peak_it_holds_beside_outside_memory() {
 /// A machine whose work may use 16 GiB on 8 cores, with no work of its
 /// own.
 fn idle_machine() -> Machine {
+    idle_machine_under(Load::default(), None)
+}
+
+/// An idle machine under `load`, beside `swap`.
+fn idle_machine_under(load: Load, swap: Option<Swap>) -> Machine {
     let memory = Memory {
         work: 16 * GIB,
         critical: 16 * GIB,
-        swap: None,
+        swap,
     };
     let estimator = Estimator::new(Estimates::Recorded, HashMap::new());
     let memory = (memory, Outside::default());
@@ -75,7 +80,7 @@ fn idle_machine() -> Machine {
         cores: 8,
         agent_millicores: 250,
     };
-    Machine::new(memory, cpu, Vec::new(), estimator, UnixTime::EPOCH)
+    Machine::new(memory, (cpu, load), Vec::new(), estimator, UnixTime::EPOCH)
 }
 
 #[test]
@@ -140,7 +145,13 @@ fn calibrating_machine(job: Arrival) -> Machine {
         agent_millicores: 250,
     };
     let memory = (memory, Outside::default());
-    Machine::new(memory, cpu, vec![job], estimator, UnixTime::EPOCH)
+    Machine::new(
+        memory,
+        (cpu, Load::default()),
+        vec![job],
+        estimator,
+        UnixTime::EPOCH,
+    )
 }
 
 #[test]
@@ -181,4 +192,93 @@ fn a_protection_stop_raises_the_estimate_to_what_the_run_held_not_its_peak() {
         "{} GiB",
         raised / GIB
     );
+}
+
+/// The readings of a run that holds 4 GiB from its tenth minute to its
+/// twelfth and 1 GiB otherwise, at a core, for `minutes`.
+fn later_peak(minutes: u32) -> Vec<shoal_curves::Reading> {
+    (1..=minutes * 12)
+        .map(|step| shoal_curves::Reading {
+            at: shoal_curves::READ_STEP * step,
+            memory: if (120..144).contains(&step) {
+                4 * GIB
+            } else {
+                GIB
+            },
+            cpu: Some(shoal_curves::Cpu::Cores(1.0)),
+            concurrency: None,
+            programs: shoal_curves::Programs::new(),
+            fifo: shoal_curves::FifoUse::Unknown,
+        })
+        .collect()
+}
+
+/// A command whose estimate adds 6 GiB for how far its predictions miss,
+/// five minutes into a run that follows its three earlier runs of 20
+/// minutes, each of which held 4 GiB from its tenth minute to its twelfth
+/// and 1 GiB otherwise. Its forecast counts it at 10 GiB: its peak and its
+/// margin.
+fn followed_command() -> Work {
+    let curve = |readings: Vec<shoal_curves::Reading>| {
+        let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+        for reading in readings {
+            recording.record(reading);
+        }
+        recording.curve()
+    };
+    let earlier: Vec<_> = (0..3).map(|_| curve(later_peak(20))).collect();
+    let mut followed = Followed::new(shoal_curves::Forecast::new(&earlier, []));
+    for reading in later_peak(5) {
+        followed.record(reading);
+    }
+    let margin = shoal_protocol::runs::Margin {
+        memory: 6 * GIB,
+        errors: shoal_protocol::runs::EstimateSource::Own,
+    };
+    let running = State::Running {
+        since: UnixTime::EPOCH,
+        left: Some(Duration::from_secs(15 * 60)),
+    };
+    let mut work = command(running);
+    work.arrival.peak = GIB;
+    work.arrival.runs_for = Some(Duration::from_secs(20 * 60));
+    work.estimate = Some(shoal_protocol::runs::Estimate {
+        memory: 20 * GIB,
+        margin: Some(margin),
+        ..work.estimate.expect("an estimate")
+    });
+    work.followed = Some(followed);
+    work
+}
+
+#[test]
+fn admission_s_timeline_counts_free_swap_as_room_only_under_loads_that_cover_the_reserve() {
+    let swap = Swap {
+        ram: 20 * GIB,
+        disk: 8 * GIB,
+    };
+    let timeline_swap = |load| {
+        let machine = idle_machine_under(load, Some(swap));
+        machine.limits(&StopOrder::default()).timeline.swap
+    };
+
+    assert_eq!(timeline_swap(Load::Light), 0);
+    assert_eq!(timeline_swap(Load::Balanced), 8 * GIB);
+}
+
+/// Capped at 8 GiB, the command counts at 8 GiB, its margin cut to 4.
+/// Its rest holds its whole margin, as the daemon predicts it, and only
+/// its count takes the cap: past its peak it holds 7 GiB of the 8. Past its
+/// predicted end it still keeps the margin it counts at.
+#[test]
+fn a_capped_run_s_relief_takes_its_rest_at_its_whole_margin_and_keeps_its_capped_one() {
+    let work = followed_command();
+
+    let relief = work
+        .relief(MachineCap::at(8 * GIB))
+        .expect("a running command");
+
+    assert_eq!(relief.at(0), 0, "{relief:?}");
+    assert_eq!(relief.at(relief.len() - 1), GIB, "{relief:?}");
+    assert_eq!(relief.at(relief.len()), 4 * GIB, "{relief:?}");
 }

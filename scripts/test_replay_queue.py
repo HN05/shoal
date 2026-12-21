@@ -33,6 +33,19 @@ class ReplayCommandTests(unittest.TestCase):
         self.assertEqual(arguments[4:6], ["--critical-gib", "56"])
         self.assertEqual(arguments[8:10], ["--estimates", "recorded"])
 
+    def test_passes_the_ram_swap_and_load_only_where_given(self):
+        options = replay_queue.parse([
+            "state.db", "--memory-gib", "48", "--ram-gib", "64", "--swap-gib", "32",
+            "--load", "full"])
+
+        command = replay_queue.replay_command(Path("copy.db"), options)
+
+        self.assertEqual(command[-6:], [
+            "--ram-gib", "64", "--swap-gib", "32", "--load", "full"])
+        unset = replay_queue.replay_command(
+            Path("copy.db"), replay_queue.parse(["state.db", "--memory-gib", "48"]))
+        self.assertNotIn("--load", unset)
+
 
 if __name__ == "__main__":
     unittest.main()

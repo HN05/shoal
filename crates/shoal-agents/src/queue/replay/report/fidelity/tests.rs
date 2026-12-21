@@ -3,7 +3,9 @@ use std::{collections::HashMap, time::Duration};
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 use super::*;
-use crate::queue::replay::{Cpu, Estimates, HORIZON, Memory, Outside, Recording, RunCurve, replay};
+use crate::queue::replay::{
+    Cpu, Estimates, HORIZON, Load, Memory, Outside, Recording, RunCurve, replay,
+};
 
 const GIB: u64 = 1 << 30;
 const MINUTE: Duration = Duration::from_secs(60);
@@ -46,6 +48,7 @@ fn recording(arrivals: Vec<Arrival>) -> Recording {
             cores: 16,
             agent_millicores: 250,
         },
+        load: Load::default(),
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),

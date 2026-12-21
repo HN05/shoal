@@ -11,7 +11,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Cpu, Memory, Outside, Recording, RunCurve, RunOf};
+use super::{Arrival, Cpu, Load, Memory, Outside, Recording, RunCurve, RunOf};
 use crate::outside_memory::{self, Origin};
 use crate::queue::waits::{QueueWait, Started, WaitKind, store::waits_since};
 
@@ -224,14 +224,14 @@ pub(in crate::queue::replay) fn run_start(run: &RecordedRun) -> UnixTime {
 }
 
 /// The recording of the work `recorded` holds, on a machine of `memory`
-/// and `cpu`, and the waits it leaves out.
+/// and `cpu` under the default `load`, and the waits it leaves out.
 pub fn recording(recorded: Recorded, memory: Memory, cpu: Cpu) -> (Recording, LeftOut) {
     recording_from(recorded, (memory, cpu), None)
 }
 
 /// The recording of the work `recorded` holds, on a machine of `memory`
-/// and `cpu` whose replay begins at `start` with the other machines of a
-/// network, and the waits it leaves out.
+/// and `cpu` under the default `load` whose replay begins at `start` with
+/// the other machines of a network, and the waits it leaves out.
 pub fn recording_at(
     recorded: Recorded,
     memory: Memory,
@@ -241,10 +241,11 @@ pub fn recording_at(
     recording_from(recorded, (memory, cpu), Some(start))
 }
 
-/// The recording of `recorded` on a machine of `memory` and `cpu`, whose
-/// runs and memory outside Shoal that came before `start` tell what the
-/// replay knows as it begins. Without `start`, the runs split at the first
-/// wait and the memory outside at the first arrival the recording keeps.
+/// The recording of `recorded` on a machine of `memory` and `cpu` under
+/// the default `load`, whose runs and memory outside Shoal that came before
+/// `start` tell what the replay knows as it begins. Without `start`, the
+/// runs split at the first wait and the memory outside at the first arrival
+/// the recording keeps.
 fn recording_from(
     recorded: Recorded,
     (memory, cpu): (Memory, Cpu),
@@ -322,6 +323,7 @@ fn recording_from(
     let recording = Recording {
         memory,
         cpu,
+        load: Load::default(),
         outside: outside(origins, arrived),
         arrivals,
         history: histories(before),

@@ -38,6 +38,8 @@ def replay_command(copy, options):
         command += ["--ram-gib", str(options.ram_gib)]
     if options.swap_gib is not None:
         command += ["--swap-gib", str(options.swap_gib)]
+    if options.load is not None:
+        command += ["--load", options.load]
     if options.json:
         command.append("--json")
     return command
@@ -56,6 +58,9 @@ def add_replay_options(parser):
     parser.add_argument("--swap-gib", type=int,
                         help="the swap on disk, past which with --ram-gib the kernel's OOM "
                              "killer kills the run that holds the most; none by default")
+    parser.add_argument("--load", choices=["light", "balanced", "full"],
+                        help="the machine's load, which sets how its work may use swap; "
+                             "balanced by default")
     parser.add_argument("--cores", type=int, default=os.cpu_count(),
                         help="the machine's cores; this machine's by default")
     parser.add_argument("--agent-cores", type=float,

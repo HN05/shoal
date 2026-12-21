@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
-use shoal_curves::{FifoUse, Programs, Reading};
+use shoal_curves::{FifoUse, Profile, Programs, Reading};
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
@@ -20,10 +20,11 @@ use super::estimator::{Ended, Estimator};
 use super::report::{Shares, Tallies};
 use super::{Arrival, Cpu, Memory, Outside, Report, RunCurve, band, ranked, reason};
 use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap, MemoryState};
-use crate::config::overload::Overload;
+use crate::config::{self, overload::Load};
 use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::givers::SHOWS_SIZE;
 use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
+use crate::queue::state::PredictedRun;
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
@@ -238,6 +239,27 @@ impl Work {
             holds: expected.max(holds),
             ends_in: left,
         })
+    }
+
+    /// What its predicted rest leaves beyond what admission counts it at
+    /// under `cap`, in each step from now, while it is a command or seed
+    /// build that runs. Its rest takes its whole margin, as the daemon
+    /// predicts it, and only its count takes the cap.
+    fn relief(&self, cap: MachineCap) -> Option<Profile> {
+        if !self.measured() || !matches!(self.state, State::Running { .. }) {
+            return None;
+        }
+        let estimate = self.counted()?;
+        let margin = |estimate: Estimate| estimate.margin.map_or(0, |margin| margin.memory);
+        let rest = (self.followed.as_ref()).and_then(|followed| followed.rest(margin(estimate)));
+        let capped = cap.estimate(estimate);
+        let run = PredictedRun {
+            counted: capped.memory.max(self.holds()),
+            using: self.holds(),
+            kept: margin(capped),
+            rest: rest.as_ref(),
+        };
+        Some(run.relief())
     }
 
     /// The millicores it demands at its point in its run, while it runs:
@@ -520,8 +542,8 @@ pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
     cores: cpu::Cores,
-    /// The levels the daemon's defaults set.
-    overload: Overload,
+    /// The daemon's settings under the machine's `load`.
+    settings: config::machine::Machine,
     outside: outside::Followed,
     /// The work that has yet to arrive, the earliest first.
     ahead: VecDeque<Arrival>,
@@ -544,7 +566,7 @@ struct Pass {
 impl Machine {
     pub(super) fn new(
         (memory, outside): (Memory, Outside),
-        cpu: Cpu,
+        (cpu, load): (Cpu, Load),
         arrivals: Vec<Arrival>,
         estimator: Estimator,
         start: UnixTime,
@@ -553,7 +575,7 @@ impl Machine {
             now: start,
             memory,
             cores: cpu::Cores::new(cpu),
-            overload: Overload::default(),
+            settings: config::machine::Machine::under(load),
             outside: outside::Followed::new(outside),
             ahead: arrivals.into(),
             work: Vec::new(),
@@ -713,7 +735,8 @@ impl Machine {
             work.report_reading();
         }
         let used = (demand as f64 * resident) as u64;
-        self.cores.record((self.now, step), used, &self.overload);
+        self.cores
+            .record((self.now, step), used, &self.settings.overload);
     }
 
     /// The millicores each piece of work demands of the cores.
@@ -887,7 +910,7 @@ impl Machine {
         let cap = self.cap();
         let activities = self.activities();
         let sample = self.sample();
-        let overload = &self.overload;
+        let overload = &self.settings.overload;
         let counted = || capacity::Agents::count(activities.iter().copied());
         let room = capacity::room(&sample, counted(), overload);
         let running = |kind: fn(&Work) -> bool| {
@@ -903,15 +926,19 @@ impl Machine {
                 ..JobLimits::default()
             },
             givers: self.givers(stops),
+            relief: (self.work.iter())
+                .filter_map(|work| work.relief(cap))
+                .fold(Profile::default(), |sum, relief| sum.plus(&relief)),
             cap,
             margin_pool: counted().margin_reserve,
             budget: capacity::budget(&sample, counted(), overload),
+            allowance: self.planned_overrun(),
             timeline: Timeline {
                 now: self.now,
                 running: (self.work.iter())
                     .filter_map(|work| work.running_build(cap))
                     .collect(),
-                swap: self.free_swap().unwrap_or(0),
+                swap: self.reserve_swap(),
             },
             ..Limits::new(room, capacity::measured_room(&sample, counted(), overload))
         }

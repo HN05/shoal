@@ -64,6 +64,7 @@ fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
     Recording {
         memory: memory(gib),
         cpu: AMPLE_CPU,
+        load: Load::default(),
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),
@@ -259,9 +260,15 @@ fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
 /// A curve read every [`shoal_curves::READ_STEP`] for 20 minutes: 8 GiB
 /// over its first 2, then 1 GiB, at a core throughout.
 fn past_its_peak() -> shoal_curves::Curve {
+    read_at_a_core(240, |reading| if reading <= 24 { 8 } else { 1 })
+}
+
+/// A curve of `readings` read every [`shoal_curves::READ_STEP`], each
+/// holding the GiB `gib_at` gives it, at a core throughout.
+fn read_at_a_core(readings: u32, gib_at: impl Fn(u32) -> u64) -> shoal_curves::Curve {
     let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
-    for reading in 1..=240 {
-        let gib = if reading <= 24 { 8 } else { 1 };
+    for reading in 1..=readings {
+        let gib = gib_at(reading);
         recording.record(shoal_curves::Reading {
             at: shoal_curves::READ_STEP * reading,
             memory: gib * GIB,
@@ -793,6 +800,65 @@ fn runs_waiting_on_swap_leave_their_cpu_idle_so_a_job_starts_beside_them() {
     );
 }
 
+/// Three builds of a command whose runs hold 7 GiB for five minutes, under
+/// `load`, on a machine whose work may use the 16 GiB of its RAM, beside
+/// 16 GiB of swap.
+fn three_builds_under(load: Load) -> Recording {
+    let key = RunKey::Command(CommandKey::Named("test".into()));
+    let curve = read_at_a_core(60, |_| 7);
+    let mut history = RunHistory::default();
+    for run in 0..3 {
+        let usage = RunUsage {
+            duration: minutes(5),
+            curve: curve.clone(),
+            ..whole(run, 7 * GIB)
+        };
+        history.record(&key, &usage);
+    }
+    let build = |space: &str| Arrival {
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: key.clone(),
+        }),
+        curve: RunCurve::of(&curve),
+        ..build(space, 0, 7, minutes(5))
+    };
+    let recording = Recording {
+        load,
+        memory: Memory {
+            critical: 40 * GIB,
+            ..memory(16)
+        },
+        history: HashMap::from([("repo".into(), history)]),
+        ..on_cores(16, vec![build("a"), build("b"), build("c")])
+    };
+    with_swap(16, 16, recording)
+}
+
+#[test]
+fn a_full_machine_plans_work_past_its_room_into_free_swap() {
+    let balanced = replay(
+        &three_builds_under(Load::Balanced),
+        HORIZON,
+        Estimates::Recorded,
+    );
+    let full = replay(
+        &three_builds_under(Load::Full),
+        HORIZON,
+        Estimates::Recorded,
+    );
+
+    let longest_wait = |report: &Report| report.waits.by_kind[&WaitKind::Command].max;
+    let five_minutes = minutes(5).as_secs();
+    assert!(
+        longest_wait(&balanced) >= five_minutes,
+        "{}",
+        balanced.render()
+    );
+    assert!(longest_wait(&full) < five_minutes, "{}", full.render());
+    assert!(full.past_ram > 0, "{}", full.render());
+}
+
 #[test]
 fn a_displaced_command_that_swap_cannot_hold_stops_rather_than_pauses() {
     let low = Arrival {
@@ -1157,6 +1223,7 @@ proptest! {
         let recording = Recording {
             memory: Memory { work: peaks, critical: peaks, swap: None },
             cpu: AMPLE_CPU,
+            load: Load::default(),
             arrivals,
             history,
             outside: Outside::default(),
@@ -1181,6 +1248,7 @@ proptest! {
         let recording = Recording {
             memory: memory(gib),
             cpu: AMPLE_CPU,
+            load: Load::default(),
             arrivals,
             history,
             outside: Outside::default(),

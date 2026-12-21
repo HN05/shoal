@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use shoal_curves::{Curve, Forecast, Prediction, READ_STEP, Reading, Recording};
+use shoal_curves::{Curve, Forecast, Prediction, Profile, READ_STEP, Reading, Recording};
 
 /// What the replay read of a run since it started from its beginning, as
 /// the daemon reads a run, and its forecast against its key's earlier runs.
@@ -28,6 +28,13 @@ impl Followed {
 
     pub(super) fn prediction(&self) -> Option<Prediction> {
         self.forecast.as_ref()?.prediction()
+    }
+
+    /// What it is predicted to hold in each step from now, with `margin`
+    /// for how far its key's predictions miss, none while it predicts
+    /// nothing.
+    pub(super) fn rest(&self, margin: u64) -> Option<Profile> {
+        self.forecast.as_ref()?.memory_rest(1, margin)
     }
 
     pub(super) fn record(&mut self, reading: Reading) {

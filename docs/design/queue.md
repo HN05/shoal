@@ -2165,7 +2165,13 @@ run, against the curves of its key's earlier runs: those that ended before the
 first arrival, then the replay's own, each with the curve the replay read as it
 ran. A run that CPU contention slows thus stretches against its neighbours, and
 its key keeps the stretched curve, as on the machine. A run that its curve takes past what admission counts it at holds
-the difference, which the report counts as an overrun.
+the difference, which the report counts as an overrun. Admission reads what
+each running command's and seed build's predicted rest leaves of its count in
+each step ahead, as the daemon reads it.
+
+The simulated machine runs under the `machine.load` the replay is given,
+`balanced` unless set, with the overload levels that load sets. The load
+decides how its work uses swap, as the next section says.
 
 #### CPU
 
@@ -2213,11 +2219,15 @@ kernel does: with what paused commands held, and with what the running work
 and growth outside it hold past RAM. While they hold more than RAM, each
 run with a curve keeps RAM's share of what they hold of its pace, as though
 it read every page alike and waited on swap for the rest. The report counts
-the GiB-hours the running work held past RAM. Free swap holds the running
-work's pooled margins, as under the daemon's default `load`, so the RAM below
-the warning threshold fills with what the work is predicted to use. A
-displaced command pauses only while free swap holds what it holds, and stops
-otherwise.
+the GiB-hours the running work held past RAM. A displaced command pauses
+only while free swap holds what it holds, and stops otherwise.
+
+Swap serves the load as it does on the machine. Under all but `light`, free
+swap holds the running work's pooled margins, so the RAM below the warning
+threshold fills with what the work is predicted to use. Under `full`,
+admission also plans work past the room by the [overrun
+margin](protection.md#overruns) less what holds the margins, where the
+running work's predicted rests free it within the margin's time.
 
 Once swap is full too, the replay kills the CI job, command or seed build
 holding the most after a step, since Shoal's scores put runs before agents.

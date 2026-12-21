@@ -1,5 +1,5 @@
 use super::*;
-use crate::queue::replay::{Cpu, Memory, Outside, RunCurve, RunOf};
+use crate::queue::replay::{Cpu, Load, Memory, Outside, RunCurve, RunOf};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_protocol::{priority::Priority, rank::Tier};
 
@@ -33,6 +33,7 @@ fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
                 swap: None,
             },
             cpu: CORES,
+            load: Load::default(),
             arrivals: Vec::new(),
             history: HashMap::new(),
             outside: Outside::default(),

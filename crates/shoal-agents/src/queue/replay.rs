@@ -16,6 +16,7 @@ use shoal_protocol::{
 use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
 
 use super::waits::{WaitKind, WaitReason};
+use crate::config::overload::Load;
 use crate::outside_memory::Origin;
 
 mod curve;
@@ -45,6 +46,9 @@ pub const HORIZON: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub struct Recording {
     pub memory: Memory,
     pub cpu: Cpu,
+    /// The `load` the machine runs under, which sets how its work may use
+    /// swap and its overload levels.
+    pub load: Load,
     pub arrivals: Vec<Arrival>,
     /// What the runs that ended before the first arrival tell each
     /// repository's estimates.
@@ -228,7 +232,13 @@ pub fn replay(recording: &Recording, horizon: Duration, estimates: Estimates) ->
     let last = arrivals.last().map_or(first, |arrival| arrival.at);
     let estimator = estimator::Estimator::new(estimates, recording.history.clone());
     let memory = (recording.memory, recording.outside.clone());
-    let mut machine = machine::Machine::new(memory, recording.cpu, arrivals, estimator, first);
+    let mut machine = machine::Machine::new(
+        memory,
+        (recording.cpu, recording.load),
+        arrivals,
+        estimator,
+        first,
+    );
     while !machine.settled() && machine.now <= last + horizon {
         machine.step(&Ranking, STEP);
     }

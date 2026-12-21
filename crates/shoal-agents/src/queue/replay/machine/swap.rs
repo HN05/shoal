@@ -1,5 +1,7 @@
 use crate::capacity;
+use crate::queue::limits;
 use crate::queue::replay::Swap;
+use crate::queue::target::Overrun;
 
 use super::{Machine, Work};
 
@@ -48,11 +50,22 @@ impl Machine {
         self.swapped(swap) > swap.disk
     }
 
-    /// The bytes of the reserve for the running work's mispredictions, its
-    /// margins pooled, that free swap on disk holds, as the daemon's
-    /// default `load` lets it.
+    pub(super) fn reserve_swap(&self) -> u64 {
+        limits::reserve_swap(&self.settings, self.free_swap().unwrap_or(0))
+    }
+
     pub(super) fn covered_reserve(&self) -> u64 {
-        let pool = capacity::Agents::count(self.activities()).margin_reserve;
-        pool.min(self.free_swap().unwrap_or(0))
+        let swap_free = self.free_swap().unwrap_or(0);
+        limits::covered_reserve(&self.settings, swap_free, self.margin_pool())
+    }
+
+    pub(super) fn planned_overrun(&self) -> Overrun {
+        let swap_free = self.free_swap().unwrap_or(0);
+        limits::planned_overrun(&self.settings, swap_free, self.margin_pool())
+    }
+
+    /// The running work's margins for mispredictions, pooled.
+    fn margin_pool(&self) -> u64 {
+        capacity::Agents::count(self.activities()).margin_reserve
     }
 }

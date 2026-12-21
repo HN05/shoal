@@ -262,6 +262,17 @@ impl Machine {
         }
     }
 
+    /// The settings of a machine under `load` with nothing else written,
+    /// as the queue's replay simulates one.
+    pub fn under(load: overload::Load) -> Self {
+        let mut machine = Self {
+            load,
+            ..Self::default()
+        };
+        (machine.overload).follow_load(load, &toml::Table::new());
+        machine
+    }
+
     /// `[machine]` of this machine's own global file over the shared
     /// file's, with each `same_as` reference followed and the overload
     /// thresholds the files leave out following `load`.
@@ -335,3 +346,6 @@ impl Default for AppStore {
 pub struct Containers {
     pub runtime: Option<shoal_protocol::containers::ContainerRuntime>,
 }
+
+#[cfg(test)]
+mod tests;

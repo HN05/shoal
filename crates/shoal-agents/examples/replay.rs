@@ -7,8 +7,9 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{
-    self, Cpu, Estimates, Fidelity, Memory, Report, Scorecard, Swap, Waits, recording,
+    self, Cpu, Estimates, Fidelity, Memory, Recording, Report, Scorecard, Swap, Waits, recording,
 };
+use shoal_core::config::overload::Load;
 
 /// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
@@ -18,6 +19,7 @@ struct Options {
     store: PathBuf,
     memory: Memory,
     cpu: Cpu,
+    load: Load,
     estimates: Estimates,
     /// How far before the latest recorded start the replay begins.
     window: Duration,
@@ -48,6 +50,10 @@ fn main() -> Result<()> {
     let waits = Waits::recorded(&recorded.waits);
     let without_waits = recorded.without_waits();
     let (recording, left_out) = recording::recording(recorded, options.memory, options.cpu);
+    let recording = Recording {
+        load: options.load,
+        ..recording
+    };
     let replayed = replay::replay(&recording, replay::HORIZON, options.estimates);
     let fidelity = Fidelity::of(&recording, &replayed);
     let printed = Printed {
@@ -101,6 +107,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut swap = None;
     let mut cores = None;
     let mut agent_cores = Cpu::DEFAULT_AGENT_CORES;
+    let mut load = Load::default();
     let mut estimates = Estimates::Calibrated;
     let mut hours = 24;
     let mut json = false;
@@ -114,6 +121,11 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--swap-gib" => swap = Some(value()?.parse::<u64>()? << 30),
             "--cores" => cores = Some(value()?.parse::<u32>()?),
             "--agent-cores" => agent_cores = value()?.parse::<f64>()?,
+            "--load" => {
+                let value = value()?;
+                load = serde_json::from_value(serde_json::Value::String(value.clone()))
+                    .with_context(|| format!("--load is light, balanced or full, not {value}"))?;
+            }
             "--estimates" => {
                 estimates = match value()?.as_str() {
                     "recorded" => Estimates::Recorded,
@@ -146,6 +158,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             swap,
         },
         cpu,
+        load,
         estimates,
         window: Duration::from_secs(hours * 3600),
         json,
