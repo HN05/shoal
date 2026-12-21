@@ -3,7 +3,6 @@ use shoal_protocol::config::permissions::{PermissionKey, Permissions, Permission
 
 use super::*;
 
-/// Waiting preparations' steps, which take every part of their shape.
 pub(crate) fn steps() -> serde_json::Value {
     json!([
         {
@@ -64,10 +63,6 @@ pub(crate) fn steps() -> serde_json::Value {
     ])
 }
 
-/// Waiting preparations as their records keep them, one for each shape
-/// of their steps, with each environment, scope and wait, then those in
-/// the scope of a space another machine runs, then one that waits for the
-/// space it copies.
 pub(super) fn waiting() -> Vec<StoredPreparation> {
     let extras = [
         json!({"env": {"CI": "1"}, "scope_space_id": "work-1", "for_agent": true,
@@ -103,11 +98,9 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
     .collect()
 }
 
-/// What another machine vouched for a space it runs: a grant of each
-/// permission key, then of spaces and none, across each shape of its agent
-/// and its other fields. The grants of the keys later migrations added come
-/// last, in their migrations' order, after the samples the migration sample
-/// made before those keys.
+/// The grants of the keys later migrations added come last, in their
+/// migrations' order, after the samples the migration sample made before those
+/// keys.
 pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
     let newest = [
         PermissionKey::AgentToolCalls,
@@ -148,9 +141,8 @@ pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
     })
 }
 
-/// Permissions that take each source in turn, by their keys' order, but
-/// for `skills`, `agent_tool_calls`, `read_store` and `labels`, which keep
-/// the values the migrations that add them give older records.
+/// `skills`, `agent_tool_calls`, `read_store` and `labels` keep the values the
+/// migrations that add them give older records.
 fn permissions() -> serde_json::Value {
     let mut permissions =
         serde_json::to_value(Permissions::of_mode(PermissionsConfig::ROOT)).unwrap();

@@ -102,7 +102,6 @@ async fn a_task_space_is_recorded_below_the_system_space() {
     assert_eq!(parent, SpaceId::system());
 }
 
-/// Record a waiting CI job's space named `name`, as its queueing does.
 async fn job_space(manager: &Fixture, repository: &RepositoryId, name: &str) -> SpaceId {
     let (records, repository) = (manager.spaces.records.clone(), repository.clone());
     let name = SpaceName::derive(name, "ci");
@@ -195,8 +194,6 @@ async fn a_pooled_job_s_space_claimed_again_journals_its_creation_once() {
         .write(move |tx| {
             let name = SpaceName::derive("rust", "ci");
             let number = shoal_ids::space_ids::SpaceNumber::new(7);
-            // Each claim records the space the pool keeps, and each give-back
-            // removes it here.
             for _ in 0..3 {
                 super::record_pooled_job_space(
                     tx,
@@ -254,7 +251,6 @@ async fn a_running_job_s_task_space_takes_only_a_stop_a_removal_and_its_runner()
         TargetCheck::Agent(AgentEvent::Stop),
     ];
 
-    // While the job waits, its space refuses every one of them.
     assert!(manager.spaces.space(&selector).await.is_err());
     for check in reaching {
         assert!(checked(check).await.is_err(), "{check:?}");

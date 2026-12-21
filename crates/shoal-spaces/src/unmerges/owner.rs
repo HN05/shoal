@@ -10,15 +10,12 @@ use super::decide::{Event, Next};
 use super::operation::{self, Applied};
 use crate::daemon::Daemon;
 
-/// The unmerge `id` as the owner of its operation's workers.
 pub(super) struct UnmergeOwner {
     pub(super) daemon: Arc<dyn Daemon>,
     pub(super) id: OperationId,
 }
 
 impl UnmergeOwner {
-    /// Decide how the unmerge goes on without the worker of `lost`, from
-    /// where the default branch stands now.
     async fn recover_from(&self, lost: Binding) -> Result<Recovery> {
         let (daemon, spaces, id) = (&*self.daemon, self.daemon.spaces(), self.id);
         let Some(unmerging) = operation::recorded(&spaces.store.state(), id)? else {

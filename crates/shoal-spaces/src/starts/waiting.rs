@@ -1,7 +1,3 @@
-//! A new workspace's preparation that waits before it creates the worktree:
-//! for the blockers of the launch waiting to open the workspace, and for
-//! disk space while protection holds back new starts. See
-//! `docs/design/spaces.md`.
 pub mod inputs;
 pub(crate) mod records;
 
@@ -28,7 +24,6 @@ use crate::{
     {blockers::Readiness, log, scope::Caller},
 };
 
-/// `for_agent` when a launch's agent waits to open the workspace.
 pub(super) struct PreparationStart {
     pub steps: Preparation,
     pub env: Option<BTreeMap<String, String>>,
@@ -46,7 +41,6 @@ struct Waiting {
     waits: PreparationWait,
 }
 
-/// Also holds the caller in whose scope it runs.
 struct Claimed {
     steps: Preparation,
     env: Option<BTreeMap<String, String>>,
@@ -54,7 +48,6 @@ struct Claimed {
 }
 
 impl Spaces {
-    /// Records it waiting, and returns whether it does.
     pub(super) async fn hold_preparation(
         &self,
         daemon: &dyn Daemon,
@@ -74,9 +67,6 @@ impl Spaces {
         }
     }
 
-    /// Start the waiting preparations `changes` names, every one on a
-    /// rebuild, that what they wait for allows, and record what each other
-    /// one waits for now. None starts while an exit holds back new work.
     pub async fn start_waiting_preparations(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -95,17 +85,13 @@ impl Spaces {
         Ok(())
     }
 
-    /// The workspace whose waiting preparation starts the agent of the
-    /// launch from `firing`.
     pub fn firing_preparation(&self, firing: &FiringId) -> Option<SpaceId> {
         records::of_firing(&self.store.state(), firing)
     }
 
-    /// Refuses an explicit preparation, as `shoal setup` starts one, while
-    /// the workspace's own preparation waits for work or disk space, which
-    /// starts it once that clears. One that waits for its stopped agent
-    /// waits no longer, once its base space has a branch. A worktree the
-    /// space writes without working there has no such wait.
+    /// The workspace's own preparation starts once its wait clears. One that
+    /// waits for its stopped agent waits no longer, once its base space has a
+    /// branch.
     pub async fn admit_explicit_preparation(&self, spec: &OperationSpec) -> Result<()> {
         let OperationSpec::Prepare {
             workspace,
@@ -130,9 +116,8 @@ impl Spaces {
         Ok(())
     }
 
-    /// Refuses while its base space has no branch, or the workspace it
-    /// copies is still preparing, which its worktree needs: the wait stays
-    /// for a `shoal setup` once that ends.
+    /// The wait stays for a `shoal setup` once its base space has a branch and
+    /// the workspace it copies is prepared.
     async fn end_stopped_wait(&self, workspace: &Workspace) -> Result<()> {
         if let Some(space) = self.unready_base_space(&workspace.id).await? {
             bail!(
@@ -150,10 +135,6 @@ impl Spaces {
         (self.store).write(move |db| end_wait(db, &id)).await
     }
 
-    /// Once the waiting launch's blockers are done, the base space it names
-    /// has a branch, the workspace it copies is prepared, and disk space
-    /// allows.
-    /// One whose launch was cancelled waits for an explicit preparation.
     async fn preparation_gate(
         &self,
         daemon: &dyn Daemon,
@@ -186,14 +167,12 @@ impl Spaces {
         Ok(progress_wait(&self.store.state(), id).map_or(Gate::Open, Gate::Closed))
     }
 
-    /// Otherwise records what it waits for now, when that changed.
     async fn advance_waiting(&self, daemon: &Arc<dyn Daemon>, waiting: Waiting) -> Result<()> {
         let Waiting {
             workspace,
             for_agent,
             waits,
         } = waiting;
-        // A stopped one waits for an explicit preparation alone.
         if waits == PreparationWait::Stopped {
             return Ok(());
         }
@@ -210,8 +189,6 @@ impl Spaces {
         }
     }
 
-    /// A preparation that cannot start fails as one that ran would, which
-    /// its start's coordinator or the user hears of.
     pub async fn release_preparation(&self, daemon: &Arc<dyn Daemon>, id: &SpaceId) {
         let released = async {
             let Some(Claimed { steps, env, caller }) = self.claim_release(id).await? else {
@@ -243,7 +220,6 @@ impl Spaces {
             .await
     }
 
-    /// Runs in the scope of `caller`, whose space another machine may run.
     async fn record_waiting_preparation(
         &self,
         id: &SpaceId,
@@ -277,8 +253,8 @@ impl Spaces {
             .await
     }
 
-    /// Does nothing when what it waits for changed since, as a stop that
-    /// cancelled its agent changes it.
+    /// What a preparation waits for changes when, for example, a stop cancels
+    /// its agent.
     pub async fn note_preparation_wait(
         &self,
         id: &SpaceId,
@@ -297,8 +273,6 @@ impl Spaces {
     }
 }
 
-/// As a stop or cancelling its agent's launch leaves it, until an explicit
-/// preparation runs it.
 pub fn note_stopped(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     if let Some(waiting) = records::of(&db.state(), id) {
         records::wait_for(db, waiting, &PreparationWait::Stopped);
@@ -332,7 +306,6 @@ fn progress_wait(state: &State, id: &SpaceId) -> Option<PreparationWait> {
     (!blocked_by.is_empty()).then_some(PreparationWait::Blockers { blocked_by })
 }
 
-/// The waiting preparations of `workspaces`, or every one.
 fn waiting_preparations(state: &State, workspaces: Option<BTreeSet<SpaceId>>) -> Vec<Waiting> {
     let waiting = match workspaces {
         Some(workspaces) => (workspaces.iter())
@@ -349,15 +322,12 @@ fn waiting_preparations(state: &State, workspaces: Option<BTreeSet<SpaceId>>) ->
         .collect()
 }
 
-/// For one that starts another way.
 fn end_wait(db: &Write<'_>, id: &SpaceId) -> Result<()> {
     records::forget(db, id);
     Ok(())
 }
 
-/// Only while it still waits, unstopped, and, where it waits for an agent,
-/// that agent's launch still waits to open the workspace: a stop since its
-/// gate was read keeps it waiting.
+/// A stop since its gate was read keeps it waiting.
 fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Option<Claimed>> {
     let launch_waits = records.queue().launch_waits_to_open(&db.state(), id);
     let Some(waiting) = records::of(&db.state(), id) else {
@@ -379,9 +349,6 @@ fn claim_waiting(db: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<
     }))
 }
 
-/// The caller a preparation runs as once it stops waiting: as another
-/// machine vouched for its scope's space at the start, where that machine
-/// runs the space, else as that space here.
 pub(crate) fn scope_caller(scope: Option<SpaceId>, vouched: Option<VouchedSpace>) -> Caller {
     match vouched {
         Some(vouched) => Caller::vouched_for(vouched),

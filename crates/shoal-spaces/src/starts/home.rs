@@ -1,5 +1,3 @@
-//! Where a new space goes, its repository, or none, and the worktree its
-//! start asks for, and the step that records it there.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
@@ -15,15 +13,11 @@ use crate::{
     {chats::NewSpaceRecord, scope::Caller},
 };
 
-/// A space without a repository runs in `root_dir`, and only a space with
-/// one has a worktree.
 pub struct Home<'a> {
     pub repository: Option<RepositoryId>,
     pub worktree: Option<Worktree<'a>>,
 }
 
-/// `reused` where the start reopened a workspace. Also says whether its
-/// agent waits for the preparation that follows, as a new worktree's does.
 pub struct Recorded {
     pub space: Space,
     pub reused: bool,
@@ -37,7 +31,6 @@ impl Home<'_> {
 }
 
 impl Spaces {
-    /// The existing workspace a start in `home` reopens, if any.
     pub(super) async fn reopened_space(
         &self,
         daemon: &dyn Daemon,
@@ -65,10 +58,6 @@ impl Spaces {
         Ok(reopened.map(|workspace| workspace.id))
     }
 
-    /// Those of the workspace an opening names, its worktree's file
-    /// included, or of the parent a child goes below, else the
-    /// repository's. For a space without a repository the global config's.
-    /// With the mode files beside them.
     pub(super) async fn home_settings(
         &self,
         daemon: &dyn Daemon,
@@ -107,8 +96,6 @@ impl Spaces {
         }
     }
 
-    /// A space with a worktree takes its branch's; one without is named
-    /// after where it runs.
     pub(super) async fn home_name(
         &self,
         daemon: &dyn Daemon,
@@ -131,10 +118,6 @@ impl Spaces {
         Ok(Some(SpaceName::derive(&name, "chat")))
     }
 
-    /// Runs the worktree step where the start asks for a worktree, which
-    /// records the new space with it. A space without one is recorded with
-    /// `agent`, and refused without one. A scoped `caller` takes over no
-    /// workspace outside its scope.
     pub(super) async fn record_space(
         &self,
         daemon: &dyn Daemon,
@@ -163,7 +146,6 @@ impl Spaces {
         }
     }
 
-    /// The parent must take a space of its repository.
     async fn record_new_space(
         &self,
         daemon: &dyn Daemon,

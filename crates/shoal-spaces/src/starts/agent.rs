@@ -1,6 +1,4 @@
-//! The agent a new space's start queues and what else follows its
-//! recording. The caller may not give the agent what its own space does not
-//! hold.
+//! The caller may not give the agent what its own space does not hold.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_daemon_base::blockers::WorkerBlockers;
@@ -21,33 +19,22 @@ use crate::{
     scope::Caller,
 };
 
-/// In the caller's environment `env`. The agent is as a request names it or,
-/// by default, as the daemon resolved it.
 pub struct Preparing<L = QueuedLaunch> {
-    /// The start reads it open before the space is recorded.
     pub issue: Option<ItemInput>,
-    /// Whether it takes on `issue` while other spaces work it.
     pub claim: Claim,
     pub pr: Option<ItemInput>,
     pub agent: Option<Box<L>>,
-    /// The agent the caller starts itself once setup succeeds. It waits in
-    /// the queue should setup fail.
     pub waiting: Option<Box<QueuedLaunch>>,
-    /// The opened workspace takes it before its preparation starts.
     pub queue_entry: Option<QueueEntryId>,
-    /// What `agent` waits for besides the preparation. The preparation waits
-    /// for it too before it creates a new worktree.
+    /// The preparation waits for these too before it creates a new worktree.
     pub blockers: WorkerBlockers,
-    /// Nothing follows the preparation, which then also waits before it
-    /// creates a new worktree while disk protection holds back new starts.
+    /// Nothing follows the preparation, which then also waits before it creates
+    /// a new worktree while disk protection holds back new starts.
     pub unfollowed: bool,
     pub env: Option<BTreeMap<String, String>>,
 }
 
 impl Preparing<LaunchRequest> {
-    /// Resolves under the `settings` the space launches with, read only
-    /// when the start has an agent, for the daemon that inherited
-    /// `inherited`.
     pub(super) async fn resolved(
         self,
         inherited: &shoal_core::env::Environment,
@@ -91,32 +78,26 @@ impl Preparing<LaunchRequest> {
 }
 
 impl Preparing {
-    /// Start its agent at once once the preparation lets it, regardless of
-    /// the limits, as admission already gave it its slot. Its caller
-    /// authorized the start before.
+    /// Admission already gave the agent its slot, and its caller authorized the
+    /// start before.
     fn admit_at_once(&mut self) {
         if let Some(agent) = &mut self.agent {
             agent.now = true;
         }
     }
 
-    /// As the start of a pooled space this machine claimed: its claim held
-    /// a slot for it from its bid, so its agent starts in that slot at once
-    /// once its preparation lets it. One that its blockers hold again waits
-    /// for them, as any launch does.
+    /// The claim of a pooled space held a slot for it from its bid. One that
+    /// its blockers hold again waits for them, as any launch does.
     pub fn admit_claimed(&mut self) {
         if self.blockers.is_empty() {
             self.admit_at_once();
         }
     }
 
-    /// For what its agent waits for, or, with nothing following it, for disk
-    /// space.
     pub(super) fn may_wait(&self, workspace: &Workspace) -> bool {
         workspace.checkout.is_pending() && (!self.blockers.is_empty() || self.unfollowed)
     }
 
-    /// The issue prompts it, with the task it names passed on beside it.
     pub(super) fn work_on(&mut self, issue: Option<&StartIssue>) {
         if let (Some(agent), Some(issue)) = (&mut self.agent, issue) {
             agent.issue.get_or_insert_with(|| LaunchIssue::from(issue));
@@ -143,9 +124,6 @@ impl Spaces {
         .await
     }
 
-    /// Runs before the start records anything. Refuses permissions the caller
-    /// does not hold, and starting regardless of the limits beyond what its
-    /// `skip_queue` permission allows.
     pub(super) async fn authorize_start_agent(
         &self,
         daemon: &dyn Daemon,
@@ -177,9 +155,6 @@ impl Spaces {
         .await
     }
 
-    /// Refuses a permission the caller does not hold: one the agent is
-    /// given, or the value a key falls back to that a reopened workspace's
-    /// agent was given and this one leaves out.
     pub(super) async fn ensure_start_agent_held(
         &self,
         daemon: &dyn Daemon,

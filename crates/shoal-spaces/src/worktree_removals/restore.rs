@@ -1,5 +1,3 @@
-//! Giving back a worktree removed for every space, as `shoal restore w12`
-//! asks. See `docs/design/spaces.md#restoring-a-removed-worktree`.
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -25,15 +23,9 @@ use plan::Opener;
 pub(crate) use plan::spaces_left;
 
 impl Spaces {
-    /// Opens the worktree `selector` names again from its removal record,
-    /// at its removal checkpoint. The transaction that records it gives each
-    /// space left that had access to it that access back, with its hold.
-    /// Its worker works there again when its agent never ran; one with a
-    /// saved agent gets its access back and stays where its agent works.
-    /// `caller`'s space opens it when no worker does and it held it. A
-    /// worktree that fails to open before it is recorded keeps its record,
-    /// which keeps its checkpoints; one recorded already is created again
-    /// by the next restore of it.
+    /// A worktree that fails to open before it is recorded keeps its record,
+    /// which keeps its checkpoints; one recorded already is created again by
+    /// the next restore of it.
     pub async fn restore_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -70,10 +62,6 @@ impl Spaces {
         })
     }
 
-    /// Opens the worktree `id` again from its removal record for `holder`,
-    /// a restored space that held it last, which holds it as it opens. The
-    /// transaction that records it gives each space here that had access to
-    /// it that access back.
     pub(crate) async fn reopen_held_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -105,11 +93,6 @@ impl Spaces {
         })
     }
 
-    /// Refuses the restore of a space named `name` while the worktree `id`
-    /// it held could not open again from its record: its repository must be
-    /// here, and a worktree on a branch needs that branch to contain the
-    /// removed HEAD. A worktree whose record expired or went refuses
-    /// nothing.
     pub(crate) async fn check_held_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -130,15 +113,12 @@ impl Spaces {
         self.check_reopenable(daemon, kept).await
     }
 
-    /// The spaces left that had access to the removed worktree `selector`
-    /// names, one of which a restore's caller must control. For a worktree
-    /// a restore recorded but did not create, those with access to it.
     pub fn restoring_spaces(&self, selector: &WorktreeSelector) -> Result<Vec<SpaceId>> {
         let state = self.store.state();
         if let Some(removed) = self.worktree_removal_record(selector)? {
             return Ok(spaces_left(&state, &removed));
         }
-        // None for a worktree neither recorded nor here, whose restore says
+        // A worktree neither recorded nor here has no spaces; its restore says
         // how long records last.
         let Ok(found) = self.selected_worktree(selector) else {
             return Ok(Vec::new());
@@ -147,8 +127,6 @@ impl Spaces {
         Ok(accessors.into_iter().map(|access| access.space).collect())
     }
 
-    /// A worktree a restore recorded, whose creation failed, created again
-    /// as a space with access to it, its worker first, acts in it.
     async fn create_restored_again(
         &self,
         daemon: &dyn Daemon,
@@ -186,7 +164,6 @@ impl Spaces {
         })
     }
 
-    /// The record of the removed worktree `selector` names, while it lasts.
     fn worktree_removal_record(
         &self,
         selector: &WorktreeSelector,
@@ -206,7 +183,6 @@ impl Spaces {
         Ok(Some(removed))
     }
 
-    /// Whether the space `id` has neither a running agent nor a saved one.
     async fn never_ran_agent(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         if self.running_agent(daemon, id).await?.is_some() {
             return Ok(false);
@@ -215,8 +191,6 @@ impl Spaces {
         Ok(crate::spaces::sessions::newest_saved(&saved).is_none())
     }
 
-    /// Opens `removed` for `opener` at its removal checkpoint. One recorded
-    /// before its creation failed names the restore that creates it again.
     async fn reopen_removed(
         &self,
         daemon: &dyn Daemon,
@@ -261,7 +235,6 @@ impl Spaces {
         )))
     }
 
-    /// The worktree as its removal checkpoint keeps it.
     fn kept_removed(&self, removed: &RemovedWorktree) -> Result<KeptWorktree> {
         let state = self.store.state();
         let checkpoint = crate::workspace::checkpoints::rows::get(
@@ -285,8 +258,6 @@ impl Spaces {
     }
 }
 
-/// The worker that works in its restored worktree again, as the workspace
-/// it was, in the mode it had there.
 #[derive(Debug)]
 struct ReturningWorker {
     space: Space,

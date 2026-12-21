@@ -1,6 +1,3 @@
-//! Queuing a new space's agent: the space takes the queue entry of the
-//! admitted launch a start carries out, or its agent queues through the
-//! queue's one request.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -14,7 +11,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Links its PR as it starts once its blockers are done.
     pub(super) async fn queue_space_agent(
         &self,
         daemon: &dyn Daemon,

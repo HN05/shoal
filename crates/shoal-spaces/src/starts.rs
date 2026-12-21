@@ -1,6 +1,3 @@
-//! Starting a new space through one sequence, whoever starts it. Only the
-//! preparation of the worktree it asks for depends on what it has. See
-//! `docs/design/spaces.md`.
 mod agent;
 mod failures;
 mod home;
@@ -37,15 +34,11 @@ use crate::{
     scope::{Caller, ScopeRefusal},
 };
 
-/// Where it goes, its name and parent, the issue it starts on, and what
-/// follows its recording.
 pub struct SpaceStart<'a> {
     pub home: Home<'a>,
     pub new: NewSpace,
     pub issue: Option<StartIssue>,
     pub preparing: Preparing<LaunchRequest>,
-    /// Why the caller's terminal could place no agent in the background,
-    /// which refuses a start once its agent resolves.
     pub unplaceable: Option<String>,
 }
 
@@ -53,12 +46,8 @@ pub struct NewSpace {
     pub name: Option<SpaceName>,
     pub parent: SpaceId,
     pub priority: Option<Priority>,
-    /// Whether its removal keeps nothing for `shoal restore`.
     pub disposable: bool,
-    /// The space of a pooled start, which every machine that records the
-    /// start records under its ID and number.
     pub pooled: Option<PooledSpace>,
-    /// The spaces whose worktrees it reads from its start.
     pub reads: Vec<SpaceSelector>,
 }
 
@@ -75,8 +64,6 @@ impl Default for NewSpace {
     }
 }
 
-/// As the start left it, with its agent's queue entry, what linking its
-/// issue warned of, and how its agent starts.
 pub struct StartedSpace {
     pub space: Space,
     pub entry: Option<Box<QueueEntry>>,
@@ -96,7 +83,6 @@ impl StartedSpace {
         }
     }
 
-    /// With the operation preparing it.
     pub fn into_workspace(self) -> Result<StartedWorkspace> {
         let Started::Preparing { operation, reused } = self.started else {
             bail!("the start began no workspace");
@@ -165,7 +151,6 @@ impl Spaces {
         if let Some(read) = read {
             recorded.space.accesses = read;
         }
-        // A reopened workspace keeps its priority unless one was asked for.
         let priority = if recorded.reused { asked } else { given };
         self.give_priority(&recorded.space.id, priority).await?;
         let mut started = (self.begin_recorded(daemon, recorded, issue, preparing, caller)).await?;
@@ -173,9 +158,6 @@ impl Spaces {
         Ok(started)
     }
 
-    /// Refuses before anything is recorded where `caller` may not queue the
-    /// agent as `preparing` says, or the work the agent waits for cannot
-    /// hold it.
     async fn check_start(
         &self,
         daemon: &dyn Daemon,
@@ -197,8 +179,6 @@ impl Spaces {
         }
     }
 
-    /// Links it to `issue`, queues the agent, which waits for the
-    /// preparation, and starts preparing a workspace.
     pub async fn begin_recorded(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -228,8 +208,6 @@ impl Spaces {
         })
     }
 
-    /// Only where the agent replaces the stopped agent of the reopened
-    /// `space` and the caller may not discard that agent.
     async fn ensure_start_may_replace(
         &self,
         daemon: &dyn Daemon,
@@ -249,7 +227,6 @@ impl Spaces {
         ScopeRefusal::of(allowed)
     }
 
-    /// A new one, or the one on its branch or PR head.
     pub async fn start_workspace(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -284,7 +261,6 @@ impl Spaces {
             .into_workspace()
     }
 
-    /// On its base or a copy, leaving out what its options say.
     pub async fn start_child(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -320,7 +296,6 @@ impl Spaces {
             .into_workspace()
     }
 
-    /// The issue `preparing` names, claimed as it says.
     async fn read_start_issue(
         &self,
         daemon: &dyn Daemon,

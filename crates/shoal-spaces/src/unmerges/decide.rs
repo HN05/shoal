@@ -7,24 +7,13 @@ use crate::model::Unmerged;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event<'a> {
-    /// A worker asks for the step the unmerge stands at.
     Take,
-    /// The step the unmerge stood at went as `took` says.
     Took(&'a Took),
     Cancel,
-    /// The daemon restarted, and recovers the unmerge with a worker it has
-    /// yet to reserve, while the default branch stands at `default`.
-    Restarted {
-        default: Option<&'a CommitId>,
-    },
-    /// Its worker exited before the unmerge ended, as a killed worker does,
-    /// while the default branch stands at `default`.
-    Lost {
-        default: Option<&'a CommitId>,
-    },
+    Restarted { default: Option<&'a CommitId> },
+    Lost { default: Option<&'a CommitId> },
 }
 
-/// How the step of an unmerge's state went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Took {
     Replayed { target: CommitId, replayed: u64 },
@@ -43,7 +32,6 @@ pub struct Decision {
 pub enum Next {
     Stay,
     Move(UnmergeState),
-    /// It ended, and its operation is forgotten.
     End(Ending),
 }
 
@@ -75,9 +63,6 @@ impl Decision {
     }
 }
 
-/// The record of an unmerge of `planned` that `scope` began, which moves
-/// the default branch back to the commit before the merge unless later
-/// commits need a replay first.
 pub fn begun(planned: super::record::PlannedUnmerge, scope: SpaceId) -> UnmergeRecord {
     UnmergeRecord {
         target: planned.latest().then(|| planned.previous.clone()),
@@ -90,7 +75,6 @@ pub fn begun(planned: super::record::PlannedUnmerge, scope: SpaceId) -> UnmergeR
     }
 }
 
-/// How `event` changes the unmerge of `record` that stands at `state`.
 pub fn decide(state: UnmergeState, record: &UnmergeRecord, event: &Event<'_>) -> Result<Decision> {
     match event {
         Event::Take => Ok(taken(state, record)),
@@ -112,12 +96,10 @@ pub fn decide(state: UnmergeState, record: &UnmergeRecord, event: &Event<'_>) ->
     }
 }
 
-/// Before the default branch moves, a recorded cancel ends the unmerge.
 fn ends_cancelled(state: UnmergeState, record: &UnmergeRecord) -> bool {
     record.cancelled && matches!(state, UnmergeState::Starting | UnmergeState::Replaying)
 }
 
-/// A worker that begins takes the unmerge's first step.
 fn taken(state: UnmergeState, record: &UnmergeRecord) -> Decision {
     if ends_cancelled(state, record) {
         return Decision::end(Ending::Cancelled);
@@ -131,8 +113,6 @@ fn taken(state: UnmergeState, record: &UnmergeRecord) -> Decision {
     }
 }
 
-/// The step of `state` took effect as `took` says. A replay that a cancel
-/// came during ends the unmerge before the default branch moves.
 fn reported(state: UnmergeState, record: &UnmergeRecord, took: &Took) -> Result<Decision> {
     use UnmergeState::{Finishing, Moving, Replaying, Starting};
     Ok(match (state, took) {
@@ -152,8 +132,6 @@ fn reported(state: UnmergeState, record: &UnmergeRecord, took: &Took) -> Result<
     })
 }
 
-/// A failed replay or move changed nothing. A failed last step leaves the
-/// default branch moved, which its message says.
 fn failed(state: UnmergeState, record: &UnmergeRecord, message: &str) -> Decision {
     let message = match state {
         UnmergeState::Finishing => format!(
@@ -167,9 +145,6 @@ fn failed(state: UnmergeState, record: &UnmergeRecord, message: &str) -> Decisio
     Decision::end(Ending::Failed { message })
 }
 
-/// Until the default branch moves, a cancel ends the unmerge as its worker
-/// next asks for a step or reports its replay. From the move on, the
-/// unmerge finishes.
 fn cancelled(state: UnmergeState, record: &UnmergeRecord) -> Decision {
     match state {
         UnmergeState::Starting | UnmergeState::Replaying => Decision::stay().with(UnmergeRecord {
@@ -180,12 +155,10 @@ fn cancelled(state: UnmergeState, record: &UnmergeRecord) -> Decision {
     }
 }
 
-/// How the unmerge of `record` goes on without the worker that took the
-/// step of `state`, which may have had its effect. A move leaves the
-/// default branch at the tip the unmerge planned for or at its target, and
-/// repeats from either, since the move step finishes a move that took
-/// effect; anywhere else, something else moved the branch, and the unmerge
-/// ends without undoing what it finds there.
+/// A move leaves the default branch at the tip the unmerge planned for or at
+/// its target, and repeats from either, since the move step finishes a move
+/// that took effect; anywhere else, something else moved the branch, and the
+/// unmerge ends without undoing what it finds there.
 fn recovered(state: UnmergeState, record: &UnmergeRecord, default: Option<&CommitId>) -> Decision {
     if ends_cancelled(state, record) {
         return Decision::end(Ending::Cancelled);
@@ -206,13 +179,10 @@ fn recovered(state: UnmergeState, record: &UnmergeRecord, default: Option<&Commi
     }
 }
 
-/// Whether `worker` is the worker that carries out the unmerge of
-/// `record`, whose steps alone the unmerge takes.
 pub fn carries(record: &UnmergeRecord, worker: &str) -> bool {
     record.worker.as_deref() == Some(worker)
 }
 
-/// What the finished unmerge of `record` in the workspace `workspace` did.
 pub fn unmerged(workspace: SpaceId, record: &UnmergeRecord) -> Result<Unmerged> {
     let planned = &record.planned;
     let Some(commit) = record.target.clone() else {
@@ -234,7 +204,6 @@ pub fn unmerged(workspace: SpaceId, record: &UnmergeRecord) -> Result<Unmerged> 
     })
 }
 
-/// Why a cancelled unmerge changed nothing.
 pub fn cancellation(record: &UnmergeRecord) -> String {
     format!(
         "the unmerge was cancelled before it moved {}, so nothing changed",

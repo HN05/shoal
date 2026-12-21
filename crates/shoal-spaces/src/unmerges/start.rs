@@ -13,10 +13,6 @@ use super::record::PlannedUnmerge;
 use crate::{Spaces, daemon::Daemon, git, log, model::Workspace, scope::Caller};
 
 impl Spaces {
-    /// Plan the unmerge of `workspace`'s latest local merge, which `caller`
-    /// may need approval for, record it, and start its worker, which acts
-    /// as `caller` in `env`. Returns the ID of the operation callers follow,
-    /// whichever worker carries the unmerge out.
     pub(crate) async fn start_unmerge(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -37,8 +33,8 @@ impl Spaces {
         (self.start_unmerge_worker(daemon, (unmerge, workspace), claim, env, caller)).await
     }
 
-    /// The unmerge's plan, read under the repository's Git gate so that no
-    /// merge or unmerge changes the default branch meanwhile.
+    /// Read under the repository's Git gate so that no merge or unmerge changes
+    /// the default branch meanwhile.
     async fn plan_unmerge(
         &self,
         daemon: &dyn Daemon,
@@ -52,11 +48,8 @@ impl Spaces {
         Ok(PlannedUnmerge::of(&plan, branch.is_none()))
     }
 
-    /// Start the first worker of the unmerge `id` in `workspace`, which this
-    /// run holds `claim` for, acting as `caller`, and return the ID of its
-    /// operation. The operation replaces a worker it loses until the
-    /// unmerge ends, which releases the claim. A worker that does not start
-    /// forgets the unmerge.
+    /// The operation replaces a worker it loses until the unmerge ends, which
+    /// releases the claim. A worker that does not start forgets the unmerge.
     pub(super) async fn start_unmerge_worker(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -91,8 +84,6 @@ impl Spaces {
     }
 }
 
-/// A claim of its own under which one daemon run carries out an unmerge's
-/// steps.
 pub(super) fn step_claim() -> Wanted {
     let subject = format!("unmerge:{}", uuid::Uuid::new_v4());
     Wanted::exclusive(ClaimKind::OperationStep, [subject])

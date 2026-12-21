@@ -7,9 +7,8 @@ use crate::notifications::{About, AlertKind};
 use crate::{Spaces, daemon::Daemon, log};
 
 impl Spaces {
-    /// How the operation of the unmerge of `record` in `workspace` ends
-    /// once it ended with `ending`. The space that began an unmerge a
-    /// restart cut off hears of its end, since no caller follows it.
+    /// No caller follows an unmerge a restart cut off, so the space that began
+    /// it hears of its end.
     pub(super) async fn end_unmerge(
         &self,
         daemon: &dyn Daemon,

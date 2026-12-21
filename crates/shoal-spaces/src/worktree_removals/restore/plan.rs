@@ -4,7 +4,6 @@ use shoal_store::State;
 
 use super::super::records::{KeptAccess, KeptWorker, RemovedWorktree};
 
-/// Who a removed worktree opens again for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Plan {
     pub(super) opener: Opener,
@@ -12,9 +11,7 @@ pub(super) struct Plan {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Opener {
-    /// The worker, a chat whose agent never ran, works there again.
     Worker(KeptWorker),
-    /// A space with access holds the worktree as it opens.
     Holder(KeptAccess),
 }
 
@@ -27,11 +24,9 @@ impl Opener {
     }
 }
 
-/// The worker works in the worktree again when it is a chat whose agent
-/// never ran, as `agentless` says, since no session has to move there.
-/// Otherwise `caller`'s space opens it when it held the worktree, else the
-/// first space left that did. Refuses a worktree no space left held, which
-/// nothing would keep.
+/// A chat whose agent never ran works in the worktree again, since no session
+/// has to move there. A worktree no space left held is refused, since nothing
+/// would keep it.
 pub(super) fn plan(
     state: &State,
     removed: &RemovedWorktree,
@@ -63,8 +58,6 @@ pub(super) fn plan(
     })
 }
 
-/// The spaces the restore of `removed` gives access back to, one of which
-/// its caller must control.
 pub(crate) fn spaces_left(state: &State, removed: &RemovedWorktree) -> Vec<SpaceId> {
     (removed.accesses.iter())
         .map(|access| access.space_id.clone())

@@ -14,8 +14,6 @@ use crate::stand_in::Fixture;
 /// A generous guard against a hang; no test waits this long when it passes.
 const HANG: Duration = Duration::from_secs(60);
 
-/// The plan of an unmerge whose merge is the latest commit on `main`, or
-/// with `later` commits after it, one that a replay moves.
 pub(crate) fn planned(later: bool) -> PlannedUnmerge {
     PlannedUnmerge {
         repository_id: "repo-1".into(),
@@ -31,8 +29,6 @@ pub(crate) fn planned(later: bool) -> PlannedUnmerge {
     }
 }
 
-/// The record of an unmerge of `planned` that the worker `worker-1`
-/// carries out for the user.
 pub(crate) fn record(later: bool) -> UnmergeRecord {
     UnmergeRecord {
         worker: Some("worker-1".to_owned()),
@@ -40,8 +36,6 @@ pub(crate) fn record(later: bool) -> UnmergeRecord {
     }
 }
 
-/// A record that keeps everything an unmerge records, then one that keeps
-/// only its plan and scope.
 pub(crate) fn samples() -> Vec<UnmergeRecord> {
     let planned = json!({"repository_id": "repo-1", "default_branch": "main",
         "checkout": "/repo", "merge": 3, "branch": "topic", "source": "aaaa",
@@ -56,8 +50,6 @@ pub(crate) fn samples() -> Vec<UnmergeRecord> {
         .into()
 }
 
-/// The worker attempt `number` of the operation `operation`, once the
-/// operation starts it.
 pub(crate) async fn worker(manager: &Fixture, operation: &str, number: u64) -> Fake {
     let entry = manager.spaces.operations.get(operation).unwrap();
     let mut changed = entry.watch();
@@ -80,8 +72,6 @@ pub(crate) async fn ended(manager: &Fixture, operation: &str) -> Ended {
         .expect("the operation is kept")
 }
 
-/// Carry out the unmerge of `operation` as its first worker would, and
-/// return what it undid, or why it did not.
 pub(crate) async fn run(manager: &Fixture, operation: &str) -> Result<Unmerged> {
     let worker = worker(manager, operation, 1).await;
     let daemon = manager.daemon();

@@ -1,4 +1,3 @@
-//! The worktree step: adding the worktree a start asks for to its space.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
@@ -17,10 +16,7 @@ use crate::{
 };
 
 pub enum Worktree<'a> {
-    /// A new worktree, or the workspace on its branch, its PR head or the
-    /// record it names.
     Opening(Box<Opening<'a>>),
-    /// The worktree of a child a workspace creates below it.
     Child(Child),
 }
 
@@ -31,8 +27,6 @@ pub struct Opening<'a> {
     pub parent: SpaceId,
 }
 
-/// On the new branch `name` from `base`, or a copy of `copy`, on `name` or a
-/// branch named after the copied one's.
 pub struct Child {
     pub name: Option<String>,
     pub copy: Option<CopySource>,
@@ -41,10 +35,8 @@ pub struct Child {
 }
 
 impl Spaces {
-    /// Adds `worktree` to the new space `new`, which it records with the
-    /// worktree in one transaction, or opens the existing workspace that
-    /// has it instead. A scoped `caller` takes over no workspace outside its
-    /// scope.
+    /// Records the new space with the worktree in one transaction. A scoped
+    /// `caller` takes over no workspace outside its scope.
     pub(super) async fn add_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -104,10 +96,7 @@ impl Spaces {
         (self.create_copy(daemon, repository, &copy, CopyPlace::Branch(name), new)).await
     }
 
-    /// A new or existing branch gets a worktree its preparation creates. A
-    /// workspace on that branch or its PR head, or the recorded one it
-    /// names, is opened instead and keeps its place. A scoped `caller` takes
-    /// over no workspace outside its subtree.
+    /// A scoped `caller` takes over no workspace outside its subtree.
     async fn open_for_start(
         &self,
         daemon: &dyn Daemon,
@@ -119,7 +108,6 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<OpenedWorkspace> {
         let placed = base.is_some() || new.path.is_some() || new.git_profile.is_some();
-        // A new worktree waits for the preparation the start runs.
         let new = NewWorkspace {
             pending: !matches!(start, WorkspaceStart::Workspace(_)),
             ..new
@@ -205,8 +193,6 @@ impl Spaces {
 }
 
 impl Spaces {
-    /// A new workspace at `base`, else at the default branch's head, without
-    /// a branch or setup.
     async fn open_at_commit(
         &self,
         daemon: &dyn Daemon,

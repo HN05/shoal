@@ -1,5 +1,3 @@
-//! A workspace's unmerge, which the daemon records step by step, as
-//! `docs/design/git.md` (Unmerge) describes.
 pub(crate) mod decide;
 mod finish;
 mod operation;

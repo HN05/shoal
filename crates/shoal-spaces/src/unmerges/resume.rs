@@ -8,9 +8,6 @@ use super::start::step_claim;
 use crate::{Spaces, daemon::Daemon, log};
 
 impl Spaces {
-    /// Recover each unmerge an earlier daemon run left unfinished, from the
-    /// step it recorded and where the default branch stands, with a new
-    /// operation whose workers act in the scope that began it.
     pub async fn resume_unmerges(&self, daemon: &Arc<dyn Daemon>) {
         let unmerges = match operation::all(&self.store.state()) {
             Ok(unmerges) => unmerges,
@@ -27,8 +24,6 @@ impl Spaces {
         }
     }
 
-    /// Recover `cut_off` under a claim of this run, once its write re-reads
-    /// it and finds it still unclaimed.
     async fn resume_unmerge(&self, daemon: &Arc<dyn Daemon>, cut_off: Unmerging) -> Result<()> {
         let default = self.unmerge_default_commit(&**daemon, &cut_off).await?;
         let id = cut_off.id;

@@ -1,6 +1,3 @@
-//! A new space's preparation, the only step after its recording that
-//! depends on its worktree. A space without one has none; a new worktree's
-//! creates and sets it up unless it waits first.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::sync::Arc;
@@ -17,9 +14,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The agent is queued as `admission` says. Returns the space as the
-    /// start left it, before a preparation changes it, and how its agent
-    /// starts.
     pub(super) async fn prepare_space(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -61,18 +55,12 @@ impl Spaces {
         Ok((workspace.into(), Started::Preparing { operation, reused }))
     }
 
-    /// Whether the preparation of `workspace` waits for another space,
-    /// whatever its agent waits for: the branch of its base space, or the
-    /// preparation of the workspace it copies.
     async fn waits_for_space(&self, workspace: &Workspace) -> Result<bool> {
         let id = &workspace.id;
         Ok(self.pending_base_space(id).await?.is_some()
             || self.unprepared_copy_source(id).await?.is_some())
     }
 
-    /// Skipped while it `may_wait` and what it waits for holds it. Returns
-    /// the workspace as the start left it, before its preparation changes
-    /// it, and the preparation's operation once it starts.
     async fn begin_preparation(
         &self,
         daemon: &Arc<dyn Daemon>,

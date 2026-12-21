@@ -1,6 +1,3 @@
-//! The name of a new space: the one the start names, else its issue's
-//! title, else the title of the PR a workspace opens at its head or links,
-//! else its home's.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -10,7 +7,6 @@ use super::{Preparing, StartIssue, Worktree, home::Home};
 use crate::{config::modes::ModeName, log, protocol::operations::WorkspaceStart};
 
 impl Spaces {
-    /// `None` for a workspace named after its branch.
     pub(super) async fn start_name(
         &self,
         daemon: &dyn Daemon,
@@ -22,8 +18,6 @@ impl Spaces {
         if named.is_some() {
             return Ok(named);
         }
-        // The name a title without a word that names gives, which says
-        // what the start opens.
         let fallback = match home.opens_worktree() {
             true => "workspace",
             false => "chat",
@@ -38,8 +32,6 @@ impl Spaces {
         self.home_name(daemon, home, &mode).await
     }
 
-    /// A PR that cannot be read leaves the workspace named after its branch,
-    /// and linking it reports why.
     async fn opened_pull_title(
         &self,
         daemon: &dyn Daemon,

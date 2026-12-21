@@ -1,6 +1,3 @@
-//! Routes from what a waiting preparation reads in this subsystem to the
-//! workspace it prepares: its own record, its space's blockers, and the
-//! base space or copied workspace its creation waits on.
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
 
@@ -25,8 +22,6 @@ pub fn interests() -> [Interest; 5] {
     ]
 }
 
-/// The workspaces whose waiting preparation `changes` names, each by the
-/// [`SpaceKind`] key its routes give; `None` for every one.
 pub(super) fn changed_workspaces(changes: &Changes) -> Option<BTreeSet<SpaceId>> {
     let Changes::Keys(keys) = changes else {
         return None;
@@ -37,8 +32,6 @@ pub(super) fn changed_workspaces(changes: &Changes) -> Option<BTreeSet<SpaceId>>
     Some(spaces.collect())
 }
 
-/// A change to a record of `K` reaches the space it belongs to, while that
-/// space's preparation waits.
 struct Own<K>(PhantomData<K>);
 
 impl<K: Kind> Route for Own<K> {
@@ -53,8 +46,6 @@ impl<K: Kind> Route for Own<K> {
     }
 }
 
-/// A change to a space, a record of `K` keyed by the space, reaches the
-/// waiting preparations whose creation waits on it.
 struct Awaited<K>(PhantomData<K>);
 
 impl<K: Kind> Route for Awaited<K> {
@@ -71,8 +62,6 @@ impl<K: Kind> Route for Awaited<K> {
     }
 }
 
-/// A change to a record of `K` keyed by a worktree reaches the waiting
-/// preparations whose creation waits on a space working in it.
 struct AwaitedWorktree<K>(PhantomData<K>);
 
 impl<K: Kind> Route for AwaitedWorktree<K> {
@@ -92,7 +81,6 @@ fn waits(state: &State, space: &SpaceId) -> bool {
     records::of(state, space).is_some()
 }
 
-/// The workspaces whose waiting preparation's creation waits on `space`.
 fn awaiting(state: &State, space: &SpaceId) -> Vec<SpaceId> {
     (state.all::<WaitingKind>())
         .map(|waiting| &waiting.workspace_id)

@@ -12,20 +12,16 @@ use super::decide::{self, Decision, Event, Next};
 use super::record::{UnmergeRecord, UnmergeState, UnmergeSteps};
 use crate::space_operations::{SpaceOperation, SpaceOperationRecord, SpaceOperations};
 
-/// An unmerge as its operation records it.
 #[derive(Debug, Clone)]
 pub(super) struct Unmerging {
     pub(super) id: OperationId,
     pub(super) workspace: SpaceId,
     pub(super) state: UnmergeState,
     pub(super) record: UnmergeRecord,
-    /// The claim under which this daemon run carries it out; none for one
-    /// a restart cut off.
     pub(super) claim: Option<ClaimId>,
 }
 
 impl Unmerging {
-    /// Refuses a state the kind lacks, and a record of another kind.
     fn read(operation: &SpaceOperationRecord) -> Result<Self> {
         let (id, kind) = (operation.id, operation.kind);
         let SpaceOperation::Unmerge(record) = &operation.record else {
@@ -40,14 +36,12 @@ impl Unmerging {
         })
     }
 
-    /// The operation its callers follow, whichever worker carries it out.
     fn operation(&self) -> Result<Option<&str>> {
         let worker = self.record.worker.as_deref();
         worker.map(|worker| Ok(worker_id(worker)?.0)).transpose()
     }
 }
 
-/// What a decision left of an unmerge.
 #[derive(Debug)]
 pub(super) enum Applied {
     Stands(Box<Unmerging>),
@@ -58,7 +52,6 @@ pub(super) enum Applied {
     },
 }
 
-/// The unmerge `id`, while it runs.
 pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Unmerging>> {
     (operation_kinds::get::<SpaceOperations>(state, id))
         .filter(|operation| operation.kind == SpaceOperationKind::Unmerge)
@@ -66,7 +59,6 @@ pub(super) fn recorded(state: &State, id: OperationId) -> Result<Option<Unmergin
         .transpose()
 }
 
-/// Every unmerge that runs, oldest first.
 pub(super) fn all(state: &State) -> Result<Vec<Unmerging>> {
     let kind = SpaceOperationKind::Unmerge;
     (operation_kinds::of_kind::<SpaceOperations>(state, kind).into_iter())
@@ -74,9 +66,8 @@ pub(super) fn all(state: &State) -> Result<Vec<Unmerging>> {
         .collect()
 }
 
-/// Record the unmerge of `record` in `workspace`, claimed by this daemon
-/// run under `claim` in the same write, so that restart recovery never
-/// finds it unclaimed while it starts.
+/// Claimed in the same write, so that restart recovery never finds it unclaimed
+/// while it starts.
 pub(super) fn begin(
     tx: &Write<'_>,
     workspace: &SpaceId,
@@ -90,9 +81,6 @@ pub(super) fn begin(
     Ok(id)
 }
 
-/// Recover the unmerge `id`, which an earlier daemon run left, while the
-/// default branch stands at `default`, and claim it under `claim` where it
-/// goes on. Leaves one that is gone, or that this run claimed already.
 pub(super) fn restart(
     tx: &Write<'_>,
     id: OperationId,
@@ -116,8 +104,6 @@ pub(super) fn restart(
     }))
 }
 
-/// Record the worker operation `worker`, reserved under `claim`, as the one
-/// that carries out the unmerge `id`, which that claim holds.
 pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> Result<()> {
     let mut record = claimed(&tx.state(), id, claim)?.record;
     ensure!(record.worker.is_none(), "unmerge {id} already has a worker");
@@ -125,7 +111,6 @@ pub fn assign(tx: &Write<'_>, id: OperationId, claim: ClaimId, worker: &str) -> 
     SpaceOperations::rewrite(tx, id, SpaceOperation::Unmerge(Box::new(record)))
 }
 
-/// The unmerge `id`, which `claim` carries out.
 fn claimed(state: &State, id: OperationId, claim: ClaimId) -> Result<Unmerging> {
     let unmerging = recorded(state, id)?.with_context(|| format!("no unmerge {id} runs"))?;
     ensure!(
@@ -135,8 +120,6 @@ fn claimed(state: &State, id: OperationId, claim: ClaimId) -> Result<Unmerging> 
     Ok(unmerging)
 }
 
-/// The unmerge `id`, which the worker of `binding` carries out. Refuses a
-/// worker that a replacement took over from.
 pub(super) fn bound(state: &State, id: OperationId, binding: &Binding) -> Result<Unmerging> {
     let unmerging = claimed(state, id, binding.claim)?;
     ensure!(
@@ -147,10 +130,6 @@ pub(super) fn bound(state: &State, id: OperationId, binding: &Binding) -> Result
     Ok(unmerging)
 }
 
-/// The unmerge that the worker `worker` carries out, with the binding its
-/// steps check. Refuses a worker no unmerge records as its current one,
-/// such as one a replacement took over from or one an earlier daemon run
-/// started.
 pub(super) fn of_worker(state: &State, worker: &str) -> Result<(Unmerging, Binding)> {
     let unmerging = (all(state)?.into_iter())
         .find(|unmerging| decide::carries(&unmerging.record, worker))
@@ -164,8 +143,6 @@ pub(super) fn of_worker(state: &State, worker: &str) -> Result<(Unmerging, Bindi
     Ok((unmerging, binding))
 }
 
-/// Record `next` as the worker that carries out the unmerge `id` in place
-/// of the worker of `previous`.
 pub(super) fn replace(
     tx: &Write<'_>,
     id: OperationId,
@@ -177,8 +154,6 @@ pub(super) fn replace(
     SpaceOperations::rewrite(tx, id, SpaceOperation::Unmerge(Box::new(record)))
 }
 
-/// Decide what `event` changes of the unmerge `id`, which the worker of
-/// `binding` carries out, and record it.
 pub(super) fn step(
     tx: &Write<'_>,
     id: OperationId,
@@ -189,9 +164,6 @@ pub(super) fn step(
     change(tx, &unmerging, event)
 }
 
-/// Cancel the unmerge that callers follow as the operation `operation`;
-/// `None` when no unmerge is followed as it. Whether the cancel ends it
-/// before the default branch moves otherwise.
 pub(super) fn cancel(tx: &Write<'_>, operation: &str) -> Result<Option<bool>> {
     let mut unmerges = all(&tx.state())?.into_iter();
     let Some(unmerging) = unmerges.find(|unmerging| {
@@ -208,21 +180,16 @@ pub(super) fn cancel(tx: &Write<'_>, operation: &str) -> Result<Option<bool>> {
     }))
 }
 
-/// Forget the unmerge `id`, whose worker never started.
 pub(super) fn forget(tx: &Write<'_>, id: OperationId) {
     SpaceOperations::finish(tx, id);
 }
 
-/// Decide what `event` changes of `unmerging`, record it, and return the
-/// decision with what it left.
 fn change(tx: &Write<'_>, unmerging: &Unmerging, event: &Event<'_>) -> Result<(Decision, Applied)> {
     let decision = decide::decide(unmerging.state, &unmerging.record, event)?;
     let applied = apply(tx, unmerging, decision.clone())?;
     Ok((decision, applied))
 }
 
-/// Record what `decision` changed of `unmerging`, forgetting an unmerge
-/// that ended.
 fn apply(tx: &Write<'_>, unmerging: &Unmerging, decision: Decision) -> Result<Applied> {
     let id = unmerging.id;
     let record = decision.record.unwrap_or_else(|| unmerging.record.clone());

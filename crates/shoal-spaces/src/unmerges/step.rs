@@ -10,9 +10,6 @@ use super::record::UnmergeState;
 use crate::{Spaces, daemon::Daemon, git, model::UnmergePlan, repository::Selector};
 
 impl Spaces {
-    /// Take the step the unmerge that the worker `worker` carries out
-    /// stands at, record how it went, and answer whether the unmerge goes
-    /// on. Refuses a worker that a replacement took over from.
     pub async fn step_unmerge(&self, daemon: &dyn Daemon, worker: &str) -> Result<UnmergeStepped> {
         let (unmerging, binding) = operation::of_worker(&self.store.state(), worker)?;
         let id = unmerging.id;
@@ -32,10 +29,6 @@ impl Spaces {
         self.finish_unmerge_step(daemon, &binding, applied).await
     }
 
-    /// Cancel the unmerge that callers follow as the operation `operation`,
-    /// which ends it until the default branch moves; `None` when no
-    /// unmerge is followed as it. Whether its worker is interrupted
-    /// otherwise.
     pub async fn cancel_unmerge(&self, operation: &str) -> Result<Option<bool>> {
         let operation = operation.to_owned();
         (self.store)
@@ -43,8 +36,6 @@ impl Spaces {
             .await
     }
 
-    /// Record what a worker's request for a step, or with `took` how the
-    /// step went, changes of the unmerge `id`.
     async fn record_unmerge_event(
         &self,
         id: OperationId,
@@ -82,8 +73,6 @@ impl Spaces {
         Ok(UnmergeStepped::Ended)
     }
 
-    /// Take the step `unmerging` stands at under the repository's Git
-    /// gate. A failure is the step's.
     async fn take_unmerge_step(&self, daemon: &dyn Daemon, unmerging: &Unmerging) -> Took {
         match self.unmerge_step_effect(daemon, unmerging).await {
             Ok(took) => took,
@@ -119,10 +108,9 @@ impl Spaces {
         })
     }
 
-    /// Move the default branch of `plan` to `target`, unless a move cut
-    /// off after its effect left it there, and rewrite the merge records
-    /// to match while the caller still holds the Git gate, so that no merge
-    /// in between changes what they read.
+    /// Rewrites the merge records while the caller still holds the Git gate, so
+    /// that no merge in between changes what they read. A move cut off after
+    /// its effect left the branch at `target` already.
     async fn move_default_branch(&self, plan: &UnmergePlan, target: &CommitId) -> Result<()> {
         let default = &plan.default_branch;
         let now = git::status::local_branch_commit(&plan.repo.path, default).await?;
@@ -133,8 +121,6 @@ impl Spaces {
         Ok(())
     }
 
-    /// The plan the Git steps of `unmerging` take, with its workspace and
-    /// repository as they are recorded now.
     async fn unmerge_plan(
         &self,
         daemon: &dyn Daemon,
@@ -147,8 +133,6 @@ impl Spaces {
         Ok(planned.plan(workspace, repo.await?))
     }
 
-    /// Where the default branch of `unmerging` stands now, read under the
-    /// repository's Git gate; none once the branch is gone.
     pub(super) async fn unmerge_default_commit(
         &self,
         daemon: &dyn Daemon,

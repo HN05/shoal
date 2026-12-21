@@ -16,7 +16,6 @@ use shoal_daemon_base::callers::Access;
 use shoal_daemon_base::operations::fake;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Start a new workspace on branch `name` from `base`, without an agent.
 async fn start(
     manager: &Fixture,
     repository: &Repository,
@@ -32,7 +31,6 @@ async fn start(
     start_opening(manager, repository, opening).await
 }
 
-/// Start the workspace `opening` names, without an agent.
 async fn start_opening(
     manager: &Fixture,
     repository: &Repository,
@@ -51,7 +49,6 @@ async fn start_opening(
         .unwrap()
 }
 
-/// A preparation that queues no agent.
 fn without_agent() -> Preparing<LaunchRequest> {
     Preparing {
         issue: None,
@@ -70,8 +67,6 @@ async fn read(manager: &Fixture, workspace: &Workspace) -> Workspace {
     manager.spaces.workspace_by_id(&workspace.id).await.unwrap()
 }
 
-/// Record `assignment` as the `--permission` given to the worker of
-/// `workspace`.
 async fn give(manager: &Fixture, workspace: &Workspace, assignment: &str) {
     let given = PermissionsConfig::assigned(&[assignment.to_owned()]).unwrap();
     let id = workspace.id.clone();
@@ -84,7 +79,6 @@ async fn give(manager: &Fixture, workspace: &Workspace, assignment: &str) {
         .unwrap();
 }
 
-/// The scoped caller of `workspace`'s agent.
 fn scoped(workspace: &Workspace) -> Caller {
     Caller {
         space_id: workspace.id.clone(),
@@ -110,7 +104,6 @@ async fn a_start_records_the_workspace_and_leaves_its_worktree_to_its_preparatio
         panic!("expected a preparation: {:?}", worker.order);
     };
     assert!(steps.setup);
-    // The preparation creates it first.
     let selector = SpaceSelector::id(&workspace.id);
     let created = manager
         .spaces
@@ -186,7 +179,6 @@ async fn a_failed_worktree_stays_pending_for_a_retried_preparation() {
     let workspace = read(&manager, &started.workspace).await;
     assert_eq!(workspace.state, WorkspaceState::Failed);
     assert!(workspace.checkout.is_pending());
-    // Once its base exists, a retry creates it.
     git(&repository.path, &["branch", "later"]);
     let created = manager
         .spaces
@@ -220,7 +212,6 @@ async fn a_workspace_without_its_worktree_yet_goes_with_its_record() {
         .await
         .unwrap();
     assert!(manager.spaces.workspace(&selector).await.is_err());
-    // Its branch was never created, so no removal kept it.
     let branches = git(&repository.path, &["branch", "--list", "child"]);
     assert_eq!(branches.trim(), "");
 }
@@ -326,7 +317,6 @@ async fn a_scoped_start_gives_its_agent_only_permissions_the_caller_holds() {
         )
         .await;
     assert!(refused.is_err(), "{refused:?}");
-    // Refused before anything was created.
     let workspaces = manager.spaces.list_workspaces().await.unwrap();
     assert_eq!(workspaces.len(), 1, "{workspaces:?}");
 }

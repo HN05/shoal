@@ -17,8 +17,6 @@ use crate::unmerges::record::UnmergeState;
 use crate::unmerges::tests::{ended, outcome, worker};
 use crate::workspace::merge::unmerge::tests::Fixture;
 
-/// A fixture whose workspace `worker` merged into `main`, with the commit
-/// `main` stood at before.
 async fn merged() -> (Fixture, Workspace, String) {
     let f = Fixture::new().await;
     let workspace = f.add("worker", "feature").await;
@@ -36,7 +34,6 @@ async fn start(f: &Fixture, workspace: &Workspace) -> String {
     starting.await.unwrap()
 }
 
-/// The unmerge of `workspace`, which has at most one.
 fn recorded(f: &Fixture, workspace: &Workspace) -> Option<Unmerging> {
     let mut unmerges = operation::all(&f.manager.store.state()).unwrap();
     unmerges.retain(|unmerging| unmerging.workspace == workspace.id);
@@ -54,8 +51,6 @@ async fn step(f: &Fixture, worker: &str) -> anyhow::Result<UnmergeStepped> {
         .await
 }
 
-/// Record that the worker `worker` asked for the step of the unmerge `id`,
-/// whose effect never follows, as when the step is cut off.
 async fn ask_only(f: &Fixture, id: OperationId, worker: &str) {
     let unmerging = operation::recorded(&f.manager.store.state(), id)
         .unwrap()

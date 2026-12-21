@@ -1,4 +1,3 @@
-//! Linking the issue a space starts on, before its agent runs.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::daemon::OpenIssue;
@@ -16,9 +15,6 @@ use crate::{
 };
 use shoal_ids::space_ids::SpaceId;
 
-/// By its URL, with the title and labels it was read open with, unless a
-/// launch that names the space could not read it, and whether the start
-/// takes it on while other spaces work it.
 pub struct StartIssue {
     pub url: ItemRef,
     pub title: Option<String>,
@@ -40,7 +36,6 @@ impl From<OpenIssue> for StartIssue {
 }
 
 impl From<&StartIssue> for LaunchIssue {
-    /// Titled by its URL where it was not read.
     fn from(issue: &StartIssue) -> Self {
         Self {
             url: issue.url.clone(),
@@ -51,10 +46,8 @@ impl From<&StartIssue> for LaunchIssue {
 }
 
 impl Spaces {
-    /// Refuses before anything is recorded where other spaces work the
-    /// `issue` that a new space below `parent` takes on, unless its claim
-    /// shares it. A workspace the start reopens is no new space, and the
-    /// link's own check decides its claim.
+    /// A workspace the start reopens is no new space, and the link's own check
+    /// decides its claim.
     pub(super) async fn check_start_claim(
         &self,
         daemon: &dyn Daemon,
@@ -74,8 +67,6 @@ impl Spaces {
         .await
     }
 
-    /// Tells the starter what that warns of, and returns it. A new space
-    /// whose issue cannot be linked is removed.
     pub(super) async fn link_start_issue(
         &self,
         daemon: &dyn Daemon,
@@ -114,8 +105,6 @@ impl Spaces {
         Ok(warnings)
     }
 
-    /// The starter is the agent of the nearest space above with one, else
-    /// the user.
     pub async fn tell_start_warnings(
         &self,
         daemon: &dyn Daemon,
@@ -130,7 +119,6 @@ impl Spaces {
         self.notify(daemon, notice).await;
     }
 
-    /// Nothing ran in it yet.
     async fn discard_new(&self, daemon: &dyn Daemon, space: &Space) {
         let removal = self
             .remove_selected(

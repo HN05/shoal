@@ -1,5 +1,3 @@
-//! Telling a start's caller of its failed preparation, naming `shoal setup`,
-//! which retries it, and what removes the workspace.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_selectors::Selector;
@@ -18,8 +16,7 @@ use crate::{
 };
 
 impl Spaces {
-    /// Tells the coordinator, the agent of the nearest space above with one,
-    /// or else the user. A preparation that waits is told of once it starts.
+    /// A preparation that waits is told of once it starts.
     pub(crate) fn report_preparation_failure(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -39,8 +36,6 @@ impl Spaces {
         });
     }
 
-    /// Does nothing once the workspace is gone. The failure of a worktree
-    /// the space writes without working there names that worktree.
     pub(crate) async fn tell_preparation_failure(
         &self,
         daemon: &dyn Daemon,

@@ -25,7 +25,6 @@ fn kept(space: &str, access: Access, hold: bool) -> KeptAccess {
     }
 }
 
-/// Seeds chats named `chats` and returns the plan of `removed`.
 fn planned(
     chats: &[&str],
     removed: &RemovedWorktree,
