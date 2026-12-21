@@ -57,7 +57,7 @@ fn machine_listings_read_the_selected_daemons_work_and_events() {
 }
 
 #[test]
-fn machine_leases_omit_spaces_outside_the_coordinators_scope() {
+fn a_coordinator_reads_another_machine_s_whole_log_but_not_unscoped_leases_or_alerts() {
     let tree = tree_across_machines();
     workspace(&tree.laptop, "unrelated");
     let token = scope_of(&tree.hub, &tree.coordinator);
@@ -69,14 +69,22 @@ fn machine_leases_omit_spaces_outside_the_coordinators_scope() {
         panic!("{leases}");
     };
     assert_eq!(held["workspace"]["id"], tree.child, "{held}");
-    for args in [&["log"][..], &["alert", "list"]] {
-        let mut command = tree.hub.command();
-        command.env("SHOAL_SCOPE_TOKEN", &token).args(args);
-        let denied = tree.hub.output(command.args(["--machine", "m2"]));
-        assert!(!denied.status.success(), "{}", printed(&denied));
-        let reason = printed(&denied).to_string();
-        assert!(reason.contains("notifications"), "{reason}");
-    }
+    let mut command = tree.hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", &token);
+    let log = tree.hub.output(command.args(["log", "--machine", "m2"]));
+    let shown = printed(&log).to_string();
+    assert!(
+        log.status.success() && shown.contains("unrelated"),
+        "{shown}"
+    );
+    let mut command = tree.hub.command();
+    command.env("SHOAL_SCOPE_TOKEN", &token);
+    let denied = tree
+        .hub
+        .output(command.args(["alert", "list", "--machine", "m2"]));
+    assert!(!denied.status.success(), "{}", printed(&denied));
+    let reason = printed(&denied).to_string();
+    assert!(reason.contains("notifications"), "{reason}");
 }
 
 #[test]

@@ -1,16 +1,14 @@
 //! The logs requests read, a space's or Shoal's own, within the caller's
 //! scope.
 use shoal_daemon_base::callers::reach::{Need, Reading};
-use shoal_daemon_base::permitted_actions::Action;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     log::{LogEntry, LogFilter, LogTopic},
     space_names::SpaceSelector,
 };
 
-use crate::config::permissions::PermissionKey;
 use crate::daemon::notifications::{About, AlertKind};
 use crate::daemon::{
     Manager,
@@ -54,18 +52,18 @@ impl Manager {
 
     /// Point `selector` at the space whose log a scoped caller reads: one it
     /// reads, or a removed space that was below one. Shoal's log, without a
-    /// space, is the user's.
+    /// space, holds every space's events, so reading it reads space 0.
     pub(in crate::daemon) async fn narrow_to_log(
         &self,
         caller: &Caller,
         selector: &mut Option<SpaceSelector>,
     ) -> Result<()> {
+        let need = Need::Read(Reading::Only);
         let Some(selector) = selector else {
-            let action = Action::new(PermissionKey::Notifications, "Shoal's log");
-            return self
-                .coordination
-                .authorize_action(self, caller, action)
-                .await;
+            return (self.coordination)
+                .ensure_meets(self, caller, &SpaceId::root(), need, &0)
+                .await
+                .context("reading Shoal's log reads space 0");
         };
         let id = self.log_space(selector).await?;
         // A removed space's log is read through the nearest space above it
@@ -74,7 +72,6 @@ impl Manager {
             .nearest_existing(&id)
             .await?
             .unwrap_or_else(SpaceId::root);
-        let need = Need::Read(Reading::Only);
         (self.coordination)
             .ensure_meets(self, caller, &reached, need, selector)
             .await?;

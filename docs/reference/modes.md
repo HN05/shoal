@@ -330,7 +330,8 @@ apply only under a condition:
   ID of the space outside the agent's subtree that it names. The approved
   command reads, or controls, that space and those below it, on any machine,
   without asking again. Control lets it read them too. Lists show only the
-  agent's subtree.
+  agent's subtree. Reading Shoal's log asks to read space 0, and the approved
+  command reads the whole log.
 - `skip_queue` covers `--now`, `--focus`, `queue start` and the queue picker's
   start.
 - `daemon` lets a scoped process take its action only while a daemon of the

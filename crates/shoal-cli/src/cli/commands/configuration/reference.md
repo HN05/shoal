@@ -889,8 +889,7 @@ Each key governs these actions:
 - `skip_queue`: starting agents, commands and jobs ahead of the queue,
   regardless of `max_heavy_agents` and memory.
 - `user_holds`: releasing your holds, and removing the spaces you hold.
-- `notifications`: reading your alerts, Shoal's own log and the inbox's
-  daemon-wide problems.
+- `notifications`: reading your alerts and the inbox's daemon-wide problems.
 - `decide`: deciding the approval requests of the spaces below, as you would.
 - `ci_approve`: approving CI runs that wait for approval.
 - `pr_review`: approving and requesting changes on PRs, as the host's
@@ -908,6 +907,7 @@ Each key governs these actions:
 - `read_any_space`: reading spaces outside the agent's own space and those
   below it, as those below it. Under `"propose"`, a command that reads such a
   space asks once to read it. An agent that controls a space reads it too.
+  It also covers Shoal's log, which holds every space's events.
 - `control_any_space`: acting on spaces outside the agent's own space and
   those below it, as on those below it. Under `"propose"`, a command that
   names such a space asks once to reach it, and lists show only the agent's

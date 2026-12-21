@@ -1,6 +1,8 @@
 use super::*;
+use crate::config::permissions::{Acting, Allowed, PermissionsConfig};
 use crate::daemon::scope::Access;
 use crate::daemon::{events::EventKind, test_support::manager};
+use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::events::{AgentEvent, AgentStateEvent, EventDetails, SpaceEvent};
 use shoal_protocol::model::{EventCause, RefWorktree, SpaceRef};
 use shoal_protocol::state::AgentState;
@@ -184,16 +186,41 @@ async fn a_scoped_caller_reads_the_logs_of_the_spaces_it_reads() {
     assert!(narrowed(&narrow, "plan").await.is_err());
 }
 
-#[tokio::test]
-async fn a_scoped_caller_cannot_read_shoal_s_log() {
+/// Shoal's log as a chat whose agent holds `read_any_space = value` and
+/// `notifications = "deny"` reads it.
+async fn read_shoal_s_log(value: Acting) -> anyhow::Result<()> {
     let (_temp, manager) = manager().await;
-    let caller = Caller {
-        space_id: "plan".into(),
-        execution: None,
-        granted: None,
-        access: Access::Full,
-        vouched: None,
-        device: None,
+    let given = PermissionsConfig {
+        read_any_space: Some(value),
+        notifications: Some(Allowed::Deny),
+        ..Default::default()
     };
-    assert!(manager.narrow_to_log(&caller, &mut None).await.is_err());
+    let chat =
+        crate::daemon::test_support::given_chat(&manager, "reader", "chat", None, None, given);
+    let chat = chat.await.id.to_string();
+    manager.narrow_to_log(&caller(&chat), &mut None).await
+}
+
+#[tokio::test]
+async fn read_any_space_direct_reads_shoal_s_log_without_notifications() {
+    read_shoal_s_log(Acting::Direct).await.unwrap();
+}
+
+#[tokio::test]
+async fn read_any_space_deny_refuses_shoal_s_log_naming_read_any_space() {
+    let refusal = read_shoal_s_log(Acting::Deny).await.unwrap_err();
+    let refusal = format!("{refusal:#}");
+    assert!(refusal.contains("read_any_space"), "{refusal}");
+}
+
+#[tokio::test]
+async fn read_any_space_propose_asks_to_read_space_0_for_shoal_s_log() {
+    let refusal = read_shoal_s_log(Acting::Propose).await.unwrap_err();
+    let asked = refusal.downcast_ref::<OutsideReach>();
+    let spaces: Option<Vec<_>> = asked.map(|asked| {
+        (asked.asking.iter())
+            .filter_map(|asking| asking.space().cloned())
+            .collect()
+    });
+    assert_eq!(spaces, Some(vec![SpaceId::root()]), "{refusal:#}");
 }

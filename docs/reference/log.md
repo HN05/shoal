@@ -105,8 +105,10 @@ keeps its own events.
 
 A scoped caller, such as an agent Shoal launched, reads the log of each space
 it reads, as its [`read_any_space` permission](modes.md#permitted-actions)
-allows, and of a removed space below one. It reads Shoal's log as
-its space's [`notifications` permission](modes.md#permitted-actions) allows.
+allows, and of a removed space below one. Shoal's log holds every space's
+events, so reading it reads space 0, whose subtree is every space, as
+`read_any_space` allows. A caller that reads it reads the whole log, Shoal's
+own events included.
 
 ## Shoal's log
 
@@ -116,7 +118,7 @@ Each line names its space after the time, and Shoal's own events name `Shoal`.
 `--all`, `--limit`, `--follow` and `--json` work as they do for a space.
 
 [`shoal log --machine m2`](network.md#inspect-one-machine) reads Shoal's log
-on m2 even from inside a space. A scoped caller needs the `notifications`
+on m2 even from inside a space. A scoped caller needs the `read_any_space`
 permission. `--all` still selects every event kind. `--limit` applies to the
 initial entries. `--follow` stops with an error if the connection breaks.
 Run the command again after reconnecting. An empty machine log gives

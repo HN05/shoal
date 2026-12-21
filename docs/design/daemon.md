@@ -1168,7 +1168,9 @@ them, decoded as dynamic values, with a `Step::Fields` that names the table
 migration samples, under `log.journal`, prove each kind's shape.
 
 A space's log is a filtered view of the journal, not a second store, and so is
-Shoal's log. Shoal's own events belong to no space. A child's creation and
+Shoal's log. Shoal's own events belong to no space. Reading Shoal's log is a
+read of space 0, whose subtree is every space, so a caller reads the whole log
+or none of it, never a filtered part. A child's creation and
 removal are events of its parent too. A removed space's place in the tree is
 the parent its removal recorded.
 
