@@ -1,7 +1,7 @@
 use anyhow::{Result, bail, ensure};
 use shoal_store::workspace_records::StoredBase;
 
-use super::{Copied, CopyPlace, FilesCheck, Source};
+use super::{Copied, FilesCheck, Source};
 use crate::{
     Spaces,
     daemon::Daemon,
@@ -34,7 +34,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         source: &Workspace,
-        place: CopyPlace,
+        branch: Option<String>,
         new: NewWorkspace<'_>,
     ) -> Result<super::super::creation::RecordedWorkspace> {
         ensure!(
@@ -42,19 +42,15 @@ impl Spaces {
             "workspace {} belongs to another repository",
             source.name
         );
-        let requested = match place {
-            CopyPlace::Branch(Some(branch)) => branch,
-            CopyPlace::Branch(None) => match source.branch() {
+        let requested = match branch {
+            Some(branch) => branch,
+            None => match source.branch() {
                 Some(branch) => format!("{branch}-copy"),
                 None => bail!(
                     "workspace {} has no worktree yet; name the copy's branch",
                     source.name
                 ),
             },
-            CopyPlace::Commit => bail!(
-                "workspace {} has no worktree yet, so no commit to copy it at",
-                source.name
-            ),
         };
         let copied = Copied {
             source: source.id.clone(),
@@ -62,7 +58,7 @@ impl Spaces {
             base: None,
             base_branch: None,
         };
-        (self.insert_copy(daemon, repo, (requested, None), copied, new)).await
+        (self.insert_copy(daemon, repo, requested, copied, new)).await
     }
 
     pub(super) async fn record_unborn_copy_base(

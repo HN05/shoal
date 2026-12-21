@@ -11,7 +11,7 @@ use super::super::{
 };
 use crate::protocol::{Body, LaunchAnswer, LaunchMethod};
 use shoal_protocol::{launches::SpaceChoice, scope_tokens::ScopeToken, space_names::SpaceSelector};
-use shoal_spaces::launches::{entering::Created, source::start_source};
+use shoal_spaces::launches::source::start_source;
 
 /// `scope` is the request's scope token, which tells a request another
 /// joined machine forwarded here.
@@ -44,21 +44,6 @@ pub(super) async fn handle(
                 .requested_launch_modes(&**manager, &launch, caller)
                 .await?,
         ),
-        LaunchMethod::Entering {
-            workspace,
-            reused,
-            launch,
-            terminal,
-        } => {
-            let created = Created {
-                workspace: &workspace,
-                reused,
-                launch: &launch,
-                terminal: &terminal,
-            };
-            let entering = manager.spaces.entering(&**manager, created, caller);
-            Body::Placing(entering.await?)
-        }
         LaunchMethod::ReceiveSession { origin, files } => {
             let repository = match origin {
                 Some(origin) => Some(
@@ -90,7 +75,6 @@ impl Checked for LaunchMethod {
             Self::Launch { .. }
             | Self::Settle { .. }
             | Self::LaunchModes { .. }
-            | Self::Entering { .. }
             | Self::ReceiveSession { .. } => None,
         }
     }
@@ -121,7 +105,6 @@ impl Scoped for LaunchMethod {
                 }
             }
             LaunchMethod::LaunchModes { .. } => None,
-            LaunchMethod::Entering { workspace, .. } => Some(workspace),
             LaunchMethod::ReceiveSession { .. } => {
                 anyhow::ensure!(
                     caller.vouched.is_some(),
@@ -134,9 +117,7 @@ impl Scoped for LaunchMethod {
 
     fn need(&self) -> Need {
         match self {
-            LaunchMethod::LaunchModes { .. } | LaunchMethod::Entering { .. } => {
-                Need::ReadControlled(Reading::Recording)
-            }
+            LaunchMethod::LaunchModes { .. } => Need::ReadControlled(Reading::Recording),
             LaunchMethod::Settle { .. }
             | LaunchMethod::Launch { .. }
             | LaunchMethod::ReceiveSession { .. } => Need::Control,

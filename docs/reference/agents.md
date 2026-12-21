@@ -10,7 +10,6 @@ them, what they are given, and the state they report.
 Every `shoal start` starts an agent. It starts the agent `-a`/`--agent` names,
 else `agents.default`. Without either, a terminal offers a picker of agents, and
 a start without a terminal is refused before anything is created.
-`shoal create` makes a workspace without an agent.
 
 Give a workspace or chat agent a task with `--prompt TEXT`. Use `--prompt -`
 to read the task once from standard input, including line breaks.
@@ -148,7 +147,7 @@ the launch in this terminal.
 
 A detached session ends with its agent, whatever its exit status. When the
 agent's start fails, the session opens your login shell (`$SHELL -l`) to show
-why. A workspace that `shoal create` opens there gets its shell, as a tab does.
+why.
 
 When `done` keeps the workspace, a session Shoal starts for `shoal start`, an
 attached agent or a background `shoal resume` ends after the agent's final
@@ -693,7 +692,7 @@ it work there:
 
 - every agent and chat gets each `agents.dirs` entry;
 - a workspace's agent, and a chat's of a repository, gets the repository's
-  workspaces directory, which holds the children `shoal create` makes, a
+  workspaces directory, which holds the worktrees Shoal makes, a
   workspace's [temporary directory](setup.md#temporary-directories) and the
   local config;
 - a chat without a repository gets the workspaces directory of every

@@ -6,10 +6,10 @@ use shoal_protocol::links::issue::Claim;
 
 use crate::cli::args::create::CopyArgs;
 use crate::cli::args::workspace::{CopiedFrom, WorktreeAddArgs};
-use crate::cli::context::CommandContext;
+use crate::cli::context::{CommandContext, Context};
 use crate::cli::ui;
-use crate::client::preparation::Preparing;
 use crate::client::workspaces::AddedWorktree;
+use crate::client::{connection::CommandPaths, preparation::Preparing};
 use crate::model::Workspace;
 use crate::protocol::{CopySource, CreationOptions, WorktreeStart};
 
@@ -79,7 +79,7 @@ pub(super) async fn add(
     let (workspace, agent_restarts) = match started.operation {
         Some(_) => {
             let preparing = Preparing::follow(&ctx.paths, started).await?;
-            (super::create::set_up(ctx, preparing).await?, true)
+            (set_up(ctx, preparing).await?, true)
         }
         None => (
             set_up_held(ctx, *started.workspace, args.skip_setup).await?,
@@ -155,7 +155,7 @@ async fn copied(
         checkpoint,
     };
     let copied = super::copies::source(ctx, args).await?;
-    Ok(copied.map(|copied| Copied::Space(copied.source)))
+    Ok(copied.map(Copied::Space))
 }
 
 /// Where the worktree starts: at the adopted worktree, at the revision `at`
@@ -173,4 +173,16 @@ fn worktree_start(
         (None, None, Some(Copied::Linked(path))) => WorktreeStart::CopyLinked { path, branch },
         (None, None, None) => WorktreeStart::Branch { branch, base },
     }
+}
+
+async fn set_up(
+    ctx: &Context,
+    preparing: Preparing<'_, CommandPaths>,
+) -> Result<Option<Workspace>> {
+    let prepared =
+        match shoal_workers::preparation::follow_setup(&ctx.paths, ctx, preparing).await? {
+            Some(set_up) => set_up.finish_queuing(&ctx.paths, ctx, None).await?,
+            None => return Ok(None),
+        };
+    Ok(Some(*prepared.workspace))
 }

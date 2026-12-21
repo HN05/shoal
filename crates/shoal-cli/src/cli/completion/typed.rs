@@ -50,8 +50,8 @@ pub(super) struct Typed {
     pub(super) pool: Option<String>,
     /// The step `--step` names, whose blockers complete.
     pub(super) step: Option<StepNumber>,
-    /// The repository the command names, by `--repo` or as `start`'s and
-    /// `create`'s first argument: config completion reads its config
+    /// The repository the command names, by `--repo` or as `start`'s first
+    /// argument: config completion reads its config
     /// instead of the workspace's, and `--issue` takes its issues.
     pub(super) repository: Option<String>,
     pub(super) all: bool,
@@ -239,7 +239,7 @@ pub(super) fn typed_acting(words: &[OsString]) -> Option<Acting> {
 }
 
 /// The repository `matches` names: `--repo`, else a repository argument,
-/// which for `start` and `create` is a target that names it, as a
+/// which for `start` is a target that names it, as a
 /// repository's name or URL or an item's link does.
 fn named_repository(matches: &clap::ArgMatches) -> Option<String> {
     let start_target = || {

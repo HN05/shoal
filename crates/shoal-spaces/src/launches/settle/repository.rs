@@ -5,7 +5,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, anyhow};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::launches::{Launch, settling::Starts};
+use shoal_protocol::launches::Launch;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::elsewhere::carried_origin;
@@ -55,7 +55,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        (asks, starts): (Asks, Starts),
+        asks: Asks,
         caller: &Caller,
     ) -> Result<Step<Option<Chosen>>> {
         let found = match self.start_named_repository(daemon, launch, caller).await? {
@@ -66,13 +66,13 @@ impl Spaces {
             Step::Settled(found) => found,
             Step::Open(open) => return Ok(Step::Open(open)),
         };
-        let first = (found.is_some(), asks, starts);
+        let first = (found.is_some(), asks);
         if let Step::Open(open) =
             (self.mode_before_repository(daemon, launch, first, caller)).await?
         {
             return Ok(Step::Open(open));
         }
-        self.picked_start_repository(daemon, launch, found, (asks, starts), caller)
+        self.picked_start_repository(daemon, launch, found, asks, caller)
             .await
     }
 
@@ -81,12 +81,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         found: Option<Chosen>,
-        (asks, starts): (Asks, Starts),
+        asks: Asks,
         caller: &Caller,
     ) -> Result<Step<Option<Chosen>>> {
-        let creates = starts == Starts::Workspace;
-        let needs =
-            found.is_none() && (creates || self.needs_repository(daemon, launch, caller).await?);
+        let needs = found.is_none() && self.needs_repository(daemon, launch, caller).await?;
         if !needs {
             return Ok(Step::Settled(found));
         }

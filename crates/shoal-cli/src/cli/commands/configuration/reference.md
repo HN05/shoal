@@ -798,9 +798,9 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
 - `worktree` decides whether a start opens a worktree for the space, which
   makes it a workspace. When no layer sets it, it follows `repository`.
 - `branch = false` starts a new workspace at a commit: at `--base`, else at
-  the default branch's head, without a branch or setup, as
-  [`shoal create --no-branch`](../../../../../../docs/reference/create.md#workspaces-at-a-commit)
-  does. A start in such a mode refuses what names or places a branch, such as
+  the default branch's head, without a branch or setup, as a
+  [workspace at a commit](../../../../../../docs/reference/create.md#workspaces-at-a-commit).
+  A start in such a mode refuses what names or places a branch, such as
   `--branch`, an issue, `--pr` or `--copy`. `worker` always starts on a branch.
 - `repository = false` starts a chat without a repository. Only the global
   config sets it. An explicit `worktree = true` beside it is refused.

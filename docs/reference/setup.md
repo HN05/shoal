@@ -114,7 +114,7 @@ space's [`admin` permission](modes.md#permitted-actions) allows.
 
 ### Skip setup
 
-`--skip-setup` on `shoal start` and `shoal create` creates a workspace without
+`--skip-setup` on `shoal start` and `shoal worktree add` creates a worktree without
 setup. Use it for a workspace that needs only a checkout, such as one a CI job
 or a reviewer reads. It runs none of setup's steps. It also skips
 `hooks.pre_remove` and `hooks.post_remove`, since they tear down what setup

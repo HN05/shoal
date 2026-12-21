@@ -367,9 +367,9 @@ module spaces {
 
   // ---- Presence
 
-  // `shoal start` queues a launch; `shoal create` makes the space without
-  // one. A new workspace's preparation may first wait for blockers. The
-  // parent takes children as `takesChildren` says.
+  // `shoal start` makes the space and queues its launch. A new workspace's
+  // preparation may first wait for blockers. The parent takes children as
+  // `takesChildren` says.
   def mayCreate(m: str, s: str): bool = and {
     at(m, s) == Absent,
     gone(s),

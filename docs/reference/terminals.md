@@ -80,9 +80,6 @@ Daemon startup and `shoal cleanup` close the places whose space is gone.
 A place `shoal resume` opens in the background closes the same way. A resume
 in an existing place keeps that place's behavior.
 
-The place `shoal create` opens holds a shell in the ready workspace. It stays
-open until the workspace is done or removed.
-
 ## Herdr
 
 Shoal serves a Herdr pane when `HERDR_ENV` is `1`.

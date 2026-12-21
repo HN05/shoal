@@ -91,18 +91,6 @@ pub enum OperationMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
     },
-    /// Create the workspace `launch` describes without starting an agent,
-    /// as `shoal create` does, and prepare it with `env`. A new workspace
-    /// goes below the space the launch names, else below `below`. A launch
-    /// that names anything only an agent takes, such as a mode, is refused.
-    /// Answers with [`super::Body::WorkspaceStarted`].
-    StartCreation {
-        launch: Box<crate::launches::Launch>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        below: Option<SpaceSelector>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        env: Option<BTreeMap<String, String>>,
-    },
     /// Create a child of the space `parent` and start preparing it, with
     /// the checks of [`Self::StartWorkspace`]. It works on the new branch
     /// `name`, or with `copy` on a copy of that workspace, on `name` or else
@@ -225,7 +213,6 @@ impl OperationMethod {
             | Self::StepUnmerge { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. } => Lifetime::Reply,
         }
@@ -778,7 +765,6 @@ impl OperationMethod {
             | Self::FollowOperation { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
@@ -799,7 +785,6 @@ impl OperationMethod {
             Self::StartOperation { .. }
             | Self::CancelOperation { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
@@ -828,7 +813,6 @@ impl OperationMethod {
             }
             Self::StartOperation { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StepRevert { .. }
@@ -851,7 +835,6 @@ impl OperationMethod {
             | Self::FollowOperation { .. }
             | Self::StartOperation { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartRevert { .. }
@@ -875,7 +858,6 @@ impl OperationMethod {
             // It names its spaces by ID, as a set.
             Self::StartMove { .. }
             | Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StepRevert { .. }

@@ -133,7 +133,6 @@ coverage! {
         ReopenWorkspace => Planned,
         CreateChild => Planned,
         AddWorktree => Planned,
-        CreateCommitWorkspace => Planned,
         OpenPullHead => Planned,
         RenameBranch => Planned,
         CreateBranch => Planned,
@@ -327,7 +326,6 @@ coverage! {
         Settle => Planned,
         LaunchModes => Planned,
         ReceiveSession => Excluded(DAEMONS),
-        Entering => Excluded(TERMINALS),
     }
     Queue(QueueMethod) {
         QueueAgent => Planned,
@@ -448,7 +446,6 @@ coverage! {
         FollowOperation => Exposed(&["shoal/approvals/approve"]),
         CancelOperation => Planned,
         StartWorkspace => Planned,
-        StartCreation => Planned,
         StartChild => Planned,
         ReportProgress => Excluded(WORKERS),
         StartMove => Planned,

@@ -3,7 +3,7 @@ use crate::scope::Caller;
 use crate::stand_in;
 use crate::{
     protocol::{CopySource, CreationOptions},
-    workspace::{CopyPlace, NewWorkspace},
+    workspace::NewWorkspace,
 };
 use anyhow::Result;
 use shoal_core::test_support::{commit, git};
@@ -50,10 +50,16 @@ impl Fixture {
             },
             ..Default::default()
         };
-        let place = CopyPlace::Branch(Some(branch.into()));
+        let copy_branch = Some(branch.into());
         (self.manager)
             .spaces
-            .create_copy(&*self.manager, (&self.repo.id).into(), &copied, place, new)
+            .create_copy(
+                &*self.manager,
+                (&self.repo.id).into(),
+                &copied,
+                copy_branch,
+                new,
+            )
             .await
             .unwrap()
     }

@@ -138,7 +138,6 @@ shoal start -m chat --read 3               # A chat that reads workspace 3's wor
 shoal start --mode plan --issue            # Settle the plan of an issue that needs one
 shoal start --mode orchestrate             # A master session that steers every repository
 shoal contribute https://github.com/owner/repo/issues/68  # Fork when you cannot push
-shoal create my-project --branch scratch   # A workspace to work in yourself, without an agent
 ```
 
 Use [`--prompt`](docs/reference/agents.md#start-an-agent) to give the agent

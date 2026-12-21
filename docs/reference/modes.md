@@ -256,7 +256,8 @@ Each space has its own permissions:
   from its mode.
 - A key [given](#give-an-agent-permissions) to its agent takes the given value
   instead, narrower or wider.
-- A space whose agent has not started, such as one `shoal create` created, has
+- A space whose agent has not started, such as one whose start waits in the
+  [queue](queue.md), has
   `[permissions]` and the keys' defaults. Its parent caps them the same way.
 
 A chat without a repository resolves its mode's keys in the config of the

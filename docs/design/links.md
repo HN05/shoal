@@ -214,7 +214,7 @@ share the issue: `--yes` sends it, and on a terminal the CLI asks first. A
 caller without a terminal, such as a trigger's start, fails without `--yes`.
 The confirmation needs no permission of its own.
 
-Every command that assigns an issue makes the same claim: a start, `create`,
+Every command that assigns an issue makes the same claim: a start,
 `worktree add` and `link i… assigned`. A start checks the claim
 before it records the space, so a refused start leaves nothing behind. The
 check in the transaction that records the link stays, and decides a race

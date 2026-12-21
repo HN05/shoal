@@ -1,10 +1,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
-use shoal_protocol::launches::{
-    Launch,
-    settling::{OpenChoice, Starts},
-};
+use shoal_protocol::launches::{Launch, settling::OpenChoice};
 
 use super::{Round, step::Step};
 use crate::model::Workspace;
@@ -18,7 +15,7 @@ impl Spaces {
     ) -> Result<Step<Option<Workspace>>> {
         let launch = &as_named(launch, round.names_parent);
         let error = match self
-            .check_starting(daemon, launch.clone(), Starts::Agent, round.caller)
+            .check_starting(daemon, launch.clone(), round.caller)
             .await
         {
             Ok(workspace) => return Ok(Step::Settled(workspace)),
@@ -31,9 +28,7 @@ impl Spaces {
             replace: true,
             ..launch.clone()
         };
-        let workspace = (self
-            .check_starting(daemon, replacing, Starts::Agent, round.caller)
-            .await?)
+        let workspace = (self.check_starting(daemon, replacing, round.caller).await?)
             .context("the start goes into no existing workspace")?;
         Ok(Step::Open(OpenChoice::StoppedAgent {
             id: workspace.id,

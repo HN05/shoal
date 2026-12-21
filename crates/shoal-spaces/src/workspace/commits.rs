@@ -150,10 +150,6 @@ impl Spaces {
         start: CommitStart,
         new: NewWorkspace<'_>,
     ) -> Result<Workspace> {
-        if let CommitStart::Copy(source) = start {
-            return (self.create_copy(daemon, repository, &source, super::CopyPlace::Commit, new))
-                .await;
-        }
         // Check before resolving the start, which may fetch: a scoped
         // process reaches only its own repository.
         self.ensure_parent_repository(daemon, &repository, &new.parent)
@@ -597,7 +593,6 @@ impl Spaces {
                 self.resolve_revision(repo, base.as_deref()).await
             }
             CommitStart::PullHead(head) => pull_head(repo, &head).await,
-            CommitStart::Copy(_) => anyhow::bail!("a copy starts from its source's HEAD"),
         }
     }
 

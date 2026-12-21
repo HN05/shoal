@@ -5,7 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_protocol::launches::{
     Launch,
-    settling::{Dialogue, ModeOption, OpenChoice, Starts},
+    settling::{Dialogue, ModeOption, OpenChoice},
 };
 use shoal_protocol::placement::snapshot::Mode;
 
@@ -49,7 +49,6 @@ impl Spaces {
 
 pub(super) fn picks_before_placement(launch: &Launch, dialogue: &Dialogue) -> bool {
     dialogue.answers.picks()
-        && dialogue.starts == Starts::Agent
         && dialogue.placed.is_none()
         && launch.mode.is_none()
         && picked_item(launch).is_none()

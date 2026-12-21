@@ -82,7 +82,6 @@ mod resume;
 mod resume_here;
 mod rpc;
 
-mod create;
 mod review;
 mod secrets;
 mod send;

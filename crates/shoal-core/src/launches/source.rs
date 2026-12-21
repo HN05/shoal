@@ -5,7 +5,7 @@ pub fn names_nothing(launch: &Launch) -> bool {
     names_no_branch(launch) && launch.base.is_none()
 }
 
-pub fn names_no_branch(launch: &Launch) -> bool {
+fn names_no_branch(launch: &Launch) -> bool {
     let names_link = !matches!(launch.target, None | Some(StartTarget::Repository(_)));
     launch.in_workspace.is_none()
         && launch.branch.is_none()

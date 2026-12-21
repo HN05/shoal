@@ -8,7 +8,6 @@ const GROUPS: &[(&str, &[&str])] = &[
         &[
             "start",
             "contribute",
-            "create",
             "convert",
             "inbox",
             "list",

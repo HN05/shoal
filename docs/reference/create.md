@@ -1,45 +1,29 @@
 # Child workspaces
 
-This file says what `shoal create` does, how child workspaces and workspaces at
-a commit work, and how copies work. [Spaces](../design/spaces.md) gives the
+This file says how child workspaces and workspaces at a commit work, and how
+copies work. [Spaces](../design/spaces.md) gives the
 reasons.
 
 ```sh
-shoal create --branch fix-typo               # Inside a space, a child of it, from the default branch
-shoal create --issue 42                      # Branch named after the issue, which it links
-shoal create --branch part-two --base fix-api  # Stacked on the parent's branch
-shoal create --branch fix-typo --parent 3
-shoal create my-project --branch fix-typo    # Outside a space, a top-level workspace
-shoal create https://github.com/owner/repo/issues/34
-shoal start --issue 43 --agent claude                  # Inside a workspace: a child with an agent of its own
+shoal start --issue 43 --agent claude        # Inside a space, a child of it with an agent of its own
+shoal start --branch part-two --base fix-api # Stacked on the parent's branch
+shoal start --branch fix-typo --parent 3
+shoal start my-project --branch fix-typo     # Outside a space, a top-level workspace
 shoal start my-project --branch api-part --agent codex --prompt "Move the API client into its own crate"
 shoal start my-project --branch api-part --fork --prompt "Implement the API part of the plan"  # Forks the parent agent's session
-shoal create --no-branch                # A child at the default branch, with no branch of its own
-shoal create --no-branch --base v1.4.0  # At a tag or commit
+shoal worktree add --at v1.4.0               # A worktree at a tag that your space holds, with no branch
 ```
 
-## Create a workspace
+Every space is the user or an agent, so each new workspace starts with an
+agent. A worktree without an agent of its own is one a space holds, which
+[`shoal worktree add`](workspaces.md#add-a-worktree) adds.
 
-`shoal create` creates a workspace as `shoal start` creates one, but starts no
-agent there. It takes the arguments of `shoal start` that choose what the
-workspace starts from and where it goes: a repository, an issue, PR, CI run or
-branch URL, `--branch`, `--issue`, `--base`, `--copy`, `--yes` and the creation
-options.
-`shoal start --in` starts an agent there later.
-
-`shoal create` runs the workspace's setup and returns the workspace with its
-`path`. From your own terminal, it then enters the workspace.
-
-A create that names nothing a branch comes from opens the source picker on a
-terminal. Without a terminal it is refused.
-
-`--base` works as for `shoal start`: it takes a Git ref or a space. Naming
-the parent, or its branch, also [stacks](workspaces.md#stacked-workspaces)
-the child on it.
+`--base` takes a Git ref or a space. Naming the parent, or its branch, also
+[stacks](workspaces.md#stacked-workspaces) the child on it.
 
 ## Where a child goes
 
-Inside a space, `shoal create` creates a child of it and records the parent.
+Inside a space, `shoal start` creates a child of it and records the parent.
 Outside a space, it creates a top-level workspace.
 
 The parent is the space `--parent` names, such as `--parent .` for the
@@ -56,18 +40,17 @@ checkout or worktree the command runs in. Without any of these, it is refused.
 A workspace parent must be ready. Children can have children of their own.
 
 `--issue` reopens the workspace that already links the issue, as
-[`shoal start`](workspaces.md#issues) does. When that workspace is the parent
-or a space above it, the create is refused and names the workspace, since a
+[issues](workspaces.md#issues) says. When that workspace is the parent or a
+space above it, the start is refused and names the workspace, since a
 workspace cannot go below itself. `--branch` beside `--issue` creates a new
 workspace for the issue instead.
 
-## Children with an agent
+## The child's agent
 
-Run inside a workspace or a chat, `shoal start` also creates a child of that
-space, or of a space below it that `--parent` names, in its repository. A chat
-it starts opens in a [background place](chats.md#place).
+A chat a start creates below a space opens in a
+[background place](chats.md#place).
 
-`--agent` gives the child an agent of its own. Give it a [task](agents.md#start-an-agent)
+`--agent` picks the child's agent. Give it a [task](agents.md#start-an-agent)
 with `--prompt`. It holds the child's own scope, never the
 caller's. It starts through the [agent queue](queue.md), as any launch does,
 once the child is ready. A detached Codex runs as its CLI.
@@ -109,14 +92,14 @@ Every other creation and removal stays with the user.
 
 ## Workspaces at a commit
 
-`--no-branch` creates a workspace at a commit: a worktree at a detached HEAD,
-with no branch and nothing to push. Use one to compare with another commit, or
-to read and run older code without touching the parent's worktree.
-
-`--no-branch` takes no `--branch`, `--issue`, `--path` or `--git-profile`.
 `shoal start` in a mode with
-[`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-starts its agent in a new workspace at a commit, without setup.
+[`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules),
+such as the built-in `audit`, starts its agent in a new workspace at a commit,
+without setup: a worktree at a detached HEAD, with no branch and nothing to
+push. Use one to compare with another commit, or to read and run older code
+without touching the parent's worktree.
+[`shoal worktree add --at`](workspaces.md#add-a-worktree) adds a worktree at a
+commit that a space holds.
 
 ### Starting commit
 
@@ -320,12 +303,10 @@ subagent which workspace it works in:
 ```sh
 shoal start --copy                       # A copy of this agent's workspace, with an agent of its own
 shoal start --copy 7 --fork --prompt "Try a queue instead of polling"
-shoal create --copy 7                    # A child copy without an agent
-shoal create --no-branch --copy 7        # A copy at 7's HEAD, without a branch
 shoal start --copy 7 --checkpoint 3      # From 7's checkpoint 3, live or removed
 ```
 
-`--copy [WORKSPACE]` on `shoal start` and `shoal create` starts a workspace from
+`--copy [WORKSPACE]` on `shoal start` starts a workspace from
 a copy of a workspace's current files: its HEAD with its staged, unstaged,
 untracked and ignored files. Without a value it copies the workspace the
 command runs for, else one you pick; `--copy .` names the one you are in. Use
@@ -350,7 +331,7 @@ A copy goes on a new branch at the copied HEAD. The branch is the one given,
 else the copied branch's name with `-copy` added, suffixed as usual when taken.
 For a workspace at a commit, the short HEAD takes the branch name's place.
 
-`shoal create --no-branch` makes the copy a workspace at a commit instead.
+A start in a mode with `branch = false` refuses `--copy`.
 
 ### Copy current files
 

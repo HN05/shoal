@@ -329,8 +329,8 @@ names the PR whose diff the forge serves, so `diff` has no `--pr`.
 An invalid target or other refused argument fails without a fallback, and
 before any prompt for the omitted ones. A picker thus never stands in for a
 mistyped target, and nobody answers prompts for a command that fails. The daemon
-[settles](spaces.md#settling-a-start) `start` and `create`, and refuses what
-their launch refuses before it leaves anything open. Each input a start refuses
+[settles](spaces.md#settling-a-start) `start`, and refuses what
+its launch refuses before it leaves anything open. Each input a start refuses
 whatever is picked is thus refused before a picker opens. A refusal that
 depends on a picked space, whose repository decides the start's settings,
 follows that picker.

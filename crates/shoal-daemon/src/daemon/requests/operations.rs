@@ -36,7 +36,6 @@ fn starts_work(method: &OperationMethod) -> bool {
         | OperationMethod::StartRevert { .. }
         | OperationMethod::StartPullOpening { .. }
         | OperationMethod::StartWorkspace { .. }
-        | OperationMethod::StartCreation { .. }
         | OperationMethod::StartChild { .. } => true,
         OperationMethod::FollowOperation { .. }
         | OperationMethod::CancelOperation { .. }
@@ -160,12 +159,6 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        OperationMethod::StartCreation { launch, below, env } => Body::WorkspaceStarted(
-            manager
-                .spaces
-                .create_placed_workspace(&manager.daemon(), *launch, (below, env), caller)
-                .await?,
-        ),
         OperationMethod::StartChild {
             parent,
             name,
@@ -323,7 +316,6 @@ impl Checked for OperationMethod {
             // Its spec names its workspace, which only a picker judges.
             Self::StartOperation { spec, .. } => operation_check(spec),
             Self::StartWorkspace { .. }
-            | Self::StartCreation { .. }
             | Self::StartChild { .. }
             | Self::ReportProgress { .. }
             | Self::StartMove { .. }
@@ -368,12 +360,6 @@ impl Scoped for OperationMethod {
                 let placed = confine_target(manager, caller, parent, Need::Control).await;
                 OutsideReach::together([copied, placed])?;
                 Some(parent)
-            }
-            // A creation confines what it places to the caller's tree, as a
-            // launch does.
-            OperationMethod::StartCreation { launch, .. } => {
-                manager.spaces.select_launch_spaces(manager, launch).await?;
-                None
             }
             OperationMethod::StartWorkspace {
                 parent,

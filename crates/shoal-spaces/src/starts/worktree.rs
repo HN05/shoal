@@ -9,10 +9,7 @@ use crate::{
     model::{OpenedWorkspace, Workspace},
     protocol::{CommitStart, CopySource, CreationOptions, operations::WorkspaceStart},
     repository::Selector,
-    {
-        scope::Caller,
-        workspace::{CopyPlace, NewWorkspace},
-    },
+    {scope::Caller, workspace::NewWorkspace},
 };
 
 pub enum Worktree<'a> {
@@ -93,7 +90,7 @@ impl Spaces {
             ..Default::default()
         };
         let repository = Selector::from(repository.clone());
-        (self.create_copy(daemon, repository, &copy, CopyPlace::Branch(name), new)).await
+        (self.create_copy(daemon, repository, &copy, name, new)).await
     }
 
     /// A scoped `caller` takes over no workspace outside its subtree.
@@ -154,9 +151,8 @@ impl Spaces {
                     exact_branch: typed,
                     ..new
                 };
-                let place = CopyPlace::Branch(branch);
                 let workspace = self
-                    .create_copy(daemon, repository, &source, place, new)
+                    .create_copy(daemon, repository, &source, branch, new)
                     .await?;
                 Ok(OpenedWorkspace {
                     workspace: self

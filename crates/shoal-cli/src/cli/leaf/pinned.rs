@@ -63,7 +63,6 @@ macro_rules! with_pinned_commands {
             conflicts: changes::ConflictsArgs,
             contribute: create::ContributeArgs,
             convert_agent: create::ConvertAgentArgs,
-            create: create::CreateArgs,
             daemon_dump: service::DaemonDumpArgs,
             daemon_install: service::DaemonInstallArgs,
             daemon_restart: service::DaemonRestartArgs,

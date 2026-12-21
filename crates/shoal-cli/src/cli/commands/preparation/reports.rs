@@ -6,10 +6,7 @@ use shoal_selectors::Selector;
 use super::prepared;
 use crate::{
     cli::{
-        commands::{
-            links, queued_agents,
-            start::{self, StartOptions},
-        },
+        commands::{links, queued_agents, start},
         context::Context,
         output::{Palette, Style},
     },
@@ -18,36 +15,8 @@ use crate::{
     protocol::operations::{Prepared, StartedWorkspace},
     state::QueueState,
 };
-use shoal_protocol::launches::Launch;
 use shoal_protocol::protocol::{Launched, Started};
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_workers::starts::{Starting, finish_workspace};
-
-/// `None` where the caller follows the preparation itself, as an agent's
-/// creation does.
-pub(in crate::cli::commands) async fn enter_created<C: Prints<starts::Started>>(
-    ctx: &CommandContext<C>,
-    launch: &Launch,
-    started: &StartedWorkspace,
-) -> Result<Option<i32>> {
-    let workspace = SpaceSelector::id(&started.workspace.id);
-    let terminal = start::terminal(ctx, &StartOptions::default());
-    let entering = (workspace, started.reused);
-    let placing =
-        crate::client::launches::entering(&ctx.paths, entering, launch.clone(), terminal).await?;
-    let Some(attach) = placing.attach else {
-        return Ok(None);
-    };
-    links::print_warnings(&started.warnings);
-    let placed = shoal_workers::starts::Placed {
-        space: Box::new((*started.workspace).clone().into()),
-        operation: started.operation.clone(),
-        entry: started.entry.clone(),
-        new_workspace: !started.reused,
-    };
-    let code = shoal_workers::starts::run(ctx, placed, attach).await?;
-    Ok(Some(code))
-}
 
 /// Report once the workspace is recorded, or with `wait` once its preparation
 /// ends, unless the preparation waits for other work or disk space, which

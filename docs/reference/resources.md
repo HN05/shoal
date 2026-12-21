@@ -317,10 +317,8 @@ that waits for setup. A failure marks the workspace failed, and `shoal setup`
 retries it.
 
 While the workspace's own agent waits to start, the project belongs to the
-user, and the agent takes it over once it starts. In a workspace created
-without an agent, the project belongs to whoever created the workspace. An
-agent that starts in such a workspace while the project is stopped starts it
-first.
+user, and the agent takes it over once it starts. An agent that starts in the
+workspace while the project is stopped starts it first.
 
 ### Lifetime
 

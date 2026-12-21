@@ -11,24 +11,22 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        (shape, queues): (&Shape, bool),
+        shape: &Shape,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
         let settling = self
             .settle_home(daemon, launch, shape, Reading::Check, caller)
             .await?;
-        if queues {
-            let repository = match &settling {
-                Settling::New(settled) => settled.repo.as_ref().map(|repo| &repo.id),
-                Settling::Existing(workspace) => Some(workspace.repository_id()),
-            };
-            self.check_named_blockers(daemon, launch, repository, caller)
-                .await?;
-        }
+        let repository = match &settling {
+            Settling::New(settled) => settled.repo.as_ref().map(|repo| &repo.id),
+            Settling::Existing(workspace) => Some(workspace.repository_id()),
+        };
+        self.check_named_blockers(daemon, launch, repository, caller)
+            .await?;
         let workspace = self
             .check_settling(daemon, launch, settling, caller)
             .await?;
-        if let (true, Some(workspace)) = (queues, &workspace) {
+        if let Some(workspace) = &workspace {
             self.check_takes_worker(daemon, launch, workspace).await?;
         }
         Ok(workspace)

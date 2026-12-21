@@ -196,9 +196,6 @@ Some starts run the agent in the caller:
 - A focused start from a terminal opens its place beside the terminal at once.
 - The user's agent that Happy runs runs in the caller's process.
 
-`shoal create` opens the workspace's shell where a focused start would open
-its agent.
-
 Such a start holds the agent's entry and shows the preparation. It then
 starts the agent:
 
@@ -232,7 +229,7 @@ commands:
 
 ### Failed worktrees
 
-Some commands create a workspace at once: `shoal create`, `convert`, a
+Some commands create a workspace at once: `convert`, a
 restore, a copy and a linked worktree's copy. A workspace whose worktree fails there
 also stays `failed`. `shoal setup <space>` creates the worktree again from
 what the workspace was made from:

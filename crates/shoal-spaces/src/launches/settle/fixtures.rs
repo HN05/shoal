@@ -1,17 +1,8 @@
-use shoal_protocol::launches::settling::{Answers, Dialogue, OpenChoice, PickedSource, Starts};
+use shoal_protocol::launches::settling::OpenChoice;
 
 use super::step::Step;
 use crate::config::modes::{ModeShape, ModeShapes, Weight};
 use crate::model::Repository;
-
-pub(super) fn creating() -> Dialogue {
-    Dialogue {
-        answers: Answers::Picks,
-        starts: Starts::Workspace,
-        source: Some(PickedSource::NewBranch),
-        ..Dialogue::default()
-    }
-}
 
 fn shape(worktree: bool, repository: bool) -> ModeShape {
     ModeShape {

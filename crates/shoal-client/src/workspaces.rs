@@ -13,8 +13,7 @@ use shoal_protocol::{
     config::hooks::HookKind,
     model::{Refreshed, UntrackedWorktree, Workspace},
     protocol::{
-        CommitStart, CopyOrigin, CopySource, CreationOptions, WorkspaceMethod,
-        operations::StartedWorkspace,
+        CopyOrigin, CopySource, CreationOptions, WorkspaceMethod, operations::StartedWorkspace,
     },
     repository::Selector,
 };
@@ -34,22 +33,6 @@ pub fn inspect_in(workspace: SpaceSelector, worktree: Option<WorktreeId>) -> Pre
 
 pub fn copy_origin(source: CopySource) -> Prepared<CopyOrigin> {
     Prepared::new(WorkspaceMethod::CopyOrigin { source })
-}
-
-pub async fn create_at_commit(
-    daemon: &impl Daemon,
-    repository: Selector,
-    parent: Option<SpaceSelector>,
-    start: CommitStart,
-    options: CreationOptions,
-) -> Result<Workspace> {
-    let method = WorkspaceMethod::CreateCommitWorkspace {
-        repository,
-        parent,
-        start,
-        options,
-    };
-    request(daemon, method).await
 }
 
 pub fn rename_branch(workspace: SpaceSelector, branch: String) -> Prepared<Workspace> {

@@ -27,8 +27,6 @@ fn a_new_branch_is_kept_by_the_dialogue() {
     let (launch, dialogue) = answered(Answer::Source(PickedSource::NewBranch));
     assert_eq!(dialogue.source, Some(PickedSource::NewBranch));
     assert_eq!(launch.branch, None);
-    let (launch, _) = answered(Answer::BranchName("fix".into()));
-    assert_eq!(launch.branch.as_deref(), Some("fix"));
 }
 
 #[test]

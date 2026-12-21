@@ -1,4 +1,3 @@
-use super::super::fixtures::creating;
 use super::*;
 
 #[test]
@@ -25,34 +24,13 @@ fn a_start_naming_nothing_asks_its_source_or_begins_as_a_chat() {
 }
 
 #[test]
-fn a_creation_asks_for_its_branch_or_is_refused() {
-    let unnamed = Dialogue {
-        source: None,
-        ..creating()
-    };
-    let launch = Launch::default();
-    assert_eq!(source(&launch, &unnamed, true).unwrap(), Source::Pick);
-    assert_eq!(source(&launch, &creating(), true).unwrap(), Source::Name);
-    let refused = source(&launch, &unnamed, false).unwrap_err();
-    assert!(refused.to_string().contains("--branch"), "{refused}");
-    let named = Launch {
-        branch: Some("fix".into()),
-        ..Launch::default()
-    };
-    assert_eq!(source(&named, &creating(), true).unwrap(), Source::Settled);
-}
-
-#[test]
 fn an_existing_branch_source_asks_for_the_branch() {
-    for starts in [Starts::Agent, Starts::Workspace] {
-        let existing = Dialogue {
-            starts,
-            source: Some(PickedSource::ExistingBranch),
-            ..creating()
-        };
-        assert_eq!(
-            source(&Launch::default(), &existing, true).unwrap(),
-            Source::Branch
-        );
-    }
+    let existing = Dialogue {
+        source: Some(PickedSource::ExistingBranch),
+        ..Dialogue::default()
+    };
+    assert_eq!(
+        source(&Launch::default(), &existing, true).unwrap(),
+        Source::Branch
+    );
 }

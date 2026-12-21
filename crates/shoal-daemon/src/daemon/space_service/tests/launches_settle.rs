@@ -14,16 +14,14 @@ use shoal_protocol::launches::{
     ItemChoice, Launch, SpaceChoice, StartTarget,
     settling::{
         Answer, Answers, Dialogue, OpenChoice, PickedSource, Settled, Settling, SpacePurpose,
-        Starts,
     },
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The dialogue of a caller on a terminal, which starts `starts`.
-fn terminal(starts: Starts) -> Dialogue {
+/// The dialogue of a caller on a terminal.
+fn terminal() -> Dialogue {
     Dialogue {
         answers: Answers::Picks,
-        starts,
         ..Dialogue::default()
     }
 }
@@ -109,7 +107,7 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     let mut start = Start {
         manager: &manager,
         launch: in_repository(&repo, temp.path()),
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Mode { options } = start.opened().await else {
         panic!("no mode asked");
@@ -158,7 +156,7 @@ async fn a_terminal_start_at_a_commit_picks_no_source() {
             agent: Some("claude".into()),
             ..in_repository(&repo, temp.path())
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let settled = start.settled().await;
     assert_eq!(settled.mode, ModeName::from("inspect"));
@@ -177,7 +175,7 @@ async fn a_bare_start_picks_its_mode_before_its_repository() {
             mode,
             ..in_repository(&repo, temp.path())
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Mode { options } = bare(None).opened().await else {
         panic!("no mode asked first");
@@ -249,7 +247,7 @@ async fn an_issue_number_without_a_repository_asks_for_one() {
             mode: Some(ModeName::DEFAULT),
             ..in_repository(&repo, temp.path())
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Repository { options, .. } = start.opened().await else {
         panic!("no repository asked");
@@ -294,7 +292,7 @@ async fn an_unregistered_checkout_is_offered_for_registration() {
             repository: Some(other.to_str().unwrap().to_owned()),
             ..Launch::default()
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Registration { source, .. } = start.opened().await else {
         panic!("no registration offered");
@@ -346,52 +344,10 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
     assert_eq!(settled.mode, ModeName::DEFAULT);
 }
 
-/// A creation that names no branch picks its source, then the name of the
-/// new branch, which Git must take; without a terminal it is refused,
-/// naming `--branch`.
+/// An issue or PR a start picks as its source is picked next, and without
+/// a terminal it is refused, naming its flag.
 #[tokio::test]
-async fn a_creation_picks_its_source_and_names_its_branch() {
-    let (temp, manager) = manager().await;
-    let repo = local_machine(&manager, &temp).await;
-    let mut start = Start {
-        manager: &manager,
-        launch: in_repository(&repo, temp.path()),
-        dialogue: terminal(Starts::Workspace),
-    };
-    let OpenChoice::Source = start.opened().await else {
-        panic!("no source asked");
-    };
-    start.answer(Answer::Source(PickedSource::NewBranch));
-    let OpenChoice::BranchName { refused: None } = start.opened().await else {
-        panic!("no branch name asked");
-    };
-    start.answer(Answer::BranchName("fix..login".into()));
-    let OpenChoice::BranchName {
-        refused: Some(refused),
-    } = start.opened().await
-    else {
-        panic!("the refused name was not asked again");
-    };
-    assert!(refused.contains("not a valid Git branch name"), "{refused}");
-    start.answer(Answer::BranchName("fix-login".into()));
-    let settled = start.settled().await;
-    assert_eq!((settled.mode, settled.agent), (ModeName::DEFAULT, None));
-    let unnamed = Start {
-        manager: &manager,
-        launch: in_repository(&repo, temp.path()),
-        dialogue: Dialogue {
-            starts: Starts::Workspace,
-            ..Dialogue::default()
-        },
-    };
-    let refusal = unnamed.refusal().await;
-    assert!(refusal.contains("--branch"), "{refusal}");
-}
-
-/// An issue or PR a creation picks as its source is picked next, and
-/// without a terminal it is refused, naming its flag.
-#[tokio::test]
-async fn a_creation_picks_the_issue_or_pr_its_source_names() {
+async fn a_start_picks_the_issue_or_pr_its_source_names() {
     let (temp, manager) = manager().await;
     let repo = local_machine(&manager, &temp).await;
     for (answer, flag) in [
@@ -401,10 +357,7 @@ async fn a_creation_picks_the_issue_or_pr_its_source_names() {
         let mut start = Start {
             manager: &manager,
             launch: in_repository(&repo, temp.path()),
-            dialogue: Dialogue {
-                starts: Starts::Workspace,
-                ..Dialogue::default()
-            },
+            dialogue: Dialogue::default(),
         };
         start.answer(answer);
         let refusal = start.refusal().await;
@@ -491,7 +444,7 @@ async fn an_unregistered_repository_is_offered_below_a_master_session() {
             parent: Some(SpaceSelector::id(&master.id)),
             ..Launch::default()
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Registration { .. } = start.opened().await else {
         panic!("no registration offered");
@@ -516,7 +469,7 @@ async fn a_copy_is_picked_before_the_mode_that_refuses_it() {
             directory: Some(temp.path().to_owned()),
             ..Launch::default()
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Space { purpose } = start.opened().await else {
         panic!("no space asked");
@@ -540,7 +493,7 @@ async fn a_bare_in_outside_a_workspace_is_picked_or_refused() {
             directory: Some(temp.path().to_owned()),
             ..Launch::default()
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Space { purpose } = start.opened().await else {
         panic!("no space asked");
@@ -616,7 +569,7 @@ async fn a_fork_made_in_no_space_is_picked_or_refused() {
             directory: Some(repo.path.clone()),
             ..Launch::default()
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Space { purpose } = start.opened().await else {
         panic!("no space asked");
@@ -816,7 +769,7 @@ async fn a_named_repositorys_missing_mode_is_refused_before_the_copy_picker() {
             directory: Some(temp.path().to_owned()),
             ..in_repository(&repo, temp.path())
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let refusal = start.refusal().await;
     assert!(refusal.contains("no mode missing"), "{refusal}");
@@ -865,7 +818,7 @@ async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
             directory: Some(temp.path().to_owned()),
             ..in_repository(&repo, temp.path())
         },
-        dialogue: terminal(Starts::Agent),
+        dialogue: terminal(),
     };
     let OpenChoice::Space { purpose } = start.opened().await else {
         panic!("no space asked");
@@ -934,29 +887,6 @@ async fn a_scoped_start_on_a_descendants_branch_goes_into_it() {
     };
     let dialogue = Dialogue {
         answers: Answers::Prompts,
-        starts: Starts::Agent,
-        ..Dialogue::default()
-    };
-    let settled = (manager.spaces)
-        .settle_launch(&*manager, launch, &dialogue, &caller)
-        .await
-        .unwrap();
-    assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
-}
-
-/// A scoped caller's creation on the branch of a workspace below it is
-/// checked as the caller named it, without the parent settling inferred.
-#[tokio::test]
-async fn a_scoped_creation_on_a_descendants_branch_settles() {
-    let (temp, manager) = manager().await;
-    let (repo, caller) = below_own(&manager, &temp).await;
-    let launch = Launch {
-        branch: Some("child".into()),
-        ..in_repository(&repo, temp.path())
-    };
-    let dialogue = Dialogue {
-        answers: Answers::Prompts,
-        starts: Starts::Workspace,
         ..Dialogue::default()
     };
     let settled = (manager.spaces)

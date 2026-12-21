@@ -133,7 +133,8 @@ The space links the run as related.
 
 Every start starts an agent: the one `--agent` names, else `agents.default`,
 else one picked on a terminal. Without any of these, `start` is refused. To
-make a workspace without an agent, use `shoal create`.
+work in a worktree without an agent of its own, add one your space holds with
+`shoal worktree add`.
 
 `--model` and `--effort` override the named profile for one launch. Set
 `agents.effort` for all agents that accept it or `agents.profiles.codex.effort`
@@ -229,8 +230,7 @@ issue has an open blocker. Shoal checks forge dependencies and the issue's
 `preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
-Use `shoal start --label ios` or `shoal create --label ios` to label a new
-space. Use `shoal set s12 --add-label release --remove-label ios` to edit a
+Use `shoal start --label ios` to label a new space. Use `shoal set s12 --add-label release --remove-label ios` to edit a
 space you control. Repeat a flag for more labels. Match the whole string,
 including any `=`. Children keep their own labels. `shoal view labels` counts
 visible uses. `shoal view s12/labels` shows labels and sources, `m/labels`
@@ -263,23 +263,20 @@ the new blockers before bidding. A stopped start stays stopped. Use
 ## Child workspaces
 
 ```sh
-shoal create --branch fix-typo           # New branch from the default branch
-shoal create --issue 42                  # Named after the issue, which it links
-shoal create --branch api-part --base <space>  # Stacked on that space's branch
-shoal create --no-branch [--base <ref>]  # A workspace at a commit, no branch
-shoal create --copy                      # A copy of this workspace's files
+shoal start --branch fix-typo --prompt "…"  # New branch from the default branch
+shoal start --issue 42                     # Named after the issue, which it links
+shoal start --branch api-part --base <space> --prompt "…"  # Stacked on that space's branch
+shoal start --copy --prompt "…"            # A copy of this workspace's files
 ```
 
-`shoal create` creates a workspace without an agent. It takes what
-`shoal start` takes, such as a branch, an issue, or the URL of a PR, branch or
-CI run. The workspace is a child of the current space, a workspace or a chat,
-or of the space `--parent` names. It has its own worktree, branch and setup,
-and the result gives its `path`. Its issue and PR activity reaches its parent's agent, each update naming
-the child.
+A start inside a space creates a child of the current space, a workspace or a
+chat, or of the space `--parent` names. The child has its own worktree, branch,
+setup and agent, which receives its issue and PR activity.
 
-`--no-branch` makes a workspace at a commit, with no branch or PR. An agent
-started there with `shoal start --in` cannot push until `shoal branch create`
-gives it a branch.
+A start in a mode with `branch = false` opens a workspace at a commit, with no
+branch or PR. Its agent cannot push until `shoal branch create` gives it a
+branch. `shoal worktree add --at <ref>` adds a worktree at a commit that your
+own space holds.
 
 `--copy` gives the child your committed, uncommitted, untracked and ignored
 files. `--checkpoint <number>` gives it one of your checkpoints' files
@@ -840,7 +837,7 @@ number once there are several.
 
 Assigning an issue that another space works, one that links it as assigned
 and is not done, is refused, naming that space. Spaces above and below yours
-never count. `link`, `start`, `create` and `worktree add` take `--yes`
+never count. `link`, `start` and `worktree add` take `--yes`
 to assign it anyway, which tells both spaces and their coordinators.
 
 A workspace can have several assigned PRs, whatever their head branch, such

@@ -237,7 +237,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         return Some(Target::Selectors(accepts));
     }
     match (id, parent, name) {
-        ("label", "", "start" | "create") | ("add_label" | "remove_label", "", "set") => {
+        ("label", "", "start") | ("add_label" | "remove_label", "", "set") => {
             Some(Target::Labels {
                 removing: id == "remove_label",
             })
@@ -249,7 +249,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("name", "", "run") => Some(Target::Commands),
         ("repository" | "repository_override" | "repo", _, _) => Some(Target::Repositories),
         // A branch that exists, or the ref a new branch starts from.
-        ("branch" | "base", "", "start" | "create")
+        ("branch" | "base", "", "start")
         | ("branch" | "base", "worktree", "add")
         | ("target", "", "conflicts") => Some(Target::Refs),
         // The forge and Shoal's records name a branch without its remote.
@@ -265,11 +265,11 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("workspace", _, _)
         | ("target", "", "diff")
         | ("in_workspace", _, "start")
-        | ("copy", "", "start" | "create")
-        | ("reads", _, "start" | "create" | "read" | "unread") => Some(Target::Workspaces),
-        ("parent", "", "start" | "create" | "restore")
-        | ("into", "", "absorb")
-        | ("from", "files", "add") => Some(Target::Spaces),
+        | ("copy", "", "start")
+        | ("reads", _, "start" | "read" | "unread") => Some(Target::Workspaces),
+        ("parent", "", "start" | "restore") | ("into", "", "absorb") | ("from", "files", "add") => {
+            Some(Target::Spaces)
+        }
         ("space", _, _) | ("spaces", "cleanup", "spaces") => Some(Target::Spaces),
         ("name", "acquire", "port") | ("ports", "demo", "start") => Some(Target::Ports),
         ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {
@@ -288,14 +288,12 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("review", "review", "cancel" | "vouch") => Some(Target::Reviews),
         ("review", "review", "publish") => Some(Target::UnpublishedReviews),
         // A space starts work on an issue it links, or a child on its parent's.
-        ("issue", "", "start" | "create") | ("issue", "worktree", "add") => {
-            Some(Target::LinkedIssues)
-        }
+        ("issue", "", "start") | ("issue", "worktree", "add") => Some(Target::LinkedIssues),
         ("entry", "queue", _) => Some(Target::QueueEntries),
         ("session", "", "attach") => Some(Target::Sessions),
         ("execution", "", "resume") => Some(Target::SavedExecutions),
         ("execution", "", "restore") => Some(Target::DiscardableExecutions),
-        ("checkpoint", "", "restore" | "start" | "create" | "move") => Some(Target::Checkpoints),
+        ("checkpoint", "", "restore" | "start" | "move") => Some(Target::Checkpoints),
         ("name", "demo", "open" | "stop" | "screen" | "send") => Some(Target::RunningDemos),
         ("machine" | "machines", _, _) => Some(Target::Machines),
         ("member" | "target", "network", _) => Some(Target::Machines),
@@ -378,7 +376,7 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
         }
         // A space starts work on an issue it links, which completes by its
         // bare number instead.
-        ("issue", "", "start" | "create") | ("issue", "worktree", "add") => return None,
+        ("issue", "", "start") | ("issue", "worktree", "add") => return None,
         ("pr", "", "merge") => one(&[Pr]),
         ("issue", _, _) | ("item", "issue", _) => bare(&[Issue]),
         ("pr", _, _) | ("item", "pr", _) => bare(&[Pr]),

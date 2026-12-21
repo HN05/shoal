@@ -100,8 +100,7 @@ attempts. Its agent starts on the run: its workflow, number, ref, URL, commit,
 state and failed jobs, with a pointer to `shoal view ci` for their logs. A chat
 on a run is named `<workflow> run <number> on <ref>` unless `--name` names it.
 A scoped caller's run of another repository is refused as
-[`shoal link ci`](links.md#select-items) refuses it. `shoal create` takes a run of a PR or
-branch the same way.
+[`shoal link ci`](links.md#select-items) refuses it.
 
 ### Branch links
 
@@ -235,7 +234,6 @@ add or remove several labels in one edit.
 
 ```sh
 shoal start --label ios --label gpu=amd
-shoal create --label release
 shoal set s42 --add-label gpu=nvidia --remove-label gpu
 shoal set r12 --add-label ios
 shoal set m. --add-label xcode
@@ -332,7 +330,7 @@ shoal worktree add fix --path ~/src/fix --git-profile work
 
 `shoal worktree add [BRANCH]` adds a worktree for your space, on a new branch
 unless another option below says where it starts.
-The branch takes a suffix when the name is taken, as `shoal create` gives one.
+The branch takes a suffix when the name is taken.
 Its setup runs before the command returns, unless `--skip-setup`, after which
 `shoal setup w12` runs it. `--space` names the space that adds it, by default
 your own: an agent's space, or space 0, which stands for you, from your
@@ -426,7 +424,7 @@ Every argument that takes a space selects it by its
 own work the item is, as in
 `shoal attach https://git.example.com/owner/repo/pulls/21`. Where a PR URL
 fits, `pr.` names the [current PR](../design/cli.md#current-entities).
-The spaces `start` and `create` take, such as `--parent` and `--in`, take no
+The spaces `start` takes, such as `--parent` and `--in`, take no
 item URLs. In `shoal diff`, a PR's URL names [the PR's diff](branches.md#a-pr).
 Other text is
 refused with "a space is selected by its number or ID, or an issue or PR URL".

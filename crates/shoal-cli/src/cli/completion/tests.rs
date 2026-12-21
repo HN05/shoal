@@ -453,7 +453,7 @@ fn ref_arguments_complete_refs_and_new_names_nothing() {
     let refs = Some(Completion::Live(Target::Refs));
     for (path, flag) in [
         (&["start"][..], "base"),
-        (&["create"], "branch"),
+        (&["start"], "branch"),
         (&["worktree", "add"], "branch"),
         (&["worktree", "add"], "base"),
         (&["conflicts"], "target"),
@@ -560,12 +560,10 @@ fn record_arguments_complete_their_records() {
         (&["diff"], "thread", Target::Threads),
         (&["diff"], "target", Target::Workspaces),
         (&["resolve"], "of", Target::Threads),
-        (&["create"], "parent", Target::Spaces),
         (&["restore"], "parent", Target::Spaces),
         (&["absorb"], "into", Target::Spaces),
         (&["files", "add"], "from", Target::Spaces),
         (&["start"], "copy", Target::Workspaces),
-        (&["create"], "copy", Target::Workspaces),
         (&["cleanup", "spaces"], "spaces", Target::Spaces),
         (&["run"], "name", Target::Commands),
     ] {
@@ -618,7 +616,6 @@ fn config_arguments_complete_what_config_defines() {
     for (path, flag, values) in [
         (&["convert", "agent"][..], "mode", Fixed::Modes),
         (&["start"], "git-profile", Fixed::GitProfiles),
-        (&["create"], "git-profile", Fixed::GitProfiles),
         (&["acquire", "secret"], "name", Fixed::Secrets),
         (&["release", "secret"], "name", Fixed::Secrets),
         (&["acquire", "sim"], "profile", Fixed::SimulatorProfiles),
@@ -658,12 +655,11 @@ fn record_flags_complete_their_records() {
         (&["review", "cancel"], "review", Target::Reviews),
         (&["review", "publish"], "review", Target::UnpublishedReviews),
         (&["start"], "issue", Target::LinkedIssues),
-        (&["create"], "issue", Target::LinkedIssues),
         (&["worktree", "add"], "issue", Target::LinkedIssues),
         (&["queue", "start"], "entry", Target::QueueEntries),
         (&["queue", "cancel"], "entry", Target::QueueEntries),
         (&["restore"], "checkpoint", Target::Checkpoints),
-        (&["create"], "checkpoint", Target::Checkpoints),
+        (&["start"], "checkpoint", Target::Checkpoints),
         (&["move"], "checkpoint", Target::Checkpoints),
         (&["demo", "open"], "name", Target::RunningDemos),
         (&["demo", "stop"], "name", Target::RunningDemos),
@@ -1243,7 +1239,7 @@ fn a_copys_checkpoint_completes_from_the_workspace_it_copies() {
         typed.copy.as_ref().map(ToString::to_string)
     };
     assert_eq!(
-        copy("shoal create --copy 2 --checkpoint "),
+        copy("shoal start --copy 2 --checkpoint "),
         Some("s2".into())
     );
     assert_eq!(
@@ -1251,7 +1247,7 @@ fn a_copys_checkpoint_completes_from_the_workspace_it_copies() {
         Some("s3".into())
     );
     // A copy of the current workspace takes its own checkpoints.
-    assert_eq!(copy("shoal create --copy --checkpoint "), None);
+    assert_eq!(copy("shoal start --copy --checkpoint "), None);
 }
 
 #[test]
@@ -1319,20 +1315,20 @@ fn issues_complete_only_for_the_repository_the_command_targets() {
         typed.repository.clone()
     };
     assert_eq!(
-        named("shoal create --repo other --issue "),
+        named("shoal start --repo other --issue "),
         Some("other".into())
     );
     assert_eq!(named("shoal start other --issue "), Some("other".into()));
     // A repository's URL or an item's link names its repository.
     assert_eq!(
-        named("shoal create https://github.com/o/b --issue "),
+        named("shoal start https://github.com/o/b --issue "),
         Some("https://github.com/o/b".into())
     );
     assert_eq!(
         named("shoal start https://github.com/o/b/pull/3 --issue "),
         Some("https://github.com/o/b".into())
     );
-    assert_eq!(named("shoal create --issue "), None);
+    assert_eq!(named("shoal start --issue "), None);
     // A number names an issue, unless the start names its issue another way.
     assert_eq!(named("shoal start 42 --mode "), None);
     assert_eq!(named("shoal start 42 --issue "), Some("42".into()));
@@ -1379,7 +1375,7 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
     assert!(!daemon_resolves_target("shoal files rm "));
     // An issue a command takes for itself names no space.
     assert!(!daemon_resolves_target(
-        "shoal create --issue 4 --checkpoint "
+        "shoal start --issue 4 --checkpoint "
     ));
     assert!(!daemon_resolves_target("shoal start --pr 4 --issue "));
 }
@@ -1431,7 +1427,7 @@ fn a_launchs_issues_belong_to_the_repository_its_spaces_name() {
     };
     let two = SpaceSelector::parse("2").ok();
     assert_eq!(
-        typed("shoal create --parent 2 --issue "),
+        typed("shoal start --parent 2 --issue "),
         (two.clone(), None)
     );
     assert_eq!(typed("shoal start --in s2 --issue "), (None, two));
@@ -1688,7 +1684,7 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
 
 #[test]
 fn an_issue_a_space_starts_on_completes_from_its_links() {
-    for path in [&["start"][..], &["create"], &["worktree", "add"]] {
+    for path in [&["start"][..], &["worktree", "add"]] {
         assert_eq!(
             completion_for(path, "issue"),
             Some(Completion::Live(Target::LinkedIssues)),
@@ -1735,7 +1731,7 @@ fn an_owner_goes_on_with_its_steps_and_sections_without_a_daemon() {
     let steps = completed(&["view"], "space", "m1/");
     assert!(steps.contains(&"m1/s".to_owned()), "{steps:?}");
     // A parent is one space, never a set.
-    assert!(completed(&["create"], "parent", "m1/").is_empty());
+    assert!(completed(&["start"], "parent", "m1/").is_empty());
 }
 
 #[test]
@@ -1862,7 +1858,6 @@ fn entity_label_flags_use_the_visible_inventory() {
     for (command, flag) in [
         ("set", "add-label"),
         ("set", "remove-label"),
-        ("create", "label"),
         ("start", "label"),
     ] {
         assert_eq!(

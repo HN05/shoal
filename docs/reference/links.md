@@ -109,7 +109,7 @@ Are you sure? [y/N]
 
 On a terminal, the command asks before it assigns the issue anyway.
 `-y`/`--yes` assigns it without asking, and a caller without a terminal
-fails without it. `shoal start`, `shoal create` and `shoal convert
+fails without it. `shoal start`, `shoal worktree add` and `shoal convert
 workspace` make the same check for the issue they assign, before they
 create anything. A restore or a move never refuses.
 

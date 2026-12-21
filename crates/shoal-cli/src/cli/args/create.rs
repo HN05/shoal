@@ -35,15 +35,6 @@ pub enum CreateCommand {
     /// and pushes your branches to the fork. Once nothing of it is left, it
     /// removes the clone.
     Contribute(ContributeArgs),
-    /// Create a workspace without starting an agent.
-    ///
-    /// It starts from what shoal start takes for a workspace: a
-    /// repository, an issue, PR or branch URL, --branch, --issue or a copy.
-    /// Inside a space it goes below that space, or below the one --parent
-    /// names, whose agent works on it and receives its issue and PR
-    /// activity; outside one, or with --parent 0, it is a top-level
-    /// workspace. shoal start starts an agent of its own there.
-    Create(Box<CreateArgs>),
     /// Switch a space's agent tool.
     ///
     /// The space stays the same: it keeps its number, name, parent,
@@ -109,86 +100,6 @@ impl CarryingArgs {
             model: self.model.into(),
             permissions: PermissionChange::combined(&self.permissions),
             note: (!self.note.is_empty()).then(|| self.note.join(" ")),
-        }
-    }
-}
-
-#[derive(Debug, Default, Clone, Args)]
-pub struct CreateArgs {
-    /// Registered repository, or an issue, PR, CI run or branch URL;
-    /// defaults to the current checkout or workspace, else a picker.
-    #[arg(value_parser = start_target)]
-    pub repository: Option<StartTarget>,
-    /// Repository for an issue number or a pasted link.
-    #[arg(short = 'r', long = "repo")]
-    pub repository_override: Option<String>,
-    /// The branch to create it on, as git switch takes it: an existing local
-    /// branch or remote/branch opens, in its workspace when one has it; any
-    /// other name is a new branch, never suffixed.
-    #[arg(long, value_name = "NAME")]
-    pub branch: Option<String>,
-    /// The forge issue number or URL it links; its branch and name derive
-    /// from it.
-    #[arg(short = 'i', long, value_parser = issue_input)]
-    pub issue: Option<crate::forge::items::reference::ItemInput>,
-    /// Create a workspace at a commit, with no branch of its own, for
-    /// comparisons and research: at --base, a tag or commit, or the default
-    /// branch.
-    #[arg(long, conflicts_with_all = ["branch", "issue", "path", "git_profile"])]
-    pub no_branch: bool,
-    /// Create this worktree at an exact new directory instead of the repository default.
-    #[arg(long)]
-    pub path: Option<PathBuf>,
-    /// Starting Git ref of a new branch, or a space whose branch it starts
-    /// from once the worktree is created (defaults to the repository's
-    /// default branch, refreshed from its upstream); a space or its branch
-    /// stacks the workspace on it.
-    #[arg(long, value_name = "REF|SPACE")]
-    pub base: Option<String>,
-    /// Apply a named Git profile to the new worktree, overriding repository defaults.
-    #[arg(long)]
-    pub git_profile: Option<String>,
-    /// The space it goes below, by number or ID, 0 for the top level;
-    /// defaults to the space this runs in, else space 0.
-    #[arg(long, value_name = "SPACE")]
-    pub parent: Option<SpaceSelector>,
-    /// Its name, free text at most 40 columns wide; defaults to the linked
-    /// issue's or PR's title, else its branch.
-    #[arg(long)]
-    pub name: Option<shoal_protocol::space_names::SpaceName>,
-    /// Its priority: low, normal (the default), urgent, or a number from 0
-    /// to 100. A space's agent gives at most its own space's.
-    #[arg(long)]
-    pub priority: Option<shoal_protocol::priority::Priority>,
-    #[command(flatten)]
-    pub copy: CopyArgs,
-    #[command(flatten)]
-    pub creation: CreationArgs,
-    /// Assign the issue even while another space works it.
-    #[arg(short = 'y', long)]
-    pub yes: bool,
-}
-
-impl CreateArgs {
-    pub(in crate::cli) fn launch(&self, parent: Option<SpaceSelector>) -> Launch {
-        Launch {
-            target: self.repository.clone(),
-            repository: self.repository_override.clone(),
-            branch: self.branch.clone(),
-            path: self.path.clone(),
-            base: self.base.clone(),
-            git_profile: self.git_profile.clone(),
-            issue: self.issue.clone().map(ItemChoice::Named),
-            copy: self.copy.copy.clone().map(SpaceChoice::from),
-            checkpoint: self.copy.checkpoint,
-            skip_setup: self.creation.skip_setup,
-            labels: self.creation.label.iter().cloned().collect(),
-            disposable: self.creation.disposable,
-            name: self.name.clone(),
-            priority: self.priority,
-            parent,
-            claim: Claim::confirmed(self.yes),
-            ..Launch::default()
         }
     }
 }

@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc};
 
 use shoal_forge_types::items::reference::ItemInput;
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
-use shoal_protocol::protocol::{Launched, operations::StartedWorkspace};
+use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::{
@@ -89,18 +89,6 @@ impl Forge {
             .launch(&daemon, launch, LaunchSource::Manual, caller)
             .await
             .and_then(LaunchAnswer::launched)
-    }
-
-    /// Create a workspace without an agent on the run numbered `number`.
-    async fn create(&self, number: u64) -> anyhow::Result<StartedWorkspace> {
-        let launch = Launch {
-            target: Some(self.run(number).parse().unwrap()),
-            ..Launch::default()
-        };
-        let daemon = self.manager.daemon();
-        (self.manager.spaces)
-            .create_placed_workspace(&daemon, launch, (None, None), Caller::root())
-            .await
     }
 
     /// The run the agent `launched` queued starts on, as its plan names it.
@@ -325,27 +313,6 @@ async fn ci_names_the_run_as_a_positional_link_does() {
 }
 
 #[tokio::test]
-async fn a_creation_on_a_branch_run_links_it_and_one_on_the_default_branch_is_refused() {
-    let forge = Forge::new().await;
-
-    let created = forge.create(3).await.unwrap();
-    let refused = forge.create(1).await;
-
-    let workspace = &created.workspace;
-    assert_eq!(
-        workspace.branch().map(|branch| branch.as_str()),
-        Some("fix")
-    );
-    let space = SpaceSelector::id(&workspace.id);
-    let space = forge.manager.spaces.space(&space).await.unwrap();
-    let related: Vec<_> = (space.links.related.iter())
-        .map(|item| item.url.to_string())
-        .collect();
-    assert_eq!(related, [forge.run(3)]);
-    assert!(refused.is_err());
-}
-
-#[tokio::test]
 async fn ci_names_a_run_by_its_number_in_the_repository_the_start_names() {
     let forge = Forge::new().await;
     let numbered = |repository: Option<String>| {
@@ -394,7 +361,7 @@ async fn a_chat_without_a_repository_starts_on_a_run_by_its_number_with_repo() {
 /// refused, naming the flag, before any run is read.
 #[tokio::test]
 async fn settling_a_start_on_a_run_reads_it_as_its_launch_does() {
-    use shoal_protocol::launches::settling::{Dialogue, Settling, Starts};
+    use shoal_protocol::launches::settling::{Dialogue, Settling};
     let forge = Forge::new().await;
     let on_run = |ci| Launch {
         repository: Some(forge.repo.id.to_string()),
@@ -402,11 +369,8 @@ async fn settling_a_start_on_a_run_reads_it_as_its_launch_does() {
         agent: Some("claude".into()),
         ..Launch::default()
     };
-    let settle = |launch, starts| {
-        let dialogue = Dialogue {
-            starts,
-            ..Dialogue::default()
-        };
+    let settle = |launch| {
+        let dialogue = Dialogue::default();
         let manager = forge.manager.clone();
         async move {
             (manager.spaces)
@@ -415,14 +379,9 @@ async fn settling_a_start_on_a_run_reads_it_as_its_launch_does() {
         }
     };
     let run = ItemChoice::Named(ItemInput::Url(forge.run(3).parse().unwrap()));
-    for starts in [Starts::Agent, Starts::Workspace] {
-        let settled = settle(on_run(run.clone()), starts).await;
-        assert!(
-            matches!(settled, Ok(Settling::Settled(_))),
-            "{starts:?}: {settled:?}"
-        );
-    }
-    let refusal = settle(on_run(ItemChoice::Pick), Starts::Agent).await;
+    let settled = settle(on_run(run)).await;
+    assert!(matches!(settled, Ok(Settling::Settled(_))), "{settled:?}");
+    let refusal = settle(on_run(ItemChoice::Pick)).await;
     let refusal = format!("{:#}", refusal.unwrap_err());
     assert!(refusal.contains("missing ci"), "{refusal}");
 }

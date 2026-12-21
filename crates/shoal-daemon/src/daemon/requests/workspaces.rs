@@ -15,7 +15,6 @@ use super::super::{
 };
 use crate::config::permissions::PermissionKey;
 use crate::protocol::{Body, WorkspaceMethod};
-use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
@@ -91,29 +90,6 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        WorkspaceMethod::CreateCommitWorkspace {
-            repository,
-            parent,
-            start,
-            options,
-        } => Body::Workspace(
-            manager
-                .spaces
-                .create_commit_workspace(
-                    &**manager,
-                    repository,
-                    (
-                        manager
-                            .spaces
-                            .parent_space_id(&**manager, parent.as_ref())
-                            .await?,
-                        caller,
-                    ),
-                    start,
-                    options,
-                )
-                .await?,
-        ),
         WorkspaceMethod::OpenPullHead {
             repository,
             url,
@@ -387,7 +363,6 @@ impl Checked for WorkspaceMethod {
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
             | Self::AddWorktree { .. }
-            | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::UntrackedWorktrees => None,
         }
@@ -400,22 +375,6 @@ impl Scoped for WorkspaceMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // The copy's source and the parent are refused together, so that
-        // the command asks to reach both at once.
-        if let WorkspaceMethod::CreateCommitWorkspace {
-            start: crate::protocol::CommitStart::Copy(source),
-            parent,
-            ..
-        } = self
-        {
-            let copied = (manager.coordination)
-                .copy_within(manager, caller, source)
-                .await;
-            let placed = (manager.coordination)
-                .parent_below(manager, caller, parent)
-                .await;
-            OutsideReach::together([copied, placed])?;
-        }
         // A copy's source is confined as a copy that starts a space is.
         if let WorkspaceMethod::AddWorktree {
             start: crate::protocol::WorktreeStart::Copy { source, .. },
@@ -450,7 +409,6 @@ impl Scoped for WorkspaceMethod {
             // another in its scope, which must be in its repository.
             WorkspaceMethod::OpenBranch { parent, .. }
             | WorkspaceMethod::CreateWorkspace { parent, .. }
-            | WorkspaceMethod::CreateCommitWorkspace { parent, .. }
             | WorkspaceMethod::OpenPullHead { parent, .. } => {
                 manager
                     .coordination
@@ -501,7 +459,6 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::ReopenWorkspace { .. }
             | WorkspaceMethod::CreateChild { .. }
             | WorkspaceMethod::AddWorktree { .. }
-            | WorkspaceMethod::CreateCommitWorkspace { .. }
             | WorkspaceMethod::OpenPullHead { .. }
             | WorkspaceMethod::RenameBranch { .. }
             | WorkspaceMethod::CreateBranch { .. }
@@ -607,7 +564,6 @@ fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
         | WorkspaceMethod::CreateWorkspace { .. }
         | WorkspaceMethod::CreateChild { .. }
         | WorkspaceMethod::AddWorktree { .. }
-        | WorkspaceMethod::CreateCommitWorkspace { .. }
         | WorkspaceMethod::OpenPullHead { .. }
         | WorkspaceMethod::RenameBranch { .. }
         | WorkspaceMethod::CreateBranch { .. }

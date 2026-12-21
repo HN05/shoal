@@ -53,13 +53,6 @@ pub enum WorkspaceMethod {
         #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
         options: CreationOptions,
     },
-    CreateCommitWorkspace {
-        repository: crate::repository::Selector,
-        parent: Option<SpaceSelector>,
-        start: CommitStart,
-        #[serde(default, skip_serializing_if = "CreationOptions::is_default")]
-        options: CreationOptions,
-    },
     /// Open PR `url`'s `head` in a workspace at a commit: the one made for
     /// or linked to the PR, moved to the new head, else a new one below
     /// `parent`, or else below the caller's own space.
@@ -250,7 +243,6 @@ pub enum CommitStart {
     /// A revision as `--base` names it; `None` for the default branch.
     Revision(Option<String>),
     PullHead(PullHead),
-    Copy(CopySource),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -291,7 +283,6 @@ impl WorkspaceMethod {
             | Self::ReopenWorkspace { .. }
             | Self::CreateChild { .. }
             | Self::AddWorktree { .. }
-            | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::RenameBranch { .. }
             | Self::CreateBranch { .. }
@@ -318,7 +309,6 @@ impl WorkspaceMethod {
             | Self::ReopenWorkspace { .. }
             | Self::CreateChild { .. }
             | Self::AddWorktree { .. }
-            | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::RenameBranch { .. }
             | Self::CreateBranch { .. }
@@ -351,7 +341,6 @@ impl WorkspaceMethod {
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
-            | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::UntrackedWorktrees
             | Self::CopyOrigin { .. }
@@ -387,7 +376,6 @@ impl WorkspaceMethod {
             Self::OpenBranch { .. }
             | Self::CreateWorkspace { .. }
             | Self::CreateChild { .. }
-            | Self::CreateCommitWorkspace { .. }
             | Self::OpenPullHead { .. }
             | Self::UntrackedWorktrees => None,
         }

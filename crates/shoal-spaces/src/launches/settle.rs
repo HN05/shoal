@@ -12,7 +12,7 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{
     Launch,
-    settling::{Dialogue, Settled, Settling, Starts},
+    settling::{Dialogue, Settled, Settling},
 };
 use std::ops::ControlFlow;
 
@@ -29,11 +29,10 @@ use picked::{Picked, picked_item};
 use placing::links_issue;
 use repository::{needed_repository, registration};
 use settings::SoFar;
-use shoal_core::launches::{SpaceRepository, fit};
+use shoal_core::launches::{self, SpaceRepository, fit};
 use step::{Asks, Step};
 
 mod agent;
-mod arguments;
 mod checked;
 mod elsewhere;
 #[cfg(test)]
@@ -82,7 +81,7 @@ impl Spaces {
         dialogue: &Dialogue,
         caller: &Caller,
     ) -> Result<Settling> {
-        settled!(arguments::settle(&mut launch, dialogue)?);
+        launch.target = launches::decide_arguments(&launch)?;
         // A new reviewer's start is a review request, which its launch makes
         // with its own checks, so nothing of a workspace's start applies.
         if launch.starts_reviewer() {
@@ -155,10 +154,7 @@ impl Spaces {
     ) -> Result<Settling> {
         let unpooled = here.pooled.then(|| as_named(&launch, round.names_parent));
         let found = here.found.clone();
-        let settling = match round.dialogue.starts {
-            Starts::Agent => self.settle_agent_start(daemon, launch, found, round).await,
-            Starts::Workspace => self.settle_created(daemon, launch, found, round).await,
-        };
+        let settling = self.settle_agent_start(daemon, launch, found, round).await;
         match (settling, unpooled) {
             (Err(refusal), Some(launch)) => {
                 let unpooled = (&launch, here.found);
@@ -188,7 +184,6 @@ impl Spaces {
         mode::ensure_fits(launch, mode, &modes)
     }
 
-    /// A creation starts no agent, so it stays with its caller.
     async fn settle_on_caller(
         &self,
         daemon: &dyn Daemon,
@@ -196,21 +191,16 @@ impl Spaces {
         (dialogue, asks, names_parent): (&Dialogue, Asks, bool),
         caller: &Caller,
     ) -> Result<ControlFlow<Settling, Here>> {
-        let settling = (asks, dialogue.starts);
         let chosen = match self
-            .settle_start_repository(daemon, launch, settling, caller)
+            .settle_start_repository(daemon, launch, asks, caller)
             .await?
         {
             Step::Settled(chosen) => chosen,
             Step::Open(open) => return Ok(ControlFlow::Break(Settling::Open(open))),
         };
-        let settles = match dialogue.starts {
-            Starts::Agent => {
-                let named = as_named(launch, names_parent);
-                (self.settling_machine(daemon, &named, dialogue, chosen.as_ref(), caller)).await?
-            }
-            Starts::Workspace => Settles::Here,
-        };
+        let named = as_named(launch, names_parent);
+        let settles =
+            (self.settling_machine(daemon, &named, dialogue, chosen.as_ref(), caller)).await?;
         let pooled = matches!(settles, Settles::Pooled);
         let elsewhere = match settles {
             Settles::Here | Settles::Pooled => None,
@@ -330,42 +320,6 @@ impl Spaces {
         })))
     }
 
-    async fn settle_created(
-        &self,
-        daemon: &dyn Daemon,
-        mut launch: Launch,
-        found: Option<RepositoryId>,
-        round: &Round<'_>,
-    ) -> Result<Settling> {
-        if let Some(picked) = picked_item(&launch) {
-            let modes = self.launch_modes(daemon, &launch, round.caller).await?;
-            return self
-                .open_item(daemon, &launch, (picked, found), &modes, round)
-                .await;
-        }
-        let found = match needed_repository(found, true, round.carries_origin)? {
-            None if round.carries_origin => Some(self.register_carried(daemon, &mut launch).await?),
-            found => found,
-        };
-        // The daemon checks a creation as the workspace of a worker's start.
-        launch.mode = Some(ModeName::DEFAULT);
-        if round.asks.prompts {
-            let checked = as_named(&launch, round.names_parent);
-            self.check_starting(daemon, checked, Starts::Workspace, round.caller)
-                .await?;
-        }
-        settled!(
-            self.open_source(daemon, &launch, found.as_ref(), round.asks.picks, round)
-                .await?
-        );
-        Ok(Settling::Settled(Box::new(Settled {
-            mode: ModeName::DEFAULT,
-            agent: None,
-            placing: Default::default(),
-            machine: None,
-        })))
-    }
-
     async fn open_item(
         &self,
         daemon: &dyn Daemon,
@@ -384,15 +338,13 @@ impl Spaces {
             (None, true) => Some(self.register_carried(daemon, &mut launch.clone()).await?),
             (found, _) => found,
         };
-        if round.dialogue.starts == Starts::Agent {
-            let so_far = SoFar {
-                found: found.as_ref(),
-                modes,
-                mode: None,
-                workspace: None,
-            };
-            self.check_agent(daemon, launch, so_far, round).await?;
-        }
+        let so_far = SoFar {
+            found: found.as_ref(),
+            modes,
+            mode: None,
+            workspace: None,
+        };
+        self.check_agent(daemon, launch, so_far, round).await?;
         let repository = found.ok_or_else(|| picked.without_repository())?;
         let open = self
             .item_options(daemon, launch, picked, &repository, modes, round.caller)

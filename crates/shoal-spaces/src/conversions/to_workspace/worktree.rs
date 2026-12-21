@@ -87,8 +87,7 @@ impl Spaces {
                 self.create_at_start(daemon, &repo, start, new, git).await
             }
             AddedHead::Copy { source, branch } => {
-                let place = crate::workspace::CopyPlace::Branch(branch);
-                (self.create_copy_in(daemon, &repo, &source, place, new, git)).await
+                (self.create_copy_in(daemon, &repo, &source, branch, new, git)).await
             }
             AddedHead::CopyLinked { path, branch } => {
                 (self.copy_worktree_in(daemon, &repo, (&path, branch), new, git)).await

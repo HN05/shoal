@@ -26,19 +26,10 @@ use crate::{
     model::Repository,
 };
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Starts {
-    #[default]
-    Agent,
-    Workspace,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Dialogue {
     #[serde(default)]
     pub answers: Answers,
-    pub starts: Starts,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PickedSource>,
     #[serde(default)]
@@ -158,10 +149,6 @@ pub enum OpenChoice {
     Branch {
         options: Vec<BranchOption>,
     },
-    BranchName {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        refused: Option<String>,
-    },
     Agent {
         options: Vec<Agent>,
     },
@@ -218,7 +205,6 @@ pub enum Answer {
     Source(PickedSource),
     Branch(String),
     SourceItem(ItemKind),
-    BranchName(String),
     Agent(Agent),
     Replace,
 }
@@ -240,7 +226,7 @@ impl Answer {
             Self::Run(run) => launch.ci = Some(ItemChoice::Named(ItemInput::Url(run))),
             Self::Mode(mode) => launch.mode = Some(mode),
             Self::Source(source) => dialogue.source = Some(source),
-            Self::Branch(branch) | Self::BranchName(branch) => launch.branch = Some(branch),
+            Self::Branch(branch) => launch.branch = Some(branch),
             Self::SourceItem(ItemKind::Pr) => launch.pr = Some(ItemChoice::Pick),
             Self::SourceItem(_) => launch.issue = Some(ItemChoice::Pick),
             Self::Agent(agent) => launch.agent = Some(agent),

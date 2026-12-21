@@ -3,7 +3,6 @@ use crate::model::Workspace;
 use crate::protocol::CopySource;
 use crate::stand_in;
 use crate::workspace::NewWorkspace;
-use crate::workspace::copies::*;
 use anyhow::Result;
 use shoal_core::test_support::{git, global_config, repository};
 use shoal_daemon_base::callers::Access;
@@ -54,7 +53,7 @@ impl Fixture {
     async fn copy(
         &self,
         checkpoint: Option<CheckpointNumber>,
-        place: CopyPlace,
+        branch: Option<String>,
     ) -> Result<Workspace> {
         let source = CopySource {
             workspace: SpaceSelector::id(&self.source.id),
@@ -67,7 +66,7 @@ impl Fixture {
                 &*self.manager,
                 repository,
                 &source,
-                place,
+                branch,
                 NewWorkspace::default(),
             )
             .await
@@ -86,14 +85,16 @@ impl Fixture {
             ..Default::default()
         };
         let repository = (self.source.repository_id()).into();
-        let place = CopyPlace::Branch(None);
-        let copy =
-            (self
-                .manager
-                .spaces
-                .create_copy(&*self.manager, repository, &source, place, new))
-            .await
-            .unwrap();
+        let copy_branch = None;
+        let copy = (self.manager.spaces.create_copy(
+            &*self.manager,
+            repository,
+            &source,
+            copy_branch,
+            new,
+        ))
+        .await
+        .unwrap();
         assert!(copy.checkout.is_pending());
         assert!(!copy.path.exists());
         let selector = SpaceSelector::id(&copy.id);
@@ -150,7 +151,7 @@ const STATUS: &[&str] = &["status", "--porcelain", "--untracked-files=all"];
 #[tokio::test]
 async fn a_copy_takes_the_files_and_diff_base_of_its_source() {
     let f = Fixture::new().await;
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     assert_eq!(copy.branch().map(BranchName::as_str), Some("topic-copy"));
     assert_eq!(copy.state, WorkspaceState::Ready);
     assert_eq!(git(&copy.path, STATUS), git(&f.source.path, STATUS));
@@ -308,16 +309,13 @@ async fn a_copy_s_name_stays_its_requested_one() {
     let path = &f.source.path;
     git(path, &["branch", "topic-copy"]);
     git(path, &["branch", "named"]);
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     assert_eq!(
         (copy.name.as_str(), copy.branch().map(BranchName::as_str)),
         ("topic-copy", Some("topic-copy-2"))
     );
     assert_eq!(copy.path.file_name().unwrap(), "topic-copy");
-    let named = f
-        .copy(None, CopyPlace::Branch(Some("named".into())))
-        .await
-        .unwrap();
+    let named = f.copy(None, Some("named".into())).await.unwrap();
     assert_eq!(
         (named.name.as_str(), named.branch().map(BranchName::as_str)),
         ("named", Some("named-2"))
@@ -337,11 +335,11 @@ async fn a_copy_on_a_typed_branch_is_refused_rather_than_suffixed() {
             exact_branch: true,
             ..NewWorkspace::default()
         };
-        let place = CopyPlace::Branch(Some(branch.into()));
+        let copy_branch = Some(branch.into());
         let repository = (f.source.repository_id()).into();
         f.manager
             .spaces
-            .create_copy(&*f.manager, repository, &source, place, new)
+            .create_copy(&*f.manager, repository, &source, copy_branch, new)
     };
     typed("taken").await.unwrap_err();
     let copy = typed("fresh").await.unwrap();
@@ -369,7 +367,7 @@ async fn a_copy_takes_the_suffix_its_branch_takes_on_a_parent_component() {
         &*f.manager,
         (&repository).into(),
         &request,
-        CopyPlace::Branch(None),
+        None,
         NewWorkspace::default(),
     );
     // A hang guard: allocation once never ended here.
@@ -384,21 +382,11 @@ async fn a_copy_takes_the_suffix_its_branch_takes_on_a_parent_component() {
 }
 
 #[tokio::test]
-async fn a_copy_at_a_commit_has_no_branch() {
-    let f = Fixture::new().await;
-    let copy = f.copy(None, CopyPlace::Commit).await.unwrap();
-    assert_eq!(copy.branch(), None);
-    assert_eq!(copy.name, "topic-copy");
-    assert_eq!(git(&copy.path, STATUS), git(&f.source.path, STATUS));
-    assert_eq!(f.unsaved_work(&copy).await, Vec::<String>::new());
-}
-
-#[tokio::test]
 async fn a_source_in_a_git_operation_is_refused() {
     let f = Fixture::new().await;
     let git_dir = git(&f.source.path, &["rev-parse", "--absolute-git-dir"]);
     fs::write(std::path::Path::new(git_dir.trim()).join("MERGE_HEAD"), "").unwrap();
-    let error = f.copy(None, CopyPlace::Branch(None)).await.unwrap_err();
+    let error = f.copy(None, None).await.unwrap_err();
     assert!(format!("{error:#}").contains("Git operation"), "{error:#}");
 }
 
@@ -416,11 +404,11 @@ async fn a_pending_copy_refuses_a_source_in_a_git_operation_when_it_copies_it() 
         ..Default::default()
     };
     let repository = (f.source.repository_id()).into();
-    let place = CopyPlace::Branch(None);
+    let copy_branch = None;
     let copy = (f
         .manager
         .spaces
-        .create_copy(&*f.manager, repository, &source, place, new))
+        .create_copy(&*f.manager, repository, &source, copy_branch, new))
     .await
     .unwrap();
     let selector = SpaceSelector::id(&copy.id);
@@ -447,10 +435,7 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
     let kept = git(&f.source.path, &["diff", "HEAD"]);
     fs::write(f.source.path.join("untracked"), "changed later\n").unwrap();
     let live = f
-        .copy(
-            Some(checkpoint.number),
-            CopyPlace::Branch(Some("from-live".into())),
-        )
+        .copy(Some(checkpoint.number), Some("from-live".into()))
         .await
         .unwrap();
     assert_eq!(git(&live.path, &["diff", "HEAD"]), kept);
@@ -474,10 +459,7 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
         .await
         .unwrap();
     let removed = f
-        .copy(
-            Some(checkpoint.number),
-            CopyPlace::Branch(Some("from-removed".into())),
-        )
+        .copy(Some(checkpoint.number), Some("from-removed".into()))
         .await
         .unwrap();
     assert_eq!(git(&removed.path, &["diff", "HEAD"]), kept);
@@ -485,7 +467,7 @@ async fn a_copy_starts_from_a_checkpoint_of_a_live_or_removed_workspace() {
     assert_eq!(copied.workspace, None, "the source is removed");
     assert_eq!(copied.checkpoint, Some(checkpoint.number));
     assert_eq!(removed.checkout.base_ref(), f.source.checkout.base_ref());
-    assert!(f.copy(None, CopyPlace::Branch(None)).await.is_err());
+    assert!(f.copy(None, None).await.is_err());
 }
 
 #[tokio::test]
@@ -509,17 +491,14 @@ async fn a_checkpoint_that_kept_head_only_is_refused() {
         })
         .await
         .unwrap();
-    let error = f
-        .copy(Some(checkpoint.number), CopyPlace::Branch(None))
-        .await
-        .unwrap_err();
+    let error = f.copy(Some(checkpoint.number), None).await.unwrap_err();
     assert!(format!("{error:#}").contains("could not keep"), "{error:#}");
 }
 
 #[tokio::test]
 async fn only_a_copy_s_own_commits_and_changes_are_its_work() {
     let f = Fixture::new().await;
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     assert!(
         f.unsaved_work(&f.source).await.len() == 1,
         "the source's files"
@@ -549,8 +528,8 @@ async fn only_a_copy_s_own_commits_and_changes_are_its_work() {
 #[tokio::test]
 async fn an_untouched_copy_goes_without_consent_and_a_changed_one_does_not() {
     let f = Fixture::new().await;
-    let untouched = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
-    let changed = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let untouched = f.copy(None, None).await.unwrap();
+    let changed = f.copy(None, None).await.unwrap();
     fs::write(changed.path.join("untracked"), "the copy's own\n").unwrap();
     let remove = |workspace: &Workspace| {
         let id = workspace.id.clone();
@@ -646,7 +625,7 @@ async fn agents_copy_only_live_workspaces_of_their_own_tree() {
 async fn removing_an_untouched_copy_keeps_its_branch_when_only_it_has_the_commits() {
     let f = Fixture::new().await;
     git(&f.source.path, &["commit", "-m", "the source's own"]);
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     let check = (f.manager)
         .spaces
         .check_removal(
@@ -675,7 +654,7 @@ async fn removing_an_untouched_copy_keeps_its_branch_when_only_it_has_the_commit
 #[tokio::test]
 async fn a_copy_with_a_conflict_is_inspected_as_changed() {
     let f = Fixture::new().await;
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     let blob = git(&copy.path, &["hash-object", "-w", "untracked"]);
     let stages: String = (1..=3)
         .map(|stage| format!("100644 {} {stage}\tconflicted\n", blob.trim()))
@@ -706,7 +685,7 @@ async fn a_copy_with_a_conflict_is_inspected_as_changed() {
 #[tokio::test]
 async fn an_agents_checkpoint_keeps_starting_files_above_the_archive_limit() {
     let f = Fixture::new().await;
-    let copy = f.copy(None, CopyPlace::Branch(None)).await.unwrap();
+    let copy = f.copy(None, None).await.unwrap();
     crate::stand_in::configure(&f.manager, "[cleanup.restore]\narchive_max_mb = 0\n").await;
     f.manager
         .spaces
@@ -756,7 +735,7 @@ async fn a_copy_of_a_renamed_workspace_at_a_commit_branches_from_its_commit() {
         &*f.manager,
         (f.source.repository_id()).into(),
         &source,
-        CopyPlace::Branch(None),
+        None,
         NewWorkspace::default(),
     ))
     .await
@@ -789,9 +768,15 @@ async fn a_copy_of_a_workspace_still_preparing_stacks_where_its_source_does() {
         workspace: SpaceSelector::id(&ui.id),
         checkpoint: None,
     };
-    let place = CopyPlace::Branch(None);
+    let copy_branch = None;
     let copy = (manager.spaces)
-        .create_copy(&*manager, (&repo.id).into(), &source, place, pending())
+        .create_copy(
+            &*manager,
+            (&repo.id).into(),
+            &source,
+            copy_branch,
+            pending(),
+        )
         .await
         .unwrap();
     for space in [&ui, &copy] {

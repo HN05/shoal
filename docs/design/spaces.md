@@ -518,7 +518,7 @@ launch requires a definite mode and checks machine admission.
 
 ### Settling a start
 
-Before `shoal start` and `shoal create` send their request, the daemon settles
+Before `shoal start` sends its request, the daemon settles
 the launch with them in a dialogue. Each round sends the launch with the
 answers so far. The daemon runs the start's steps on it and answers with the
 first refusal, else what it leaves open, else the settled start. It keeps
@@ -612,8 +612,8 @@ its programs on the daemon's own `PATH`, which its queued start runs with.
 
 ### One sequence for every new space
 
-`shoal start`, `create` and apps start a new space through one sequence,
-whatever it has. `StartWorkspace`, `StartCreation` and `StartChild` take it,
+`shoal start` and apps start a new space through one sequence,
+whatever it has. `StartWorkspace` and `StartChild` take it,
 and so does a launch's new space. The sequence:
 
 1. refuses an agent that cannot run, an issue that is not open, or a branch
@@ -658,14 +658,12 @@ names nothing to link thus sends no link request.
 One rule covers a new workspace, a new chat, `--in` and `contribute`, whatever
 else the start names. [Start an agent](../reference/agents.md#start-an-agent)
 says which agent starts. The daemon applies the default and the refusal, so a
-start from any client follows the rule. `shoal create` makes a workspace
-without an agent.
+start from any client follows the rule.
 
-`create` is thus the one way to a workspace without an agent: at the top from
-the user's terminal, or as a child inside a space. An agent whose work needs
-another PR gets another branch and worktree instead of switching branches or
-creating worktrees Shoal does not own. The daemon places and records it as a
-launch's new workspace, with nothing to queue.
+A space is thus the user or an agent. A worktree without an agent of its own
+is one a space holds, which `shoal worktree add` adds. An agent whose work
+needs another PR starts a child or adds a worktree instead of switching
+branches or creating worktrees Shoal does not own.
 
 ### A workspace's own agent
 
@@ -1137,7 +1135,7 @@ reviewer, the parent's agent or the user's shell. Everything else goes through
 the workspace paths: the seed clone, executions, leases, scope tokens,
 children, holds, checkpoints and removal.
 
-A fork PR's head opens in one, placed as `create --no-branch` places one. Shoal
+A fork PR's head opens in one, placed as a start in a commit mode places one. Shoal
 reuses that workspace for the PR, and moves it to the PR's new head while it
 holds nothing of its own.
 
@@ -1163,8 +1161,8 @@ reopens it without a branch, and branch-only commands refuse it.
 
 ### Creation options
 
-`--skip-setup` and `--disposable` are general creation options of `start` and
-`create`, not special cases for a runner:
+`--skip-setup` and `--disposable` are general creation options of `start`,
+not special cases for a runner:
 
 - `--skip-setup` skips what gates readiness, with the removal hooks that tear
   it down.

@@ -20,8 +20,7 @@ use super::super::workspace::{
 use crate::{
     git,
     model::{
-        Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, Space,
-        StartingCommit, Workspace,
+        Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, Space, Workspace,
     },
     protocol::{CopyOrigin, CopySource},
     state::WorkspaceState,
@@ -36,12 +35,6 @@ struct Copied {
     checkpoint: Option<CheckpointNumber>,
     base: Option<Base>,
     base_branch: Option<BranchName>,
-}
-
-#[derive(Debug)]
-pub enum CopyPlace {
-    Branch(Option<String>),
-    Commit,
 }
 
 pub(super) struct Source {
@@ -189,13 +182,13 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: crate::repository::Selector,
         source: &CopySource,
-        place: CopyPlace,
+        branch: Option<String>,
         new: NewWorkspace<'_>,
     ) -> Result<Workspace> {
         self.ensure_parent_repository(daemon, &repository, &new.parent)
             .await?;
         let (repo, git) = daemon.repositories().lock_repository(repository).await?;
-        self.create_copy_in(daemon, &repo, source, place, new, git)
+        self.create_copy_in(daemon, &repo, source, branch, new, git)
             .await
     }
 
@@ -205,7 +198,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         source: &CopySource,
-        place: CopyPlace,
+        branch: Option<String>,
         new: NewWorkspace<'_>,
         git: gates::Gate,
     ) -> Result<Workspace> {
@@ -216,7 +209,7 @@ impl Spaces {
             FilesCheck::Now
         };
         let workspace = match self.unborn_source(source, check).await? {
-            Some(unborn) => (self.record_unborn_copy(daemon, repo, &unborn, place, new)).await?,
+            Some(unborn) => (self.record_unborn_copy(daemon, repo, &unborn, branch, new)).await?,
             None => {
                 let source = self.copy_source(daemon, source, check).await?;
                 ensure!(
@@ -224,7 +217,7 @@ impl Spaces {
                     "workspace {} belongs to another repository",
                     source.name
                 );
-                (self.record_copy(daemon, repo, &source, place, new)).await?
+                (self.record_copy(daemon, repo, &source, branch, new)).await?
             }
         };
         if pending {
@@ -445,17 +438,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         source: &Source,
-        place: CopyPlace,
+        branch: Option<String>,
         new: NewWorkspace<'_>,
     ) -> Result<super::creation::RecordedWorkspace> {
-        let requested = match &place {
-            CopyPlace::Branch(Some(branch)) => branch.clone(),
-            CopyPlace::Branch(None) | CopyPlace::Commit => source.copy_name(),
-        };
-        let at = match place {
-            CopyPlace::Branch(_) => None,
-            CopyPlace::Commit => Some(source.head.clone()),
-        };
+        let requested = branch.unwrap_or_else(|| source.copy_name());
         // A copy of a workspace whose creation recorded no base starts at
         // its source's HEAD.
         let base = (source.base.clone()).unwrap_or_else(|| Base {
@@ -468,33 +454,24 @@ impl Spaces {
             base: Some(base),
             base_branch: source.base_branch.clone(),
         };
-        self.insert_copy(daemon, repo, (requested, at), copied, new)
-            .await
+        self.insert_copy(daemon, repo, requested, copied, new).await
     }
 
     async fn insert_copy(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
-        (requested, at): (String, Option<CommitId>),
+        requested: String,
         copied: Copied,
         new: NewWorkspace<'_>,
     ) -> Result<super::creation::RecordedWorkspace> {
-        let head = match at {
-            None => {
-                shoal_refs::check_branch_name(&requested)?;
-                let branch = self.available_branch(repo, &requested).await?;
-                ensure!(
-                    !new.exact_branch || branch == requested,
-                    "branch {requested} conflicts with an existing branch or workspace; name another"
-                );
-                Head::Branch(branch)
-            }
-            Some(commit) => Head::Commit(StartingCommit {
-                commit,
-                made_for: None,
-            }),
-        };
+        shoal_refs::check_branch_name(&requested)?;
+        let branch = self.available_branch(repo, &requested).await?;
+        ensure!(
+            !new.exact_branch || branch == requested,
+            "branch {requested} conflicts with an existing branch or workspace; name another"
+        );
+        let head = Head::Branch(branch);
         let name = match &new.options.name {
             Some(given) => given.checked()?,
             None => SpaceName::derive(&requested, "workspace"),

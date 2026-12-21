@@ -172,7 +172,7 @@ async fn measurements_survive_repeated_passes_until_a_command_runs() -> anyhow::
 
 #[tokio::test]
 async fn refreshing_a_copy_without_setup_invalidates_its_output_estimate() -> anyhow::Result<()> {
-    use crate::daemon::workspace::{CopyPlace, NewWorkspace};
+    use crate::daemon::workspace::NewWorkspace;
     use crate::protocol::{CopySource, CreationOptions};
     use shoal_protocol::space_names::SpaceSelector;
     use std::fs;
@@ -190,7 +190,7 @@ async fn refreshing_a_copy_without_setup_invalidates_its_output_estimate() -> an
                 workspace: SpaceSelector::id(&source.id),
                 checkpoint: None,
             },
-            CopyPlace::Branch(Some("copy".into())),
+            Some("copy".into()),
             NewWorkspace {
                 options: CreationOptions {
                     skip_setup: true,

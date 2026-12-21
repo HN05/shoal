@@ -1,6 +1,6 @@
 use shoal_protocol::launches::{
     ItemChoice, Launch,
-    settling::{Answers, Dialogue, ModeOption, OpenChoice, Starts},
+    settling::{Answers, Dialogue, ModeOption, OpenChoice},
 };
 use shoal_protocol::placement::snapshot::{Mode, Weight};
 
@@ -10,7 +10,6 @@ use shoal_core::launches::fit::ModeFit;
 fn picking() -> Dialogue {
     Dialogue {
         answers: Answers::Picks,
-        starts: Starts::Agent,
         ..Dialogue::default()
     }
 }
@@ -27,11 +26,6 @@ fn only_a_picking_caller_picks_a_mode_nothing_else_settles_before_placement() {
         ..picking()
     };
     assert!(!picks_before_placement(&issue, &unanswered));
-    let creation = Dialogue {
-        starts: Starts::Workspace,
-        ..picking()
-    };
-    assert!(!picks_before_placement(&issue, &creation));
     let named = Launch {
         mode: Some("plan".into()),
         ..issue.clone()

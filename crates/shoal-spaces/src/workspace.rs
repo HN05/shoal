@@ -37,7 +37,6 @@ use crate::daemon::{Daemon, Records};
 pub(crate) use branch_change::IntentKind;
 pub use branch_change::changing_branch;
 pub use branches::NewWorktreeOptions;
-pub use copies::CopyPlace;
 #[cfg(any(test, feature = "test-support"))]
 pub use creation::pending_copy_source;
 pub use creation::{

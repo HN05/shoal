@@ -152,10 +152,10 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
     assert!(kept(&manager, &stopped).await);
 }
 
-/// A creation on an existing workspace's branch starts no agent, so the
-/// workspace's stopped agent refuses a start's check but not its own.
+/// A start on an existing workspace's branch goes into it, so that
+/// workspace's stopped agent refuses its check.
 #[tokio::test]
-async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
+async fn a_start_check_refuses_a_workspace_with_a_stopped_agent() {
     let (temp, manager) = manager().await;
     let (workspace, _stopped) = stopped_workspace(&manager, &temp).await;
     let branch = workspace.branch().map(ToString::to_string);
@@ -168,17 +168,11 @@ async fn a_creation_check_passes_a_workspace_with_a_stopped_agent() {
         ..Launch::default()
     };
 
-    let created = manager
-        .spaces
-        .check_creation_launch(&*manager, launch.clone(), Caller::root())
-        .await;
     let started = manager
         .spaces
         .check_launch(&*manager, launch, Caller::root())
         .await;
 
-    let created = created.unwrap().map(|workspace| workspace.id);
-    assert_eq!(created, Some(workspace.id));
     assert!(
         started
             .as_ref()

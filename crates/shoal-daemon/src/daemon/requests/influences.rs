@@ -171,10 +171,7 @@ impl Influencing for LaunchMethod {
             Self::Launch { launch } => {
                 tasked_space(launch).map(|in_space| Influenced::of(in_space, InfluenceKind::Task))
             }
-            Self::Settle { .. }
-            | Self::LaunchModes { .. }
-            | Self::ReceiveSession { .. }
-            | Self::Entering { .. } => None,
+            Self::Settle { .. } | Self::LaunchModes { .. } | Self::ReceiveSession { .. } => None,
         }
     }
 }

@@ -277,7 +277,7 @@ it. A chat with neither a branch nor an issue is refused. Taking on
 first, and `-y`/`--yes` takes it anyway.
 
 The worktree, its directory and its setup are a new workspace's. The command
-follows setup as `shoal create` does. It returns once the workspace is ready,
+follows setup as `shoal start --wait` does. It returns once the workspace is ready,
 or with its setup failure. After a setup failure, the agent runs on in the
 chat's place until [`shoal setup`](setup.md) repairs the setup. A worktree
 that cannot be made gives the chat back.

@@ -223,7 +223,7 @@ async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
             &*manager,
             (&repo.id).into(),
             &request,
-            crate::daemon::workspace::CopyPlace::Branch(None),
+            None,
             Default::default(),
         )
         .await

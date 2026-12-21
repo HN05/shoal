@@ -5,7 +5,6 @@ use shoal_protocol::launches::{
     Launch,
     settling::{
         Answer, Answers, Dialogue, OpenChoice, OriginOption, Settled, Settling, SpacePurpose,
-        Starts,
     },
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -33,7 +32,7 @@ pub(in crate::cli::commands) enum Outcome {
 pub(in crate::cli::commands) async fn settle(
     ctx: &Context,
     launch: &mut Launch,
-    (starts, skipped): (Starts, &[MemberId]),
+    skipped: &[MemberId],
     terminal: Terminal,
 ) -> Result<Outcome> {
     let answers = match (ui::can_pick(ctx), ctx.interactive()) {
@@ -44,7 +43,6 @@ pub(in crate::cli::commands) async fn settle(
     let given = launch.clone();
     let mut dialogue = Dialogue {
         answers,
-        starts,
         terminal,
         skipped: skipped.to_vec(),
         ..Dialogue::default()
@@ -109,7 +107,6 @@ async fn answer(ctx: &Context, open: OpenChoice, launch: &Launch) -> Result<Answ
         OpenChoice::Mode { options } => Answer::Mode(ui::pick_mode(ctx, &options)?),
         OpenChoice::Source => ui::pick_source(ctx)?,
         OpenChoice::Branch { options } => ui::pick_branch(ctx, options)?,
-        OpenChoice::BranchName { refused } => Answer::BranchName(branch_name(ctx, refused)?),
         OpenChoice::Agent { options } => Answer::Agent(picked_agent(ctx, options)?),
         OpenChoice::StoppedAgent { id, number } => return stopped_agent(ctx, id, number),
     };
@@ -195,14 +192,6 @@ fn picked_item(
 fn picked_run(ctx: &Context, options: Vec<crate::forge::ci::run_action::Run>) -> Result<ItemRef> {
     let url = ui::pick_run(ctx, "CI run> ", "failing CI runs", options)?;
     ItemRef::parse_kind(LinkKind::Ci, &url)
-}
-
-/// `refused` says why the name typed before was refused.
-fn branch_name(ctx: &Context, refused: Option<String>) -> Result<String> {
-    if let Some(refused) = refused {
-        eprintln!("{refused}");
-    }
-    ui::input(ctx, "Branch name")
 }
 
 fn picked_agent(ctx: &Context, options: Vec<crate::agent::Agent>) -> Result<crate::agent::Agent> {

@@ -23,8 +23,8 @@ repository already has a committed config (`.shoal.toml` or
 `.shoal/config.toml`) or a local config, which `shoal repo config <repository>`
 shows, say so when you ask.
 
-- To commit it, create a workspace with
-  `shoal create --repo <repository> --branch shoal-config`. In its directory,
+- To commit it, add a worktree with
+  `shoal worktree add shoal-config --repo <repository>`. In its directory,
   write `.shoal.toml`, or `.shoal/config.toml` when that file already exists,
   and the scripts the config runs. Check the config with `shoal config check`,
   and test the setup script with `shoal setup`. Then commit them and open a PR
@@ -35,7 +35,8 @@ shows, say so when you ask.
   executable file in the `.shoal` directory that holds the local config,
   whose path `shoal repo config <repository>` prints. Name the script in the
   config by its path relative to that directory. Test the setup script with
-  `shoal setup` in a throwaway workspace,
-  `shoal create --repo <repository> --no-branch`; your `shoal done` removes it.
+  `shoal setup` in a throwaway worktree,
+  `shoal worktree add --at HEAD --repo <repository>`; your `shoal done`
+  removes it.
 
 Finish with `shoal done`.

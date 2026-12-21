@@ -196,8 +196,7 @@ impl Spaces {
             }
             AddedHead::Copy { source, branch } => {
                 let repository = crate::repository::Selector::from(repository);
-                let place = super::CopyPlace::Branch(branch);
-                (self.create_copy(daemon, repository, &source, place, new)).await?
+                (self.create_copy(daemon, repository, &source, branch, new)).await?
             }
             AddedHead::Adopt(adopted) => {
                 let repository = crate::repository::Selector::from(repository);

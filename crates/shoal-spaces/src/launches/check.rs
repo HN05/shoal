@@ -4,7 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget, settling::Starts};
+use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
 
 use super::prepare::{Preparation, Prepared};
 use super::shape::Shape;
@@ -21,28 +21,13 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
         launch.target = launches::decide_arguments(&launch)?;
-        self.check_starting(daemon, launch, Starts::Agent, caller)
-            .await
-    }
-
-    /// A creation starts no agent, so the agent of an existing workspace it
-    /// opens refuses nothing.
-    pub async fn check_creation_launch(
-        &self,
-        daemon: &dyn Daemon,
-        mut launch: Launch,
-        caller: &Caller,
-    ) -> Result<Option<Workspace>> {
-        launch.target = launches::decide_arguments(&launch)?;
-        self.check_starting(daemon, launch, Starts::Workspace, caller)
-            .await
+        self.check_starting(daemon, launch, caller).await
     }
 
     pub(super) async fn check_starting(
         &self,
         daemon: &dyn Daemon,
         mut launch: Launch,
-        starts: Starts,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
         // That machine checks a launch its destination fixes there.
@@ -55,10 +40,7 @@ impl Spaces {
             .prepare_start(daemon, &mut launch, Preparation::Check, caller)
             .await?
         {
-            Prepared::Shaped(shape) => {
-                self.check_placement(daemon, &launch, (&shape, starts), caller)
-                    .await
-            }
+            Prepared::Shaped(shape) => self.check_placement(daemon, &launch, &shape, caller).await,
             Prepared::Open(repository) => {
                 self.check_shared(daemon, &launch, repository.as_ref(), caller)
                     .await
@@ -89,7 +71,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
-        (shape, starts): (&Shape, Starts),
+        shape: &Shape,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
         if shape.starts_worker(launch) {
@@ -98,9 +80,7 @@ impl Spaces {
                 .await
                 .map(Some);
         }
-        let queues = matches!(starts, Starts::Agent);
-        self.check_home(daemon, launch, (shape, queues), caller)
-            .await
+        self.check_home(daemon, launch, shape, caller).await
     }
 
     async fn check_shared(

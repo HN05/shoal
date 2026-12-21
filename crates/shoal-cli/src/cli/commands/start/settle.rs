@@ -5,10 +5,7 @@ use crate::cli::commands::{resume::Resumes, settling, start::Starts};
 use crate::cli::context::CommandContext;
 use anyhow::Result;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::launches::{
-    Launch,
-    settling::{Settled, Starts as Settles},
-};
+use shoal_protocol::launches::{Launch, settling::Settled};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::StartOptions;
@@ -96,7 +93,7 @@ async fn settled<C>(
 ) -> Result<settling::Outcome> {
     machine::settle(ctx, launch).await;
     let terminal = super::terminal(ctx, options);
-    settling::settle(ctx, launch, (Settles::Agent, skipped), terminal).await
+    settling::settle(ctx, launch, skipped, terminal).await
 }
 
 async fn resume_agent<C: Resumes>(

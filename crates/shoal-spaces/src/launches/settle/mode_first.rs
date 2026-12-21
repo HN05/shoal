@@ -2,7 +2,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
-use shoal_protocol::launches::{Launch, settling::Starts};
+use shoal_protocol::launches::Launch;
 
 use super::mode::{self, ModeChoice};
 use super::step::{Asks, Step};
@@ -16,10 +16,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         launch: &mut Launch,
-        (found, asks, starts): (bool, Asks, Starts),
+        (found, asks): (bool, Asks),
         caller: &Caller,
     ) -> Result<Step<()>> {
-        if !picks_first(launch, found, asks, starts)? {
+        if !picks_first(launch, found, asks)? {
             return Ok(Step::Settled(()));
         }
         let modes = self.repository_modes(daemon, launch, caller).await?;
@@ -35,14 +35,8 @@ impl Spaces {
     }
 }
 
-pub(super) fn picks_first(
-    launch: &Launch,
-    found: bool,
-    asks: Asks,
-    starts: Starts,
-) -> Result<bool> {
+pub(super) fn picks_first(launch: &Launch, found: bool, asks: Asks) -> Result<bool> {
     Ok(asks.picks
-        && starts == Starts::Agent
         && !found
         && launch.mode.is_none()
         && !fit::requires_repository(launch)?

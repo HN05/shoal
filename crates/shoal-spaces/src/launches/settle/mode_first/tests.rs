@@ -10,7 +10,7 @@ fn asks(picks: bool) -> Asks {
 }
 
 fn first(launch: &Launch) -> bool {
-    picks_first(launch, false, asks(true), Starts::Agent).unwrap()
+    picks_first(launch, false, asks(true)).unwrap()
 }
 
 #[test]
@@ -20,20 +20,14 @@ fn a_bare_start_whose_caller_picks_picks_its_mode_first() {
 
 #[test]
 fn a_caller_that_does_not_pick_picks_no_mode_first() {
-    let picks = |answers| picks_first(&Launch::default(), false, asks(answers), Starts::Agent);
+    let picks = |answers| picks_first(&Launch::default(), false, asks(answers));
     assert!(!picks(false).unwrap());
 }
 
 #[test]
 fn a_found_repository_comes_before_the_mode() {
-    let found = picks_first(&Launch::default(), true, asks(true), Starts::Agent);
+    let found = picks_first(&Launch::default(), true, asks(true));
     assert!(!found.unwrap());
-}
-
-#[test]
-fn a_creation_picks_no_mode() {
-    let created = picks_first(&Launch::default(), false, asks(true), Starts::Workspace);
-    assert!(!created.unwrap());
 }
 
 #[test]

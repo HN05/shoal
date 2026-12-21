@@ -155,7 +155,8 @@ pub fn check_queued_launch(
     check_model(settings, agent, &model)
 }
 
-pub const NO_AGENT: &str = "no agent selected; pass --agent or set agents.default in the repository or global config, or make a workspace without an agent with shoal create";
+pub const NO_AGENT: &str =
+    "no agent selected; pass --agent or set agents.default in the repository or global config";
 
 fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent> {
     agent.or_else(|| settings.agents.default.clone())
