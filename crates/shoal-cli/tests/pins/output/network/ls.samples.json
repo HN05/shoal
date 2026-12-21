@@ -49,7 +49,7 @@
           },
           "light_free": true,
           "max_heavy_agents": 3,
-          "memory_free": 3,
+          "memory_left": 3,
           "modes": [
             {
               "branch": true,

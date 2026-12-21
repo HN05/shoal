@@ -802,7 +802,7 @@
             "null"
           ]
         },
-        "memory_free": {
+        "memory_left": {
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -6520,7 +6520,7 @@
           "minimum": 0,
           "type": "integer"
         },
-        "memory_free": {
+        "memory_left": {
           "format": "uint64",
           "minimum": 0,
           "type": [

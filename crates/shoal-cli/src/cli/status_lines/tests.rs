@@ -228,7 +228,7 @@ fn machines_and_repositories_count_what_they_hold() {
         name: "MacBook".into(),
         online: true,
         agents: 1,
-        memory_free: None,
+        memory_left: None,
         paused: false,
     });
     let repository = Line::Repository(RepositoryLine {

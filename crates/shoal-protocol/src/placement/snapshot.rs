@@ -139,7 +139,7 @@ pub struct Capacity {
     /// beside what its running work is expected to use; none while it
     /// reads none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub memory_free: Option<u64>,
+    pub memory_left: Option<u64>,
     pub heavy_waiting: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub away: bool,

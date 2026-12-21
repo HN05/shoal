@@ -1288,7 +1288,7 @@
             "minimum": 0,
             "type": "integer"
           },
-          "memory_free": {
+          "memory_left": {
             "description": "The bytes of memory new work may use before its warning threshold,\nbeside what its running work is expected to use; none while it\nreads none.",
             "format": "uint64",
             "pattern": "^-?[0-9]+$",

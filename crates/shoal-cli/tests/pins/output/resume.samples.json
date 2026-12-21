@@ -2657,14 +2657,14 @@
   },
   {
     "machine": "Plan",
-    "memory_free": 23,
+    "memory_left": 23,
     "name": "Plan",
     "policy": "external",
     "reason": "heavy_slot"
   },
   {
     "machine": "fix-login",
-    "memory_free": 24,
+    "memory_left": 24,
     "name": "fix-login",
     "policy": "local",
     "reason": "no_heavy_waiting"

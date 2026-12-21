@@ -5074,14 +5074,14 @@
   },
   {
     "machine": "Plan",
-    "memory_free": 35,
+    "memory_left": 35,
     "name": "Plan",
     "policy": "external",
     "reason": "heavy_slot"
   },
   {
     "machine": "fix-login",
-    "memory_free": 36,
+    "memory_left": 36,
     "name": "fix-login",
     "policy": "local",
     "reason": "no_heavy_waiting"

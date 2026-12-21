@@ -126,7 +126,7 @@ fn placed(decision: &Decision) -> String {
 fn reason(reason: Reason) -> String {
     let memory = |memory: Option<u64>| {
         memory.map_or_else(String::new, |memory| {
-            format!(", {} memory free", crate::cli::ui::size_label(memory))
+            format!(", {} left for new work", crate::cli::ui::size_label(memory))
         })
     };
     match reason {
@@ -139,12 +139,12 @@ fn reason(reason: Reason) -> String {
         Reason::Slower { speed } => {
             format!("slower than the others at its repository, {speed}% of their speed")
         }
-        Reason::HeavySlot { memory_free } => {
-            format!("heavy slot free{}", memory(memory_free))
+        Reason::HeavySlot { memory_left } => {
+            format!("heavy slot free{}", memory(memory_left))
         }
         Reason::NoHeavyAgents => "runs no heavy agents".into(),
-        Reason::NoHeavyWaiting { memory_free } => {
-            format!("no heavy agents waiting{}", memory(memory_free))
+        Reason::NoHeavyWaiting { memory_left } => {
+            format!("no heavy agents waiting{}", memory(memory_left))
         }
         Reason::HeavyWaiting { waiting } => format!("{waiting} heavy agents waiting"),
         Reason::Caller {

@@ -122,7 +122,7 @@ fn elsewhere(id: &str) -> Machine {
 
 /// `machine` with `gib` GiB of memory free for new work.
 fn with_memory(mut machine: Machine, gib: u64) -> Machine {
-    machine.capacity.as_mut().unwrap().memory_free = Some(gib << 30);
+    machine.capacity.as_mut().unwrap().memory_left = Some(gib << 30);
     machine
 }
 

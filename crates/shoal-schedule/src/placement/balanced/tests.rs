@@ -77,10 +77,10 @@ fn launches(agents: &[&str]) -> Launches {
     }
 }
 
-fn capacity(heavy_free: u32, memory_free: u64, heavy_waiting: u32) -> Capacity {
+fn capacity(heavy_free: u32, memory_left: u64, heavy_waiting: u32) -> Capacity {
     Capacity {
         heavy_free,
-        memory_free: Some(memory_free),
+        memory_left: Some(memory_left),
         heavy_waiting,
         light_free: true,
         ..Capacity::default()
@@ -257,7 +257,7 @@ fn a_heavy_start_goes_to_a_slower_machine_that_starts_it_now_over_a_faster_one_w
     assert_eq!(
         ranked[0].1,
         Reason::HeavySlot {
-            memory_free: Some(8)
+            memory_left: Some(8)
         }
     );
 }
@@ -345,7 +345,7 @@ fn lasting_work_ranks_an_intermittent_machine_not_at_risk_as_an_always_on_one() 
         ]
     };
     let heavy_slot = |memory| Reason::HeavySlot {
-        memory_free: Some(memory),
+        memory_left: Some(memory),
     };
     let expected = [
         ("desk".into(), heavy_slot(64)),
@@ -359,7 +359,7 @@ fn lasting_work_ranks_an_intermittent_machine_not_at_risk_as_an_always_on_one() 
         );
     }
     let light = |memory| Reason::NoHeavyWaiting {
-        memory_free: Some(memory),
+        memory_left: Some(memory),
     };
     assert_eq!(
         ranked(request(false), machines(false, true))[..2],
@@ -439,7 +439,7 @@ fn a_disposable_start_goes_to_an_intermittent_machine_with_room_before_an_always
     assert_eq!(
         ranked[1].1,
         Reason::HeavySlot {
-            memory_free: Some(64)
+            memory_left: Some(64)
         }
     );
 }
@@ -767,13 +767,13 @@ fn a_start_outside_its_checkouts_repository_spares_the_machine_that_alone_serves
     assert_eq!(order(chat, machines), ["linux", "mac"]);
 }
 
-/// An `always_on` machine with room for a heavy agent and `memory_free`
+/// An `always_on` machine with room for a heavy agent and `memory_left`
 /// spare, at `speed`, whose seed of the repository is `delay` seconds from
 /// current, none where it cannot tell.
-fn seeding(id: &str, (memory_free, speed): (u64, Option<u32>), delay: Option<u64>) -> Machine {
+fn seeding(id: &str, (memory_left, speed): (u64, Option<u32>), delay: Option<u64>) -> Machine {
     let mut machine = Machine {
         speed,
-        ..machine(id, true, capacity(1, memory_free, 0))
+        ..machine(id, true, capacity(1, memory_left, 0))
     };
     if let Some(capacity) = &mut machine.capacity {
         capacity.repositories[0].seed_delay = delay.map(delay_of);

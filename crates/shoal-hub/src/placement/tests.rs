@@ -330,7 +330,7 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
         launches: stand_in::launching(&["claude"]),
         heavy_free: 1,
         light_free: true,
-        memory_free: Some(1 << 30),
+        memory_left: Some(1 << 30),
         ..Capacity::default()
     };
     let mut members = vec![member("fast"), member("slow")];

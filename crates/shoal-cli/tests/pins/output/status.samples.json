@@ -300,7 +300,7 @@
         "line": {
           "agents": 2,
           "kind": "machine",
-          "memory_free": 4294967296,
+          "memory_left": 4294967296,
           "name": "laptop",
           "online": true,
           "paused": true
@@ -635,7 +635,7 @@
         "line": {
           "agents": 2,
           "kind": "machine",
-          "memory_free": 4294967296,
+          "memory_left": 4294967296,
           "name": "laptop",
           "online": true,
           "paused": true
@@ -684,7 +684,7 @@
         "line": {
           "agents": 2,
           "kind": "machine",
-          "memory_free": 4294967296,
+          "memory_left": 4294967296,
           "name": "laptop",
           "online": true,
           "paused": true

@@ -152,9 +152,10 @@ pub struct MachineLine {
     pub online: bool,
     /// The spaces on it whose agents run.
     pub agents: usize,
-    /// The bytes of memory new work may use, where it reported them.
+    /// The bytes of memory admission leaves new work once running work's
+    /// bookings took theirs, where it reported them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub memory_free: Option<u64>,
+    pub memory_left: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
 }

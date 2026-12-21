@@ -79,7 +79,7 @@ async fn blocked_launch(reload: bool) {
     let agents = &fixture.agents;
     let room = agents.queue_room(&*fixture.daemon).await.unwrap();
     assert_eq!(room.heavy_free, 1, "{room:?}");
-    assert_eq!(room.memory_free, before.memory_free);
+    assert_eq!(room.memory_left, before.memory_left);
     let (other, restore) = stopped::queued_restore(&fixture).await;
     let now = UnixTime::now();
     for elapsed in [STAGGER + Duration::from_secs(1), STAGGER * 2, STAGGER * 3] {

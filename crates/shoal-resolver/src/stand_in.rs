@@ -128,7 +128,7 @@ fn machine(id: &str, number: u32, online: bool) -> FoundMachine {
         number: MemberNumber::new(number),
         name: id.into(),
         online,
-        memory_free: None,
+        memory_left: None,
         paused: false,
     }
 }

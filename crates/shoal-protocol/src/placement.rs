@@ -60,17 +60,17 @@ pub enum Reason {
         speed: speeds::Speed,
     },
     /// A machine whose admission lets the heavy start in now,
-    /// with `memory_free` bytes spare, none while it reads none.
+    /// with `memory_left` bytes spare, none while it reads none.
     HeavySlot {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        memory_free: Option<u64>,
+        memory_left: Option<u64>,
     },
     NoHeavyAgents,
     /// A machine where no heavy work waits, with
-    /// `memory_free` bytes spare, none while it reads none.
+    /// `memory_left` bytes spare, none while it reads none.
     NoHeavyWaiting {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        memory_free: Option<u64>,
+        memory_left: Option<u64>,
     },
     HeavyWaiting {
         waiting: u32,

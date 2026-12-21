@@ -52,13 +52,13 @@ fn a_report_goes_at_once_as_memory_turns_unhealthy_within_a_memory_step() {
     let roomy = Capacity {
         heavy_free: 1,
         light_free: true,
-        memory_free: Some(MEMORY_STEP + 1),
+        memory_left: Some(MEMORY_STEP + 1),
         ..Capacity::default()
     };
     let held = Capacity {
         heavy_free: 0,
         light_free: false,
-        memory_free: Some(MEMORY_STEP),
+        memory_left: Some(MEMORY_STEP),
         ..Capacity::default()
     };
     assert!(moved(&roomy, &held));

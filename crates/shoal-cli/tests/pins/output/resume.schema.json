@@ -945,7 +945,7 @@
         },
         {
           "properties": {
-            "memory_free": {
+            "memory_left": {
               "format": "uint64",
               "minimum": 0,
               "type": [
@@ -977,7 +977,7 @@
         },
         {
           "properties": {
-            "memory_free": {
+            "memory_left": {
               "format": "uint64",
               "minimum": 0,
               "type": [

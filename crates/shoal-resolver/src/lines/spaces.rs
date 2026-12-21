@@ -112,7 +112,7 @@ impl Describing<'_> {
             name: machine.name.clone(),
             online: machine.online,
             agents: self.graph.on_machine(id).iter().filter(runs).count(),
-            memory_free: machine.memory_free,
+            memory_left: machine.memory_left,
             paused: machine.paused,
         })
     }

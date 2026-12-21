@@ -181,8 +181,8 @@ fn machine_state(machine: &MachineLine, palette: Palette) -> String {
     parts.push(count(machine.agents, "agent", "agents"));
     parts.extend(
         machine
-            .memory_free
-            .map(|bytes| format!("{} free", size_label(bytes))),
+            .memory_left
+            .map(|bytes| format!("{} left for new work", size_label(bytes))),
     );
     parts.join(PARTS)
 }

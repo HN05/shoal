@@ -824,7 +824,10 @@ its spaces, which `network ls --json` shows as `capacity`:
   and whether it would start a light one; it reports neither while its
   memory does not read [healthy](queue.md#memory-admission), so placement
   sends work elsewhere;
-- the memory new work may use;
+- `memory_left`, the memory admission leaves new work below the warning
+  threshold once memory outside Shoal and the running work's bookings took
+  theirs, as [What holds the memory](queue.md#what-holds-the-memory) counts
+  it;
 - the heavy agents waiting in its queue;
 - whether its user [walked away](machine.md#walking-away) while its
   `keep_awake` admits nothing new then, or

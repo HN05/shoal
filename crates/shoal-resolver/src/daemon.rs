@@ -105,7 +105,7 @@ pub struct FoundMachine {
     pub name: String,
     pub online: bool,
     /// The bytes of memory new work may use, where it reported them.
-    pub memory_free: Option<u64>,
+    pub memory_left: Option<u64>,
     pub paused: bool,
 }
 

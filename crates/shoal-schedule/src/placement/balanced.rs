@@ -302,13 +302,13 @@ type RoomKey = (u8, Reverse<Option<u64>>, u32);
 /// How a heavy start ranks on a machine of `capacity`, none without a
 /// heavy slot free.
 fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
-    let memory_free = capacity.memory_free;
+    let memory_left = capacity.memory_left;
     let waiting = capacity.heavy_waiting;
     let reason = match admits_heavy_now(capacity) {
-        true => Reason::HeavySlot { memory_free },
+        true => Reason::HeavySlot { memory_left },
         false => Reason::HeavyWaiting { waiting },
     };
-    (capacity.heavy_free > 0).then_some(((0, Reverse(memory_free), waiting), reason))
+    (capacity.heavy_free > 0).then_some(((0, Reverse(memory_left), waiting), reason))
 }
 
 /// How a light start ranks on a machine of `capacity`, by how little heavy
@@ -318,12 +318,12 @@ fn light_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     if !capacity.light_free {
         return None;
     }
-    let memory_free = capacity.memory_free;
+    let memory_left = capacity.memory_left;
     Some(match (capacity.max_heavy_agents, capacity.heavy_waiting) {
         (Some(0), _) => ((0, Reverse(None), 0), Reason::NoHeavyAgents),
         (_, 0) => (
-            (1, Reverse(memory_free), 0),
-            Reason::NoHeavyWaiting { memory_free },
+            (1, Reverse(memory_left), 0),
+            Reason::NoHeavyWaiting { memory_left },
         ),
         (_, waiting) => (
             (2, Reverse(None), waiting),

@@ -177,9 +177,9 @@ fn machine_usage_lines(usage: &MachineUsage, palette: Palette) -> Vec<String> {
     let Some(capacity) = &usage.capacity else {
         return lines;
     };
-    if let Some(bytes) = capacity.memory_free {
+    if let Some(bytes) = capacity.memory_left {
         lines.push(format!(
-            "{} of memory free for new work",
+            "{} of memory left for new work",
             crate::cli::ui::size_label(bytes)
         ));
     }

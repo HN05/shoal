@@ -3039,7 +3039,7 @@
   },
   {
     "machine": "fix-login",
-    "memory_free": 30,
+    "memory_left": 30,
     "name": "fix-login",
     "policy": "local",
     "reason": "no_heavy_waiting"
@@ -3053,7 +3053,7 @@
   },
   {
     "machine": "Plan",
-    "memory_free": 32,
+    "memory_left": 32,
     "name": "Plan",
     "policy": "external",
     "reason": "heavy_slot"

@@ -250,7 +250,7 @@ const REQUESTS: &[&str] = &[
     r#"{"revoke_devices":{"revocation":{"device":"phone"}}}"#,
     r#"{"rename_hub_member":{"member":"2","name":"desk"}}"#,
     r#""serve_placement""#,
-    r#"{"answer_placement":{"number":3,"placement":{"ranked":[{"machine":"m1","reason":"heavy_slot","memory_free":1024}]}}}"#,
+    r#"{"answer_placement":{"number":3,"placement":{"ranked":[{"machine":"m1","reason":"heavy_slot","memory_left":1024}]}}}"#,
     r#"{"link_item":{"space":"fix","kind":"issue","item":"1","relation":"related"}}"#,
     r#"{"relink_space":{"space":"fix","links":{"issues":[{"kind":"issue","url":"https://github.com/o/r/issues/1"}],"prs":[],"opened":[],"related":[],"assignees":[{"url":"https://github.com/o/r/issues/1","account":"agent","added":true}]}}}"#,
     r#"{"unlink_items":{"space":"fix","relation":"assigned","kind":null,"item":null}}"#,

@@ -780,7 +780,7 @@ in a few words, and ends with what needs attention when something does:
 |---|---|
 | space | `s14  Pack old history  working · m1 · pr4652 open, checks passed · blocked by i4622` |
 | task space | `s9  ci-test  task · queued` |
-| machine | `m1  MacBook  online · 3 agents · 12 GiB free` |
+| machine | `m1  MacBook  online · 3 agents · 12 GiB left for new work` |
 | repository | `r12  shoal  4 spaces · 7 open PRs` |
 | issue | `i4445  Make a change log  open · 3 spaces` |
 | PR | `pr4652  Pack old history  open · checks passed · review pending` |

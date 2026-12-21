@@ -87,7 +87,7 @@ fn names(modes: Vec<Mode>) -> Vec<String> {
 fn machines() -> Vec<Machine> {
     let heavy_room = Capacity {
         heavy_free: 2,
-        memory_free: Some(64),
+        memory_left: Some(64),
         ..Capacity::default()
     };
     let no_heavy = Capacity {

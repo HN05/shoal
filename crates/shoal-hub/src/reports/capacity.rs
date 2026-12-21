@@ -213,7 +213,7 @@ fn moved(before: &Capacity, after: &Capacity) -> bool {
 
 fn coarse(capacity: &Capacity) -> Capacity {
     let mut coarse = capacity.clone();
-    coarse.memory_free = (coarse.memory_free).map(|memory| memory / MEMORY_STEP);
+    coarse.memory_left = (coarse.memory_left).map(|memory| memory / MEMORY_STEP);
     for registered in &mut coarse.repositories {
         registered.demand.busy_seconds /= BUSY_STEP.as_secs();
         registered.seed_delay = registered.seed_delay.map(SeedDelay::in_steps);

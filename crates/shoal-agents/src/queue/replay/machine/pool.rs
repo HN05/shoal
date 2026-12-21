@@ -144,7 +144,7 @@ impl Machine {
         Capacity {
             heavy_free,
             light_free,
-            memory_free: room::memory_free(&sample, &limits.room),
+            memory_left: room::memory_left(&sample, &limits.room),
             heavy_waiting: heavy_waiting.try_into().unwrap_or(u32::MAX),
             ..Capacity::default()
         }

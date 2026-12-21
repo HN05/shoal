@@ -101,7 +101,7 @@ fn found_machine(member: Member) -> FoundMachine {
         number: member.number,
         name: member.name,
         online: member.connected,
-        memory_free: (member.capacity.as_ref()).and_then(|capacity| capacity.memory_free),
+        memory_left: (member.capacity.as_ref()).and_then(|capacity| capacity.memory_left),
         paused: (member.capacity.as_ref()).is_some_and(|capacity| capacity.paused.is_some()),
     }
 }
