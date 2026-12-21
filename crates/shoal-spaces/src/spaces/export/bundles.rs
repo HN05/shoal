@@ -7,10 +7,6 @@ use crate::{
     transfer::{self, Manifest, PackagedSpace},
 };
 
-/// Decide how the checkpoint of each workspace `manifest` packages, of one
-/// of `repos`, reaches the importer, recording it there, and bundle those
-/// the default branch the importer fetches lacks, in the order
-/// [`transfer::export`] writes them.
 pub(super) async fn deliver_all(
     repos: &[Repository],
     manifest: &mut Manifest,
@@ -22,10 +18,6 @@ pub(super) async fn deliver_all(
     Ok(bundles)
 }
 
-/// Decide how the checkpoint of the workspace `packaged` holds, of one of
-/// `repos`, reaches the importer, recording it, and bundle it unless the
-/// default branch the importer fetches already has it; a space without a
-/// worktree has none.
 async fn deliver(repos: &[Repository], packaged: &mut PackagedSpace) -> Result<Option<Bundle>> {
     let Some(kept) = packaged.record.worktree.as_deref() else {
         return Ok(None);
@@ -45,10 +37,6 @@ async fn deliver(repos: &[Repository], packaged: &mut PackagedSpace) -> Result<O
     Ok(Some(bundle))
 }
 
-/// How the checkpoint `commit` of a workspace of the repository at `repo`
-/// reaches the importer: the commit of the default branch a bundle of it
-/// leaves out, or the commit itself without a bundle when the default
-/// branch the importer fetches already has it.
 pub(super) async fn checkpoint_delivery(
     repo: &Path,
     commit: &shoal_refs::CommitId,
@@ -66,8 +54,7 @@ pub(super) async fn checkpoint_delivery(
     })
 }
 
-/// A Git bundle of a package's checkpoint, in a directory of its own because
-/// Git replaces the file.
+/// In a directory of its own because Git replaces the file.
 pub(super) struct Bundle {
     directory: tempfile::TempDir,
 }
@@ -75,7 +62,6 @@ pub(super) struct Bundle {
 impl Bundle {
     const NAME: &str = "checkpoint.bundle";
 
-    /// Bundle the checkpoint without the prerequisite the importer fetches.
     async fn create(repo: &Path, packaged: &PackagedSpace) -> Result<Self> {
         let bundle = Self {
             directory: tempfile::tempdir()?,
@@ -92,8 +78,6 @@ impl Bundle {
     }
 }
 
-/// The default remote's default branch, which the importing repository can
-/// fetch, so the bundle leaves out what it has; `None` without one.
 async fn shared_commit(repo: &Path) -> Result<Option<String>> {
     let Ok(default) = git::default_branch::locate(repo, DefaultBranchLookup::Cached).await else {
         return Ok(None);

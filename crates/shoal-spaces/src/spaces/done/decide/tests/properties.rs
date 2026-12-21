@@ -1,5 +1,5 @@
-//! Rules the completion decisions keep for every input. Each rule takes the
-//! decision it checks, so a test can show that a broken one fails it.
+//! Each rule takes the decision it checks, so a test can show that a broken one
+//! fails it.
 use anyhow::Result;
 use proptest::{
     collection::vec,
@@ -25,8 +25,6 @@ use crate::{
 
 type Done = fn(&Space, &Completion, Recorded, Request) -> Result<FollowUps>;
 
-/// What `shoal done` meets: the completion, what recording it changed, and
-/// what it asks for besides.
 fn repeats() -> impl Strategy<Value = (Completion, Recorded, Request)> {
     let recorded = (any::<bool>(), any::<bool>(), vec(item_number(), 0..3)).prop_map(
         |(replaced, progressed, closed)| Recorded {
@@ -43,9 +41,8 @@ fn repeats() -> impl Strategy<Value = (Completion, Recorded, Request)> {
     (completion(), recorded, request)
 }
 
-/// A `done` over the state an earlier one recorded finds nothing changed,
-/// and must refuse: the refusal rolls its transaction back, so it changes
-/// nothing. Only a rerun hook lets such a repeat through.
+/// The refusal rolls its transaction back, so it changes nothing. Only a rerun
+/// hook lets such a repeat through.
 fn done_refuses_only_what_changes_nothing(
     done: Done,
     (completion, recorded, request): (Completion, Recorded, Request),
@@ -69,8 +66,6 @@ proptest! {
         done_refuses_only_what_changes_nothing(done, input)?;
     }
 
-    /// Recording `--integrated` again over what it recorded changes
-    /// nothing.
     #[test]
     fn integrated_over_its_own_completion_changes_nothing(
         recorded in option::of(completion()),
@@ -80,8 +75,6 @@ proptest! {
         prop_assert_eq!(integrated(Some(once.clone()), head), once);
     }
 
-    /// Withdrawing refuses a space with no completion, and otherwise gives
-    /// back the one it took.
     #[test]
     fn undone_gives_back_only_a_completion_it_took(taken in option::of(completion())) {
         let recorded = taken.clone().map(|taken| (taken, written()));
@@ -90,7 +83,6 @@ proptest! {
     }
 }
 
-/// `done` as it would be if it forgot that closing threads changes a space.
 fn done_ignoring_closed_threads(
     space: &Space,
     completion: &Completion,

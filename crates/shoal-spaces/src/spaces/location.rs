@@ -1,5 +1,3 @@
-//! The spaces the caller sees across the joined machines of the hub, and
-//! where those a request names run.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_daemon_base::callers::reach::{Answer, Need, Question, Reading};
@@ -24,14 +22,9 @@ use crate::{
 use shoal_protocol::approvals::OutsideReach;
 
 impl Spaces {
-    /// The spaces for which `caller` answers yes to `question`: this
-    /// machine's as a listing shows them, with the built-in spaces where
-    /// `here` shows hidden spaces, unless `here` is none, and the other
-    /// machines' as the hub lists them, or why the hub could not be asked,
-    /// each marked where the caller controls it. With `acting`, the request
-    /// a picker offers them for, the daemon of the machine each runs on
-    /// judges it. Then none of the other machines' are listed for a request
-    /// that stays on this one.
+    /// With `acting`, the daemon of the machine each space runs on judges the
+    /// request a picker offers them for. Then none of the other machines' are
+    /// listed for a request that stays on this one.
     pub async fn spaces_everywhere(
         &self,
         daemon: &dyn Daemon,
@@ -81,7 +74,6 @@ impl Spaces {
         Ok(everywhere)
     }
 
-    /// The spaces of `listed`, this machine's, that `caller` controls.
     async fn controlled_here(
         &self,
         daemon: &dyn Daemon,
@@ -101,9 +93,6 @@ impl Spaces {
             .collect())
     }
 
-    /// Here, with its record, else on the other joined machine the hub
-    /// lists it on, among the spaces `caller` reads. Refused as absent when
-    /// neither has it, naming a removed space it names by ID.
     pub async fn locate_space(
         &self,
         daemon: &dyn Daemon,
@@ -131,8 +120,6 @@ impl Spaces {
             .await?)
     }
 
-    /// The refusal of a space here that `selector` names outside `caller`'s
-    /// scope, where the caller's command may ask to reach it for `lookup`.
     pub(crate) async fn outside_here(
         &self,
         daemon: &dyn Daemon,
@@ -146,10 +133,8 @@ impl Spaces {
         asking_to_reach(daemon, caller, &space.id, selector, lookup).await
     }
 
-    /// The refusal of `selector`, which names no space `caller` finds for
-    /// `lookup`: as outside its scope where it names a space here or on
-    /// another machine that the caller's command may ask to reach for it,
-    /// else as missing, which tells nothing of the spaces outside its scope.
+    /// A refusal as missing tells nothing of the spaces outside the caller's
+    /// scope.
     pub(crate) async fn unseen(
         &self,
         daemon: &dyn Daemon,
@@ -175,10 +160,6 @@ impl Spaces {
         }
     }
 
-    /// With `machines`, every space of those joined machines. With `below`,
-    /// the spaces below each on every machine, each once and after the space
-    /// above it. A hub that cannot be asked leaves out the other machines'
-    /// spaces below.
     pub async fn select_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -191,7 +172,6 @@ impl Spaces {
             true => self.located(daemon, caller, selectors).await?,
             false => self.spaces_on(daemon, caller, machines).await?,
         };
-        // Without the spaces below, the walk only drops repeated roots.
         let tree = match below {
             true => Tree {
                 here: daemon
@@ -238,8 +218,6 @@ impl Spaces {
         }
     }
 
-    /// This machine's leave out the caller's own; another's are as the hub
-    /// lists them. Only a machine named by number, name or ID needs the hub.
     async fn spaces_on(
         &self,
         daemon: &dyn Daemon,
@@ -303,8 +281,6 @@ impl Spaces {
         Ok((spaces.into_iter()).find(|space| selector.selects(&space.id, space.number)))
     }
 
-    /// A walk down the tree crosses into it. None, logged, while the hub
-    /// cannot be asked.
     async fn view_below(&self, daemon: &dyn Daemon, caller: &Caller) -> Option<HubView> {
         match daemon.hub().hub_view(caller, Question::Control).await {
             Ok(view) => view,
@@ -316,19 +292,13 @@ impl Spaces {
     }
 }
 
-/// What a lookup of a space finds it for, which decides what its refusal
-/// asks to reach the space for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lookup {
-    /// Any request, one that reads the space or one that controls it, so its
-    /// refusal asks to read, or else to control.
     AnyRequest,
-    /// A request that controls the space.
     Control,
 }
 
 impl Lookup {
-    /// The questions its refusal may ask under, in order.
     pub(crate) fn questions(self) -> &'static [Question] {
         match self {
             Self::AnyRequest => &[Question::Read, Question::Control],
@@ -337,9 +307,6 @@ impl Lookup {
     }
 }
 
-/// The refusal of the space `id`, which `selector` names, as one `caller`'s
-/// command may ask to reach for `lookup`; none where it may ask for none of
-/// its questions.
 async fn asking_to_reach(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -357,10 +324,6 @@ async fn asking_to_reach(
     Ok(None)
 }
 
-/// Mark as lacking each other machine's space of `everywhere` that no
-/// daemon judged, as while its machine is offline, where a request that
-/// needs `need` could not take it: one the caller does not control, for a
-/// request that asks the control question.
 fn lacking_where_unjudged(everywhere: &mut Everywhere, need: Need) {
     if need.question() != Question::Control {
         return;
@@ -378,8 +341,6 @@ fn lacking_where_unjudged(everywhere: &mut Everywhere, need: Need) {
     }
 }
 
-/// Mark the other machines' spaces of `everywhere` that `caller` controls,
-/// and leave out the threads and approval requests of the others.
 async fn mark_controlled_elsewhere(
     daemon: &dyn Daemon,
     caller: &Caller,
@@ -396,9 +357,7 @@ async fn mark_controlled_elsewhere(
     Ok(())
 }
 
-/// Leave out the threads and approval requests of the spaces of `view` the
-/// caller does not control, which it reads without answering or deciding
-/// them.
+/// The caller reads these without answering or deciding them.
 fn asking_only_where_controlled(view: &mut HubView, controlled: &HashSet<SpaceId>) {
     for listed in &mut view.directory.spaces {
         if !controlled.contains(&listed.space.id) {
@@ -408,16 +367,12 @@ fn asking_only_where_controlled(view: &mut HubView, controlled: &HashSet<SpaceId
     }
 }
 
-/// This machine's spaces the caller sees, and the other machines' the hub
-/// lists.
 pub struct Tree {
     pub here: Vec<Space>,
     pub view: Option<HubView>,
 }
 
 impl Tree {
-    /// Each once and after the space above it, crossing between machines as
-    /// often as the tree does.
     pub fn walk(&self, roots: Vec<Located>) -> Vec<Located> {
         let mut queue = VecDeque::from(roots);
         let mut seen = HashSet::new();
@@ -431,7 +386,6 @@ impl Tree {
         found
     }
 
-    /// On every machine.
     fn children(&self, id: &SpaceId) -> Vec<Located> {
         let here = (self.here.iter())
             .filter(|space| self.parent_of(space) == Some(id))
@@ -444,8 +398,6 @@ impl Tree {
         here.chain(elsewhere).collect()
     }
 
-    /// Here, or elsewhere, as the hub lists this machine's spaces below
-    /// another machine's.
     fn parent_of<'a>(&'a self, space: &'a Space) -> Option<&'a SpaceId> {
         if let Some(parent) = &space.parent {
             return Some(&parent.id);
@@ -457,8 +409,6 @@ impl Tree {
     }
 }
 
-/// The machine `machine` names in `view` and its ID, where that is another
-/// than this one; none for this machine.
 fn other_machine<'a>(
     view: Option<&'a HubView>,
     machine: &MachineSelector,
@@ -476,7 +426,6 @@ fn listed_on<'a>(view: &'a HubView, machine: &'a MemberId) -> impl Iterator<Item
         .map(|listed| located_elsewhere(view, listed))
 }
 
-/// A machine the hub's members leave out is one never seen.
 fn located_elsewhere(view: &HubView, listed: &Listed) -> Located {
     let machine = (view.directory.machine(&listed.machine).cloned())
         .unwrap_or_else(|| Member::unlisted(listed.machine.clone()));

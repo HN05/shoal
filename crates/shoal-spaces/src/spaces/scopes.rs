@@ -1,6 +1,3 @@
-//! The scope tokens a space issues on request, for processes Shoal does not
-//! track, such as a shell given its environment. They act for the space
-//! until revoked or the space is removed.
 use crate::Spaces;
 use crate::scope::tokens;
 use anyhow::{Result, ensure};

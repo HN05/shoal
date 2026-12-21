@@ -20,7 +20,6 @@ fn finished() -> Completion {
     completion(Done::default(), "abc".to_owned().into(), Vec::new(), false)
 }
 
-/// What a completion's own writers return in these tests.
 fn written() -> FollowUps {
     FollowUps::wake(Wake::Cleanup).then(FollowUp::SettleAgents(space().id))
 }

@@ -9,7 +9,6 @@ use shoal_protocol::space_names::SpaceName;
 
 use crate::events::{EventItem, EventKind};
 
-/// The causes of the retentions the journal records.
 async fn retentions(manager: &Fixture) -> Vec<Option<EventCause>> {
     let events = manager.space_events(None, 100).await.unwrap();
     events

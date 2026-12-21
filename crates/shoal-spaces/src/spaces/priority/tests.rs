@@ -3,7 +3,6 @@ use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_protocol::priority::Priority;
 
-/// A workspace at a commit records the priority its creation asks for.
 #[tokio::test]
 async fn a_workspace_at_a_commit_records_the_priority_it_is_given() {
     use shoal_protocol::protocol::{CommitStart, CreationOptions};
@@ -59,7 +58,6 @@ async fn a_chat_started_with_a_priority_records_it() {
     assert_eq!(stored, Priority::URGENT);
 }
 
-/// Priorities as their records keep them.
 pub(super) fn priorities() -> Vec<StoredPriority> {
     let priorities = serde_json::json!([
         {"space_id": "space-0", "priority": 75},
@@ -68,7 +66,6 @@ pub(super) fn priorities() -> Vec<StoredPriority> {
     serde_json::from_value(priorities).unwrap()
 }
 
-/// The caller acting in the space `id` for its agent.
 fn agent_of(id: &shoal_ids::space_ids::SpaceId) -> crate::scope::Caller {
     crate::scope::Caller {
         space_id: id.clone(),
@@ -80,7 +77,6 @@ fn agent_of(id: &shoal_ids::space_ids::SpaceId) -> crate::scope::Caller {
     }
 }
 
-/// A registered repository with the chat `top`.
 async fn top_chat(manager: &Fixture) -> (crate::model::Repository, crate::model::Space) {
     let checkout = repository(manager.root.path(), "repo");
     let repo = manager.register_repository(checkout.to_str().unwrap().into(), None, None);
@@ -118,7 +114,6 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
             .await
     };
 
-    // The parent's own priority is the default, below urgent.
     assert!(
         set(&agent_of(&top.id), &selector, Priority::URGENT)
             .await
@@ -127,7 +122,6 @@ async fn a_scoped_caller_gives_at_most_its_own_spaces_priority() {
     set(&agent_of(&top.id), &selector, Priority::LOW)
         .await
         .unwrap();
-    // The user and a master session give any value.
     set(Caller::root(), &selector, Priority::URGENT)
         .await
         .unwrap();

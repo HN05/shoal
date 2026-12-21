@@ -1,5 +1,3 @@
-//! Recording a space's completion: `shoal done` and its withdrawal. Their
-//! decisions live in [`decide`].
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
@@ -56,11 +54,8 @@ impl Spaces {
         })
     }
 
-    /// Records `done` at the HEAD of where the space's agent works, then
-    /// stops its demos unless `done` keeps them. A demo that did not stop
-    /// fails the request, though the completion stands. `attacher` attaches the
-    /// copies of the files it hands back, which the space's attached files
-    /// keep after its removal.
+    /// A demo that did not stop fails the request, though the completion
+    /// stands.
     pub async fn mark_space_done(
         &self,
         daemon: &dyn Daemon,
@@ -80,8 +75,6 @@ impl Spaces {
         self.record_done(daemon, &space, done, head, results).await
     }
 
-    /// Reopens the threads it closed. Only holds and threads that wait keep
-    /// the space then.
     pub async fn undo_space_done(
         &self,
         daemon: &dyn Daemon,
@@ -109,8 +102,6 @@ impl Spaces {
         Ok(recorded(&self.store.state(), id))
     }
 
-    /// As `shoal done --integrated` records it, keeping what a completion
-    /// recorded says otherwise.
     pub async fn record_integrated(
         &self,
         daemon: &dyn Daemon,
@@ -149,11 +140,8 @@ impl Spaces {
         }
     }
 
-    /// Of where its agent works: a workspace's verified worktree, or the
-    /// worktree or checkout a chat runs in. A chat without a repository
-    /// records an empty one, since its `root_dir` is no repository. Only a
-    /// workspace is `integrated`: that records that another branch has its
-    /// commits.
+    /// A chat without a repository records an empty HEAD, since its `root_dir`
+    /// is no repository.
     async fn completion_head(
         &self,
         daemon: &dyn Daemon,
@@ -206,8 +194,7 @@ impl Spaces {
         Ok(completion)
     }
 
-    /// Records the completion and what it changes, deciding inside the
-    /// transaction, so a refused repeat leaves nothing.
+    /// Decides inside the transaction, so a refused repeat leaves nothing.
     async fn persist_completion(
         &self,
         space: &Space,
@@ -234,8 +221,7 @@ impl Spaces {
             .await
     }
 
-    /// Runs where the space's agent works, and holds off permit and
-    /// lifecycle changes until it has run.
+    /// Holds off permit and lifecycle changes until it has run.
     async fn done_hook(
         &self,
         space: &Space,
@@ -269,8 +255,6 @@ impl Spaces {
     }
 }
 
-/// Route each change to a space's completion to the keys `D` finds
-/// depending on that space.
 pub fn completion_dependents<D: SpaceDependents>() -> Interest {
     Interest::space_dependents::<rows::CompletionKind, D>()
 }
@@ -279,23 +263,18 @@ pub fn recorded(state: &shoal_store::State, id: &SpaceId) -> Option<Completion> 
     rows::read(state, id)
 }
 
-/// Whether `shoal done` recorded the work of the space `id` complete.
 pub fn is_done(state: &shoal_store::State, id: &SpaceId) -> bool {
     rows::done(state, id)
 }
 
-/// Each change of whether a space is done, as its space.
 pub fn done_interest() -> shoal_store::watches::Interest {
     shoal_store::watches::Interest::in_any_space::<rows::CompletionKind>()
 }
 
-/// The spaces whose work `shoal done` recorded complete.
 pub fn done_spaces(state: &shoal_store::State) -> std::collections::HashSet<SpaceId> {
     rows::done_spaces(state)
 }
 
-/// Record the space `id` done at no commit in particular, without cleanup,
-/// as a test needs it before what reads a completion.
 #[cfg(any(test, feature = "test-support"))]
 pub fn record_done(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let completion = Completion {
@@ -309,9 +288,8 @@ pub fn record_done(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     rows::write(tx, id, &completion, EventCause::Manual)
 }
 
-/// Returns whether it differs from the recorded one in any field. Refuses a
-/// space a recording of its pooled start run again replaces, which would
-/// take the completion with it.
+/// Refuses a space a recording of its pooled start run again replaces, which
+/// would take the completion with it.
 pub fn record_completion(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -326,21 +304,17 @@ pub fn record_completion(
     Ok((changed, completion_changed(id)))
 }
 
-/// With what its withdrawal causes.
 pub fn take_completion(tx: &Write<'_>, id: &SpaceId) -> Result<Option<(Completion, FollowUps)>> {
     let taken = rows::forget(tx, id);
     Ok(taken.map(|completion| (completion, completion_changed(id))))
 }
 
-/// Cleanup reads a space's completion, and Shoal assigns the agent account
-/// on the forge only while the space's work is not done.
+/// Cleanup reads a space's completion, and Shoal assigns the agent account on
+/// the forge only while the space's work is not done.
 fn completion_changed(id: &SpaceId) -> FollowUps {
     FollowUps::wake(Wake::Cleanup).then(FollowUp::SettleAgents(id.clone()))
 }
 
-/// Records `completion`, which ends the space's work: its summary becomes
-/// the status line, and its blockers, its open threads and its wake timer
-/// go. Closing the threads tells their openers.
 fn apply_completion(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -365,15 +339,12 @@ fn apply_completion(
     })
 }
 
-/// Reopens the threads the space's completion closed, telling their
-/// openers.
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let reopen = threads::reopen(tx, records.coordination(), id, CloseCause::Completion);
     let (_, reopening) = reopen?;
     Ok(FollowUps::call(FollowUp::Coordination(reopening)))
 }
 
-/// Names the threads it closed and the files it handed back.
 pub fn done_notice(space: &str, completion: &Completion, closed: &[ItemNumber]) -> String {
     let mut notice = String::from("finished");
     if completion.integrated {
@@ -388,7 +359,6 @@ pub fn done_notice(space: &str, completion: &Completion, closed: &[ItemNumber]) 
     notice
 }
 
-/// The summary comes last. `space` is the number that selects the space.
 fn push_completion_details(
     notice: &mut String,
     space: &str,
@@ -414,7 +384,6 @@ fn push_completion_details(
     }
 }
 
-/// The first few, then how many more, since `shoal files` lists them all.
 pub fn results_preview(results: &[HandedBack]) -> String {
     const NAMED: usize = 3;
     let names: Vec<_> = results

@@ -1,8 +1,5 @@
-//! The snapshots of what the store records of spaces, which their states
-//! derive from: read in the caller's transaction, through `Records` for
-//! what other subsystems record. A read of several spaces reads each record
-//! once for all of them, so a listing makes as many queries as a read of
-//! one space.
+//! A read of several spaces reads each record once for all of them, so a
+//! listing makes as many queries as a read of one space.
 use shoal_store::{Read, State};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -19,13 +16,11 @@ use crate::state::WorkspaceState;
 mod agents;
 mod claims;
 
-/// The state of the space `id`, as the store records it.
 pub fn state(db: &Read<'_>, records: &dyn Records, id: &SpaceId) -> Result<SpaceState> {
     let found = Found::read(db, records, std::slice::from_ref(id))?;
     Ok(SpaceState::of(&found.snapshot(id)))
 }
 
-/// The state of each of the spaces `ids`, as the store records it.
 pub fn states(
     db: &Read<'_>,
     records: &dyn Records,
@@ -37,8 +32,6 @@ pub fn states(
         .collect())
 }
 
-/// What a read of several spaces found, by space: of the spaces read, and
-/// of those their snapshots name, the spaces above them.
 struct Found {
     ancestors: HashMap<SpaceId, Vec<SpaceRef>>,
     worktrees: HashMap<SpaceId, WorkspaceState>,
@@ -99,7 +92,6 @@ impl Found {
         }
     }
 
-    /// The nearest of `ancestors` whose completion asked for cleanup.
     /// Whether that completion stands at the space's HEAD is a live check.
     fn completed_ancestor(&self, ancestors: &[SpaceRef]) -> Option<CompletedAncestor> {
         let completed = (ancestors.iter()).find(|ancestor| {
@@ -112,15 +104,12 @@ impl Found {
     }
 }
 
-/// The spaces `ids`, with the `ancestors` their snapshots read the
-/// records of.
 fn around(ids: &[SpaceId], ancestors: &HashMap<SpaceId, Vec<SpaceRef>>) -> Among {
     let above = ancestors.values().flatten().map(|ancestor| &ancestor.id);
     let spaces: BTreeSet<&SpaceId> = ids.iter().chain(above).collect();
     Among::new(spaces)
 }
 
-/// The worktree state of each workspace `among` covers.
 fn worktree_states(state: &State, ids: &[SpaceId]) -> HashMap<SpaceId, WorkspaceState> {
     (ids.iter())
         .filter_map(|id| Some((id.clone(), shoal_store::spaces::workspace_state(state, id)?)))

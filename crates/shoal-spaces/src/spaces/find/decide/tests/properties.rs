@@ -1,5 +1,3 @@
-//! Rules the item lookup keeps for every set of spaces on this machine and
-//! the others.
 use std::collections::BTreeSet;
 
 use proptest::{collection::vec, prelude::*};
@@ -9,10 +7,8 @@ use super::{elsewhere, found_ids, space, wanted};
 use crate::forge::items::link::LinkKind;
 use shoal_protocol::model::ItemRole;
 
-/// The repositories items belong to, so a number can name items of both.
 const REPOSITORIES: [&str; 2] = ["app", "lib"];
 
-/// A link: its relation, its repository, whether it is a PR, and its number.
 type Link = (&'static str, usize, bool, u64);
 
 fn url((_, repository, pr, number): &Link) -> String {
@@ -21,8 +17,6 @@ fn url((_, repository, pr, number): &Link) -> String {
     format!("https://forge.example/team/{repository}/{route}/{number}")
 }
 
-/// A space's links, each item at most once, as a space has one relation
-/// to an item.
 fn links(relations: &'static [&'static str]) -> impl Strategy<Value = Vec<Link>> {
     let relation = proptest::sample::select(relations);
     vec((relation, 0..2usize, any::<bool>(), 7u64..9), 0..4).prop_map(|links| {
@@ -33,12 +27,8 @@ fn links(relations: &'static [&'static str]) -> impl Strategy<Value = Vec<Link>>
     })
 }
 
-/// What the lookup asks for: a PR or an issue, its number, and the
-/// repository of the URL that names it, if one does.
 type Query = (bool, u64, Option<usize>);
 
-/// This machine's spaces, which may relate to an item, the other machine's,
-/// whose summaries carry only assigned and opened items, and the query.
 fn inputs() -> impl Strategy<Value = (Vec<Vec<Link>>, Vec<Vec<Link>>, Query)> {
     let here = vec(links(&["assigned", "opened", "related"]), 0..4);
     let away = vec(links(&["assigned", "opened"]), 0..4);
@@ -46,8 +36,6 @@ fn inputs() -> impl Strategy<Value = (Vec<Vec<Link>>, Vec<Vec<Link>>, Query)> {
     (here, away, query)
 }
 
-/// The spaces whose own work the queried item is, with the relation and
-/// the repository of each item that matched.
 fn owners(
     here: &[Vec<Link>],
     away: &[Vec<Link>],
@@ -76,7 +64,6 @@ fn role(relation: &str) -> ItemRole {
     }
 }
 
-/// The lookup's answer: the IDs and relations it finds, or its refusal.
 fn lookup(
     here: &[Vec<Link>],
     away: &[Vec<Link>],
@@ -118,9 +105,6 @@ fn lookup(
 proptest! {
     #![proptest_config(config())]
 
-    /// It finds exactly the spaces assigned or that opened the item, never
-    /// one that only relates to it, and refuses a number whose owners'
-    /// items lie in several repositories.
     #[test]
     fn the_lookup_finds_the_owners_of_one_repository_assigned_first(
         (here, away, query) in inputs()

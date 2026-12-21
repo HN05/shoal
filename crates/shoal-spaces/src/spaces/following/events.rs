@@ -1,6 +1,3 @@
-//! Following a session's events: each file's last page and what the client
-//! missed, read for this follower alone, then what the session's feed
-//! parses as the tool appends records.
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -33,30 +30,21 @@ use crate::{
     frames::{self, OperationGuard},
 };
 
-/// A follow of a session's events, and where its client read each file to.
 pub struct EventsFollowing {
-    /// A named session stays the one followed. Without one, the follow goes
-    /// on in each new session the space's agents report.
     named: bool,
     source: SessionSource,
     read: BTreeMap<PathBuf, EventsRead>,
-    /// Files whose events the client holds no longer hold, as the feed
-    /// started each over once its tool wrote it anew, until the client is
-    /// told so.
+    /// The feed started each of these files over once its tool wrote it anew,
+    /// so the client's events no longer hold until it is told so.
     stale: BTreeSet<PathBuf>,
 }
 
-/// What a follow of events does next.
 enum Next {
     Fed(Result<Fed, RecvError>),
-    /// Look whether the follow still acts for a caller, and whether the
-    /// space went on in another session.
     Look,
 }
 
 impl Spaces {
-    /// Without `session`, the space's current one. `start` says where the
-    /// client read each file to.
     pub async fn events_to_follow(
         &self,
         daemon: &dyn Daemon,
@@ -78,9 +66,6 @@ impl Spaces {
         })
     }
 
-    /// Sends the session, then its files' events: from where the client
-    /// read each to, else from its last page, then as the tool appends
-    /// records. Ends as [`Self::follow_session`] does.
     pub async fn follow_session_events(
         &self,
         daemon: &dyn Daemon,
@@ -103,7 +88,6 @@ impl Spaces {
         client.end(followed).await
     }
 
-    /// Runs until the client hangs up, which `reader` tells.
     async fn keep_following_events(
         &self,
         daemon: &dyn Daemon,
@@ -140,8 +124,6 @@ impl Spaces {
         }
     }
 
-    /// A follow that named no session goes on in it once it is another than
-    /// the one it follows, from each of its files' last page.
     async fn next_events_following(
         &self,
         daemon: &dyn Daemon,
@@ -168,10 +150,8 @@ impl Spaces {
 }
 
 impl EventsFollowing {
-    /// Sends what `fed` brings: a batch that goes on from where the client
-    /// read its file to as it is, and otherwise what the client has not read
-    /// of the file, read for it alone, as when it fell behind or the feed
-    /// started the file over.
+    /// The client reads alone what it has not read, as when it fell behind or
+    /// the feed started the file over.
     async fn take(
         &mut self,
         client: &mut Client<'_>,
@@ -210,9 +190,6 @@ impl EventsFollowing {
         }
     }
 
-    /// Sends the events of each file, or of each of `only`, from where the
-    /// client read it to up to where the feed's reading ends, read for this
-    /// client alone.
     async fn catch_up(
         &mut self,
         client: &mut Client<'_>,
@@ -240,7 +217,6 @@ impl EventsFollowing {
         Ok(())
     }
 
-    /// Sends `events` and keeps where the client read their file to.
     async fn send(&mut self, client: &mut Client<'_>, events: Arc<SessionEvents>) -> Result<()> {
         client.ensure_scoped().await?;
         let read = EventsRead {
@@ -254,13 +230,10 @@ impl EventsFollowing {
     }
 }
 
-/// The events a client that read `end`'s file to where `read` says has not
-/// read, up to `end`: from where it read to when that lies in the file's
-/// last page, else from that page's first record. None when it has them
-/// all, or read past `end`, which the feed's next events then reach. With
-/// `stale`, or when the file is now shorter than where the client read it
-/// to, as one written again in place, what the client held of the file no
-/// longer holds, and the events come as a reset.
+/// From the file's last page, so the parser holds what the records before the
+/// client's cursor leave. With `stale`, or when the file is now shorter than
+/// where the client read it to, as one written again in place, what the client
+/// held of the file no longer holds, and the events come as a reset.
 fn caught_up(
     end: &FileEnd,
     (read, stale): (Option<EventsRead>, bool),

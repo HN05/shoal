@@ -1,6 +1,3 @@
-//! Which spaces have an agent session to attach to: where this machine's
-//! terminal hosts keep them, or an agent served over ACP, whose
-//! conversation an attach shows.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::collections::{HashMap, HashSet};
@@ -12,11 +9,9 @@ use shoal_protocol::{agent::Agent, model::RunningAgent};
 use crate::{config::Effective, log, model::Space};
 
 impl Spaces {
-    /// Counts the places their connected agents were recorded in, including
-    /// one Shoal stopped whose wrapper waits to restore it, which attaching
-    /// resumes, and those Shoal created for them, such as a session left at
-    /// its shell after a failed launch, and the spaces whose agent runs over
-    /// ACP. A record the daemon cannot read counts as no session.
+    /// Counts an agent Shoal stopped whose wrapper waits to restore it, which
+    /// attaching resumes, and a session left at its shell after a failed
+    /// launch. A record the daemon cannot read counts as no session.
     pub async fn session_spaces(&self, daemon: &dyn Daemon, spaces: &[Space]) -> HashSet<SpaceId> {
         let agents = (daemon.executions().running_agents().await).unwrap_or_else(|error| {
             log!("agents unreadable for their sessions: {error:#}");
@@ -36,8 +31,6 @@ impl Spaces {
         owners
     }
 
-    /// Those of `spaces` whose agent of `agents` runs over ACP, which an
-    /// attach shows the conversation of.
     async fn conversation_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -51,9 +44,6 @@ impl Spaces {
         served_over_acp(agents, &settings)
     }
 
-    /// The settings of those of `spaces` that `owners` names, which say
-    /// which hosts to ask and how their agents launch. A space whose
-    /// settings cannot be read is left out.
     async fn settings_of(
         &self,
         daemon: &dyn Daemon,
@@ -70,8 +60,6 @@ impl Spaces {
     }
 }
 
-/// The connected agents of `agents` that run in no place, with their
-/// spaces.
 fn placeless_agents(agents: &[RunningAgent]) -> Vec<(&SpaceId, &Agent)> {
     (agents.iter())
         .filter(|agent| agent.origin.is_none())
@@ -79,9 +67,6 @@ fn placeless_agents(agents: &[RunningAgent]) -> Vec<(&SpaceId, &Agent)> {
         .collect()
 }
 
-/// The spaces of `agents` whose connected agent runs in no place and over
-/// ACP, as the `settings` of its space say. A space without settings is
-/// left out.
 fn served_over_acp(
     agents: &[RunningAgent],
     settings: &HashMap<SpaceId, Effective>,

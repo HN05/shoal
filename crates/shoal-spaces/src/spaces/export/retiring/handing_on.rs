@@ -14,10 +14,7 @@ use crate::{
 };
 
 impl Spaces {
-    /// Hand the work `checkpoint` keeps of the copy of `space` here on to
-    /// the machine the space runs on now, which keeps it as a checkpoint of
-    /// the space. None, logged, where it does not go, which leaves it only
-    /// here.
+    /// None, logged, where it does not go, which leaves it only here.
     pub(super) async fn hand_on_work(
         &self,
         daemon: &dyn Daemon,
@@ -36,8 +33,6 @@ impl Spaces {
         }
     }
 
-    /// Send `checkpoint` of `space` to the machine the hub lists the space
-    /// on, with the bundle of its commits that the default branch lacks.
     async fn send_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -71,9 +66,6 @@ impl Spaces {
     }
 }
 
-/// Write to `file` a bundle of the commits of `checkpoint` that the default
-/// branch the other machine fetches lacks, or nothing when it has them all,
-/// and describe what it sends.
 async fn bundle_checkpoint(
     repo: &Repository,
     checkpoint: &Checkpoint,

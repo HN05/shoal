@@ -179,7 +179,6 @@ fn a_completion_recorded_without_a_summary_reads() {
     assert_eq!(completion.summary, None);
 }
 
-/// A chat in a new repository whose completions request no cleanup.
 async fn chat_in_repository(manager: &Fixture) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     manager
@@ -228,7 +227,6 @@ async fn a_summary_ends_the_notice_and_each_done_replaces_it() {
     let notices = manager.done_notices().await;
     assert!(notices[0].ends_with("; summary: No leak; the cache is freed"));
 
-    // The same summary at the same HEAD changes nothing; another one does.
     let same = summarized("No leak; the cache is freed");
     manager
         .spaces
@@ -249,7 +247,6 @@ async fn a_summary_ends_the_notice_and_each_done_replaces_it() {
     assert_eq!(notices.len(), 2);
     assert!(notices[1].ends_with("; summary: A leak in the cache"));
 
-    // A done without one records none.
     manager
         .spaces
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
@@ -492,8 +489,6 @@ async fn done_whose_demos_do_not_stop_fails_but_stays_recorded() {
     assert!(recorded.is_some(), "{error}");
 }
 
-/// A space a recording run again replaces takes no completion, which
-/// the removal before it would take with it.
 #[tokio::test]
 async fn an_unsettled_pooled_space_cannot_be_marked_done() {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, |supplied| {

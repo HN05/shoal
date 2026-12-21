@@ -9,7 +9,6 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 
-/// A ready workspace record on `branch`, which needs no worktree.
 fn on_branch(workspace: &Workspace, branch: &str) -> Space {
     let mut workspace = workspace.clone();
     workspace.repository.worktree.head = Head::Branch(branch.into());
@@ -41,7 +40,6 @@ async fn a_renamed_branch_changes_what_a_package_holds() {
     assert_ne!(before.unwrap(), after.unwrap());
 }
 
-/// A hub that takes every takeover.
 struct TakesOver;
 
 impl crate::daemon::Claims for TakesOver {

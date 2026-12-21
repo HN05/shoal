@@ -1,6 +1,5 @@
-//! The followers' shared reading of a session: what its tool appends to its
-//! files is read and parsed once, on the blocking pool, and its events go to
-//! every follower of the session.
+//! What the session's tool appends to its files is read and parsed once, on the
+//! blocking pool, for every follower of the session.
 use std::{
     collections::HashMap,
     io::ErrorKind,
@@ -22,22 +21,19 @@ use tokio::{sync::broadcast, task::AbortHandle};
 
 use super::{POLL, SessionSource, pages::identity, reading};
 
-/// How many batches a follower may fall behind before it reads the files
-/// itself to catch up.
+/// A follower that falls further behind reads the files itself to catch up.
 const BACKLOG: usize = 64;
 
-/// The most of a file it reads at once, so a large append comes in parts.
+/// A large append comes in parts.
 const MOST_AT_ONCE: u64 = 4 << 20;
 
-/// The feeds of the sessions someone follows, each while anyone does.
 #[derive(Default)]
 pub struct Feeds {
     feeds: tokio::sync::Mutex<HashMap<FeedKey, Weak<Feed>>>,
 }
 
-/// A session as the space that reported it follows it: two spaces may
-/// report one ID for sessions whose files differ, as Shoal keeps each
-/// space's ACP sessions apart.
+/// Two spaces may report one ID for sessions whose files differ, as Shoal keeps
+/// each space's ACP sessions apart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct FeedKey {
     space: SpaceId,
@@ -45,24 +41,17 @@ struct FeedKey {
     session: AgentSessionId,
 }
 
-/// The reading of one session, which goes on until the last follower drops
-/// it.
 pub struct Feed {
     shared: Arc<Shared>,
     task: AbortHandle,
 }
 
-/// What a feed sends its followers.
 #[derive(Debug, Clone)]
 pub enum Fed {
     Events(Arc<SessionEvents>),
-    /// The session's files could not be looked for or read, which ends the
-    /// feed.
     Failed(Arc<str>),
 }
 
-/// Where the records a feed read of a file end, which its next events
-/// start from.
 #[derive(Debug, Clone)]
 pub struct FileEnd {
     pub file: PathBuf,
@@ -80,22 +69,19 @@ struct Shared {
 struct Reading {
     parser: agent_sessions::Session,
     files: HashMap<PathBuf, FeedFile>,
-    /// It looked for the session's files before, so a file it finds now is
-    /// new and read from its start.
+    /// The feed looked for the session's files before, so a file it finds now
+    /// is new and read from its start.
     looked: bool,
 }
 
 struct FeedFile {
     path: PathBuf,
     identity: FileIdentity,
-    /// Where the bytes it read end.
     read_to: u64,
-    /// Where it started reading the file.
     start: u64,
 }
 
 impl Feeds {
-    /// The feed of `source`'s session, started when nobody follows it yet.
     pub(super) async fn feed(&self, source: &SessionSource) -> Result<Arc<Feed>> {
         let key = FeedKey {
             space: source.session.space.clone(),
@@ -115,8 +101,8 @@ impl Feeds {
 }
 
 impl Feed {
-    /// Reads where the session's files now end before it returns, so its
-    /// first followers start from there.
+    /// Reads where the session's files now end before it returns, so its first
+    /// followers start from there.
     async fn start(source: &SessionSource) -> Result<Self> {
         let parser = (source.session.parser()).context("Shoal does not parse this tool's files")?;
         let shared = Arc::new(Shared {
@@ -137,10 +123,8 @@ impl Feed {
         self.shared.fed.subscribe()
     }
 
-    /// Where the records it read of each file end, for a follower to catch
-    /// up to before it takes the events that come next. Taken on the
-    /// blocking pool, since the feed holds its reading while it reads the
-    /// files.
+    /// Taken on the blocking pool, since the feed holds its reading while it
+    /// reads the files.
     pub async fn ends(&self) -> Result<Vec<FileEnd>> {
         let shared = self.shared.clone();
         let ends = tokio::task::spawn_blocking(move || shared.ends());
@@ -155,8 +139,6 @@ impl Drop for Feed {
 }
 
 impl Shared {
-    /// Reads what the tool appends until the feed is dropped or a file
-    /// cannot be read.
     async fn run(self: Arc<Self>) {
         loop {
             tokio::time::sleep(POLL).await;
@@ -167,7 +149,6 @@ impl Shared {
         }
     }
 
-    /// One look at the session's files, on the blocking pool.
     async fn step(self: Arc<Self>) -> Result<()> {
         tokio::task::spawn_blocking(move || self.read_appended())
             .await
@@ -199,8 +180,6 @@ impl Shared {
         Ok(())
     }
 
-    /// Reads what the tool appended to `file`, at `path`, and sends its
-    /// events.
     fn read_file(&self, reading: &mut Reading, file: PathBuf, path: PathBuf) -> Result<()> {
         let mut opened = match std::fs::File::open(&path) {
             // A file its tool replaced may come back.
@@ -218,17 +197,12 @@ impl Shared {
         Ok(())
     }
 
-    /// Sends `events` to the followers there are.
     fn send(&self, events: SessionEvents) {
         let _ = self.fed.send(Fed::Events(Arc::new(events)));
     }
 }
 
 impl Reading {
-    /// Starts `file`, now `size` long, where it is read from: a file it
-    /// reads for the first time near its end, unless it is new, and one its
-    /// tool wrote anew there too. For a file written anew, the empty
-    /// reset that tells the followers to catch up on it.
     fn place(
         &mut self,
         file: &Path,
@@ -265,10 +239,9 @@ impl Reading {
         Ok(rewritten.then_some(reset))
     }
 
-    /// Where reading `file`, the file at `path` `size` long, starts: at the
-    /// first record of the page before its last. Its followers catch up
-    /// from there, so reading those records first leaves the parser with
-    /// the state they hold, such as the last usage told. A record that
+    /// Starts at the first record of the page before the last. Its followers
+    /// catch up from there, so reading those records first leaves the parser
+    /// with the state they hold, such as the last usage told. A record that
     /// spans those pages starts at its own start, which the end of the line
     /// before it tells.
     fn reading_start(&self, file: &Path, path: &Path, size: u64) -> Result<u64> {
@@ -285,9 +258,6 @@ impl Reading {
         }
     }
 
-    /// The events of the records `file`, now `size` long, gained since it
-    /// was last read, at most [`MOST_AT_ONCE`] of its bytes; none when it
-    /// completed no record.
     fn read_more(
         &mut self,
         file: PathBuf,
@@ -320,7 +290,7 @@ impl Reading {
     }
 }
 
-/// `mutex` locked: a reader that panicked left the reading as it was.
+/// A reader that panicked left the reading as it was.
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()

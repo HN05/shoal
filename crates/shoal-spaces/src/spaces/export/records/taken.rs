@@ -10,8 +10,6 @@ use std::collections::HashSet;
 use crate::space_operations::SpaceOperations;
 
 shoal_store::stored_record! {
-    /// A space a recorded move takes, whose agents stay stopped here until
-    /// the move ends, which goes with the space and with the move.
     pub(crate) TakenKind(Taken) kind moving_spaces {
         const REFERENCES: &'static [Reference<Taken>] = &[
             Reference::kind::<shoal_store::space_records::SpaceKind>("space",
@@ -59,7 +57,6 @@ fn key(space: &SpaceId, operation: OperationId) -> Key {
     Key::of(&[space.as_str(), operation_kinds::key(operation).as_str()])
 }
 
-/// Record that the move `operation` takes the space `space`.
 pub(super) fn take(tx: &Write<'_>, space: &SpaceId, operation: OperationId) {
     let (space_id, operation_id) = (space.clone(), operation);
     tx.put(
@@ -71,8 +68,8 @@ pub(super) fn take(tx: &Write<'_>, space: &SpaceId, operation: OperationId) {
     );
 }
 
-/// Forget the spaces the move `operation` takes, as it ends. Its removal
-/// cascades to them only once the transaction commits.
+/// The move's removal cascades to these records only once the transaction
+/// commits.
 pub(super) fn release(tx: &Write<'_>, operation: OperationId) {
     let state = tx.state();
     let index = operation_kinds::key(operation);
@@ -81,7 +78,6 @@ pub(super) fn release(tx: &Write<'_>, operation: OperationId) {
     }
 }
 
-/// The moves that take the space `id`.
 pub(crate) fn moves_of(state: &State, id: &SpaceId) -> Vec<OperationId> {
     let index = Key::new(id.as_str());
     (state.find::<TakenKind>(&BY_SPACE, &index))
@@ -89,15 +85,12 @@ pub(crate) fn moves_of(state: &State, id: &SpaceId) -> Vec<OperationId> {
         .collect()
 }
 
-/// Every space a recorded move takes.
 pub fn moving_spaces(state: &State) -> HashSet<SpaceId> {
     (state.all::<TakenKind>())
         .map(|taken| taken.space_id.clone())
         .collect()
 }
 
-/// Whether a recorded move takes the space `id`, as the moved space or
-/// one it carries.
 pub fn moving(state: &State, id: &SpaceId) -> bool {
     !moves_of(state, id).is_empty()
 }

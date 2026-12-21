@@ -1,5 +1,3 @@
-//! Ending a space here that another joined machine took over from the hub's
-//! package while this one was offline. See `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -18,15 +16,9 @@ use shoal_protocol::hub::packages::{Retired, Retirement};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Keeps a checkpoint of a workspace's files, its agents' sessions and
-    /// its branch, and leaves its issues' assignees to the space there. A
-    /// workspace whose copy here `changed` after the package the takeover
-    /// went by first hands that checkpoint on to the machine the space runs
-    /// on now. Returns what opens the work it kept, and where it went.
-    ///
-    /// A move under way keeps the copy, whose agents stay stopped. A move
-    /// that ends with the copy here restores none of them and tells the
-    /// hub, which asks again.
+    /// A move under way keeps the copy, whose agents stay stopped. A move that
+    /// ends with the copy here restores none of them and tells the hub, which
+    /// asks again.
     pub async fn retire_space(
         &self,
         daemon: &dyn Daemon,
@@ -62,12 +54,9 @@ impl Spaces {
         }))
     }
 
-    /// Remove the record of a pooled start's space, which a crash cut off
-    /// before its launch was queued, so its claim records the start again:
-    /// nothing of it stays for `shoal restore`. Its preparation may not have
-    /// created a worktree yet, so it goes as `shoal rm` removes it, which
-    /// also removes the assignees its start added and refuses one whose
-    /// setup runs. It takes no space below it, and refuses one that has any.
+    /// Nothing of it stays for `shoal restore`. Its preparation may not have
+    /// created a worktree yet, so it goes as `shoal rm` removes it, which also
+    /// removes the assignees its start added and refuses one whose setup runs.
     pub async fn discard_cut_off_pooled(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         if self.find_space(id).await?.is_some() {
             let removal = Removal::Manual {
@@ -106,8 +95,6 @@ impl Spaces {
             .await
     }
 
-    /// A new checkpoint of a workspace's worktree; none for a space without
-    /// one.
     async fn retirement_checkpoint(
         &self,
         daemon: &dyn Daemon,
@@ -121,8 +108,6 @@ impl Spaces {
     }
 }
 
-/// What a retirement whose new `checkpoint` keeps a workspace's unsaved
-/// files and detached HEAD loses: nothing, and none of the spaces below it.
 fn retired_work(checkpoint: Option<&Checkpoint>) -> UnsavedWork {
     match checkpoint {
         Some(checkpoint) => checkpointed_work(checkpoint, Some(&[])),
@@ -135,8 +120,6 @@ fn retired_work(checkpoint: Option<&Checkpoint>) -> UnsavedWork {
     }
 }
 
-/// A worktree's checkpoint as a copy, or else the agents' sessions, which
-/// their tools continue.
 fn opening(record: &RemovedSpace) -> String {
     let id = &record.space_id;
     if let Some(kept) = record.worktree.as_deref() {

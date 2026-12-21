@@ -12,8 +12,6 @@ use std::collections::{HashMap, HashSet};
 use crate::model::{Completion, EventCause};
 
 shoal_store::stored_record! {
-    /// A space's completion, which goes with the space. Its writer
-    /// journals the completion, and its removal that the space is undone.
     pub(crate) CompletionKind(StoredRow) kind space_completion {
         const REFERENCES: &'static [Reference<StoredRow>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |stored| Some(Key::new(stored.space_id.as_str())),
@@ -37,14 +35,12 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// A space's completion as its record keeps it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRow {
     space_id: SpaceId,
     #[serde(flatten)]
     completion: StoredCompletion,
     cause: EventCause,
-    /// Why its cleanup failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
@@ -55,8 +51,6 @@ impl StoredRow {
     }
 }
 
-/// A completion without its cause and cleanup error, which a row and a
-/// conversion keep beside it.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredCompletion {
     head: CommitId,
@@ -69,8 +63,6 @@ pub(crate) struct StoredCompletion {
 }
 
 impl StoredCompletion {
-    /// The record of `completion`, and its cleanup error, which a column
-    /// holds.
     pub(crate) fn split(completion: &Completion) -> (Self, Option<String>) {
         let Completion {
             head,
@@ -90,7 +82,6 @@ impl StoredCompletion {
         (record, error)
     }
 
-    /// The completion this record keeps, with its cleanup `error`.
     pub(crate) fn completion(self, error: Option<String>) -> Completion {
         let Self {
             head,
@@ -110,7 +101,6 @@ impl StoredCompletion {
     }
 }
 
-/// The completion of each of `spaces` that has one.
 pub(crate) fn read_among(state: &State, spaces: &[SpaceId]) -> HashMap<SpaceId, Completion> {
     (spaces.iter())
         .filter_map(|id| Some((id.clone(), read(state, id)?)))
@@ -121,17 +111,14 @@ pub(crate) fn read(state: &State, id: &SpaceId) -> Option<Completion> {
     stored(state, id).map(StoredRow::completion)
 }
 
-/// The completion with what caused it.
 pub(crate) fn read_with_cause(state: &State, id: &SpaceId) -> Option<(Completion, EventCause)> {
     stored(state, id).map(|stored| (stored.completion(), stored.cause))
 }
 
-/// Whether the space `id` is done.
 pub(crate) fn done(state: &State, id: &SpaceId) -> bool {
     stored(state, id).is_some()
 }
 
-/// The spaces that are done.
 pub(crate) fn done_spaces(state: &State) -> HashSet<SpaceId> {
     (state.all::<CompletionKind>())
         .map(|stored| stored.space_id.clone())
@@ -142,8 +129,7 @@ fn stored<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredRow> {
     state.get::<CompletionKind>(&Key::new(id.as_str()))
 }
 
-/// Replaces the space's completion, and journals it unless it replaces
-/// one with a cleanup error.
+/// A completion that replaces one with a cleanup error is not journaled again.
 pub(crate) fn write(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -168,14 +154,10 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// Whether writing a completion journals it: a first one always does, and
-/// one that replaces another only without a cleanup error.
 fn journals(replaces: bool, error: Option<&str>) -> bool {
     !replaces || error.is_none()
 }
 
-/// Record that the cleanup of the space `id`'s completion failed with
-/// `error`, which journals nothing.
 pub(crate) fn record_error(tx: &Write<'_>, id: &SpaceId, error: String) {
     let Some(stored) = stored(&tx.state(), id).cloned() else {
         return;
@@ -184,8 +166,6 @@ pub(crate) fn record_error(tx: &Write<'_>, id: &SpaceId, error: String) {
     tx.put(&CompletionWriter::new(), StoredRow { error, ..stored });
 }
 
-/// Forget the space `id`'s completion, returning it, which journals that
-/// the space is undone.
 pub(crate) fn forget(tx: &Write<'_>, id: &SpaceId) -> Option<Completion> {
     let forgotten = read(&tx.state(), id);
     tx.remove(&CompletionWriter::new(), &Key::new(id.as_str()));

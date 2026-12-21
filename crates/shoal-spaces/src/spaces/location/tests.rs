@@ -7,10 +7,8 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{HiddenSpaces, Located};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Config under which a space's process reads only its own subtree.
 const READS_SUBTREE: &str = "[permissions]\nread_any_space = 'deny'\n";
 
-/// A registered repository's workspace `name` of each of `names`.
 async fn workspaces<const N: usize>(manager: &Fixture, names: [&str; N]) -> [Workspace; N] {
     let repo = manager.repository("repo").await;
     let mut workspaces = Vec::new();
@@ -33,8 +31,6 @@ async fn a_space_here_is_located_here_and_one_outside_the_caller_s_scope_is_not(
         .await
         .unwrap();
     assert!(matches!(&located, Located::Here(space) if space.id == other.id));
-    // A sibling is outside the scope of a process that reads only its
-    // subtree.
     crate::stand_in::configure(manager, READS_SUBTREE).await;
     let caller = Caller::of_space(own.id.clone());
     let refused = manager
@@ -58,7 +54,6 @@ async fn a_space_no_machine_has_is_refused_as_not_found() {
 #[tokio::test]
 async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when_asked() {
     let manager = &Fixture::new().await;
-    // A space beside it stays out.
     let [top, child, _aside] = workspaces(manager, ["top", "child", "aside"]).await;
     let (below, above) = (child.id.clone(), top.id.clone());
     (manager.store)
@@ -71,7 +66,6 @@ async fn a_stop_s_selection_takes_the_spaces_below_after_the_one_above_only_when
             .map(|located| located.id().clone())
             .collect()
     };
-    // Named twice, by ID and number, it is taken once.
     let twice = [
         SpaceSelector::id(&top.id),
         SpaceSelector::Number(top.number),
@@ -129,8 +123,6 @@ async fn this_machine_s_spaces_need_no_hub() {
     );
 }
 
-/// The IDs of the spaces of this machine that a listing showing `hidden`
-/// gives `caller`.
 async fn listed_here(manager: &Fixture, caller: &Caller, hidden: HiddenSpaces) -> Vec<SpaceId> {
     let everywhere = manager
         .spaces
@@ -164,15 +156,12 @@ async fn a_listing_of_hidden_spaces_adds_the_built_in_spaces_where_the_scope_rea
         let found = shown.here.iter().find(|space| space.id == built_in);
         assert!(found.is_some_and(|found| found.hidden), "{:?}", shown.here);
     }
-    // A workspace's process that reads only its subtree lists only its own
-    // space.
     crate::stand_in::configure(manager, READS_SUBTREE).await;
     let scoped = Caller::of_space(own.id.clone());
     let shown = listed_here(manager, &scoped, HiddenSpaces::Shown).await;
     assert_eq!(shown, [own.id]);
 }
 
-/// Another machine's space, with a thread waiting for its holder.
 fn listed_asking(id: &str) -> serde_json::Value {
     serde_json::json!({
         "machine": "laptop", "id": id, "number": 1, "name": id,
@@ -185,8 +174,6 @@ fn listed_asking(id: &str) -> serde_json::Value {
     })
 }
 
-/// A listing keeps what waits to be answered or decided only in the other
-/// machines' spaces the caller controls, which it reads in the rest.
 #[test]
 fn a_listing_keeps_the_threads_of_only_the_spaces_the_caller_controls() {
     let mut view: shoal_protocol::hub::directory::HubView =
@@ -207,8 +194,6 @@ fn a_listing_keeps_the_threads_of_only_the_spaces_the_caller_controls() {
     );
 }
 
-/// A listing whose other machine's spaces no daemon judged, with `own`
-/// controlled and `read` only read.
 fn unjudged_listing() -> shoal_protocol::model::Everywhere {
     let view = serde_json::from_value(serde_json::json!({
         "machine": "desk",
@@ -223,8 +208,6 @@ fn unjudged_listing() -> shoal_protocol::model::Everywhere {
     }
 }
 
-/// A control command's picker leaves out another machine's space no daemon
-/// judged that the caller only reads, and a read command's offers it.
 #[test]
 fn an_unjudged_space_the_caller_only_reads_is_lacking_for_control() {
     use shoal_daemon_base::callers::reach::Need;

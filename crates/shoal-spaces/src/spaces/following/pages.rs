@@ -1,6 +1,5 @@
-//! Reading a session file's events by page, and what tells the file a page
-//! was read from. The daemon keeps no page: it reads one from the file each
-//! time it is asked for.
+//! The daemon keeps no page: it reads one from the file each time it is asked
+//! for.
 use std::{
     fs::File,
     os::unix::fs::MetadataExt as _,
@@ -25,8 +24,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// The events of `page` of `file`, a file of `session` of the space,
-    /// newest first, while it is the file `identity` names.
     pub async fn read_session_page(
         &self,
         daemon: &dyn Daemon,
@@ -45,12 +42,10 @@ impl Spaces {
     }
 }
 
-/// The most of a file's first line whose digest its identity holds. A tool
-/// writes a record whole, and its first names the session and when it
+/// A tool writes a record whole, and its first names the session and when it
 /// started, so a file that only grows keeps the digest.
 const HEAD: u64 = 4 << 10;
 
-/// What tells `file` apart from one written anew at its path.
 pub fn identity(file: &mut File) -> std::io::Result<FileIdentity> {
     let metadata = file.metadata()?;
     let mut head = Vec::new();
@@ -67,8 +62,6 @@ pub fn identity(file: &mut File) -> std::io::Result<FileIdentity> {
     })
 }
 
-/// `path` opened, with its length, refused when it is no longer the file
-/// `expected` names, as one its tool wrote anew.
 pub fn open_as(path: &Path, expected: Option<&FileIdentity>) -> Result<(File, u64)> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
@@ -81,9 +74,6 @@ pub fn open_as(path: &Path, expected: Option<&FileIdentity>) -> Result<(File, u6
     Ok((file, size))
 }
 
-/// The events of `page` of `file`, the session file at `path`, that
-/// `parser`, which read nothing, makes, newest first, once it read the page
-/// before for what that leaves.
 pub fn read_page(
     path: &Path,
     file: &Path,

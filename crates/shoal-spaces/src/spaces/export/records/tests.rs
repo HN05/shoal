@@ -6,7 +6,6 @@ use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 use std::path::Path;
 
-/// A move of the chat `chat` over SSH, recorded in `phase`.
 fn recorded(tx: &Write<'_>, phase: MovePhase) -> Result<MoveRecord> {
     seeds::chat(
         tx,
@@ -20,8 +19,6 @@ fn recorded(tx: &Write<'_>, phase: MovePhase) -> Result<MoveRecord> {
     Ok(record)
 }
 
-/// Record a move of the space `space` to a file, which takes only that
-/// space, in its first phase.
 pub(crate) fn moving(tx: &Write<'_>, space: &SpaceId) -> Result<()> {
     let record = MoveRecord {
         space: space.clone(),
@@ -42,8 +39,6 @@ fn phase(tx: &Write<'_>) -> Result<Option<MovePhase>> {
     Ok(read(&tx.state(), &"chat".into())?.map(|record| record.phase))
 }
 
-/// Moves as their operations keep them, which take every part of their
-/// shape.
 pub(crate) fn samples() -> Vec<StoredMove> {
     serde_json::from_value(serde_json::json!([
         {"destination": {"kind": "ssh", "host": "far", "shoal": "/opt/shoal/bin/shoal",
@@ -70,8 +65,6 @@ pub(crate) fn samples() -> Vec<StoredMove> {
     .unwrap()
 }
 
-/// Moves that wait for their agent's turn as their operations keep them,
-/// as the orders they wait to run.
 pub(crate) fn waiting() -> Vec<WaitingMove> {
     serde_json::from_value(serde_json::json!([
         {"order": {"spaces": ["work"], "recursive": true, "keep": true, "checkpoint": 3,
@@ -227,7 +220,6 @@ fn forgetting_an_earlier_move_leaves_a_later_one_of_the_space() -> Result<()> {
     assert_eq!(read(&tx.state(), &record.space)?, Some(record.clone()));
     let ended = Forgotten::Ended { after_turn: false };
     assert_eq!(forget(&tx, &record.space, &record.ticket)?, ended);
-    // Once it is forgotten, as once the space ended with it.
     assert_eq!(
         forget(&tx, &record.space, &record.ticket)?,
         Forgotten::Absent

@@ -4,8 +4,6 @@ use shoal_protocol::transcripts::ReadTo;
 
 use super::{BLOCK, CHUNK, read_from, read_on, read_range, tail_start};
 
-/// Where a read of `path` from `offset`, where it was read to then, starts
-/// and the bytes it gains.
 fn read(path: &std::path::Path, offset: u64) -> (u64, Vec<u8>) {
     let gained = read_from(
         path,
@@ -47,7 +45,6 @@ fn a_file_shorter_than_it_was_though_not_than_its_offset_is_read_again_from_its_
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("session.jsonl");
     fs::write(&path, "rewritten\n").unwrap();
-    // Read to 4 when it was 20 bytes long.
     let seen = ReadTo {
         offset: 4,
         size: 20,
@@ -80,7 +77,6 @@ fn a_whole_chunk_of_a_file_with_the_longest_path_fits_in_a_frame() {
     assert!(serde_json::to_vec(&frame).unwrap().len() < MAX_FRAME);
 }
 
-/// Where a follow with `tail` starts a file holding `contents`.
 fn tail_of(contents: &[u8], tail: u64) -> u64 {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("session.jsonl");

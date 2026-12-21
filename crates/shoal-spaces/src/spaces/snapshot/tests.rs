@@ -60,8 +60,6 @@ async fn a_chat_that_a_move_carries_is_moving() {
     );
 }
 
-/// The spaces `child-0` to `child-4` below `parent`, whose work is done
-/// with cleanup, and a command that runs in `child-0`.
 async fn children_of_a_done_parent(manager: &Fixture) -> (SpaceId, Vec<SpaceId>) {
     let parent = SpaceId::from("parent");
     let children: Vec<SpaceId> = (0..5)

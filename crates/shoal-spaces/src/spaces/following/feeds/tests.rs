@@ -11,14 +11,11 @@ use crate::spaces::following::SessionSource;
 
 const SESSION: &str = "01a0e357-a588-7ab1-a6f6-3736a0e056b6";
 
-/// A user's message to Codex, as a line of its rollout.
 fn message(text: &str) -> String {
     format!(r#"{{"type":"event_msg","payload":{{"type":"user_message","message":"{text}"}}}}"#)
         + "\n"
 }
 
-/// A Codex session under `home`, its rollout holding `first`, and where the
-/// rollout is.
 fn session(home: &Path, first: &str) -> (SessionSource, std::path::PathBuf) {
     let day = home.join(".codex/sessions/2026/12/07");
     fs::create_dir_all(&day).unwrap();
@@ -158,7 +155,6 @@ async fn usage_appended_past_the_handoff_names_the_model_read_before() {
 fn a_description_it_finds_is_read_whole() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("agent-a.meta.json");
-    // Pretty-printed, without a final newline.
     fs::write(
         &path,
         "{\n  \"toolUseId\": \"t\",\n  \"description\": \"Review\"\n}",

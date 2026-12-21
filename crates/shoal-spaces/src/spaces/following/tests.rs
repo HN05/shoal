@@ -4,7 +4,6 @@ use shoal_protocol::transcripts::{Found, SessionFiles};
 
 use super::listed;
 
-/// A session's files, in `/sessions`, listed under `files`.
 fn found(files: &[&str]) -> Option<Found> {
     Some(Found {
         directory: "/sessions".into(),

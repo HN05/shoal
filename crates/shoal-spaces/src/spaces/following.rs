@@ -1,8 +1,3 @@
-//! Following a space's agent session: the bytes of its files where its tool
-//! keeps them, copied unread, from where the client asks and then as the
-//! tool appends them, and the earlier ranges of a file a client reads; or
-//! the events the daemon parses of them, a file's earlier events by page,
-//! and the bodies the events name.
 pub mod bodies;
 mod events;
 pub mod feeds;
@@ -43,15 +38,13 @@ use reading::{read_on, read_range};
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct Following {
-    /// A named session stays the one followed. Without one, the follow goes
-    /// on in each new session the space's agents report.
+    /// A named session stays the one followed. Without one, the follow goes on
+    /// in each new session the space's agents report.
     named: bool,
     source: SessionSource,
     reads: Reads,
 }
 
-/// A session the space's agents reported, and where its tool keeps its
-/// files.
 #[derive(Clone)]
 struct SessionSource {
     session: FollowedSession,
@@ -59,8 +52,6 @@ struct SessionSource {
     environments: Arc<Environments>,
 }
 
-/// Where a follow read each file to, and where it starts one it has not
-/// read.
 pub struct Reads {
     read: HashMap<PathBuf, ReadTo>,
     tail: Option<u64>,
@@ -76,8 +67,6 @@ impl Reads {
 }
 
 impl Spaces {
-    /// Without `session`, the space's current one. `start` says where the
-    /// follow starts each file.
     pub async fn session_to_follow(
         &self,
         daemon: &dyn Daemon,
@@ -94,8 +83,6 @@ impl Spaces {
         })
     }
 
-    /// The bytes of `file`, a file of `session` of the space, in `range`,
-    /// at most a frame's worth.
     pub async fn read_session_file(
         &self,
         daemon: &dyn Daemon,
@@ -113,9 +100,8 @@ impl Spaces {
         Ok(SessionBytes::new(file, offset, size, &bytes))
     }
 
-    /// Without `session`, the space's current one. Refuses a session the
-    /// space's agents never reported, so a client reads no other session's
-    /// files.
+    /// Refuses a session the space's agents never reported, so a client reads
+    /// no other session's files.
     async fn session_source(
         &self,
         daemon: &dyn Daemon,
@@ -162,11 +148,8 @@ impl Spaces {
         })
     }
 
-    /// Sends the session, then its files' bytes as they grow. Stops when the
-    /// client hangs up, the scope token `scope` stops acting for a caller,
-    /// the files cannot be read, or a daemon restart closes the follow. It
-    /// reads nothing more once the token stops acting, so a client that
-    /// paused reading gets no byte read after that.
+    /// The follow reads nothing more once the scope token stops acting, so a
+    /// client that paused reading gets no byte read after that.
     pub async fn follow_session(
         &self,
         daemon: &dyn Daemon,
@@ -189,7 +172,6 @@ impl Spaces {
         client.end(followed).await
     }
 
-    /// Runs until the client hangs up, which `reader` tells.
     async fn keep_following(
         &self,
         daemon: &dyn Daemon,
@@ -216,8 +198,6 @@ impl Spaces {
         }
     }
 
-    /// A follow that named no session goes on in it once it is another than
-    /// the one it follows.
     async fn next_following(
         &self,
         daemon: &dyn Daemon,
@@ -249,10 +229,8 @@ impl Spaces {
 
 #[derive(Debug)]
 pub enum Stopped {
-    /// A daemon restart holds operations off.
     Restarting,
     Revoked,
-    /// The session's files could not be looked for or read.
     Unreadable(anyhow::Error),
 }
 
@@ -268,7 +246,6 @@ impl std::fmt::Display for Stopped {
 
 impl std::error::Error for Stopped {}
 
-/// The client's connection, for the scope token the follow came with.
 pub struct Client<'a> {
     pub daemon: &'a dyn Daemon,
     pub writer: OwnedWriteHalf,
@@ -278,8 +255,7 @@ pub struct Client<'a> {
 
 impl Client<'_> {
     /// Sends under a daemon operation of its own, so a follow holds off a
-    /// restart only while it writes. [`Stopped::Restarting`] once a restart
-    /// holds operations off.
+    /// restart only while it writes.
     pub async fn send(&mut self, body: Body) -> Result<()> {
         let Some(_operation) = self.daemon.spaces().gates.try_operation() else {
             return Err(Stopped::Restarting.into());
@@ -287,8 +263,6 @@ impl Client<'_> {
         protocol::write(&mut self.writer, &Response::new(self.id, body)).await
     }
 
-    /// [`Self::send`] in the frames `body` takes, as a large batch of
-    /// events does.
     pub async fn send_paged(&mut self, body: Body) -> Result<()> {
         let Some(_operation) = self.daemon.spaces().gates.try_operation() else {
             return Err(Stopped::Restarting.into());
@@ -296,8 +270,6 @@ impl Client<'_> {
         frames::write_frames(&mut self.writer, Response::new(self.id, body)).await
     }
 
-    /// Ends a follow that ended as `followed` says: a stop the client hears
-    /// of, or one it follows again after.
     async fn end(&mut self, followed: Result<()>) -> Result<()> {
         let Err(error) = followed else {
             return Ok(());
@@ -311,8 +283,6 @@ impl Client<'_> {
         }
     }
 
-    /// A follow reads more only while its scope token acts for a caller.
-    /// [`Stopped::Revoked`] once it does not.
     async fn ensure_scoped(&self) -> Result<()> {
         match self
             .daemon
@@ -337,7 +307,6 @@ impl Client<'_> {
     }
 }
 
-/// Keeps where each file now ends.
 async fn send_gained(client: &mut Client<'_>, following: &mut Following) -> Result<()> {
     let found = locate(&following.source).await;
     let Some(found) = found.map_err(Stopped::Unreadable)? else {
@@ -350,8 +319,7 @@ async fn send_gained(client: &mut Client<'_>, following: &mut Following) -> Resu
     Ok(())
 }
 
-/// Where `file` of the session is. Refuses a file the session does not
-/// have, so a read reaches no other file.
+/// Refuses a file the session does not have, so a read reaches no other file.
 async fn file_path(source: &SessionSource, file: &Path) -> Result<PathBuf> {
     match listed(locate(source).await?, file) {
         Some(path) => Ok(path),
@@ -363,15 +331,12 @@ async fn file_path(source: &SessionSource, file: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Where `file` is, when it is one of `found`, the session's files, by
-/// the name they are listed under.
 fn listed(found: Option<transcripts::Found>, file: &Path) -> Option<PathBuf> {
     let found = found?;
     let known = found.files.files.iter().any(|known| known == file);
     known.then(|| found.directory.join(file))
 }
 
-/// None while the tool has written none.
 async fn locate(source: &SessionSource) -> Result<Option<transcripts::Found>> {
     let (store, environments) = (source.store, source.environments.clone());
     let session = source.session.session.session.clone();
@@ -382,13 +347,11 @@ async fn locate(source: &SessionSource) -> Result<Option<transcripts::Found>> {
     .context("look for the session's files")?
 }
 
-/// Keeps where the file now ends, and checks the follow's scope token
-/// before each read. A file that is gone, as one its tool replaced, may come
-/// back, so the follow waits. One that cannot be read otherwise ends the
-/// follow. A file written anew, shorter, comes again from offset 0 as a
-/// reset. One the follow reads for the first time starts at its tail, when
-/// the follow has one, and comes even when it is empty, so the client learns
-/// it was emptied.
+/// A file that is gone, as one its tool replaced, may come back, so the follow
+/// waits. A file written anew, shorter, comes again from offset 0 as a reset.
+/// One the follow reads for the first time starts at its tail, when the follow
+/// has one, and comes even when it is empty, so the client learns it was
+/// emptied.
 pub async fn send_file_gained(
     client: &mut Client<'_>,
     path: &Path,

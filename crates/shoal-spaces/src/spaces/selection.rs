@@ -1,5 +1,3 @@
-//! Resolving the space a request names, by its number or ID, over
-//! workspaces and chats alike.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -22,14 +20,11 @@ use shoal_protocol::{
 };
 
 impl Spaces {
-    /// Running or stopped.
     pub async fn space(&self, selector: &SpaceSelector) -> Result<Space> {
         let found = selected_reaching_jobs(&self.store.state(), &*self.records, selector)?;
         self.selected_space(selector, found).await
     }
 
-    /// The space `selector` names, a task's included, for a request that
-    /// only reads it.
     pub async fn space_with_task(&self, selector: &SpaceSelector) -> Result<Space> {
         let found = selected_with_task(&self.store.state(), selector);
         self.selected_space(selector, found).await
@@ -55,14 +50,10 @@ impl Spaces {
         Ok(self.held_space_id(selector).await?.is_some())
     }
 
-    /// The ID of the space here that `selector` names, if any.
     pub async fn held_space_id(&self, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
         selected_reaching_jobs(&self.store.state(), &*self.records, selector)
     }
 
-    /// Another joined machine may have it. A space selected by the ID of a
-    /// removed space is said to be removed, with its repository where that
-    /// took it, while the journal keeps the removal.
     pub async fn missing_space(&self, selector: &SpaceSelector) -> anyhow::Error {
         let removal = match selector.given_id().cloned() {
             Some(id) => self.store.read(move |db| events::removal(db, &id)).await,
@@ -87,7 +78,6 @@ impl Spaces {
         Refusal::absent(selector, message).into()
     }
 
-    /// Running or stopped, read in one transaction. None once it is gone.
     pub async fn find_space(&self, id: &SpaceId) -> Result<Option<Space>> {
         let (id, owner, records) = (id.to_owned(), self.root_dir_owner(), self.records.clone());
         let recorded = self
@@ -112,12 +102,9 @@ impl Spaces {
         Ok(self.space_anywhere(daemon, selector).await?.id().clone())
     }
 
-    /// One here, else one another joined machine runs, as the hub lists it.
-    /// One neither has is refused as absent, and a task's space, here or
-    /// there, as [`selected`] refuses it. The daemon's own operations
-    /// reach a space through this once the caller's reach was checked. A
-    /// request's own target is found with [`Self::locate_space`], among the
-    /// spaces its caller sees.
+    /// The daemon's own operations reach a space through this once the caller's
+    /// reach was checked. A request's own target is found with
+    /// [`Self::locate_space`], among the spaces its caller sees.
     pub async fn space_anywhere(
         &self,
         daemon: &dyn Daemon,
@@ -127,8 +114,6 @@ impl Spaces {
         here_else_listed(daemon, selector, here, elsewhere).await
     }
 
-    /// The space `selector` names here, else on another joined machine, a
-    /// task's included, for the queue entry that names it.
     pub async fn space_with_task_anywhere(
         &self,
         daemon: &dyn Daemon,
@@ -145,15 +130,10 @@ impl Spaces {
         }
     }
 
-    /// Never reads `id` as a name. Refuses a space without a worktree as
-    /// [`Self::workspace`] does, and a removed workspace as [`Self::space`]
-    /// does.
     pub async fn workspace_by_id(&self, id: &SpaceId) -> Result<Workspace> {
         (self.space_by_id(id).await?.into_workspace()).map_err(|chat| no_worktree(&chat))
     }
 
-    /// The worktree `worktree` as the space `id` acts in it, whether or not
-    /// the space's agent works there.
     pub async fn workspace_in(
         &self,
         id: &SpaceId,
@@ -168,10 +148,7 @@ impl Spaces {
             .context("the worktree or the space acting in it went")
     }
 
-    /// The worktree `worktree` as the space `id` reaches it through its
-    /// write access, whether or not the space works there. Refuses a
-    /// worktree the space only reads or cannot reach, since changing a
-    /// worktree needs write access to it.
+    /// Changing a worktree needs write access to it.
     pub async fn written_workspace(
         &self,
         id: &SpaceId,
@@ -187,8 +164,6 @@ impl Spaces {
         self.workspace_in(id, worktree).await
     }
 
-    /// The workspace `selector` names, or, when given, `worktree` as that
-    /// space reaches it through its write access.
     pub async fn workspace_at(
         &self,
         selector: &SpaceSelector,
@@ -201,9 +176,6 @@ impl Spaces {
         self.written_workspace(&space.id, worktree).await
     }
 
-    /// Who sets up the worktree `found`, as `caller` asks, which
-    /// [`crate::accesses::records::setting_up`] decides. Refuses a worktree
-    /// no space writes.
     pub async fn worktree_setup(
         &self,
         found: &shoal_protocol::model::WorktreeRef,
@@ -225,7 +197,6 @@ impl Spaces {
         })
     }
 
-    /// `workspace` read again: its worktree as its space acts there.
     pub async fn reread(&self, workspace: &Workspace) -> Result<Workspace> {
         self.workspace_in(&workspace.id, &workspace.repository.worktree.id)
             .await
@@ -235,15 +206,11 @@ impl Spaces {
         Ok(shoal_store::spaces::exists(&self.store.state(), id))
     }
 
-    /// Refuses a space without a worktree.
     pub async fn workspace(&self, selector: &SpaceSelector) -> Result<Workspace> {
         (self.space(selector).await?.into_workspace()).map_err(|chat| no_worktree(&chat))
     }
 }
 
-/// The space `id` with the agents its records name, its worktree's details
-/// read where it has one. `owner` owns the `root_dir` of a space without a
-/// repository.
 pub(crate) fn recorded_space(
     db: &Read<'_>,
     records: &dyn crate::daemon::Records,
@@ -271,9 +238,6 @@ fn removed(removal: &EventDetails) -> String {
     }
 }
 
-/// The ID of the space `selector` names, while it exists. It never names
-/// a built-in space, and refuses a task's space, which only a request that
-/// reads it takes, through [`selected_with_task`].
 pub fn selected(state: &State, selector: &SpaceSelector) -> Result<Option<SpaceId>> {
     match found(state, selector) {
         Some(Found {
@@ -285,9 +249,6 @@ pub fn selected(state: &State, selector: &SpaceSelector) -> Result<Option<SpaceI
     }
 }
 
-/// The ID of the space `selector` names, as [`selected`] reads it, or the
-/// task space a claimed CI job runs in, which only the requests the request
-/// gate lets reach a running job act on.
 pub(crate) fn selected_reaching_jobs(
     state: &State,
     records: &dyn crate::daemon::Records,
@@ -301,12 +262,10 @@ pub(crate) fn selected_reaching_jobs(
     }
 }
 
-/// The ID of the space `selector` names, a task's included.
 pub fn selected_with_task(state: &State, selector: &SpaceSelector) -> Option<SpaceId> {
     found(state, selector).map(|found| found.id)
 }
 
-/// A space a selector names, with its task.
 pub(crate) struct Found {
     pub id: SpaceId,
     pub number: SpaceNumber,
@@ -327,8 +286,6 @@ pub(crate) fn found(state: &State, selector: &SpaceSelector) -> Option<Found> {
     })
 }
 
-/// The space `here` holds, else the one the hub lists on another machine
-/// as `there` takes it, else why `here` holds none.
 async fn here_else_listed(
     daemon: &dyn Daemon,
     selector: &SpaceSelector,
@@ -345,8 +302,6 @@ async fn here_else_listed(
     }
 }
 
-/// Another machine's space `listed`, which `machine` runs, unless it is a
-/// task's, which stays on its machine.
 fn elsewhere(machine: Member, listed: Listed) -> Result<Located> {
     if let Some(task) = listed.space.task {
         return Err(task.refusal(listed.space.number));

@@ -44,8 +44,6 @@ impl Spaces {
         Ok(space)
     }
 
-    /// Name the space `selector` names `name`, as a rename outside a
-    /// request does, such as its session's in Rex.
     pub async fn rename_space(
         &self,
         selector: &SpaceSelector,

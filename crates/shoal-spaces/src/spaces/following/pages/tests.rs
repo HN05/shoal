@@ -60,7 +60,6 @@ fn a_page_of_a_file_written_again_in_place_is_refused() {
     rollouts::write(&path, 600);
     let read = rollouts::identity(&path);
     let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&path).unwrap());
-    // Truncated and written again, as its tool may rewrite a file.
     fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n").unwrap();
 
     let page = read_page(
@@ -86,8 +85,6 @@ fn a_page_s_usage_names_the_model_the_page_before_stated() {
         format!(r#"{{"type":"turn_context","payload":{{"model":"gpt-6-sol","cwd":"{cwd}"}}}}"#);
     let usage =
         r#"{"type":"token_usage_record","payload":{"response_id":"r","usage":{"input_tokens":5}}}"#;
-    // After a quiet record, the context starts in page 0, and its working
-    // directory carries the usage into page 1.
     rollouts::write(&path, 262);
     let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
     std::io::Write::write_all(
@@ -117,5 +114,4 @@ fn a_page_s_usage_names_the_model_the_page_before_stated() {
     assert_eq!(usage.model.as_deref(), Some("gpt-6-sol"));
 }
 
-/// A record that makes no event, which moves the next records along.
 const FILLER: &str = "{\"type\":\"session_meta\"}\n";

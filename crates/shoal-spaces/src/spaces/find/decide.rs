@@ -1,5 +1,3 @@
-//! Which spaces an item belongs to, from this machine's spaces and the hub's
-//! directory of the others.
 use anyhow::{Result, ensure};
 use shoal_protocol::{
     hub::directory::{HubView, Listed},
@@ -15,8 +13,6 @@ use crate::forge::{
     },
 };
 
-/// The item a lookup asks for: its kind and number, and its repository when
-/// a URL named it.
 pub(super) struct Wanted<'a> {
     kind: LinkKind,
     input: &'a ItemInput,
@@ -25,7 +21,6 @@ pub(super) struct Wanted<'a> {
 }
 
 impl<'a> Wanted<'a> {
-    /// Refuses a URL of another kind than `kind`.
     pub(super) fn of(kind: LinkKind, input: &'a ItemInput) -> Result<Self> {
         let (number, repository) = match input {
             ItemInput::Url(item) => {
@@ -42,8 +37,7 @@ impl<'a> Wanted<'a> {
         })
     }
 
-    /// Whether the other machines' summaries can list the item: they carry
-    /// issues and PRs, never CI runs.
+    /// The other machines' summaries carry issues and PRs, never CI runs.
     pub(super) fn listed_elsewhere(&self) -> bool {
         self.kind.item().is_some()
     }
@@ -56,8 +50,7 @@ impl<'a> Wanted<'a> {
                 .is_none_or(|wanted| wanted == url.repository())
     }
 
-    /// Each item of `owned` it names: one per repository, since a number
-    /// may name an item in several.
+    /// A number may name an item in several repositories.
     fn matches_in<'o>(&self, owned: impl IntoIterator<Item = &'o OwnedItem>) -> Vec<Owned> {
         (owned.into_iter())
             .filter(|item| self.names(&item.url))
@@ -69,21 +62,16 @@ impl<'a> Wanted<'a> {
     }
 }
 
-/// What the wanted item is to a space's work, and the repository of the
-/// item it matched.
 struct Owned {
     role: ItemRole,
     repository: ForgeRepo,
 }
 
-/// A space whose own work is the wanted item.
 pub(super) struct Owner {
     space: FoundSpace,
     repository: ForgeRepo,
 }
 
-/// This machine's spaces as lists show them: the spaces the caller sees,
-/// with the name of the machine and the agent queue's entries.
 pub(super) struct Here<'a> {
     pub(super) spaces: &'a [Space],
     pub(super) machine: &'a str,
@@ -91,7 +79,6 @@ pub(super) struct Here<'a> {
 }
 
 impl Here<'_> {
-    /// `space`, found as `relation` has it, with the status a list shows.
     pub(super) fn found(&self, space: &Space, relation: Option<ItemRole>) -> FoundSpace {
         let state = match space.worktree().is_some() {
             true => ListStatus::of_queued(space, self.queued),
@@ -108,7 +95,6 @@ impl Here<'_> {
     }
 }
 
-/// The spaces of `here` whose own work is the wanted item.
 pub(super) fn owners_here(wanted: &Wanted<'_>, here: &Here<'_>) -> Vec<Owner> {
     (here.spaces.iter())
         .flat_map(|space| {
@@ -120,8 +106,6 @@ pub(super) fn owners_here(wanted: &Wanted<'_>, here: &Here<'_>) -> Vec<Owner> {
         .collect()
 }
 
-/// The other machines' spaces in `view`, and those that wait in the hub's
-/// pool, whose own work is the wanted item.
 pub(super) fn owners_elsewhere(wanted: &Wanted<'_>, view: &HubView) -> Vec<Owner> {
     (view.directory.spaces.iter().chain(&view.directory.pooled))
         .flat_map(|listed| {
@@ -149,8 +133,6 @@ fn listed_space(view: &HubView, listed: &Listed, role: ItemRole) -> FoundSpace {
     }
 }
 
-/// The spaces of `owners`, the assigned ones first. Refuses none, and a
-/// number that items of several repositories have.
 pub(super) fn found(wanted: &Wanted<'_>, owners: Vec<Owner>) -> Result<Vec<FoundSpace>> {
     let item = shoal_protocol::entities::item_text(wanted.kind, wanted.input);
     ensure!(!owners.is_empty(), "no space is assigned or opened {item}");

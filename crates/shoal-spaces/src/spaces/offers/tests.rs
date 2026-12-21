@@ -38,8 +38,6 @@ fn offered(reach: &Reach) -> Vec<(String, Offer)> {
         .collect()
 }
 
-/// A command that controls the space it picks lacks a space its caller
-/// only reads, so its picker leaves that space out.
 #[test]
 fn a_control_command_lacks_a_space_its_caller_does_not_control() {
     assert_eq!(
@@ -63,8 +61,6 @@ fn a_caller_that_controls_every_space_is_offered_each() {
     assert!(offered.iter().all(|(_, offer)| *offer == Offer::Accepted));
 }
 
-/// A request that only reads takes a space whose worktree its caller's
-/// space reads, though it asks the control question of it.
 #[test]
 fn a_reading_command_takes_a_space_whose_worktree_its_caller_reads() {
     let offered = offers(
@@ -97,8 +93,6 @@ fn a_command_on_its_own_space_lacks_every_other() {
     );
 }
 
-/// The user's scope confines no request, so a command on its own space
-/// takes any space for the user.
 #[test]
 fn a_command_on_its_own_space_takes_every_space_for_an_unconfined_caller() {
     let offered = offered(&Reach {

@@ -85,14 +85,12 @@ fn a_space_a_move_left_below_another_links_to_it_again_as_that_one_ends() {
         .unwrap()
         .clone();
     assert_eq!(link.parent_id, SpaceId::from("top"));
-    // Its link names the parent, which this machine keeps no record of now.
     let named = link.elsewhere.map(|listed| listed.name.to_string());
     assert_eq!(named.as_deref(), Some("top"));
     let left = crate::spaces::export::staying::left_below(&tx.state(), &"top".into());
     assert_eq!(left, Vec::<SpaceId>::new());
 }
 
-/// The base ref the newest journaled creation of the space `id` names.
 fn created_base(db: &rusqlite::Connection, id: &SpaceId) -> Option<String> {
     let entries = shoal_store::test_support::journal::entries(db).unwrap();
     let created = (entries.iter().rev())
@@ -123,13 +121,11 @@ fn only_a_workspace_s_first_base_ref_amends_its_journaled_creation() {
     journal_base_ref(&tx, &id, None).unwrap();
     assert_eq!(created_base(&tx, &id).as_deref(), Some("refs/heads/main"));
 }
-/// `id` leaves what it reaches, as its removal alone takes it.
 fn leave_alone(tx: &shoal_store::Write<'_>, id: &SpaceId) -> anyhow::Result<()> {
     let reached = crate::accesses::records::reached_by(&tx.state(), id);
     leave_worktrees(tx, id, std::slice::from_ref(id), &reached)
 }
 
-/// Holds the worktree `id` works in for its removal.
 fn removing(tx: &shoal_store::Write<'_>, id: &SpaceId) {
     let removing = crate::state::WorkspaceState::Removing;
     shoal_store::test_support::lifecycles::put_workspace(tx, id, removing).unwrap();

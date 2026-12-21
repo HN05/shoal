@@ -1,6 +1,3 @@
-//! Packages of spaces for `shoal move`: of a space that moves, a removed
-//! one, or a copy that keeps running, each with the spaces below it that
-//! the package carries. See `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::transfer::ManifestExt;
@@ -29,10 +26,6 @@ mod retiring;
 pub(crate) mod staying;
 mod worktree;
 
-/// A space prepared for its package, with the spaces it carries: their
-/// repositories, the package without its session files, the settings that
-/// describe their agents, the session files an import kept for them, and
-/// what the package leaves out.
 struct Prepared {
     repos: Vec<Repository>,
     manifest: Manifest,
@@ -42,8 +35,6 @@ struct Prepared {
 }
 
 impl Prepared {
-    /// `settings` describes the agents of `record` and of each of `carried`,
-    /// one for each in that order.
     async fn of(
         daemon: &dyn Daemon,
         record: RemovedSpace,
@@ -66,9 +57,7 @@ impl Prepared {
 }
 
 impl Spaces {
-    /// The removal record stays here. Also writes the records of the spaces
-    /// its removal took that `carrying` carries. `file` must be new, and the
-    /// daemon must be able to write there.
+    /// `file` must be new, and the daemon must be able to write there.
     pub async fn export_removed_space(
         &self,
         daemon: &dyn Daemon,
@@ -81,8 +70,6 @@ impl Spaces {
         self.write_prepared(daemon, prepared, file).await
     }
 
-    /// Writes to the package its move to a joined machine delivers from
-    /// here, replacing one an earlier move of it left.
     pub async fn export_removed_moving(
         &self,
         daemon: &dyn Daemon,
@@ -94,7 +81,6 @@ impl Spaces {
         self.write_prepared(daemon, prepared, file).await
     }
 
-    /// Among the packages delivered from here. Holds none yet.
     fn new_staged_package(&self, id: &SpaceId) -> Result<std::path::PathBuf> {
         let staging = self.paths.move_packages();
         std::fs::create_dir_all(&staging)
@@ -110,7 +96,6 @@ impl Spaces {
         Ok(file)
     }
 
-    /// The removal record stays here.
     async fn prepare_kept_record(
         &self,
         daemon: &dyn Daemon,
@@ -143,8 +128,6 @@ impl Spaces {
             .await
     }
 
-    /// The removal records of the spaces its removal took that `carrying`
-    /// carries, which its record's package carries.
     pub async fn taken_records(
         &self,
         selector: &SpaceSelector,
@@ -167,7 +150,6 @@ impl Spaces {
         Ok((removed, carried))
     }
 
-    /// As their removal kept them. `settings` describes the agents of each.
     async fn prepare_removed(
         &self,
         daemon: &dyn Daemon,
@@ -181,11 +163,9 @@ impl Spaces {
         Prepared::of(daemon, removed, carried, settings).await
     }
 
-    /// Leaves them as [`Self::leave_behind`] does. A move to a joined machine
-    /// instead keeps them below the spaces they are below, detached until
-    /// the removal here ends, when [`Self::attach_behind`] links them again.
-    /// Carrying every space below leaves none, and one that joins meanwhile
-    /// retains the space.
+    /// A move to a joined machine keeps them below the spaces they are below,
+    /// detached until the removal here ends, when [`Self::attach_behind`] links
+    /// them again. One space that joins meanwhile retains the space.
     async fn leave_uncarried(
         &self,
         daemon: &dyn Daemon,
@@ -202,11 +182,9 @@ impl Spaces {
         }
     }
 
-    /// Deletes the `unsaved` work the caller confirmed and takes only the
-    /// spaces `carried` among those below that it confirms: a space that
-    /// joins meanwhile retains it. For a move another machine imported,
-    /// `moved` holds each workspace's checkpoint in its package, from which
-    /// none may differ once its removal hooks ran.
+    /// A space that joins meanwhile retains it. For a move another machine
+    /// imported, `moved` holds each workspace's checkpoint in its package, from
+    /// which none may differ once its removal hooks ran.
     async fn remove_packaged(
         &self,
         daemon: &dyn Daemon,
@@ -223,7 +201,6 @@ impl Spaces {
         (self.remove_selected_taking(daemon, &selector, unsaved, inspection, &taking, moved)).await
     }
 
-    /// Each once.
     async fn repositories_of(
         &self,
         daemon: &dyn Daemon,
@@ -279,9 +256,7 @@ impl Spaces {
         Ok(ExportedSpace { manifest, warnings })
     }
 
-    /// `settings` describes the agents of each space the package holds.
-    /// Writes their session files, those of a session in `kept` from there,
-    /// and the warnings for what it left out. `file` must be new.
+    /// `file` must be new.
     async fn write_package(
         &self,
         daemon: &dyn Daemon,
@@ -307,8 +282,8 @@ impl Spaces {
         Ok((manifest, warnings))
     }
 
-    /// Wherever the agents ran. A session left out gets a warning, and
-    /// starts over on the importing machine.
+    /// A session left out gets a warning, and starts over on the importing
+    /// machine.
     async fn session_sources(
         &self,
         daemon: &dyn Daemon,
@@ -352,15 +327,12 @@ impl Spaces {
         (sources, warnings)
     }
 
-    /// The environments the agents of `repos` ran with, which say where
-    /// their session files are. Warns when one cannot be read.
     async fn recorded_environments(
         &self,
         daemon: &dyn Daemon,
         repos: &[Repository],
     ) -> (Vec<BTreeMap<String, String>>, Vec<String>) {
         let mut warnings = Vec::new();
-        // Only a repository records the environments its agents ran in.
         let mut environments = Vec::new();
         for repo in repos {
             match daemon.agents().agent_environments(&repo.id).await {
@@ -373,8 +345,6 @@ impl Spaces {
         (environments, warnings)
     }
 
-    /// Where the agents of `space` keep their session files, with the
-    /// environments `recorded` that agents of its repository ran with.
     fn space_environments(
         &self,
         space: &SpaceId,
@@ -384,8 +354,6 @@ impl Spaces {
     }
 }
 
-/// For a space whose agent saved no session to continue, which starts as a
-/// new one where it is imported.
 fn no_session(record: &RemovedSpace) -> Option<String> {
     record.saved_no_session().then(|| {
         format!(

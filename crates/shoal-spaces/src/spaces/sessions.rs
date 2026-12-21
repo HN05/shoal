@@ -1,5 +1,4 @@
-//! A space's agent and the sessions its agents reported, whose files
-//! clients find. The daemon never reads them.
+//! The daemon never reads the session files.
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::execution::recovery::{
@@ -18,8 +17,6 @@ use crate::{agent::Agent, model::Space, sessions::Origin};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{ReportedSession, SpaceSessions};
 
-/// Its tool, the session it reported last, the execution it ran as and
-/// where it ran.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Leaving {
     pub agent: Agent,
@@ -31,8 +28,6 @@ pub struct Leaving {
 }
 
 impl Spaces {
-    /// With the tools the space's settings give them and the environments
-    /// its repository's agents ran with.
     pub async fn space_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -60,43 +55,30 @@ impl Spaces {
         })
     }
 
-    /// Named as `--agent` names it: the one its execution runs, else the one
-    /// it saved last, stopped or as a last session, else the one its queued
-    /// launch starts. None for a space whose saved sessions were discarded
-    /// and that waits for no launch.
     pub async fn agent_of(&self, id: &SpaceId) -> Result<Option<Agent>> {
         let stored = stored_agents(&self.store.state(), &*self.records, id)?;
         Ok(stored.agent())
     }
 
-    /// What the space saved: its stopped agents, last sessions and stopped
-    /// commands, as the store keeps them.
     pub async fn saved_entries(&self, id: &SpaceId) -> Result<Vec<SavedEntry>> {
         let (space, records) = (id.to_owned(), self.records.clone());
         Ok(records.saved().of_space(&self.store.state(), &space))
     }
 
-    /// The session the running agent `execution` continues, with how its
-    /// space changed since the agent that reported it ran.
     pub async fn continued(&self, execution: &ExecutionId) -> Result<Carried> {
         let (records, execution) = (self.records.clone(), execution.clone());
         Ok(records.saved().continued(&self.store.state(), &execution))
     }
 
-    /// What the space saved, as listings and restores read it.
     pub async fn saved(&self, id: &SpaceId) -> Result<Saved> {
         Ok(Saved::of_entries(&self.saved_entries(id).await?))
     }
 
-    /// Each once, those running now first: the session each agent execution
-    /// last reported, then those of its stopped agents and last sessions,
-    /// each with the session a handoff made it continue from.
     pub async fn reported_sessions(&self, id: &SpaceId) -> Result<Vec<ReportedSession>> {
         reported_sessions(&self.store.state(), &*self.records, id)
     }
 }
 
-/// [`Spaces::reported_sessions`] as `state` records them.
 pub fn reported_sessions(
     state: &State,
     records: &dyn Records,
@@ -116,7 +98,6 @@ pub fn reported_sessions(
         .collect())
 }
 
-/// Those that run their agent first.
 fn execution_sessions(
     state: &State,
     records: &dyn Records,
@@ -141,8 +122,6 @@ fn execution_sessions(
     Ok(sessions)
 }
 
-/// The one its execution runs, the one it saved last and the one its queued
-/// launch starts.
 pub struct StoredAgents {
     running: Option<Agent>,
     saved: Option<Agent>,
@@ -150,7 +129,6 @@ pub struct StoredAgents {
 }
 
 impl StoredAgents {
-    /// [`Spaces::agent_of`] from what the store records.
     pub fn agent(self) -> Option<Agent> {
         let agent = (self.running).or(self.saved).or(self.queued);
         agent.map(|agent| agent.normalized())
@@ -165,8 +143,6 @@ pub fn stored_agents(state: &State, records: &dyn Records, id: &SpaceId) -> Resu
     })
 }
 
-/// The agent of the newest stopped agent `saved` keeps, else of its newest
-/// last session.
 fn newest_saved_agent(saved: &[SavedEntry]) -> Option<Agent> {
     let newest = |kind| {
         (saved.iter())
@@ -177,21 +153,17 @@ fn newest_saved_agent(saved: &[SavedEntry]) -> Option<Agent> {
     newest.and_then(|entry| entry.agent().cloned())
 }
 
-/// With the agent its records name.
 pub fn with_agents(recorded: Vec<(Space, StoredAgents)>) -> Vec<Space> {
     (recorded.into_iter())
         .map(|(space, stored)| with_agent(space, stored))
         .collect()
 }
 
-/// With the agent its records name.
 pub(crate) fn with_agent(mut space: Space, stored: StoredAgents) -> Space {
     space.agent = stored.agent();
     space
 }
 
-/// With its session, the execution it ran as and where it ran: the newest
-/// stopped agent `saved` keeps, else its newest last session.
 pub fn newest_saved(saved: &[SavedEntry]) -> Option<Leaving> {
     let newest = |kind| {
         (saved.iter())
@@ -216,8 +188,6 @@ pub fn newest_saved(saved: &[SavedEntry]) -> Option<Leaving> {
     }
 }
 
-/// The sessions of the stopped agents and then the last sessions `saved`
-/// keeps.
 fn saved_sessions(saved: &[SavedEntry]) -> Vec<ReportedSession> {
     (saved.iter())
         .filter_map(|entry| {

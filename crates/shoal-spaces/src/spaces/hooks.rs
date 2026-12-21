@@ -1,4 +1,3 @@
-//! The hooks that follow a space's agent, which run where that agent works.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::Result;
@@ -15,7 +14,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// Skips a space a removal has, which runs its own hooks.
     pub async fn run_agent_exit_hook(
         &self,
         daemon: &dyn Daemon,
@@ -56,13 +54,10 @@ impl Spaces {
                 .is_none_or(|state| state == WorkspaceState::Ready))
     }
 
-    /// Resolved where the agent of `space` works.
     pub fn space_hook(space: &Space, kind: HookKind, settings: &Effective) -> Option<PathBuf> {
         (kind.command(settings)).map(|path| space.workdir.path().join(path))
     }
 
-    /// `[env]` comes from the space's repository, or the global config for a
-    /// space without one.
     pub async fn run_space_hook(
         &self,
         daemon: &dyn Daemon,

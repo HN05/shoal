@@ -1,5 +1,3 @@
-//! The records that claim several spaces, read at once: those of the spaces
-//! themselves, and of other subsystems through `Records`.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -12,8 +10,6 @@ use shoal_store::among::Among;
 
 use crate::daemon::Records;
 
-/// The claims the records make on the spaces a read covers, other than
-/// those that read the spaces above.
 pub(super) struct Claims {
     task: HashSet<SpaceId>,
     held: HashSet<SpaceId>,
@@ -26,12 +22,10 @@ pub(super) struct Claims {
     pr_watch: HashSet<SpaceId>,
     issue: HashSet<SpaceId>,
     leases: HashMap<SpaceId, HeldLeases>,
-    /// Those where a command runs.
     running_commands: HashSet<SpaceId>,
 }
 
 impl Claims {
-    /// The claims on the spaces `among` covers.
     pub(super) fn read(db: &Read<'_>, records: &dyn Records, among: &Among) -> Result<Self> {
         let links = records.links();
         Ok(Self {
@@ -50,7 +44,6 @@ impl Claims {
         })
     }
 
-    /// The claims on the space `id`, with none that reads the spaces above.
     pub(super) fn of(&self, id: &SpaceId) -> ClaimRecords {
         ClaimRecords {
             task: self.task.contains(id),
@@ -70,7 +63,6 @@ impl Claims {
     }
 }
 
-/// The spaces `among` covers where a command runs.
 fn running_commands(state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
     Ok((shoal_store::executions_among(state, among)?.into_iter())
         .filter(|execution| execution.agent.is_none())
@@ -78,8 +70,6 @@ fn running_commands(state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
         .collect())
 }
 
-/// The spaces whose conversion waits to restart their agent in the new
-/// place, which every conversion does while it runs.
 fn converting(state: &shoal_store::State) -> Result<HashSet<SpaceId>> {
     let conversions = crate::conversions::pending::all_conversions(state)?.into_iter();
     Ok(conversions.map(|(space, _)| space).collect())

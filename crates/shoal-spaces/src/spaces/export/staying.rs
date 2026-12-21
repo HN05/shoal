@@ -1,8 +1,5 @@
-//! The spaces an export leaves here when it carries only some of the spaces
-//! below its space. They move up one level, and the requests the leaving
-//! spaces decided for them pass on. A move to a joined machine instead
-//! leaves them below the spaces they were below, which then run on that
-//! machine under the same IDs.
+//! A move to a joined machine leaves the spaces it does not carry below the
+//! spaces they were below, which then run on that machine under the same IDs.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -23,9 +20,6 @@ use std::collections::{HashMap, HashSet};
 pub(crate) mod moved;
 
 impl Spaces {
-    /// Moves them to the space above `space`, or to the top level where that
-    /// cannot take one, then passes the pending requests the leaving spaces
-    /// decide for those that stay to the space above them.
     pub(super) async fn leave_behind(
         &self,
         daemon: &dyn Daemon,
@@ -45,9 +39,6 @@ impl Spaces {
             .await
     }
 
-    /// They keep the space they are below once it runs on the joined machine
-    /// it moves to, so its removal here leaves them. Each records that space
-    /// until [`Self::attach_behind`] links it again.
     pub async fn detach_behind(&self, space: &Space, carried: &[Space]) -> Result<()> {
         let leaving = leaving(space, carried);
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
@@ -56,9 +47,7 @@ impl Spaces {
             .await
     }
 
-    /// Links each below the space it was below where its removal failed:
-    /// the removal that ended it here linked them already. Runs once the
-    /// removal ended.
+    /// The removal that ended the space here linked them already.
     pub(super) async fn attach_behind(&self, space: &Space, carried: &[Space]) {
         let leaving = leaving(space, carried);
         let attached = (self.store).write(move |tx| attach(tx, &leaving));
@@ -67,7 +56,6 @@ impl Spaces {
         }
     }
 
-    /// As when the daemon stopped during the removal.
     pub async fn attach_settled_behind(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut parents = HashMap::new();
         for (_, parent) in self.store.read(settled).await? {
@@ -103,7 +91,6 @@ fn move_up(tx: &Write<'_>, leaving: &[SpaceId], id: &SpaceId, held: &[Removing; 
     Ok(())
 }
 
-/// Records the space each was below. [`staying`] finds them.
 fn detach(tx: &Write<'_>, leaving: &[SpaceId], held: &[Removing; 2]) -> Result<()> {
     for (space, parent) in staying(&tx.read(), leaving, None, held)? {
         crate::tree::set_parent(tx, &space.id, &Parent::root())?;
@@ -121,8 +108,6 @@ fn attach(tx: &Write<'_>, leaving: &[SpaceId]) -> Result<()> {
     Ok(())
 }
 
-/// Those whose parent has no recorded move, each with the space it was
-/// below.
 fn settled(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
     let moves = operation_kinds::of_kind::<SpaceOperations>(db.state(), SpaceOperationKind::Move);
     let moving: HashSet<SpaceId> = (moves.into_iter())
@@ -134,8 +119,6 @@ fn settled(db: &Read<'_>) -> Result<Vec<(SpaceId, SpaceId)>> {
         .collect())
 }
 
-/// Only those whose parent has no recorded move, each below the link of
-/// `parents` that names its parent, or else by its parent's ID.
 fn attach_settled(tx: &Write<'_>, parents: &HashMap<SpaceId, Parent>) -> Result<()> {
     for (space, parent) in settled(&tx.read())? {
         let parent = (parents.get(&parent).cloned()).unwrap_or_else(|| Parent::by_id(parent));
@@ -144,8 +127,6 @@ fn attach_settled(tx: &Write<'_>, parents: &HashMap<SpaceId, Parent>) -> Result<
     Ok(())
 }
 
-/// The spaces a move or takeover left below the space `parent`, which link
-/// to it again once it ends here.
 pub(crate) fn left_below(state: &State, parent: &SpaceId) -> Vec<SpaceId> {
     moved::below(state, parent)
 }
@@ -156,10 +137,7 @@ fn relink(tx: &Write<'_>, space: &SpaceId, parent: &Parent) -> Result<()> {
     Ok(())
 }
 
-/// Each with the space it is below. Refuses while a removal `held` reserves
-/// a space it leaves or joins, `above` among them, or one of them is being
-/// removed: a removal that listed the spaces below one of those would
-/// otherwise miss it.
+/// A removal that listed the spaces below one of those would otherwise miss it.
 fn staying(
     tx: &Read<'_>,
     leaving: &[SpaceId],

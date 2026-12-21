@@ -1,5 +1,3 @@
-//! Checking the space a request targets before its handler runs: the facts
-//! its [`TargetCheck`] judges.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -17,8 +15,6 @@ use crate::{
 };
 
 impl Spaces {
-    /// A space this machine has no record of is left to the handler, which
-    /// refuses or forwards it.
     pub async fn check_target(
         &self,
         daemon: &dyn Daemon,
@@ -56,10 +52,6 @@ impl Spaces {
         facts.judge(check, &space).require()
     }
 
-    /// Whether the space `selector` names is the task space a claimed CI
-    /// job runs in, which a request that `check` lets reach a running job
-    /// acts on. Refuses any other space a task holds, which a request for a
-    /// workspace or a chat cannot act on.
     fn reaches_running_job(
         &self,
         selector: &SpaceSelector,
@@ -105,8 +97,6 @@ impl Spaces {
         }
     }
 
-    /// The spaces whose worktree runs an execution other than `own`, whoever
-    /// runs it, which setup there refuses.
     fn busy_spaces(&self, own: Option<&ExecutionId>) -> HashSet<SpaceId> {
         crate::executions::workers_of_busy_worktrees(&self.store.state(), own)
     }

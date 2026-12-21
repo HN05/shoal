@@ -1,4 +1,3 @@
-//! The directories spaces' agents work in, as this machine finds them.
 use crate::Spaces;
 use std::{collections::HashSet, path::Path};
 
@@ -10,11 +9,10 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::model::Space;
 
-/// Each runs on the blocking pool.
+/// Each check runs on the blocking pool.
 const DIRECTORY_CHECKS: usize = 8;
 
 impl Spaces {
-    /// Refuses a space whose agent's directory is not found.
     pub async fn entered_space(&self, selector: &SpaceSelector) -> Result<Space> {
         let space = self.space(selector).await?;
         let directory = space.workdir.path();
@@ -26,8 +24,7 @@ impl Spaces {
         Ok(space)
     }
 
-    /// Checks a few at a time. One whose file access stalls counts as
-    /// missing.
+    /// A space whose file access stalls counts as missing.
     pub async fn directory_spaces(&self, spaces: &[Space]) -> HashSet<SpaceId> {
         let checks: Vec<_> = spaces.iter().map(|space| self.found_space(space)).collect();
         let found = futures_util::stream::iter(checks).buffer_unordered(DIRECTORY_CHECKS);
@@ -39,7 +36,6 @@ impl Spaces {
         found.unwrap_or(false).then(|| space.id.clone())
     }
 
-    /// Checked under the limit file access in a worktree runs under.
     async fn has_directory(&self, path: &Path) -> Result<bool> {
         let owned = path.to_owned();
         let check = async move { Ok(tokio::task::spawn_blocking(move || owned.is_dir()).await?) };

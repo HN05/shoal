@@ -25,8 +25,6 @@ use shoal_protocol::hub::packages::{Retired, Retirement};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transfer::CarriedRecord;
 
-/// A package read back as an import reads it, with the directory its parts
-/// are in.
 struct Import {
     manifest: Manifest,
     bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
@@ -48,7 +46,6 @@ impl Import {
     }
 }
 
-/// A registered repository whose `origin` has its main branch.
 async fn exporter() -> (Fixture, Repository) {
     let manager = Fixture::new().await;
     let repo = with_origin(&manager).await;
@@ -69,7 +66,6 @@ async fn with_origin(manager: &Fixture) -> Repository {
     repo
 }
 
-/// The chat `name` of a new repository, whose agent runs.
 async fn running_chat(manager: &Fixture, name: &str) -> crate::model::Space {
     let repo = manager.repository("repo").await;
     let chat = manager.chat(name, "chat", Some(&repo), None).await;
@@ -77,8 +73,6 @@ async fn running_chat(manager: &Fixture, name: &str) -> crate::model::Space {
     chat
 }
 
-/// The chat `name` in `mode` of a new repository, removed once its agent
-/// reported `session`, when it did.
 async fn removed_chat(
     manager: &Fixture,
     name: &str,
@@ -104,7 +98,6 @@ async fn removed_chat(
     chat
 }
 
-/// The workspace `name` of `repository` below `parent`, whose agent works.
 async fn working_below(
     manager: &Fixture,
     repository: &Repository,
@@ -128,8 +121,6 @@ async fn working_below(
     workspace
 }
 
-/// What `shoal restore --from` sends to import the carried chat `chat` into
-/// `repository`, or into none.
 fn chat_import(repository: Option<&Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
         repository: repository.map(|repository| (&repository.id).into()),
@@ -144,8 +135,6 @@ fn chat_import(repository: Option<&Repository>, chat: RemovedSpace) -> SpaceImpo
     }
 }
 
-/// Move the space `selector` names to the new file `file`, letting its end
-/// delete any unsaved work.
 async fn export(manager: &Fixture, selector: &str, file: &Path) -> Result<ExportedSpace> {
     let selector = manager.named(selector).await;
     let (all, file) = (UnsavedWork::All, file.to_owned());
@@ -157,7 +146,6 @@ fn warns_of(exported: &ExportedSpace, name: &str) -> bool {
     (exported.warnings.iter()).any(|warning| warning.contains(name))
 }
 
-/// Export the removed space `id` to `file`.
 async fn export_removed(manager: &Fixture, id: &SpaceId, file: &Path) -> Result<ExportedSpace> {
     manager
         .spaces
@@ -170,14 +158,10 @@ async fn export_removed(manager: &Fixture, id: &SpaceId, file: &Path) -> Result<
         .await
 }
 
-/// The space `id` here.
 async fn space(manager: &Fixture, id: &SpaceId) -> Space {
     manager.spaces.find_space(id).await.unwrap().unwrap()
 }
 
-/// A workspace `worker` of `repo` with a child workspace `child` on a
-/// branch of its own built on `worker`'s, with a commit and an unsaved
-/// file, and a chat `notes` below the child.
 async fn tree(manager: &Fixture, repo: &Repository) -> [SpaceId; 3] {
     let worker = manager
         .create_workspace(&repo.id, "worker".into(), None, None, None)
@@ -203,7 +187,6 @@ async fn tree(manager: &Fixture, repo: &Repository) -> [SpaceId; 3] {
     [worker.id, child.id, notes.id]
 }
 
-/// Open the rest of the package as `shoal restore --from` does.
 async fn open_carried(
     manager: &Fixture,
     imported: crate::transfer::ImportedPackage,
@@ -224,22 +207,18 @@ async fn open_carried(
     opened
 }
 
-/// The workspace `id` of `manager`, with the ID of the space above it.
 async fn placed(manager: &Fixture, id: &SpaceId) -> (Workspace, Option<SpaceId>) {
     let workspace = manager.spaces.workspace_by_id(id).await.unwrap();
     let parent = workspace.parent.as_ref().map(|parent| parent.id.clone());
     (workspace, parent)
 }
 
-/// Import the workspace the package `file` holds into `repo`.
 async fn import(manager: &Fixture, repo: &Repository, file: &[u8]) -> crate::model::RestoredSpace {
     let import = Import::read(&mut &file[..]).unwrap();
     let packaged = packaged_workspace(&import.manifest);
     import_record(manager, repo, &import, packaged.record.clone()).await
 }
 
-/// Import the workspace the package `file` holds as `shoal restore --from`
-/// does, which keeps the sessions on the exporting machine.
 async fn import_here(
     manager: &Fixture,
     repo: &Repository,
@@ -282,7 +261,6 @@ async fn import_record(
     }
 }
 
-/// The workspace `manifest` packages.
 fn packaged_workspace(manifest: &Manifest) -> &PackagedSpace {
     assert!(
         manifest.space.record.worktree.is_some(),
@@ -298,7 +276,6 @@ async fn a_chat_whose_package_cannot_be_written_stays_here() {
     running_chat(&manager, "unwritten").await;
     let chat = manager.spaces.chats().await.unwrap().remove(0);
     manager.report_session(&chat.id, "s1");
-    // A file the package would replace, which it never does.
     let file = root.path().join("unwritten.shoal");
     fs::write(&file, "kept").unwrap();
 
@@ -357,7 +334,6 @@ async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it()
     let chat = removed_chat(&manager, "notes", "chat", Some("s1")).await;
     let file = root.path().join("notes.shoal");
     export_removed(&manager, &chat.id, &file).await.unwrap();
-    // Its record stays, so it can open here again before the import.
     let selector = SpaceSelector::id(&chat.id);
     manager
         .spaces
@@ -415,8 +391,6 @@ async fn a_retired_workspace_keeps_a_checkpoint_and_leaves_the_spaces_below_it()
         .find(|removed| removed.space_id == fix.id)
         .unwrap();
     let number = removed.worktree.as_deref().unwrap().checkpoint.number;
-    // Its ID names the space on the machine that took it over, so a copy
-    // of the work kept here names its checkpoint.
     let copy = format!("--copy {} --checkpoint {number}", fix.id);
     assert!(opens.contains(&copy), "{opens}");
     assert!(
@@ -483,9 +457,6 @@ fn retired(retirement: Retirement) -> Retired {
     }
 }
 
-/// A registered repository whose `origin` has its main branch, on machine
-/// `laptop` of a hub that lists every space on machine `desk`, which keeps
-/// each checkpoint delivered to it, as `delivered` records.
 async fn retiring_to_desk(delivered: Delivered) -> (Fixture, Repository) {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
         daemon.alone();
@@ -499,9 +470,6 @@ async fn retiring_to_desk(delivered: Delivered) -> (Fixture, Repository) {
     (manager, repo)
 }
 
-/// Retire the workspace `fix`, whose copy here changed after its package,
-/// returning what the retirement did and the checkpoint its removal record
-/// keeps.
 async fn retire_changed(manager: &Fixture, fix: &Workspace) -> (Retired, crate::model::Checkpoint) {
     fs::write(fix.path.join("unpackaged.txt"), "work after the package").unwrap();
     let space = space(manager, &fix.id).await;
@@ -740,7 +708,6 @@ async fn a_move_to_a_joined_machine_leaves_the_spaces_below_it_below_it() {
             .unwrap()
             .is_none()
     );
-    // It stays below the worker, which runs on the other machine now.
     let id = child.id.clone();
     let parent = (manager.store)
         .read(move |db| crate::tree::parent_id(db.state(), &id))
@@ -803,7 +770,6 @@ async fn a_space_left_detached_links_again_once_no_move_takes_its_parent() {
             .await
             .unwrap()
     };
-    // As a daemon that stopped during the moved space's removal left it.
     let moving = manager.spaces.space(&below).await.unwrap();
     manager.spaces.detach_behind(&moving, &[]).await.unwrap();
     assert_eq!(parent().await, shoal_ids::space_ids::SpaceId::root());
@@ -1054,8 +1020,6 @@ async fn a_disposable_chat_is_refused_before_it_ends() {
     );
 }
 
-/// A cut-off recording's space, discarded to record it again, unless an
-/// agent was queued there since.
 async fn discards_cut_off(queued: bool) -> (Fixture, crate::model::Space, Result<()>) {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
         supplied.alone();
@@ -1072,8 +1036,6 @@ async fn discards_cut_off(queued: bool) -> (Fixture, crate::model::Space, Result
     (manager, chat, discarded)
 }
 
-/// The reservation reads the queue, so a launch queued before it keeps the
-/// space.
 #[tokio::test]
 async fn a_cut_off_space_whose_agent_was_queued_since_stays() {
     let (manager, chat, discarded) = discards_cut_off(true).await;
@@ -1196,7 +1158,6 @@ async fn a_package_carries_the_acp_session_file_of_its_own_space_only() {
     assert_eq!(carried, "copied\n");
 }
 
-/// The last session `session` of `agent`, as a stopped agent saves it.
 fn last_session(agent: &str, session: &str) -> crate::execution::recovery::SavedEntry {
     use crate::execution::recovery::{Record, RecordExt as _, Restorer, SavedValue, Stage};
     let tracked = shoal_protocol::executions::TrackedAgent::named(agent);

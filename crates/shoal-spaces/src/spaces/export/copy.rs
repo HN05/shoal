@@ -1,5 +1,3 @@
-//! Copies of spaces that keep running, which `shoal restore --from` opens
-//! as new spaces whose agents start from forks.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -17,9 +15,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Spaces {
-    /// Leaves them running here. A workspace is copied at its checkpoint
-    /// `checkpoint`, or at a new one, and those below at new ones. `file`
-    /// must be new.
+    /// `file` must be new.
     pub async fn copy_space(
         &self,
         daemon: &dyn Daemon,
@@ -36,7 +32,6 @@ impl Spaces {
         self.write_prepared(daemon, copied, file).await
     }
 
-    /// Refuses a removed space, which runs nothing to keep.
     pub(super) async fn running_space(&self, selector: &SpaceSelector) -> Result<Space> {
         let error = match self.space(selector).await {
             Ok(space) => return Ok(space),
@@ -57,8 +52,6 @@ impl Spaces {
         }
     }
 
-    /// Records each as [`Self::record_now`] does. An earlier checkpoint marks
-    /// the sessions as newer than its files.
     async fn prepare_copy(
         &self,
         daemon: &dyn Daemon,
@@ -84,9 +77,6 @@ impl Spaces {
         Ok(prepared)
     }
 
-    /// As its removal would record it now, with its agents and the sessions
-    /// they reported. A workspace is at its checkpoint `number`, or at a new
-    /// one.
     pub(super) async fn record_now(
         &self,
         daemon: &dyn Daemon,
@@ -104,7 +94,6 @@ impl Spaces {
         Ok(record)
     }
 
-    /// Those stopped first, then those its executions run.
     pub(super) async fn agents_now(&self, id: &SpaceId) -> Result<Vec<StoppedAgent>> {
         let mut agents = recovery::stopped_agents(&self.saved_entries(id).await?);
         let now = UnixTime::now();
@@ -126,19 +115,17 @@ impl Spaces {
     }
 }
 
-/// `record` without the launch waiting to start its agent, which stays the
-/// original's to start: a copy would start the same task again.
+/// The launch stays the original's to start: a copy would start the same task
+/// again.
 fn without_launch(mut record: RemovedSpace) -> RemovedSpace {
     record.launch = None;
     record
 }
 
-/// `None` for an execution without an agent.
 fn running_record(execution: &Execution, carried: recovery::Carried) -> Option<Record> {
     Some(
         carried.kept_in(Record {
             narrowing: execution.narrowing,
-            // Named as recovery records name it.
             agent: execution.agent.as_ref()?.normalized(),
             cause: None,
             stage: None,

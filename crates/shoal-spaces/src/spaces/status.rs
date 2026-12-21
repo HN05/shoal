@@ -1,5 +1,3 @@
-//! A space's status: the workspace's worktree status or the chat, with the
-//! state of the items it links and what awaits the user.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
@@ -30,7 +28,6 @@ pub fn terminal_interests(id: &SpaceId) -> [Interest; 4] {
     ]
 }
 
-/// Its status shows them with their state on the forge.
 pub struct SpaceRecords {
     pub issues: Vec<issue::Registration>,
     pub pr_cleanup: Option<Registration>,
@@ -38,7 +35,6 @@ pub struct SpaceRecords {
 }
 
 impl Spaces {
-    /// A workspace's adds what needs its worktree.
     pub async fn space_status(
         &self,
         daemon: &dyn Daemon,
@@ -81,8 +77,6 @@ impl Spaces {
         })
     }
 
-    /// In the space's own repository, or for a chat without one in the
-    /// global config.
     async fn status_permissions(&self, daemon: &dyn Daemon, space: &Space) -> Result<Permissions> {
         (daemon.coordination().space_permissions(
             daemon.coordination_daemon(),
@@ -112,7 +106,6 @@ impl Spaces {
         })
     }
 
-    /// The job a CI job's task space runs, with what its processes use.
     async fn add_job(&self, daemon: &dyn Daemon, space: &mut Space) -> Result<()> {
         if space.task().is_none() {
             return Ok(());
@@ -140,8 +133,6 @@ impl Spaces {
             .await
     }
 
-    /// The retry of the turn an API failure ended, and the request the
-    /// agent's proxy waits to retry.
     async fn agent_retries(
         &self,
         daemon: &dyn Daemon,
@@ -185,8 +176,6 @@ impl Spaces {
     }
 }
 
-/// The waiting launch or restore of the agent of the space `id`; a status
-/// that cannot read the queue shows none.
 async fn queued_agent(
     daemon: &dyn Daemon,
     id: &SpaceId,
@@ -200,9 +189,6 @@ async fn queued_agent(
     }
 }
 
-/// While its state shows its agent asleep, add the leases that agent keeps
-/// and what holds back its woken restore. A status that cannot read either
-/// shows none.
 async fn add_asleep_details<W: RepositoryPart>(daemon: &dyn Daemon, space: &mut Space<W>) {
     if !space.space_state.agent.asleep() {
         return;

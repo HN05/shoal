@@ -1,5 +1,3 @@
-//! The priority set on a space, which ranks its work in the agent queue
-//! ahead of everything else.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -15,7 +13,6 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::priority::Priority;
 
 shoal_store::stored_record! {
-    /// The priority set on a space, which goes with it.
     pub(crate) PriorityKind(StoredPriority) kind space_priority {
         const REFERENCES: &'static [Reference<StoredPriority>] = &[Reference::kind::<shoal_store::space_records::SpaceKind>("space",
             |set| Some(Key::new(set.space_id.as_str())),
@@ -35,19 +32,16 @@ shoal_store::stored_record! {
     samples = tests::priorities();
 }
 
-/// The priority set on a space.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredPriority {
     space_id: SpaceId,
     priority: Priority,
 }
 
-/// The one set on it, else the default.
 pub fn current(state: &State, id: &SpaceId) -> Priority {
     set_on(state, id).unwrap_or_default()
 }
 
-/// The one set on it, none where it has none of its own.
 pub fn set_on(state: &State, id: &SpaceId) -> Option<Priority> {
     let set = state.get::<PriorityKind>(&Key::new(id.as_str()))?;
     Some(set.priority)
@@ -66,16 +60,14 @@ impl Spaces {
         current(&self.store.state(), id)
     }
 
-    /// The priority set on the space, none where it has none of its own.
     pub fn priority_set_on(&self, id: &SpaceId) -> Option<Priority> {
         set_on(&self.store.state(), id)
     }
 
-    /// What `priority` asks, or with none the default. A caller whose scope
-    /// has a root of its own gives at most its own space's, as it gives only
-    /// permissions it holds: asking for more is refused, and asking for none
-    /// gives its own when that is lower. One whose scope reaches every space
-    /// gives any.
+    /// A caller whose scope has a root of its own gives at most its own
+    /// space's, as it gives only permissions it holds: asking for more is
+    /// refused, and asking for none gives its own when that is lower. One whose
+    /// scope reaches every space gives any.
     pub async fn given_priority(
         &self,
         daemon: &dyn Daemon,
@@ -86,8 +78,6 @@ impl Spaces {
         ceiling.given(&self.store.state(), priority)
     }
 
-    /// Until the workspace's issue is read: the highest priority the labels
-    /// of that issue map to under `[priority.labels]` of `repository`.
     pub async fn launch_priority(
         &self,
         daemon: &dyn Daemon,
@@ -103,7 +93,6 @@ impl Spaces {
         Ok(settings.priority.of_labels(labels))
     }
 
-    /// The priority a new space starts at, as its recording gives it.
     pub async fn give_priority(&self, id: &SpaceId, priority: Option<Priority>) -> Result<()> {
         let Some(priority) = priority else {
             return Ok(());

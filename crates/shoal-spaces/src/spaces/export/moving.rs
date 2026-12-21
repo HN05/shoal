@@ -1,5 +1,4 @@
-//! Moves that end spaces here only once their destination has them. The
-//! record lets a daemon restarted during a move finish it. See
+//! The record lets a daemon restarted during a move finish it. See
 //! `docs/design/moves.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
@@ -24,16 +23,10 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use crate::time::UnixTime;
 
-/// How long a move holds its package for the joined machine that started
-/// it, after packing and after each read, before Shoal finishes it as one
-/// whose reader went. A copy's package waits as long for its reader.
 pub const HELD_FOR_READER: Duration = Duration::from_secs(30 * 60);
 
-/// `carrying` says which spaces below go with it, and `unsaved` is the work
-/// the caller saw that its end may delete. `again` packs again under the
-/// move's record, as only the move's finisher does. The move's later steps
-/// name its `ticket`, so a step of a move that ended never acts on a later
-/// one.
+/// The move's later steps name its `ticket`, so a step of a move that ended
+/// never acts on a later one.
 pub struct MovePacking {
     pub unsaved: UnsavedWork,
     pub destination: MoveDestination,
@@ -43,12 +36,8 @@ pub struct MovePacking {
 }
 
 impl Spaces {
-    /// Records the move, then stops the agents of the space and the spaces
-    /// that go with it, saving their sessions, and writes the package while
-    /// they stay here: each workspace at a new checkpoint, which the record
-    /// keeps for [`Self::end_moved_space`]. Another recorded move of the
-    /// space refuses it before anything else can, so its caller never takes
-    /// that move for its own.
+    /// Another recorded move of the space refuses it before anything else can,
+    /// so its caller never takes that move for its own.
     pub async fn export_moving_space(
         &self,
         daemon: &dyn Daemon,
@@ -78,13 +67,9 @@ impl Spaces {
         Ok(exported)
     }
 
-    /// Takes only the work the move's caller saw, and only while each
-    /// workspace still has what its checkpoint in the package keeps, checked
-    /// before the removal and again once its removal hooks ran. The issues'
-    /// forge assignees stay for the spaces there, and the spaces below that
-    /// a selection does not carry stay here. The move ends either way, and
-    /// the agent that asked for it after its turn hears when its space did
-    /// not end here.
+    /// Takes only the work the move's caller saw, and only while each workspace
+    /// still has what its checkpoint in the package keeps, checked before the
+    /// removal and again once its removal hooks ran.
     pub async fn end_moved_space(
         &self,
         daemon: &dyn Daemon,
@@ -103,13 +88,6 @@ impl Spaces {
         ended
     }
 
-    /// Returns the executions whose stopped work its spaces saved once it
-    /// stopped their agents, which the caller restores here when the
-    /// destination has nothing of them, but for the spaces that retire now.
-    /// Empty when nothing recorded the move `ticket`, which leaves a later
-    /// move of the space as it is. The agent that asked for a move after its
-    /// turn hears that its space stays here for `reason`, and the hub hears
-    /// that the spaces stay.
     pub async fn abandon_move(
         &self,
         daemon: &dyn Daemon,
@@ -133,7 +111,6 @@ impl Spaces {
         Ok(stopped)
     }
 
-    /// Selects by ID once the space is gone.
     async fn moving_space_id(&self, selector: &SpaceSelector) -> Result<SpaceId> {
         match self.space(selector).await {
             Ok(space) => Ok(space.id),
@@ -141,8 +118,6 @@ impl Spaces {
         }
     }
 
-    /// Only what they saved beyond what they saved before. A space that is
-    /// gone saved none here.
     async fn stopped_since(&self, daemon: &dyn Daemon, record: &MoveRecord) -> StoppedExecutions {
         let mut stopped = StoppedExecutions::new();
         for (space, before) in &record.saved_before {
@@ -171,8 +146,8 @@ impl Spaces {
             .await
     }
 
-    /// Refuses a later move of the space, which a step of an ended move
-    /// never ends.
+    /// Refuses a later move of the space, which a step of an ended move never
+    /// ends.
     async fn record_delivered(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
         let (space, ticket) = (space.clone(), ticket.clone());
         (self.store)
@@ -180,7 +155,6 @@ impl Spaces {
             .await
     }
 
-    /// Nothing of the package of the move of `space` left this machine.
     pub async fn record_unread_move(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
         let (space, ticket) = (space.clone(), ticket.clone());
         (self.store)
@@ -188,12 +162,10 @@ impl Spaces {
             .await
     }
 
-    /// That machine may still read the package and end the space.
     pub async fn held_for_reader(&self) -> Result<HashSet<SpaceId>> {
         records::held_after(&self.store.state(), UnixTime::now())
     }
 
-    /// From now on the move waits for that machine.
     pub async fn hold_for_reader(&self, space: &SpaceId) -> Result<()> {
         let (space, until) = (space.clone(), UnixTime::now() + HELD_FOR_READER);
         (self.store)
@@ -201,8 +173,6 @@ impl Spaces {
             .await
     }
 
-    /// That machine may now have the package, so the move waits for it to
-    /// end the space from now on.
     pub async fn held_package_read(&self, space: &SpaceId, ticket: &MoveTicket) -> Result<()> {
         let (space, ticket) = (space.clone(), ticket.clone());
         let until = UnixTime::now() + HELD_FOR_READER;
@@ -211,8 +181,6 @@ impl Spaces {
             .await
     }
 
-    /// Only a move recorded in its first phase. None when no move of the
-    /// space is recorded; any other recorded move is refused.
     async fn resumed_move(
         &self,
         space: &Space,
@@ -231,7 +199,6 @@ impl Spaces {
         }
     }
 
-    /// Records the stopped work they saved so far, before any agent stops.
     async fn record_space_move(
         &self,
         daemon: &dyn Daemon,
@@ -288,9 +255,6 @@ impl Spaces {
         Ok(record)
     }
 
-    /// The recorded move of `id` that `ticket` names, refusing another, as
-    /// one that started after a restart's finisher ended the move `ticket`
-    /// names.
     pub async fn ticketed_move(&self, id: &SpaceId, ticket: &MoveTicket) -> Result<MoveRecord> {
         let record = self.recorded_move(id).await?;
         if record.ticket != *ticket {
@@ -340,11 +304,8 @@ impl Spaces {
         removed
     }
 
-    /// Also deletes the package it delivers to another machine from here,
-    /// unless a later move of the space took its place. Returns whether the
-    /// move waited for the turn of its space's agent. The caller holds the
-    /// move's claim, so no later move starts once the space ended with this
-    /// one.
+    /// The caller holds the move's claim, so no later move starts once the
+    /// space ended with this one.
     async fn forget_move(&self, record: &MoveRecord) -> bool {
         (self.retiring_after_moves.lock().unwrap())
             .retain(|space| !record.saved_before.contains_key(space));
@@ -367,7 +328,6 @@ impl Spaces {
         after_turn
     }
 
-    /// Creates the directory of packages delivered from here.
     fn move_package(&self, id: &SpaceId, destination: &MoveDestination) -> Result<PathBuf> {
         let staging = self.paths.move_packages();
         if destination.stages_package() {
@@ -377,8 +337,6 @@ impl Spaces {
         Ok(destination.package(id, &staging))
     }
 
-    /// Records every agent as stopped there, as the removal would record
-    /// them now: each workspace at a new checkpoint.
     async fn prepare_moving(
         &self,
         daemon: &dyn Daemon,
@@ -391,7 +349,6 @@ impl Spaces {
             .map(|moving| moving.id.clone())
             .collect();
         daemon.reviews().ensure_no_review_written(&moving).await?;
-        // Each one's own config may describe its agents, and goes with it.
         let settings = self
             .agent_settings_of(daemon, std::iter::once(&space).chain(&carried))
             .await;
@@ -412,9 +369,6 @@ impl Spaces {
     }
 }
 
-/// What the agent that asked for a move after its turn hears once the
-/// move's end here came out as `ended`: why its space, which arrived there,
-/// did not end here. Nothing for a move that did not wait for a turn.
 fn unended_message(ended: &Result<RemovalResult>, after_turn: bool) -> Option<String> {
     match (ended, after_turn) {
         (Err(error), true) => Some(format!(

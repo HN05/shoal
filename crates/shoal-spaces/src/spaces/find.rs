@@ -1,5 +1,3 @@
-//! Finding the spaces whose own work is an issue, PR or CI run, on every
-//! machine, or this machine's workspaces that hold a resource.
 use crate::{Spaces, daemon::Daemon, scope::Caller};
 use anyhow::{Result, anyhow, ensure};
 use shoal_daemon_base::callers::reach::Question;
@@ -18,8 +16,6 @@ mod decide;
 use decide::{Here, Wanted};
 
 impl Spaces {
-    /// The spaces `target` finds among those `caller` reads, with the
-    /// statuses lists show them with.
     pub async fn find_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -45,8 +41,6 @@ impl Spaces {
         }
     }
 
-    /// The spaces here, and on the other machines the hub lists, whose own
-    /// work the item `input` names is.
     async fn owning_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -72,7 +66,6 @@ impl Spaces {
         })
     }
 
-    /// Keeps the order of `here`'s spaces.
     fn holding_workspaces(&self, name: &str, here: &Here<'_>) -> Result<Vec<FoundSpace>> {
         let leases = self.records.leases();
         let holding = leases.leasing_workspaces(&self.store.state(), name);
@@ -85,8 +78,6 @@ impl Spaces {
     }
 }
 
-/// `error`, saying the other machines' spaces were left out when the hub
-/// could not be asked, for the reason `unreachable`.
 fn with_left_out(error: anyhow::Error, unreachable: Option<&str>) -> anyhow::Error {
     match unreachable {
         Some(unreachable) => {
@@ -96,8 +87,6 @@ fn with_left_out(error: anyhow::Error, unreachable: Option<&str>) -> anyhow::Err
     }
 }
 
-/// The other machines' spaces `caller` reads, none off a hub, or else why
-/// the hub could not be asked.
 async fn other_machines(daemon: &dyn Daemon, caller: &Caller) -> (Option<HubView>, Option<String>) {
     match daemon.hub().hub_view(caller, Question::Read).await {
         Ok(view) => (view, None),

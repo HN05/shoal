@@ -1,5 +1,5 @@
-//! A body a session's event names, streamed from its file on a request of
-//! its own, so that a large one never holds up a follow.
+//! Streamed on a request of its own, so that a large body never holds up a
+//! follow.
 use std::{
     fs::File,
     io::{Read as _, Seek as _, SeekFrom, Take},
@@ -15,10 +15,8 @@ use tokio::net::UnixStream;
 use super::{file_path, pages::open_as};
 use crate::{Spaces, byte_streams::stream_bytes, daemon::Daemon, frames::OperationGuard};
 
-/// A session file opened at a body's start, which reads to its end.
 pub struct OpenedBody(Take<File>);
 
-/// Where a body lies in a session's file: the whole file without a range.
 pub struct BodyAt {
     pub file: PathBuf,
     pub identity: Option<FileIdentity>,
@@ -26,8 +24,6 @@ pub struct BodyAt {
 }
 
 impl Spaces {
-    /// The body `at` names in a file of `session` of the space, refused
-    /// once the file is no longer the one its identity names.
     pub async fn open_session_body(
         &self,
         daemon: &dyn Daemon,
@@ -46,8 +42,6 @@ impl Spaces {
         opening.await.context("open a session file")?
     }
 
-    /// Sends the body's bytes, then their end, as [`Self::stream_attached_file`]
-    /// does.
     pub async fn stream_session_body(
         &self,
         stream: UnixStream,

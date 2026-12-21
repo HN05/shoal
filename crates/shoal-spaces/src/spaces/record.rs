@@ -1,12 +1,10 @@
-//! Writes of a space's record, which `shoal-store` declares since the
-//! journal and most subsystems read it.
+//! `shoal-store` declares the space's record, since the journal and most
+//! subsystems read it.
 use anyhow::{Context, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 use shoal_store::space_records::{StoredSpace, of};
 
-/// Change the record of the space `id` as `change` does. Returns the
-/// record it had before.
 pub(crate) fn update(
     tx: &Write<'_>,
     id: &SpaceId,

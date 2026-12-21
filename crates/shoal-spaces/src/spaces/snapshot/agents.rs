@@ -1,5 +1,3 @@
-//! The agent records of several spaces, read at once from the agents'
-//! records.
 use shoal_store::State;
 use std::collections::HashMap;
 
@@ -12,8 +10,6 @@ use shoal_store::among::Among;
 
 use crate::daemon::{AgentTurn, Records};
 
-/// What the agents' records hold of the agents of the spaces a read
-/// covers.
 pub(super) struct Agents {
     turns: HashMap<SpaceId, AgentTurn>,
     executions: HashMap<SpaceId, Vec<ExecutionState>>,
@@ -31,7 +27,6 @@ impl Agents {
         })
     }
 
-    /// The agent records of the space `id`.
     pub(super) fn of(&self, id: &SpaceId) -> AgentRecords {
         let turn = self.turns.get(id).cloned().unwrap_or_default();
         AgentRecords {
@@ -50,8 +45,6 @@ impl Agents {
         }
     }
 
-    /// Whether the space `id` saved a stopped agent's record, which a
-    /// restore starts from.
     fn recovers(&self, id: &SpaceId) -> bool {
         self.saved(id, SavedKind::Stopped)
     }

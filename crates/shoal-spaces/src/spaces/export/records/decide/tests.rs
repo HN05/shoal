@@ -27,8 +27,6 @@ fn events() -> impl Strategy<Value = Event> {
 proptest! {
     #![proptest_config(config())]
 
-    /// A step that repeats, as after its answer went missing, never moves
-    /// the move on again.
     #[test]
     fn a_repeated_event_moves_a_move_no_further(phase in phases(), event in events()) {
         if let Next::Move(to) = decide(phase, &event) {
@@ -37,7 +35,6 @@ proptest! {
         }
     }
 
-    /// Nothing returns a delivered move to an earlier phase.
     #[test]
     fn a_delivered_move_stays_delivered(event in events()) {
         prop_assert!(!matches!(decide(MovePhase::Delivered, &event), Next::Move(_)));

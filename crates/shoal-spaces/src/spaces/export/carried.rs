@@ -1,5 +1,3 @@
-//! The spaces a package carries with its space, and what the package holds
-//! of each once its removal recorded it.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -12,7 +10,6 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 
 impl Spaces {
-    /// Each after its parent and the workspace whose worktree it works in.
     pub async fn carried_by(
         &self,
         daemon: &dyn Daemon,
@@ -42,8 +39,6 @@ impl Spaces {
         settings
     }
 
-    /// A workspace is recorded at a new checkpoint, for a move that ends it
-    /// only once another machine imported it.
     pub(super) async fn moving_record(
         &self,
         daemon: &dyn Daemon,
@@ -53,7 +48,6 @@ impl Spaces {
         (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual)).await
     }
 
-    /// Leaves out the session files.
     pub(super) async fn manifest_of(
         &self,
         repos: &[Repository],
@@ -91,15 +85,14 @@ impl Spaces {
     }
 }
 
-/// Refuses a workspace whose removal keeps no record.
 pub(super) fn ensure_packable(space: &Space, carried: &[Space]) -> Result<()> {
     std::iter::once(space)
         .chain(carried)
         .try_for_each(super::worktree::ensure_packable)
 }
 
-/// Each after the records it waits for. Empty unless `carrying` carries the
-/// spaces below: a selection leaves them here, below the space's record.
+/// Empty unless `carrying` carries the spaces below: a selection leaves them
+/// here, below the space's record.
 pub(super) fn taken_by_removal(
     records: &[RemovedSpace],
     id: &SpaceId,

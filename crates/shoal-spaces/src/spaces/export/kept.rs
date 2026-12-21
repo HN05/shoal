@@ -1,6 +1,5 @@
-//! Packages of spaces that keep running here under their own IDs, as the
-//! hub keeps an intermittent machine's. The state a package holds tells
-//! whether its space changed since. See `docs/design/hub.md`.
+//! The state a package holds tells whether its space changed since. See
+//! `docs/design/hub.md`.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::{collections::HashSet, path::PathBuf, time::UNIX_EPOCH};
@@ -17,11 +16,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 
 impl Spaces {
-    /// Leaves out the spaces below. Carries the launch that waits to start
-    /// its agent, which the restore where it continues queues again, and
-    /// the `shoal run` commands that wait or run, which run again there. A
-    /// workspace still preparing carries the inputs of its preparation in
-    /// place of its files. `file` must be new.
+    /// `file` must be new.
     pub async fn write_kept_package(
         &self,
         daemon: &dyn Daemon,
@@ -41,8 +36,6 @@ impl Spaces {
         self.write_prepared(daemon, prepared, file).await
     }
 
-    /// The workspaces still preparing whose packages carry the inputs of
-    /// their preparation.
     pub async fn carried_preparations(
         &self,
         daemon: &dyn Daemon,
@@ -57,8 +50,6 @@ impl Spaces {
         Ok(carried)
     }
 
-    /// As [`Self::record_now`] records it, without the worktree its
-    /// preparation has yet to finish, whose inputs `preparation` holds.
     async fn preparing_record(
         &self,
         daemon: &dyn Daemon,
@@ -73,9 +64,6 @@ impl Spaces {
         Ok(record)
     }
 
-    /// A digest of a workspace's HEAD and files, or the inputs of the
-    /// preparation a package of it carries, the size and time of each of
-    /// its agents' session files, and its records.
     pub async fn package_state(&self, daemon: &dyn Daemon, space: &Space) -> Result<String> {
         let files = match (
             self.kept_preparation(daemon, space).await?,
@@ -128,10 +116,6 @@ impl Spaces {
         .map_err(Into::into)
     }
 
-    /// Its name, mode, permissions, links, ready marks, holds, progress, wake
-    /// timer and parent, a workspace's branch, what it builds on and its
-    /// pending review, its open threads, its queued work and its `shoal run`
-    /// commands.
     pub async fn record_state(
         &self,
         daemon: &dyn Daemon,
@@ -173,7 +157,6 @@ impl Spaces {
     }
 }
 
-/// As they are now.
 fn file_states(sources: &[SessionSource]) -> Vec<serde_json::Value> {
     (sources.iter())
         .map(|source| {

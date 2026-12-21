@@ -1,4 +1,3 @@
-//! Announcing that a cleanup removed or retained a space.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::EventCause;
@@ -18,7 +17,6 @@ use shoal_protocol::space_names::SpaceName;
 pub struct Announced<'a> {
     pub id: &'a SpaceId,
     pub name: &'a SpaceName,
-    /// Notices of a space without a worktree name its kind.
     pub worktree: bool,
 }
 
@@ -53,8 +51,6 @@ impl<'a> From<&'a SpaceRef> for Announced<'a> {
 }
 
 impl Announced<'_> {
-    /// Says how to restore the space, unless the cleanup forgot it without a
-    /// removal record.
     pub fn removal_notice(self, cleanup: Cleanup<'_>) -> String {
         let removal = match self.worktree {
             true => cleanup.removal(),
@@ -71,24 +67,15 @@ impl Announced<'_> {
 pub enum Cleanup<'a> {
     Idle,
     Merged,
-    /// With the state of the filesystem it frees.
     DiskSpace(&'a str),
     Completion,
-    /// Cleanup after the completion of the ancestor named.
     AncestorCompletion(&'a str),
-    /// After every watched PR merged or the user acknowledged the merge.
-    Pr {
-        acknowledged: bool,
-    },
-    /// Forgetting a workspace whose directory was deleted.
+    Pr { acknowledged: bool },
     DeletedWorktree,
-    /// The removal of the parent named, which takes the spaces below it
-    /// first.
     Parent(&'a str),
 }
 
 impl Cleanup<'_> {
-    /// As the subject of its notices.
     fn name(self) -> String {
         match self {
             Self::Idle => "idle cleanup".to_owned(),
@@ -138,8 +125,7 @@ impl Cleanup<'_> {
 }
 
 impl Spaces {
-    /// When `removal` failed, says it retained the space, which the journal
-    /// records. The notice goes out even when recording fails, whose error
+    /// The notice goes out even when recording the retention fails, whose error
     /// is returned.
     pub async fn announce_removal<T>(
         &self,

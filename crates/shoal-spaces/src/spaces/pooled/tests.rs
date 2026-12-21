@@ -5,8 +5,6 @@ use shoal_protocol::{
 
 use crate::stand_in::Fixture;
 
-/// A machine whose claim of each pooled start a crash cut off, with a chat
-/// of its.
 async fn unsettled() -> (Fixture, crate::model::Space) {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, |supplied| {
         supplied.alone();
@@ -22,7 +20,6 @@ fn refused<T: std::fmt::Debug>(result: anyhow::Result<T>) {
     assert!(error.contains("recorded again"), "{error}");
 }
 
-/// A recording run again would replace the name.
 #[tokio::test]
 async fn an_unsettled_pooled_space_keeps_its_name() {
     let (manager, chat) = unsettled().await;
@@ -58,8 +55,6 @@ async fn an_unsettled_pooled_space_refuses_a_combined_blocker_edit() {
     assert_eq!(space.progress, chat.progress);
 }
 
-/// A move would take the space a recording run again replaces, which
-/// would then run its start twice.
 #[tokio::test]
 async fn an_unsettled_pooled_space_stays_unmoved() {
     let (manager, chat) = unsettled().await;
@@ -75,8 +70,6 @@ async fn an_unsettled_pooled_space_stays_unmoved() {
     assert!(manager.spaces.space_by_id(&chat.id).await.is_ok());
 }
 
-/// A new space records the priority it starts at, though its claim is yet
-/// to settle: the claim records it.
 #[tokio::test]
 async fn a_new_space_records_its_priority_while_its_claim_settles() {
     let (manager, chat) = unsettled().await;

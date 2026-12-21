@@ -1,7 +1,5 @@
 use super::*;
 
-/// Completions as their records keep them, which take every part of their
-/// shape.
 pub(super) fn samples() -> Vec<StoredRow> {
     let samples = (column_samples().into_iter().enumerate()).map(|(index, mut sample)| {
         sample["space_id"] = serde_json::json!(format!("space-{index}"));
@@ -10,7 +8,6 @@ pub(super) fn samples() -> Vec<StoredRow> {
     serde_json::from_value(serde_json::Value::Array(samples.collect())).unwrap()
 }
 
-/// Completions as core's space_completion rows kept them.
 fn column_samples() -> Vec<serde_json::Value> {
     let mut samples = vec![
         serde_json::json!({"head": "a".repeat(40), "cleanup": true, "integrated": false,
@@ -27,10 +24,9 @@ fn column_samples() -> Vec<serde_json::Value> {
 }
 
 shoal_store::stored_record! {
-    /// What core's space_completion table keeps of a completion beside its
-    /// space. No code reads it since the completions moved into records:
-    /// core keeps the table, which the spaces' migration reads, until the
-    /// floor passes that migration.
+    /// No code reads this column since the completions moved into records: core
+    /// keeps the table, which the spaces' migration reads, until the floor
+    /// passes that migration.
     CompletionColumn(ColumnRecord) in space_completion.record;
     samples = serde_json::from_value(serde_json::Value::Array(column_samples())).unwrap();
 }
@@ -44,7 +40,6 @@ struct ColumnRecord {
     error: Option<String>,
 }
 
-/// The causes the first samples leave out.
 const CAUSES: [&str; 14] = [
     "idle",
     "issue",
@@ -96,8 +91,6 @@ fn a_completion_is_journaled_unless_it_replaces_one_with_a_cleanup_error() {
     assert!(!journals(true, Some("cleanup failed")));
 }
 
-/// The kinds of the completion events the journal keeps of the space `id`,
-/// oldest first.
 fn completion_events(db: &rusqlite::Connection, id: &SpaceId) -> Result<Vec<String>> {
     let kinds = shoal_store::test_support::journal::kinds(db, id)?.into_iter();
     Ok(kinds

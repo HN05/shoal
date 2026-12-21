@@ -9,8 +9,6 @@ const ISSUE: &str = "https://forge.example/team/app/issues/7";
 const PR: &str = "https://forge.example/team/app/pulls/7";
 const OTHER_ISSUE: &str = "https://forge.example/team/lib/issues/7";
 
-/// This machine's space `id`, numbered `number`, that links each URL of
-/// `links` under its relation.
 fn space(id: &str, number: u32, links: &[(&str, &str)]) -> Space {
     let mut space = test_support::chat(id, Some("repo"), "chat", Path::new("/repo"));
     space.number = shoal_ids::space_ids::SpaceNumber::new(number);
@@ -39,11 +37,8 @@ fn space(id: &str, number: u32, links: &[(&str, &str)]) -> Space {
     space
 }
 
-/// A space another machine lists: its ID, its number and its items, each a
-/// role and a URL.
 type Listing<'a> = (&'a str, u32, &'a [(&'a str, &'a str)]);
 
-/// The other machine `desktop`'s spaces.
 fn elsewhere(spaces: &[Listing<'_>]) -> HubView {
     let spaces: Vec<_> = (spaces.iter())
         .map(|(id, number, items)| {
@@ -72,7 +67,6 @@ fn elsewhere(spaces: &[Listing<'_>]) -> HubView {
     .unwrap()
 }
 
-/// `spaces` on this machine, `Laptop`, with no agent queued.
 fn laptop(spaces: &[Space]) -> Here<'_> {
     Here {
         spaces,
@@ -85,7 +79,6 @@ fn wanted(kind: LinkKind, input: &str) -> (LinkKind, ItemInput) {
     (kind, input.parse().unwrap())
 }
 
-/// The IDs and relations of the spaces the lookup finds here and in `view`.
 fn found_ids(
     (kind, input): &(LinkKind, ItemInput),
     here: &[Space],

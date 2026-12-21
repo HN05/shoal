@@ -1,6 +1,3 @@
-//! How the request a picker offers spaces for judges each of them: this
-//! machine's spaces by the check the request declares, and the other joined
-//! machines' by each machine's own daemon.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use std::collections::HashMap;
@@ -32,9 +29,6 @@ impl Spaces {
         Ok(self.judged_here(daemon, caller, acting, &spaces).await)
     }
 
-    /// With the facts its check reads of them. A space for which the
-    /// caller does not answer yes to the question the request asks of its
-    /// target is one the request lacks.
     pub async fn judged_here(
         &self,
         daemon: &dyn Daemon,
@@ -58,8 +52,7 @@ impl Spaces {
         judged(check, spaces, &facts, &reach)
     }
 
-    /// The daemon of each connected machine judges its own. A machine that
-    /// is offline or cannot be asked judges none of its spaces.
+    /// A machine that is offline or cannot be asked judges none of its spaces.
     pub async fn offers_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -107,7 +100,6 @@ fn judging_machines(view: &HubView) -> impl Iterator<Item = &Member> {
     })
 }
 
-/// Every space for `need`, as for a caller whose reach could not be read.
 fn every_space(need: Need, caller: &Caller) -> Reach {
     Reach {
         need,
@@ -120,8 +112,7 @@ fn every_space(need: Need, caller: &Caller) -> Reach {
     }
 }
 
-/// Whether the caller meets the need for `space`. Every space listed for a
-/// caller that only reads is one it reads.
+/// Every space listed for a caller that only reads is one it reads.
 fn takes(reach: &Reach, space: &SpaceId) -> bool {
     matches!(reach.need, Need::Read(_)) || reach.takes(space)
 }
@@ -143,7 +134,6 @@ pub fn judged(
         .collect()
 }
 
-/// A request that names no space takes any.
 fn offer(check: Option<TargetCheck>, space: &Space, facts: &Facts) -> Offer {
     match check.map(|check| facts.judge(check, space)) {
         None | Some(Verdict::Accepted | Verdict::CheckEffects | Verdict::Wait(_)) => {

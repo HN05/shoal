@@ -1,5 +1,5 @@
-//! Workspaces and chats share one namespace of IDs, so a request that names
-//! a space acts on whichever kind it names.
+//! Workspaces and chats share one namespace of IDs, so a request that names a
+//! space acts on whichever kind it names.
 use crate::model::RepositoryPart;
 use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
@@ -14,8 +14,6 @@ pub fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
     shoal_store::space_records::name_of(state, id)
 }
 
-/// Fills in what every space keeps beside its row: its holds, ready marks,
-/// progress, parent, children and the worktrees it reads.
 pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
     space.holds = crate::holds::list(db.state(), &space.id);
     space.review = crate::ready_marks::list(db.state(), &space.id)?;
@@ -26,9 +24,6 @@ pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Re
     Ok(())
 }
 
-/// Fills in what other subsystems keep of every space, through `records`:
-/// its agent's state, sleep, wake, restart and place in the queue, and its
-/// links.
 pub fn load_recorded<P: RepositoryPart>(
     state: &State,
     records: &dyn Records,
@@ -46,8 +41,6 @@ pub fn load_recorded<P: RepositoryPart>(
     Ok(())
 }
 
-/// Derives each one's state from a snapshot of its records, read through
-/// `records` once for all of them.
 pub fn load_states<P: RepositoryPart>(
     db: &Read<'_>,
     records: &dyn Records,
@@ -63,7 +56,6 @@ pub fn load_states<P: RepositoryPart>(
     Ok(())
 }
 
-/// Of every workspace when `repository` is `None`.
 pub fn workspace_ids(state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId> {
     let workspaces = match repository {
         Some(repository) => shoal_store::spaces::workspace_rows_of(state, repository),
