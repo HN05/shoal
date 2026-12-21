@@ -950,7 +950,8 @@ async fn a_bare_cancel_in_the_writers_own_space_drops_its_only_pending_review() 
     assert!(named.await.is_err());
     let parent = caller(&tree.parent);
     let pending = Pending::new(&manager.reviews, &**manager, &parent, false);
-    assert_eq!(pending.cancel_here(&own).await.unwrap().id, review.id);
+    let cancelled = pending.cancel_unnumbered(Some(&own), true).await.unwrap();
+    assert_eq!(cancelled.id, review.id);
 }
 
 #[tokio::test]

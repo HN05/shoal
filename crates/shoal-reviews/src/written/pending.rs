@@ -10,12 +10,13 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     hub::Member,
     protocol::{Body, Operation, ReviewMethod},
+    reach::Question,
     reviews::Review,
     space_names::SpaceSelector,
 };
 
 use super::Writer;
-use crate::{Reviews, daemon::Daemon};
+use crate::{Reviews, daemon::Daemon, model::Space};
 
 pub struct Pending<'a> {
     reviews: &'a Reviews,
@@ -76,16 +77,62 @@ impl<'a> Pending<'a> {
         }
     }
 
-    pub async fn cancel_here(&self, here: &SpaceSelector) -> Result<Review> {
+    /// `here` says `space` is the one the command runs in, where with
+    /// nothing to cancel the caller's only pending review goes.
+    pub async fn cancel_unnumbered(
+        &self,
+        space: Option<&SpaceSelector>,
+        here: bool,
+    ) -> Result<Review> {
+        let chat = match space {
+            Some(space) => self.reviews.chat(self.daemon, space).await?,
+            None => None,
+        };
+        match (chat, space, here) {
+            (Some(chat), _, _) => self.cancel_in_chat(&chat, here).await,
+            (None, Some(space), true) => self.cancel_here(space).await,
+            (None, space, _) => {
+                (self.reviews)
+                    .cancel(self.daemon, space, None, self.by())
+                    .await
+            }
+        }
+    }
+
+    async fn cancel_in_chat(&self, chat: &Space, here: bool) -> Result<Review> {
+        let controlled =
+            (self.reviews).of_linked_prs(self.daemon, self.caller, chat, Question::Control);
+        let active = (controlled.await?.into_iter()).find(|review| review.state.is_active());
+        match active {
+            Some(active) => {
+                (self.reviews)
+                    .cancel(self.daemon, None, Some(active.id), self.by())
+                    .await
+            }
+            None if here => self.cancel_only().await,
+            None => bail!(
+                "no review of {}'s PRs in a workspace you control is queued or running",
+                chat.name
+            ),
+        }
+    }
+
+    async fn cancel_here(&self, here: &SpaceSelector) -> Result<Review> {
         let reviews = self.reviews;
         let writer = self.writer();
         let here_pending = match reviews.pending_of(self.daemon, here, &writer).await? {
             Some(id) => Some(id),
             None => reviews.pending_of_reviewers(self.daemon, here).await?,
         };
-        if let Some(id) = here_pending {
-            return reviews.cancel(self.daemon, None, Some(id), self.by()).await;
+        match here_pending {
+            Some(id) => reviews.cancel(self.daemon, None, Some(id), self.by()).await,
+            None => self.cancel_only().await,
         }
+    }
+
+    /// Cancels the caller's only pending review, on whichever machine keeps it.
+    async fn cancel_only(&self) -> Result<Review> {
+        let reviews = self.reviews;
         let only = only(self.kept().await?)
             .context("nothing here to cancel, nor is any one review of yours pending")?;
         match only.machine {

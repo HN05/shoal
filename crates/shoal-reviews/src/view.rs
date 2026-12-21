@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{repository::Selector, space_names::SpaceSelector};
+use shoal_protocol::{reach::Question, repository::Selector, space_names::SpaceSelector};
 use shoal_refs::CommitId;
 
 use crate::{
     Reviews,
     daemon::Daemon,
     forge::items::reference::ItemRef,
-    model::SpaceLinks,
+    model::{Space, SpaceLinks},
     reviews::{Review, ReviewId, ReviewTarget},
     store,
 };
@@ -47,40 +47,84 @@ impl Reviews {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<ReviewId> {
-        let space = daemon.spaces().selected_space(selector).await?;
-        if space.worktree().is_some() {
+        let Some(chat) = self.chat(daemon, selector).await? else {
             return Ok(self.latest(daemon, selector).await?.id);
-        }
+        };
+        let controlled = self.of_linked_prs(daemon, caller, &chat, Question::Control);
+        let newest = controlled.await?.into_iter().next();
+        let newest = newest.with_context(|| {
+            format!(
+                "{} has no reviews of the PRs it links that it may publish",
+                chat.name
+            )
+        })?;
+        Ok(newest.id)
+    }
+
+    /// The reviews of the space `space` names, newest first: a workspace's
+    /// own, else, for a chat, those of the PRs the chat links in workspaces
+    /// `caller` reads. Without a space, those of `repository`'s workspaces,
+    /// else of every workspace.
+    pub async fn listed(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        space: Option<&SpaceSelector>,
+        repository: Option<Selector>,
+    ) -> Result<Vec<Review>> {
+        let Some(selector) = space else {
+            let workspaces = self.workspaces(daemon, repository).await?;
+            return self.list(daemon, workspaces).await;
+        };
+        let Some(chat) = self.chat(daemon, selector).await? else {
+            let workspace = daemon.spaces().workspace(selector).await?;
+            return self.list(daemon, vec![workspace.id]).await;
+        };
+        let mut reviews = (self.of_linked_prs(daemon, caller, &chat, Question::Read)).await?;
+        annotate(daemon, &mut reviews).await;
+        Ok(reviews)
+    }
+
+    /// The space `selector` names when it is a chat, which has no worktree.
+    pub(crate) async fn chat(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<Option<Space>> {
+        let space = daemon.spaces().selected_space(selector).await?;
+        Ok(space.worktree().is_none().then_some(space))
+    }
+
+    /// The reviews of the PRs `chat` links, newest first, in the workspaces
+    /// `caller` reaches as `question` asks.
+    pub(crate) async fn of_linked_prs(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        chat: &Space,
+        question: Question,
+    ) -> Result<Vec<Review>> {
         let state = self.store.state();
-        let workspaces = (self.records.spaces()).workspaces(&state, space.repository_id());
+        let workspaces = (self.records.spaces()).workspaces(&state, chat.repository_id());
         let records = self.records.clone();
         let reviews = (self.store)
             .read(move |db| store::list(db, &*records, &workspaces))
             .await?;
-        for review in of_linked_prs(&reviews, &space.links) {
-            if daemon
-                .scope()
-                .controls(caller, &review.workspace_id)
-                .await?
-            {
-                return Ok(review.id);
+        let mut reached = Vec::new();
+        for review in of_linked_prs(reviews, &chat.links) {
+            let workspace = &review.workspace_id;
+            if daemon.scope().reaches(caller, workspace, question).await? {
+                reached.push(review);
             }
         }
-        bail!(
-            "{} has no reviews of the PRs it links that it may publish",
-            space.name
-        )
+        Ok(reached)
     }
 
-    pub async fn workspaces(
+    async fn workspaces(
         &self,
         daemon: &dyn Daemon,
-        workspace: Option<&SpaceSelector>,
         repository: Option<Selector>,
     ) -> Result<Vec<SpaceId>> {
-        if let Some(workspace) = workspace {
-            return Ok(vec![daemon.spaces().workspace(workspace).await?.id]);
-        }
         let repository = match repository {
             Some(repository) => Some(
                 daemon
@@ -173,12 +217,9 @@ fn is_outdated(review: &Review, head: &CommitId) -> bool {
 }
 
 /// The reviews among `reviews` of a PR that `links` holds, in their order.
-fn of_linked_prs<'a>(
-    reviews: &'a [Review],
-    links: &'a SpaceLinks,
-) -> impl Iterator<Item = &'a Review> {
+fn of_linked_prs(reviews: Vec<Review>, links: &SpaceLinks) -> impl Iterator<Item = Review> {
     let linked = |url: &ItemRef| links.prs.iter().any(|pr| pr.url == *url);
-    (reviews.iter())
+    (reviews.into_iter())
         .filter(move |review| matches!(&review.target, ReviewTarget::Pr { url, .. } if linked(url)))
 }
 

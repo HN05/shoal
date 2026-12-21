@@ -9,6 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::code::{CodeAt, CodeRef, CodeState};
 use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::reach::Question;
 use shoal_protocol::references::Reference;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::SpaceSelector;
@@ -29,7 +30,7 @@ use crate::{
         SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
     },
     forge::items::{action::ThreadChange, reference::ItemRef, review::NewReview},
-    model::Workspace,
+    model::{Space, Workspace},
     shoal_dirs, test_support,
 };
 
@@ -39,6 +40,7 @@ mod messages;
 mod notices;
 pub(crate) mod reviewed;
 mod reviewer_spaces;
+mod scope;
 mod settings;
 mod spaces;
 mod threads;
@@ -91,6 +93,8 @@ impl Fixture {
             notices: Mutex::default(),
             threads_changed: Default::default(),
             in_chat: Default::default(),
+            chat: Mutex::default(),
+            reached: Mutex::default(),
             posted: Mutex::default(),
             post_failures: Mutex::default(),
             on_post: Mutex::default(),
@@ -111,6 +115,19 @@ impl Fixture {
 
     pub(crate) fn selector(&self) -> SpaceSelector {
         SpaceSelector::id(&self.workspace.id)
+    }
+
+    /// A chat of the workspace's repository that links the PR at `url`.
+    pub(crate) fn chat_linking(&self, url: &str) -> SpaceSelector {
+        let mut chat =
+            shoal_protocol::test_support::chat("chat", Some("repo"), "chat", "/repo".as_ref());
+        chat.links.prs = vec![crate::model::LinkedItem {
+            url: url.parse().unwrap(),
+            title: None,
+        }];
+        let selector = SpaceSelector::id(&chat.id);
+        *self.recorded.chat.lock().unwrap() = Some(chat);
+        selector
     }
 }
 
@@ -161,6 +178,10 @@ pub(crate) struct State {
     pub(crate) notices: Mutex<Vec<String>>,
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
     pub(crate) in_chat: std::sync::atomic::AtomicBool,
+    /// A chat beside the workspace, which spaces select by its ID.
+    pub(crate) chat: Mutex<Option<Space>>,
+    /// The questions whose answer is yes for every caller and space.
+    pub(crate) reached: Mutex<Vec<Question>>,
     /// The reviews posted on the forge, with their PRs.
     pub(crate) posted: Mutex<Vec<(ItemRef, NewReview)>>,
     /// How the forge fails the next posts, the first first.
@@ -226,7 +247,7 @@ impl Supplied {
             notices: Box::new(recorded.clone()),
             reviewer_spaces: Box::new(recorded.clone()),
             pulls: Box::new(Absent),
-            scope: Box::new(Absent),
+            scope: Box::new(recorded.clone()),
         }
     }
 }

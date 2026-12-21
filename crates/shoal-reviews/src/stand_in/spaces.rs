@@ -35,6 +35,10 @@ impl Spaces for Recorded {
 
     fn selected_space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
         Box::pin(async move {
+            let chat = self.chat.lock().unwrap().clone();
+            if let Some(chat) = chat.filter(|chat| *selector == SpaceSelector::id(&chat.id)) {
+                return Ok(chat);
+            }
             let selected = *selector == SpaceSelector::id(&self.workspace.id);
             selected
                 .then(|| self.workspace.clone().into())

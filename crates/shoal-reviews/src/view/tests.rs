@@ -69,8 +69,34 @@ fn a_chat_publishes_reviews_of_the_prs_it_links_newest_first() {
         }],
         ..SpaceLinks::default()
     };
-    let ids: Vec<ReviewId> = of_linked_prs(&reviews, &links)
+    let ids: Vec<ReviewId> = of_linked_prs(reviews, &links)
         .map(|review| review.id)
         .collect();
     assert_eq!(ids, [ReviewId(2), ReviewId(1)]);
+}
+
+#[tokio::test]
+async fn a_scoped_caller_in_a_chat_lists_the_reviews_of_its_linked_prs_that_it_reads() {
+    let fixture = crate::stand_in::reviewed::reviewed_fixture().await;
+    let (id, _) = fixture.reviewed(false, "one\n").await;
+    let chat = fixture.chat_linking(crate::stand_in::reviewed::PULL);
+    let caller = Caller::of_space("chat".into());
+    let listed = || async {
+        let listed = (fixture.reviews).listed(&*fixture.daemon, &caller, Some(&chat), None);
+        let ids: Vec<ReviewId> = listed
+            .await
+            .unwrap()
+            .iter()
+            .map(|review| review.id)
+            .collect();
+        ids
+    };
+    assert_eq!(listed().await, []);
+    fixture
+        .recorded
+        .reached
+        .lock()
+        .unwrap()
+        .push(Question::Read);
+    assert_eq!(listed().await, [id]);
 }

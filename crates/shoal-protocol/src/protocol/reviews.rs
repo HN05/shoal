@@ -30,7 +30,9 @@ pub enum ReviewMethod {
     },
     /// Cancel the workspace's review `number`, else the caller's pending
     /// review of the workspace or its queued or running one; a pending
-    /// review goes with its threads.
+    /// review goes with its threads. For a chat, it cancels the queued or
+    /// running review of a PR the chat links, in a workspace the caller
+    /// controls.
     CancelReview {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,
@@ -53,8 +55,9 @@ pub enum ReviewMethod {
         number: Option<u32>,
         sync: bool,
     },
-    /// Reviews of the workspaces, newest first: of one workspace, of a
-    /// repository's, or of all, in as many frames as they need.
+    /// Reviews of the workspaces, newest first: of one workspace, of the
+    /// PRs a chat links in workspaces the caller reads, of a repository's,
+    /// or of all, in as many frames as they need.
     ListReviews {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workspace: Option<SpaceSelector>,

@@ -4,6 +4,7 @@ use crate::{
     reviews::{ReviewState, Verdict},
     stand_in::Fixture,
 };
+use shoal_protocol::reach::Question;
 use shoal_protocol::threads::Outcome;
 
 async fn fixture() -> Fixture {
@@ -193,4 +194,54 @@ async fn cancelling_a_written_review_that_ended_is_refused_by_its_state() {
         .to_string();
     assert!(refused.contains("is finished"), "{refused}");
     assert!(!fixture.records.threads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_scoped_caller_in_a_chat_cancels_its_linked_pr_s_review_where_it_controls_the_workspace()
+{
+    let fixture = crate::stand_in::reviewed::reviewed_fixture().await;
+    let (id, _) = fixture.reviewed(false, "one\n").await;
+    let chat = fixture.chat_linking(crate::stand_in::reviewed::PULL);
+    let caller = shoal_daemon_base::callers::Caller::of_space("chat".into());
+    let pending = Pending::new(&fixture.reviews, &*fixture.daemon, &caller, true);
+    fixture
+        .recorded
+        .reached
+        .lock()
+        .unwrap()
+        .push(Question::Read);
+    let refused = pending
+        .cancel_unnumbered(Some(&chat), false)
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("you control"),
+        "{refused:#}"
+    );
+    fixture
+        .recorded
+        .reached
+        .lock()
+        .unwrap()
+        .push(Question::Control);
+    let cancelled = pending.cancel_unnumbered(Some(&chat), false).await.unwrap();
+    assert_eq!(
+        (cancelled.id, cancelled.state),
+        (id, ReviewState::Cancelled)
+    );
+}
+
+#[tokio::test]
+async fn a_chat_s_own_cancel_without_an_active_linked_review_drops_the_caller_s_only_pending_review()
+ {
+    let fixture = fixture().await;
+    let chat = fixture.chat_linking(crate::stand_in::reviewed::PULL);
+    let written = fixture.start(Writer::Space("chat".into())).await.unwrap();
+    let caller = shoal_daemon_base::callers::Caller::of_space("chat".into());
+    let pending = Pending::new(&fixture.reviews, &*fixture.daemon, &caller, true);
+    let cancelled = pending.cancel_unnumbered(Some(&chat), true).await.unwrap();
+    assert_eq!(
+        (cancelled.id, cancelled.state),
+        (written.id, ReviewState::Cancelled)
+    );
 }

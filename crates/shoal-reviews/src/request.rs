@@ -8,6 +8,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     alerts::AlertKind,
     protocol::ItemContext,
+    reach::Question,
     reviews::{RequestTarget, ReviewRequest},
     space_names::{SpaceName, SpaceSelector},
     time::UnixTime,
@@ -429,7 +430,10 @@ async fn is_live(
     }
     // A PR's reviewer may lie outside a scoped caller's scope, which
     // never wakes or moves it.
-    daemon.scope().controls(caller, &row.reviewer).await
+    daemon
+        .scope()
+        .reaches(caller, &row.reviewer, Question::Control)
+        .await
 }
 
 /// A reviewer of a PR without a workspace goes below a scoped caller's
@@ -470,7 +474,10 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
     let reviewed = daemon.spaces().pull_owner(&repository, &pull).await?;
     if let Some(owner) = &reviewed {
         ensure!(
-            daemon.scope().controls(caller, &owner.id).await?,
+            daemon
+                .scope()
+                .reaches(caller, &owner.id, Question::Control)
+                .await?,
             "{} owns {}, which your scope does not reach; ask its coordinator for its review",
             owner.name,
             pull.number.selector()

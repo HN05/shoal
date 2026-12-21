@@ -12,6 +12,7 @@ use shoal_interface_derive::interface;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::code::CodeAt;
 use shoal_protocol::item_numbers::ItemNumber;
+use shoal_protocol::reach::Question;
 use shoal_protocol::repository::Selector;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -217,7 +218,12 @@ pub trait Machines: Send + Sync {
 
 #[interface]
 pub trait Scope: Send + Sync {
-    fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+    fn reaches<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+        question: Question,
+    ) -> BoxFuture<'a, Result<bool>>;
 }
 
 #[interface]

@@ -303,9 +303,9 @@ findings.
 
 A [chat](chats.md) has no changes of its own. `review request` from a chat, or
 naming one, reviews the chat's one linked PR as `--pr` would. A chat's reviews
-are those of its linked PRs: `review ls` lists them, and `review cancel`
-cancels the pending one. The workspace that owns the PR's branch holds their
-threads.
+are those of its linked PRs: `review ls` lists those in workspaces you read,
+and `review cancel` cancels the pending one in a workspace you control. The
+workspace that owns the PR's branch holds their threads.
 
 ## Your own reviews
 

@@ -134,11 +134,13 @@ impl Spaces for Manager {
 }
 
 impl Scope for Manager {
-    fn controls<'a>(&'a self, caller: &'a Caller, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(
-            self.coordination
-                .reaches(self, caller, id, Question::Control),
-        )
+    fn reaches<'a>(
+        &'a self,
+        caller: &'a Caller,
+        id: &'a SpaceId,
+        question: Question,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.coordination.reaches(self, caller, id, question))
     }
 }
 

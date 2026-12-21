@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{OnRemove, Reference};
@@ -121,7 +122,8 @@ async fn reached(
     reviewer: &SpaceId,
     repository: Option<&RepositoryId>,
 ) -> bool {
-    let controls = (daemon.scope().controls(caller, reviewer).await).unwrap_or(false);
+    let controls = daemon.scope().reaches(caller, reviewer, Question::Control);
+    let controls = controls.await.unwrap_or(false);
     let workspace = daemon.spaces().workspace_by_id(reviewer).await.ok();
     let of = workspace
         .as_ref()

@@ -74,12 +74,11 @@ pub(super) async fn handle(
             let by = caller.space_id.clone().unless_root();
             pieces(
                 async {
-                    match (workspace, number, here) {
-                        (Some(workspace), None, true) => pending.cancel_here(&workspace).await,
-                        (workspace, None, _) => {
-                            reviews.cancel(daemon, workspace.as_ref(), None, by).await
+                    match (workspace, number) {
+                        (workspace, None) => {
+                            pending.cancel_unnumbered(workspace.as_ref(), here).await
                         }
-                        (workspace, Some(number), _) => {
+                        (workspace, Some(number)) => {
                             let workspace = named(workspace)?;
                             let id = reviews.by_number(daemon, &workspace, number).await?;
                             reviews.cancel(daemon, Some(&workspace), Some(id), by).await
@@ -113,9 +112,9 @@ pub(super) async fn handle(
             repository,
         } => pieces(
             async {
-                let ids = (reviews.workspaces(daemon, workspace.as_ref(), repository)).await?;
+                let listed = reviews.listed(daemon, caller, workspace.as_ref(), repository);
                 let mut seen = Vec::new();
-                for review in reviews.list(daemon, ids).await? {
+                for review in listed.await? {
                     seen.push(seen_by(manager, caller, review).await?);
                 }
                 Ok(seen)

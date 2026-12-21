@@ -244,7 +244,10 @@ of a PR whose workspace the caller's scope does not reach is refused.
 
 A chat has no worktree or branch, so it has no changes of its own to review. A
 request from a chat reviews its one linked PR. A chat's reviews are those of
-its linked PRs.
+its linked PRs. The daemon finds them in the workspaces of the chat's
+repository, and answers within the caller's scope: a listing holds those in
+workspaces the caller reads, and a cancellation or publication takes one in a
+workspace the caller controls.
 
 ## Reviews a space writes
 
