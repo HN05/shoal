@@ -2333,6 +2333,14 @@ The report counts the runs that held more than admission counted them at,
 with the byte-seconds they held beyond it, and the runs the OOM killer
 killed.
 
+For [bookings](#bookings), the report gives the waits of the work a pass
+booked, and how long work waited behind a booked build, and of that how long
+free memory had room for its estimate. It splits that time by what held the
+work: a booking whose start is unknown, one that starts at the pass, one
+that starts later, or for an agent, a build that waits for memory. A policy
+that lets more work pass shows here as less time held, at the cost of any
+longer waits of the booked work.
+
 The report also gives, overall and by kind:
 
 - the mean shares of the cores and of the memory the work may use that the

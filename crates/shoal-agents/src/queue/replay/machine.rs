@@ -1052,6 +1052,9 @@ impl Machine {
             );
             self.tallies
                 .waited_with_room((work.arrival.kind, reason), step, room);
+            if let Some(held) = held.get(id) {
+                self.tallies.held_by(id, held, (self.now, step), room.1);
+            }
         }
         if memory_waits {
             self.tallies.idle(free, step);
@@ -1155,6 +1158,7 @@ impl Machine {
             now.duration_since(since),
         );
         self.tallies.waited(waited);
+        self.tallies.started(id, waited.2);
     }
 
     /// Pause the running command `id`, keeping what it has left to run.

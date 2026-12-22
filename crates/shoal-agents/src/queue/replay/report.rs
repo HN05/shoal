@@ -11,11 +11,13 @@ use shoal_protocol::rank::Tier;
 use super::RunOf;
 use crate::queue::waits::{Started, WaitKind, WaitReason};
 
+mod bookings;
 mod fidelity;
 mod scorecard;
 mod tallies;
 mod usage;
 
+pub use bookings::{Behind, Bookings, HeldBehind};
 pub use fidelity::{Fidelity, Pair};
 pub use scorecard::{Lost, Scorecard};
 pub(super) use tallies::Tallies;
@@ -25,6 +27,7 @@ pub use usage::{Series, Shares, Usage};
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Report {
     pub waits: Waits,
+    pub bookings: Bookings,
     /// The seconds from the first arrival to the replay's end.
     pub seconds: u64,
     /// The seconds from the first arrival to the last end of work, none
@@ -357,6 +360,7 @@ impl Report {
     /// The report as text for people to read.
     pub fn render(&self) -> String {
         let mut text = self.waits.render();
+        text += &self.bookings.render();
         let hours = self.seconds as f64 / 3600.0;
         let per_hour = |count: usize| match hours > 0.0 {
             true => count as f64 / hours,

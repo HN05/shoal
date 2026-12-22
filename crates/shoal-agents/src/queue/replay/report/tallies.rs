@@ -6,8 +6,10 @@ use std::{
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::{rank::Tier, time::UnixTime};
 
+use super::bookings::{Behind, Bookings, HeldBehind};
 use super::usage::{Shares, UsageTally};
 use super::{Grouped, Overruns, ProtectionStops, Ratios, Report, Room, Stats, Waits, label};
+use crate::model::HeldBy;
 use crate::queue::replay::Arrival;
 use crate::queue::waits::{WaitKind, WaitReason};
 
@@ -17,6 +19,11 @@ pub(in crate::queue::replay) struct Tallies {
     start: UnixTime,
     waits: Vec<(Tier, WaitKind, Duration)>,
     held: BTreeMap<WaitReason, Duration>,
+    /// The work a pass booked a start for.
+    booked: HashSet<QueueEntryId>,
+    /// The waits of the booked work that started.
+    booked_waits: Vec<u64>,
+    behind: BTreeMap<Behind, HeldBehind>,
     pub(in crate::queue::replay) finished: usize,
     pub(in crate::queue::replay) pauses: usize,
     pub(in crate::queue::replay) stops: usize,
@@ -52,6 +59,9 @@ impl Tallies {
             start,
             waits: Vec::new(),
             held: BTreeMap::new(),
+            booked: HashSet::new(),
+            booked_waits: Vec::new(),
+            behind: BTreeMap::new(),
             finished: 0,
             pauses: 0,
             stops: 0,
@@ -117,6 +127,37 @@ impl Tallies {
     /// Count `reason` holding back a waiting entry for `step`.
     pub(in crate::queue::replay) fn held(&mut self, reason: WaitReason, step: Duration) {
         *self.held.entry(reason).or_default() += step;
+    }
+
+    /// Count the start of `id` after it waited `waited`, where a pass
+    /// booked it.
+    pub(in crate::queue::replay) fn started(&mut self, id: &QueueEntryId, waited: Duration) {
+        if self.booked.contains(id) {
+            self.booked_waits.push(waited.as_secs());
+        }
+    }
+
+    /// Count `id` held by `held` for `step` at a pass at `now`, while free
+    /// memory had room for it where `with_room`: as work the pass booked,
+    /// or as work behind a booked build.
+    pub(in crate::queue::replay) fn held_by(
+        &mut self,
+        id: &QueueEntryId,
+        held: &HeldBy,
+        (now, step): (UnixTime, Duration),
+        with_room: bool,
+    ) {
+        if let HeldBy::Booked { .. } = held {
+            self.booked.insert(id.clone());
+        }
+        let Some(behind) = Behind::of(held, now) else {
+            return;
+        };
+        let held = self.behind.entry(behind).or_default();
+        held.seconds += step.as_secs();
+        if with_room {
+            held.with_room += step.as_secs();
+        }
     }
 
     /// Count `free` bytes left idle for `step` while work waited for
@@ -198,6 +239,10 @@ impl Tallies {
         };
         Report {
             waits: Waits::of(self.waits, self.held),
+            bookings: Bookings {
+                booked: (!self.booked_waits.is_empty()).then(|| Stats::of(self.booked_waits)),
+                behind: self.behind,
+            },
             seconds: end.duration_since(self.start).as_secs(),
             makespan: (self.last_end).map(|last| last.duration_since(self.start).as_secs()),
             finished: self.finished,
@@ -228,3 +273,6 @@ impl Tallies {
 fn share((part, whole): (u128, u128)) -> Option<f64> {
     (whole > 0).then(|| part as f64 / whole as f64)
 }
+
+#[cfg(test)]
+mod tests;
