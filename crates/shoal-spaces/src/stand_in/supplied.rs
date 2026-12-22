@@ -1,10 +1,10 @@
 use shoal_daemon_base::Absent;
 
 use super::{
-    Recorded, agents, alert_records, assignees, claims, config_rejections, coordination, demos,
-    hub, job_records, lease_records, leases, link_records, links, machines, merges, number_records,
-    pool_records, queue, queue_records, relay, repository_records, review_records, reviews, runner,
-    saved_records, seeds, stops, syncs, usage, wake_records,
+    Recorded, agent_settings_records, agents, alert_records, assignees, claims, config_rejections,
+    coordination, demos, hub, job_records, lease_records, leases, link_records, links, machines,
+    merges, number_records, pool_records, queue, queue_records, relay, repository_records,
+    review_records, reviews, runner, saved_records, seeds, stops, syncs, usage, wake_records,
 };
 use crate::daemon::*;
 
@@ -45,6 +45,7 @@ pub(crate) struct Supplied {
     pub(crate) execution_records: Box<dyn ExecutionRecords>,
     pub(crate) queue_records: Box<dyn QueueRecords>,
     pub(crate) saved_records: Box<dyn SavedRecords>,
+    pub(crate) agent_settings_records: Box<dyn AgentSettingsRecords>,
     pub(crate) alert_records: Box<dyn AlertRecords>,
     pub(crate) review_records: Box<dyn ReviewRecords>,
     pub(crate) repository_records: Box<dyn RepositoryRecords>,
@@ -112,6 +113,7 @@ impl Supplied {
             execution_records: Box::new(recorded.clone()),
             queue_records: Box::new(Absent),
             saved_records: Box::new(Absent),
+            agent_settings_records: Box::new(Absent),
             alert_records: Box::new(Absent),
             review_records: Box::new(Absent),
             repository_records: Box::new(recorded.clone()),
@@ -163,6 +165,7 @@ impl Supplied {
         self.wake_records = Box::new(wake_records::Unscheduled);
         self.queue_records = Box::new(queue_records::Unqueued);
         self.saved_records = Box::new(saved_records::Unsaved(self.recorded.clone()));
+        self.agent_settings_records = Box::new(agent_settings_records::Kept(self.recorded.clone()));
         self.alert_records = Box::new(alert_records::Unread);
         self.review_records = Box::new(review_records::Unreviewed);
         self.repository_records = Box::new(repository_records::Untouched(self.recorded.clone()));
@@ -249,6 +252,10 @@ impl Records for Supplied {
 
     fn saved(&self) -> &dyn SavedRecords {
         &*self.saved_records
+    }
+
+    fn agent_settings(&self) -> &dyn AgentSettingsRecords {
+        &*self.agent_settings_records
     }
 
     fn alerts(&self) -> &dyn AlertRecords {

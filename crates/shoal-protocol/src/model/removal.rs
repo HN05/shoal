@@ -94,6 +94,13 @@ pub struct RemovedSpace {
     /// The priority set on the space, which its restore sets again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<crate::priority::Priority>,
+    /// The agent settings the space had of its own, which its restore
+    /// gives it again.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::agent_tiers::SpaceAgentSettings::is_empty"
+    )]
+    pub agent_settings: crate::agent_tiers::SpaceAgentSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_dir: Option<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

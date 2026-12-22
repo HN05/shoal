@@ -2032,6 +2032,15 @@
     "space_id": "space-23"
   },
   {
+    "agent_settings": {
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2065,6 +2074,9 @@
     "space_id": "space-24"
   },
   {
+    "agent_settings": {
+      "switch": "harness"
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2092,6 +2104,16 @@
     "space_id": "space-25"
   },
   {
+    "agent_settings": {
+      "switch": "any",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2126,6 +2148,16 @@
     "space_id": "space-26"
   },
   {
+    "agent_settings": {
+      "switch": "harness",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2160,6 +2192,16 @@
     "space_id": "space-27"
   },
   {
+    "agent_settings": {
+      "switch": "off",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {

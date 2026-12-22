@@ -2008,6 +2008,15 @@
     "removed_at": 57
   },
   {
+    "agent_settings": {
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2040,6 +2049,9 @@
     "removed_at": 58
   },
   {
+    "agent_settings": {
+      "switch": "harness"
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2066,6 +2078,16 @@
     "removed_at": 58
   },
   {
+    "agent_settings": {
+      "switch": "any",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2099,6 +2121,16 @@
     "removed_at": 58
   },
   {
+    "agent_settings": {
+      "switch": "harness",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {
@@ -2132,6 +2164,16 @@
     "removed_at": 58
   },
   {
+    "agent_settings": {
+      "switch": "off",
+      "tiers": [
+        [
+          "claude-work",
+          "codex"
+        ],
+        "sonnet"
+      ]
+    },
     "cause": "manual",
     "launch": {
       "launch": {

@@ -142,10 +142,17 @@ no `shoal view` of it. A run starts in the workspace of its PR or branch.
 A run on the default branch or a tag starts in a chat named after it.
 The space links the run as related.
 
-Every start starts an agent: the one `--agent` names, else `agents.default`,
-else one picked on a terminal. Without any of these, `start` is refused. To
-work in a worktree without an agent of its own, add one your space holds with
+Every start starts an agent: the one `--agent` names, else the best available
+profile of the agent tiers, `agents.ranking` or `agents.default`, else one
+picked on a terminal. Without any of these, `start` is refused. To work in a
+worktree without an agent of its own, add one your space holds with
 `shoal worktree add`.
+
+`--agent-tier A,B`, repeated best first, gives the new space its own tiers,
+and `--agent-switch any|harness|off` which profiles its agent may switch to
+once its own runs out of usage. `shoal set` takes both, and
+`set --agent-defaults` drops them. A switched agent continues on the other
+profile, and its coordinator hears of the switch.
 
 `--model` and `--effort` override the named profile for one launch. Set
 `agents.effort` for all agents that accept it or `agents.profiles.codex.effort`

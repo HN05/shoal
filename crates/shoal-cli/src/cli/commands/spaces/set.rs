@@ -1,5 +1,6 @@
 use anyhow::{Result, ensure};
 use shoal_protocol::{
+    agent_tiers::AgentSettingsChange,
     protocol::SpaceChange,
     space_names::{SpaceName, SpaceSelector},
 };
@@ -44,6 +45,7 @@ pub(in crate::cli::commands) async fn set(
     args: SetArgs,
 ) -> Result<i32> {
     let acting = setting(&args);
+    let agent_settings = agent_settings_change(&args);
     let given = match args.space {
         Some(SetTarget::Entity(target)) => {
             let labels =
@@ -55,7 +57,8 @@ pub(in crate::cli::commands) async fn set(
                     && args.name.is_none()
                     && args.priority.is_none()
                     && args.add_blocker.is_empty()
-                    && args.remove_blocker.is_empty(),
+                    && args.remove_blocker.is_empty()
+                    && agent_settings.is_empty(),
                 "use only --add-label or --remove-label with {}",
                 target.selector()
             );
@@ -90,6 +93,7 @@ pub(in crate::cli::commands) async fn set(
         add_blocker: super::super::blockers::resolved_texts(ctx, args.add_blocker).await?,
         remove_blocker: super::super::blockers::resolved_texts(ctx, args.remove_blocker).await?,
         reason: args.reason,
+        agent_settings,
     };
     if let Some(priority) = change.priority
         && args.recursive
@@ -100,12 +104,22 @@ pub(in crate::cli::commands) async fn set(
         && change.priority.is_none()
         && !change.edits_blockers()
         && change.labels.is_empty()
+        && change.agent_settings.is_empty()
     {
         change.name = Some(ask_name(ctx).await?);
     }
     let edit = apply(ctx, space, change).await?;
     ctx.emit(&message(&edit), edit)?;
     Ok(0)
+}
+
+fn agent_settings_change(args: &SetArgs) -> AgentSettingsChange {
+    let settings = args.agent_settings.settings();
+    match (args.agent_defaults, settings.is_empty()) {
+        (true, _) => AgentSettingsChange::Defaults,
+        (false, true) => AgentSettingsChange::Unchanged,
+        (false, false) => AgentSettingsChange::Set(settings),
+    }
 }
 
 async fn ask_name(ctx: &Context) -> Result<SpaceName> {

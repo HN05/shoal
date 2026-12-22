@@ -474,6 +474,19 @@ available, the launch keeps its choice and waits for the limit that holds it.
 `--agent X` starts on X. A profile outside the tiers starts only through
 `--agent`. Without a ranking, `agents.default` is the one tier.
 
+A mode's `[modes.<name>.agents]` overrides `ranking`, `switch` and
+`switch_after_minutes` for the mode's spaces. A space's own settings override
+the mode's, and a child never inherits its parent's:
+
+```sh
+shoal start --issue 42 --agent-tier claude-work,codex --agent-tier sonnet
+shoal set s12 --agent-tier codex --agent-switch harness
+shoal set s12 --agent-defaults    # Back to the mode's
+```
+
+`--agent-tier` takes a comma-separated tier, repeated for each tier, best
+first. A start's settings become the space's once its agent starts.
+
 ## Turn retry
 
 A tool's

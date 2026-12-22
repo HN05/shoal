@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use crate::model::{Checkpoint, EventCause, KeptWorktree, RemovedSpace};
 use crate::time::UnixTime;
 use crate::workspace::checkpoints::rows::StoredCheckpoint;
+use shoal_protocol::agent_tiers::SpaceAgentSettings;
 
 shoal_store::stored_record! {
     pub(super) RemovalRecord(StoredRemoval) in removed_spaces.record;
@@ -141,6 +142,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         mode,
         narrowing,
         priority,
+        agent_settings,
         root_dir,
         worktree,
         preparing,
@@ -166,6 +168,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         mode,
         narrowing,
         priority,
+        agent_settings,
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
         preparing,
@@ -200,6 +203,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         mode,
         narrowing,
         priority,
+        agent_settings,
         root_dir,
         worktree,
         preparing,
@@ -228,6 +232,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         mode,
         narrowing,
         priority,
+        agent_settings,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
         preparing,
@@ -269,6 +274,8 @@ pub(super) struct StoredRemoval {
     narrowing: PermissionsConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     priority: Option<Priority>,
+    #[serde(default, skip_serializing_if = "SpaceAgentSettings::is_empty")]
+    agent_settings: SpaceAgentSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     root_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

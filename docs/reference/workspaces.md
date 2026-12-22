@@ -289,8 +289,9 @@ and are read-only on their own kind.
 
 ### Edit a space
 
-`shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority)
-[labels](#labels) and [blockers](progress.md#edit-space-blockers) for a workspace or chat you
+`shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority),
+[labels](#labels), [blockers](progress.md#edit-space-blockers) and
+[agent tiers](agents.md#agent-tiers) for a workspace or chat you
 control. The space can have an agent in any state or no agent at all. Without a target, Shoal uses the current space
 or opens a picker on a terminal. Without an edit, Shoal prompts for a name.
 

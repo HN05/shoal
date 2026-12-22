@@ -52,6 +52,7 @@ impl Drop for BlockedWorktrees {
     }
 }
 
+pub(crate) mod agent_settings_records;
 pub(crate) mod agents;
 pub(crate) mod alert_records;
 pub(crate) mod assignees;
@@ -247,6 +248,7 @@ impl StandIn {
             relabelled_sessions: Arc::clone(&relabelled_sessions),
             sessions: Default::default(),
             saved: Default::default(),
+            agent_settings: Default::default(),
             removing: removing.clone(),
             spaces: OnceLock::new(),
         }));

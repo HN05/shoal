@@ -41,6 +41,7 @@ fn replacement() -> SpaceChange {
         reason: Some("Waiting for the API".into()),
         name: Some("New name".into()),
         priority: Some(Priority::URGENT),
+        agent_settings: Default::default(),
     }
 }
 

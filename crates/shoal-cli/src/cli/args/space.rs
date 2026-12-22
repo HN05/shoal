@@ -172,7 +172,18 @@ pub struct SetArgs {
     #[arg(long)]
     pub name: Option<shoal_protocol::space_names::SpaceName>,
     /// Ask the running agent to choose and set a name.
-    #[arg(long, conflicts_with_all = ["name", "priority", "add_blocker", "remove_blocker"])]
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "name",
+            "priority",
+            "add_blocker",
+            "remove_blocker",
+            "agent_tiers",
+            "agent_switch",
+            "agent_defaults",
+        ]
+    )]
     pub request_name: bool,
     /// Set queue priority to low (25), normal (50), urgent (75) or 0 to 100.
     /// A scoped agent can give at most its own priority.
@@ -190,6 +201,12 @@ pub struct SetArgs {
     /// Apply only the priority to spaces below this one on every machine.
     #[arg(long, requires = "priority")]
     pub recursive: bool,
+    #[command(flatten)]
+    pub agent_settings: crate::cli::args::AgentSettingsArgs,
+    /// Drop the space's own agent tiers and switch, so it follows its
+    /// mode's.
+    #[arg(long, conflicts_with_all = ["agent_tiers", "agent_switch"])]
+    pub agent_defaults: bool,
 }
 
 #[derive(Debug, Args)]

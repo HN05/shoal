@@ -13,7 +13,11 @@ use shoal_store::Write;
 mod blockers;
 
 use super::priority::{self, Ceiling};
-use crate::{Spaces, daemon::Daemon, scope::Caller};
+use crate::{
+    Spaces,
+    daemon::{Daemon, Records},
+    scope::Caller,
+};
 
 impl Spaces {
     pub async fn set_space(
@@ -82,7 +86,7 @@ impl Spaces {
         let editing = blockers.is_some();
         let apply = move |tx: &Write<'_>| {
             super::pooled::ensure_staying(&tx.state(), &*records, &id)?;
-            let previous_name = store_change(tx, &id, change, ceiling)?;
+            let previous_name = store_change(tx, &*records, (&id, change), ceiling)?;
             let follow = match blockers {
                 Some(edit) => edit.store(tx, &*records, &id, now)?,
                 None => FollowUps::default(),
@@ -111,8 +115,8 @@ impl Spaces {
 
 fn store_change(
     tx: &Write<'_>,
-    id: &SpaceId,
-    change: SpaceChange,
+    records: &dyn Records,
+    (id, change): (&SpaceId, SpaceChange),
     ceiling: Ceiling,
 ) -> Result<Option<SpaceName>> {
     if let Some(priority) = change.priority {
@@ -122,6 +126,11 @@ fn store_change(
     if !change.labels.is_empty() {
         crate::labels::ensure_editable(&tx.state(), id)?;
         super::record::update(tx, id, |record| change.labels.apply(&mut record.labels))?;
+    }
+    if !change.agent_settings.is_empty() {
+        records
+            .agent_settings()
+            .change(tx, id, &change.agent_settings);
     }
     change
         .name

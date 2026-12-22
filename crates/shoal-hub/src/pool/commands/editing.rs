@@ -73,6 +73,12 @@ fn apply(mut task: PooledTask, change: SpaceChange, directory: &Directory) -> Re
     if let Some(priority) = change.priority {
         task = task.at_priority(priority);
     }
+    if !change.agent_settings.is_empty() {
+        let PooledWork::Start { launch, .. } = &mut task.work else {
+            bail!("only a start takes agent settings")
+        };
+        launch.agent_settings = change.agent_settings.applied(launch.agent_settings.clone());
+    }
     Ok(task)
 }
 

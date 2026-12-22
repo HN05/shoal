@@ -90,6 +90,8 @@ impl Spaces {
         (self.reopen_held_worktrees(daemon, &removed, &mut warnings)).await;
         let id = &removed.space_id;
         self.give_priority(id, removed.priority).await?;
+        self.give_agent_settings(id, &removed.agent_settings)
+            .await?;
         warnings.extend(
             daemon
                 .links()

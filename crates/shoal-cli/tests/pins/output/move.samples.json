@@ -1694,6 +1694,16 @@
               },
               "prerequisite": "prerequisite 0",
               "record": {
+                "agent_settings": {
+                  "switch": "any",
+                  "tiers": [
+                    [
+                      "claude-work",
+                      "codex"
+                    ],
+                    "sonnet"
+                  ]
+                },
                 "agent_started": true,
                 "agents": [
                   {
@@ -2740,6 +2750,9 @@
               },
               "prerequisite": "prerequisite 1",
               "record": {
+                "agent_settings": {
+                  "switch": "harness"
+                },
                 "cause": "idle",
                 "expires_at": 1795900060,
                 "held_worktrees": [
@@ -2902,6 +2915,12 @@
               },
               "prerequisite": "prerequisite 2",
               "record": {
+                "agent_settings": {
+                  "switch": "off",
+                  "tiers": [
+                    "codex"
+                  ]
+                },
                 "cause": "issue",
                 "expires_at": 1795900120,
                 "launch": {
@@ -2948,6 +2967,14 @@
               },
               "prerequisite": "prerequisite 3",
               "record": {
+                "agent_settings": {
+                  "tiers": [
+                    [
+                      "codex",
+                      "sonnet"
+                    ]
+                  ]
+                },
                 "cause": "pr",
                 "expires_at": 1795900180,
                 "links": {

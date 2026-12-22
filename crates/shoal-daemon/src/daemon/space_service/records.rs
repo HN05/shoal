@@ -16,15 +16,16 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::agent::Agent;
+use shoal_protocol::agent_tiers::{AgentSettingsChange, SpaceAgentSettings};
 use shoal_protocol::executions::TurnRetry;
 use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::{BlockerKind, ExecutionState};
 use shoal_spaces::daemon::{
-    AgentRecord, AgentTurn, AlertRecords, Dropped, ExecutionRecords, JobRecords, LeaseRecords,
-    LinkRecords, NumberRecords, PoolRecords, QueueRecords, RepositoryRecords, ReviewRecords,
-    SavedRecords, TurnRecords, WakeRecords,
+    AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, Dropped, ExecutionRecords,
+    JobRecords, LeaseRecords, LinkRecords, NumberRecords, PoolRecords, QueueRecords,
+    RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
 };
 use shoal_spaces::moves::{SpaceWait, WaitedFor};
 use shoal_store::among::Among;
@@ -100,6 +101,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn saved(&self) -> &dyn SavedRecords {
+        self
+    }
+
+    fn agent_settings(&self) -> &dyn AgentSettingsRecords {
         self
     }
 
@@ -355,6 +360,16 @@ impl SavedRecords for SpaceRecords {
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId> {
         shoal_agents::saved_agents::sessions::of_space(state, id)
+    }
+}
+
+impl AgentSettingsRecords for SpaceRecords {
+    fn of_space(&self, state: &State, id: &SpaceId) -> SpaceAgentSettings {
+        shoal_agents::agent_settings::get(state, id)
+    }
+
+    fn change(&self, tx: &Write<'_>, id: &SpaceId, change: &AgentSettingsChange) {
+        shoal_agents::agent_settings::change(tx, id, change);
     }
 }
 

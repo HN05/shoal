@@ -3,6 +3,7 @@ use shoal_core::repository::ChildRepository;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_daemon_base::seed_starts::SeedStart;
 use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::agent_tiers::{AgentSettingsChange, SpaceAgentSettings};
 use shoal_store::among::Among;
 use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1133,6 +1134,7 @@ pub trait Records: Send + Sync {
     fn executions(&self) -> &dyn ExecutionRecords;
     fn queue(&self) -> &dyn QueueRecords;
     fn saved(&self) -> &dyn SavedRecords;
+    fn agent_settings(&self) -> &dyn AgentSettingsRecords;
     fn alerts(&self) -> &dyn AlertRecords;
     fn reviews(&self) -> &dyn ReviewRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
@@ -1250,6 +1252,15 @@ pub trait SavedRecords: Send + Sync {
     fn continued(&self, state: &State, execution: &ExecutionId) -> Carried;
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId>;
+}
+
+/// The agent tiers and switch each space has of its own, which the
+/// agents' records keep.
+#[interface]
+pub trait AgentSettingsRecords: Send + Sync {
+    fn of_space(&self, state: &State, id: &SpaceId) -> SpaceAgentSettings;
+
+    fn change(&self, tx: &Write<'_>, id: &SpaceId, change: &AgentSettingsChange);
 }
 
 #[interface]

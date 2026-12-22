@@ -14,6 +14,9 @@ impl Spaces {
         so_far: SoFar<'_>,
         round: &Round<'_>,
     ) -> Result<()> {
+        if let Some(tiers) = &launch.agent_settings.tiers {
+            tiers.validate()?;
+        }
         let settings = self.start_settings(daemon, launch, so_far, round).await?;
         let Some(agent) = launch
             .agent

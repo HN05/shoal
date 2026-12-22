@@ -2377,6 +2377,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "agent_settings": {
+      "$ref": "#/$defs/SpaceAgentSettings"
+    },
     "agent_started": {
       "type": "boolean"
     },

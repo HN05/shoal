@@ -240,6 +240,7 @@ async fn pooled_edit(forge: &str) -> protocol::SpaceChange {
             reason: Some("Waiting for the API".into()),
             priority: Some(Priority::URGENT),
             name: Some("New name".into()),
+            agent_settings: Default::default(),
         },
     };
     protocol::write(&mut stream, &Request::new(Operation::Space(edit)))

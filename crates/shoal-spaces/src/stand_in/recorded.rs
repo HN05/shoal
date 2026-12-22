@@ -43,6 +43,10 @@ pub(crate) struct State {
     pub(super) saved: std::sync::Mutex<
         std::collections::HashMap<SpaceId, Vec<shoal_core::execution::recovery::SavedEntry>>,
     >,
+    /// The agent settings each space has of its own.
+    pub(super) agent_settings: std::sync::Mutex<
+        std::collections::HashMap<SpaceId, shoal_protocol::agent_tiers::SpaceAgentSettings>,
+    >,
     pub(super) removing: Removing,
     pub(super) spaces: OnceLock<std::sync::Weak<Spaces>>,
 }

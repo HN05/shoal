@@ -210,10 +210,12 @@ pub struct StartArgs {
     /// Apply a named Git profile to the new worktree, overriding repository defaults.
     #[arg(long)]
     pub git_profile: Option<String>,
-    /// Start a built-in agent or a named profile. Defaults to agents.default,
-    /// otherwise a picker.
+    /// Start a built-in agent or a named profile. Defaults to the best
+    /// available profile of the agent tiers, otherwise a picker.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
+    #[command(flatten)]
+    pub agent_settings: crate::cli::args::AgentSettingsArgs,
     /// Start the agent from a fork of the session of the parent space's
     /// agent, or with --copy of the copied workspace's, so it begins with
     /// that conversation, which stays unchanged.
@@ -276,7 +278,7 @@ impl StartArgs {
             replace: self.replace,
             mode: self.mode.clone(),
             agent: self.agent.clone(),
-            agent_settings: Default::default(),
+            agent_settings: self.agent_settings.settings(),
             model: self.model.clone().into(),
             fork: None,
             fork_from: self.fork.then_some(SpaceChoice::Current),

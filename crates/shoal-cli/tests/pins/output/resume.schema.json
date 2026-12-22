@@ -4677,6 +4677,9 @@
     },
     "RemovedSpace": {
       "properties": {
+        "agent_settings": {
+          "$ref": "#/$defs/SpaceAgentSettings"
+        },
         "agent_started": {
           "type": "boolean"
         },

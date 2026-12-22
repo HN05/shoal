@@ -146,3 +146,33 @@ fn label_edits_accept_multiple_strings_or_request_a_picker() -> Result<()> {
     assert!(parse(&["--request-name", "--add-label", "ios"]).is_err());
     Ok(())
 }
+
+#[test]
+fn agent_tiers_parse_best_first_and_defaults_drop_them() -> Result<()> {
+    let args = parse(&[
+        "s12",
+        "--agent-tier",
+        "claude-work,codex",
+        "--agent-tier",
+        "sonnet",
+        "--agent-switch",
+        "harness",
+    ])?;
+    let AgentSettingsChange::Set(settings) = agent_settings_change(&args) else {
+        panic!("tiers and a switch set the space's agent settings");
+    };
+    let tiers = serde_json::to_string(&settings.tiers).unwrap();
+    assert_eq!(tiers, r#"[["claude-work","codex"],"sonnet"]"#);
+    assert_eq!(
+        settings.switch,
+        Some(shoal_protocol::agent_tiers::ProfileSwitch::Harness)
+    );
+    let defaults = parse(&["s12", "--agent-defaults"])?;
+    assert_eq!(
+        agent_settings_change(&defaults),
+        AgentSettingsChange::Defaults
+    );
+    assert!(parse(&["--agent-defaults", "--agent-tier", "codex"]).is_err());
+    assert!(parse(&["--agent-tier", "Not An Agent"]).is_err());
+    Ok(())
+}

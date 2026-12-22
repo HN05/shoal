@@ -428,6 +428,16 @@
           ]
         },
         "removed": {
+          "agent_settings": {
+            "switch": "any",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
           "agent_started": true,
           "cause": "removed",
           "completed": true,
@@ -727,6 +737,9 @@
           "queued": []
         },
         "removed": {
+          "agent_settings": {
+            "switch": "harness"
+          },
           "cause": "parent",
           "expires_at": 1795900060,
           "held_worktrees": [
@@ -969,6 +982,12 @@
           "queued": []
         },
         "removed": {
+          "agent_settings": {
+            "switch": "off",
+            "tiers": [
+              "codex"
+            ]
+          },
           "cause": "issue",
           "expires_at": 1795900120,
           "launch": {
@@ -1510,6 +1529,14 @@
           ]
         },
         "removed": {
+          "agent_settings": {
+            "tiers": [
+              [
+                "codex",
+                "sonnet"
+              ]
+            ]
+          },
           "cause": "removed",
           "expires_at": 1795900000,
           "links": {

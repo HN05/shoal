@@ -71,6 +71,7 @@ pub mod done;
 pub mod environment;
 pub mod export;
 pub use export::{HELD_FOR_READER, MovePacking};
+pub mod agent_settings;
 mod editing;
 mod find;
 mod hooks;

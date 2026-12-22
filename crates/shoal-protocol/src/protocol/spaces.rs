@@ -21,6 +21,11 @@ pub struct SpaceChange {
     pub remove_blocker: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::agent_tiers::AgentSettingsChange::is_empty"
+    )]
+    pub agent_settings: crate::agent_tiers::AgentSettingsChange,
 }
 
 impl SpaceChange {
@@ -52,9 +57,11 @@ impl SpaceChange {
             self.name.is_some()
                 || self.priority.is_some()
                 || self.edits_blockers()
-                || !self.labels.is_empty(),
+                || !self.labels.is_empty()
+                || !self.agent_settings.is_empty(),
             "no space change requested"
         );
+        self.agent_settings.validate()?;
         Ok(Self {
             name: self.name.as_ref().map(SpaceName::checked).transpose()?,
             ..self.clone()

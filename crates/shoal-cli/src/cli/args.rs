@@ -136,6 +136,39 @@ impl From<ModelArgs> for crate::agent::ModelChoice {
     }
 }
 
+#[derive(Debug, Default, Clone, clap::Args)]
+pub struct AgentSettingsArgs {
+    /// Take the agent from these profiles, a comma-separated tier of equal
+    /// profiles, over the mode's agents.ranking; repeat for each tier, best
+    /// first.
+    #[arg(long = "agent-tier", value_name = "PROFILES", value_parser = agent_tier)]
+    pub agent_tiers: Vec<shoal_protocol::agent_tiers::AgentTier>,
+    /// Let an agent whose profile runs out switch to any profile of its
+    /// tiers, only those of its own harness, or off to wait.
+    #[arg(long, value_name = "SWITCH")]
+    pub agent_switch: Option<shoal_protocol::agent_tiers::ProfileSwitch>,
+}
+
+impl AgentSettingsArgs {
+    pub(in crate::cli) fn settings(&self) -> shoal_protocol::agent_tiers::SpaceAgentSettings {
+        let tiers = (!self.agent_tiers.is_empty())
+            .then(|| shoal_protocol::agent_tiers::AgentTiers::new(self.agent_tiers.clone()));
+        shoal_protocol::agent_tiers::SpaceAgentSettings {
+            tiers,
+            switch: self.agent_switch,
+        }
+    }
+}
+
+/// Parse one `--agent-tier A,B`: profiles of equal standing.
+fn agent_tier(text: &str) -> Result<shoal_protocol::agent_tiers::AgentTier, String> {
+    let agents = (text.split(','))
+        .map(|name| name.trim().parse::<crate::agent::Agent>())
+        .collect::<anyhow::Result<Vec<_>>>()
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(shoal_protocol::agent_tiers::AgentTier::new(agents))
+}
+
 /// Parse one `--permission KEY=VALUE`. `KEY=mode` drops the key's value.
 /// The worktree number `text` names as `w12`; none for text in another
 /// form, which another selector may take.
