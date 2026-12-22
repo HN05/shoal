@@ -5,3 +5,6 @@
 pub mod catch_up;
 pub mod kinds;
 pub mod session;
+
+#[cfg(test)]
+mod specs;

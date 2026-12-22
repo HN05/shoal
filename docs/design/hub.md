@@ -460,6 +460,14 @@ machine of its own.
   stale, with the time they were last current: when the link closed, or when
   the peer last reached the machine.
 
+`crates/shoal-replica/specs/catch_up.qnt` models one member's session with
+the hub: changes, expired removal markers, machines that join, leave and go
+away, a link that closes, and a hub that starts on a new store. The listing
+reaches the member in any order with the deliveries. Its invariants keep
+records only of listed machines, and once nothing waits on the link, every
+member's record as the hub keeps it, current while the hub reaches the
+member. Its traces replay against the session and `catch_up::answer`.
+
 ## The directory of spaces
 
 Each machine owns its spaces' records. It reports a summary of each space to

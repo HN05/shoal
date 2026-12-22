@@ -50,15 +50,15 @@ pub struct Outcome {
 }
 
 #[derive(Debug)]
-struct Source {
-    reach: Reach,
+pub(crate) struct Source {
+    pub(crate) reach: Reach,
     /// How far the replica holds the machine's state kinds, which one
     /// stream numbers.
-    state: Option<Cursor>,
+    pub(crate) state: Option<Cursor>,
     /// Whether a delivery applied since the link opened.
-    caught_up: bool,
+    pub(crate) caught_up: bool,
     /// Whether a catch-up waits for its answer.
-    awaiting: bool,
+    pub(crate) awaiting: bool,
     /// None until the first delivery applies.
     freshness: Option<Freshness>,
 }
@@ -123,6 +123,11 @@ impl Session {
 
     pub fn freshness(&self, machine: Option<&MemberId>) -> Option<Freshness> {
         self.sources.get(&machine.cloned())?.freshness
+    }
+
+    #[cfg(test)]
+    pub(crate) fn source(&self, machine: Option<&MemberId>) -> Option<&Source> {
+        self.sources.get(&machine.cloned())
     }
 
     /// Ask for a snapshot of a machine listed anew while the link is open.

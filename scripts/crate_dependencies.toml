@@ -341,6 +341,7 @@ dependencies = []
 
 [shoal-replica]
 dependencies = ["shoal-ids", "shoal-protocol", "shoal-time"]
+dev-dependencies = ["shoal-core"]
 
 [shoal-repositories]
 dependencies = [

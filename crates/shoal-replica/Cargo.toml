@@ -16,4 +16,7 @@ shoal-protocol.workspace = true
 shoal-time.workspace = true
 
 [dev-dependencies]
+anyhow.workspace = true
+serde.workspace = true
+shoal-core = { workspace = true, features = ["test-support"] }
 shoal-ids = { workspace = true, features = ["test-support"] }
