@@ -254,10 +254,9 @@ session's `judge` decides for a replica: a batch that continues the cursor
 in the same log, or a snapshot. The hub ignores one older than the cursor
 and refuses any other.
 
-- **The hub's own records.** Its view's records reach its rows as a
-  member's do: a snapshot when the hub role starts, then each batch the view
-  publishes that changes a state record. When the view's batches outrun the copy, it starts over with a
-  snapshot.
+- **The hub's own records.** The hub copies its own state records into
+  its rows as a member [pushes](#pushing-records) them, within its own
+  process, from the cursor its rows hold for its machine.
 - **Expiry.** An hourly pass forgets the removal markers older than 24
   hours, as long as the store keeps its state entries, and records the
   highest number among each machine's.
@@ -266,6 +265,38 @@ and refuses any other.
 - **Kept as sent.** A row keeps its change as the release that wrote it
   sent it, beside the record's kind and ID, so a release still knows which
   record another release's row holds.
+
+### Pushing records
+
+Each member pushes its state records to the hub on a stream of its link,
+`Call::PushRecords`. The stream has flow control of its own, so the link's
+calls never wait behind it.
+
+- When the stream opens, the hub writes the cursor through which its rows
+  hold the member. The member sends what follows that cursor.
+- Once its first push took a snapshot, the member keeps the last 1,024
+  batches of its view that change a state record, sharing their records
+  with the view. A machine that never pushed keeps none. A cursor of the view's current log within them resumes with the
+  kept batches after it. Any other cursor, of an earlier run of the view or
+  behind the kept batches, gets a snapshot, which the hub compares with its
+  rows. The window covers a link that drops briefly; a longer outage costs
+  one snapshot, whose unchanged records take no new number.
+- A member that missed a batch of its view, because the view's broadcast
+  outran it, forgets the kept batches, so its next resume takes a snapshot.
+- Afterward the member sends each batch that changes a state record,
+  after the sequence number of the last batch it sent. It sends no batch
+  that changes only other kinds.
+- The hub takes each delivery into its rows in a transaction of its own.
+  It ends the stream with an error at a delivery that does not continue
+  its cursor, names another machine, or arrives after the member left the
+  network, and the member opens the stream again after the retry delay.
+
+`crates/shoal-hub/specs/replica_push.qnt` models one machine pushing one
+record to the hub through daemon restarts, lost links and missed batches.
+Its invariants keep the hub's row equal to the machine's record once nothing
+waits on the link, number a record anew only when it changed, and keep no
+batches before a push took a snapshot. Its traces
+replay against the kept batches and the hub's decision to take a delivery.
 
 ## The directory of spaces
 

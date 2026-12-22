@@ -1,4 +1,5 @@
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::change_log::Sequence;
 use shoal_protocol::subscriptions::{
     cursors::LogId,
     records::{Record, RecordKind, RepositoryItems},
@@ -42,16 +43,14 @@ fn a_snapshot_delivers_only_state_records() {
 }
 
 #[test]
-fn a_batch_of_only_other_kinds_delivers_nothing() {
+fn state_changes_leave_out_other_kinds() {
     let [repository, items] = repository_and_items();
-    let changes = [Change::Put(Box::new(items.clone()))];
-    assert!(batch(Sequence::new(3), cursor(4), &changes).is_none());
     let changes = [
         Change::Put(Box::new(items)),
         Change::Put(Box::new(repository)),
     ];
-    let Some(Delivery::Batch { changes, .. }) = batch(Sequence::new(3), cursor(4), &changes) else {
-        panic!("a batch with a state change delivers it");
-    };
-    assert_eq!(changes.len(), 1, "{changes:?}");
+    let kinds: Vec<RecordKind> = (state_changes(&changes).iter())
+        .map(|change| change.key().kind)
+        .collect();
+    assert_eq!(kinds, [RecordKind::Repository]);
 }

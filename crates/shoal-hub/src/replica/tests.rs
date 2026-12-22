@@ -1,7 +1,7 @@
 use serde_json::json;
 use shoal_protocol::subscriptions::{
     changes::{Change, Changes, Member},
-    cursors::LogId,
+    cursors::{Cursor, LogId},
     records::Record,
 };
 use shoal_core::test_support::stalls::guard;
@@ -122,6 +122,19 @@ fn a_machine_that_leaves_takes_its_rows_and_cursor_along() {
     assert_eq!(rows_of(&state, &desk), [("app".to_owned(), 2, false)]);
 }
 
+#[test]
+fn a_delivery_that_lands_after_its_machine_left_is_refused() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = write(&mut db).unwrap();
+    crate::members::revoke(&tx, &laptop()).unwrap();
+    forget(&tx, &laptop());
+    let delivery = snapshot(&LogId::generate(), 1, vec![repository("app", "app")]);
+    assert!(take_delivery(&tx, delivery, NOW).is_err());
+    let state = tx.state();
+    assert_eq!(rows_of(&state, &laptop()), []);
+    assert!(rows::source(&state, &laptop()).is_none());
+}
+
 /// Wait until the rows of `machine` hold `expected`: each record's ID and
 /// whether its row holds a removal.
 async fn rows_become(hub: &Hub, machine: &MemberId, expected: &[(&str, bool)]) {
@@ -163,7 +176,9 @@ async fn the_hub_copies_its_own_records_and_starts_over_once_its_view_outruns_th
     let daemon = StandIn::default().viewing(view.clone());
     let copying = tokio::spawn({
         let hub = hub.clone();
-        async move { hub.keep_own_rows(&daemon).await }
+        async move {
+            tokio::join!(hub.keep_view_batches(&daemon), hub.keep_own_rows(&daemon));
+        }
     });
     rows_become(&hub, &own, &[("app", false)]).await;
 
@@ -205,4 +220,106 @@ async fn the_hub_copies_its_own_records_and_starts_over_once_its_view_outruns_th
     )
     .await;
     copying.abort();
+}
+
+/// Admit `ids` to the network of `hub`.
+async fn admit(hub: &Hub, ids: &[&'static str]) {
+    let ids = ids.to_vec();
+    (hub.store)
+        .write(move |tx| {
+            for (index, id) in ids.iter().enumerate() {
+                let key =
+                    shoal_protocol::hub::PublicKey::try_from([index as u8 + 1; 32].as_slice());
+                crate::test_support::record_machine(tx, id, &key.unwrap().to_string())?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+/// Open a push of `member`'s records, as `laptop`, to `hub`.
+fn push_to(
+    hub: &std::sync::Arc<Hub>,
+    member: &std::sync::Arc<Hub>,
+    daemon: &std::sync::Arc<crate::stand_in::StandIn>,
+) -> tokio::task::JoinHandle<Result<()>> {
+    let (asked, answering) = crate::streams::exchange();
+    hub.take_pushed_records(laptop(), answering.streams(true));
+    let (member, daemon) = (member.clone(), daemon.clone());
+    tokio::spawn(async move { member.push_on(&*daemon, &laptop(), asked.duplex()).await })
+}
+
+#[tokio::test]
+async fn a_push_sends_a_snapshot_then_batches_and_resumes_on_a_new_stream_without_one() {
+    use crate::stand_in::{self, StandIn, own_records::OwnView};
+
+    let (hub_root, member_root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let config = shoal_core::config::Config::from_toml("[machine.hub]\nenabled=true").unwrap();
+    let hub = stand_in::hub(&hub_root, config).await;
+    admit(&hub, &["laptop"]).await;
+    let member = stand_in::hub(&member_root, Default::default()).await;
+    let view = OwnView::new(Sequence::new(1), vec![repository("app", "app")]);
+    let daemon = std::sync::Arc::new(StandIn::default().viewing(view.clone()));
+    let keeping = tokio::spawn({
+        let (member, daemon) = (member.clone(), daemon.clone());
+        async move { member.keep_view_batches(&*daemon).await }
+    });
+    tokio::task::yield_now().await;
+
+    let first = push_to(&hub, &member, &daemon);
+    rows_become(&hub, &laptop(), &[("app", false)]).await;
+    send(
+        &view,
+        2,
+        vec![Change::Put(Box::new(repository("tool", "tool")))],
+    );
+    rows_become(&hub, &laptop(), &[("app", false), ("tool", false)]).await;
+    first.abort();
+
+    send(
+        &view,
+        3,
+        vec![Change::Put(Box::new(repository("web", "web")))],
+    );
+    let ids = ["app", "tool", "web", "only-in-a-snapshot"];
+    let members = ids.iter().map(|id| repository(id, id)).collect();
+    *view.snapshot.lock().unwrap() = (Sequence::new(3), members);
+    let second = push_to(&hub, &member, &daemon);
+    rows_become(
+        &hub,
+        &laptop(),
+        &[("app", false), ("tool", false), ("web", false)],
+    )
+    .await;
+    second.abort();
+    keeping.abort();
+}
+
+#[tokio::test]
+async fn a_push_of_another_machine_s_records_ends_the_stream() {
+    use crate::messages::{Messages, write_message};
+
+    let root = tempfile::tempdir().unwrap();
+    let config = shoal_core::config::Config::from_toml("[machine.hub]\nenabled=true").unwrap();
+    let hub = crate::stand_in::hub(&root, config).await;
+    admit(&hub, &["laptop", "desk"]).await;
+    let (asked, answering) = crate::streams::exchange();
+    hub.take_pushed_records(laptop(), answering.streams(true));
+    let (incoming, mut out) = asked.duplex();
+    let mut messages = Messages::new(incoming);
+    let held: Option<Cursor> = messages.next().await.unwrap().unwrap();
+    assert_eq!(held, None);
+    let desk = MemberId::from("desk".to_owned());
+    let desks = Delivery::Snapshot {
+        cursor: Cursor {
+            machine: Some(desk.clone()),
+            log: LogId::generate(),
+            sequence: Sequence::new(1),
+        },
+        members: vec![repository("app", "app")],
+    };
+    write_message(&mut out, &desks).await.unwrap();
+    assert!(messages.next::<()>().await.is_err());
+    assert_eq!(rows_of(&hub.store.state(), &desk), []);
 }

@@ -1,25 +1,24 @@
 //! The hub's replica of every machine's protocol records: a row per source
 //! machine and record key, numbered in a log of the hub's store. See
 //! `docs/design/hub.md#the-hubs-replica`.
-use std::time::Duration;
+use std::{convert::Infallible, time::Duration};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail, ensure};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::{
-    change_log::Sequence,
-    subscriptions::{catch_up::Delivery, cursors::Cursor},
-};
+use shoal_protocol::{change_log::Sequence, subscriptions::catch_up::Delivery};
 use shoal_store::{State, Write};
-use tokio::sync::broadcast::error::RecvError;
 
-use crate::{Hub, daemon::Daemon, kept_messages, log, reports::RETRY, time::UnixTime};
+use crate::{Hub, daemon::Daemon, kept_messages, log, members, reports::RETRY, time::UnixTime};
 use applying::{Held, Taken};
+use pushing::Destination;
 use rows::StoredSource;
 
-mod applying;
-mod deliveries;
+pub(crate) mod applying;
+pub(crate) mod deliveries;
 mod expiry;
+mod pushing;
 pub(crate) mod rows;
+pub(crate) mod view_batches;
 
 /// How often the hub forgets the removal markers older than a day.
 const EXPIRY_PASS: Duration = Duration::from_secs(60 * 60);
@@ -51,60 +50,31 @@ impl Hub {
             .await
     }
 
-    async fn keep_own_rows(&self, daemon: &dyn Daemon) -> std::convert::Infallible {
+    async fn keep_own_rows(&self, daemon: &dyn Daemon) -> Infallible {
         loop {
-            if let Err(error) = self.copy_own_records(daemon).await {
-                log!("hub: could not copy this machine's records into the replica: {error:#}");
-                tokio::time::sleep(RETRY).await;
-            }
+            let Err(error) = self.copy_own_records(daemon).await;
+            log!("hub: could not copy this machine's records into the replica: {error:#}");
+            tokio::time::sleep(RETRY).await;
         }
     }
 
-    /// Take a snapshot of this machine's state records, then each later
-    /// batch that changes one, until the view's batches outrun the copy,
-    /// which then starts over.
-    async fn copy_own_records(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Copy this machine's state records into the replica as any member
+    /// pushes its own.
+    async fn copy_own_records(&self, daemon: &dyn Daemon) -> Result<Infallible> {
         let own = self.own_member().await?;
-        let records = daemon.own_records();
-        let mut batches = records.changes();
-        let snapshot = records.snapshot().await?;
-        let mut cursor = Cursor {
-            machine: Some(own),
-            log: snapshot.log,
-            sequence: snapshot.sequence,
-        };
-        self.take_own(deliveries::snapshot(cursor.clone(), snapshot.members))
-            .await?;
-        loop {
-            let batch = match batches.recv().await {
-                Ok(batch) => batch,
-                Err(RecvError::Lagged(_)) => return Ok(()),
-                Err(RecvError::Closed) => return std::future::pending().await,
-            };
-            if batch.sequence <= cursor.sequence {
-                continue;
-            }
-            let through = Cursor {
-                sequence: batch.sequence,
-                ..cursor.clone()
-            };
-            if let Some(delivery) =
-                deliveries::batch(cursor.sequence, through.clone(), &batch.changes)
-            {
-                self.take_own(delivery).await?;
-                cursor = through;
-            }
-        }
+        let held = rows::source(&self.store.state(), &own).and_then(|source| source.pushed());
+        self.push_view(daemon, &own, held, &mut OwnRows(self)).await
     }
 
-    async fn take_own(&self, delivery: Delivery) -> Result<()> {
+    /// Take a machine's pushed `delivery` into the rows.
+    pub(crate) async fn take_pushed(&self, delivery: Delivery) -> Result<()> {
         match self.take_delivery(delivery).await? {
             Taken::Applied { .. } | Taken::Held => Ok(()),
-            Taken::Refused => bail!("the replica holds another run of this machine's view"),
+            Taken::Refused => bail!("the delivery does not continue the records the replica holds"),
         }
     }
 
-    async fn keep_expiring_removals(&self) -> std::convert::Infallible {
+    async fn keep_expiring_removals(&self) -> Infallible {
         loop {
             let now = UnixTime::now();
             let expired = self.store.write(move |tx| expire_removals(tx, now));
@@ -116,12 +86,25 @@ impl Hub {
     }
 }
 
+/// The hub's rows of its own machine.
+struct OwnRows<'hub>(&'hub Hub);
+
+impl Destination for OwnRows<'_> {
+    async fn take(&mut self, delivery: Delivery) -> Result<()> {
+        self.0.take_pushed(delivery).await
+    }
+}
+
 /// Take `delivery` into the rows of its machine, numbering the rows it
 /// changes with the hub's next sequence number.
 fn take_delivery(tx: &Write<'_>, delivery: Delivery, now: UnixTime) -> Result<Taken> {
     let machine = (delivery.cursor().machine.clone())
         .ok_or_else(|| anyhow!("a delivery of records names no machine"))?;
     let state = tx.state();
+    ensure!(
+        members::admitted(&state, &machine),
+        "{machine} is not a member of the network"
+    );
     let held = held_rows(&state, &machine, &delivery);
     let source = rows::source(&state, &machine);
     let pushed = source.as_ref().and_then(StoredSource::pushed);

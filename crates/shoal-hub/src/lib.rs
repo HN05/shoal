@@ -169,6 +169,7 @@ pub struct Hub {
     maybe_kept: pool::maybe_kept::MaybeKept,
     rollouts: rollouts::Rollouts,
     runner_labels: pool::RunnerLabels,
+    view_batches: tokio::sync::watch::Sender<replica::view_batches::ViewBatches>,
 }
 
 impl Hub {
@@ -242,6 +243,7 @@ impl Hub {
             maybe_kept: Default::default(),
             rollouts: Default::default(),
             runner_labels: Default::default(),
+            view_batches: Default::default(),
         }
     }
 }
@@ -276,6 +278,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
         hub.keep_replica(&*daemon),
+        hub.keep_view_batches(&*daemon),
         hub.keep_own_polls(&*daemon),
         hub.keep_own_limits(&*daemon),
         hub.keep_continuing(&daemon),

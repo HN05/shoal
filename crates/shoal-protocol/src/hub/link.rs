@@ -405,6 +405,15 @@ pub enum Call {
     /// each change, until the link closes. Answered with
     /// [`Reply::Streaming`].
     FollowLimits,
+    /// The caller's state records, for the hub's replica. The hub first
+    /// writes, framed as [`Call::FollowAlerts`]'s messages are, the
+    /// `Option<`[`Cursor`](crate::subscriptions::cursors::Cursor)`>` through
+    /// which it holds the caller's records. The caller then writes
+    /// [`Delivery`](crate::subscriptions::catch_up::Delivery) messages: the
+    /// batches of its view after that cursor, or a snapshot, then each later
+    /// batch. The hub ends the stream with an error at a delivery that does
+    /// not continue what it holds. Answered with [`Reply::Streaming`].
+    PushRecords,
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -837,6 +846,7 @@ impl Call {
             | Self::FollowPolls
             | Self::ReportLimits { .. }
             | Self::FollowLimits
+            | Self::PushRecords
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }

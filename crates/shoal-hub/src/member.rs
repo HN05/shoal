@@ -463,7 +463,7 @@ impl Hub {
             Err(error) => return self.link_failed(&error),
         };
         let (calls, served) = session::open(records, Side::Member, "the hub");
-        self.serve_link(calls.clone(), link, member);
+        self.serve_link(calls.clone(), link, member.clone());
         let answer = |call, answering| {
             (self.clone()).answer_from_hub(daemon.clone(), call, (calls.clone(), answering))
         };
@@ -485,6 +485,7 @@ impl Hub {
                 never = self.keep_describing(&calls) => never,
                 never = self.keep_packaging(&**daemon, &calls) => never,
                 never = self.keep_sharing(daemon, &calls) => never,
+                never = self.keep_pushing_records(&**daemon, &calls, &member) => never,
             }
         };
         let end = tokio::select! {

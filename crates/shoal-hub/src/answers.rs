@@ -192,6 +192,11 @@ impl Hub {
                 self.serve_limit_news(member.id.clone(), out);
                 Reply::Streaming
             }
+            Call::PushRecords => {
+                let streams = answering.streams(true);
+                self.take_pushed_records(member.id.clone(), streams);
+                Reply::Streaming
+            }
             Call::FollowOpenItems { origin } => {
                 let (out, _) = answering.streams(false);
                 Self::serve_open_items(daemon.clone(), origin, out);
