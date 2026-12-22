@@ -380,9 +380,9 @@ pub struct DetachedArgs {
     /// The `--permission` narrowing it started with, as JSON.
     #[arg(long, value_parser = narrowing, default_value = "{}")]
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The agent begins a new session.
+    /// The agent begins a new session, opened as this says.
     #[arg(long)]
-    pub new_session: bool,
+    pub new_session: Option<shoal_protocol::executions::NewSession>,
     /// It runs a CI job the daemon's runner claimed.
     #[arg(long)]
     pub job: bool,
@@ -544,9 +544,9 @@ pub struct SessionArgs {
     /// The `--permission` narrowing it started with, as JSON.
     #[arg(long, value_parser = narrowing, default_value = "{}")]
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    /// The agent begins a new session.
+    /// The agent begins a new session, opened as this says.
     #[arg(long)]
-    pub new_session: bool,
+    pub new_session: Option<shoal_protocol::executions::NewSession>,
     /// The executions whose saved agents and commands the agent restores.
     #[arg(long)]
     pub restores: Vec<shoal_ids::execution_ids::ExecutionId>,

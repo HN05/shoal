@@ -815,6 +815,7 @@ fn save(
     let previous = recorded.map(|recorded| recorded.state);
     crate::turn_retry::follow_state(tx, &report.space, report.state);
     crate::idle_wakes::sleep::follow_state(tx, &report.space, previous, report.state);
+    crate::first_turns::follow_state(tx, &report.space, report.state);
     crate::engagement::follow_state(tx, &report.space, previous, report.state, report.at);
     crate::oom_kills::follow_state(tx, &report.space, previous, report.state, report.failed);
     if report.state == AgentState::Idle {

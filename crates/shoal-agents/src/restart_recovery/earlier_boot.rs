@@ -116,7 +116,7 @@ impl Agents {
             model: execution.model.clone(),
             mode: (execution.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT),
             narrowing: execution.narrowing,
-            new_session: false,
+            new_session: None,
         };
         let place = execution.origin.clone();
         Ok(Some(Record {

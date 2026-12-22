@@ -56,6 +56,7 @@ pub(super) async fn start(
     let added = added_dirs(caller, app, &settings, home).await;
     let directories = crate::agents::add_dir_args(&settings, &app.agent(), &added);
     let directories = [model_args, directories].concat();
+    let new_session = super::new_session(new_session, prompt.is_some());
     let (prompt, args) = session_input(app, &settings, instructions, directories, prompt, args);
     if let Some(trust) = integration.trust_file() {
         super::trust::space(trust, caller, &space, &Default::default(), &added).await;

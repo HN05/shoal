@@ -958,6 +958,7 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
     assert_eq!(earlier.mode, "worker");
 }
 
+mod empty_prompt;
 mod forks;
 mod idle_stop;
 mod interrupts;

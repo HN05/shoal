@@ -1012,7 +1012,7 @@ impl Agents {
                 // What its launch recorded, which a reattaching wrapper
                 // cannot change.
                 narrowing,
-                new_session: false,
+                new_session: None,
             };
             // Before the agent is tracked, which lets a request stop it on
             // this connection for a restart the reset must leave alone.

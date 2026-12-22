@@ -98,7 +98,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         .unwrap();
     let execute = ExecutionMethod::Execute {
         worktree: None,
-        new_session: false,
+        new_session: None,
         narrowing: Default::default(),
         mode: None,
         model: Default::default(),

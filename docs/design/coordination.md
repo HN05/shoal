@@ -302,7 +302,10 @@ The space log records a wrapper's failed wake attempt with its error. The
 agent owns the terminal, so the user may never see the wrapper's stderr.
 
 Claude Code's wake hook does not run after an interrupted turn. Its wrapper
-prompts it the same way while it idles after one. The wrapper also prompts it
+prompts it the same way while it idles after one, and at once while it idles at
+the empty prompt it opened its session at, where no turn has ended to start the
+hook. A launch with a first message is left to that message's prompt hook, so
+the agent is not prompted twice for the same alerts. The wrapper also prompts it
 once no wait for its updates has run for three minutes. That is longer than the
 hook waits between attempts, and an idle agent whose hook ended for any reason
 would otherwise wait for the user.

@@ -170,19 +170,22 @@ impl Manager {
     }
 
     /// Whether the hook that wakes the agent `execution` runs in the
-    /// space `id`, `idle` as its status says, cannot: an interrupt ended
-    /// its last turn, after which the hook does not run, or the agent has
-    /// idled and no wait for the space's updates has run for
-    /// [`UNWATCHED_WAKE_DELAY`], so the hook has ended or cannot wait. A turn
-    /// that ran that long without a delivery leaves no wait behind it either,
-    /// so the hook starting as it ends gets the delay too.
+    /// space `id`, `idle` as its status says, cannot: the agent waits at
+    /// the empty prompt it opened its session at, where no turn has ended
+    /// to run the hook; an interrupt ended its last turn, after which the
+    /// hook does not run; or the agent has idled and no wait for the
+    /// space's updates has run for [`UNWATCHED_WAKE_DELAY`], so the hook
+    /// has ended or cannot wait. A turn that ran that long without a
+    /// delivery leaves no wait behind it either, so the hook starting as it
+    /// ends gets the delay too.
     async fn hook_cannot_wake(
         &self,
         id: &SpaceId,
         execution: &ExecutionId,
         idle: &AgentStatus,
     ) -> bool {
-        self.agents.turn_interrupted(execution).await
+        self.agents.waits_at_empty_prompt(id)
+            || self.agents.turn_interrupted(execution).await
             || (idled_for(idle, UNWATCHED_WAKE_DELAY)
                 && self.links.waits().unwatched_for(id, UNWATCHED_WAKE_DELAY))
     }

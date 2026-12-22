@@ -61,6 +61,9 @@ fn record(
         records
             .spaces()
             .record_space_mode(tx, &space, &agent.mode, &agent.narrowing)?;
+        if let (Change::Tracking(_), Some(opened)) = (&change, agent.new_session) {
+            crate::first_turns::opened(tx, &space, opened);
+        }
     }
     Ok(change.follow_ups())
 }

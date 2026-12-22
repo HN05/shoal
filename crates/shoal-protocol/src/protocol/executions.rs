@@ -35,8 +35,8 @@ pub enum ExecutionMethod {
         narrowing: crate::config::permissions::PermissionsConfig,
         /// The agent begins a new session, so its space's watches restart
         /// from what its items hold now.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        new_session: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_session: Option<crate::executions::NewSession>,
         #[serde(default)]
         recover: bool,
         /// What made a restore its wrapper runs in the caller's terminal,

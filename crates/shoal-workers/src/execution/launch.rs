@@ -469,6 +469,7 @@ pub(super) async fn prepare_tracked_launch(
     let paths = caller.paths;
     let place = terminal_place(caller, mode).await;
     let mut auth = prepare_agent_launch(caller, &workspace, mode, agent.as_ref()).await?;
+    let agent = agent.map(|agent| with_reported_opening(agent, auth.as_ref(), mode, caller.env));
     let recovery = if let Some(agent) = &agent {
         Some(launch_recovery(caller, &workspace, mode, agent).await)
     } else {
@@ -499,7 +500,7 @@ pub(super) async fn prepare_tracked_launch(
         Err(error) => return Err(fail_launch(&mut link, mode, error).await),
     };
     let first_launch = (agent.as_ref())
-        .is_some_and(|agent| agent.new_session)
+        .is_some_and(|agent| agent.new_session.is_some())
         .then(|| command.clone());
     Ok(TrackedLaunch {
         link,
@@ -667,7 +668,7 @@ async fn open_execution(
         model: agent.map(|agent| agent.model.clone()).unwrap_or_default(),
         mode: agent.map(|agent| agent.mode.clone()),
         narrowing: agent.map(|agent| agent.narrowing).unwrap_or_default(),
-        new_session: agent.is_some_and(|agent| agent.new_session),
+        new_session: agent.and_then(|agent| agent.new_session),
         recover,
         reattach: mode.reattaches(),
         demo: match mode {
@@ -731,6 +732,20 @@ fn allow_reattach(
             space_number: Some(plan.space.number),
         },
     );
+}
+
+/// `agent`, its new session's opening as the daemon is to treat it.
+fn with_reported_opening(
+    mut agent: super::TrackedAgent,
+    auth: Option<&AgentLaunch>,
+    mode: &Mode,
+    env: &Environment,
+) -> super::TrackedAgent {
+    let integration = auth.and_then(|auth| auth.integration);
+    let wake = wake::session(integration, mode, env);
+    let opening = |opened| wake::reported_opening(opened, wake.as_ref(), mode);
+    agent.new_session = agent.new_session.map(opening);
+    agent
 }
 
 async fn prepare_agent_launch(

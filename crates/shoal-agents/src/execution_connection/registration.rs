@@ -192,7 +192,11 @@ pub async fn register(
     // completion holds while it waits for queue admission.
     drop(reserved);
     drop(admitted);
-    if kind == ExecutionKind::Command && agent.as_ref().is_some_and(|agent| agent.new_session) {
+    if kind == ExecutionKind::Command
+        && agent
+            .as_ref()
+            .is_some_and(|agent| agent.new_session.is_some())
+    {
         restart_watches(daemon, &space, stop.clone()).await;
     }
     let restores_unclaimed = caller.restores_in(&space.id);

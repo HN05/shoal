@@ -309,7 +309,7 @@ fn tracked_execution_requests_require_a_known_kind() {
     ] {
         let method = ExecutionMethod::Execute {
             worktree: None,
-            new_session: false,
+            new_session: None,
             narrowing: Default::default(),
             mode: None,
             model: Default::default(),

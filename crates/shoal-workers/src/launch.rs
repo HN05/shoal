@@ -25,6 +25,7 @@ use crate::{
     subject::Subject,
 };
 use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
+use shoal_protocol::executions::NewSession;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub use desktop::{ensure_opens, hand_off};
@@ -49,6 +50,15 @@ pub struct Launch {
     /// The replaced executions go once this one has started.
     pub replaces: Vec<ExecutionId>,
     pub new_session: bool,
+}
+
+/// How a launch that begins a new session when `begins` opens it, as
+/// `prompted` with a first message or at an empty prompt.
+fn new_session(begins: bool, prompted: bool) -> Option<NewSession> {
+    begins.then_some(match prompted {
+        true => NewSession::Prompted,
+        false => NewSession::Unprompted,
+    })
 }
 
 /// The launch's mode decides the rules of its system text and the instructions

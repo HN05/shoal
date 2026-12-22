@@ -52,6 +52,7 @@ pub(super) async fn start(
     let home = space.home()?;
     let command = command(caller, home, &settings, &name, args).await?;
     let files = super::detached::session_files(caller.paths, home.id(), &name);
+    let new_session = super::new_session(new_session, prompt.is_some());
     let opening = Opening {
         sessions: caller.paths.acp_sessions(home.id()),
         directories: crate::homes::dirs(caller.paths, home, &settings, &name).await,

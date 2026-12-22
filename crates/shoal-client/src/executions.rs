@@ -107,7 +107,7 @@ pub fn command_run(space: SpaceSelector) -> Prepared<std::convert::Infallible> {
         model: Default::default(),
         mode: None,
         narrowing: Default::default(),
-        new_session: false,
+        new_session: None,
         recover: false,
         source: None,
         job: false,

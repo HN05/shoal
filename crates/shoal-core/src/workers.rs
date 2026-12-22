@@ -244,8 +244,11 @@ fn narrowing_args(agent: &TrackedAgent) -> Vec<OsString> {
     }
 }
 
-fn new_session_arg(agent: &TrackedAgent) -> Option<OsString> {
-    agent.new_session.then(|| "--new-session".into())
+fn new_session_args(agent: &TrackedAgent) -> Vec<OsString> {
+    match agent.new_session {
+        Some(opens) => vec!["--new-session".into(), opens.as_str().into()],
+        None => Vec::new(),
+    }
 }
 
 /// Names the state directory even when it is the default, so a
@@ -381,7 +384,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
                 args.extend(model_args(&agent.model));
                 args.extend(["--mode".into(), agent.mode.as_str().into()]);
                 args.extend(narrowing_args(agent));
-                args.extend(new_session_arg(agent));
+                args.extend(new_session_args(agent));
             }
             if job {
                 args.push("--job".into());
@@ -478,7 +481,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             args.extend(model_args(&agent.model));
             args.extend(["--mode".into(), agent.mode.as_str().into()]);
             args.extend(narrowing_args(agent));
-            args.extend(new_session_arg(agent));
+            args.extend(new_session_args(agent));
             args.extend(["--host".into(), host.as_str().into()]);
             for restored in restores {
                 args.extend(["--restores".into(), restored.as_str().into()]);

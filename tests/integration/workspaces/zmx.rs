@@ -97,13 +97,14 @@ fn terminal_agents_run_tracked_in_a_labelled_zmx_session_unless_nested_or_detach
     let session = worker.iter().position(|arg| arg == "session").unwrap();
     assert_eq!(worker[session - 1], "internal");
     assert_eq!(
-        worker[session + 1..session + 12],
+        worker[session + 1..session + 13],
         [
             id,
             "claude",
             "--mode",
             "worker",
             "--new-session",
+            "unprompted",
             "--host",
             "zmx",
             "--close-in",

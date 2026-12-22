@@ -368,7 +368,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             model: Some("gpt; $model".into()),
             effort: Some("high".into()),
         },
-        new_session: true,
+        new_session: Some(shoal_protocol::executions::NewSession::Unprompted),
     };
     // An app's restore takes what the stopped execution saved as it starts.
     let restores = vec![shoal_ids::execution_ids::ExecutionId::from("stopped")];
@@ -444,7 +444,7 @@ fn detached_round_trips_literal_arguments_and_globals() {
             });
             assert_eq!(mode, expected);
             assert!(narrowing.is_empty());
-            assert_eq!(new_session, agent.is_some());
+            assert_eq!(new_session, agent.and_then(|agent| agent.new_session));
             assert_eq!(parsed_command, command);
         }
     }
@@ -513,7 +513,7 @@ fn session_round_trips_restores_and_literal_arguments() {
                     mode: "chat".into(),
                     name: "claude".into(),
                     model: model.clone(),
-                    new_session: new,
+                    new_session: new.then_some(shoal_protocol::executions::NewSession::Prompted),
                 },
                 restores: &restores,
                 command: &command,
@@ -530,7 +530,8 @@ fn session_round_trips_restores_and_literal_arguments() {
         assert_eq!(agent, "claude");
         assert_eq!(mode, "chat");
         assert!(narrowing.is_empty());
-        assert_eq!(new_session, new);
+        let opened = new.then_some(shoal_protocol::executions::NewSession::Prompted);
+        assert_eq!(new_session, opened);
         assert_eq!(crate::agent::ModelChoice::from(parsed_model), model);
         assert_eq!(parsed_restores, restores);
         assert_eq!(parsed_command, command);
@@ -641,7 +642,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
             model: Some("m1".into()),
             effort: Some("high".into()),
         },
-        new_session: false,
+        new_session: None,
     };
     let launched: Vec<std::ffi::OsString> =
         ["claude", "--append-system-prompt", "rules", "Issue #1"]

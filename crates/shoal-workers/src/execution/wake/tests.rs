@@ -84,3 +84,36 @@ async fn a_skipped_prompt_rearms_without_waiting_for_delivery() {
         () = tokio::time::sleep(Duration::from_secs(600)) => panic!("no prompt"),
     }
 }
+
+#[test]
+fn an_empty_prompt_the_wrapper_cannot_prompt_awaits_the_user() {
+    let detached = |acp: Option<super::super::acp::Opening>| super::super::Mode::Detached {
+        log: "agent.log".into(),
+        job: false,
+        jobserver: None,
+        restores: Vec::new(),
+        acp: acp.map(Box::new),
+    };
+    let acp = super::super::acp::Opening {
+        sessions: "sessions".into(),
+        directories: Vec::new(),
+        mcp_servers: Vec::new(),
+        instructions: String::new(),
+        prompt: None,
+        origin: crate::launch::SessionOrigin::New,
+        model: Default::default(),
+    };
+    let reported = |opened, mode: super::super::Mode| reported_opening(opened, None, &mode);
+    assert_eq!(
+        reported(NewSession::Unprompted, detached(None)),
+        NewSession::AwaitsUser
+    );
+    assert_eq!(
+        reported(NewSession::Unprompted, detached(Some(acp))),
+        NewSession::Unprompted
+    );
+    assert_eq!(
+        reported(NewSession::Prompted, detached(None)),
+        NewSession::Prompted
+    );
+}

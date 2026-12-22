@@ -252,7 +252,7 @@ async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
     let gate = manager.claims.space_items([&chat.id]).await.unwrap();
     let mut starting = context(&chat.id, Some("claude"));
     if let Some(agent) = starting.agent.as_mut() {
-        agent.new_session = true;
+        agent.new_session = Some(shoal_protocol::executions::NewSession::Prompted);
     }
     let registering = {
         let manager = manager.clone();

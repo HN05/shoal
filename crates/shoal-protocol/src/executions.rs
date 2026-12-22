@@ -34,13 +34,28 @@ pub enum Tier {
     Work,
 }
 
+states!(
+    /// How an agent's launch opens the new session it begins.
+    NewSession: ValueEnum {
+        /// With a first message, which starts its first turn.
+        Prompted => "prompted",
+        /// At an empty prompt, where the wrapper's wake prompt starts its
+        /// first turn.
+        Unprompted => "unprompted",
+        /// At an empty prompt the wrapper cannot prompt, where the user
+        /// starts its first turn.
+        AwaitsUser => "awaits-user",
+    }
+);
+
 #[derive(Debug, Clone)]
 pub struct TrackedAgent {
     pub name: crate::agent::Agent,
     pub model: crate::agent::ModelChoice,
     pub mode: crate::config::modes::ModeName,
     pub narrowing: crate::config::permissions::PermissionsConfig,
-    pub new_session: bool,
+    /// None when it continues a session, as a restore does.
+    pub new_session: Option<NewSession>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -51,7 +66,7 @@ impl TrackedAgent {
             name: name.into(),
             model: Default::default(),
             mode: crate::config::modes::ModeName::DEFAULT,
-            new_session: false,
+            new_session: None,
         }
     }
 }

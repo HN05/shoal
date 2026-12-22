@@ -233,7 +233,7 @@ pub(in crate::cli::commands) async fn run(
                     model: model.into(),
                     mode,
                     narrowing,
-                    new_session: false,
+                    new_session: None,
                 },
                 connection,
                 saved: saved.map(|saved| *saved),

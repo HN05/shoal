@@ -26,7 +26,7 @@ pub(super) async fn tracked(
         let (space, settings) = (&launch.space, &launch.settings);
         super::trust_tracked(caller, trust, space, settings, &launch.name).await;
     }
-    let command = command(caller, &launch, model_args).await?;
+    let (command, prompted) = command(caller, &launch, model_args).await?;
     let Launch {
         name,
         space: records,
@@ -43,7 +43,7 @@ pub(super) async fn tracked(
         model,
         mode,
         narrowing,
-        new_session,
+        new_session: super::new_session(new_session, prompted),
     };
     let space = hosting::AgentSpace::of_home(records.home()?);
     if let Some(code) = hosting::run_agent(
@@ -67,11 +67,12 @@ pub(super) async fn tracked(
     crate::execution::run_recovery(caller, selector, command, agent, records).await
 }
 
+/// The agent's command, and whether it opens with a prompt.
 async fn command(
     caller: Caller<'_>,
     launch: &Launch,
     model_args: Vec<OsString>,
-) -> Result<Vec<OsString>> {
+) -> Result<(Vec<OsString>, bool)> {
     let Launch {
         name,
         space,
@@ -93,7 +94,7 @@ async fn command(
         args.clone(),
     );
     let args = fork.iter().cloned().chain(args).collect();
-    crate::homes::expand(
+    let command = crate::homes::expand(
         caller.paths,
         home,
         &settings.launchers,
@@ -101,7 +102,8 @@ async fn command(
         args,
         &[("{prompt}", OsStr::new(&prompt))],
     )
-    .await
+    .await?;
+    Ok((command, !prompt.is_empty()))
 }
 
 /// The prompt leads `args` when the command has no `{prompt}`.

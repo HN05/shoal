@@ -17,6 +17,7 @@ use crate::{
     terminal::PromptSession,
     wrapper_requests,
 };
+use shoal_protocol::executions::NewSession;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// Prompts until dropped, when the agent's process ends.
@@ -48,6 +49,22 @@ pub(super) fn session(
         session: PromptSession::current(env)?,
         when,
     })
+}
+
+/// How the new session an agent opens as `opened` opens for the daemon: at
+/// an empty prompt the wrapper cannot prompt, the user starts its first
+/// turn. The wrapper prompts a terminal agent with a `wake` session, and an
+/// ACP agent, which takes its updates as prompts.
+pub(super) fn reported_opening(
+    opened: NewSession,
+    wake: Option<&Wake>,
+    mode: &super::Mode,
+) -> NewSession {
+    let prompts = wake.is_some() || mode.acp().is_some();
+    match opened {
+        NewSession::Unprompted if !prompts => NewSession::AwaitsUser,
+        opened => opened,
+    }
 }
 
 pub(super) fn start(caller: Caller<'_>, plan: &ExecutionPlan, wake: Wake) -> Waker {

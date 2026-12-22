@@ -21,7 +21,7 @@ fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMeth
         model: Default::default(),
         mode: None,
         narrowing: Default::default(),
-        new_session: false,
+        new_session: None,
         recover: true,
         source,
         reattach: true,
