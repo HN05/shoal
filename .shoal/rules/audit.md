@@ -61,9 +61,9 @@ as the same user.
 
 ## Maintainability
 
-Check the code against `AGENTS.md`'s Implementation rules, function
-abstraction first, and look for duplicated domain rules and state or lock
-lifetimes that make safe changes difficult. Recommend bounded improvements with
+Start with the [review checklist](review.md#check-the-change). Look for
+duplicated domain rules and state or lock lifetimes that make safe changes
+difficult. Recommend bounded improvements with
 a concrete maintenance cost; function length, personal style preferences and
 speculative safeguards are not findings.
 

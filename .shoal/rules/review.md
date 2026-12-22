@@ -42,12 +42,10 @@ rules that apply when extending existing code.
    regression each test can catch. Check missing cases, isolation, timing,
    property tests and spec replay. For external protocols, compare behavior
    with available examples or conformance cases.
-6. **Clarity.** Apply [Writing](../../AGENTS.md#writing) to the diff and PR
-   description. Read identifiers and tests without comments first. Can you
-   tell what a value measures and which outcome the test expects? Apply
-   [the comment rules](../../AGENTS.md#comments) to docstrings too. Flag
-   redundant narration. If a comment supplies missing meaning, ask for a
-   clearer name, type or operation.
+6. **Clarity.** Check the diff and PR description against the
+   [documentation guidance](../../AGENTS.md#documentation). Flag comments
+   that repeat the code. Explain what a reader could misunderstand and
+   why it matters.
 7. **Commits.** Apply [Commits](../../AGENTS.md#commits). Check that each
    commit is one coherent step that builds and passes with its own tests,
    docs and generated files, and that its message explains non-obvious
@@ -63,9 +61,9 @@ rules that apply when extending existing code.
 - **blocker** — Show a reachable bug, risk to user work or clear violation
   of a mandatory rule. For a race, show a realistic sequence of events,
   why existing guards fail and what goes wrong.
-- **should-fix** — Explain a coverage gap, maintenance cost or
-  [ambiguity](../../AGENTS.md#reviewing-clarity). Rate races requiring exceptional
-  timing at most should-fix. State the timing and impact. Skip speculation.
+- **should-fix** — Explain a coverage gap, maintenance cost or ambiguity.
+  Rate races requiring exceptional timing at most should-fix. State the
+  timing and impact. Skip speculation.
 - **nit** — Use sparingly for optional improvements. Skip personal wording
   preferences, document length, formatting and import order.
 
