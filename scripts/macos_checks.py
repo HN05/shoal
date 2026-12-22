@@ -6,7 +6,8 @@ per line:
 - `link`: `cargo build`, which links against Apple's frameworks, when they
   change the dependencies, Cargo's configuration or macOS code.
 - `test <filterset>`: the tests of the packages whose macOS code they change.
-- `python`: the tests of the Python package Shoal ships, when they change it.
+- `python <filterset>`: the tests that run the Python package Shoal ships,
+  when the commits change its sources or what generates it.
 
 Without a base, or one Git shares no history with, it prints every step, with
 the tests of every package with macOS code. macOS code is a Rust file that
@@ -27,7 +28,13 @@ MACOS_CODE = re.compile(MACOS)
 DECLARATION = r'#\[cfg\(([^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+{}\s*;'
 # Changes that can make the link need another framework or symbol.
 LINK_INPUTS = ("Cargo.lock", ".cargo/")
-PYTHON_PACKAGE = "crates/shoal-core/src/python/"
+# The sources of the Python package and what generates it: shoal-cli's
+# commands with their output pins, and the OpenRPC document with its renderer.
+PYTHON_INPUTS = ("crates/shoal-cli/", "crates/shoal-bindings/", "crates/shoal-core/build.rs",
+                 "crates/shoal-core/src/python.rs", "crates/shoal-core/src/python/")
+# The tests that install the package and run its Python tests.
+PYTHON_TESTS = ("python package(=shoal-cli) & test(/^cli::python_package::tests::/)"
+                " | package(=shoal-bindings) & test(=python::tests::the_bindings_read_and_write_their_types)")
 SOURCE_DIRECTORIES = ("src", "tests")
 
 
@@ -86,8 +93,9 @@ def steps(workspace, macos, paths, touches):
     """The steps for changes to *paths*, or for everything when *paths* is
     None."""
     if paths is None:
-        return ["check", "link", f"test {filterset(macos)}", "python"]
-    python = ["python"] if any(under(path, PYTHON_PACKAGE) for path in paths) else []
+        return ["check", "link", f"test {filterset(macos)}", PYTHON_TESTS]
+    python = [PYTHON_TESTS] if any(under(path, prefix) for path in paths
+                                   for prefix in PYTHON_INPUTS) else []
     affected = workspace.affected(paths)
     if affected != ALL and not set(affected) & set(macos):
         return python

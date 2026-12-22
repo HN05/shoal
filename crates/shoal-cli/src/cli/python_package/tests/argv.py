@@ -8,12 +8,9 @@ prints a JSON list of each call's arguments after the executable.
 import functools
 import json
 import sys
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import shoal  # noqa: E402
+import shoal
 
 
 class _Ran(Exception):

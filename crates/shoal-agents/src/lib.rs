@@ -100,6 +100,9 @@ pub struct Agents {
     file_access: Arc<FileAccess>,
     operations: Arc<Operations>,
     paths: Paths,
+    /// The Python package's modules that the CLI generates, which each
+    /// agent's start installs.
+    python: Arc<shoal_core::python::CommandModules>,
     /// What the inventories of this user's processes remember.
     inventories: crate::process::identity::Inventories,
     records: Arc<dyn daemon::Records>,
@@ -168,6 +171,7 @@ impl Agents {
         file_access: Arc<FileAccess>,
         operations: Arc<Operations>,
         paths: Paths,
+        python: Arc<shoal_core::python::CommandModules>,
         inventories: crate::process::identity::Inventories,
         shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
         records: Arc<dyn daemon::Records>,
@@ -185,6 +189,7 @@ impl Agents {
             file_access,
             operations,
             paths,
+            python,
             inventories,
             records,
             removals,

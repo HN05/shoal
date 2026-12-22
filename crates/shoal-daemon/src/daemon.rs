@@ -132,6 +132,7 @@ use daemon_exit::Ending;
 use events::{ShoalEventDetails, ShoalEventKind};
 use notifications::AlertKind;
 use ownership::Ownership;
+use shoal_core::python::{CommandModules, GenerateCommands};
 use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::slow_record;
 
@@ -213,6 +214,7 @@ pub async fn run(
     inherited: shoal_core::env::Environment,
     managed: bool,
     mut handoff: Option<crate::daemon_handoff::Handoff>,
+    python: GenerateCommands,
 ) -> Result<()> {
     // Before anything logs; the config's levels apply once the store opens.
     let levels = log::install(Default::default())?;
@@ -239,7 +241,7 @@ pub async fn run(
     let http = http_client::from_environment(&inherited)?;
     let host_power = HostPower::inherited(&inherited, cfg!(debug_assertions));
     let opened = (&inherited, http.clone(), host_power);
-    let manager = start(&startup, &paths, opened, &levels).await?;
+    let manager = start(&startup, &paths, opened, python, &levels).await?;
     // Before anything can remove a space, whose removal waits for its usage.
     manager.usage.serve();
     if managed {
@@ -587,15 +589,17 @@ async fn start(
     startup: &startup::Startup,
     paths: &Paths,
     (inherited, http, host_power): (&shoal_core::env::Environment, shoal_http::Client, HostPower),
+    python: GenerateCommands,
     levels: &log::Levels,
 ) -> Result<Arc<Manager>> {
-    install_python(startup, paths).await;
+    let python = install_python(startup, paths, python).await;
     let opening = Manager::open_through(
         paths.clone(),
         inherited.clone(),
         http,
         Workers::Real,
         host_power,
+        python,
     );
     let manager = startup.step("opening the state database", opening).await?;
     // Before recovery logs; the log levels loop follows later reloads.
@@ -702,15 +706,35 @@ async fn start(
     Ok(manager)
 }
 
-/// Install the Python package that agents import, after the socket is
-/// bound. Agents still start without it, so a failure is only logged.
-async fn install_python(startup: &startup::Startup, paths: &Paths) {
+/// Install the Python package that agents import, with the modules that
+/// `generate` gives, after the socket is bound, and return those modules.
+/// Agents still start without the package or the modules, so a failure is
+/// only logged.
+async fn install_python(
+    startup: &startup::Startup,
+    paths: &Paths,
+    generate: GenerateCommands,
+) -> Arc<CommandModules> {
+    let generating = async { tokio::task::spawn_blocking(generate).await? };
+    let commands = match startup
+        .step("generating the Python package", generating)
+        .await
+    {
+        Ok(commands) => Arc::new(commands),
+        Err(error) => {
+            log!("could not generate the Python package's commands: {error:#}");
+            Arc::default()
+        }
+    };
     let state = paths.state.clone();
-    let python =
-        shoal_core::fsutil::off_runtime::run_io(move || shoal_core::python::install(&state));
+    let installed = commands.clone();
+    let python = shoal_core::fsutil::off_runtime::run_io(move || {
+        shoal_core::python::install(&state, &installed)
+    });
     if let Err(error) = (startup.step("installing the Python package", python)).await {
         log!("could not install the Python package: {error:#}");
     }
+    commands
 }
 
 impl Manager {

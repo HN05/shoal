@@ -1,31 +1,13 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
-use shoal_protocol::test_support::pins::WRITE_PINS;
 
 use super::{
     commands::Function,
     py::{Names, Py},
 };
 
-const HEADER: &str = "# Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.\n";
-
-/// The package's files that no test generates.
-const HANDWRITTEN: [&str; 3] = ["_parse.py", "_runtime.py", "_stream.py"];
-
-/// The package's directory below `src/python`.
-const PACKAGE: &str = "shoal";
-
-/// The subpackage that `shoal run generate` writes from the public API,
-/// which these tests leave alone.
-const RPC: &str = "rpc";
-
-/// The Rust list that embeds each of the package's files in shoal-core.
-const EMBEDDED: &str = "files.rs";
+const HEADER: &str = "# Generated from the commands of the `shoal` that installed this package.\n";
 
 /// What the package's root offers of the runtime: the exceptions it raises
 /// and what a command that passes its output through returns.
@@ -118,34 +100,6 @@ fn location(path: &[String], module: &Module) -> (String, usize) {
     }
 }
 
-/// The generated files below `src/python`, by their paths there: the
-/// package's and the list that embeds each of its files.
-pub(super) fn sources(package: BTreeMap<String, String>) -> BTreeMap<String, String> {
-    let names = (package.keys().map(String::as_str)).chain(HANDWRITTEN);
-    let embedded = embedded(names.collect());
-    let mut sources: BTreeMap<String, String> = (package.into_iter())
-        .map(|(file, text)| (format!("{PACKAGE}/{file}"), text))
-        .collect();
-    sources.insert(EMBEDDED.into(), embedded);
-    sources
-}
-
-fn embedded(mut names: Vec<&str>) -> String {
-    names.sort_unstable();
-    let entries: Vec<String> = (names.iter())
-        .map(|name| format!("    (\"{name}\", include_str!(\"{PACKAGE}/{name}\")),\n"))
-        .collect();
-    format!(
-        "// Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with\n\
-         // SHOAL_WRITE_PINS=1.\n\n\
-         /// Each file of the package, by its path below the package.\n\
-         #[rustfmt::skip]\n\
-         pub(super) const FILES: [(&str, &str); {}] = [\n{}];\n",
-        names.len(),
-        entries.concat()
-    )
-}
-
 fn render_module(module: &Module, depth: usize, root: bool) -> String {
     let mut names = Names::default();
     let mut functions: Vec<&Function> = module.functions.iter().collect();
@@ -210,81 +164,4 @@ fn render_outputs(outputs: &Outputs) -> String {
         outputs.approval.render(),
         outputs.held.render(),
     )
-}
-
-/// Compare the generated files with the package's, or with
-/// [`WRITE_PINS`] set, write them and delete the generated files that are no
-/// longer.
-pub(super) fn check(dir: &Path, files: &BTreeMap<String, String>) -> Result<()> {
-    let present = generated_files(dir)?;
-    if std::env::var_os(WRITE_PINS).is_some() {
-        return write(dir, files, &present);
-    }
-    let mut differences = Vec::new();
-    for (file, text) in files {
-        match std::fs::read_to_string(dir.join(file)) {
-            Ok(present) if present == *text => {}
-            Ok(_) => differences.push(format!("{file} differs")),
-            Err(_) => differences.push(format!("{file} is missing")),
-        }
-    }
-    for file in present.iter().filter(|file| !files.contains_key(*file)) {
-        differences.push(format!("{file} is no longer generated"));
-    }
-    if !differences.is_empty() {
-        bail!(
-            "the Python package in {} differs from what the commands give: {}; \
-             once the change is meant, write it anew with {WRITE_PINS}=1",
-            dir.display(),
-            differences.join(", ")
-        );
-    }
-    Ok(())
-}
-
-fn write(dir: &Path, files: &BTreeMap<String, String>, present: &BTreeSet<String>) -> Result<()> {
-    for (file, text) in files {
-        let path = dir.join(file);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("create {}", parent.display()))?;
-        }
-        std::fs::write(&path, text).with_context(|| format!("write {}", path.display()))?;
-    }
-    for file in present.iter().filter(|file| !files.contains_key(*file)) {
-        let path = dir.join(file);
-        std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
-    }
-    Ok(())
-}
-
-/// The files below `dir`, which is `src/python`, that a test generates.
-fn generated_files(dir: &Path) -> Result<BTreeSet<String>> {
-    let mut files = BTreeSet::new();
-    if dir.join(EMBEDDED).exists() {
-        files.insert(EMBEDDED.to_owned());
-    }
-    let package = dir.join(PACKAGE);
-    let mut pending = vec![package.clone()];
-    while let Some(next) = pending.pop() {
-        let entries = match std::fs::read_dir(&next) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error).with_context(|| format!("read {}", next.display())),
-        };
-        for entry in entries {
-            let path = entry?.path();
-            if path.is_dir() {
-                if path != package.join(RPC) {
-                    pending.push(path);
-                }
-                continue;
-            }
-            let relative = path.strip_prefix(&package)?.to_string_lossy().into_owned();
-            if relative.ends_with(".py") && !HANDWRITTEN.contains(&relative.as_str()) {
-                files.insert(format!("{PACKAGE}/{relative}"));
-            }
-        }
-    }
-    Ok(files)
 }

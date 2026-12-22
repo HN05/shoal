@@ -10,10 +10,10 @@ these jobs:
 
 - `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
   profile and `cargo test --doc`. Its tests reject a stale
-  [OpenRPC document](design/apps.md#the-committed-contract).
-- `scripts` runs the Python scripts' tests, the Python package's tests and
-  the checks below that read only the manifests and sources, whatever the
-  change affects.
+  [OpenRPC document](design/apps.md#the-committed-contract), and install the
+  Python package to run its Python tests.
+- `scripts` runs the Python scripts' tests and the checks below that read only
+  the manifests and sources, whatever the change affects.
 - `musl-tests` runs the ownership module's tests and each binary's allocator
   tests on musl. It asks for `[shoal, linux]`, since only Linux runs the musl
   binaries the tests build.
@@ -37,9 +37,9 @@ A push runs only what its changes need, which `scripts/macos_checks.py`
 decides. A change that can affect a package with macOS code gets `cargo
 check`, which compiles the code only macOS builds. One that changes the
 dependencies or macOS code also links the binary, and runs the tests of the
-packages whose macOS code it changes. A change to the Python package runs its
-tests, on the Python 3.9 that macOS ships, the oldest it supports. A dispatch
-runs everything.
+packages whose macOS code it changes. A change to the Python package or what
+generates it runs its tests, on the Python 3.9 that macOS ships, the oldest it
+supports. A dispatch runs everything.
 
 The `rust` and macOS jobs set `SHOAL_TEST_REX_ARCHIVE=download`, so the
 `shoal-terminal` tests of the dedicated Rex server and its native client run

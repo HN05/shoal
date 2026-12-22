@@ -3,15 +3,11 @@ seeded generator builds for every class of `shoal.types`: each reads back,
 and an unknown field or a field of another kind is refused."""
 import dataclasses
 import random
-import sys
 import typing
 import unittest
-from pathlib import Path
 from typing import Any, Union
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from shoal import _parse, types  # noqa: E402
+from shoal import _parse, types
 
 SEED = 2765
 CASES = 3

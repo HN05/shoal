@@ -38,8 +38,9 @@ impl Manager {
         workers: Workers,
     ) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
+        let python = Arc::default();
         let manager =
-            Self::open_through(paths, inherited, http, workers, HostPower::Ignored).await?;
+            Self::open_through(paths, inherited, http, workers, HostPower::Ignored, python).await?;
         // Keep the view current after each batch, as a daemon does, so its
         // check runs in every test.
         tokio::spawn(super::view::keep_current_while_held(Arc::downgrade(
@@ -50,13 +51,15 @@ impl Manager {
 
     /// The manager of the daemon's state under `paths`, for a daemon that
     /// inherited `inherited`, sending its HTTP requests through `http`, with
-    /// its hub treating the machine's battery as `host_power` says.
+    /// its hub treating the machine's battery as `host_power` says, and whose
+    /// agents import the CLI's `python` modules.
     pub async fn open_through(
         paths: Paths,
         inherited: shoal_core::env::Environment,
         http: shoal_http::Client,
         workers: Workers,
         host_power: HostPower,
+        python: Arc<shoal_core::python::CommandModules>,
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
@@ -177,6 +180,7 @@ impl Manager {
             file_access.clone(),
             operations.clone(),
             paths.clone(),
+            python,
             inventories.clone(),
             shared_limits,
             Arc::new(super::agent_service::AgentRecords),

@@ -2,15 +2,12 @@
 parses as Python 3.9."""
 import ast
 import json
-import sys
 import unittest
 from pathlib import Path
 
-PYTHON = Path(__file__).resolve().parents[1]
-PINS = PYTHON.parents[2] / "shoal-cli" / "tests" / "pins"
-sys.path.insert(0, str(PYTHON))
+from shoal import _outputs, _parse
 
-from shoal import _outputs, _parse  # noqa: E402
+PINS = Path(__file__).resolve().parents[4] / "tests" / "pins"
 
 
 def samples(name):
@@ -39,7 +36,7 @@ class Samples(unittest.TestCase):
 
 class Syntax(unittest.TestCase):
     def test_every_file_parses_as_python_3_9(self):
-        files = sorted((PYTHON / "shoal").rglob("*.py"))
+        files = sorted(Path(_parse.__file__).parent.rglob("*.py"))
         self.assertTrue(files)
         for file in files:
             with self.subTest(str(file)):

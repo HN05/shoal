@@ -1,7 +1,10 @@
 use crate::client::output::Output;
 
+mod pinned;
 #[cfg(test)]
 mod tests;
+
+pub(in crate::cli) use pinned::outputs;
 
 pub(in crate::cli) trait LeafCommand {
     /// Its subcommand path, such as `["approvals", "withdraw"]`, which names

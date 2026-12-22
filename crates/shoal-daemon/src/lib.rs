@@ -66,15 +66,16 @@ pub mod test_daemon {
 }
 
 /// Run the daemon in this process, given its state, the environment it
-/// inherited, whether its service manager started it and the handoff from
-/// the daemon it replaces.
+/// inherited, whether its service manager started it, the handoff from the
+/// daemon it replaces and the CLI's generator of its Python modules.
 pub async fn run(
     paths: paths::Paths,
     inherited: shoal_core::env::Environment,
     managed: bool,
     handoff: Option<daemon_handoff::Handoff>,
+    python: shoal_core::python::GenerateCommands,
 ) -> anyhow::Result<()> {
-    daemon::run(paths, inherited, managed, handoff).await
+    daemon::run(paths, inherited, managed, handoff, python).await
 }
 
 /// The version of the state this build's daemon writes.

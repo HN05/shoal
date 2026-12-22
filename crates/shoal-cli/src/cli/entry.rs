@@ -1,5 +1,6 @@
 use crate::paths::StateFiles;
 use futures_util::future::LocalBoxFuture;
+use shoal_core::python::GenerateCommands;
 
 use crate::cli::{self, Cli};
 use crate::{
@@ -12,6 +13,7 @@ pub type RunDaemon = fn(
     env::Environment,
     bool,
     Option<Handoff>,
+    GenerateCommands,
 ) -> LocalBoxFuture<'static, anyhow::Result<()>>;
 
 #[derive(Clone, Copy)]

@@ -13,18 +13,18 @@ use super::atomic::{Permissions, ReplaceOptions, replace_atomically};
 /// that differ from the embedded ones, and the files of their extension
 /// that no longer belong.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Installation {
-    write: Vec<(&'static str, &'static str)>,
+pub struct Installation<'a> {
+    write: Vec<(&'a str, &'a str)>,
     remove: Vec<PathBuf>,
 }
 
-impl Installation {
+impl<'a> Installation<'a> {
     /// Compare `directory` with `files`, each a path below it and its text,
     /// changing nothing. A file ending in `extension` that `files` lacks
     /// goes.
     pub fn plan(
         directory: &Path,
-        files: &[(&'static str, &'static str)],
+        files: &[(&'a str, &'a str)],
         extension: &str,
     ) -> io::Result<Self> {
         let mut write = Vec::new();

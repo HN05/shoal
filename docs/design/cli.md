@@ -579,19 +579,22 @@ and checks stderr and the exit status at end of input. It gives the child a
 temporary file for stderr so a full pipe cannot stall output. Closing the
 stream or releasing the loop's iterator stops and reaps the child.
 
-A test in `shoal-cli` generates the package's modules from the same commands
-and types the output pins hold, and compares them with the package's files as
-golden files. A change to a pinned command's arguments or output therefore
-regenerates the package in the same commit, with `SHOAL_WRITE_PINS=1`. Its
-runtime, which runs `shoal` and reads JSON, is handwritten. The package runs
-on Python 3.9, the version macOS ships.
+`shoal-cli` generates the package's modules from the clap commands and the
+output types of the pinned commands, whose schemas the output pins hold. The
+repository commits none of them, so a change to a command's arguments or
+output changes no file of the package. Its runtime, which runs `shoal` and
+reads JSON, is handwritten in `crates/shoal-cli/src/cli/python_package/shoal/`.
+The package runs on Python 3.9, the version macOS ships. A test installs the
+package as the daemon does and runs its Python tests against it.
 
-The binary embeds the package, so no step installs it. The daemon writes its
-release's package into the state directory when it starts and before each
-agent launch, which restores a file anything removed or changed. The wrapper
-only names the directory on the agent's `PYTHONPATH`: a wrapper that an
-upgrade leaves running would otherwise write an older package over a newer
-one.
+`shoal daemon run` hands the daemon the generator, which the daemon runs as
+it starts. The daemon adds the modules shoal-core embeds, such as
+[`shoal.rpc`](apps.md#bindings), and writes the package into the state
+directory when it starts and before each agent launch, which restores a file
+anything removed or changed. When the generator fails, the daemon logs the
+error and installs the package without the command modules. The wrapper only names the directory on the
+agent's `PYTHONPATH`: a wrapper that an upgrade leaves running would otherwise
+write an older package over a newer one.
 
 Its subpackage `shoal.rpc` calls the [public API](apps.md#the-public-api)
 instead, over one `shoal rpc` process per caller, as

@@ -8,12 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-PYTHON = Path(__file__).resolve().parents[1]
-PINS = PYTHON.parents[2] / "shoal-cli" / "tests" / "pins"
-sys.path.insert(0, str(PYTHON))
+import shoal
+from shoal import _runtime
 
-import shoal  # noqa: E402
-from shoal import _runtime  # noqa: E402
+PINS = Path(__file__).resolve().parents[4] / "tests" / "pins"
 
 STUB = """#!{python}
 import json, os, signal, sys

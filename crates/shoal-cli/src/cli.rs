@@ -14,6 +14,7 @@ mod leaf;
 pub mod list_status;
 pub mod output;
 mod progress;
+mod python_package;
 pub mod recent;
 pub mod shell;
 pub mod status_lines;

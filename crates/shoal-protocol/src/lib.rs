@@ -94,5 +94,6 @@ pub mod triggers;
 pub mod usage;
 pub mod validate;
 pub mod views;
+pub mod written_schema;
 
 pub use shoal_forge_types as forge;

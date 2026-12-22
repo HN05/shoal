@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from affected_packages import Workspace
-from macos_checks import macos_packages, steps, touches_macos
+from macos_checks import PYTHON_TESTS, macos_packages, steps, touches_macos
 
 
 def package(root, name, directory, files, *dependencies):
@@ -74,10 +74,14 @@ class StepsTests(unittest.TestCase):
 
     def test_no_base_runs_every_step(self):
         self.assertEqual(steps(self.workspace, self.macos, None, lambda path: False),
-                         ["check", "link", "test package(=power)", "python"])
+                         ["check", "link", "test package(=power)", PYTHON_TESTS])
 
-    def test_a_change_to_the_python_package_runs_its_tests(self):
-        self.assertEqual(self.steps("crates/shoal-core/src/python/shoal/_runtime.py"), ["python"])
+    def test_a_change_to_the_python_package_or_what_generates_it_runs_its_tests(self):
+        for path in ("crates/shoal-cli/src/cli/python_package/shoal/_runtime.py",
+                     "crates/shoal-cli/tests/pins/error.schema.json",
+                     "crates/shoal-bindings/openrpc.json"):
+            with self.subTest(path):
+                self.assertEqual(self.steps(path), [PYTHON_TESTS])
 
     def test_a_change_no_macos_package_reaches_runs_nothing(self):
         self.assertEqual(self.steps("crates/text/src/lib.rs", "docs/ci.md"), [])

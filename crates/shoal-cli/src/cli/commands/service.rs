@@ -33,7 +33,16 @@ pub(super) async fn run(ctx: Context, command: DaemonCommand, daemon: Daemon) ->
             install::install(&ctx.typed(&args), args.dry_run, args.executable).await
         }
         DaemonCommand::Run(args) => {
-            (daemon.build.run)(ctx.paths.into(), ctx.env, args.managed, daemon.handoff).await?;
+            let python = crate::cli::python_package::modules;
+            let run = daemon.build.run;
+            run(
+                ctx.paths.into(),
+                ctx.env,
+                args.managed,
+                daemon.handoff,
+                python,
+            )
+            .await?;
             Ok(0)
         }
         DaemonCommand::Start(args) => daemon::start(&ctx.typed(&args)).await,

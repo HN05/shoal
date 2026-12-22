@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
@@ -6,7 +7,20 @@ use std::{
 
 use crate::fsutil::embedded::Installation;
 
-mod files;
+/// The modules of the package that the CLI generates from its commands, with
+/// the runtime they call, by their paths below the package.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct CommandModules(BTreeMap<String, String>);
+
+impl CommandModules {
+    pub fn new(modules: BTreeMap<String, String>) -> Self {
+        Self(modules)
+    }
+}
+
+/// The CLI's generator of its [`CommandModules`], which the daemon runs as
+/// it starts.
+pub type GenerateCommands = fn() -> anyhow::Result<CommandModules>;
 
 /// The file beside the package that names its release, which the runtime
 /// reads when what `shoal` prints does not read as the package expects.
@@ -42,23 +56,22 @@ pub fn search_path(search: Option<&OsStr>, state: &Path) -> OsString {
     std::env::join_paths(paths).unwrap_or_else(|_| search.unwrap_or_default().to_owned())
 }
 
-/// Install the package this release embeds under `state`, where
-/// [`directory`] names it.
-pub fn install(state: &Path) -> io::Result<()> {
+/// Install the package under `state`, where [`directory`] names it: the
+/// CLI's `commands` and the modules this release embeds.
+pub fn install(state: &Path, commands: &CommandModules) -> io::Result<()> {
     let package = package(state);
-    plan(&package)?.apply(&package)
+    plan(&package, commands)?.apply(&package)
 }
 
 /// What installing the package changes below `package`: the files that
-/// differ from this release's, and the modules of another release. The
+/// differ from `commands` or the modules this release embeds, and the
+/// modules that neither holds, such as another release's. The
 /// bytecode Python caches beside them stays: it reads a cache only beside
 /// its source.
-fn plan(package: &Path) -> io::Result<Installation> {
-    let files: Vec<(&'static str, &'static str)> = (files::FILES.iter())
-        .chain(RPC)
-        .chain([&RELEASE])
-        .copied()
-        .collect();
+fn plan<'a>(package: &Path, commands: &'a CommandModules) -> io::Result<Installation<'a>> {
+    let commands = (commands.0.iter()).map(|(path, text)| (path.as_str(), text.as_str()));
+    let embedded = RPC.iter().chain([&RELEASE]).copied();
+    let files: Vec<(&str, &str)> = commands.chain(embedded).collect();
     Installation::plan(package, &files, "py")
 }
 

@@ -95,10 +95,12 @@ pub fn manifest_dir() -> std::path::PathBuf {
         .expect("cargo sets CARGO_MANIFEST_DIR")
 }
 
-/// Install the Python package below `state` as shoal-core embeds it, and
-/// return the directory to import it from.
+/// Install the Python package below `state` as shoal-core embeds it, without
+/// the modules the CLI generates, and return the directory to import it
+/// from. `shoal` is then a namespace package that holds `shoal.rpc`.
 pub fn installed_python(state: &std::path::Path) -> std::path::PathBuf {
-    shoal_core::python::install(state).unwrap();
+    let commands = shoal_core::python::CommandModules::default();
+    shoal_core::python::install(state, &commands).unwrap();
     shoal_core::python::directory(state)
 }
 

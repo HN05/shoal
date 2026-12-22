@@ -4,15 +4,12 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use schemars::{
-    JsonSchema, Schema,
-    generate::SchemaSettings,
-    transform::{Transform, transform_subschemas},
-};
+use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use self::shape::Shape;
+use crate::written_schema;
 
 mod coverage;
 mod shape;
@@ -64,7 +61,7 @@ impl Pins {
         samples: &[T],
     ) -> Result<()> {
         ensure!(!samples.is_empty(), "pin {name} has no samples");
-        let schema = schema::<T>();
+        let schema = written_schema::of::<T>();
         let samples = encoded(samples)?;
         read_back::<T>(&samples)?;
         let shape = Shape::new(&schema)?;
@@ -80,29 +77,6 @@ impl Pins {
             true => write_golden(&path, value),
             false => compare_golden(&path, value),
         }
-    }
-}
-
-/// The JSON Schema of what `T` writes: a field `skip_serializing_if` leaves
-/// out is optional, and one it always writes is required.
-pub fn schema<T: JsonSchema>() -> Value {
-    SchemaSettings::draft2020_12()
-        .for_serialize()
-        .with_transform(WithoutDescriptions)
-        .into_generator()
-        .into_root_schema_for::<T>()
-        .to_value()
-}
-
-/// Drops each schema's `description`, which its doc comment gives: it says
-/// what a type means, and a pin fails only when the shape changes.
-#[derive(Clone)]
-struct WithoutDescriptions;
-
-impl Transform for WithoutDescriptions {
-    fn transform(&mut self, schema: &mut Schema) {
-        schema.remove("description");
-        transform_subschemas(self, schema);
     }
 }
 
