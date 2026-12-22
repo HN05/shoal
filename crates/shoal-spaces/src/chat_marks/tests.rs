@@ -125,35 +125,42 @@ async fn a_coordinator_posts_in_its_chat_only_in_threads_it_takes_part_in() {
 }
 
 #[tokio::test]
-async fn a_prompt_that_drops_an_alert_mark_tells_the_agent_it_went_unsent() {
-    use crate::follow_ups::FollowUps;
-    use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+async fn a_prompt_that_drops_an_alert_mark_tells_the_agent_with_its_reply() {
+    use shoal_daemon_base::alerts::AlertKind;
+    use shoal_ids::execution_ids::ExecutionId;
+    use shoal_protocol::space_names::SpaceSelector;
     use shoal_store::test_support::seeds;
-    let manager = Fixture::new().await;
-    let id = SpaceId::from("c");
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |supplied| supplied.alone()).await;
+    let chat = manager.chat("planning", "chat", None, None).await;
     let Mark::Alert(alert) = marks().remove(0).mark else {
         panic!("the first sample marks an alert");
     };
-    let shown = shoal_protocol::chat_marks::ChatMark::Alert {
-        to: alert.recipients.clone(),
-    };
-    let space = id.clone();
-
-    let (answered, unmarked) = (manager.store)
+    let (space, turn) = (chat.id.clone(), ExecutionId::from("turn"));
+    let marked = turn.clone();
+    (manager.store)
         .write(move |tx| {
-            seeds::bare_space(tx, &space)?;
             let running = crate::state::ExecutionState::Running;
             seeds::bare_execution(tx, "turn", &space, running)?;
-            let turn = ExecutionId::from("turn");
-            super::put(tx, &turn, &super::Mark::Alert(alert))?;
-            let answered = super::answered(tx, &space, &turn)?;
-            Ok((answered, super::answered(tx, &space, &turn)?))
+            super::put(tx, &marked, &Mark::Alert(alert))?;
+            Ok(())
         })
         .await
         .unwrap();
 
+    let selector = SpaceSelector::id(&chat.id);
+    let prompt = Some("Go on".to_owned());
+    (manager
+        .spaces
+        .reply_in_chat(&*manager, &selector, Some(&turn), prompt))
+    .await
+    .unwrap();
+
+    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&chat.id));
+    let told: Vec<_> = told.into_iter().map(|alert| alert.resent()).collect();
+    let [unsent] = told.as_slice() else {
+        panic!("the agent was told {told:?}");
+    };
+    assert_eq!(unsent.kind, AlertKind::ChatMessageUnsent);
     let why = "the user's prompt answered your turn";
-    let told = FollowUps::call(super::unsent(&id, &shown, why));
-    assert_eq!(answered, told);
-    assert_eq!(unmarked, FollowUps::default());
+    assert!(unsent.message.contains(why), "{}", unsent.message);
 }

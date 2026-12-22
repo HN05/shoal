@@ -371,7 +371,11 @@ with their change:
   agent's notice of blockers that moved or went, or that a coordinator or the
   space's issue dependencies changed;
 - the end of a reader's access to a worktree that a removal or conversion
-  takes.
+  takes;
+- the notice that the user's prompt dropped a turn's alert mark.
+
+A notice of an outside result follows that result, such as a final message
+that failed to send.
 
 ### Activity of the spaces below
 

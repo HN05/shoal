@@ -125,8 +125,8 @@ impl Agents for Unsaved {
         Box::pin(async { Ok(None) })
     }
 
-    fn note_interaction<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, ()> {
-        Agents::note_interaction(&Absent, selector)
+    fn note_interaction<'a>(&'a self, _: &'a SpaceSelector) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
     }
 
     fn record_user_interaction<'a>(
