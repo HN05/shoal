@@ -36,6 +36,7 @@ pub mod runs;
 pub mod space;
 #[cfg(test)]
 mod specs;
+mod stable_hash;
 pub mod stack;
 #[cfg(test)]
 mod stand_in;

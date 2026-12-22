@@ -4,6 +4,8 @@ use shoal_daemon_base::shared_polls::{Failure, ItemShare, Latest};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::time::UnixTime;
 
+use crate::stable_hash::stable_hash;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Turn {
     Read,
@@ -62,17 +64,6 @@ pub fn ranking<'a>(
     });
     ranked.dedup();
     ranked
-}
-
-/// Fixed here, never seeded per process, so every machine computes the same
-/// ranking.
-fn stable_hash(url: &str, machine: &str) -> u64 {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    let bytes = (url.bytes()).chain([0]).chain(machine.bytes());
-    bytes.fold(OFFSET, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
-    })
 }
 
 #[cfg(test)]

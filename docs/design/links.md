@@ -876,6 +876,16 @@ A queue branch moved without its record makes the batch stale, and a landing
 finishes from the record whatever the branch holds. The record's ref and
 format belong to the daemon's queue driver.
 
+### The driver
+
+The machines that register the repository and hold the user's login for its
+host rank themselves as [shared polls](#shared-polls) rank pollers, by the
+same fixed hash of the repository's URL on its forge and the machine's ID.
+Each machine's own remote may spell the URL otherwise, so the rank never
+hashes it. The first in
+rank takes the steps. The k-th takes over after k grace periods without
+progress, and continues from what the snapshot shows.
+
 ## Views
 
 Item views let agents read issues and PRs without knowing the forge. The daemon
