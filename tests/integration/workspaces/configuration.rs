@@ -2,7 +2,7 @@ use super::*;
 #[cfg(target_os = "macos")]
 use {
     super::fixture::{FORGEJO_HOST, NO_GRACE, UNSETTLED},
-    support::fixture::NO_HOST_LOAD,
+    support::fixture::HOST_INDEPENDENT,
 };
 
 #[test]
@@ -184,7 +184,7 @@ fn global_config_changes_reload_a_running_daemon() {
     assert!(policy()["default"].is_null());
     fs::write(
         &config,
-        format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{NO_HOST_LOAD}"),
+        format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{HOST_INDEPENDENT}"),
     )
     .unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());

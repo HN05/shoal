@@ -1,5 +1,5 @@
 use crate::support::{
-    fixture::{Base, NO_HOST_LOAD, home},
+    fixture::{Base, HOST_INDEPENDENT, home},
     wait::{wait_for, wait_until},
 };
 
@@ -68,7 +68,7 @@ fn the_daemon_restarts_its_gateway_and_a_reload_moves_it() {
 
     let second = free_address();
     let file = fixture.root.path().join(".config/shoal/config.toml");
-    fs::write(&file, format!("{NO_HOST_LOAD}{}", config(second))).unwrap();
+    fs::write(&file, format!("{HOST_INDEPENDENT}{}", config(second))).unwrap();
     fixture.ok(&["config", "reload"]);
     wait_until("the gateway moves", || answers(second) && !answers(first));
 }

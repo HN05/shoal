@@ -5,7 +5,7 @@ use std::{fs, path::Path, process::Output};
 use serde_json::{Value, json};
 use shoal_forge::test_support::Server;
 use support::{
-    cli, daemon::DaemonGuard, fixture::NO_HOST_LOAD, git, install_test_script, repository_with,
+    cli, daemon::DaemonGuard, fixture::HOST_INDEPENDENT, git, install_test_script, repository_with,
     wait::wait_until,
 };
 
@@ -116,7 +116,7 @@ fn the_runner_runs_a_waiting_job_in_its_own_workspace_and_deletes_itself_when_tu
     fs::write(
         &config,
         format!(
-            "{NO_HOST_LOAD}machine.max_jobs = 1\n[cleanup]\ngrace_minutes = 0\n[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
+            "{HOST_INDEPENDENT}machine.max_jobs = 1\n[cleanup]\ngrace_minutes = 0\n[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n",
             server.host
         ),
     )

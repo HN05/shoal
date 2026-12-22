@@ -1230,7 +1230,7 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     let previous = pending_approval(scoped_command(&fixture, "agent", &args));
     fs::write(
         fixture.root.path().join(".config/shoal/config.toml"),
-        support::fixture::NO_HOST_LOAD,
+        support::fixture::HOST_INDEPENDENT,
     )
     .unwrap();
     fs::write(

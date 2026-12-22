@@ -15,11 +15,12 @@ use crate::support::{
     repository_with,
 };
 
-/// A runner short of memory or disk would otherwise warn agents, hold their
-/// starts and stop them.
-pub const NO_HOST_LOAD: &str = "machine.overload.warning.enabled = false\n\
+/// Isolates a test daemon from the host's load and from its user's
+/// presence, which under the default `keep_awake` holds every launch.
+pub const HOST_INDEPENDENT: &str = "machine.overload.warning.enabled = false\n\
     machine.overload.memory.enabled = false\n\
-    machine.overload.disk.enabled = false\n";
+    machine.overload.disk.enabled = false\n\
+    machine.keep_awake = \"off\"\n";
 
 const CHAT_AGENT: &str = "#!/bin/sh\ntrap 'exit 0' TERM\n\
     printf %s \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/scope-$SHOAL_SPACE.tmp\"\n\
@@ -436,7 +437,7 @@ fn write_global_config(root: &Path, config: &str) {
     fs::create_dir_all(root.join(".config/shoal")).unwrap();
     fs::write(
         root.join(".config/shoal/config.toml"),
-        format!("{NO_HOST_LOAD}{config}"),
+        format!("{HOST_INDEPENDENT}{config}"),
     )
     .unwrap();
 }
