@@ -12,6 +12,7 @@ pub mod items;
 pub mod leases;
 mod links;
 pub mod progress;
+pub mod prs;
 mod selectors;
 pub mod sleep;
 pub mod spaces;
@@ -76,6 +77,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<issues::Open>();
     visit.method::<issues::EditBlockers>();
     visit.method::<issues::EditSubIssues>();
+    visit.method::<prs::Update>();
+    visit.method::<prs::Review>();
+    visit.method::<prs::Reviewers>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

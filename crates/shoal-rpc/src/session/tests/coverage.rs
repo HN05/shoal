@@ -75,6 +75,12 @@ fn params(method: &str) -> Value {
             json!({"item": "https://example.com/o/r/issues/1", "title": "Bug", "space": "s1"})
         }
         "shoal/issues/open" => json!({"title": "Bug", "space": "s1"}),
+        "shoal/prs/review" | "shoal/prs/reviewers" => {
+            json!({"item": "https://example.com/o/r/pull/1", "space": "s1"})
+        }
+        "shoal/prs/update" => {
+            json!({"item": "https://example.com/o/r/pull/1", "method": "rebase", "space": "s1"})
+        }
         "shoal/leases/acquire_port"
         | "shoal/leases/release_port"
         | "shoal/leases/acquire_secret"

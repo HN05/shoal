@@ -7484,6 +7484,36 @@
         ],
         "type": "string"
       },
+      "LineComment": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "line": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "side": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SideInput"
+              }
+            ],
+            "default": "new"
+          }
+        },
+        "required": [
+          "path",
+          "line",
+          "body"
+        ],
+        "type": "object"
+      },
       "Lines": {
         "description": "Lines `start..end` of a file, counted from 0, as editors count them; an\nempty range is the point before line `start`. Text shows and takes them\ncounted from 1, as `FIRST-LAST`.",
         "properties": {
@@ -11841,6 +11871,33 @@
         ],
         "type": "object"
       },
+      "ReviewVerdict": {
+        "enum": [
+          "comment",
+          "approve",
+          "request_changes"
+        ],
+        "type": "string"
+      },
+      "Reviewer": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "team": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "team"
+        ],
+        "type": "object"
+      },
       "RunEnd": {
         "enum": [
           "finished",
@@ -12308,6 +12365,13 @@
         "enum": [
           "opener",
           "holder"
+        ],
+        "type": "string"
+      },
+      "SideInput": {
+        "enum": [
+          "new",
+          "old"
         ],
         "type": "string"
       },
@@ -14464,6 +14528,13 @@
           "lookup_failed",
           "base_merged",
           "assigned"
+        ],
+        "type": "string"
+      },
+      "UpdateMethod": {
+        "enum": [
+          "merge",
+          "rebase"
         ],
         "type": "string"
       },
@@ -18778,6 +18849,228 @@
       },
       "x-shoal-client": "shoal_client::items::edit_sub_issues",
       "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Bring a PR's branch up to date with its base by `method`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/update",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+          "name": "item",
+          "required": true,
+          "schema": {
+            "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "method",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateMethod"
+              }
+            ],
+            "default": "merge"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Submit a forge review of a PR: `verdict`, `body` and `comments` on its\nlines.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/review",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        {
+          "name": "comments",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LineComment"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "verdict",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewVerdict"
+              }
+            ],
+            "default": "comment"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "The users and teams a PR can ask for a review.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/reviewers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Reviewer"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::reviewers",
+      "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [
           "not_found",
