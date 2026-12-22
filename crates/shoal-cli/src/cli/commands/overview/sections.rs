@@ -1,6 +1,5 @@
 use shoal_protocol::forge::activity::view::ListedCommits;
 use shoal_protocol::forge::ci::run_view::RunJob;
-use shoal_protocol::forge::conventions::labels::LabelSource;
 use shoal_protocol::links::pr::{Registration, RegistrationKind};
 use shoal_protocol::model::Completion;
 use shoal_protocol::sections::{
@@ -15,16 +14,16 @@ use crate::cli::ui;
 pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
     let lines = match content {
         Content::Progress { progress } => progress_lines(progress.as_ref(), palette),
-        Content::Blocker { blockers } => blockers.iter().map(blocker_line).collect(),
+        Content::Blockers { blockers } => blockers.iter().map(blocker_line).collect(),
         Content::Log { entries } => (entries.iter())
             .map(|entry| super::super::log::entry_line(entry, palette))
             .collect(),
-        Content::Conflict { check } => match check {
+        Content::Conflicts { check } => match check {
             Some(check) => conflict_lines(check, palette),
             None => Vec::new(),
         },
-        Content::Edit { edits } => super::super::edits::rows(edits, palette),
-        Content::Checkpoint { checkpoints } => (checkpoints.iter())
+        Content::Edits { edits } => super::super::edits::rows(edits, palette),
+        Content::Checkpoints { checkpoints } => (checkpoints.iter())
             .map(|checkpoint| {
                 let name = checkpoint.name.as_deref().unwrap_or_default();
                 format!("{}  {}  {name}", checkpoint.number, checkpoint.cause)
@@ -32,19 +31,19 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
                     .to_owned()
             })
             .collect(),
-        Content::File { files } => (files.iter())
+        Content::Files { files } => (files.iter())
             .map(|file| format!("{}  {}  {} bytes", file.id, file.name, file.bytes))
             .collect(),
-        Content::AlertFile { files } => files.iter().map(|file| file.name.clone()).collect(),
-        Content::Lease(leases) => lease_lines(leases),
-        Content::Session(sessions) => (sessions.sessions.sessions.iter())
+        Content::AlertFiles { files } => files.iter().map(|file| file.name.clone()).collect(),
+        Content::Leases(leases) => lease_lines(leases),
+        Content::Sessions(sessions) => (sessions.sessions.sessions.iter())
             .map(|session| {
                 let current = if session.current { "  current" } else { "" };
                 format!("{}  {}{current}", session.agent, session.session)
             })
             .collect(),
         Content::Usage(usage) => usage_lines(usage),
-        Content::Permission { permissions, error } => match (permissions, error) {
+        Content::Permissions { permissions, error } => match (permissions, error) {
             (_, Some(error)) => vec![palette.paint(Style::Warning, format!("unread: {error}"))],
             (Some(permissions), None) => permission_lines(permissions),
             (None, None) => Vec::new(),
@@ -85,21 +84,10 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
                 )
             })
             .collect(),
-        Content::MachineLease(leases) => (leases.simulators.iter())
+        Content::MachineLeases(leases) => (leases.simulators.iter())
             .map(|sim| format!("simulator {} {}", sim.device, sim.runtime))
             .collect(),
-        Content::Label { labels } => (labels.iter())
-            .map(|label| {
-                let inherited = match label.source {
-                    LabelSource::Repository => "",
-                    LabelSource::Inherited => " (inherited)",
-                };
-                format!("{}{inherited}  {}", label.name, label.description)
-                    .trim_end()
-                    .to_owned()
-            })
-            .collect(),
-        Content::Branch { branches } => (branches.iter())
+        Content::Branches { branches } => (branches.iter())
             .map(|listed| {
                 let protected = if listed.branch.protected {
                     "  protected"
@@ -113,8 +101,8 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
                 )
             })
             .collect(),
-        Content::Commit(listed) => commit_lines(listed),
-        Content::Job { jobs } => (jobs.iter())
+        Content::Commits(listed) => commit_lines(listed),
+        Content::Jobs { jobs } => (jobs.iter())
             .map(|job| {
                 let result = job
                     .result

@@ -5,8 +5,7 @@ use shoal_forge_types::items::link::LinkKind;
 use shoal_forge_types::items::reference::{ItemInput, ItemRef};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::protocol::{
-    BranchMethod, CiMethod, ConfigMethod, ConfigTarget, DiffMethod, ItemContext, ItemMethod,
-    RepoTarget,
+    BranchMethod, CiMethod, ConfigMethod, ConfigTarget, DiffMethod, ItemContext, RepoTarget,
 };
 use shoal_protocol::sections::{Content, DiffPage};
 use shoal_protocol::space_names::SpaceSelector;
@@ -70,7 +69,7 @@ impl<'a> ForgeReads<'a> {
         let links = &manager.links;
         let input = || ItemInput::Url(url.clone());
         match (url.kind(), section) {
-            (LinkKind::Pr, Section::Diff | Section::Commit) => {
+            (LinkKind::Pr, Section::Diff | Section::Commits) => {
                 let read = DiffMethod::PullDiff {
                     target,
                     item: Some(input()),
@@ -80,9 +79,9 @@ impl<'a> ForgeReads<'a> {
                 else {
                     bail!("the PR's read changed its kind");
                 };
-                if section == Section::Commit {
+                if section == Section::Commits {
                     let commits = links.pull_commits(manager, &target, item, caller);
-                    return Ok(Content::Commit(commits.await?));
+                    return Ok(Content::Commits(commits.await?));
                 }
                 let diff = links.pull_diff(manager, &target, item, caller);
                 let patch = String::from_utf8_lossy(&diff.await?).into_owned();
@@ -90,7 +89,7 @@ impl<'a> ForgeReads<'a> {
                 let page = DiffPage::of(&patch, page.after.as_deref(), limit);
                 Ok(Content::Diff(Box::new(page)))
             }
-            (LinkKind::Ci, Section::Job) => Ok(Content::Job {
+            (LinkKind::Ci, Section::Jobs) => Ok(Content::Jobs {
                 jobs: self.run_jobs(target, input()).await?.1,
             }),
             (LinkKind::Ci, Section::Usage) => Ok(Content::RunUsage {
@@ -161,17 +160,7 @@ impl<'a> ForgeReads<'a> {
                 let files = manager.repositories.config_files_for(manager, target);
                 Ok(config_files(manager, files.await?))
             }
-            Section::Label => {
-                let Operation::Item(ItemMethod::Labels { target }) =
-                    confined(manager, caller, ItemMethod::Labels { target }).await?
-                else {
-                    bail!("the labels' read changed its kind");
-                };
-                Ok(Content::Label {
-                    labels: manager.links.labels(manager, &target, caller).await?,
-                })
-            }
-            Section::Branch => {
+            Section::Branches => {
                 let read = BranchMethod::ListForgeBranches {
                     target,
                     merged: None,
@@ -184,26 +173,26 @@ impl<'a> ForgeReads<'a> {
                 let branches = manager
                     .links
                     .list_branches(manager, &target, merged, caller);
-                Ok(Content::Branch {
+                Ok(Content::Branches {
                     branches: branches.await?,
                 })
             }
             section @ (Section::Progress
-            | Section::Blocker
+            | Section::Blockers
             | Section::Log
             | Section::Diff
-            | Section::Conflict
-            | Section::Edit
-            | Section::Checkpoint
-            | Section::File
-            | Section::Lease
-            | Section::Session
+            | Section::Conflicts
+            | Section::Edits
+            | Section::Checkpoints
+            | Section::Files
+            | Section::Leases
+            | Section::Sessions
             | Section::Usage
-            | Section::Permission
+            | Section::Permissions
             | Section::Cleanup
             | Section::Queue
-            | Section::Commit
-            | Section::Job
+            | Section::Commits
+            | Section::Jobs
             | Section::Code) => bail!("a repository holds no {section}"),
         }
     }

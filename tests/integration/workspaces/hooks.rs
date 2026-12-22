@@ -167,7 +167,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     ]);
     assert!(!output.status.success());
     let inspection_usage = fixture.section(&fixture.id("hooked"), "usage");
-    let inspection_lease = fixture.section(&fixture.id("hooked"), "lease");
+    let inspection_lease = fixture.section(&fixture.id("hooked"), "leases");
     let lease = &inspection_lease["resources"][0];
     assert_eq!(lease["reason"], "test signing");
     assert_eq!(inspection_usage["executions"], serde_json::json!([]));
@@ -223,7 +223,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
             printed(&output)
         );
         assert_eq!(
-            fixture.section(&fixture.id("hooked"), "lease")["resources"][0],
+            fixture.section(&fixture.id("hooked"), "leases")["resources"][0],
             *lease
         );
         assert!(path.exists());
@@ -287,7 +287,7 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
     wait_until("permit hook", || {
         fixture.root.path().join("hook-entered").exists()
     });
-    let leases = fixture.section(&fixture.id("hooked"), "lease")["resources"].clone();
+    let leases = fixture.section(&fixture.id("hooked"), "leases")["resources"].clone();
     assert_eq!(leases.as_array().unwrap().len(), 1);
     assert_eq!(leases[0]["resource"], "signing");
     for args in [

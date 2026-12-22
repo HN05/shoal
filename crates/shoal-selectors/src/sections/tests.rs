@@ -32,7 +32,7 @@ fn a_section_its_kind_does_not_hold_is_refused_naming_those_it_does() {
         message.contains("a PR holds no section `progress`"),
         "{message}"
     );
-    assert!(message.contains("diff or commit"), "{message}");
+    assert!(message.contains("diff or commits"), "{message}");
     let message = refused("i42/log");
     assert!(message.contains("an issue holds no sections"), "{message}");
 }

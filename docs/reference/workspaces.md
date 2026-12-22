@@ -13,7 +13,7 @@ shoal list                               # Spaces, children below their parent
 shoal inbox                              # What needs you
 shoal status s3                          # s3's status line
 shoal view s3                            # Its overview: fields, relations, sections
-shoal view s3/session                    # One section: its agent, sessions and transcripts
+shoal view s3/sessions                    # One section: its agent, sessions and transcripts
 shoal status pr12                        # pr12's status line
 shoal status i42/s                       # The status lines of the spaces working i42
 shoal status resource devices            # The workspaces that hold a devices lease
@@ -759,14 +759,14 @@ of a space is read in one place:
 | Threads waiting for their holder, unread alerts | the overview's `/t` and `/a` |
 | Approval requests | [`shoal approvals`](approvals.md) |
 | Changes since its fork point | `/diff` |
-| Files [changed on both sides](branches.md#files-changed-on-both-sides) | `/conflict` |
-| Agent, mode, turn and prompt cache, sleep, restart, queued launch, retries, terminal sessions and their places, transcripts | `/session` |
+| Files [changed on both sides](branches.md#files-changed-on-both-sides) | `/conflicts` |
+| Agent, mode, turn and prompt cache, sleep, restart, queued launch, retries, terminal sessions and their places, transcripts | `/sessions` |
 | Executions, processes left running, the latest turn's [tokens](#tokens-of-a-turn), CI jobs for its PRs and branch | `/usage` |
-| Holds, ports, resources, simulators, containers | `/lease` |
-| Permissions, each with where its value comes from | `/permission` |
+| Holds, ports, resources, simulators, containers | `/leases` |
+| Permissions, each with where its value comes from | `/permissions` |
 | What keeps it from cleanup, grace period, completion, PR watch, cleanup errors | `/cleanup` |
-| Attached files | `/file` |
-| Progress and its blockers | `/progress`, `/blocker` |
+| Attached files | `/files` |
+| Progress and its blockers | `/progress`, `/blockers` |
 | Its record, as `--json` gives it | [`shoal list --json`](#space-records) |
 
 ### Status lines
@@ -815,8 +815,8 @@ s12  Store change log rollout  chat · working · m1
   /s         2 spaces, 1 blocked or waiting
   /t         3 threads, 1 waiting
   /progress  #4450 merged; #4451 and #4453 can start
-  /edit      14 edits, 3 mixed
-  /lease     2 leases
+  /edits     14 edits, 3 mixed
+  /leases    2 leases
   /log       2026-12-12 14:02  Agent idle
 ```
 
@@ -845,31 +845,31 @@ s7  fix-login  working · m1 · pr12 open, checks passed
 ### Sections
 
 `shoal view <entity>/<section>` shows one section, such as
-`shoal view s12/lease`. `--json` prints the section's typed payload under
+`shoal view s12/leases`. `--json` prints the section's typed payload under
 `section`. A section an entity's kind does not hold is refused, naming those
 it holds:
 
 | Entity | Sections |
 |---|---|
-| space | `progress`, `blocker`, `conflict`, `edit`, `diff`, `checkpoint`, `file`, `lease`, `session`, `usage`, `permission`, `cleanup`, `config`, `log` |
-| machine | `usage`, `queue`, `lease`, `config`, `log` |
-| repository | `config`, `label`, `branch` |
-| PR | `diff`, `commit` |
-| CI run | `job`, `log`, `usage` |
+| space | `progress`, `blockers`, `conflicts`, `edits`, `diff`, `checkpoints`, `files`, `leases`, `sessions`, `usage`, `permissions`, `cleanup`, `config`, `log` |
+| machine | `usage`, `queue`, `leases`, `config`, `log` |
+| repository | `config`, `branches` |
+| PR | `diff`, `commits` |
+| CI run | `jobs`, `log`, `usage` |
 | thread | `diff`, `code` |
-| alert | `file` |
+| alert | `files` |
 
-`blocker` lists what the space's progress records as blocking it or one of its
-steps, and `conflict` the files its branch and its target changed on both
+`blockers` lists what the space's progress records as blocking it or one of its
+steps, and `conflicts` the files its branch and its target changed on both
 sides. `usage` lists its agents' and commands' executions, the processes its
 commands left running, its latest turn and the CI jobs that run or wait for
-its PRs and branch. `session` names its agent, the mode it runs in, its turn,
+its PRs and branch. `sessions` names its agent, the mode it runs in, its turn,
 sleep, pending restart, queued launch and retries, and lists
 [its sessions](#the-session-section). `cleanup` gives the first reason
 cleanup keeps the space, when its grace period ends, what `shoal done`
 recorded, the PR watch that keeps it, in `pr_watch`, and why a step of
 cleanup failed. A machine's `usage` is what it reported to
-the hub, its `lease` its simulators, and a CI run's `usage` how long each job
+the hub, its `leases` its simulators, and a CI run's `usage` how long each job
 ran. A thread's `diff` is the edits made for it, and its `code` what its posts
 point at. `config` names the config files that apply, without their values,
 which `shoal config` shows.
@@ -889,7 +889,7 @@ A space picker previews the highlighted space's overview beside the list.
 
 ### The session section
 
-`shoal view <space>/session` adds what this machine finds of the space's
+`shoal view <space>/sessions` adds what this machine finds of the space's
 sessions. `--json` gives the terminal sessions of the space's agents in
 `terminal_sessions`, or in `terminal_sessions_error` a failed `zmx list` or a
 session zmx cannot reach, and the places their terminals opened in `places`.

@@ -45,7 +45,7 @@ impl<'a> MachineReads<'a> {
                     entries: manager.coordination.listed_queue(manager).await?,
                 })
             }
-            Section::Lease => {
+            Section::Leases => {
                 self.ensure_here(section).await?;
                 let method = SimulatorMethod::SimOverview { workspace: None };
                 // A scoped caller sees only its own workspace's simulators.
@@ -57,7 +57,7 @@ impl<'a> MachineReads<'a> {
                 let simulators = manager
                     .leases
                     .simulator_overview(manager, workspace.as_ref());
-                Ok(Content::MachineLease(Box::new(MachineLeases {
+                Ok(Content::MachineLeases(Box::new(MachineLeases {
                     simulators: simulators.await?.simulators,
                 })))
             }
@@ -83,19 +83,18 @@ impl<'a> MachineReads<'a> {
                 Ok(config_files(manager, Default::default()))
             }
             section @ (Section::Progress
-            | Section::Blocker
+            | Section::Blockers
             | Section::Diff
-            | Section::Conflict
-            | Section::Edit
-            | Section::Checkpoint
-            | Section::File
-            | Section::Session
-            | Section::Permission
+            | Section::Conflicts
+            | Section::Edits
+            | Section::Checkpoints
+            | Section::Files
+            | Section::Sessions
+            | Section::Permissions
             | Section::Cleanup
-            | Section::Label
-            | Section::Branch
-            | Section::Commit
-            | Section::Job
+            | Section::Branches
+            | Section::Commits
+            | Section::Jobs
             | Section::Code) => bail!("a machine holds no {section}"),
         }
     }

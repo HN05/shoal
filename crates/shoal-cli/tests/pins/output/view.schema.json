@@ -2033,7 +2033,7 @@
               "type": "array"
             },
             "section": {
-              "const": "blocker",
+              "const": "blockers",
               "type": "string"
             }
           },
@@ -2075,7 +2075,7 @@
               ]
             },
             "section": {
-              "const": "conflict",
+              "const": "conflicts",
               "type": "string"
             }
           },
@@ -2093,7 +2093,7 @@
               "type": "array"
             },
             "section": {
-              "const": "edit",
+              "const": "edits",
               "type": "string"
             }
           },
@@ -2112,7 +2112,7 @@
               "type": "array"
             },
             "section": {
-              "const": "checkpoint",
+              "const": "checkpoints",
               "type": "string"
             }
           },
@@ -2131,7 +2131,7 @@
               "type": "array"
             },
             "section": {
-              "const": "file",
+              "const": "files",
               "type": "string"
             }
           },
@@ -2150,7 +2150,7 @@
               "type": "array"
             },
             "section": {
-              "const": "alert_file",
+              "const": "alert_files",
               "type": "string"
             }
           },
@@ -2164,7 +2164,7 @@
           "$ref": "#/$defs/Leases",
           "properties": {
             "section": {
-              "const": "lease",
+              "const": "leases",
               "type": "string"
             }
           },
@@ -2177,7 +2177,7 @@
           "$ref": "#/$defs/Sessions",
           "properties": {
             "section": {
-              "const": "session",
+              "const": "sessions",
               "type": "string"
             }
           },
@@ -2218,7 +2218,7 @@
               ]
             },
             "section": {
-              "const": "permission",
+              "const": "permissions",
               "type": "string"
             }
           },
@@ -2355,31 +2355,12 @@
           "$ref": "#/$defs/MachineLeases",
           "properties": {
             "section": {
-              "const": "machine_lease",
+              "const": "machine_leases",
               "type": "string"
             }
           },
           "required": [
             "section"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "labels": {
-              "items": {
-                "$ref": "#/$defs/Label"
-              },
-              "type": "array"
-            },
-            "section": {
-              "const": "label",
-              "type": "string"
-            }
-          },
-          "required": [
-            "section",
-            "labels"
           ],
           "type": "object"
         },
@@ -2392,7 +2373,7 @@
               "type": "array"
             },
             "section": {
-              "const": "branch",
+              "const": "branches",
               "type": "string"
             }
           },
@@ -2406,7 +2387,7 @@
           "$ref": "#/$defs/ListedCommits",
           "properties": {
             "section": {
-              "const": "commit",
+              "const": "commits",
               "type": "string"
             }
           },
@@ -2424,7 +2405,7 @@
               "type": "array"
             },
             "section": {
-              "const": "job",
+              "const": "jobs",
               "type": "string"
             }
           },
@@ -5929,40 +5910,6 @@
         "approval",
         "post",
         "review"
-      ],
-      "type": "string"
-    },
-    "Label": {
-      "properties": {
-        "color": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "exclusive": {
-          "type": "boolean"
-        },
-        "name": {
-          "type": "string"
-        },
-        "source": {
-          "$ref": "#/$defs/LabelSource"
-        }
-      },
-      "required": [
-        "name",
-        "description",
-        "color",
-        "exclusive",
-        "source"
-      ],
-      "type": "object"
-    },
-    "LabelSource": {
-      "enum": [
-        "repository",
-        "inherited"
       ],
       "type": "string"
     },
@@ -9693,24 +9640,23 @@
     "Section": {
       "enum": [
         "progress",
-        "blocker",
+        "blockers",
         "log",
         "diff",
-        "conflict",
-        "edit",
-        "checkpoint",
-        "file",
-        "lease",
-        "session",
+        "conflicts",
+        "edits",
+        "checkpoints",
+        "files",
+        "leases",
+        "sessions",
         "usage",
-        "permission",
+        "permissions",
         "cleanup",
         "config",
         "queue",
-        "label",
-        "branch",
-        "commit",
-        "job",
+        "branches",
+        "commits",
+        "jobs",
         "code"
       ],
       "type": "string"

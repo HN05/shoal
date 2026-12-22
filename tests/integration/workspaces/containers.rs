@@ -286,7 +286,7 @@ fn setup_starts_the_project_once_the_workspace_is_ready() {
     // The stub agent took the project over and stopped it as it ended.
     assert_eq!(project["state"], "stopped", "{listed}");
     assert_eq!(commands(&fixture, &project["project"]), ["up", "stop"]);
-    let status = fixture.section(&space, "lease");
+    let status = fixture.section(&space, "leases");
     assert_eq!(status["containers"]["project"], project["project"]);
 }
 

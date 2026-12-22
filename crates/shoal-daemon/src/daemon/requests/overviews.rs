@@ -245,7 +245,7 @@ impl<'a> Reads<'a> {
                 manager,
                 caller,
                 number,
-            } if section == Section::File => alert_files(manager, caller, *number).await,
+            } if section == Section::Files => alert_files(manager, caller, *number).await,
             Self::Alert { number, .. } => bail!("{} holds no {section}", Selector::Alert(*number)),
             Self::Bare(selector) => bail!("{selector} holds no sections"),
         }
@@ -318,7 +318,7 @@ async fn alert_files(manager: &Manager, caller: &Caller, number: u64) -> Result<
         .into_iter()
         .find(|alert| alert.id.unsigned_abs() == number);
     match found {
-        Some(alert) => Ok(Content::AlertFile { files: alert.files }),
+        Some(alert) => Ok(Content::AlertFiles { files: alert.files }),
         None => bail!("{} is gone", Selector::Alert(number)),
     }
 }

@@ -1876,7 +1876,7 @@
         }
       },
       {
-        "section": "blocker",
+        "section": "blockers",
         "summary": {
           "kind": "text",
           "text": "Reproduced"
@@ -1924,7 +1924,7 @@
         }
       },
       {
-        "section": "conflict",
+        "section": "conflicts",
         "summary": {
           "count": 3,
           "kind": "count",
@@ -1932,14 +1932,14 @@
         }
       },
       {
-        "section": "edit",
+        "section": "edits",
         "summary": {
           "kind": "text",
           "text": "Reproduced"
         }
       },
       {
-        "section": "checkpoint",
+        "section": "checkpoints",
         "summary": {
           "entry": {
             "base_ref": "refs/heads/main",
@@ -1973,14 +1973,14 @@
         }
       },
       {
-        "section": "file",
+        "section": "files",
         "summary": {
           "error": "timed out",
           "kind": "unread"
         }
       },
       {
-        "section": "lease",
+        "section": "leases",
         "summary": {
           "count": 3,
           "kind": "count",
@@ -1988,7 +1988,7 @@
         }
       },
       {
-        "section": "session",
+        "section": "sessions",
         "summary": {
           "kind": "text",
           "text": "Reproduced"
@@ -2029,7 +2029,7 @@
         }
       },
       {
-        "section": "permission",
+        "section": "permissions",
         "summary": {
           "error": "timed out",
           "kind": "unread"
@@ -2085,14 +2085,7 @@
         }
       },
       {
-        "section": "label",
-        "summary": {
-          "error": "timed out",
-          "kind": "unread"
-        }
-      },
-      {
-        "section": "branch",
+        "section": "branches",
         "summary": {
           "count": 3,
           "kind": "count",
@@ -2100,14 +2093,14 @@
         }
       },
       {
-        "section": "commit",
+        "section": "commits",
         "summary": {
           "kind": "text",
           "text": "Reproduced"
         }
       },
       {
-        "section": "job",
+        "section": "jobs",
         "summary": {
           "entry": {
             "base_ref": "refs/heads/main",
@@ -2148,7 +2141,7 @@
         }
       },
       {
-        "section": "edit",
+        "section": "edits",
         "summary": {
           "count": 2,
           "kind": "count"
@@ -3069,7 +3062,7 @@
         "target": "target 1"
       }
     ],
-    "section": "blocker"
+    "section": "blockers"
   },
   {
     "entries": [
@@ -7278,10 +7271,10 @@
       "target_commit": "target_commit 0",
       "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
     },
-    "section": "conflict"
+    "section": "conflicts"
   },
   {
-    "section": "conflict"
+    "section": "conflicts"
   },
   {
     "edits": [
@@ -7374,7 +7367,7 @@
         "state": "unchanged"
       }
     ],
-    "section": "edit"
+    "section": "edits"
   },
   {
     "checkpoints": [
@@ -7452,7 +7445,7 @@
         "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
       }
     ],
-    "section": "checkpoint"
+    "section": "checkpoints"
   },
   {
     "files": [
@@ -7600,7 +7593,7 @@
         }
       }
     ],
-    "section": "file"
+    "section": "files"
   },
   {
     "files": [
@@ -7654,7 +7647,7 @@
         "title": "Notes"
       }
     ],
-    "section": "alert_file"
+    "section": "alert_files"
   },
   {
     "containers": {
@@ -7737,7 +7730,7 @@
         "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
       }
     ],
-    "section": "lease",
+    "section": "leases",
     "simulators": [
       {
         "acquirer": {
@@ -8126,11 +8119,11 @@
         "value": "deny"
       }
     },
-    "section": "permission"
+    "section": "permissions"
   },
   {
     "error": "could not read the mode's permissions",
-    "section": "permission"
+    "section": "permissions"
   },
   {
     "containers": {
@@ -8213,7 +8206,7 @@
         "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
       }
     ],
-    "section": "lease",
+    "section": "leases",
     "simulators": [
       {
         "acquirer": {
@@ -8602,7 +8595,7 @@
         "value": "deny"
       }
     },
-    "section": "permission"
+    "section": "permissions"
   },
   {
     "progress": {
@@ -8812,7 +8805,7 @@
         "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
       }
     ],
-    "section": "lease",
+    "section": "leases",
     "simulators": [
       {
         "acquirer": {
@@ -9161,7 +9154,7 @@
         "value": "deny"
       }
     },
-    "section": "permission"
+    "section": "permissions"
   },
   {
     "progress": {
@@ -9247,7 +9240,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9275,7 +9268,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9306,7 +9299,7 @@
     ],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9341,7 +9334,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9377,7 +9370,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9412,7 +9405,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9435,7 +9428,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9457,7 +9450,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9480,7 +9473,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9503,7 +9496,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9525,7 +9518,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9549,7 +9542,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9571,7 +9564,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9594,7 +9587,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9616,7 +9609,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9639,7 +9632,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9661,7 +9654,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9684,7 +9677,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9707,7 +9700,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9729,7 +9722,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9752,7 +9745,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9775,7 +9768,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9799,7 +9792,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9821,7 +9814,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9845,7 +9838,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9868,7 +9861,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9891,7 +9884,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9915,7 +9908,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9937,7 +9930,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -9968,7 +9961,7 @@
     ],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10003,7 +9996,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10039,7 +10032,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10074,7 +10067,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10097,7 +10090,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10119,7 +10112,7 @@
     "holds": [],
     "ports": [],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -10426,7 +10419,7 @@
       }
     ],
     "resources": [],
-    "section": "lease",
+    "section": "leases",
     "simulators": []
   },
   {
@@ -21269,7 +21262,7 @@
     "section": "queue"
   },
   {
-    "section": "machine_lease",
+    "section": "machine_leases",
     "simulators": [
       {
         "acquirer": {
@@ -21362,26 +21355,7 @@
     ]
   },
   {
-    "section": "machine_lease"
-  },
-  {
-    "labels": [
-      {
-        "color": "#e11d21",
-        "description": "description 0",
-        "exclusive": true,
-        "name": "fix-login",
-        "source": "inherited"
-      },
-      {
-        "color": "",
-        "description": "",
-        "exclusive": false,
-        "name": "bug",
-        "source": "repository"
-      }
-    ],
-    "section": "label"
+    "section": "machine_leases"
   },
   {
     "branches": [
@@ -21437,7 +21411,7 @@
         }
       }
     ],
-    "section": "branch"
+    "section": "branches"
   },
   {
     "commits": [
@@ -21447,7 +21421,7 @@
         "subject": "Fix the login retry"
       }
     ],
-    "section": "commit"
+    "section": "commits"
   },
   {
     "commits": [
@@ -21458,7 +21432,7 @@
       }
     ],
     "limit": 1,
-    "section": "commit"
+    "section": "commits"
   },
   {
     "jobs": [
@@ -21490,7 +21464,7 @@
         "state": "cancelled"
       }
     ],
-    "section": "job"
+    "section": "jobs"
   },
   {
     "logs": [
@@ -22859,7 +22833,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -22978,7 +22952,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -24114,7 +24088,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -24198,7 +24172,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -24986,7 +24960,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25032,7 +25006,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25105,7 +25079,7 @@
       "failure": "server_error",
       "next_at": 1795900120
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25150,7 +25124,7 @@
       "failure": "server_error",
       "next_at": 1795900120
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25212,7 +25186,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25243,7 +25217,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25332,7 +25306,7 @@
   },
   {
     "agent": "agent 1",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25363,7 +25337,7 @@
   {
     "agent": "agent 1",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25423,7 +25397,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25480,7 +25454,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25579,7 +25553,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25611,7 +25585,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25656,7 +25630,7 @@
     }
   },
   {
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25687,7 +25661,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25744,7 +25718,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25801,7 +25775,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25833,7 +25807,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25879,7 +25853,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -25977,7 +25951,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26008,7 +25982,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26054,7 +26028,7 @@
   },
   {
     "agent": "agent 1",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26085,7 +26059,7 @@
   {
     "agent": "agent 1",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26141,7 +26115,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26172,7 +26146,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26261,7 +26235,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26318,7 +26292,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26350,7 +26324,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26396,7 +26370,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26494,7 +26468,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26551,7 +26525,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26583,7 +26557,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26671,7 +26645,7 @@
     }
   },
   {
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26702,7 +26676,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26759,7 +26733,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26790,7 +26764,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26836,7 +26810,7 @@
   },
   {
     "agent": "agent 1",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26867,7 +26841,7 @@
   {
     "agent": "agent 1",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26965,7 +26939,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -26996,7 +26970,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27042,7 +27016,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27099,7 +27073,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27131,7 +27105,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27220,7 +27194,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27276,7 +27250,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27375,7 +27349,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27407,7 +27381,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27475,7 +27449,7 @@
       "failure": "server_error",
       "next_at": 1795900120
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27520,7 +27494,7 @@
       "failure": "server_error",
       "next_at": 1795900120
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27582,7 +27556,7 @@
   },
   {
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27613,7 +27587,7 @@
   {
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27702,7 +27676,7 @@
   },
   {
     "agent": "agent 1",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27733,7 +27707,7 @@
   {
     "agent": "agent 1",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27792,7 +27766,7 @@
     }
   },
   {
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27823,7 +27797,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27881,7 +27855,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -27980,7 +27954,7 @@
   {
     "agent": "agent 1",
     "mode": "chat",
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28012,7 +27986,7 @@
     "agent": "agent 1",
     "mode": "chat",
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28058,7 +28032,7 @@
   },
   {
     "places": [],
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28154,7 +28128,7 @@
       "sequential": true,
       "wait": true
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28205,7 +28179,7 @@
         ]
       }
     },
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28235,7 +28209,7 @@
   },
   {
     "restart": {},
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28266,7 +28240,7 @@
   {
     "places": [],
     "prompt_cache_expires_at": 1795900300,
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {
@@ -28714,7 +28688,7 @@
     "section": "machine_usage"
   },
   {
-    "section": "session",
+    "section": "sessions",
     "sessions": {
       "environments": [
         {

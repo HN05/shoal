@@ -1153,7 +1153,7 @@ fn a_chat_moves_with_its_session_and_continues_it() {
     let mut id = String::new();
     talk_until(&fixture, |transcript, chats| {
         id = chats[0]["id"].as_str().unwrap().to_owned();
-        let status = fixture.section(&fixture.id("talk"), "session");
+        let status = fixture.section(&fixture.id("talk"), "sessions");
         assert_eq!(
             (
                 &status["transcripts"][0]["path"],

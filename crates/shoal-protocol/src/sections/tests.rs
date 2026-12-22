@@ -39,7 +39,7 @@ fn conflicts_count_each_path_once_and_note_the_conflicting_files() {
         "files": ["src/a.rs", "migrations/7.sql"],
         "changed_on_both_sides": ["migrations/7.sql", "migrations/8.sql"],
     });
-    let conflict = Content::Conflict {
+    let conflict = Content::Conflicts {
         check: Some(serde_json::from_value(check).unwrap()),
     };
     let Some(Summary::Count { count, noted }) = conflict.summary() else {
@@ -51,15 +51,15 @@ fn conflicts_count_each_path_once_and_note_the_conflicting_files() {
 #[test]
 fn an_empty_section_has_no_summary() {
     let empty = [
-        Content::Blocker {
+        Content::Blockers {
             blockers: Vec::new(),
         },
         Content::Log {
             entries: Vec::new(),
         },
-        Content::Conflict { check: None },
-        Content::Lease(Box::default()),
-        Content::Permission {
+        Content::Conflicts { check: None },
+        Content::Leases(Box::default()),
+        Content::Permissions {
             permissions: None,
             error: None,
         },
@@ -153,7 +153,7 @@ fn jobs_note_those_that_failed() {
     let job =
         |state: &str| serde_json::from_value(json!({"id": 1, "name": "test", "state": state}));
     let jobs = vec![job("failed").unwrap(), job("finished").unwrap()];
-    let Some(Summary::Count { count, noted }) = (Content::Job { jobs }).summary() else {
+    let Some(Summary::Count { count, noted }) = (Content::Jobs { jobs }).summary() else {
         panic!("jobs count");
     };
     assert_eq!((count, noted), (2, 1));
@@ -185,7 +185,7 @@ fn a_config_counts_its_files_and_a_run_s_usage_its_running_jobs() {
 fn a_chat_s_session_names_the_chat_mode_it_runs_in_without_a_recorded_one() {
     let sections = Content::of_status(chat_status(), Vec::new(), SpaceSessions::default());
     let session = sections.iter().find_map(|content| match content {
-        Content::Session(session) => Some(session),
+        Content::Sessions(session) => Some(session),
         _ => None,
     });
     let mode = session.and_then(|session| session.mode.clone());
@@ -264,7 +264,7 @@ fn a_chat_s_fields_keep_the_worktrees_it_reads_but_not_the_root_parent() {
 
 #[test]
 fn a_session_section_with_an_agent_state_but_no_sessions_still_sums_up() {
-    assert!(Content::Session(Box::default()).summary().is_none());
+    assert!(Content::Sessions(Box::default()).summary().is_none());
     let queued = Sessions {
         queued: Some(
             serde_json::from_value(json!({
@@ -276,6 +276,6 @@ fn a_session_section_with_an_agent_state_but_no_sessions_still_sums_up() {
         ),
         ..Sessions::default()
     };
-    let summary = Content::Session(Box::new(queued)).summary();
+    let summary = Content::Sessions(Box::new(queued)).summary();
     assert_eq!(text(summary).as_deref(), Some("no sessions yet"));
 }

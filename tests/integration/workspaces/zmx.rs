@@ -936,7 +936,7 @@ fn attach_reaches_a_session_shoal_opened_for_a_workspace_without_an_agent() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(attached(), ["attach", "failed"]);
     assert_eq!(
-        fixture.section(&fixture.id("failed"), "session")["terminal_sessions"],
+        fixture.section(&fixture.id("failed"), "sessions")["terminal_sessions"],
         serde_json::json!([{"name": "failed", "agent": null, "clients": 0}])
     );
 }
@@ -948,7 +948,8 @@ fn a_later_session_under_a_recorded_name_is_not_the_recorded_one() {
     let sessions = fixture.root.path().join("zmx-sessions");
     fs::write(&sessions, "  name=persist\tpid=1\tcreated=10\tclients=0\n").unwrap();
     let agent = agent_in_session(&fixture, "persist", "persist");
-    let listed = || fixture.section(&fixture.id("persist"), "session")["terminal_sessions"].clone();
+    let listed =
+        || fixture.section(&fixture.id("persist"), "sessions")["terminal_sessions"].clone();
     assert_eq!(
         listed(),
         serde_json::json!([{"name": "persist", "agent": "claude", "clients": 0}])
@@ -969,14 +970,14 @@ fn status_lists_workspace_sessions_and_survives_a_failed_listing() {
     )
     .unwrap();
     let agent = agent_in_session(&fixture, "persist", "persist");
-    let status = fixture.section(&fixture.id("persist"), "session");
+    let status = fixture.section(&fixture.id("persist"), "sessions");
     assert_eq!(
         status["terminal_sessions"],
         serde_json::json!([{"name": "persist", "agent": "claude", "clients": 1}])
     );
 
     install_test_script(home.join("bin/zmx"), "#!/bin/sh\necho broken >&2\nexit 1\n");
-    let status = fixture.section(&fixture.id("persist"), "session");
+    let status = fixture.section(&fixture.id("persist"), "sessions");
     assert_eq!(status["terminal_sessions"], serde_json::json!([]));
     assert!(status["terminal_sessions_error"].is_string(), "{status}");
     install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
@@ -996,7 +997,7 @@ fn status_reports_a_session_zmx_cannot_reach_instead_of_dropping_it() {
         "  name=persist\terr=Unexpected\tstatus=unreachable\n",
     )
     .unwrap();
-    let status = fixture.section(&fixture.id("persist"), "session");
+    let status = fixture.section(&fixture.id("persist"), "sessions");
     assert_eq!(status["terminal_sessions"], serde_json::json!([]));
     assert!(status["terminal_sessions_error"].is_string(), "{status}");
     fs::write(&sessions, "  name=persist\tpid=1\tclients=0\n").unwrap();

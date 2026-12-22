@@ -232,7 +232,7 @@ See [triggers](docs/reference/triggers.md).
 shoal inbox                   # Threads, approvals, agents needing input, failures, ready work
 shoal status s3               # A space's status line: state, machine, PRs, blockers
 shoal view s3                 # Its overview: branch, path, setup, relations, sections
-shoal view s3/session         # One section: its agent, sessions and transcripts
+shoal view s3/sessions        # One section: its agent, sessions and transcripts
 shoal log 3                   # Its log; --follow keeps printing
 shoal progress --space 3      # Its agent's status line and plan steps
 shoal alert list              # Conflicts, finished agents and removals you missed

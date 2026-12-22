@@ -958,7 +958,7 @@ fn a_child_on_another_machine_holds_no_permission_its_parent_lacks() {
         child,
         ..
     } = tree_below_hub_config("[permissions]\npush = \"deny\"\n");
-    let status = laptop.section(&child, "permission");
+    let status = laptop.section(&child, "permissions");
     assert_eq!(status["permissions"]["push"]["value"], "deny", "{status}");
 }
 

@@ -1726,7 +1726,7 @@ fn completed(path: &[&str], flag: &str, current: &str) -> Vec<String> {
 
 #[test]
 fn an_owner_goes_on_with_its_steps_and_sections_without_a_daemon() {
-    assert_eq!(completed(&["view"], "item", "pr42/c"), ["pr42/commit"]);
+    assert_eq!(completed(&["view"], "item", "pr42/c"), ["pr42/commits"]);
     assert_eq!(completed(&["status"], "space", "m1/s:wo"), ["m1/s:working"]);
     let steps = completed(&["view"], "space", "m1/");
     assert!(steps.contains(&"m1/s".to_owned()), "{steps:?}");

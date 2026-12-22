@@ -35,7 +35,7 @@ pub(super) async fn view(
     let found = transcripts::space_transcripts(&ctx.paths, space.id.clone(), &ctx.env);
     let (transcripts, transcripts_error) = listed(found.await);
     Ok(SessionView {
-        section: Section::Session,
+        section: Section::Sessions,
         sessions,
         places: places.places,
         terminal_sessions: (terminal_sessions.into_iter())
@@ -102,7 +102,7 @@ pub(super) fn lines(
     }
     lines.extend(warning(view.transcripts_error.as_ref(), palette));
     match lines.is_empty() {
-        true => vec![format!("No {}.", Section::Session)],
+        true => vec![format!("No {}.", Section::Sessions)],
         false => lines,
     }
 }

@@ -14,11 +14,11 @@ impl Content {
                 let text = progress.status.clone().or(steps)?;
                 Some(Summary::Text { text })
             }
-            Self::Blocker { blockers } => count(blockers.len(), 0),
+            Self::Blockers { blockers } => count(blockers.len(), 0),
             Self::Log { entries } => Some(Summary::Latest {
                 entry: Box::new(entries.last()?.clone()),
             }),
-            Self::Conflict { check } => {
+            Self::Conflicts { check } => {
                 let check = check.as_ref()?;
                 let mut paths: Vec<&String> = check
                     .files
@@ -29,14 +29,14 @@ impl Content {
                 paths.dedup();
                 count(paths.len(), check.files.len())
             }
-            Self::Edit { edits } => {
+            Self::Edits { edits } => {
                 let mixed = (edits.iter()).filter(|edit| edit.author == EditAuthor::Mixed);
                 count(edits.len(), mixed.count())
             }
-            Self::Checkpoint { checkpoints } => count(checkpoints.len(), 0),
-            Self::File { files } => count(files.len(), 0),
-            Self::AlertFile { files } => count(files.len(), 0),
-            Self::Lease(leases) => {
+            Self::Checkpoints { checkpoints } => count(checkpoints.len(), 0),
+            Self::Files { files } => count(files.len(), 0),
+            Self::AlertFiles { files } => count(files.len(), 0),
+            Self::Leases(leases) => {
                 let held = leases.holds.len()
                     + leases.ports.len()
                     + leases.resources.len()
@@ -44,7 +44,7 @@ impl Content {
                     + usize::from(leases.containers.is_some());
                 count(held, 0)
             }
-            Self::Session(sessions) => sessions.summary(),
+            Self::Sessions(sessions) => sessions.summary(),
             // Left-running processes or a recorded turn are usage too, once
             // every execution has exited.
             Self::Usage(usage) => {
@@ -58,7 +58,7 @@ impl Content {
                     noted: usage.leftover_count,
                 })
             }
-            Self::Permission { error, .. } => error.clone().map(|error| Summary::Unread { error }),
+            Self::Permissions { error, .. } => error.clone().map(|error| Summary::Unread { error }),
             Self::Cleanup(cleanup) => Some(Summary::Text {
                 text: cleanup.reason.to_string(),
             }),
@@ -66,16 +66,15 @@ impl Content {
             Self::ThreadDiff { diffs } => count(diffs.len(), 0),
             Self::Code { references } => count(references.len(), 0),
             Self::Queue { entries } => count(entries.len(), 0),
-            Self::MachineLease(leases) => count(leases.simulators.len(), 0),
-            Self::Label { labels } => count(labels.len(), 0),
-            Self::Branch { branches } => count(branches.len(), 0),
-            Self::Commit(listed) => match listed.limit {
+            Self::MachineLeases(leases) => count(leases.simulators.len(), 0),
+            Self::Branches { branches } => count(branches.len(), 0),
+            Self::Commits(listed) => match listed.limit {
                 Some(limit) => Some(Summary::Text {
                     text: format!("{limit} commits, the most the forge lists"),
                 }),
                 None => count(listed.commits.len(), 0),
             },
-            Self::Job { jobs } => {
+            Self::Jobs { jobs } => {
                 let failed = jobs.iter().filter(|job| job.state == JobState::Failed);
                 count(jobs.len(), failed.count())
             }

@@ -67,11 +67,11 @@ impl Content {
         }
         vec![
             Self::Progress { progress },
-            Self::Blocker { blockers },
-            Self::Lease(Box::new(leases)),
-            Self::Session(Box::new(agent)),
+            Self::Blockers { blockers },
+            Self::Leases(Box::new(leases)),
+            Self::Sessions(Box::new(agent)),
             Self::Usage(Box::new(usage)),
-            Self::Permission {
+            Self::Permissions {
                 permissions: status.permissions,
                 error: status.permissions_error,
             },

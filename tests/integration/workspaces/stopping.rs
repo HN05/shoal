@@ -709,7 +709,7 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
         .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 
-    let status = fixture.section(&fixture.id("talked"), "session");
+    let status = fixture.section(&fixture.id("talked"), "sessions");
     assert_eq!(
         status["transcripts"],
         serde_json::json!([{
@@ -728,7 +728,7 @@ fn status_shows_where_each_reported_session_keeps_its_transcript() {
     fs::create_dir_all(subagent.parent().unwrap()).unwrap();
     fs::write(&transcript, "{}\n").unwrap();
     fs::write(&subagent, "{}\n").unwrap();
-    let status = fixture.section(&fixture.id("talked"), "session");
+    let status = fixture.section(&fixture.id("talked"), "sessions");
     let found = &status["transcripts"][0];
     assert_eq!(found["path"], transcript.to_str().unwrap(), "{status}");
     assert_eq!(

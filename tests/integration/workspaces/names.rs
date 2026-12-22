@@ -130,7 +130,7 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
     fixture.acknowledge("original");
     fixture.ok(&["done", &fixture.id("original")]);
     let before = fixture.space(&fixture.id("original"));
-    let before_leases = fixture.section(&fixture.id("original"), "lease");
+    let before_leases = fixture.section(&fixture.id("original"), "leases");
     let before_cleanup = fixture.section(&fixture.id("original"), "cleanup");
     assert!(
         before_cleanup["pr_watch"]["head"].is_string(),
@@ -179,7 +179,7 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
     );
     fixture.restart();
     let after = fixture.space(id);
-    let after_leases = fixture.section(id, "lease");
+    let after_leases = fixture.section(id, "leases");
     let after_cleanup = fixture.section(id, "cleanup");
     for field in ["ports", "resources"] {
         assert_eq!(after_leases[field], before_leases[field]);
@@ -321,7 +321,7 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
         };
         repaired_workspaces(&fixture, &repair_args);
         let inspection = fixture.space(id);
-        let inspection_lease = fixture.section(id, "lease");
+        let inspection_lease = fixture.section(id, "leases");
         assert_eq!(inspection["state"], "ready");
         assert_eq!(
             inspection["branch"],

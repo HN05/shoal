@@ -1271,7 +1271,7 @@ fn merge_asks_before_merging_files_changed_on_both_sides() {
         check["changed_on_both_sides"],
         serde_json::json!(["version"])
     );
-    let conflict = fixture.section(&fixture.id("worker"), "conflict");
+    let conflict = fixture.section(&fixture.id("worker"), "conflicts");
     assert_eq!(
         conflict["check"]["changed_on_both_sides"],
         serde_json::json!(["version"])

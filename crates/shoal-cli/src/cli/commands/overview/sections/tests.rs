@@ -162,34 +162,13 @@ fn a_log_tail_says_it_shows_the_end_of_the_log() {
 fn commits_the_forge_cut_at_its_limit_say_the_pr_may_have_more() {
     let commit = serde_json::json!({"id": "a".repeat(40), "subject": "Fix", "author": "agent"});
     let listed = serde_json::json!({"commits": [commit], "limit": 1});
-    let content = Content::Commit(serde_json::from_value(listed).unwrap());
+    let content = Content::Commits(serde_json::from_value(listed).unwrap());
     let lines = lines(&content, Palette::stdout(true));
     assert!(
         lines
             .last()
             .is_some_and(|line| line.contains("at most 1 commits")),
         "{lines:?}"
-    );
-}
-
-#[test]
-fn inherited_labels_say_so() {
-    let label = |name: &str, source| shoal_protocol::forge::conventions::labels::Label {
-        name: name.into(),
-        description: "Meaning".into(),
-        color: "#d73a4a".into(),
-        exclusive: false,
-        source,
-    };
-    let labels = Content::Label {
-        labels: vec![
-            label("bug", LabelSource::Repository),
-            label("area/cli", LabelSource::Inherited),
-        ],
-    };
-    assert_eq!(
-        lines(&labels, Palette::stdout(true)),
-        ["bug  Meaning", "area/cli (inherited)  Meaning"]
     );
 }
 

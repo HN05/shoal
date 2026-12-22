@@ -13,7 +13,7 @@ fn from<T: DeserializeOwned>(value: Value) -> T {
 
 fn view(sessions: Sessions) -> SessionView {
     SessionView {
-        section: Section::Session,
+        section: Section::Sessions,
         sessions,
         places: Vec::new(),
         terminal_sessions: Vec::new(),
@@ -208,5 +208,5 @@ fn terminal_sessions_and_transcripts_list_each_with_why_a_list_failed() {
 
 #[test]
 fn a_space_without_an_agent_or_sessions_says_so() {
-    assert_eq!(shown(&view(Sessions::default())), ["No session."]);
+    assert_eq!(shown(&view(Sessions::default())), ["No sessions."]);
 }

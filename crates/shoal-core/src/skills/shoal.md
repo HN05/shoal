@@ -70,7 +70,7 @@ and `--remove-sub-issue` drops one.
 status line per entity, such as `pr42  Fix login  open · checks passed`, 20 at
 a time; `--after` names where the next page starts. `shoal view s12` shows an
 entity's overview: its status line, then a line per relation and per section
-with content, such as `/progress` or `/lease`, and `shoal view s12/lease`
+with content, such as `/progress` or `/leases`, and `shoal view s12/leases`
 shows one section; `shoal view pr42/diff --after src/a.rs` pages a diff, and
 `--repo r3` reads the PR of another registered repository. A command that acts on several spaces, such as `rm`,
 acts on every member, after listing them and asking; pass `--yes` without a
@@ -212,7 +212,7 @@ higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless. It
 groups them by state: next, held with what holds it, or blocked. It leaves
 out an asleep agent's restore until an update, a message or an answer wakes
-the agent. `shoal view <space>/session` shows the state of its space's queued
+the agent. `shoal view <space>/sessions` shows the state of its space's queued
 agent.
 `shoal set [space] --priority <low|normal|urgent|0-100>` and `start --priority`
 set a space's priority, at most your own space's. `--recursive` sets the
@@ -449,13 +449,13 @@ shoal alert list      # Your alerts; --unread, --space S, --all
   and last sync, and any space's parent and the worktrees it reads;
 - `status s3/pr` and `status s3/i` give the state of its PRs and issues, and
   `view pr12` their checks and reviews;
-- `/session` names its agent, mode, turn, sleep, restart, queued launch and
+- `/sessions` names its agent, mode, turn, sleep, restart, queued launch and
   retries, with its terminal sessions and transcripts;
 - `/usage` lists its executions, leftover processes, latest turn and CI jobs;
-- `/lease` its holds, ports, resources, simulators and containers;
+- `/leases` its holds, ports, resources, simulators and containers;
 - `/cleanup` why cleanup keeps it, its completion and the PR watch that keeps
   it, in `pr_watch`;
-- `/permission`, `/diff`, `/conflict`, `/progress` and `/file` the rest.
+- `/permissions`, `/diff`, `/conflicts`, `/progress` and `/files` the rest.
 
 `list --json` gives each space's record. `list` and status lines show the
 `agent_state` that agents' hooks report: `working`, `waiting` or `idle`. `list` leaves out hidden spaces, such as a
@@ -590,7 +590,7 @@ each turn. Shoal refuses Claude Code's own timer tools, since Shoal's stops
 end their timers.
 
 A coordinator puts a space below to sleep with `shoal sleep <space>`. `list`
-and `view <space>/session` show an agent that Shoal stopped on its own as asleep, with why
+and `view <space>/sessions` show an agent that Shoal stopped on its own as asleep, with why
 and what wakes it. An agent that `shoal stop` stopped, or that quit, stays
 stopped until `shoal resume`.
 
@@ -726,7 +726,7 @@ from the forge, with the same login.
 
 A space's permissions come from its agent's mode in config. Each is no wider
 than the same permission of the space above. Each key that a `--permission`
-given to the agent sets then takes that value. `shoal view <space>/permission`
+given to the agent sets then takes that value. `shoal view <space>/permissions`
 lists the space's permissions, each with where it comes from. A command that acts on a
 space below uses your own permissions.
 

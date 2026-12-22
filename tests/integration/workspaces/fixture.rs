@@ -466,7 +466,7 @@ pub(crate) const SLEEPING_AGENT: &str =
     "[agents.profiles.pi]\ncommand = ['sh', '-c', 'echo agent ran; exec sleep 600']\n";
 
 pub(crate) fn sessions(fixture: &Fixture, workspace: &str) -> Vec<String> {
-    fixture.section(&fixture.id(workspace), "session")["terminal_sessions"]
+    fixture.section(&fixture.id(workspace), "sessions")["terminal_sessions"]
         .as_array()
         .unwrap()
         .iter()

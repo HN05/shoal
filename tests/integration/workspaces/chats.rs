@@ -411,7 +411,7 @@ fn a_chat_s_overview_leaves_out_the_fields_a_worktree_has() {
     let overview = fixture.overview(&chat);
     assert_eq!(overview["line"]["line"]["chat"], true, "{overview}");
     assert_eq!(overview["fields"].get("worktree"), None, "{overview}");
-    let session = fixture.section(&chat, "session");
+    let session = fixture.section(&chat, "sessions");
     assert_eq!(
         session["terminal_sessions"],
         serde_json::json!([]),

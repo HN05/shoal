@@ -273,12 +273,13 @@ authority. See [label commands](../reference/workspaces.md#labels).
 
 ### Overviews and sections
 
-A section is content an entity holds that is only shown, a singular word
-that ends a view: `s12/progress`. `shoal-selectors` holds the closed set of
-sections and which kinds hold each, so a section a kind does not hold is
-refused before anything resolves. `shoal-protocol`'s closed `Content` type has
-one variant per section with its typed payload, and each sums up as a count or
-a line for an overview.
+A section is content an entity holds that is only shown, a word that ends a
+view: `s12/progress`. A collection takes a plural word, such as `files`, and
+an individual concept a singular one, such as `diff`. `shoal-selectors`
+holds the closed set of sections and which kinds hold each, so a section a
+kind does not hold is refused before anything resolves. `shoal-protocol`'s
+closed `Content` type has one variant per section with its typed payload,
+and each sums up as a count or a line for an overview.
 
 The daemon answers `view` of one entity through two requests. An overview
 holds the entity's status line, how many entities each relation holds, which

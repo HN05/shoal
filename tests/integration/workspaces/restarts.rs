@@ -155,7 +155,7 @@ fn restart_gives_a_workspaces_agent_permissions() {
         let status = fixture.space(&fixture.id("narrowed"));
         assert_eq!(&status["narrowing"], given, "{args:?}: {status}");
     }
-    let status = fixture.section(&fixture.id("narrowed"), "permission");
+    let status = fixture.section(&fixture.id("narrowed"), "permissions");
     assert_eq!(
         status["permissions"]["merge"]["value"], "direct",
         "{status}"

@@ -177,7 +177,7 @@ fn stop_saves_agents_and_commands_preserving_work_and_leases() {
 
     let after = fixture.space(&fixture.id("stopped"));
     assert_eq!(after["state"], before["state"]);
-    let leases = fixture.section(&fixture.id("stopped"), "lease");
+    let leases = fixture.section(&fixture.id("stopped"), "leases");
     assert_eq!(leases["ports"].as_array().unwrap().len(), 1, "{leases}");
     let usage = fixture.section(&fixture.id("stopped"), "usage");
     assert!(

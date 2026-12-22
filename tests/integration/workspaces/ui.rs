@@ -569,7 +569,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     assert_eq!(fixture.section(&id, "diff")["total"], 2);
     let usage = fixture.section(&id, "usage");
     assert_eq!(usage["executions"].as_array().unwrap().len(), 1);
-    let leases = fixture.section(&id, "lease");
+    let leases = fixture.section(&id, "leases");
     assert_eq!(leases["ports"].as_array().unwrap().len(), 1);
     assert_eq!(leases["resources"].as_array().unwrap().len(), 2);
     assert_eq!(leases["simulators"], serde_json::json!([]));
@@ -704,12 +704,12 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
     let sections: Vec<&str> = (overview["sections"].as_array().unwrap().iter())
         .filter_map(|section| section["section"].as_str())
         .collect();
-    assert!(sections.contains(&"lease"), "{overview}");
+    assert!(sections.contains(&"leases"), "{overview}");
 
-    let lease = fixture.ok(&["view", &format!("{space}/lease")]);
-    assert_eq!(lease["section"], "lease", "{lease}");
+    let lease = fixture.ok(&["view", &format!("{space}/leases")]);
+    assert_eq!(lease["section"], "leases", "{lease}");
     assert_eq!(lease["ports"][0]["name"], "web", "{lease}");
-    let refused = fixture.run(&["view", &format!("{space}/commit")]);
+    let refused = fixture.run(&["view", &format!("{space}/commits")]);
     assert!(!refused.status.success(), "{}", printed(&refused));
 
     git(
@@ -726,7 +726,7 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
         (parent, Some(name)),
     ] {
         let mut command = fixture.command();
-        command.args(["--json", "view", "pr7/commit"]);
+        command.args(["--json", "view", "pr7/commits"]);
         command.args(repo.map(|repo| ["--repo", repo]).into_iter().flatten());
         let pr = command.current_dir(directory).output().unwrap();
         // The test forge has no fixture for the commits, so the read
@@ -756,7 +756,7 @@ fn status_keeps_shared_state_when_the_worktree_is_missing() {
     let id = fixture.id("missing-status");
     let space = fixture.space(&id);
     assert_eq!(space["name"], "missing-status");
-    let leases = fixture.section(&id, "lease");
+    let leases = fixture.section(&id, "leases");
     assert_eq!(leases["ports"].as_array().unwrap().len(), 1);
     let diff = fixture.run(&["view", &format!("s{}/diff", space["number"])]);
     assert!(!diff.status.success(), "{}", printed(&diff));

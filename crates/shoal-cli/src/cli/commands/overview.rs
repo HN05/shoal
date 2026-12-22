@@ -65,17 +65,17 @@ pub(super) async fn show(
                 }
             })?;
         }
-        Some(Section::Session) if let Selector::Space(number) = selector => {
+        Some(Section::Sessions) if let Selector::Space(number) = selector => {
             let content = crate::client::overviews::section(
                 &ctx.paths,
                 selector,
-                Section::Session,
+                Section::Sessions,
                 context,
                 repository,
                 page.limit,
                 page.after,
             );
-            let Content::Session(agent) = content.await? else {
+            let Content::Sessions(agent) = content.await? else {
                 bail!("the daemon answered a session section with another section");
             };
             let view = sessions::view(ctx, number, *agent).await?;
@@ -185,17 +185,17 @@ fn summary_text(summary: &SectionSummary, palette: Palette) -> String {
 /// A section's count in its own words, with what its noted items are.
 fn count_text(section: Section, count: usize, noted: usize) -> String {
     let (one, many, noted_as) = match section {
-        Section::Blocker => ("blocker", "blockers", ""),
-        Section::Conflict => (
+        Section::Blockers => ("blocker", "blockers", ""),
+        Section::Conflicts => (
             "file changed on both sides",
             "files changed on both sides",
             "conflicting",
         ),
-        Section::Edit => ("edit", "edits", "mixed"),
-        Section::Checkpoint => ("checkpoint", "checkpoints", ""),
-        Section::File => ("attached file", "attached files", ""),
-        Section::Lease => ("lease", "leases", ""),
-        Section::Session => ("session", "sessions", ""),
+        Section::Edits => ("edit", "edits", "mixed"),
+        Section::Checkpoints => ("checkpoint", "checkpoints", ""),
+        Section::Files => ("attached file", "attached files", ""),
+        Section::Leases => ("lease", "leases", ""),
+        Section::Sessions => ("session", "sessions", ""),
         Section::Usage => ("execution", "executions", "leftover processes"),
         Section::Config => ("config file", "config files", ""),
         _ => ("item", "items", "noted"),

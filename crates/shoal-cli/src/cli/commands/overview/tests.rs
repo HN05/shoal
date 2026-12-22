@@ -43,7 +43,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
                 },
             },
             SectionSummary {
-                section: Section::Edit,
+                section: Section::Edits,
                 summary: Summary::Count {
                     count: 14,
                     noted: 3,
@@ -59,7 +59,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
             "  /s         2 spaces, 1 blocked or waiting",
             "  /pr        1 PR",
             "  /progress  #4450 merged",
-            "  /edit      14 edits, 3 mixed",
+            "  /edits     14 edits, 3 mixed",
         ]
     );
 }
@@ -67,7 +67,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
 #[test]
 fn a_section_that_could_not_be_read_says_why() {
     let summary = SectionSummary {
-        section: Section::Conflict,
+        section: Section::Conflicts,
         summary: Summary::Unread {
             error: "the worktree is missing".into(),
         },

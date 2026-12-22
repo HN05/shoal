@@ -109,9 +109,16 @@ fn chat_status() -> SpaceStatus {
 fn a_failed_session_read_leaves_the_other_status_sections_readable() {
     let unreadable = Err(anyhow::anyhow!("the config file is unreadable"));
     let held = held_sections(chat_status(), Vec::new(), unreadable);
-    assert!(held.iter().any(|(section, _)| *section == Section::Session));
+    assert!(
+        held.iter()
+            .any(|(section, _)| *section == Section::Sessions)
+    );
     for (section, content) in &held {
         let read = content.is_ok();
-        assert_eq!(read, *section != Section::Session, "{section}: {content:?}");
+        assert_eq!(
+            read,
+            *section != Section::Sessions,
+            "{section}: {content:?}"
+        );
     }
 }

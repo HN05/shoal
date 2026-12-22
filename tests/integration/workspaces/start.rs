@@ -2282,7 +2282,7 @@ fn start_gives_the_agent_permissions_and_records_them() {
         serde_json::json!({"push": "propose", "merge": "direct"}),
         "{narrowed}"
     );
-    let section = fixture.section(&fixture.id("narrowed"), "permission");
+    let section = fixture.section(&fixture.id("narrowed"), "permissions");
     for (key, value) in [("push", "propose"), ("merge", "direct")] {
         let permission = &section["permissions"][key];
         assert_eq!(

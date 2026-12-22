@@ -61,23 +61,22 @@ impl<'a> ThreadReads<'a> {
                 })
             }
             section @ (Section::Progress
-            | Section::Blocker
+            | Section::Blockers
             | Section::Log
-            | Section::Conflict
-            | Section::Edit
-            | Section::Checkpoint
-            | Section::File
-            | Section::Lease
-            | Section::Session
+            | Section::Conflicts
+            | Section::Edits
+            | Section::Checkpoints
+            | Section::Files
+            | Section::Leases
+            | Section::Sessions
             | Section::Usage
-            | Section::Permission
+            | Section::Permissions
             | Section::Cleanup
             | Section::Config
             | Section::Queue
-            | Section::Label
-            | Section::Branch
-            | Section::Commit
-            | Section::Job) => bail!("a thread holds no {section}"),
+            | Section::Branches
+            | Section::Commits
+            | Section::Jobs) => bail!("a thread holds no {section}"),
         }
     }
 }

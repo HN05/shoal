@@ -44,11 +44,11 @@ impl<'a> SpaceReads<'a> {
         self.readable().await?;
         match section {
             Section::Progress
-            | Section::Blocker
-            | Section::Lease
-            | Section::Session
+            | Section::Blockers
+            | Section::Leases
+            | Section::Sessions
             | Section::Usage
-            | Section::Permission
+            | Section::Permissions
             | Section::Cleanup => {
                 let (_, held) = self.status_sections().await?;
                 let mut held = held.into_iter().filter(|(read, _)| *read == section);
@@ -57,10 +57,10 @@ impl<'a> SpaceReads<'a> {
                 content
             }
             Section::Log => self.log(page.limit.unwrap_or(LOG_ENTRIES)).await,
-            Section::Conflict => self.conflict().await,
-            Section::Edit => self.edits().await,
-            Section::Checkpoint => self.checkpoints().await,
-            Section::File => Ok(Content::File {
+            Section::Conflicts => self.conflict().await,
+            Section::Edits => self.edits().await,
+            Section::Checkpoints => self.checkpoints().await,
+            Section::Files => Ok(Content::Files {
                 files: self.manager.spaces.attached_files(&self.space).await?,
             }),
             Section::Diff => self.diff(page).await,
@@ -79,10 +79,9 @@ impl<'a> SpaceReads<'a> {
                 Ok(config_files(self.manager, files.await?))
             }
             Section::Queue
-            | Section::Label
-            | Section::Branch
-            | Section::Commit
-            | Section::Job
+            | Section::Branches
+            | Section::Commits
+            | Section::Jobs
             | Section::Code => bail!("a {} holds no {section}", Kind::Space.noun()),
         }
     }
@@ -176,10 +175,10 @@ impl<'a> SpaceReads<'a> {
     async fn conflict(&self) -> Result<Content> {
         let space = self.manager.spaces.find_space(&self.id).await?;
         if space.is_none_or(|space| space.is_chat()) {
-            return Ok(Content::Conflict { check: None });
+            return Ok(Content::Conflicts { check: None });
         }
         let check = (self.manager.spaces).check_conflicts(self.manager, &self.space, None);
-        Ok(Content::Conflict {
+        Ok(Content::Conflicts {
             check: Some(check.await?),
         })
     }
@@ -206,14 +205,14 @@ impl<'a> SpaceReads<'a> {
             .manager
             .coordination
             .edits(self.manager, self.caller, filter);
-        Ok(Content::Edit {
+        Ok(Content::Edits {
             edits: edits.await?,
         })
     }
 
     async fn checkpoints(&self) -> Result<Content> {
         let read = |after| self.manager.spaces.checkpoints(&self.space, after);
-        Ok(Content::Checkpoint {
+        Ok(Content::Checkpoints {
             checkpoints: every_checkpoint(read).await?,
         })
     }
@@ -233,7 +232,7 @@ fn held_sections(
     (Content::of_status(status, executions, sessions).into_iter())
         .map(|content| {
             let section = content.section();
-            match unread.take_if(|_| section == Section::Session) {
+            match unread.take_if(|_| section == Section::Sessions) {
                 Some(error) => (section, Err(error)),
                 None => (section, Ok(content)),
             }

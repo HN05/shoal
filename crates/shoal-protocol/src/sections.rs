@@ -33,32 +33,32 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         progress: Option<Progress>,
     },
-    Blocker {
+    Blockers {
         blockers: Vec<StepBlocker>,
     },
     Log {
         entries: Vec<LogEntry>,
     },
-    Conflict {
+    Conflicts {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         check: Option<ConflictCheck>,
     },
-    Edit {
+    Edits {
         edits: Vec<Edit>,
     },
-    Checkpoint {
+    Checkpoints {
         checkpoints: Vec<Checkpoint>,
     },
-    File {
+    Files {
         files: Vec<AttachedFile>,
     },
-    AlertFile {
+    AlertFiles {
         files: Vec<SentFile>,
     },
-    Lease(Box<Leases>),
-    Session(Box<Sessions>),
+    Leases(Box<Leases>),
+    Sessions(Box<Sessions>),
     Usage(Box<SpaceUsage>),
-    Permission {
+    Permissions {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permissions: Option<crate::config::permissions::Permissions>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -90,15 +90,12 @@ pub enum Content {
     Queue {
         entries: Vec<crate::model::QueueEntry>,
     },
-    MachineLease(Box<MachineLeases>),
-    Label {
-        labels: Vec<crate::forge::conventions::labels::Label>,
-    },
-    Branch {
+    MachineLeases(Box<MachineLeases>),
+    Branches {
         branches: Vec<crate::branches::ListedBranch>,
     },
-    Commit(crate::forge::activity::view::ListedCommits),
-    Job {
+    Commits(crate::forge::activity::view::ListedCommits),
+    Jobs {
         jobs: Vec<crate::forge::ci::run_view::RunJob>,
     },
     /// The log tails of a CI run's failed jobs.
@@ -287,27 +284,26 @@ impl Content {
     pub fn section(&self) -> Section {
         match self {
             Self::Progress { .. } => Section::Progress,
-            Self::Blocker { .. } => Section::Blocker,
+            Self::Blockers { .. } => Section::Blockers,
             Self::Log { .. } => Section::Log,
-            Self::Conflict { .. } => Section::Conflict,
-            Self::Edit { .. } => Section::Edit,
-            Self::Checkpoint { .. } => Section::Checkpoint,
-            Self::File { .. } | Self::AlertFile { .. } => Section::File,
-            Self::Lease(_) => Section::Lease,
-            Self::Session(_) => Section::Session,
+            Self::Conflicts { .. } => Section::Conflicts,
+            Self::Edits { .. } => Section::Edits,
+            Self::Checkpoints { .. } => Section::Checkpoints,
+            Self::Files { .. } | Self::AlertFiles { .. } => Section::Files,
+            Self::Leases(_) => Section::Leases,
+            Self::Sessions(_) => Section::Sessions,
             Self::Usage(_) => Section::Usage,
-            Self::Permission { .. } => Section::Permission,
+            Self::Permissions { .. } => Section::Permissions,
             Self::Cleanup(_) => Section::Cleanup,
             Self::Diff(_) | Self::ThreadDiff { .. } => Section::Diff,
             Self::Code { .. } => Section::Code,
             Self::Config { .. } => Section::Config,
             Self::MachineUsage(_) | Self::RunUsage { .. } => Section::Usage,
             Self::Queue { .. } => Section::Queue,
-            Self::MachineLease(_) => Section::Lease,
-            Self::Label { .. } => Section::Label,
-            Self::Branch { .. } => Section::Branch,
-            Self::Commit(_) => Section::Commit,
-            Self::Job { .. } => Section::Job,
+            Self::MachineLeases(_) => Section::Leases,
+            Self::Branches { .. } => Section::Branches,
+            Self::Commits(_) => Section::Commits,
+            Self::Jobs { .. } => Section::Jobs,
             Self::RunLog { .. } => Section::Log,
         }
     }

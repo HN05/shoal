@@ -106,7 +106,7 @@ fn an_owner_goes_on_with_the_steps_to_kinds_the_position_takes() {
 
 #[test]
 fn a_view_offers_its_owners_sections_and_no_steps() {
-    assert_eq!(texts(VIEW, "pr42/"), ["pr42/diff", "pr42/commit"]);
+    assert_eq!(texts(VIEW, "pr42/"), ["pr42/diff", "pr42/commits"]);
     assert!(
         texts(STATUS, "pr42/")
             .iter()

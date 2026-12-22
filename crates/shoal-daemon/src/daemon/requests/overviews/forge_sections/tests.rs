@@ -1,3 +1,5 @@
+use shoal_protocol::protocol::ItemMethod;
+
 use super::*;
 use crate::daemon::scope::{Access, Caller};
 use crate::daemon::test_support::{manager, repository};
