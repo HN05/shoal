@@ -42,3 +42,35 @@ async fn attaching_a_starting_launch_settles_its_workspace() -> anyhow::Result<(
     assert_eq!(f.agents.attach_workspace(&id, workspace).await?, expected);
     Ok(())
 }
+
+/// A waiting entry of `kind` in the space `space` that waits as `wait` says.
+fn waiting(id: &str, kind: &str, space: &str, wait: &str) -> crate::model::QueueEntry {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "kind": kind, "repository_id": "repo", "name": id,
+        "agent": "claude", "issue_title": null, "state": "queued",
+        "position": null, "created_at": 0, "space_id": space,
+        "wait": {"state": wait},
+    }))
+    .expect("a queue entry")
+}
+
+#[test]
+fn waiting_entries_are_numbered_past_restores_that_wait_for_updates() {
+    let mut entries = [
+        waiting("restore", "restore", "idle", "waits_for_update"),
+        waiting("tests", "command", "idle", "next"),
+        waiting("launch", "launch", "other", "next"),
+    ];
+    super::number_waiting(&mut entries);
+    let positions: Vec<_> = (entries.iter())
+        .map(|entry| (entry.id.to_string(), entry.position))
+        .collect();
+    assert_eq!(
+        positions,
+        [
+            ("restore".into(), None),
+            ("tests".into(), Some(1)),
+            ("launch".into(), Some(2))
+        ]
+    );
+}

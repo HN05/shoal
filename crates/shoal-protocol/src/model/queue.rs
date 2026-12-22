@@ -323,6 +323,18 @@ impl QueueEntry {
     pub fn waits_for_update(&self) -> bool {
         self.wait == Some(EntryWait::WaitsForUpdate)
     }
+
+    /// Whether queue listings show the entry: all but the restore of an
+    /// asleep agent, which takes no slot and holds back no work.
+    pub fn listed(&self) -> bool {
+        !self.waits_for_update()
+    }
+
+    /// Whether the entry has a place among the waiting entries, which
+    /// numbers it and counts it in the waiting total.
+    pub fn holds_a_place(&self) -> bool {
+        self.state == QueueState::Queued && self.listed()
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

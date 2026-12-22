@@ -217,10 +217,7 @@ impl Agents {
         let entries = self.queue_entries(daemon).await?;
         Ok(QueueAdmission {
             start,
-            waiting: entries
-                .iter()
-                .filter(|entry| entry.state == QueueState::Queued)
-                .count(),
+            waiting: entries.iter().filter(|entry| entry.holds_a_place()).count(),
             entry: entries.into_iter().find(|entry| entry.id == *id),
         })
     }
@@ -259,8 +256,8 @@ impl Agents {
     }
 
     /// Entries, the starting ones first and then the waiting ones in rank
-    /// order, numbered, with their rank, what blocks them and what each
-    /// waiting one waits for.
+    /// order, with their rank, what blocks them and what each waiting one
+    /// waits for, numbered once that is known.
     pub async fn queue_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         let mut entries = self.ranked_entries(daemon).await?;
         let mut readiness = self.blocker_readiness(daemon).await?;
@@ -286,6 +283,7 @@ impl Agents {
                 }
             }
         }
+        number_waiting(&mut entries);
         Ok(entries)
     }
 
@@ -317,9 +315,8 @@ impl Agents {
     }
 
     /// Entries, the starting ones first and then the waiting ones in rank
-    /// order, each waiting one numbered and with its rank, then the failed
-    /// launches. One that arrived since the rank was read goes last among
-    /// those waiting.
+    /// order, each waiting one with its rank, then the failed launches. One
+    /// that arrived since the rank was read goes last among those waiting.
     async fn ranked_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
         let ranked = self.ranked_queue(daemon).await?;
         let oneshots = self.agent_queue.waiting_oneshots();
@@ -624,7 +621,7 @@ async fn job_estimate(daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Option<
 }
 
 /// `entries` with the starting ones first and then the waiting ones in the
-/// order of `ranked`, each waiting one numbered and with its rank.
+/// order of `ranked`, each waiting one with its rank.
 fn in_rank_order(mut entries: Vec<QueueEntry>, ranked: Vec<Ranked>) -> Vec<QueueEntry> {
     let mut ranked: HashMap<QueueEntryId, (usize, QueueRank)> = (ranked.into_iter())
         .enumerate()
@@ -635,11 +632,18 @@ fn in_rank_order(mut entries: Vec<QueueEntry>, ranked: Vec<Ranked>) -> Vec<Queue
         (entry.state == QueueState::Queued, place)
     });
     let waiting = (entries.iter_mut()).filter(|entry| entry.state == QueueState::Queued);
-    for (position, entry) in waiting.enumerate() {
-        entry.position = Some(position + 1);
+    for entry in waiting {
         entry.rank = ranked.remove(&entry.id).map(|(_, rank)| rank);
     }
     entries
+}
+
+/// Number the `entries` that hold a place, in their order.
+fn number_waiting(entries: &mut [QueueEntry]) {
+    let placed = (entries.iter_mut()).filter(|entry| entry.holds_a_place());
+    for (position, entry) in placed.enumerate() {
+        entry.position = Some(position + 1);
+    }
 }
 
 mod measured;

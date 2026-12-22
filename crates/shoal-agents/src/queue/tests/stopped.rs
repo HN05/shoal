@@ -1048,3 +1048,93 @@ async fn manual_sleep_after_admission_requeues_a_daemon_restore_at_registration(
     dispatch(&fixture).await;
     assert_eq!(entry(&fixture, "loaded-agent").await.state, Queued);
 }
+
+/// Fill the only slot with a running agent, then stop the agent of a new
+/// workspace named `idle` between turns, so that its restore waits for an
+/// update. The running agent keeps its slot while the result lives.
+async fn asleep_behind_a_full_machine(
+    fixture: &Fixture,
+) -> (Workspace, (ExecutionId, tokio::sync::watch::Receiver<bool>)) {
+    limit_globally(fixture, 1);
+    let busy = fixture.workspace("busy").await;
+    let running = connected_agent(fixture, &busy).await;
+    let idle = fixture.workspace("idle").await;
+    signal_stop(fixture, &idle.id, "idle-agent").await;
+    stop(fixture, &idle.id, "idle-agent", IDLE).await;
+    dispatch(fixture).await;
+    (idle, running)
+}
+
+/// Each entry's name and position, in the queue's order.
+async fn positions(fixture: &Fixture) -> Vec<(String, Option<usize>)> {
+    let entries = fixture.agents.queue_entries(&*fixture.daemon).await;
+    (entries.unwrap().into_iter())
+        .map(|entry| (entry.name.to_string(), entry.position))
+        .collect()
+}
+
+#[tokio::test]
+async fn an_asleep_agents_restore_takes_no_place_in_the_queue() {
+    let fixture = Fixture::new().await;
+    let _asleep = asleep_behind_a_full_machine(&fixture).await;
+    let restore = entry(&fixture, "idle-agent").await;
+    assert!(
+        restore.waits_for_update() && !restore.listed(),
+        "{restore:?}"
+    );
+    let daemon = &*fixture.daemon;
+    let alone = fixture.agents.admission_of(daemon, &restore.id, false);
+    assert_eq!(alone.await.unwrap().waiting, 0);
+
+    add(&fixture, "first").await;
+    let second = add(&fixture, "second").await;
+
+    assert_eq!(second.waiting, 2);
+    assert_eq!(
+        positions(&fixture).await,
+        [
+            ("idle".into(), None),
+            ("first".into(), Some(1)),
+            ("second".into(), Some(2))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_update_lists_a_restore_still_held_for_a_slot() {
+    let fixture = Fixture::new().await;
+    let (idle, _running) = asleep_behind_a_full_machine(&fixture).await;
+    add(&fixture, "launch").await;
+
+    fixture
+        .recorded
+        .updated
+        .lock()
+        .unwrap()
+        .push(idle.id.clone());
+    dispatch(&fixture).await;
+
+    let restore = entry(&fixture, "idle-agent").await;
+    assert!(
+        restore.listed() && restore.held_by() == Some(&HeldBy::MaxHeavyAgents),
+        "{restore:?}"
+    );
+    assert_eq!(
+        positions(&fixture).await,
+        [("idle".into(), Some(1)), ("launch".into(), Some(2))]
+    );
+}
+
+#[tokio::test]
+async fn an_asleep_agents_restore_starts_by_its_id() {
+    let fixture = Fixture::new().await;
+    let _asleep = asleep_behind_a_full_machine(&fixture).await;
+    let restore = entry(&fixture, "idle-agent").await;
+    let daemon = &*fixture.daemon;
+
+    let started = fixture
+        .agents
+        .queue_start(daemon, restore.id.as_str(), false);
+
+    assert_eq!(started.await.unwrap().state, Starting);
+}
