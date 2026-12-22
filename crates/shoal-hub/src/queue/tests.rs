@@ -526,3 +526,34 @@ async fn an_event_passed_on_says_whether_it_still_goes_past_the_acting_party() -
     assert_eq!((&told.above, told.past_acting), (&SpaceId::root(), false));
     Ok(())
 }
+
+#[test]
+fn a_refused_announcement_goes_back_to_its_sender_and_a_refused_return_is_logged() {
+    use super::delivery::{Disposition, disposition};
+    use shoal_protocol::hub::notices::{Fallback, HandBack, NoticeId};
+    let hand_back = HandBack {
+        approval: "request".into(),
+        decider: SpaceId::from("far"),
+    };
+    let event = |fallback| Call::DeliverNotice {
+        id: NoticeId {
+            sender: MemberId::from("desk".to_owned()),
+            number: 1,
+        },
+        notice: Notice::Event {
+            told: crate::telling::tests::told(&[]),
+            fallback,
+        },
+    };
+    let refused = || Err(anyhow::anyhow!("space far has no agent to tell"));
+    let announced = event(Fallback::HandBack(Box::new(hand_back.clone())));
+    assert_eq!(
+        disposition(&announced, refused()),
+        Disposition::Continue(None)
+    );
+    let returned = disposition(
+        &event(Fallback::RefusedAnnouncement(Box::new(hand_back))),
+        refused(),
+    );
+    assert!(matches!(returned, Disposition::Refused(_)), "{returned:?}");
+}

@@ -1,5 +1,6 @@
 use super::*;
 use crate::telling::tests::told;
+use shoal_protocol::hub::notices::HandBack;
 
 fn id() -> NoticeId {
     NoticeId {
@@ -122,4 +123,37 @@ fn the_fallback_to_the_senders_user_preserves_the_alert_identity() {
     assert!(told.for_user);
     assert_eq!(told.delivery, original.delivery);
     assert_eq!(fallback, Fallback::Log);
+}
+
+#[test]
+fn a_refused_hand_back_returns_to_its_sender_once() {
+    let hand_back = HandBack {
+        approval: "request".into(),
+        decider: SpaceId::from("far"),
+    };
+    let notice = Notice::Event {
+        told: told(&[]),
+        fallback: Fallback::HandBack(Box::new(hand_back.clone())),
+    };
+    let Decision::Queue {
+        held, recipients, ..
+    } = decide(snapshot(), id(), notice)
+    else {
+        panic!("expected the hand back to return");
+    };
+    assert_eq!(recipients, [id().sender]);
+    let Call::DeliverNotice {
+        notice: Notice::Event { told, mut fallback },
+        ..
+    } = held.call
+    else {
+        panic!("expected an event");
+    };
+    assert_eq!(told.above, SpaceId::root());
+    assert_eq!(fallback, Fallback::RefusedAnnouncement(Box::new(hand_back)));
+    let mut again = told.clone();
+    assert_eq!(
+        event_target(None, Some(&id().sender), &mut again, &mut fallback),
+        None
+    );
 }

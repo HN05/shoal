@@ -24,6 +24,7 @@ use shoal_ids::device_ids::DeviceId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
+use shoal_protocol::hub::notices::HandBack;
 use shoal_protocol::priority::Priority;
 use shoal_protocol::{
     approvals::ApprovalRequest,
@@ -338,6 +339,10 @@ impl Approvals for Manager {
 
     fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.coordination.pass_past_decider(self, request))
+    }
+
+    fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>> {
+        Box::pin(self.coordination.hand_back_refused(self, refused))
     }
 }
 

@@ -57,11 +57,27 @@ pub enum Notice {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// What becomes of an event its recipient refuses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Fallback {
     Log,
     User,
+    HandBack(Box<HandBack>),
+    /// What the hub returns to the sender of an event whose recipient
+    /// refused a `HandBack`.
+    RefusedAnnouncement(Box<HandBack>),
+}
+
+/// An approval request's announcement to a decider on another machine,
+/// which the request's machine gives back to its user should the decider
+/// refuse it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HandBack {
+    /// The request's key, which unlike its number never names another
+    /// request.
+    pub approval: String,
+    pub decider: SpaceId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

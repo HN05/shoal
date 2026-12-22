@@ -8,7 +8,9 @@ use crate::{
 };
 use shoal_core::config::Config;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::notices::{CompletionNotice, Fallback, NoticeSequence, ThreadChange};
+use shoal_protocol::hub::notices::{
+    CompletionNotice, Fallback, HandBack, NoticeSequence, ThreadChange,
+};
 
 fn event() -> Notice {
     let mut told = told(&[]);
@@ -456,5 +458,38 @@ fn returning_without_a_completion_reopens_a_divergent_close_once() -> Result<()>
     );
     assert_eq!(take_carried_completion(&tx, &opener), None);
     assert_eq!(floor(&tx.state()), 1);
+    Ok(())
+}
+
+fn hand_back() -> HandBack {
+    HandBack {
+        approval: "request".into(),
+        decider: SpaceId::from("nowhere"),
+    }
+}
+
+#[tokio::test]
+async fn an_announcement_no_machine_takes_comes_back_to_give_its_request_back() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let hub = stand_in::hub(&root, hub_config()).await;
+    let approvals = stand_in::approvals::HandingBack::default();
+    *approvals.failing.lock().unwrap() = true;
+    let daemon = StandIn::default()
+        .without_spaces()
+        .handing_back(approvals.clone());
+    let mut told = told(&[]);
+    told.above = hand_back().decider;
+    let announcement = Notice::Event {
+        told,
+        fallback: Fallback::HandBack(Box::new(hand_back())),
+    };
+    hub.store.write(|tx| record(tx, true, announcement)).await?;
+    hub.send_outbox(&daemon).await;
+    hub.deliver_held_here(&daemon).await;
+    assert_eq!(test_support::held_calls(&hub.store.state()).len(), 1);
+    *approvals.failing.lock().unwrap() = false;
+    hub.deliver_held_here(&daemon).await;
+    assert!(test_support::held_calls(&hub.store.state()).is_empty());
+    assert_eq!(*approvals.handed.lock().unwrap(), [hand_back()]);
     Ok(())
 }

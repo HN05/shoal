@@ -86,16 +86,18 @@ pub(super) fn event_target(
         told.above = above;
         return Some(owner);
     }
-    if *fallback == Fallback::User {
-        let sender = sender?;
-        told.above = SpaceId::root();
-        told.exact = false;
-        told.past_acting = false;
-        told.for_user = true;
-        *fallback = Fallback::Log;
-        return Some(sender.clone());
-    }
-    None
+    let returned = match fallback {
+        Fallback::User => Fallback::Log,
+        Fallback::HandBack(hand_back) => Fallback::RefusedAnnouncement(hand_back.clone()),
+        Fallback::Log | Fallback::RefusedAnnouncement(_) => return None,
+    };
+    let sender = sender?;
+    told.above = SpaceId::root();
+    told.exact = false;
+    told.past_acting = false;
+    told.for_user = true;
+    *fallback = returned;
+    Some(sender.clone())
 }
 
 fn held(id: NoticeId, notice: Notice) -> Held {

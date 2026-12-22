@@ -36,7 +36,7 @@ use crate::{
 
 mod agents;
 mod alert_records;
-mod approvals;
+pub(crate) mod approvals;
 mod cut_off_jobs;
 mod files;
 mod global_config;
@@ -270,6 +270,13 @@ impl StandIn {
     pub(crate) fn telling_user(self, notifications: &Arc<Notifications>) -> Self {
         Self {
             messages: Box::new(messages::UserAlerts(notifications.clone())),
+            ..self
+        }
+    }
+
+    pub(crate) fn handing_back(self, approvals: approvals::HandingBack) -> Self {
+        Self {
+            approvals: Box::new(approvals),
             ..self
         }
     }

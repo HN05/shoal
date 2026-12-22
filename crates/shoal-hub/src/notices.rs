@@ -3,7 +3,7 @@ use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
     link::{Call, Reply},
-    notices::{Notice, NoticeId, ThreadChange},
+    notices::{Fallback, HandBack, Notice, NoticeId, ThreadChange},
     routing::ToldRecord,
 };
 use shoal_store::Write;
@@ -131,6 +131,10 @@ impl Hub {
         notice: Notice,
     ) -> Result<Reply> {
         match notice {
+            Notice::Event {
+                fallback: Fallback::RefusedAnnouncement(refused),
+                ..
+            } => Ok(hand_back(daemon, *refused).await),
             Notice::Event { told, .. } => self.deliver_event(daemon, told).await,
             Notice::Threads {
                 opener,
@@ -152,6 +156,17 @@ impl Hub {
                     }
                 }
             }
+        }
+    }
+}
+
+/// A store failure leaves the hand back for the hub to send again.
+async fn hand_back(daemon: &dyn Daemon, refused: HandBack) -> Reply {
+    match daemon.approvals().hand_back_refused(refused).await {
+        Ok(()) => Reply::Delivered,
+        Err(error) => {
+            crate::log!("hub: could not give back a refused approval request: {error:#}");
+            Reply::RetryNotice
         }
     }
 }

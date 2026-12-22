@@ -2,9 +2,10 @@ use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::notices::HandBack;
 
 use super::{
-    ApprovalRequest, DecisionStatus, Released, routing::PassedFrom, store::give_back,
+    ApprovalRequest, DecisionStatus, Released, notices, routing::PassedFrom, store::give_back,
     text::RequestText,
 };
 use crate::{
@@ -208,5 +209,16 @@ impl Coordination {
             request.notification(),
         )
         .await;
+    }
+
+    /// Give the request `refused` names back to the user from its decider
+    /// on another machine, which refused its announcement, unless it was
+    /// decided, withdrawn or routed elsewhere meanwhile.
+    pub async fn hand_back_refused(&self, daemon: &dyn Daemon, refused: HandBack) -> Result<()> {
+        let follow_ups = (self.store)
+            .write(move |tx| notices::hand_back(tx, &refused.approval, Some(&refused.decider)))
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(())
     }
 }

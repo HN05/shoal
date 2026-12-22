@@ -936,7 +936,10 @@ their alert delivery IDs. If a recipient passes an event higher, the hub
 retargets the same entry, keeping its position and expiry. The recipient says
 whether the event still goes past the party that acts in its space. On refusal
 the hub logs the failure or routes the event to the sender's user once, as the
-writer requested.
+writer requested. A refused announcement of an approval request instead
+returns to its sender, which [gives the request back to the
+user](coordination.md#in-the-callers-transaction). The hub logs a refusal of
+that return.
 
 A receiver commits the opener's sequence with the thread changes. If a
 step still awaits its order, the receiver rolls back the whole change and

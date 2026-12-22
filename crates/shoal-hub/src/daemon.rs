@@ -15,6 +15,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
+use shoal_protocol::hub::notices::HandBack;
 use shoal_protocol::{
     agent::Agent,
     alerts::AlertKind,
@@ -273,6 +274,10 @@ pub trait Approvals: Send + Sync {
     fn action_decision(&self, proposal: ActionProposal) -> BoxFuture<'_, Result<ActionDecision>>;
 
     fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
+
+    /// Give the request `refused` names back to this machine's user, since
+    /// its decider on another machine refused its announcement.
+    fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>>;
 }
 
 /// What other machines read of this machine's spaces, one space at a time.

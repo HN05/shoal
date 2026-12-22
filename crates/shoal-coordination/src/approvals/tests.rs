@@ -36,7 +36,7 @@ fn resource(mode: LockMode) -> Specification {
     })
 }
 
-fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
+pub(super) fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     seeds::ready_workspace(db, "repo", "owner", "worker")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
     Ok(())
@@ -709,7 +709,7 @@ fn renumbering_and_becoming_a_chat_reach_requests_whose_records_give_no_request(
     Ok(())
 }
 
-fn pending_port(db: &shoal_store::Write<'_>, name: &str) -> Result<ApprovalRequest> {
+pub(super) fn pending_port(db: &shoal_store::Write<'_>, name: &str) -> Result<ApprovalRequest> {
     let request = sample(&SpaceId::from("owner"), Target::Port(name.into()));
     Ok(check(db, request)?.expect("a new request waits for its decision"))
 }

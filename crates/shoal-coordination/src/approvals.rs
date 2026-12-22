@@ -3,6 +3,7 @@ mod delivery;
 pub mod gated;
 mod grants;
 mod moved;
+mod notices;
 pub mod proposals;
 pub mod routing;
 pub mod row;

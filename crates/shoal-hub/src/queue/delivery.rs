@@ -288,7 +288,7 @@ pub(crate) fn disposition(call: &Call, sent: Result<Reply>) -> Disposition {
     };
     match notice {
         Some(Notice::Event {
-            fallback: Fallback::User,
+            fallback: Fallback::User | Fallback::HandBack(_),
             ..
         }) => Disposition::Continue(None),
         Some(_) => Disposition::Refused(reason),
