@@ -28,7 +28,7 @@ pub enum FollowUp {
     Notify(Notice),
     PassOnReleased(Released),
     UserAlertsRecorded,
-    PassOnMoved(SpaceId),
+    PassOnMoved(crate::tree::reparent::passing_on::PassingOn),
 }
 
 #[derive(Debug, PartialEq)]
@@ -150,7 +150,7 @@ impl Spaces {
                 (coordination.pass_on_released(daemon.coordination_daemon(), &released)).await;
             }
             FollowUp::UserAlertsRecorded => self.notifications.recorded(),
-            FollowUp::PassOnMoved(id) => self.pass_on_moved(daemon, &id).await,
+            FollowUp::PassOnMoved(passing) => self.pass_on_moved(daemon, passing).await,
             FollowUp::Notify(notice) => {
                 (daemon.coordination().notify_space(
                     daemon.coordination_daemon(),

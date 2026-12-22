@@ -191,19 +191,32 @@ otherwise miss the space or take it. Moving a space up one level refuses
 through the same removal check.
 
 The parent link records the change, whose `parent_changed` entry the log
-shows. The same write records the alert to the space's agent, and the
-alerts to the coordinators it leaves and gains, each once. The party that
-asked for the change hears nothing. A coordinator's refusal is only
-logged. What follows runs after the commit:
+shows. The same write records:
+
+- the alert to the space's agent, and the alerts to the coordinators it
+  leaves and gains, each once. The party that asked for the change hears
+  nothing. A coordinator's refusal is only logged.
+- the work of passing on the moved spaces' requests, which reads
+  permissions and the spaces above on other machines, so it runs after the
+  commit. A later move of the space replaces it. Work that cannot read the
+  hub or reach a machine keeps the record and runs again after a growing
+  delay, from the daemon's start too. A later move whose work is also
+  kept runs it at once and starts the delay over.
+
+The work then passes on the requests:
 
 - The pending approval requests of the moved spaces go up the tree they are
   in now, past a decider that is no longer above them. A request whose
-  decider is still above them stays.
+  decider is still above them stays. Until the work runs, a decider the
+  space left may still decide its requests. The write that routes one
+  checks again that it waits and that the tree still puts its new decider
+  above it.
 - Each machine of the hub passes on the requests of its own moved spaces.
-  When a moved space runs on another machine, the space's machine waits until
-  the hub lists the space below its new parent, then tells the other
-  machines, since each reads the spaces above its own from the hub. The hub
-  holds the message for a machine that is offline.
+  When a space below the moved one runs on another machine, the moved
+  space's machine waits until the hub lists the space below its new parent,
+  then passes on its own requests and tells the other machines, since each
+  reads the spaces above that one from the hub. The hub holds the message
+  for a machine that is offline.
 
 Open threads keep their parties, which `shoal thread forward` changes.
 

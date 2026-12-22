@@ -67,6 +67,7 @@ pub static SCHEMA: Schema = Schema {
         RemovalKind::INFO,
         crate::worktree_removals::records::RemovedWorktreeKind::INFO,
         crate::lifecycle::started::StartedKind::INFO,
+        crate::tree::reparent::passing_on::PassingOnKind::INFO,
     ],
 };
 

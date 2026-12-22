@@ -441,6 +441,12 @@ pub async fn run(
         "interrupted merges",
         |manager| async move { manager.spaces.resume_merges(&manager.daemon()).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "requests left by moves",
+        |manager| async move { manager.spaces.keep_passing_on(&*manager.daemon()).await },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });

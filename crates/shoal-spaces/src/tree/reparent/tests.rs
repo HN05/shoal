@@ -4,14 +4,19 @@ use crate::stand_in::machines::Desk;
 use crate::stand_in::relay::{Telling, Told};
 use crate::stand_in::{Fixture, hub::Alone};
 use anyhow::Result;
+use backon::ExponentialBuilder;
 use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
 use shoal_core::repository::ChildRepository;
 use shoal_core::test_support::repository;
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::approval_requests::ApprovalRequestExt as _;
 use shoal_daemon_base::callers::reach::Question;
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
+use shoal_protocol::approvals::{ApprovalRequest, HoldSpecification, Specification};
+use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::notices::Notice;
@@ -19,7 +24,9 @@ use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::model::SpaceRef;
 use shoal_protocol::protocol::{ApprovalMethod, Operation};
 use shoal_store::test_support::refusals::{self, Refusal};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::model::Workspace;
 use shoal_protocol::space_names::SpaceSelector;
@@ -120,6 +127,179 @@ async fn a_move_whose_alert_the_store_refuses_leaves_the_space_where_it_was() {
     assert!(refused.is_err());
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
     assert_eq!(told(&manager, None), []);
+}
+
+fn waiting(manager: &Fixture) -> Vec<SpaceId> {
+    let all = super::passing_on::all(&manager.store.state());
+    all.into_iter().map(|passing| passing.space_id).collect()
+}
+
+/// A pending request of `space` that `decider` holds.
+async fn held_request(manager: &Fixture, space: &SpaceId, decider: &SpaceId) {
+    let specification = Specification::Hold(HoldSpecification {
+        hold: "keep".into(),
+    });
+    let mut request = ApprovalRequest::new(
+        space,
+        "hold/keep".parse().unwrap(),
+        "keep",
+        specification,
+        Lifetime::Workspace,
+        Some("keep the space"),
+    );
+    (request.key, request.decider, request.routed) = ("keep".into(), Some(decider.clone()), true);
+    (manager.store)
+        .write(move |tx| shoal_coordination::test_support::save_request(tx, &request))
+        .await
+        .unwrap();
+}
+
+async fn decider_of_request(manager: &Fixture) -> Option<SpaceId> {
+    let coordination = crate::daemon::Daemon::coordination(&**manager);
+    let request = coordination.approval_by_key("keep").await.unwrap();
+    request.expect("the request stays pending").decider
+}
+
+#[tokio::test]
+async fn a_move_keeps_the_work_on_its_requests_until_a_start_passes_them_on() {
+    let (manager, [root, middle, leaf, other], told) = joined_with_desk(true, listed(true)).await;
+    held_request(&manager, &leaf.id, &root.id).await;
+    let wanted = (manager.spaces.parent_link(&*manager, other.id.clone()))
+        .await
+        .unwrap();
+    let held = [
+        manager.spaces.space_removals.clone(),
+        manager.spaces.completed_owners.clone(),
+    ];
+    let alerting = manager.spaces.alerting(&*manager).await;
+    let moving = middle.id.clone();
+    let user = SpaceId::root();
+    // The daemon stops at the commit, before what follows the move.
+    let (_, _lost) = (manager.store)
+        .write(move |tx| super::reparent(tx, &alerting, &moving, (&wanted, &held), &user))
+        .await
+        .unwrap();
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+    assert_eq!(decider_of_request(&manager).await, Some(root.id.clone()));
+
+    let left = manager.spaces.pass_on_recorded(&*manager).await;
+
+    assert!(!left);
+    assert_ne!(decider_of_request(&manager).await, Some(root.id));
+    assert_eq!(moves_told(&told), [("desk".to_owned(), middle.id)]);
+    assert!(waiting(&manager).is_empty());
+}
+
+#[tokio::test]
+async fn a_move_the_hub_has_not_listed_passes_nothing_on_and_keeps_its_work() {
+    let (manager, [root, middle, leaf, other], told) = joined_with_desk(true, listed(false)).await;
+    held_request(&manager, &leaf.id, &root.id).await;
+
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+
+    assert_eq!(decider_of_request(&manager).await, Some(root.id));
+    assert_eq!(moves_told(&told), []);
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+    assert!(manager.spaces.pass_on_recorded(&*manager).await);
+}
+
+/// Wait for the moves' work to end, as the loop that `retries` paces runs
+/// it.
+async fn passed_on(manager: &Fixture) {
+    let hang = std::time::Instant::now() + Duration::from_secs(60);
+    while !waiting(manager).is_empty() {
+        assert!(std::time::Instant::now() < hang, "the work still waits");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn keep_passing_on(manager: &Fixture, retries: ExponentialBuilder) -> tokio::task::JoinHandle<()> {
+    let stand_in = manager.daemon.clone();
+    tokio::spawn(async move {
+        stand_in
+            .spaces
+            .keep_passing_on_with(&*stand_in, retries)
+            .await
+    })
+}
+
+#[tokio::test]
+async fn kept_work_runs_again_after_a_delay_once_the_hub_lists_the_move() {
+    let hub_lists = listed(false);
+    let (manager, [_, middle, _, other], told) = joined_with_desk(true, hub_lists.clone()).await;
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+    let quick = ExponentialBuilder::new().with_min_delay(Duration::from_millis(10));
+    let passing = keep_passing_on(&manager, quick.with_max_delay(Duration::from_millis(20)));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+
+    hub_lists.lists.store(true, Ordering::SeqCst);
+    passed_on(&manager).await;
+
+    assert_eq!(moves_told(&told), [("desk".to_owned(), middle.id)]);
+    passing.abort();
+}
+
+#[tokio::test]
+async fn a_wake_runs_kept_work_before_its_delay_ends() {
+    let hub_lists = listed(false);
+    let (manager, [_, middle, _, other], told) = joined_with_desk(true, hub_lists.clone()).await;
+    let hourly = ExponentialBuilder::new().with_min_delay(Duration::from_secs(60 * 60));
+    let passing = keep_passing_on(&manager, hourly);
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+
+    hub_lists.lists.store(true, Ordering::SeqCst);
+    manager.spaces.signals.wake(Wake::MovedRequests.into());
+    passed_on(&manager).await;
+
+    assert_eq!(moves_told(&told), [("desk".to_owned(), middle.id)]);
+    passing.abort();
+}
+
+/// Wait until a machine has asked the hub `times` in all.
+async fn asked(listing: &Listing, times: usize) {
+    let hang = std::time::Instant::now() + Duration::from_secs(60);
+    while listing.asked.load(Ordering::SeqCst) < times {
+        assert!(
+            std::time::Instant::now() < hang,
+            "the work was not tried again"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_wake_starts_the_delay_of_kept_work_over() {
+    let hub_lists = listed(false);
+    let (manager, [_, middle, _, other], _) = joined_with_desk(true, hub_lists.clone()).await;
+    // A first delay of 20 ms, then one of an hour.
+    let growing = ExponentialBuilder::new()
+        .with_min_delay(Duration::from_millis(20))
+        .with_factor(180_000.0)
+        .with_max_delay(Duration::from_secs(2 * 60 * 60));
+    let passing = keep_passing_on(&manager, growing);
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+    // The move's own try, the woken one, and one after the first delay.
+    asked(&hub_lists, 3).await;
+
+    manager.spaces.signals.wake(Wake::MovedRequests.into());
+
+    asked(&hub_lists, 5).await;
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+    passing.abort();
 }
 
 #[tokio::test]
@@ -232,6 +412,7 @@ struct Far {
     far: SpaceRef,
     refused: Arc<Mutex<Option<SpaceId>>>,
     below: bool,
+    listed: Arc<Listing>,
 }
 
 impl Far {
@@ -303,7 +484,9 @@ impl Hub for Far {
     }
 
     fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
-        Box::pin(async { true })
+        self.listed.asked.fetch_add(1, Ordering::SeqCst);
+        let listed = self.listed.lists.load(Ordering::SeqCst);
+        Box::pin(async move { listed })
     }
 
     fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
@@ -394,6 +577,7 @@ async fn with_far(
             far: Far::far(),
             refused: held.clone(),
             below: false,
+            listed: listed(true),
         });
     })
     .await;
@@ -461,7 +645,22 @@ async fn a_parent_elsewhere_that_refuses_the_space_leaves_it_where_it_was() {
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
 }
 
-async fn joined_with_desk(below: bool) -> (Fixture, [Workspace; 4], Told) {
+/// Whether the hub lists where the moved space went, and how often a
+/// machine asked.
+#[derive(Default)]
+struct Listing {
+    lists: AtomicBool,
+    asked: AtomicUsize,
+}
+
+fn listed(lists: bool) -> Arc<Listing> {
+    Arc::new(Listing {
+        lists: AtomicBool::new(lists),
+        ..Listing::default()
+    })
+}
+
+async fn joined_with_desk(below: bool, listed: Arc<Listing>) -> (Fixture, [Workspace; 4], Told) {
     let told = Told::default();
     let telling = told.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
@@ -470,6 +669,7 @@ async fn joined_with_desk(below: bool) -> (Fixture, [Workspace; 4], Told) {
             far: Far::far(),
             refused: Arc::default(),
             below,
+            listed: listed.clone(),
         });
         supplied.machines = Box::new(Desk);
         supplied.relay = Box::new(Telling(telling.clone()));
@@ -492,7 +692,7 @@ fn moves_told(told: &Told) -> Vec<(String, SpaceId)> {
 
 #[tokio::test]
 async fn a_move_with_a_space_below_it_elsewhere_tells_the_other_machines() {
-    let (manager, [_, middle, _, other], told) = joined_with_desk(true).await;
+    let (manager, [_, middle, _, other], told) = joined_with_desk(true, listed(true)).await;
 
     (manager.spaces)
         .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
@@ -504,7 +704,7 @@ async fn a_move_with_a_space_below_it_elsewhere_tells_the_other_machines() {
 
 #[tokio::test]
 async fn a_move_with_nothing_below_it_elsewhere_tells_no_machine() {
-    let (manager, [_, middle, _, other], told) = joined_with_desk(false).await;
+    let (manager, [_, middle, _, other], told) = joined_with_desk(false, listed(true)).await;
 
     (manager.spaces)
         .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())

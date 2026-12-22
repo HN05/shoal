@@ -12,7 +12,8 @@
 // user decides what no space above may. Resource grants, which a workspace
 // keeps for later acquisitions by design, issue and PR proposals, the
 // `decide` permission, other machines and the gate's limit of three denials
-// are left out.
+// are left out. A reparent moves the workspace to the top level, away from
+// its parent, once.
 module approvals {
   // ---- The command and who decides it
 
@@ -64,6 +65,11 @@ module approvals {
     parentAgent: bool,
     // The parent holds the permission that governs the command at `direct`.
     parentDirect: bool,
+    // A reparent moved the workspace to the top level, so its parent is no
+    // longer above it, and recorded the work of passing its requests on,
+    // which the store keeps until the work ends.
+    moved: bool,
+    passingOn: bool,
     // The workspace's head, and the commit the remote's ref holds, -1 for
     // none. Commits follow one another, so a push of a lower commit than the
     // remote holds is no fast-forward.
@@ -107,6 +113,8 @@ module approvals {
     gated: gated,
     parentAgent: parentAgent,
     parentDirect: parentDirect,
+    moved: false,
+    passingOn: false,
     head: 0,
     remote: -1,
     requests: Map(),
@@ -218,10 +226,10 @@ module approvals {
   pure def mayDecide(s: State, k: int): bool =
     s.kind != Push or (claimFree(s) and not(runsPush(s, k)))
 
-  // `nearest_holder`: the parent's agent where it holds the permission,
-  // else the user.
+  // `nearest_holder`: the parent's agent where it is above the workspace
+  // and holds the permission, else the user.
   pure def nearest(s: State): Decider =
-    if (s.parentAgent and s.parentDirect) ParentDecides else UserDecides
+    if (not(s.moved) and s.parentAgent and s.parentDirect) ParentDecides else UserDecides
 
   // ---- The agent's command
 
@@ -338,6 +346,26 @@ module approvals {
   action parentStarts = all {
     not(st.parentAgent),
     st' = { ...st, parentAgent: true },
+  }
+
+  // `tree::reparent`: the write that moves the workspace records the work of
+  // passing its requests on.
+  action reparents = all {
+    not(st.moved),
+    st' = { ...st, moved: true, passingOn: true },
+  }
+
+  // `pass_on_moved`, after the commit or from the daemon's start: a request
+  // still pending with the parent, which is no longer above, passes on to
+  // the user, and the work ends. A run that fails keeps the record and runs
+  // again, so the spec models only the run that succeeds.
+  action movedRequestsPassOn = all {
+    st.passingOn,
+    val passed = st.requests.keys().mapBy(k => {
+      val r = st.requests.get(k)
+      if (r.status == Pending and r.routed and r.decider == ParentDecides) { ...r, decider: UserDecides } else r
+    })
+    st' = { ...st, passingOn: false, requests: passed },
   }
 
   // ---- Decisions
@@ -519,6 +547,8 @@ module approvals {
     agentCommits,
     parentStops,
     parentStarts,
+    reparents,
+    movedRequestsPassOn,
     daemonRestarts,
     nondet k = KEYS.oneOf()
     any {
@@ -589,6 +619,11 @@ module approvals {
   val aPushLeavesTheGate = every(st, r =>
     (r.status == Pending and r.gate == Deciding) implies r.operation == -1)
 
+  // Once a move's work ends, no request waits for the parent the workspace
+  // left.
+  val aMoveLeavesNoRequestWithTheOldParent = (st.moved and not(st.passingOn)) implies
+    every(st, r => (r.status == Pending and r.routed) implies r.decider != ParentDecides)
+
   val aKnownPushNeedsItsRecord = st.pushing.forall(w => {
     val worker = st.workers.get(w)
     worker.stage != Reserved implies st.requests.get(worker.request).operation == w
@@ -596,6 +631,7 @@ module approvals {
 
   val invariants = and {
     aKnownPushNeedsItsRecord,
+    aMoveLeavesNoRequestWithTheOldParent,
     approvalUsedOnce,
     usedAtItsCommit,
     usedOnlyWhenApproved,
@@ -785,4 +821,17 @@ module approvals {
       .expect(st.requests.get(0).decider == UserDecides and invariants)
       .then(parentStarts)
       .expect(st.requests.get(0).decider == UserDecides)
+
+  // A move whose daemon restarts before it passes the requests on passes
+  // them on at the start. Until then the parent still decides them, as
+  // their decider.
+  run aMovedRequestPassesOnAfterARestartTest =
+    initWith(Action, false, true, true)
+      .then(agentAsks)
+      .then(announce(0))
+      .then(reparents)
+      .then(daemonRestarts)
+      .expect(st.passingOn and st.requests.get(0).decider == ParentDecides)
+      .then(movedRequestsPassOn)
+      .expect(st.requests.get(0).decider == UserDecides and invariants)
 }

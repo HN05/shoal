@@ -1,4 +1,5 @@
 mod decide;
+pub(crate) mod passing_on;
 mod report;
 
 use crate::Spaces;
@@ -84,7 +85,8 @@ fn reparent(
     let mut follow_ups = FollowUps::default();
     if change == Change::Reparent {
         super::place_below(tx, repository_of(&tx.state(), id).as_ref(), id, wanted)?;
-        follow_ups = FollowUps::call(FollowUp::PassOnMoved(id.clone()));
+        let passing = passing_on::record(tx, id);
+        follow_ups = FollowUps::call(FollowUp::PassOnMoved(passing));
     }
     let reparented = Reparented {
         space: shoal_store::tree::space_ref_of(&tx.state(), id)
