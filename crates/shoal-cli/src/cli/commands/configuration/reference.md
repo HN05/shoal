@@ -1706,6 +1706,32 @@ method = "squash" # "merge", "rebase" or "squash"; no default
 
 See [local merges](../../../../../../docs/reference/branches.md#local-merges).
 
+#### The merge queue
+
+```toml
+[merge.queue]
+enabled = true                                  # Default: false
+label = "merge"                                 # The label that queues a PR
+batch_size = 5                                  # The most PRs one batch tests
+checks = ["ci / rust (fmt, clippy, test) (push)"] # Required with enabled = true
+```
+
+With `enabled = true`, PRs reach the default branch through a queue. A PR is
+queued while it carries `label`, added by the user's login. Shoal replays up
+to `batch_size` queued PRs onto the default branch's head by `[merge] method`,
+which must then be `"rebase"` or `"squash"`, and pushes the result as the branch `shoal/queue/<default branch>`. Once every
+commit status context that `checks` names has succeeded on that commit, the
+default branch fast-forwards to it. A batch that fails is split in half, and
+a PR whose own batch fails leaves the queue.
+
+Shoal reads `[merge.queue]` only from the `.shoal.toml` committed to the
+default branch, so every machine drives the queue alike.
+
+No machine drives the queue yet: Shoal checks these options, and PRs still
+merge as before until the queue's driver,
+[#6171](https://git.henriknordvik.com/HN05/shoal/issues/6171), lands. See
+[the merge queue](../../../../../../docs/design/links.md#the-merge-queue).
+
 ### Conflicts
 
 ```toml

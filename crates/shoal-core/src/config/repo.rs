@@ -203,6 +203,7 @@ impl RepoConfig {
         at(&["gate"], self.gate.validate())?;
         at(&["ci"], self.ci.validate())?;
         at(&["conflicts"], self.conflicts.validate())?;
+        at(&["merge"], self.merge.validate())?;
         at(&["runner"], self.runner.validate())?;
         at(
             &["ports"],

@@ -408,6 +408,20 @@
 # Push the default branch to its upstream after a local merge; --push and --no-push override it.
 # push = false
 
+# Merge PRs through a queue that tests them together on the default branch's
+# head before it moves. Shoal reads this table only from the .shoal.toml
+# committed to the default branch. No machine drives the queue yet, so PRs
+# still merge as before.
+# [merge.queue]
+# enabled = false
+# A PR is queued while it carries this label, added by your login.
+# label = "merge"
+# The most PRs one batch tests.
+# batch_size = 5
+# The commit status contexts a batch waits for; turning the queue on needs one,
+# and [merge] method "rebase" or "squash", by which the queue replays each PR.
+# checks = ["ci / rust (fmt, clippy, test) (push)"]
+
 # The gate decides an agent's requests under a permission of "gate" at once:
 # it allows one, denies it with a reason, or passes it to you for a case listed
 # in escalate. It reads this table from the repository's checkout.
