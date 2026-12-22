@@ -31,6 +31,10 @@ const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 60
 
 const HUB_ROOM: &str = "machine.max_heavy_agents = 2\n";
 
+/// A hub that runs no heavy agents, so placement sends a heavy start to the
+/// server whatever memory the server last reported.
+const NO_HUB_ROOM: &str = "machine.max_heavy_agents = 0\n";
+
 /// The hub keeps a heavy slot free whatever memory and disk the runner has,
 /// since it reads neither.
 struct Machines {
@@ -45,10 +49,14 @@ fn machines(server: &str) -> Machines {
 }
 
 fn machines_with(hub: &str, server: &str) -> Machines {
+    machines_with_hub_room(HUB_ROOM, hub, server)
+}
+
+fn machines_with_hub_room(hub_room: &str, hub: &str, server: &str) -> Machines {
     let hub = Base::start(
         home(),
         &format!(
-            "machine.availability = \"intermittent\"\n{HUB_ROOM}{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}"
+            "machine.availability = \"intermittent\"\n{hub_room}{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}"
         ),
         "app",
         &[],
@@ -133,8 +141,7 @@ const ONE_PER_REPOSITORY: &str = "machine.max_heavy_agents = 2\nagents.max_heavy
 
 #[test]
 fn an_interactive_start_placed_on_another_machine_starts_at_once() {
-    let machines = machines(ONE_PER_REPOSITORY);
-    hub_sorted_after_server(&machines);
+    let machines = machines_with_hub_room(NO_HUB_ROOM, "", ONE_PER_REPOSITORY);
     held_on_server(&machines);
     let launched = from_terminal_now(&machines, "child");
     assert!(launched.machine.is_some(), "{:?}", launched.start);
