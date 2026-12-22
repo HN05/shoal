@@ -1313,31 +1313,6 @@ proptest! {
         prop_assert!(fastest >= 1.0, "{}", report.render());
     }
 
-    /// Cores enough for every demand slow nothing, so work other than CI
-    /// jobs runs as it would without its curves, for its recorded
-    /// durations. Admission reads the CPU only for a job beside others.
-    #[test]
-    fn cores_for_every_demand_change_no_wait_or_end(
-        mut arrivals in arrivals(),
-        gib in 8..40u64,
-    ) {
-        arrivals.retain(|arrival| arrival.kind != WaitKind::Job);
-        let with = recording(gib, arrivals);
-        let without = Recording {
-            arrivals: (with.arrivals.iter().cloned())
-                .map(|arrival| Arrival { curve: None, ..arrival })
-                .collect(),
-            ..with.clone()
-        };
-
-        let paced = replay(&with, PAST_LIMITS, Estimates::Recorded);
-        let unpaced = replay(&without, PAST_LIMITS, Estimates::Recorded);
-
-        prop_assert_eq!(&paced.waits, &unpaced.waits, "{}", paced.render());
-        prop_assert_eq!(&paced.completion, &unpaced.completion, "{}", paced.render());
-        prop_assert_eq!(paced.seconds, unpaced.seconds);
-    }
-
     /// With memory for every peak at once, protection stops nothing,
     /// whichever estimates count the work.
     #[test]
@@ -1383,6 +1358,43 @@ proptest! {
         let report = replay(&recording, PAST_LIMITS, Estimates::Calibrated);
 
         prop_assert_eq!(report.protection.repeated(), 0, "{}", report.render());
+    }
+}
+
+/// Properties that replay twice per case past the limits.
+fn twice_replayed() -> proptest::test_runner::Config {
+    proptest::test_runner::Config {
+        cases: 64,
+        ..shoal_core::test_support::properties::config()
+    }
+}
+
+proptest! {
+    #![proptest_config(twice_replayed())]
+
+    /// Cores enough for every demand slow nothing, so work other than CI
+    /// jobs runs as it would without its curves, for its recorded
+    /// durations. Admission reads the CPU only for a job beside others.
+    #[test]
+    fn cores_for_every_demand_change_no_wait_or_end(
+        mut arrivals in arrivals(),
+        gib in 8..40u64,
+    ) {
+        arrivals.retain(|arrival| arrival.kind != WaitKind::Job);
+        let with = recording(gib, arrivals);
+        let without = Recording {
+            arrivals: (with.arrivals.iter().cloned())
+                .map(|arrival| Arrival { curve: None, ..arrival })
+                .collect(),
+            ..with.clone()
+        };
+
+        let paced = replay(&with, PAST_LIMITS, Estimates::Recorded);
+        let unpaced = replay(&without, PAST_LIMITS, Estimates::Recorded);
+
+        prop_assert_eq!(&paced.waits, &unpaced.waits, "{}", paced.render());
+        prop_assert_eq!(&paced.completion, &unpaced.completion, "{}", paced.render());
+        prop_assert_eq!(paced.seconds, unpaced.seconds);
     }
 
     /// A replay depends on its recording alone.
