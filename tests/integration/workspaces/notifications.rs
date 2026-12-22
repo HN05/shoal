@@ -393,6 +393,17 @@ fn the_wake_hook_exits_with_its_agent() {
 fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
     let fixture = Fixture::new();
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
+    // Claude Code's prompt hook reports the turn before it fails, which
+    // leaves the wake to the hook instead of the wrapper.
+    let started = fixture
+        .command()
+        .current_dir(&fixture.repo)
+        .env("SHOAL_SCOPE_TOKEN", fixture.chat_scope(&chat))
+        .args(["internal", "agent-state", "working"])
+        .args(["--space", &fixture.id("planning")])
+        .output()
+        .unwrap();
+    assert!(started.status.success(), "{}", printed(&started));
 
     let mut report = fixture
         .command()
@@ -450,6 +461,8 @@ fn a_chats_hooks_report_its_failed_turn_and_wake_it_for_its_messages() {
     assert_eq!(output.status.code(), Some(2), "{}", printed(&output));
     let woken = String::from_utf8(output.stderr).unwrap();
     assert!(woken.contains("Plan the next step"), "{woken}");
+    let calls = fs::read_to_string(fixture.root.path().join("zmx-calls")).unwrap();
+    assert!(!calls.contains("[\"send\""), "{calls}");
     agent.kill().unwrap();
     agent.wait().unwrap();
 }
