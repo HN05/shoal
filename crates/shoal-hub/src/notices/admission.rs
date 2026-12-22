@@ -90,6 +90,7 @@ pub(super) fn event_target(
         let sender = sender?;
         told.above = SpaceId::root();
         told.exact = false;
+        told.past_acting = false;
         told.for_user = true;
         *fallback = Fallback::Log;
         return Some(sender.clone());

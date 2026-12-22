@@ -5,7 +5,7 @@ use shoal_protocol::{
     hub::{
         link::{Call, Reply},
         notices::{Fallback, Notice},
-        routing::HeldOutcome,
+        routing::{HeldOutcome, Onward},
     },
     protocol::{Body, Response},
 };
@@ -189,7 +189,7 @@ impl Hub {
             .await
     }
 
-    async fn continue_event(&self, seq: i64, next: Option<SpaceId>) -> Result<Delivery> {
+    async fn continue_event(&self, seq: i64, next: Option<Onward>) -> Result<Delivery> {
         let own = self.own_member().await?;
         let target = self
             .store
@@ -247,7 +247,7 @@ pub(super) fn refusal(reply: &Reply) -> Option<String> {
 pub(crate) enum Disposition {
     Retry,
     WaitForOrder(SpaceId),
-    Continue(Option<SpaceId>),
+    Continue(Option<Onward>),
     Report(HeldOutcome),
     Refused(String),
     Delivered,

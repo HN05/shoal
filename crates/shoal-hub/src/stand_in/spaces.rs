@@ -46,7 +46,7 @@ impl Spaces for NoSpaces {
         Absent.user_holds(id)
     }
 
-    fn receiver_from<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
+    fn receiver_from<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async { Ok(Receiver::Here(SpaceId::root())) })
     }
 }
@@ -93,7 +93,11 @@ impl Spaces for Finds {
         Absent.user_holds(id)
     }
 
-    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
-        Absent.receiver_from(id)
+    fn receiver_from<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        past_acting: bool,
+    ) -> BoxFuture<'a, Result<Receiver>> {
+        Absent.receiver_from(id, past_acting)
     }
 }

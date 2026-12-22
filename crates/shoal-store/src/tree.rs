@@ -245,6 +245,23 @@ pub fn receiver_from(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) -> Res
     receiver(db, id, agents, 0)
 }
 
+/// Where an event goes from the party `nearest` it reaches, or past that
+/// party when `past_acting`, as an agent's event in a space without an
+/// agent of its own goes past its coordinator, which acts there. Returns
+/// whether it still goes past the nearest party, which `nearest` leaves
+/// for the machine where the tree goes on.
+pub fn past_acting(
+    db: &Read<'_>,
+    nearest: Receiver,
+    agents: &TrackedAgents,
+    past_acting: bool,
+) -> Result<(Receiver, bool)> {
+    match nearest {
+        Receiver::Here(acting) if past_acting => Ok((receiver_above(db, &acting, agents)?, false)),
+        nearest => Ok((nearest, past_acting)),
+    }
+}
+
 /// The receiver from the space `id` up, from the depth `from`: the first
 /// space there with an agent, or above `id` that this machine has not. A
 /// space this machine no longer has leads nowhere but to space 0.

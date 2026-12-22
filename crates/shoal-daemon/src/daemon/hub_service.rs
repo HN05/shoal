@@ -180,15 +180,24 @@ impl Spaces for Manager {
         Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
     }
 
-    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>> {
+    fn receiver_from<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        past_acting: bool,
+    ) -> BoxFuture<'a, Result<Receiver>> {
         Box::pin(async move {
             let (id, agents) = (id.clone(), self.spaces.tracked_agents(self).await);
-            let found = (self.store)
-                .read(move |db| tree::receiver_from(db, &id, &agents))
+            let (found, past_acting) = (self.store)
+                .read(move |db| {
+                    let nearest = tree::receiver_from(db, &id, &agents)?;
+                    shoal_store::tree::past_acting(db, nearest, &agents, past_acting)
+                })
                 .await?;
             Ok(match found {
                 tree::Receiver::Here(id) => Receiver::Here(id),
-                tree::Receiver::Elsewhere(id) => Receiver::Elsewhere(id),
+                tree::Receiver::Elsewhere(above) => {
+                    Receiver::Elsewhere(shoal_protocol::hub::routing::Onward { above, past_acting })
+                }
             })
         })
     }

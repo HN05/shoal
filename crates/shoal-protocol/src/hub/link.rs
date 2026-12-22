@@ -897,7 +897,7 @@ impl Call {
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
     RetryNotice,
-    PassNoticeUp(SpaceId),
+    PassNoticeUp(super::routing::Onward),
     Pairing(Pairing),
     Members(Overview),
     Revoked(super::Revoked),

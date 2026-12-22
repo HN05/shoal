@@ -132,6 +132,11 @@ pub struct Told {
     /// it starts, rather than going to the nearest space with an agent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exact: bool,
+    /// Whether it goes past that nearest space to the next party above:
+    /// an agent's event in a space without an agent of its own comes from
+    /// its coordinator, which acts there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub past_acting: bool,
     pub record: ToldRecord,
     /// Its delivery, which the receiving machine queues once however often
     /// it is sent: a sender that cannot tell whether it went sends it again
@@ -188,6 +193,16 @@ impl ToldRecord {
             Self::Alert { files, .. } | Self::Thread { files, .. } => files,
         }
     }
+}
+
+/// Where an event goes on from a machine whose tree ends below the
+/// nearest party it reaches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Onward {
+    pub above: SpaceId,
+    /// Whether it still goes past the nearest party there, as
+    /// [`Told::past_acting`] says.
+    pub past_acting: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

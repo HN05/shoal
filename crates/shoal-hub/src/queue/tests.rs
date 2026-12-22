@@ -472,3 +472,57 @@ async fn waiting_for_an_openers_order_only_holds_back_that_openers_changes() -> 
     assert!(held_calls(&hub.store.state()).is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn an_event_passed_on_says_whether_it_still_goes_past_the_acting_party() -> Result<()> {
+    use shoal_protocol::hub::notices::{Fallback, NoticeId};
+    let root = tempfile::tempdir()?;
+    let config = shoal_core::config::Config::from_toml("[machine.hub]\nenabled=true")?;
+    let hub = crate::stand_in::hub(&root, config).await;
+    let own = hub.own_member().await?;
+    let pending = hub
+        .store
+        .write(move |tx| {
+            let mut told = crate::telling::tests::told(&[]);
+            told.past_acting = true;
+            let call = Call::DeliverNotice {
+                id: NoticeId {
+                    sender: own.clone(),
+                    number: 7,
+                },
+                notice: Notice::Event {
+                    told,
+                    fallback: Fallback::Log,
+                },
+            };
+            let pending = Held {
+                sender: own.clone(),
+                call,
+                ..held("an event")
+            };
+            let now = UnixTime::now();
+            push(tx, &own, &pending, now, now + LIFETIME)?;
+            let (seq, _) = claim_first(tx, &own, now, &HashSet::new())?.unwrap();
+            let onward = Onward {
+                above: SpaceId::root(),
+                past_acting: false,
+            };
+            continue_event(tx, seq, &own, Some(onward))?;
+            Ok(held_calls(&tx.state()))
+        })
+        .await?;
+    let [
+        (
+            _,
+            Call::DeliverNotice {
+                notice: Notice::Event { told, .. },
+                ..
+            },
+        ),
+    ] = pending.as_slice()
+    else {
+        panic!("{pending:?}");
+    };
+    assert_eq!((&told.above, told.past_acting), (&SpaceId::root(), false));
+    Ok(())
+}

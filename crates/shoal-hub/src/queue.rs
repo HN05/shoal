@@ -10,7 +10,7 @@ use shoal_protocol::hub::{
     Member,
     link::Call,
     notices::Notice,
-    routing::{Expired, HeldOutcome, Queued},
+    routing::{Expired, HeldOutcome, Onward, Queued},
 };
 
 use crate::members::record::HubMemberKind;
@@ -328,7 +328,7 @@ fn continue_event(
     tx: &Write<'_>,
     seq: i64,
     own: &MemberId,
-    next: Option<SpaceId>,
+    next: Option<Onward>,
 ) -> Result<Option<MemberId>> {
     let state = tx.state();
     let Some(stored) = state.get::<HeldKind>(&held_key(seq)) else {
@@ -344,7 +344,10 @@ fn continue_event(
     else {
         anyhow::bail!("the held call is not an event");
     };
-    let next = next.filter(|above| above != &told.above);
+    let next = next.filter(|next| next.above != told.above).map(|next| {
+        told.past_acting = next.past_acting;
+        next.above
+    });
     let Some(target) = crate::notices::routing::event_target(
         &state,
         own,

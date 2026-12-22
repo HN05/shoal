@@ -457,6 +457,7 @@ impl Hub {
             }),
             for_user: true,
             exact: false,
+            past_acting: false,
             record: ToldRecord::Alert {
                 kind: AlertKind::StartFailed,
                 message,

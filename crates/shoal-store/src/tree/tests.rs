@@ -70,6 +70,27 @@ fn the_walk_up_stops_at_the_first_space_another_machine_runs() -> Result<()> {
 }
 
 #[test]
+fn an_event_past_the_acting_party_goes_to_the_next_one_here_or_stays_past_elsewhere() -> Result<()>
+{
+    let mut db = migrated()?;
+    let (parent, child) = child_below_parent(&mut db)?;
+    let running = TrackedAgents::of(std::slice::from_ref(&parent));
+    let nearest = receiver_from(&read(&db), &child, &running)?;
+    assert_eq!(
+        past_acting(&read(&db), nearest, &running, true)?,
+        (Receiver::Here(SpaceId::root()), false)
+    );
+    let elsewhere = SpaceId::from("elsewhere");
+    seeded(&mut db, |tx| seeds::parent(tx, &parent, &elsewhere))?;
+    let nearest = receiver_above(&read(&db), &parent, &running)?;
+    assert_eq!(
+        past_acting(&read(&db), nearest, &running, true)?,
+        (Receiver::Elsewhere(elsewhere), true)
+    );
+    Ok(())
+}
+
+#[test]
 fn a_space_this_machine_no_longer_has_reaches_space_0() -> Result<()> {
     let db = migrated()?;
     let (gone, none) = (SpaceId::from("gone"), TrackedAgents::default());

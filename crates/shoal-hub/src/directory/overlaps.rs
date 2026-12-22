@@ -192,6 +192,7 @@ fn coordinator(overlap: &Overlap, party: &Party, message: String) -> Delivery {
         }),
         for_user: true,
         exact: false,
+        past_acting: false,
         record: alert(message),
         delivery: delivery_id(overlap, &recipient),
     };
@@ -207,6 +208,7 @@ fn told_space(listed: &Listed, message: String, delivery: DeliveryId) -> Told {
         about: None,
         for_user: false,
         exact: true,
+        past_acting: false,
         record: alert(message),
         delivery,
     }

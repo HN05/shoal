@@ -99,13 +99,19 @@ pub trait Spaces: Send + Sync {
 
     fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
-    fn receiver_from<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>>;
+    /// Where an event for the space `id` goes: the nearest party from `id`
+    /// up, or the next one above it when `past_acting`.
+    fn receiver_from<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        past_acting: bool,
+    ) -> BoxFuture<'a, Result<Receiver>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Receiver {
     Here(SpaceId),
-    Elsewhere(SpaceId),
+    Elsewhere(shoal_protocol::hub::routing::Onward),
 }
 
 #[interface]

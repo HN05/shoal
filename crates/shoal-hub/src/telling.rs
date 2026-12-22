@@ -72,6 +72,7 @@ impl Hub {
             about: None,
             for_user: false,
             exact: false,
+            past_acting: false,
             record: ToldRecord::Alert {
                 kind,
                 message,
@@ -99,7 +100,14 @@ impl Hub {
     pub(super) async fn deliver_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {
         match self.event_receiver(daemon, &told).await? {
             Receiver::Here(party) => self.deliver_here(daemon, told, party).await,
-            Receiver::Elsewhere(above) => self.send_told(daemon, Told { above, ..told }).await,
+            Receiver::Elsewhere(onward) => {
+                let told = Told {
+                    above: onward.above,
+                    past_acting: onward.past_acting,
+                    ..told
+                };
+                self.send_told(daemon, told).await
+            }
         }
     }
 
@@ -117,7 +125,9 @@ impl Hub {
         if told.exact {
             return Ok(Receiver::Here(told.above.clone()));
         }
-        daemon.spaces().receiver_from(&told.above).await
+        (daemon.spaces())
+            .receiver_from(&told.above, told.past_acting)
+            .await
     }
 
     async fn deliver_here(&self, daemon: &dyn Daemon, told: Told, party: SpaceId) -> Result<()> {
@@ -231,6 +241,7 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
         }),
         for_user: event.for_user,
         exact: false,
+        past_acting: false,
         record: match event.agent {
             Some(agent) => ToldRecord::Thread {
                 kind: event.kind,
