@@ -7,6 +7,7 @@ pub use shoal_protocol::agent_tiers::{AgentTier, AgentTiers, ProfileSwitch, Spac
 
 use crate::agent::Agent;
 use crate::config::{Effective, modes::ModeName, options::Options};
+use shoal_protocol::time::UnixTime;
 
 pub const DEFAULT_SWITCH_AFTER_MINUTES: u64 = 30;
 
@@ -87,6 +88,93 @@ pub fn launch_profile(tiers: &AgentTiers, standing: &Standing<'_>) -> Option<Age
             .min_by_key(|agent| (standing.running)(agent))
             .cloned()
     })
+}
+
+/// How an agent continues on another profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Continues {
+    /// It resumes its session under a profile of its own harness.
+    Resumes,
+    /// Another harness takes its work over in a new session, through the
+    /// handoff `shoal convert agent` makes.
+    HandsOff,
+}
+
+/// A profile an agent may switch to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub agent: Agent,
+    pub continues: Continues,
+    /// It switches whatever the limit's reset: a profile of the agent's
+    /// own harness and tier, which resumes its session.
+    pub at_once: bool,
+}
+
+/// The profiles an agent on `current` may switch to under `choice`, in the
+/// order it tries them: those of its harness and tier; the rest of its
+/// tier; then each lower tier, its harness first. An agent on a profile
+/// outside the tiers counts every tier as lower, and none switches back to
+/// a higher tier. `harness` names each profile's harness.
+pub fn switch_candidates(
+    choice: &AgentChoice,
+    current: &Agent,
+    harness: &dyn Fn(&Agent) -> Option<String>,
+) -> Vec<Candidate> {
+    if choice.switch == ProfileSwitch::Off {
+        return Vec::new();
+    }
+    let own = harness(current);
+    let continues = |agent: &Agent| match own.is_some() && harness(agent) == own {
+        true => Continues::Resumes,
+        false => Continues::HandsOff,
+    };
+    let tiers = choice.tiers.tiers();
+    let from = choice.tiers.tier_of(current);
+    let mut candidates = Vec::new();
+    for (index, tier) in tiers.iter().enumerate().skip(from.unwrap_or(0)) {
+        let mut others: Vec<Candidate> = (tier.agents().iter())
+            .filter(|agent| *agent != current)
+            .map(|agent| Candidate {
+                agent: agent.clone(),
+                continues: continues(agent),
+                at_once: Some(index) == from && continues(agent) == Continues::Resumes,
+            })
+            .collect();
+        others.sort_by_key(|candidate| candidate.continues == Continues::HandsOff);
+        candidates.extend(others);
+    }
+    match choice.switch {
+        ProfileSwitch::Harness => (candidates.into_iter())
+            .filter(|candidate| candidate.continues == Continues::Resumes)
+            .collect(),
+        ProfileSwitch::Any | ProfileSwitch::Off => candidates,
+    }
+}
+
+/// What holds an agent whose next turn would meet its profile's limit.
+pub struct Limited {
+    /// When the limit lifts, where known.
+    pub until: Option<UnixTime>,
+    pub now: UnixTime,
+    /// A message from the user waits for the agent.
+    pub user_waits: bool,
+}
+
+/// The first of `candidates` that is `available` and may take the agent
+/// `limited` holds: one that switches at once, or any once the limit lifts
+/// further off than `switch_after`, at an unknown time, or while the user
+/// waits.
+pub fn switch_profile(
+    candidates: &[Candidate],
+    available: &dyn Fn(&Agent) -> bool,
+    limited: &Limited,
+    switch_after: Duration,
+) -> Option<Candidate> {
+    let far = (limited.until).is_none_or(|until| until > limited.now + switch_after);
+    let any = far || limited.user_waits;
+    (candidates.iter())
+        .find(|candidate| (candidate.at_once || any) && available(&candidate.agent))
+        .cloned()
 }
 
 #[cfg(test)]
