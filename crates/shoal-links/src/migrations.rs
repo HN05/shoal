@@ -3,7 +3,8 @@
 use shoal_store::schema::{Migration, RecordEdit, Schema, Step};
 
 use crate::issue::{
-    agents::AgentIssueKind, assignees::AssignmentKind, details::IssueKind, pooled::PooledIssueKind,
+    agent_settles::AgentSettleKind, agents::AgentIssueKind, assignees::AssignmentKind,
+    details::IssueKind, pooled::PooledIssueKind,
 };
 use crate::operations::LinkOperations;
 use crate::pr::{record::RegistrationsKind, titles::TitleKind};
@@ -28,6 +29,7 @@ pub static SCHEMA: Schema = Schema {
         IssueKind::INFO,
         AssignmentKind::INFO,
         AgentIssueKind::INFO,
+        AgentSettleKind::INFO,
         PooledIssueKind::INFO,
         RecordedKind::INFO,
         CursorKind::INFO,

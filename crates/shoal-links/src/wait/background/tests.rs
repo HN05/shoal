@@ -59,17 +59,20 @@ async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
 }
 
 async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapshot>) -> FollowUps {
-    last_read_after(relation, agents, None, reads).await.0
+    last_read_after(relation, agents, None, reads, ends_told)
+        .await
+        .0
 }
 
-/// What the last of `reads` follows up with, and [`ends_told`] once they
-/// committed.
-async fn last_read_after(
+/// What the last of `reads` follows up with, and what `kept` reads of the
+/// state once they committed.
+async fn last_read_after<T>(
     relation: Relation,
     agents: &OwnAgents,
     linked: Option<Snapshot>,
     reads: Vec<Snapshot>,
-) -> (FollowUps, Vec<String>) {
+    kept: fn(&shoal_store::State) -> T,
+) -> (FollowUps, T) {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -107,7 +110,7 @@ async fn last_read_after(
         Ok(follow_ups)
     });
     let follow_ups = follow_ups.await.unwrap();
-    (follow_ups, ends_told(&store.state()))
+    (follow_ups, kept(&store.state()))
 }
 
 fn read(fields: Value) -> Snapshot {
@@ -168,9 +171,14 @@ async fn a_pr_leaving_draft_publishes_the_spaces_progress() {
 }
 
 #[tokio::test]
-async fn a_lost_assignee_settles_the_agent_account_again() {
-    let follow_ups = last_read(vec![detailed(false, &["agent"]), detailed(false, &[])]).await;
+async fn a_lost_assignee_settles_the_agent_account_again_after_a_restart_too() {
+    let reads = vec![detailed(false, &["agent"]), detailed(false, &[])];
+    let agents = OwnAgents::default();
+    let stored = crate::issue::agent_settles::stored_requests;
+    let (follow_ups, stored) =
+        last_read_after(Relation::Opened, &agents, None, reads, stored).await;
     assert_eq!(follow_ups, FollowUps::call(FollowUp::SettleAgents(fix())));
+    assert_eq!(stored, std::collections::BTreeSet::from([fix()]));
 }
 
 #[tokio::test]
@@ -212,7 +220,8 @@ async fn an_assigned_pr_closing_in_a_space_with_its_own_agent_tells_its_coordina
     let agents = OwnAgents::new([fix()], []);
     let closed = pr().with_state(Some(SnapshotState::Closed));
     let reads = vec![pr(), closed];
-    let (follow_ups, told) = last_read_after(Relation::Assigned, &agents, None, reads).await;
+    let (follow_ups, told) =
+        last_read_after(Relation::Assigned, &agents, None, reads, ends_told).await;
     assert_eq!(follow_ups, lead_alerted());
     assert!(
         told.len() == 1 && told[0].contains("closed unmerged"),
@@ -225,7 +234,8 @@ async fn a_merge_before_the_first_background_read_counts_from_the_watchs_start()
     let agents = OwnAgents::new([fix()], []);
     let merged = pr().with_state(Some(SnapshotState::Merged));
     let reads = vec![merged];
-    let (follow_ups, told) = last_read_after(Relation::Assigned, &agents, Some(pr()), reads).await;
+    let (follow_ups, told) =
+        last_read_after(Relation::Assigned, &agents, Some(pr()), reads, ends_told).await;
     let synced = FollowUp::SyncRepository(RepositoryId::from("repo"));
     assert_eq!(follow_ups, FollowUps::call(synced).and(lead_alerted()));
     assert!(told.len() == 1 && told[0].contains("merged"), "{told:?}");
@@ -236,7 +246,8 @@ async fn an_assigned_pr_ending_in_a_space_without_its_own_agent_alerts_nobody() 
     let closed = pr().with_state(Some(SnapshotState::Closed));
     let reads = vec![pr(), closed];
     let none = OwnAgents::default();
-    let (follow_ups, told) = last_read_after(Relation::Assigned, &none, None, reads).await;
+    let (follow_ups, told) =
+        last_read_after(Relation::Assigned, &none, None, reads, ends_told).await;
     assert_eq!(follow_ups, FollowUps::default());
     assert!(told.is_empty(), "{told:?}");
 }

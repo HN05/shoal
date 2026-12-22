@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,41 @@ impl Links {
                 .notify(daemon.coordinators(), alert)
                 .await;
         }
+    }
+
+    pub async fn settle_unsettled_agents(&self, daemon: &dyn Daemon) {
+        for id in self.unsettled_agent_spaces(daemon).await {
+            self.settle_agent_assignees(daemon, &id).await;
+        }
+        for url in unworked_agent_issues(&self.store.state()) {
+            if let Err(error) = self.settle_issue_agent(daemon, &url).await {
+                log!("{}", unsettled(&url, &error));
+            }
+        }
+    }
+
+    async fn unsettled_agent_spaces(&self, daemon: &dyn Daemon) -> Vec<SpaceId> {
+        let mut unsettled = Vec::new();
+        for id in linking_spaces(&self.store.state()) {
+            match self.agents_settled(daemon, &id).await {
+                Ok(true) => {}
+                Ok(false) => unsettled.push(id),
+                Err(error) => log!("agent assignees of {id} not checked: {error:#}"),
+            }
+        }
+        unsettled
+    }
+
+    /// Whether the agent account is recorded on exactly the space's issues
+    /// that an agent works.
+    async fn agents_settled(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
+        for url in settled_here(&self.store.state(), id)? {
+            let recorded = agent_assigned_here(&self.store.state(), url.url());
+            if self.agent_works_issue(daemon, &url).await? != recorded {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub async fn settle_space_agents(
@@ -219,6 +256,10 @@ fn unsettled(url: &ItemRef, error: &anyhow::Error) -> String {
     )
 }
 
+fn linking_spaces(state: &State) -> BTreeSet<SpaceId> {
+    (details::all(state)).map(|(id, _)| id.clone()).collect()
+}
+
 pub fn settled_here(state: &State, id: &SpaceId) -> Result<Vec<ItemRef>> {
     Ok(decide::worked(details::of_space(state, id)?))
 }
@@ -251,11 +292,23 @@ pub fn forget_agent_assigned(tx: &Write<'_>, url: &str) {
 
 pub fn hand_over_agent(tx: &Write<'_>, issues: &[ItemRef]) {
     for url in issues {
-        let state = tx.state();
-        if linkers(&state, url.url()).is_empty() && !super::pooled::links_issue(&state, url.url()) {
+        if !worked_here(&tx.state(), url.url()) {
             forget_agent_assigned(tx, url.url());
         }
     }
+}
+
+/// The issues Shoal put the agent account on that no space here works, as
+/// after a crash between a space's removal and its settle.
+fn unworked_agent_issues(state: &State) -> Vec<ItemRef> {
+    (state.all::<AgentIssueKind>())
+        .filter(|issue| !worked_here(state, &issue.url))
+        .filter_map(|issue| issue.url.parse().ok())
+        .collect()
+}
+
+fn worked_here(state: &State, url: &str) -> bool {
+    !linkers(state, url).is_empty() || super::pooled::links_issue(state, url)
 }
 
 pub fn linkers(state: &State, url: &str) -> Vec<Linker> {
