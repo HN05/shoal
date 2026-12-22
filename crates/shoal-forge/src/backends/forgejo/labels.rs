@@ -1,14 +1,22 @@
 use anyhow::Result;
+use serde_json::Value;
 
-use super::Forgejo;
+use super::{Forgejo, timeline::timeline};
 use crate::{
     backends::rest::list::listed_total,
-    conventions::labels::{change::LabelWrites, uses::LabelCounts},
-    transport::{account::Account, api::encode},
+    conventions::labels::{
+        change::LabelWrites,
+        history::{self, LabelHistory},
+        uses::LabelCounts,
+    },
+    items::discussion::login,
+    transport::{account::Account, api::encode, backend::LoginHint},
 };
 use shoal_forge_types::{
     ForgeRepo,
-    conventions::labels::{LabelRefusal, uses::LabelUses},
+    conventions::labels::{LabelRefusal, history::LabelEvent, uses::LabelUses},
+    items::link::ItemKind,
+    numbers::PullNumber,
 };
 
 impl LabelWrites for Forgejo {
@@ -49,3 +57,36 @@ impl LabelCounts for Forgejo {
         })
     }
 }
+
+impl LabelHistory for Forgejo {
+    async fn label_events(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Vec<LabelEvent>> {
+        let timeline =
+            (timeline(repo, account, ItemKind::Pr, number.get()).await).hint_login(self)?;
+        (timeline.iter())
+            .filter_map(|event| label_event(event).transpose())
+            .collect()
+    }
+}
+
+/// Forgejo's timeline records a label's addition as a `label` event with the
+/// body `1` and its removal with an empty body.
+fn label_event(event: &Value) -> Result<Option<LabelEvent>> {
+    if event["type"] != "label" {
+        return Ok(None);
+    }
+    let added = event["body"] == "1";
+    history::label_event(
+        &event["label"],
+        added,
+        login(&event["user"]),
+        &event["created_at"],
+    )
+}
+
+#[cfg(test)]
+mod tests;

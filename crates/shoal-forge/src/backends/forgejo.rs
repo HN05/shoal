@@ -21,6 +21,7 @@ mod runs;
 mod sub_issues;
 mod support;
 pub(crate) mod threads;
+mod timeline;
 mod version;
 
 use super::github_rest;

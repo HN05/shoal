@@ -296,6 +296,12 @@ A count the forge cannot complete fails rather than report too few.
 After a change, the account that made it forgets its remembered reads of the
 label list, so its next read comes back in full.
 
+Shoal reads who last added a label to a PR, and when, from the PR's history.
+Forgejo and Gitea record each label added or removed in the PR's timeline,
+GitHub in its issue events and GitLab in its resource label events, each with
+the account that did it. A label removed after its latest addition has no
+adder. Bitbucket has no labels, which the `label_events` capability reports.
+
 ### Comments and reactions
 
 A comment edit changes only a comment the acting login wrote. Shoal checks that
@@ -501,6 +507,13 @@ A forge's rate limit for some requests, such as GitHub's for searches, holds
 back only those requests, never the watches and reads the others serve. A pause
 the forge puts on the whole account, such as a `Retry-After`, holds back every
 request.
+
+A list ends at its first short page, except a Forgejo timeline. Forgejo cuts a
+timeline page before it drops review code comments from it, so a short page
+can come before longer ones, and its total count header counts only the page.
+Shoal reads a timeline until its pages fall short by a page more than the PR's
+code comments, which the PR's reviews count. That slack also covers comments
+the count leaves out, such as another account's pending review comments.
 
 ### Sub-issues
 

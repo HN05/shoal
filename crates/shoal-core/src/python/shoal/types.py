@@ -8791,6 +8791,7 @@ Capability = Literal[
     "reactions",
     "revert_prs",
     "mark_merged",
+    "label_events",
     "run_jobs",
     "meaning_search",
 ]

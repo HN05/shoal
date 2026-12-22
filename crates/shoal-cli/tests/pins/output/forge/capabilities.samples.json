@@ -165,6 +165,10 @@
         "supported": true
       },
       {
+        "capability": "label_events",
+        "supported": false
+      },
+      {
         "capability": "run_jobs",
         "hint": "hint 10",
         "supported": true

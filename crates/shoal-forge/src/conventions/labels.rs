@@ -1,5 +1,6 @@
 pub mod change;
 pub mod deletion;
+pub mod history;
 pub(crate) mod uses;
 
 use anyhow::Result;

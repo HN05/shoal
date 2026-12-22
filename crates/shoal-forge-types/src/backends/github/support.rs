@@ -44,6 +44,7 @@ impl Supports for GitHub {
             | Capability::RequestChanges
             | Capability::Reactions
             | Capability::RevertPrs
+            | Capability::LabelEvents
             | Capability::MeaningSearch => Support::Supported,
         }
     }

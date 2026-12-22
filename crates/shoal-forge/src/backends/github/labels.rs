@@ -3,19 +3,57 @@ use serde_json::{Value, json};
 
 use super::GitHub;
 use crate::{
-    conventions::labels::{change::LabelWrites, uses::LabelCounts},
+    conventions::labels::{
+        change::LabelWrites,
+        history::{self, LabelHistory},
+        uses::LabelCounts,
+    },
+    items::discussion::login,
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
+        backend::LoginHint,
     },
 };
 use shoal_forge_types::{
     ForgeRepo,
-    conventions::labels::{Identified, LabelRefusal, change::LabelColor, uses::LabelUses},
+    conventions::labels::{
+        Identified, LabelRefusal, change::LabelColor, history::LabelEvent, uses::LabelUses,
+    },
+    numbers::PullNumber,
     raw::HttpMethod,
 };
 
 const USES: &str = "query($owner: String!, $name: String!, $label: String!) { repository(owner: $owner, name: $name) { label(name: $label) { issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount } } } }";
+
+impl LabelHistory for GitHub {
+    async fn label_events(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Vec<LabelEvent>> {
+        let endpoint = repo.repo_endpoint(&format!("issues/{number}/events"));
+        let events = repo.pages(account, &endpoint).await.hint_login(self)?;
+        (events.iter())
+            .filter_map(|event| label_event(event).transpose())
+            .collect()
+    }
+}
+
+fn label_event(event: &Value) -> Result<Option<LabelEvent>> {
+    let added = match event["event"].as_str() {
+        Some("labeled") => true,
+        Some("unlabeled") => false,
+        _ => return Ok(None),
+    };
+    history::label_event(
+        &event["label"],
+        added,
+        login(&event["actor"]),
+        &event["created_at"],
+    )
+}
 
 impl LabelWrites for GitHub {
     fn label_color(&self, color: &LabelColor) -> String {
@@ -59,3 +97,6 @@ fn total(connection: &Value) -> Result<u64> {
         .as_u64()
         .context("GitHub did not count the label's open issues and PRs")
 }
+
+#[cfg(test)]
+mod tests;

@@ -51,7 +51,8 @@ impl Supports for GitLab {
             | Capability::LineComments
             | Capability::ApprovePrs
             | Capability::RequestChanges
-            | Capability::Reactions => Support::Supported,
+            | Capability::Reactions
+            | Capability::LabelEvents => Support::Supported,
         }
     }
 }

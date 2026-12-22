@@ -3,10 +3,12 @@ use anyhow::Result;
 use super::Bitbucket;
 use crate::{
     capability,
-    conventions::labels::{change::LabelWrites, uses::LabelCounts},
+    conventions::labels::{change::LabelWrites, history::LabelHistory, uses::LabelCounts},
     transport::account::Account,
 };
 use shoal_forge_types::{ForgeRepo, capability::Capability, conventions::labels::uses::LabelUses};
+
+impl LabelHistory for Bitbucket {}
 
 impl LabelWrites for Bitbucket {}
 

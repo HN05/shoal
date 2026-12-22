@@ -1,5 +1,6 @@
 pub mod change;
 pub mod deletion;
+pub mod history;
 pub mod uses;
 
 use schemars::JsonSchema;

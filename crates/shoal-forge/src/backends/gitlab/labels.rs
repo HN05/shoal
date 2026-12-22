@@ -1,19 +1,58 @@
 use anyhow::{Context, Result};
+use serde_json::Value;
 
-use super::GitLab;
+use super::{GitLab, username};
 use crate::{
     backends::rest::list::listed_total,
-    conventions::labels::{change::LabelWrites, uses::LabelCounts},
+    conventions::labels::{
+        change::LabelWrites,
+        history::{self, LabelHistory},
+        uses::LabelCounts,
+    },
+    items::item::ItemSteps,
     transport::{
         account::Account,
         api::{Request, TransportRequests, encode},
+        backend::LoginHint,
     },
 };
 use shoal_forge_types::{
     ForgeRepo,
-    conventions::labels::{LabelRefusal, uses::LabelUses},
+    conventions::labels::{LabelRefusal, history::LabelEvent, uses::LabelUses},
+    items::link::ItemKind,
+    numbers::PullNumber,
     raw::HttpMethod,
 };
+
+impl LabelHistory for GitLab {
+    async fn label_events(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Vec<LabelEvent>> {
+        let pull = repo.item_endpoint(ItemKind::Pr, number.get());
+        let endpoint = format!("{pull}/resource_label_events");
+        let events = repo.pages(account, &endpoint).await.hint_login(self)?;
+        (events.iter())
+            .filter_map(|event| label_event(event).transpose())
+            .collect()
+    }
+}
+
+fn label_event(event: &Value) -> Result<Option<LabelEvent>> {
+    let added = match event["action"].as_str() {
+        Some("add") => true,
+        Some("remove") => false,
+        _ => return Ok(None),
+    };
+    history::label_event(
+        &event["label"],
+        added,
+        username(&event["user"]),
+        &event["created_at"],
+    )
+}
 
 impl LabelWrites for GitLab {
     fn label_edit_method(&self) -> HttpMethod {
@@ -56,3 +95,6 @@ impl LabelCounts for GitLab {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
