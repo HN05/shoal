@@ -8,8 +8,8 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_coordination::daemon::{
     Agents, AlertRecords, Attaching, Callers, Daemon, Entities, Files, Gate, Holds, Hub, Links,
-    Merges, Messages, PassedUp, Queue, Records, Relay, Repositories, ReviewRecords, Settings,
-    SpaceRecords, Spaces, TurnRecords,
+    Merges, Messages, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
+    Spaces, TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -424,21 +424,6 @@ impl Relay for Manager {
             self.hub
                 .ask_machine_or_hold(self, machine, operation, caller),
         )
-    }
-
-    fn pass_up<'a>(&'a self, above: SpaceId, event: PassedUp<'a>) -> BoxFuture<'a, Result<()>> {
-        let event = crate::daemon::hub_service::Event {
-            name: event.name,
-            space: event.space,
-            kind: event.kind,
-            for_user: event.for_user,
-            message: event.message,
-            agent: event.agent,
-            files: event.files,
-            wakes: event.wakes,
-            delivery: shoal_ids::delivery_ids::DeliveryId::generate(),
-        };
-        Box::pin(self.hub.pass_up(self, above, event))
     }
 
     fn mark_alerts_elsewhere<'a>(

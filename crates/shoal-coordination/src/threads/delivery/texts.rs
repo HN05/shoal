@@ -11,16 +11,12 @@ use crate::alerts::AlertKind;
 pub(in crate::threads) struct Texts {
     pub(super) kind: AlertKind,
     pub(super) agent: String,
-    switch_reminder: String,
+    pub(super) switch_reminder: String,
     pub(super) user: String,
     pub(super) references: Vec<Mention>,
 }
 
 impl Texts {
-    pub(super) fn has_switch_reminder(&self) -> bool {
-        !self.switch_reminder.is_empty()
-    }
-
     pub(super) fn for_recipient(mut self, workspace: bool) -> Self {
         if workspace {
             self.agent.push_str(&self.switch_reminder);

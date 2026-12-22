@@ -11,7 +11,7 @@ use shoal_protocol::protocol::Body;
 use super::*;
 use shoal_ids::space_ids::SpaceId;
 
-use crate::daemon::{PassedUp, Relay};
+use crate::daemon::Relay;
 use crate::stand_in::{Fixture, hub::Alone};
 
 fn member(id: &str, connected: bool) -> Member {
@@ -156,14 +156,6 @@ impl Relay for Silent {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
         Absent.ask_machine_or_hold(machine, operation, caller)
-    }
-
-    fn pass_up<'a>(
-        &'a self,
-        above: shoal_ids::space_ids::SpaceId,
-        event: PassedUp<'a>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Absent.pass_up(above, event)
     }
 
     fn mark_alerts_elsewhere<'a>(

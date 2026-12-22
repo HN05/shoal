@@ -111,3 +111,38 @@ async fn an_event_sent_again_after_its_reply_was_lost_queues_nothing() {
     let alerts = hub.notifications.list(false, 10).await.unwrap();
     assert_eq!(alerts.len(), 1, "{alerts:?}");
 }
+
+#[tokio::test]
+async fn a_thread_s_note_for_workspaces_reaches_a_workspace_s_agent_and_no_chat_s() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = crate::stand_in::hub(&root, shoal_core::config::Config::default()).await;
+    let workspace = shoal_protocol::test_support::workspace("fix", "repo", "fix", root.path());
+    let spaces = [
+        (shoal_protocol::test_support::space(&workspace), true),
+        (
+            shoal_protocol::test_support::chat("plan", None, "chat", root.path()),
+            false,
+        ),
+    ];
+    for (space, noted) in spaces {
+        let daemon = crate::stand_in::StandIn::default().having(space.clone());
+        let mut event = told(&[]);
+        event.above = space.id.clone();
+        event.record = ToldRecord::Thread {
+            kind: AlertKind::ThreadPosted,
+            agent: "Which port?".into(),
+            user: "child asks: Which port?".into(),
+            workspace_note: " Run `shoal thread switch`.".into(),
+            files: Vec::new(),
+        };
+        hub.deliver_told(&daemon, event).await.unwrap();
+        let [(id, alert)] = daemon.alerts().try_into().unwrap();
+        assert_eq!(id, space.id);
+        let expected = if noted {
+            "Which port? Run `shoal thread switch`."
+        } else {
+            "Which port?"
+        };
+        assert_eq!(alert.message, expected);
+    }
+}

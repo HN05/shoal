@@ -51,7 +51,8 @@ impl Spaces for NoSpaces {
     }
 }
 
-/// A machine that has `0` alone.
+/// A machine that has `0` and the space it holds, which takes events
+/// addressed to it.
 pub(super) struct Finds(pub(super) Space);
 
 impl Spaces for Finds {
@@ -98,6 +99,9 @@ impl Spaces for Finds {
         id: &'a SpaceId,
         past_acting: bool,
     ) -> BoxFuture<'a, Result<Receiver>> {
-        Absent.receiver_from(id, past_acting)
+        if id != &self.0.id {
+            return Absent.receiver_from(id, past_acting);
+        }
+        Box::pin(async move { Ok(Receiver::Here(id.clone())) })
     }
 }

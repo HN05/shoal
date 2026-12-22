@@ -21,23 +21,12 @@ pub struct Event<'a> {
     pub kind: AlertKind,
     pub for_user: bool,
     pub message: String,
-    pub agent: Option<String>,
     pub files: &'a [SentFile],
     pub wakes: bool,
     pub delivery: DeliveryId,
 }
 
 impl Hub {
-    pub async fn pass_up(
-        &self,
-        daemon: &dyn Daemon,
-        above: SpaceId,
-        event: Event<'_>,
-    ) -> Result<()> {
-        let told = told_above(above, event, &self.machine_name(daemon).await);
-        self.send_told(daemon, told).await
-    }
-
     /// An error leaves the event with the caller.
     pub async fn pass_up_now(
         &self,
@@ -137,7 +126,10 @@ impl Hub {
         let (agent, user) = told.record.texts();
         // Space 0's alert is the user's, who reads a thread's post as its
         // notice rather than as the commands that answer it.
-        let text = if party.is_root() { user } else { agent };
+        let text = match party.is_root() {
+            true => user,
+            false => agent + self.workspace_note(daemon, &told.record, &party).await?,
+        };
         let files = self.files_here(daemon, told.record.files()).await?;
         let alert = told_alert(&told, text, files);
         let took = (daemon.messages().alert(&party, alert, told.for_user)).await?;
@@ -156,6 +148,23 @@ impl Hub {
         (daemon.messages().alert(&told.above, alert, told.for_user))
             .await
             .map(drop)
+    }
+
+    /// The note `record` leaves the agent of the space `party` when that
+    /// space is a workspace.
+    async fn workspace_note<'r>(
+        &self,
+        daemon: &dyn Daemon,
+        record: &'r ToldRecord,
+        party: &SpaceId,
+    ) -> Result<&'r str> {
+        let note = record.workspace_note();
+        if note.is_empty() {
+            return Ok(note);
+        }
+        let space = daemon.spaces().find_space(party).await?;
+        let workspace = space.is_some_and(|space| space.worktree().is_some());
+        Ok(if workspace { note } else { "" })
     }
 
     /// Files this machine keeps itself go by their copy's path, as when an
@@ -242,19 +251,11 @@ fn told_above(above: SpaceId, event: Event<'_>, machine: &str) -> Told {
         for_user: event.for_user,
         exact: false,
         past_acting: false,
-        record: match event.agent {
-            Some(agent) => ToldRecord::Thread {
-                kind: event.kind,
-                agent,
-                user: event.message,
-                files,
-            },
-            None => ToldRecord::Alert {
-                kind: event.kind,
-                message: event.message,
-                files,
-                wakes: event.wakes,
-            },
+        record: ToldRecord::Alert {
+            kind: event.kind,
+            message: event.message,
+            files,
+            wakes: event.wakes,
         },
         delivery: event.delivery,
     }

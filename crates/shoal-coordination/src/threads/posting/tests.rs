@@ -13,12 +13,13 @@ use crate::{
     code::NewCode,
     follow_ups::{FollowUp, FollowUps},
     model::Workspace,
-    stand_in::Fixture,
+    stand_in::{Fixture, outbox::Outbox},
     threads::{
         records::{self, NewThread, Opener},
-        tests::{caller, finding, open, post, tree},
+        tests::{caller, finding, open, post, tree, tree_supplying},
     },
 };
+use shoal_protocol::hub::{notices::Fallback, routing::ToldRecord};
 
 async fn record(fixture: &Fixture, id: i64, poster: Poster, code: Vec<NewCode>) -> FollowUps {
     let records = fixture.daemon.clone();
@@ -69,8 +70,10 @@ async fn a_post_to_the_user_wakes_whoever_follows_the_user_s_alerts() {
 }
 
 #[tokio::test]
-async fn a_post_to_a_space_elsewhere_passes_its_alert_up_there() {
-    let tree = tree().await;
+async fn a_post_to_a_space_elsewhere_records_its_alert_for_the_hub_in_the_post_s_write() {
+    let outbox = Outbox::default();
+    let recorded = outbox.clone();
+    let tree = tree_supplying(|daemon| daemon.notice_records = Box::new(recorded)).await;
     let fixture = &tree.fixture;
     let (child, far) = (
         tree.child.id.clone(),
@@ -95,13 +98,23 @@ async fn a_post_to_a_space_elsewhere_passes_its_alert_up_there() {
         .unwrap();
     let poster = poster(&tree.child, Side::Opener, &Holder::Space(far.clone()));
     let follow_ups = record(fixture, id, poster, Vec::new()).await;
-    let passed: Vec<&SpaceId> = (follow_ups.calls().iter())
-        .filter_map(|call| match call {
-            FollowUp::PassUp(elsewhere) => Some(&elsewhere.to),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(passed, [&far.id]);
+    let expected = FollowUps::wake(Wake::Threads).and(FollowUps::wake(Wake::HubOutbox));
+    assert_eq!(follow_ups, expected);
+    let [(told, fallback)] = outbox.events().try_into().unwrap();
+    assert_eq!((&told.above, fallback), (&far.id, Fallback::User));
+    let ToldRecord::Thread {
+        agent,
+        workspace_note,
+        ..
+    } = &told.record
+    else {
+        panic!("{:?}", told.record);
+    };
+    assert!(agent.contains("Which port?"), "{agent}");
+    assert!(
+        workspace_note.contains("shoal thread switch"),
+        "{workspace_note}"
+    );
 }
 
 #[tokio::test]

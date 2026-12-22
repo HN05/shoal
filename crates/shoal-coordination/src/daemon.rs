@@ -31,7 +31,7 @@ use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::Mention;
 use shoal_protocol::reviews::ReviewId;
 use shoal_protocol::scope_tokens::ScopeToken;
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Written;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
 use shoal_store::{State, Write};
@@ -254,8 +254,6 @@ pub trait Relay: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
 
-    fn pass_up<'a>(&'a self, above: SpaceId, event: PassedUp<'a>) -> BoxFuture<'a, Result<()>>;
-
     fn mark_alerts_elsewhere<'a>(
         &'a self,
         machine: &'a MemberId,
@@ -269,19 +267,6 @@ pub trait Relay: Send + Sync {
         operation: Operation,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>>;
-}
-
-pub struct PassedUp<'a> {
-    pub name: &'a SpaceName,
-    pub space: &'a SpaceId,
-    pub kind: AlertKind,
-    pub for_user: bool,
-    pub message: String,
-    /// Set where it differs from `message`, which the user reads, as a
-    /// thread's post does.
-    pub agent: Option<String>,
-    pub files: &'a [SentFile],
-    pub wakes: bool,
 }
 
 #[interface]

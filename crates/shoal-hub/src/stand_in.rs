@@ -6,6 +6,7 @@ use anyhow::{Result, bail};
 use shoal_core::config::Config;
 use shoal_daemon_base::{
     Absent,
+    alerts::NewAlert,
     claims::Claims,
     config_state::ConfigState,
     gates::Gates,
@@ -280,6 +281,16 @@ impl StandIn {
         }
     }
 
+    /// A machine that has `space`, whose agent's alerts [`Self::alerts`]
+    /// lists.
+    pub(crate) fn having(self, space: Space) -> Self {
+        Self {
+            spaces: Box::new(spaces::Finds(space)),
+            messages: Box::new(messages::Agents(self.recorded.clone())),
+            ..self
+        }
+    }
+
     /// A machine that has `space` alone, which a move under way takes.
     pub(crate) fn moving(self, space: Space) -> Self {
         Self {
@@ -301,6 +312,10 @@ impl StandIn {
             packages: Box::new(packages::Unchanged(state)),
             ..self
         }
+    }
+
+    pub(crate) fn alerts(&self) -> Vec<(SpaceId, NewAlert)> {
+        self.recorded.alerts.lock().unwrap().clone()
     }
 
     pub(crate) fn resumed(&self) -> Vec<SpaceId> {
@@ -345,6 +360,7 @@ pub(crate) struct State {
     rerun: Mutex<Option<CutOffRerun>>,
     resumed: Mutex<Vec<SpaceId>>,
     cancelled: Mutex<Vec<SpaceId>>,
+    alerts: Mutex<Vec<(SpaceId, NewAlert)>>,
     /// Where the seed of each repository stands.
     seeds: Mutex<std::collections::HashMap<RepositoryId, SeedProgress>>,
 }

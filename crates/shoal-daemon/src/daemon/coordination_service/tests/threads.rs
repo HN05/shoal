@@ -674,6 +674,74 @@ async fn a_thread_without_a_kind_to_a_chat_on_an_offline_machine_is_a_question()
     assert_eq!(opened.kind, ThreadKind::Question);
 }
 
+#[tokio::test]
+async fn a_post_to_a_workspace_on_another_machine_waits_in_the_outbox_and_goes_once()
+-> anyhow::Result<()> {
+    use shoal_hub::test_support::{held_calls, send_outbox};
+    use shoal_protocol::hub::{link::Call, notices::Notice, routing::ToldRecord};
+    let tree = tree().await;
+    let manager = &tree.manager;
+    away_with_worktree_on_offline_machine(manager, Some(&tree.parent.id), true).await;
+    let away = SpaceSelector::Number(90.into());
+    let parent = caller(&tree.parent);
+    let opened = (manager.coordination.open_thread(
+        &**manager,
+        &parent,
+        ThreadOpening::named("Which port?"),
+        Some(ThreadKind::Question),
+        Some(&away),
+        &WrittenIn::HERE,
+    ))
+    .await?;
+    let notes = tree._root.path().join("notes.md");
+    std::fs::write(&notes, "8080")?;
+    let attached = vec![shoal_protocol::files::NewFile::from(notes)];
+    (manager.coordination.post_to_thread(
+        &**manager,
+        &parent,
+        full(&opened),
+        post("Which port?"),
+        attached,
+        Vec::new(),
+        Vec::new(),
+        &WrittenIn::HERE,
+    ))
+    .await?;
+    send_outbox(&manager.hub, &**manager).await;
+    send_outbox(&manager.hub, &**manager).await;
+    let held = held_calls(&manager.store.state());
+    let told: Vec<_> = (held.iter())
+        .filter_map(|(_, call)| match call {
+            Call::DeliverNotice {
+                notice: Notice::Event { told, .. },
+                ..
+            } => Some(told),
+            _ => None,
+        })
+        .collect();
+    let [told] = told.as_slice() else {
+        panic!("{held:?}");
+    };
+    assert_eq!(told.above.as_str(), "away");
+    let ToldRecord::Thread {
+        agent,
+        workspace_note,
+        files,
+        ..
+    } = &told.record
+    else {
+        panic!("{:?}", told.record);
+    };
+    assert!(agent.contains("Which port?"), "{agent}");
+    assert!(
+        workspace_note.contains("shoal thread switch"),
+        "{workspace_note}"
+    );
+    let names: Vec<_> = files.iter().map(|file| file.name.as_str()).collect();
+    assert_eq!(names, ["notes.md"]);
+    Ok(())
+}
+
 /// Start `writer`'s pending review of `workspace`, as its first comment
 /// with a severity does.
 async fn start_review(

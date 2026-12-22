@@ -45,7 +45,6 @@ impl Relay for Manager {
             kind: AlertKind::ItemActivity,
             for_user: false,
             message,
-            agent: None,
             files: &[],
             wakes: AlertKind::ItemActivity.wakes(),
             delivery,

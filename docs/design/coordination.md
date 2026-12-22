@@ -48,7 +48,10 @@ caller reads them first and passes them in. The writer queues the alert for an
 agent of this machine or records it for space 0. For a party on another
 machine, it records an event in the [outbox](hub.md#pending-daemon-notices).
 The hub passes that event on after commit, with the records of the alert's
-files. A commit thus never loses the alert, and a rollback leaves none.
+files. A commit thus never loses the alert, and a rollback leaves none. A
+thread's post to a party on another machine goes the same way. Its reminder to
+switch to the thread goes along, and the receiving machine adds it when that
+party is a workspace.
 
 An agent's event in a space without an agent of its own comes from its
 coordinator, which acts there, so the event goes to the party above that one.

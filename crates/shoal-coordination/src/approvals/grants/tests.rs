@@ -63,14 +63,6 @@ impl Relay for Listing {
         Absent.ask_machine_or_hold(machine, operation, caller)
     }
 
-    fn pass_up<'a>(
-        &'a self,
-        above: SpaceId,
-        event: crate::daemon::PassedUp<'a>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Absent.pass_up(above, event)
-    }
-
     fn mark_alerts_elsewhere<'a>(
         &'a self,
         machine: &'a shoal_ids::member_ids::MemberId,

@@ -53,7 +53,6 @@ mod user_turns;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
 pub use closing::{close, reopen};
-pub use delivery::Elsewhere;
 pub(crate) use holds::ThreadHoldKind;
 pub(crate) use location::{LocatedThread, ThreadLocation};
 pub(crate) use party_numbers::PartyNumberKind;

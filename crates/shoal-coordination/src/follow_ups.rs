@@ -4,7 +4,7 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::approvals::ApprovalRequest;
 
-use crate::{Coordination, daemon::Daemon, threads::Elsewhere};
+use crate::{Coordination, daemon::Daemon};
 
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
@@ -16,7 +16,6 @@ pub struct FollowUps {
 
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
-    PassUp(Elsewhere),
     KeepCodeVersions(RepositoryId, BTreeSet<SpaceId>),
     AnnounceApproval(Box<ApprovalRequest>),
     TellRequester(Box<ApprovalRequest>),
@@ -61,13 +60,6 @@ impl FollowUps {
     }
 }
 
-#[cfg(test)]
-impl FollowUps {
-    pub(crate) fn calls(&self) -> &[FollowUp] {
-        &self.calls
-    }
-}
-
 impl Coordination {
     /// The wakes go first, so a slow call, such as one to another machine,
     /// delays no wait here.
@@ -83,7 +75,6 @@ impl Coordination {
 
     async fn call(&self, daemon: &dyn Daemon, call: FollowUp) {
         match call {
-            FollowUp::PassUp(elsewhere) => self.pass_up_thread_alert(daemon, elsewhere).await,
             FollowUp::KeepCodeVersions(repository, spaces) => {
                 self.keep_code_versions(daemon, &repository, spaces).await;
             }

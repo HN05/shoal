@@ -160,6 +160,9 @@ pub enum ToldRecord {
         kind: AlertKind,
         agent: String,
         user: String,
+        /// What an agent that reads it in a workspace reads after `agent`.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        workspace_note: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<SentFile>,
     },
@@ -185,6 +188,13 @@ impl ToldRecord {
         match self {
             Self::Alert { message, .. } => (message.clone(), message.clone()),
             Self::Thread { agent, user, .. } => (agent.clone(), user.clone()),
+        }
+    }
+
+    pub fn workspace_note(&self) -> &str {
+        match self {
+            Self::Alert { .. } => "",
+            Self::Thread { workspace_note, .. } => workspace_note,
         }
     }
 
