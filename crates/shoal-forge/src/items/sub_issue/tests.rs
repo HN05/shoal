@@ -8,13 +8,19 @@ async fn a_forge_without_native_sub_issues_keeps_them_in_the_parents_section() {
     let server = routed(vec![
         (
             "GET",
-            "/repos/team/app/issues/4/timeline",
+            "/repos/team/app/issues/4/timeline?limit=50&page=1",
             json_reply(json!([
-                {"type": "issue_ref", "ref_issue": {"number": 1, "repository": {"full_name": "team/app"}}},
                 {"type": "issue_ref", "ref_issue": {"number": 2, "repository": {"full_name": "team/app"}}},
                 {"type": "comment_ref", "ref_issue": {"number": 3, "repository": {"full_name": "team/app"}}},
                 {"type": "issue_ref", "ref_issue": {"number": 5, "pull_request": {},
                     "repository": {"full_name": "team/app"}}},
+            ])),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/4/timeline?limit=50&page=2",
+            json_reply(json!([
+                {"type": "issue_ref", "ref_issue": {"number": 1, "repository": {"full_name": "team/app"}}},
             ])),
         ),
         (

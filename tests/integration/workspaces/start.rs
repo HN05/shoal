@@ -3043,6 +3043,8 @@ fn labelled_pull() -> Fixture {
     pull["head"]["repo"]["full_name"] = "team/project".into();
     pull["labels"] = serde_json::json!([{"name": "fix-review"}, {"name": "needs-plan"}]);
     script_api(fixture.root.path(), "repos/team/project/pulls/7", &pull);
+    let reviews = "repos/team/project/pulls/7/reviews?limit=50&page=1";
+    script_api(fixture.root.path(), reviews, &serde_json::json!([]));
     let timeline = "repos/team/project/issues/7/timeline?limit=50&page=1";
     script_api(fixture.root.path(), timeline, &serde_json::json!([]));
     install_recording_agent(&fixture, "pi");

@@ -3,7 +3,10 @@ use serde_json::Value;
 
 use crate::{
     backends::{
-        forgejo::threads::{review_comments, thread_key, threads},
+        forgejo::{
+            threads::{review_comments, thread_key, threads},
+            timeline::timeline,
+        },
         github_rest,
     },
     items::{
@@ -32,8 +35,7 @@ pub(crate) async fn details(
     let mut details = github_rest::details(&item, kind, number, repo.owner())?;
     let open = details.state == ItemState::Open;
     if let Some(pr) = details.pr.as_mut().filter(|_| open) {
-        let endpoint = repo.repo_endpoint(&format!("issues/{number}/timeline"));
-        pr.auto_merge = scheduled_merge(&repo.pages(account, &endpoint).await?);
+        pr.auto_merge = scheduled_merge(&timeline(repo, account, kind, number).await?);
     }
     Ok(details)
 }

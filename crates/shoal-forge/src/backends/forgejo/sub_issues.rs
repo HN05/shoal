@@ -1,14 +1,17 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use super::Forgejo;
+use super::{Forgejo, timeline::timeline};
 use crate::{
     items::sub_issue::SubIssues,
-    transport::{account::Account, api::TransportRequests, backend::LoginHint},
+    transport::{account::Account, backend::LoginHint},
 };
 use shoal_forge_types::{
     ForgeRepo,
-    items::{link::LinkKind, reference::ItemRef},
+    items::{
+        link::{ItemKind, LinkKind},
+        reference::ItemRef,
+    },
     numbers::IssueNumber,
 };
 
@@ -19,8 +22,8 @@ impl SubIssues for Forgejo {
         account: &Account,
         number: IssueNumber,
     ) -> Result<Vec<ItemRef>> {
-        let endpoint = repo.repo_endpoint(&format!("issues/{number}/timeline"));
-        let events = repo.pages(account, &endpoint).await.hint_login(self)?;
+        let timeline = timeline(repo, account, ItemKind::Issue, number.get()).await;
+        let events = timeline.hint_login(self)?;
         Ok((events.iter())
             .filter_map(|event| referencing_issue(repo, event))
             .collect())

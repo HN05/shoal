@@ -138,3 +138,44 @@ fn a_review_whose_comments_fail_keeps_its_body_and_the_others() {
     );
     assert_eq!(reviews[1].comments[0].id, CommentId::new(30));
 }
+
+#[tokio::test]
+async fn a_cancellation_after_a_short_timeline_page_clears_the_automatic_merge() {
+    use crate::test_support::{agent_on, json_reply, repo_on, routed};
+    use shoal_forge_types::backends::ForgeKind;
+    let server = routed(vec![
+        (
+            "GET",
+            "/repos/team/app/pulls/8/reviews",
+            json_reply(json!([{"id": 3, "comments_count": 48}])),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/8/timeline?limit=50&page=1",
+            json_reply(json!([{"type": "pull_scheduled_merge"}, {"type": "comment"}])),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/8/timeline?limit=50&page=2",
+            json_reply(json!([{"type": "pull_cancel_scheduled_merge"}])),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/8/timeline",
+            json_reply(Value::Null),
+        ),
+        (
+            "GET",
+            "/repos/team/app/pulls/8",
+            json_reply(
+                json!({"number": 8, "title": "Fix", "state": "open", "body": "Body",
+                "user": {"login": "me"}, "created_at": "2026-12-01T10:00:00Z",
+                "head": {"ref": "topic", "sha": "head"}, "base": {"ref": "main"}}),
+            ),
+        ),
+    ]);
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/app");
+    let account = agent_on(&server, "token");
+    let details = details(&repo, &account, ItemKind::Pr, 8).await.unwrap();
+    assert_eq!(details.pr.unwrap().auto_merge, None);
+}

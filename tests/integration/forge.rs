@@ -1383,6 +1383,7 @@ fn forgejo_threads_take_replies_but_cannot_be_resolved() {
         format!("POST {endpoint}/reviews/3/comments"): {"body": {}},
         "GET repos/team/project/issues/8/comments": {"body": []},
         "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
+        "GET repos/team/project/issues/8/timeline?limit=50&page=2": {"body": []},
     }));
     fixture.ok_in_topic(&["send", "pr8/post2", "Kept"]);
     let requests = fixture.requests();
@@ -1419,6 +1420,7 @@ fn forgejo_views_keep_reviews_whose_comments_fail_and_retry_busy_lookups() {
         "GET repos/team/project/issues/8/comments": {"body": []},
         "GET repos/team/project/issues/8/timeline?limit=50&page=1":
             {"body": [{"type": "pull_scheduled_merge"}]},
+        "GET repos/team/project/issues/8/timeline?limit=50&page=2": {"body": []},
         format!("GET {endpoint}/reviews?limit=50&page=1"):
             {"body": [review(3, "Retried"), review(4, "Unreadable")]},
         format!("GET {endpoint}/reviews/3/comments"):
@@ -1460,6 +1462,7 @@ fn pr_views_count_the_base_commits_the_head_lacks() {
         fixture.respond(json!({
             "GET repos/team/project/pulls/8": {"body": open},
             compare: {"body": count},
+            "GET repos/team/project/pulls/8/reviews?limit=50&page=1": {"body": []},
             "GET repos/team/project/issues/8/timeline?limit=50&page=1": {"body": []},
         }));
         let args = [
@@ -3651,6 +3654,7 @@ fn check_logs_are_read_from_a_registered_checkout_as_its_agent_account() {
     responses["GET repos/team/project/commits/head/status?limit=50"] = json!({"body": {
         "total_count": 1, "statuses": [{"context": "rust", "status": "failure"}]
     }});
+    responses["GET repos/team/project/pulls/8/reviews?limit=50&page=1"] = json!({"body": []});
     responses["GET repos/team/project/issues/8/timeline?limit=50&page=1"] = json!({"body": []});
     fixture.respond(responses);
     let in_checkout = |args: &[&str]| {

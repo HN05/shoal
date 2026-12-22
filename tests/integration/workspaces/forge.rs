@@ -1824,6 +1824,8 @@ fn a_fork_prs_head_opens_in_one_workspace_at_a_commit() {
         let mut pull = forgejo_pull(8, "open", "topic", head);
         pull["head"]["repo"]["full_name"] = "someone/project".into();
         script_api(fixture.root.path(), "repos/team/project/pulls/8", &pull);
+        let reviews = "repos/team/project/pulls/8/reviews?limit=50&page=1";
+        script_api(fixture.root.path(), reviews, &serde_json::json!([]));
         let timeline = "repos/team/project/issues/8/timeline?limit=50&page=1";
         script_api(fixture.root.path(), timeline, &serde_json::json!([]));
     };
