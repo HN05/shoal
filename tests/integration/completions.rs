@@ -342,14 +342,7 @@ fn label_completion_and_counts_exclude_a_workspace_the_chat_cannot_read() {
     use support::fixture::{Base, home};
     let fixture = Base::start(home(), "", "app", &[]);
     let repo = fixture.repo.to_str().unwrap();
-    fixture.ok(&[
-        "create",
-        repo,
-        "--branch",
-        "hidden",
-        "--label",
-        "team-private",
-    ]);
+    fixture.started(&[repo, "--branch", "hidden", "--label", "team-private"]);
     let (mut agent, id) = fixture.run_chat(
         "planning",
         &[
