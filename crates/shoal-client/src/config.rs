@@ -16,6 +16,25 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+pub async fn edit_labels(
+    daemon: &impl Daemon,
+    target: shoal_protocol::labels::EditTarget,
+    change: shoal_protocol::labels::Change,
+    space: Option<SpaceSelector>,
+    directory: Option<std::path::PathBuf>,
+) -> Result<shoal_protocol::labels::Report> {
+    request(
+        daemon,
+        ConfigMethod::EditLabels {
+            target,
+            change,
+            space,
+            directory,
+        },
+    )
+    .await
+}
+
 pub async fn config_layers<L: DeserializeOwned>(
     daemon: &impl Daemon,
     target: ConfigTarget,

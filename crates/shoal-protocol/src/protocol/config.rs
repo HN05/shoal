@@ -8,6 +8,12 @@ use crate::space_names::SpaceSelector;
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigMethod {
+    EditLabels {
+        target: crate::labels::EditTarget,
+        change: crate::labels::Change,
+        space: Option<SpaceSelector>,
+        directory: Option<std::path::PathBuf>,
+    },
     /// The config file the repository of the space `space` tracks, as
     /// TOML, which a machine without that repository reads a child's modes
     /// under. Answers with [`super::Body::TrackedConfig`].
@@ -62,12 +68,13 @@ impl ConfigMethod {
             | Self::ConfigFiles { .. }
             | Self::Demos { .. }
             | Self::InstalledAgents { .. } => true,
-            Self::ConfigValue { .. } => false,
+            Self::ConfigValue { .. } | Self::EditLabels { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
+            Self::EditLabels { .. } => false,
             Self::TrackedConfig { .. }
             | Self::LayeredConfig { .. }
             | Self::ConfigValue { .. }
@@ -96,12 +103,13 @@ impl ConfigMethod {
             // Asked by a process of this machine, whose daemon reads it.
             Self::ConfigValue { .. } => Forwarding::Never,
             // The caller reads the files on its own machine.
-            Self::ConfigFiles { .. } => Forwarding::Never,
+            Self::ConfigFiles { .. } | Self::EditLabels { .. } => Forwarding::Never,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
+            Self::EditLabels { .. } => None,
             Self::TrackedConfig { space }
             | Self::ConfigValue { space, .. }
             | Self::AgentAbilities { space, .. }

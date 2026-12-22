@@ -198,6 +198,7 @@ coverage! {
         HeldPermissions => Planned,
     }
     Config(ConfigMethod) {
+        EditLabels => Planned,
         TrackedConfig => Planned,
         LayeredConfig => Planned,
         ConfigValue => Planned,
