@@ -30,6 +30,12 @@ macro_rules! agent_options {
             #[option(default = vec!["/tmp".into()])]
             pub(crate) dirs: Option<Vec<String>>,
             pub git_profile: Option<String>,
+            #[option(default = shoal_protocol::agent_tiers::AgentTiers::default())]
+            pub ranking: Option<shoal_protocol::agent_tiers::AgentTiers>,
+            #[option(default = shoal_protocol::agent_tiers::ProfileSwitch::Any)]
+            pub switch: Option<shoal_protocol::agent_tiers::ProfileSwitch>,
+            #[option(default = crate::agent_tiers::DEFAULT_SWITCH_AFTER_MINUTES)]
+            pub switch_after_minutes: Option<u64>,
             #[option(named_sections)]
             pub(crate) profiles: BTreeMap<String, Profile>,
             $($(#[$attr])* pub(crate) $field: $ty,)*
@@ -37,7 +43,7 @@ macro_rules! agent_options {
 
         impl AgentConfig {
             pub(crate) fn contains_option(key: &str) -> bool {
-                matches!(key, "default" | "dirs" | "git_profile" | "max_heavy_running" | "profiles" $(| stringify!($field))*)
+                matches!(key, "default" | "dirs" | "git_profile" | "max_heavy_running" | "profiles" | "ranking" | "switch" | "switch_after_minutes" $(| stringify!($field))*)
             }
         }
 
@@ -77,6 +83,9 @@ impl AgentConfig {
     }
 
     pub(crate) fn validate(&self) -> anyhow::Result<()> {
+        if let Some(ranking) = &self.ranking {
+            crate::config_error::at(&["agents", "ranking"], ranking.validate())?;
+        }
         crate::ai::validate::layer(&Self::layered([self])?)
     }
 

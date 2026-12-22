@@ -139,9 +139,19 @@
 # runtime = "iOS 26"
 
 # [agents]
-# Agent `shoal start <issue-url>` starts when --agent is omitted (no default):
-# a built-in AI tool or one defined under [agents.profiles].
+# Agent `shoal start <issue-url>` starts when --agent is omitted and no ranking
+# is set (no default): a built-in AI tool or one defined under [agents.profiles].
 # default = "codex"
+# Tiers of profiles, best first; a list is a tier of equal profiles. A launch
+# without --agent takes the highest tier with an available profile, and within
+# it the one with the fewest running agents (no default).
+# ranking = [["claude-work", "codex"], "sonnet"]
+# What an agent whose profile runs out of usage may switch to: "any" profile of
+# the tiers, only those of its own "harness", or "off" to wait.
+# switch = "any"
+# How far off a limit's reset must be before an agent leaves its harness or
+# tier for another.
+# switch_after_minutes = 30
 # Share any profile option here. Agents without the matching argument
 # template skip a shared model or effort.
 # effort = "high"
@@ -179,6 +189,9 @@
 # The forge label of the issues and PRs `shoal start` starts in this mode
 # when it names none; no two modes may share one.
 # label = "needs-plan"
+# Its own ranking, switch and switch_after_minutes, over those of [agents].
+# [modes.plan.agents]
+# ranking = ["claude-work"]
 
 # Each AI tool's launch settings, merged option by option with a repository's.
 # [agents.profiles.claude]

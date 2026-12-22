@@ -603,7 +603,10 @@ its HTTP client. `shoal config reload` applies a change.
 
 ```toml
 [agents]
-default = "codex"        # Use Codex when the caller omits --agent
+default = "codex"        # Use Codex when the caller omits --agent and no ranking is set
+ranking = [["claude-work", "codex"], "sonnet"] # Tiers of profiles, best first
+switch = "any"           # Or "harness" or "off"
+switch_after_minutes = 30
 effort = "high"          # Share across agents that accept effort
 retry = true
 dirs = ["/tmp"]          # Directories every agent may read without a prompt
@@ -612,7 +615,20 @@ git_profile = "agent"    # A Git profile for agents' Git commands; no default
 ```
 
 - `default` selects a built-in AI tool or a named profile. Changing it leaves
-  every profile's model and effort unchanged.
+  every profile's model and effort unchanged. Without a `ranking`, it is the
+  one tier.
+- `ranking` lists tiers of profiles, best first. A tier is a profile or a list
+  of equal profiles. A launch without `--agent` takes the highest tier with an
+  available profile, and within it the profile with the fewest running agents
+  on this machine. A profile is unavailable while its last launch failed or a
+  usage limit holds its key. A profile outside the tiers starts only through
+  `--agent`. See
+  [agent tiers](../../../../../../docs/reference/agents.md#agent-tiers).
+- `switch` decides which profiles an agent whose profile runs out of usage
+  may continue on: `any` profile of the tiers, only those of its own
+  `harness`, or none with `off`, so it waits for the limit to lift.
+- `switch_after_minutes` is how far off a limit's reset must be before an
+  agent leaves its harness or its tier for another profile.
 - `dirs` entries are absolute or start with `~/`. An empty list gives none.
 - `max_heavy_running` limits one repository's heavy agents, within
   `machine.max_heavy_agents`. Set globally, it applies to each repository that
@@ -622,8 +638,8 @@ git_profile = "agent"    # A Git profile for agents' Git commands; no default
   [agent accounts](../../../../../../docs/reference/agents.md#agent-accounts).
 
 Set any [profile option](#ai-tools) under `[agents]` to share it. Only
-`default`, `dirs`, `max_heavy_running` and `git_profile` belong exclusively
-to the collection.
+`default`, `dirs`, `max_heavy_running`, `git_profile`, `ranking`, `switch` and
+`switch_after_minutes` belong exclusively to the collection.
 
 ### AI tools
 
@@ -784,6 +800,9 @@ label = "needs-fixes"    # Default: unset
 [modes.review-fixer.permissions]
 push = "propose"
 
+[modes.review-fixer.agents]
+ranking = ["codex"]      # Over [agents] ranking for the mode's spaces
+
 [rules.worker]
 text = "Follow repository instructions in {workspace} at {path}."
 ```
@@ -823,6 +842,9 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
   when its launch names none. No two modes may have the same label, and the
   built-in modes have none.
 - `permissions` takes the keys of [`[permissions]`](#permissions).
+- `agents` takes `ranking`, `switch` and `switch_after_minutes`, each over
+  [`[agents]`](#agent)'s for the mode's spaces. A space's own `--agent-tier`
+  and `--agent-switch` override the mode's.
 
 `[rules.<name>]` sets a rule's `text`, which any mode can list.
 

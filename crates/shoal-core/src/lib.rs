@@ -5,6 +5,7 @@
 pub mod stdout;
 
 pub mod accounts;
+pub mod agent_tiers;
 pub mod agents;
 pub mod ai;
 pub mod build;

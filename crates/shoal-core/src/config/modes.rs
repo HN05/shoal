@@ -45,6 +45,8 @@ pub struct ModeConfig {
     pub(crate) idle_wake_minutes: Option<u64>,
     #[option(section)]
     pub(crate) permissions: PermissionsConfig,
+    #[option(section)]
+    pub(crate) agents: crate::agent_tiers::ModeAgents,
     #[option(default = Weight::Heavy)]
     pub weight: Option<Weight>,
     pub label: Option<String>,
@@ -82,6 +84,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         focus: None,
         idle_wake_minutes: None,
         permissions: PermissionsConfig::default(),
+        agents: Default::default(),
         // The chats wait for the user, not for the machine, also when a
         // layer has them open a worktree.
         weight: Some(match worktree {
@@ -170,6 +173,7 @@ fn review_mode() -> ModeConfig {
         focus: None,
         idle_wake_minutes: None,
         permissions: PermissionsConfig::default(),
+        agents: Default::default(),
         weight: Some(Weight::Light),
         label: None,
     }
@@ -218,6 +222,9 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     for (name, mode) in &config.modes {
         crate::config_error::at(&["modes", name], crate::validate::name("mode", name))?;
         crate::config_error::at(&["modes", name], ensure_configurable(&name.as_str().into()))?;
+        if let Some(ranking) = &mode.agents.ranking {
+            crate::config_error::at(&["modes", name, "agents", "ranking"], ranking.validate())?;
+        }
         crate::config_error::ensure(
             &format!("modes.{name}.idle_wake_minutes"),
             mode.idle_wake_minutes
