@@ -298,6 +298,12 @@ prompt, once the alerts that wait for it settle. Either way, the turn carries
 what started it, even when the prompt's hook fails or finds the alerts still
 settling.
 
+A new session of an agent whose prompt hook acknowledges them opens the same
+way: its first message ends with the wake prompt of the alerts that wait for
+it, so a message sent while the agent waited in the queue starts its first
+turn. Item activity stays out, since the launch's registration restarts the
+space's watches from what its items hold.
+
 The prompt's hook acknowledges the updates. It is the one place that reports
 the turn before acknowledging, so an idle stop cannot take updates that a
 turn never read. It leaves out what the prompt carried, by the entry text both

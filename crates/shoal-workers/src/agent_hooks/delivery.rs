@@ -342,6 +342,21 @@ impl Inbox {
         Some(prompt)
     }
 
+    /// The wake prompt a new session opens with: [`Self::wake_prompt`] of the
+    /// alerts in `updates`, without their item activity, since the launch's
+    /// registration restarts the space's watches from what its items hold.
+    pub(crate) fn opening_prompt(&self, updates: &Updates) -> Option<String> {
+        let alerts = Updates {
+            alerts: updates.alerts.clone(),
+            updates: Vec::new(),
+            leftovers: Vec::new(),
+            own_memory_rise: None,
+            timed_out: false,
+            superseded: false,
+        };
+        self.wake_prompt(&alerts)
+    }
+
     fn alerts_heading(&self) -> String {
         format!("New Shoal alerts for this {}:", self.kind)
     }

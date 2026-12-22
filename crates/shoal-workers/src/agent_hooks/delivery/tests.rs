@@ -256,3 +256,26 @@ fn a_wake_prompt_carries_the_memory_rise_its_read_told() {
     let prompt = inbox().wake_prompt(&updates).unwrap();
     assert!(prompt.contains("3.0 GiB more memory"), "{prompt}");
 }
+
+#[test]
+fn an_opening_prompt_carries_the_alerts_without_item_activity() {
+    let updates = Updates {
+        updates: vec![Update {
+            url: "https://forge.example/team/repo/pulls/7".into(),
+            kind: UpdateKind::Comment,
+            message: "Comments or reviews changed".into(),
+            delivery: "one".into(),
+            check: None,
+            workspace: None,
+        }],
+        ..with_alerts(vec![alert("Rebase onto main")])
+    };
+    let prompt = inbox().opening_prompt(&updates).unwrap();
+    assert!(prompt.contains("Rebase onto main"), "{prompt}");
+    assert!(!prompt.contains("pulls/7"), "{prompt}");
+    let activity_only = Updates {
+        alerts: Vec::new(),
+        ..updates
+    };
+    assert!(inbox().opening_prompt(&activity_only).is_none());
+}

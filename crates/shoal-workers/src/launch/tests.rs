@@ -255,3 +255,29 @@ fn a_session_started_anew_begins_one_though_it_replaces_a_stopped_one() {
     };
     assert!(!anew.begins_session(&forked));
 }
+
+#[test]
+fn a_new_session_opens_with_its_task_and_then_the_waiting_alerts() {
+    let task = Some("Fix the login".to_owned());
+    let alerts = Some("Shoal started this turn with these updates:".to_owned());
+    let opening = with_waiting_alerts(task.clone(), alerts.clone()).unwrap();
+    assert!(
+        opening.starts_with("Fix the login\n\nShoal started"),
+        "{opening}"
+    );
+    assert_eq!(with_waiting_alerts(None, alerts.clone()), alerts);
+    assert_eq!(with_waiting_alerts(task.clone(), None), task);
+}
+
+#[test]
+fn only_terminal_agents_with_a_prompt_hook_open_with_the_waiting_alerts() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let opens = |name: &str| opens_with_alerts(&settings, &name.into());
+    assert!(opens("claude"));
+    assert!(opens("codex"));
+    // The wrapper prompts an ACP agent with them once it idles.
+    assert!(!opens("opencode"));
+    assert!(!opens("my-tool"));
+}

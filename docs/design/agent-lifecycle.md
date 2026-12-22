@@ -213,9 +213,11 @@ A session whose transcript this machine lacks cannot resume, as when its agent
 stopped before its tool saved it. Its restore starts a new session instead, as
 the agent's first launch did: in its mode, on the first issue its space was
 assigned. A wrapper that waits to restore such an agent runs its first launch
-again, first message included. Where Shoal cannot find the tool's files, or
-finds no session directory of the tool, it cannot tell, and the restore resumes
-the session it saved.
+again, first message included. Alerts that arrived since reach it as they
+reach a first launch: through that message's prompt hook, or, at an empty
+prompt, through the wrapper's [wake prompt](coordination.md#wake-prompts).
+Where Shoal cannot find the tool's files, or finds no session directory of the
+tool, it cannot tell, and the restore resumes the session it saved.
 
 ## Waiting wrappers
 

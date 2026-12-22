@@ -51,7 +51,9 @@ request to stop a server that holds a port.
 An alert you send to an agent that has taken no turn wakes it, with or without
 `--wake`, and becomes its first prompt, when Shoal can prompt the agent: Claude
 Code, Codex and ACP agents. Such an agent waits in the queue to launch, or
-sits at the empty prompt its session opened at, where the alert reaches it as a
+sits at the empty prompt its session opened at. An agent that
+launches with alerts waiting for it, as a queued one does, opens with them at
+the end of its first message. One at its empty prompt gets them as a
 [wake prompt](#wake-prompts) at once.
 
 A [post](threads.md) always wakes its thread's other side, so a post takes no

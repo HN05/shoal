@@ -13,11 +13,13 @@ use anyhow::{Context as _, Result};
 
 use crate::{
     agent::{Agent, ModelChoice},
+    agent_hooks::delivery::Inbox,
     agents::{
         AgentHome, HomeRecords, Integration, LeadingWords, TypedPrompts, agent_integration,
         ensure_forks, resolve_model, take_leading_words, trust::TrustFile,
     },
     caller::Caller,
+    client::connection::CommandPaths,
     config::{Effective, modes, templates},
     env::Environment,
     model::{RemovedSpace, Workspace},
@@ -298,6 +300,10 @@ pub async fn launch_agent(
         first_message: prompt,
     } = delivered(brief, home, takes_instructions);
     let new_session = opening.begins_session(&options);
+    let prompt = match new_session && opens_with_alerts(&settings, &agent) {
+        true => with_waiting_alerts(prompt, opening_alerts(caller.paths, home).await),
+        false => prompt,
+    };
     let model = match options.model {
         ModelRequest::Override(requested) => resolve_model(&settings, &agent, requested),
         ModelRequest::Kept(model) => model,
@@ -323,6 +329,41 @@ pub async fn launch_agent(
             detached::start(caller, report, integration, app, launch).await
         }
         crate::agents::Launch::Acp => acp::start(caller, report, launch).await,
+    }
+}
+
+/// Whether a new session of `agent` opens with the alerts that wait for it:
+/// a terminal agent's does when its prompt hook acknowledges them, as a
+/// restore's waking prompt does.
+fn opens_with_alerts(settings: &Effective, agent: &Agent) -> bool {
+    let terminal = matches!(
+        agent_integration(settings, agent).launch(),
+        crate::agents::Launch::Terminal
+    );
+    terminal && crate::agents::prompt_wake(settings.integration(agent)).is_some()
+}
+
+/// The wake prompt of the alerts that wait for the agent of `home`, none
+/// when none wait or they cannot be read.
+async fn opening_alerts(paths: &CommandPaths, home: AgentHome<'_>) -> Option<String> {
+    let inbox = Inbox::of_home(home);
+    let read = async {
+        if !inbox.waiting(paths).await? {
+            return anyhow::Ok(None);
+        }
+        Ok(inbox.opening_prompt(&inbox.updates(paths).await?))
+    };
+    read.await.unwrap_or_else(|error| {
+        eprintln!("warning: the agent opens without the alerts that wait for it: {error:#}");
+        None
+    })
+}
+
+/// The first message followed by the `alerts` that wait for the agent.
+fn with_waiting_alerts(first_message: Option<String>, alerts: Option<String>) -> Option<String> {
+    match (first_message, alerts) {
+        (Some(first), Some(alerts)) => Some(format!("{first}\n\n{alerts}")),
+        (first, alerts) => first.or(alerts),
     }
 }
 
