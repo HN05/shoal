@@ -2,7 +2,7 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::WorktreeId;
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -115,8 +115,6 @@ pub trait Files: Send + Sync {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Attaching>>;
 
-    fn sent_files(&self, paths: Vec<PathBuf>) -> BoxFuture<'_, Result<Vec<SentFile>>>;
-
     fn queue_with_files<'a>(
         &'a self,
         space: Space,
@@ -151,15 +149,6 @@ pub trait Messages: Send + Sync {
         alert: NewAlert,
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>>;
-
-    /// Space 0 takes the alert as the user's when it is `for_user`. Returns
-    /// none where the party took nothing.
-    fn alert_party<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> BoxFuture<'a, Result<Option<i64>>>;
 
     fn mark_messages_delivered<'a>(
         &'a self,
@@ -354,12 +343,14 @@ pub trait Links: Send + Sync {
 
 #[interface]
 pub trait NoticeRecords: Send + Sync {
+    /// Record `told` in the caller's transaction for the hub to deliver
+    /// after commit; none while this machine joined no network to carry it.
     fn record_event(
         &self,
         tx: &shoal_store::Write<'_>,
         told: shoal_protocol::hub::routing::Told,
         fallback: shoal_protocol::hub::notices::Fallback,
-    ) -> Result<crate::follow_ups::FollowUps>;
+    ) -> Result<Option<crate::follow_ups::FollowUps>>;
 }
 
 pub trait Records: Send + Sync {
@@ -407,7 +398,17 @@ pub trait TurnRecords: Send + Sync {
 
 #[interface]
 pub trait AlertRecords: Send + Sync {
-    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded>;
+    /// Queue `alert` for the agent of the space `id` in the caller's
+    /// transaction, `for_user` when the user receives it should the space
+    /// go before its agent reads it, or say why the space refuses it,
+    /// recording nothing.
+    fn queue_alert_in(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        alert: &NewAlert,
+        for_user: bool,
+    ) -> Result<Result<Recorded, shoal_daemon_base::alerts::Refused>>;
 }
 
 #[cfg(test)]

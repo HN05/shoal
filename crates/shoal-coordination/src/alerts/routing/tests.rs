@@ -61,41 +61,29 @@ async fn space_0_takes_only_what_is_for_the_user() {
     assert_eq!(kinds, [AlertKind::SpaceDone]);
 }
 
-struct Refusing;
+struct Failing;
 
-impl crate::daemon::Messages for Refusing {
-    fn queue_alert<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: NewAlert,
+impl crate::daemon::AlertRecords for Failing {
+    fn queue_alert_in(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &SpaceId,
+        _: &NewAlert,
         _: bool,
-    ) -> futures_util::future::BoxFuture<'a, Result<i64>> {
-        Box::pin(async { anyhow::bail!("the disk is full") })
-    }
-
-    fn alert_party<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: NewAlert,
-        _: bool,
-    ) -> futures_util::future::BoxFuture<'a, Result<Option<i64>>> {
-        Box::pin(async { anyhow::bail!("the disk is full") })
-    }
-
-    fn mark_messages_delivered<'a>(
-        &'a self,
-        selector: &'a shoal_protocol::space_names::SpaceSelector,
-        alerts: Vec<shoal_protocol::alerts::MarkedAlert>,
-    ) -> futures_util::future::BoxFuture<'a, Result<()>> {
-        shoal_daemon_base::Absent.mark_messages_delivered(selector, alerts)
+    ) -> Result<
+        Result<shoal_daemon_base::notifications::Recorded, shoal_daemon_base::alerts::Refused>,
+    > {
+        anyhow::bail!("the disk is full")
     }
 }
 
 #[tokio::test]
-async fn an_alert_sent_up_that_no_party_can_take_fails() {
+async fn an_alert_sent_up_fails_when_its_coordinator_s_store_fails() {
     use shoal_protocol::protocol::AlertTarget;
-    let fixture = Fixture::supplying(|daemon| daemon.messages = Box::new(Refusing)).await;
-    let space = fixture.workspace("space", None).await;
+    let fixture = Fixture::supplying(|daemon| daemon.alert_records = Box::new(Failing)).await;
+    let top = fixture.workspace("top", None).await;
+    let space = fixture.workspace("space", Some(&top.id)).await;
+    fixture.run_agent(&top.id);
     fixture.run_agent(&space.id);
     let caller = crate::scope::Caller::of_space(space.id.clone());
     let sent = (fixture.coordination).send_alert(

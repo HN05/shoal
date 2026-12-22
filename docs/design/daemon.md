@@ -532,9 +532,14 @@ never list them themselves. The operation returns them from its
 `store.write` and runs them after the commit through the one method of its
 service that runs a `FollowUps`. A change that writes another
 subsystem's records in its transaction, as completion closes a space's
-threads, holds that subsystem's `FollowUps` among its own calls. A follow-up
-that writes the store of another subsystem, such as an alert, is declared and
-run after the commit like the others. A follow-up whose own write has
+threads, holds that subsystem's `FollowUps` among its own calls. A writer
+records the alert its change causes in the same transaction, through the
+alert writer its interface offers, and an alert for another machine as a
+[pending notice](hub.md#pending-daemon-notices). A
+[refused alert](coordination.md#a-refused-alert-and-a-failed-transaction)
+leaves the change to commit, and a store failure rolls it back. Any other
+follow-up that writes the store of another subsystem is declared and run
+after the commit like the others. A follow-up whose own write has
 follow-ups, such as a dependency write that records progress, returns them to
 that method, which runs them next. A wake or call that follows no write, such
 as a hook's failure notice, goes through the same method.

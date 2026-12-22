@@ -2,7 +2,7 @@
 //! daemon implements here.
 use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -21,7 +21,7 @@ use shoal_protocol::alerts::{AlertKind, MarkedAlert};
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::approvals::{ApprovalRequest, ProposalDecision};
 use shoal_protocol::config::permissions::Permissions;
-use shoal_protocol::files::{FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile};
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::HubView;
@@ -231,10 +231,6 @@ impl Files for Manager {
         })
     }
 
-    fn sent_files(&self, paths: Vec<PathBuf>) -> BoxFuture<'_, Result<Vec<SentFile>>> {
-        Box::pin(self.spaces.sent_files(paths))
-    }
-
     fn queue_with_files<'a>(
         &'a self,
         space: Space,
@@ -281,15 +277,6 @@ impl Messages for Manager {
         for_user: bool,
     ) -> BoxFuture<'a, Result<i64>> {
         Box::pin(self.agents.queue_alert(self, id, alert, for_user))
-    }
-
-    fn alert_party<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> BoxFuture<'a, Result<Option<i64>>> {
-        Box::pin(self.agents.alert_party(self, id, alert, for_user))
     }
 
     fn mark_messages_delivered<'a>(
@@ -601,16 +588,18 @@ impl TurnRecords for CoordinationRecords {
 }
 
 impl AlertRecords for CoordinationRecords {
-    fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<Recorded> {
-        let queued = crate::daemon::messages::queue_in(
-            tx,
-            &crate::daemon::agent_service::AgentRecords,
-            id,
-            alert,
-        )?;
-        Ok(Recorded {
+    fn queue_alert_in(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        alert: &NewAlert,
+        for_user: bool,
+    ) -> Result<Result<Recorded, shoal_daemon_base::alerts::Refused>> {
+        let records = &crate::daemon::agent_service::AgentRecords;
+        let offered = crate::daemon::messages::offer_in(tx, records, id, alert, for_user)?;
+        Ok(offered.map(|queued| Recorded {
             id: queued.id,
             new: queued.new,
-        })
+        }))
     }
 }

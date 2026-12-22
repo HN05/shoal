@@ -175,11 +175,6 @@ impl Spaces {
         Ok(records::list(&self.store.state(), &space.id))
     }
 
-    pub async fn sent_files(&self, paths: Vec<PathBuf>) -> Result<Vec<SentFile>> {
-        let records = records::at(&self.store.state(), &paths);
-        Ok(records.iter().map(SentFile::from).collect())
-    }
-
     pub async fn kept_sent_files(&self, files: Vec<SentFile>) -> Result<Vec<SentFile>> {
         let records = records::sent(&self.store.state(), &files);
         Ok(records.iter().map(SentFile::from).collect())

@@ -132,3 +132,69 @@ async fn a_removal_retries_when_an_import_has_not_confirmed_its_completion() -> 
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn an_alert_sent_up_to_another_machine_waits_in_the_outbox_and_goes_once() -> Result<()> {
+    use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
+    use shoal_daemon_base::notifications::Source;
+    use shoal_protocol::files::{KeptCopy, SentFile};
+    use shoal_protocol::hub::{link::Call, notices::Notice};
+    let (_home, origin) = manager().await;
+    away_on_offline_machine(&origin, None).await;
+    let away = shoal_ids::space_ids::SpaceId::from("away".to_owned());
+    let writer = chat(&origin, "writer", "chat", None, None).await;
+    let (child, parent) = (writer.id.clone(), away.clone());
+    (origin.store)
+        .write(move |tx| shoal_store::test_support::seeds::parent(tx, &child, &parent))
+        .await?;
+    let row = serde_json::json!({
+        "id": 7, "space_id": writer.id, "parent_id": writer.id, "path": "/shoal/notes.md",
+        "attached_by": {"kind": "user"}, "space": writer.name, "source": "alert",
+        "name": "notes.md", "bytes": 1, "created_at": 1,
+    });
+    (origin.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::attached_file(tx, serde_json::from_value(row)?);
+            Ok(())
+        })
+        .await?;
+    let file = SentFile {
+        id: 7,
+        space: writer.id.clone(),
+        name: "notes.md".into(),
+        title: None,
+        copy: KeptCopy::Here {
+            path: "/shoal/notes.md".into(),
+        },
+    };
+    let about = About::space(&writer.name, &writer.id);
+    let alert = NewAlert::shoal(AlertKind::SpaceDone, about, "writer: done".into())
+        .with_files(std::slice::from_ref(&file));
+    let sent = (origin.coordination)
+        .send_up_alert(&*origin, alert, true, Source::Daemon)
+        .await?;
+    assert!(sent.passed_up && sent.alerts.is_empty(), "{sent:?}");
+    assert_eq!(outbox_len(&origin.store.state()), 1);
+    send_outbox(&origin.hub, &*origin).await;
+    send_outbox(&origin.hub, &*origin).await;
+    let held = held_calls(&origin.store.state());
+    let [
+        (
+            member,
+            Call::DeliverNotice {
+                notice: Notice::Event { told, .. },
+                ..
+            },
+        ),
+    ] = held.as_slice()
+    else {
+        panic!("{held:?}");
+    };
+    assert_eq!(member.as_str(), "desk");
+    assert_eq!(told.above, away);
+    let names: Vec<_> = (told.record.files().iter())
+        .map(|file| &file.name)
+        .collect();
+    assert_eq!(names, ["notes.md"]);
+    Ok(())
+}

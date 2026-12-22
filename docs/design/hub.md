@@ -1171,9 +1171,11 @@ no agent ever started.
 
 The hub subsystem owns the outbox on each machine. A notice stores the
 opener ID and cause, so delivery can proceed after the opener disappears.
-The writer also accepts events addressed to a space. A standalone daemon
-updates local thread receipts without queuing notices. Interactive calls
-that need an immediate answer use the live link.
+The writer also accepts events addressed to a space, such as an alert
+[sent up](coordination.md#in-the-callers-transaction). A standalone daemon
+updates local thread receipts without queuing notices, and records no event,
+which its caller then gives to space 0 or logs. Interactive calls that need an
+immediate answer use the live link.
 
 #### Outbox and hub handoff
 

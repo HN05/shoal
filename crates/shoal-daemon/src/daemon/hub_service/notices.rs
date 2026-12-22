@@ -77,10 +77,9 @@ impl shoal_coordination::daemon::NoticeRecords for NoticeWriter {
         tx: &Write<'_>,
         told: Told,
         fallback: Fallback,
-    ) -> Result<shoal_coordination::follow_ups::FollowUps> {
+    ) -> Result<Option<shoal_coordination::follow_ups::FollowUps>> {
         Ok(self
             .record(tx, Notice::Event { told, fallback })?
-            .map(shoal_coordination::follow_ups::FollowUps::wake)
-            .unwrap_or_default())
+            .map(shoal_coordination::follow_ups::FollowUps::wake))
     }
 }

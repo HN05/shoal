@@ -22,22 +22,6 @@ impl Messages for Recorded {
         )
     }
 
-    fn alert_party<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> BoxFuture<'a, Result<Option<i64>>> {
-        let id = id.clone();
-        Box::pin(self.0.store.write(move |tx| {
-            if id.is_root() && !for_user {
-                return Ok(None);
-            }
-            let recipient = id.clone().unless_root();
-            shoal_daemon_base::alerts::insert(tx, recipient.as_ref(), &alert, for_user).map(Some)
-        }))
-    }
-
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,

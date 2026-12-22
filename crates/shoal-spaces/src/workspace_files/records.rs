@@ -204,13 +204,6 @@ pub(super) fn record_all(
         .collect()
 }
 
-pub(super) fn at(state: &State, paths: &[PathBuf]) -> Vec<AttachedFile> {
-    (paths.iter())
-        .filter_map(|path| shoal_store::space_files::file_at(state, path))
-        .map(|file| attached(state, file))
-        .collect()
-}
-
 pub(super) fn sent(state: &State, files: &[SentFile]) -> Vec<AttachedFile> {
     (files.iter())
         .filter_map(|sent| {

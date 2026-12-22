@@ -17,23 +17,6 @@ impl shoal_coordination::daemon::Messages for Recorded {
         shoal_coordination::daemon::Messages::queue_alert(&Absent, id, alert, for_user)
     }
 
-    fn alert_party<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> BoxFuture<'a, Result<Option<i64>>> {
-        if !id.is_root() {
-            return Absent.alert_party(id, alert, for_user);
-        }
-        Box::pin(self.store.write(move |tx| match for_user {
-            true => Ok(Some(
-                shoal_daemon_base::notifications::insert(tx, &alert)?.id,
-            )),
-            false => Ok(None),
-        }))
-    }
-
     fn mark_messages_delivered<'a>(
         &'a self,
         selector: &'a SpaceSelector,

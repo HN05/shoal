@@ -39,6 +39,36 @@ An alert sent up is one line, since it may reach the user's terminal
 notification. An alert sent down may span lines, because instructions to an
 agent often need several.
 
+### In the caller's transaction
+
+A writer records the alert that its change causes in the change's own
+transaction, through coordination's `send_up_in`. The walk up reads the tree
+in that transaction. The agents the daemon tracks come from memory, so the
+caller reads them first and passes them in. The writer queues the alert for an
+agent of this machine or records it for space 0. For a party on another
+machine, it records an event in the [outbox](hub.md#pending-daemon-notices).
+The hub passes that event on after commit, with the records of the alert's
+files. A commit thus never loses the alert, and a rollback leaves none.
+
+An agent's event in a space without an agent of its own comes from its
+coordinator, which acts there, so the event goes to the party above that one.
+When that coordinator runs on another machine, the event says to go past it.
+The machine that finds the coordinator passes the event to the next party
+above.
+
+### A refused alert and a failed transaction
+
+A recipient refuses an alert when its space is gone or being removed. It also
+refuses one that would leave more unread alerts than its agent receives at
+once, by count or by bytes. The writer checks before it records anything, so a
+refusal leaves no alert. The caller decides what follows. An alert sent up goes
+to space 0 when it is for the user. A thread's post is logged. An explicit
+`shoal send` fails with the reason. On another machine, the hub gives the user
+a refused alert that is for the user, and logs the rest.
+
+A store failure is not a refusal. It fails the write and rolls back the change
+that caused the alert.
+
 ### Whether an alert wakes
 
 Whether an alert starts its recipient's next turn is a property of the alert.
@@ -66,7 +96,9 @@ what they would otherwise miss, such as a busy resource and who holds it. It
 tells an agent what it needs, such as an answer, a decision or a review.
 [Shoal's alerts](../reference/alerts.md#shoals-alerts) lists them.
 
-Recording one of Shoal's alerts never fails the operation it describes.
+A refused alert never fails the operation it describes. A store failure fails
+an operation that records its alert in its own transaction, since the change
+and its alert commit together.
 
 ### Alerts stay in the terminal
 

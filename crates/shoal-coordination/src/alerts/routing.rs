@@ -1,12 +1,11 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 
-use anyhow::bail;
 use shoal_store::tree::{self, OwnAgents, Receiver};
 
+use super::up::Up;
 use crate::{
     alerts::{NewAlert, Sent},
-    daemon::PassedUp,
     model::Space,
     notifications::Source,
 };
@@ -26,10 +25,8 @@ pub enum Reader {
 }
 
 impl Coordination {
-    /// `for_user` says space 0 takes it, which it then also does if the
-    /// coordinator's space goes before its agent reads it. Space 0 takes what
-    /// its coordinator could not, as when that coordinator's alerts are full.
-    /// Fails only when space 0 could not take it either.
+    /// Send `alert` up as [`super::send_up_in`] does, in a transaction of
+    /// its own.
     pub async fn send_up_alert(
         &self,
         daemon: &dyn Daemon,
@@ -37,17 +34,18 @@ impl Coordination {
         for_user: bool,
         source: Source,
     ) -> Result<Sent> {
-        let told = match alert.about.id.clone() {
-            Some(id) => (self.tell_above(daemon, &id, alert.clone(), for_user, source)).await,
-            None => (self.alert_party(daemon, &SpaceId::root(), alert.clone(), for_user)).await,
+        let agents = daemon.agents().tracked_agents().await;
+        let records = self.records.clone();
+        let up = Up {
+            alert,
+            for_user,
+            source,
         };
-        match told {
-            Ok(sent) => Ok(sent),
-            Err(error) => {
-                crate::log!("alert not sent up, so space 0 takes it: {error:#}");
-                (self.alert_party(daemon, &SpaceId::root(), alert, for_user)).await
-            }
-        }
+        let (sent, follow_ups) = (self.store)
+            .write(move |tx| super::send_up_in(tx, &*records, &agents, up))
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(sent)
     }
 
     /// A failure is logged, for an operation the alert must not fail.
@@ -85,87 +83,12 @@ impl Coordination {
         receiver: Receiver,
         alert: NewAlert,
     ) -> Result<Sent> {
-        match receiver {
-            Receiver::Here(party) => {
-                let for_user = party.is_root();
-                self.alert_party(daemon, &party, alert, for_user).await
-            }
-            Receiver::Elsewhere(above) => {
-                (self.pass_up_alert(daemon, above, alert, false).await)?;
-                Ok(Sent {
-                    passed_up: true,
-                    ..Sent::default()
-                })
-            }
-        }
-    }
-
-    async fn tell_above(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-        source: Source,
-    ) -> Result<Sent> {
-        match self.route_up(daemon, id, source).await? {
-            Recipients::Coordinator(party) => {
-                self.alert_party(daemon, &party, alert, for_user).await
-            }
-            Recipients::Above(above) => {
-                (self.pass_up_alert(daemon, above, alert, for_user).await)?;
-                Ok(Sent {
-                    passed_up: true,
-                    ..Sent::default()
-                })
-            }
-            Recipients::Spaces(_) => bail!("an alert sent up reaches one party"),
-        }
-    }
-
-    async fn alert_party(
-        &self,
-        daemon: &dyn Daemon,
-        party: &SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> Result<Sent> {
-        let id = daemon
-            .messages()
-            .alert_party(party, alert, for_user)
+        let records = self.records.clone();
+        let (sent, follow_ups) = (self.store)
+            .write(move |tx| super::alert_receiver_in(tx, &*records, receiver, &alert))
             .await?;
-        Ok(Sent {
-            user: party.is_root() && id.is_some(),
-            alerts: id.into_iter().collect(),
-            ..Sent::default()
-        })
-    }
-
-    async fn pass_up_alert(
-        &self,
-        daemon: &dyn Daemon,
-        above: SpaceId,
-        alert: NewAlert,
-        for_user: bool,
-    ) -> Result<()> {
-        let (Some(name), Some(id)) = (&alert.about.name, &alert.about.id) else {
-            bail!("an alert passed up names its space");
-        };
-        let mut files = daemon.files().sent_files(alert.attachments.clone()).await?;
-        files.extend(alert.relayed.iter().cloned());
-        let event = PassedUp {
-            name,
-            space: id,
-            kind: alert.kind,
-            for_user,
-            message: alert.whole_message(),
-            agent: None,
-            files: &files,
-            wakes: alert.wakes,
-        };
-        // Boxed: on the hub, an event for its own machine's space comes back
-        // here when no space there takes it.
-        Box::pin(daemon.relay().pass_up(above, event)).await
+        self.follow_up(daemon, follow_ups).await;
+        Ok(sent)
     }
 
     /// An agent's event in a space without an agent of its own comes from the
@@ -179,12 +102,12 @@ impl Coordination {
     ) -> Result<Recipients> {
         let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
         let found = (self.store)
-            .read(move |db| receiver(db, &id, source, &agents))
+            .read(move |db| super::up::nearest_up(db, &id, source, &agents))
             .await?;
         Ok(match found {
-            Found::Receiver(Receiver::Here(party)) => Recipients::Coordinator(party),
-            Found::Receiver(Receiver::Elsewhere(above)) => Recipients::Above(above),
-            Found::PastElsewhere => {
+            (Receiver::Here(party), _) => Recipients::Coordinator(party),
+            (Receiver::Elsewhere(above), false) => Recipients::Above(above),
+            (Receiver::Elsewhere(_), true) => {
                 // The first space above with an agent on the machines above
                 // acts in it.
                 let above = daemon.hub().deciders_elsewhere(from, false).await;
@@ -205,27 +128,6 @@ impl Coordination {
             Reader::Nobody
         }
     }
-}
-
-enum Found {
-    Receiver(Receiver),
-    PastElsewhere,
-}
-
-fn receiver(
-    db: &shoal_store::Read<'_>,
-    id: &SpaceId,
-    source: Source,
-    agents: &tree::TrackedAgents,
-) -> Result<Found> {
-    let receiver = tree::receiver_above(db, id, agents)?;
-    if source == Source::Daemon || crate::coordinators::has_running_agent(db, id, agents)? {
-        return Ok(Found::Receiver(receiver));
-    }
-    Ok(match receiver {
-        Receiver::Here(acting) => Found::Receiver(tree::receiver_above(db, &acting, agents)?),
-        Receiver::Elsewhere(_) => Found::PastElsewhere,
-    })
 }
 
 #[cfg(test)]

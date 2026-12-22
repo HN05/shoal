@@ -25,8 +25,8 @@ use crate::{
     config::repo::RepoConfig,
     daemon::{
         Agents, AlertRecords, Callers, Daemon, Entities, Files, Gate, Holds, Hub, Links, Merges,
-        Messages, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
-        Spaces, TurnRecords,
+        Messages, NoticeRecords, Queue, Records, Relay, Repositories, ReviewRecords, Settings,
+        SpaceRecords, Spaces, TurnRecords,
     },
 };
 
@@ -36,6 +36,7 @@ pub(crate) mod callers;
 pub(crate) mod gate;
 pub(crate) mod hub;
 mod messages;
+pub(crate) mod outbox;
 mod queue;
 mod repositories;
 mod review_records;
@@ -335,6 +336,7 @@ pub(crate) struct Supplied {
     pub(crate) review_records: Box<dyn ReviewRecords>,
     pub(crate) turn_records: Box<dyn TurnRecords>,
     pub(crate) alert_records: Box<dyn AlertRecords>,
+    pub(crate) notice_records: Box<dyn NoticeRecords>,
     coordination: OnceLock<Arc<Coordination>>,
 }
 
@@ -360,6 +362,7 @@ impl Supplied {
             review_records: Box::new(recorded.clone()),
             turn_records: Box::new(Absent),
             alert_records: Box::new(recorded.clone()),
+            notice_records: Box::new(outbox::Outbox::default()),
             coordination: OnceLock::new(),
         }
     }
@@ -449,8 +452,8 @@ impl Coordinators for Supplied {
 }
 
 impl Records for Supplied {
-    fn notices(&self) -> &dyn crate::daemon::NoticeRecords {
-        &Absent
+    fn notices(&self) -> &dyn NoticeRecords {
+        &*self.notice_records
     }
 
     fn spaces(&self) -> &dyn SpaceRecords {

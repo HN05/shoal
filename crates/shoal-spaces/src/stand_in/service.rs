@@ -1,12 +1,10 @@
-use std::path::PathBuf;
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_coordination::daemon::Attaching;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::ApprovalRequest;
-use shoal_protocol::files::{FileSource, NewFile, SentFile};
+use shoal_protocol::files::{FileSource, NewFile};
 use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::tree::{OwnAgents, TrackedAgents};
@@ -109,10 +107,6 @@ impl shoal_coordination::daemon::Files for StandIn {
                 .attach_files(self, &space, source, message, files, &attacher)
                 .await
         })
-    }
-
-    fn sent_files(&self, paths: Vec<PathBuf>) -> BoxFuture<'_, Result<Vec<SentFile>>> {
-        shoal_coordination::daemon::Files::sent_files(&Absent, paths)
     }
 
     fn queue_with_files<'a>(

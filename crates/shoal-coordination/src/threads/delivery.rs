@@ -115,8 +115,9 @@ fn alert(
 }
 
 /// Returns the alert's ID, none for a space on another machine or a thread
-/// that holds its posts. A space that takes no alert, as while it is being
-/// removed, is skipped and logged.
+/// that holds its posts. A space that refuses the alert, as while it is
+/// being removed, is skipped and logged; a store failure fails the caller's
+/// transaction.
 pub(super) fn deliver(
     tx: &Write<'_>,
     outside: &dyn Records,
@@ -152,16 +153,16 @@ pub(super) fn deliver(
             let workspace = shoal_store::spaces::workspace_row(&tx.state(), id).is_some();
             let texts = texts.for_recipient(workspace);
             let alert = alert(thread, post, texts.kind, texts.agent, texts.references);
-            match outside.alerts().queue_alert_in(tx, id, &alert) {
+            match outside.alerts().queue_alert_in(tx, id, &alert, false)? {
                 Ok(queued) => {
                     if queued.new {
                         follow_ups.add_wake(Wake::Messages);
                     }
                     Ok(Some(queued.id))
                 }
-                Err(error) => {
+                Err(refused) => {
                     crate::log!(
-                        "thread {} not delivered to {id}: {error:#}",
+                        "thread {} not delivered to {id}: {refused}",
                         thread.number.thread()
                     );
                     Ok(None)
