@@ -251,6 +251,15 @@ enum Held<'a> {
     Agent(&'a RunningAgent),
 }
 
+impl<'a> Held<'a> {
+    fn agent(&self) -> Option<&'a RunningAgent> {
+        match self {
+            Self::Agent(agent) => Some(agent),
+            Self::Run(_) | Self::Demo(_) => None,
+        }
+    }
+}
+
 impl Held<'_> {
     fn stop(self, ranks: &Ranks) -> Stop {
         let (space, work) = match self {
@@ -346,33 +355,15 @@ fn lowest_rank_first<'a>(
     ranks: &Ranks,
     memory: &MemoryBelow,
 ) -> Vec<Held<'a>> {
-    let held: HashSet<&SpaceId> = (running.unreachable.iter())
-        .flat_map(|space| ancestors(&running.parents, space))
-        .collect();
-    let agents = (running.agents.iter())
-        .filter(|agent| !held.contains(&agent.space))
-        .map(Held::Agent);
     let mut left: Vec<Held> = (running.runs.iter().map(Held::Run))
         .chain(running.demos.iter().map(Held::Demo))
-        .chain(agents)
+        .chain(agents_not_above_unreachable(running).map(Held::Agent))
         .collect();
-    // How many agents not yet placed run below each space.
-    let mut below: HashMap<&SpaceId, usize> = HashMap::new();
-    for work in &left {
-        if let Held::Agent(agent) = work {
-            for above in ancestors(&running.parents, &agent.space) {
-                *below.entry(above).or_default() += 1;
-            }
-        }
-    }
-    let free = |work: &Held, below: &HashMap<&SpaceId, usize>| match work {
-        Held::Agent(agent) => below.get(&agent.space).is_none_or(|count| *count == 0),
-        Held::Run(_) | Held::Demo(_) => true,
-    };
+    let mut below = AgentsBelow::count(&running.parents, &left);
     let mut order = Vec::with_capacity(left.len());
     while !left.is_empty() {
         let next = (0..left.len())
-            .filter(|&at| free(&left[at], &below))
+            .filter(|&at| below.has_none(&left[at]))
             .min_by_key(|&at| left[at].cost(ranks, memory));
         // The tree has no cycle, so some agent always has none below it.
         let Some(at) = next else {
@@ -380,16 +371,54 @@ fn lowest_rank_first<'a>(
             break;
         };
         let work = left.swap_remove(at);
-        if let Held::Agent(agent) = work {
-            for above in ancestors(&running.parents, &agent.space) {
-                if let Some(count) = below.get_mut(above) {
-                    *count -= 1;
-                }
-            }
-        }
+        below.leave(&work);
         order.push(work);
     }
     order
+}
+
+fn agents_not_above_unreachable(running: &Running) -> impl Iterator<Item = &RunningAgent> {
+    let held: HashSet<&SpaceId> = (running.unreachable.iter())
+        .flat_map(|space| ancestors(&running.parents, space))
+        .collect();
+    (running.agents.iter()).filter(move |agent| !held.contains(&agent.space))
+}
+
+/// How many agents of the order's work are left below each space.
+struct AgentsBelow<'a> {
+    parents: &'a HashMap<SpaceId, SpaceId>,
+    counts: HashMap<&'a SpaceId, usize>,
+}
+
+impl<'a> AgentsBelow<'a> {
+    fn count(parents: &'a HashMap<SpaceId, SpaceId>, work: &[Held<'a>]) -> Self {
+        let mut below = Self {
+            parents,
+            counts: HashMap::new(),
+        };
+        for agent in work.iter().filter_map(Held::agent) {
+            for above in ancestors(parents, &agent.space) {
+                *below.counts.entry(above).or_default() += 1;
+            }
+        }
+        below
+    }
+
+    fn has_none(&self, work: &Held) -> bool {
+        work.agent()
+            .is_none_or(|agent| (self.counts.get(&agent.space)).is_none_or(|count| *count == 0))
+    }
+
+    fn leave(&mut self, work: &Held<'a>) {
+        let Some(agent) = work.agent() else {
+            return;
+        };
+        for above in ancestors(self.parents, &agent.space) {
+            if let Some(count) = self.counts.get_mut(above) {
+                *count -= 1;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
