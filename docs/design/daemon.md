@@ -98,6 +98,15 @@ it is dropped, not removed at its machine. The view and each subscription
 apply changes through it. It builds for wasm32, so a client's cache can
 apply them too.
 
+A listing shows each record once. The replica merges a thread's copies by
+its canonical number. It shows the copy of the machine that holds the
+space the thread was opened in, else the copy of the lowest machine ID.
+Repositories merge by origin, as
+`by_origin` matches them, with each copy's origin from the reader. A
+repository without an origin matches no other machine's. Today the view
+and subscriptions hold only this machine's records, so no listing merges
+yet.
+
 #### The view
 
 The view lives in `shoal-daemon`, since its records compose several

@@ -197,5 +197,9 @@ fn same(a: &Member, b: &Member) -> bool {
         && serde_json::to_value(&a.record).ok() == serde_json::to_value(&b.record).ok()
 }
 
+mod merged;
+
+pub use merged::MachineCopy;
+
 #[cfg(test)]
 mod tests;
