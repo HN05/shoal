@@ -2,21 +2,17 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::merge_tree::{Merge, trial};
+use crate::merge_tree::trial;
 
 mod copies;
 
 pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
-    let args = ["--name-only", "--no-messages", "-z", head, target];
-    let stdout = match trial::write_tree(repo, target, &args)
-        .await
-        .context("check merge conflicts")?
-    {
-        Merge::Clean(_) => return Ok(Vec::new()),
-        Merge::Conflicted(stdout) => stdout,
-    };
-    let stdout = String::from_utf8(stdout).context("Git paths are not UTF-8")?;
-    Ok(conflicted_paths(&stdout))
+    let git = trial::driverless(repo).await?;
+    let merged = trial::merge(git, target, &[head, target]).await;
+    Ok(match merged.context("check merge conflicts")? {
+        trial::Merged::Tree(_) => Vec::new(),
+        trial::Merged::Conflicts(paths) => paths,
+    })
 }
 
 /// The paths matching `patterns`, globs relative to the repository root,
@@ -102,15 +98,6 @@ async fn changed_paths(
         .filter(|path| !path.is_empty())
         .map(str::to_owned)
         .collect())
-}
-
-fn conflicted_paths(stdout: &str) -> Vec<String> {
-    stdout
-        .split('\0')
-        .skip(1)
-        .filter(|path| !path.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
 #[cfg(test)]
