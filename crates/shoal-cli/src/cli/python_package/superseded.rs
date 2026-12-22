@@ -35,7 +35,27 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["edits"], &["shoal/edits/list"]),
     (&["edits", "claim"], &["shoal/edits/claim"]),
     (&["edits", "unclaim"], &["shoal/edits/unclaim"]),
+    (&["history", "sim"], &["shoal/leases/simulator_history"]),
+    (&["issue", "close"], &["shoal/items/close"]),
+    (
+        &["issue", "edit"],
+        &[
+            "shoal/items/edit",
+            "shoal/issues/edit_blockers",
+            "shoal/issues/edit_sub_issues",
+        ],
+    ),
+    (&["issue", "ls"], &["shoal/items/list"]),
+    (&["issue", "open"], &["shoal/issues/open"]),
+    (&["issue", "reopen"], &["shoal/items/reopen"]),
     (&["link"], &["shoal/items/link", "shoal/threads/link"]),
+    (&["pr", "close"], &["shoal/items/close"]),
+    (&["pr", "edit"], &["shoal/items/edit"]),
+    (&["pr", "ls"], &["shoal/items/list"]),
+    (&["pr", "reopen"], &["shoal/items/reopen"]),
+    (&["pr", "review"], &["shoal/prs/review"]),
+    (&["pr", "reviewers"], &["shoal/prs/reviewers"]),
+    (&["pr", "update"], &["shoal/prs/update"]),
     (
         &["progress"],
         &[
@@ -50,6 +70,18 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["ready"],
         &["shoal/assignments/ready", "shoal/assignments/unready"],
     ),
+    (
+        &["release", "containers"],
+        &["shoal/leases/release_containers"],
+    ),
+    (
+        &["release", "hold"],
+        &["shoal/leases/release_hold", "shoal/threads/release"],
+    ),
+    (&["release", "port"], &["shoal/leases/release_port"]),
+    (&["release", "resource"], &["shoal/leases/release_resource"]),
+    (&["release", "secret"], &["shoal/leases/release_secret"]),
+    (&["release", "sim"], &["shoal/leases/release_simulator"]),
     (
         &["send"],
         &[
@@ -70,19 +102,6 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["shoal/threads/switch", "shoal/threads/current"],
     ),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
-    (&["history", "sim"], &["shoal/leases/simulator_history"]),
-    (
-        &["release", "containers"],
-        &["shoal/leases/release_containers"],
-    ),
-    (
-        &["release", "hold"],
-        &["shoal/leases/release_hold", "shoal/threads/release"],
-    ),
-    (&["release", "port"], &["shoal/leases/release_port"]),
-    (&["release", "resource"], &["shoal/leases/release_resource"]),
-    (&["release", "secret"], &["shoal/leases/release_secret"]),
-    (&["release", "sim"], &["shoal/leases/release_simulator"]),
 ];
 
 pub(super) fn superseded(path: &[&str]) -> bool {

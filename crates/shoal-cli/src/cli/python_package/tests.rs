@@ -110,8 +110,8 @@ fn each_call_runs_the_arguments_it_names() -> Result<()> {
             absent: &[],
         },
         Call {
-            call: json!(["issue.ls", ["two", "-words"], {}]),
-            given: &[("query", &["two", "-words"])],
+            call: json!(["files.rm", ["notes.md", "-old.md"], {}]),
+            given: &[("files", &["notes.md", "-old.md"])],
             absent: &[],
         },
         Call {

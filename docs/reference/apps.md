@@ -132,6 +132,14 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/assignments/unready` | Withdraw those marks |
 | `shoal/items/link` | Link an issue, PR or CI run to a space |
 | `shoal/items/unlink` | Unlink a space's items |
+| `shoal/items/list` | Search a repository's issues or PRs |
+| `shoal/items/close`, `reopen` | Close or reopen an issue or PR |
+| `shoal/items/edit` | Change an issue's or PR's title, description, labels, assignees and milestone, and a PR's base, reviewers and draft state |
+| `shoal/issues/open` | Open an issue |
+| `shoal/issues/edit_blockers`, `edit_sub_issues` | Change an issue's blockers and sub-issues |
+| `shoal/prs/update` | Bring a PR's branch up to date with its base |
+| `shoal/prs/review` | Submit a forge review of a PR |
+| `shoal/prs/reviewers` | List who a PR can ask for a review |
 | `shoal/leases/acquire_port`, `release_port`, `ports`, `port_catalog` | Reserve, release and list a space's ports |
 | `shoal/leases/acquire_resource`, `release_resource`, `resources`, `resource_catalog` | Lease, release and list resource permits |
 | `shoal/leases/acquire_simulator`, `release_simulator`, `simulators`, `simulator_devices`, `simulator_catalog`, `simulator_history` | Lease, release and list simulators |
@@ -308,7 +316,6 @@ own terminal as the user.
 import shoal
 
 runs = shoal.ci.ls(pr=12)
-issues = shoal.issue.ls("flaky", label=["area/cli"], limit=5)
 shoal.view("ci2765")
 ```
 
@@ -423,11 +430,28 @@ method covers what it does:
 | `shoal.release.hold(thread="s3/t2")` | `shoal.rpc.threads.release("s3/t2")` |
 | `shoal.history.sim()` | `shoal.rpc.leases.simulator_history()` |
 | `shoal.link("s3/t2", "related")` | `shoal.rpc.threads.link("s3/t2")` |
+| `shoal.issue.ls("crash", label=["bug"])` | `shoal.rpc.items.list(ItemKind.ISSUE, text="crash", labels=["bug"])` |
+| `shoal.pr.ls()` | `shoal.rpc.items.list(ItemKind.PR)` |
+| `shoal.issue.open(title=t, body=b, link=True)` | `shoal.rpc.issues.open(t, body=b, link=True)` |
+| `shoal.issue.close("42")`, and `reopen` and `shoal.pr`'s alike | `shoal.rpc.items.close("i42")` |
+| `shoal.issue.edit("42", title=t, add_label=[l])` | `shoal.rpc.items.edit("i42", title=t, add_labels=[l])` |
+| `shoal.issue.edit("42", add_blocker=["i7"])` | `shoal.rpc.issues.edit_blockers("i42", add=["i7"])` |
+| `shoal.issue.edit("42", add_sub_issue=["i43"])` | `shoal.rpc.issues.edit_sub_issues("i42", add=["i43"])` |
+| `shoal.pr.edit(base="main", no_draft=True)` | `shoal.rpc.items.edit("pr.", base="main", draft=False)` |
+| `shoal.pr.update(method="rebase")` | `shoal.rpc.prs.update("pr.", method=UpdateMethod.REBASE)` |
+| `shoal.pr.review(approve=True, body_file=f)` | `shoal.rpc.prs.review("pr.", verdict=ReviewVerdict.APPROVE, body=text)` |
+| `shoal.pr.reviewers()` | `shoal.rpc.prs.reviewers("pr.")` |
 
-`Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer` and the
-`Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation` and
-`LinkKind` come from
-`shoal.rpc.types`. An acquisition that waits for an approval raises `RpcError` with
+`Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer`, the
+`Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation`,
+`LinkKind`, `ItemKind`, `UpdateMethod` and `ReviewVerdict` come from
+`shoal.rpc.types`. An issue or PR function's number becomes the item's
+selector, such as `i42`, or `pr.` for the PR of the working directory.
+`attach=["shot.png#Login"]` becomes
+`attachments=[AttachmentInput(path="shot.png", alt="Login")]`, and
+`repo=` becomes `repository`, which takes a registered repository's
+selector, such as `r3`, OWNER/NAME or a URL. An acquisition or issue that
+waits for an approval raises `RpcError` with
 `approval_pending` and the request in `details`; one that waits for
 capacity raises `busy`, and asking again with `queue=True` keeps its place.
 A release without a name, which freed every lease of a kind or of a
