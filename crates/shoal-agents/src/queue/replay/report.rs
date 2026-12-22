@@ -56,6 +56,13 @@ pub struct Report {
     /// The seconds waiting work spent while idle cores or free memory had
     /// room for it.
     pub waited_with_room: Grouped<Room>,
+    /// The share of the cores' time left idle while waiting work could have
+    /// used it: the capacity a `full` machine wastes. None where no step
+    /// ran.
+    pub cores_idle_beside_waits: Option<f64>,
+    /// The seconds each reason held waiting work while idle cores had room
+    /// for it: what keeps the cores idle while work waits.
+    pub held_beside_idle_cores: BTreeMap<WaitReason, u64>,
     /// The seconds from each piece of work's arrival to its end, of the
     /// work that ended.
     pub completion: Grouped<Stats>,

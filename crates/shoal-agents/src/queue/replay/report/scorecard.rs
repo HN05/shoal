@@ -7,7 +7,7 @@ use serde::Serialize;
 use shoal_protocol::rank::Tier;
 
 use super::{Report, Stats, duration, gib_hours, name};
-use crate::queue::waits::WaitKind;
+use crate::queue::waits::{WaitKind, WaitReason};
 
 /// A replay's figures that a policy change should improve, or not worsen.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -15,8 +15,13 @@ pub struct Scorecard {
     /// The mean share of the cores the work kept busy, none where nothing
     /// ran: idle cores are wasted on a `full` machine.
     pub cpu_busy: Option<f64>,
+    /// The share of the cores' time left idle while waiting work could
+    /// have used it.
+    pub cores_idle_beside_waits: Option<f64>,
     /// The seconds waiting work spent while idle cores had room for it.
     pub waited_beside_idle_cores: u64,
+    /// Those seconds by the reason that held the work.
+    pub held_beside_idle_cores: BTreeMap<WaitReason, u64>,
     /// The seconds from each CI job's arrival to its end, of the jobs that
     /// ended.
     pub ci_jobs: Option<Stats>,
@@ -45,7 +50,9 @@ impl Scorecard {
     pub fn of(report: &Report) -> Self {
         Self {
             cpu_busy: report.usage.mean.overall.map(|shares| shares.cpu),
+            cores_idle_beside_waits: report.cores_idle_beside_waits,
             waited_beside_idle_cores: report.waited_with_room.overall.map_or(0, |room| room.cpu),
+            held_beside_idle_cores: report.held_beside_idle_cores.clone(),
             ci_jobs: report.completion.by_kind.get(&WaitKind::Job).copied(),
             waits_by_kind: report.waits.by_kind.clone(),
             waits_by_tier: report.waits.by_tier.clone(),
@@ -65,11 +72,21 @@ impl Scorecard {
         if let Some(busy) = self.cpu_busy {
             let _ = writeln!(text, "CPU busy            {:.0}%", busy * 100.0);
         }
+        if let Some(idle) = self.cores_idle_beside_waits {
+            let _ = writeln!(
+                text,
+                "Idle beside waits   {:.1}% of the cores",
+                idle * 100.0
+            );
+        }
         let _ = writeln!(
             text,
             "Waited, idle cores  {}",
             duration(self.waited_beside_idle_cores)
         );
+        for (reason, seconds) in &self.held_beside_idle_cores {
+            let _ = writeln!(text, "  {:<17} {}", name(reason), duration(*seconds));
+        }
         if let Some(jobs) = self.ci_jobs {
             let _ = writeln!(
                 text,

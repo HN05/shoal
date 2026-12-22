@@ -2296,6 +2296,9 @@ The report also gives, overall and by kind:
 - the time work waited while idle cores had room for the CPU it uses, a core
   for a run without a curve, and while free memory had room for its
   estimate;
+- how long each reason held work while idle cores had room for it, and the
+  share of the cores that stood idle while the waiting work could have used
+  them;
 - the time from each piece of work's arrival to its end, and the last end;
 - how many times its recorded duration each run with a curve took to run,
   its waits and pauses left out.
@@ -2315,8 +2318,9 @@ a `full` machine, Shoal should keep the whole machine busy, without starving
 larger or higher-ranked work, and without losing work to stops, the OOM killer
 or memory that runs out. So it gives:
 
-- the mean share of the cores the work kept busy, and the time work waited
-  while idle cores had room for it;
+- the mean share of the cores the work kept busy, the time work waited
+  while idle cores had room for it, what held that work, and the share of
+  the cores idle beside it;
 - the time from each CI job's arrival to its end;
 - the waits by kind and by tier, so work held back for other work shows;
 - the commands stopped for higher-ranked work, protection's stops, the OOM

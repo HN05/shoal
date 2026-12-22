@@ -1072,6 +1072,24 @@ fn running_agents_load_the_cpu_and_slow_a_build_beside_them() {
 }
 
 #[test]
+fn the_report_names_what_held_work_while_idle_cores_had_room() {
+    let builds = vec![
+        build("first", 0, 15, minutes(30)),
+        build("second", 60, 15, minutes(30)),
+    ];
+
+    let report = replay(&recording(20, builds), HORIZON, Estimates::Recorded);
+
+    let held = &report.held_beside_idle_cores;
+    let memory = held.get(&WaitReason::Memory).copied().unwrap_or(0);
+    assert!(memory >= minutes(28).as_secs(), "{}", report.render());
+    let room = report.waited_with_room.overall.map(|room| room.cpu);
+    assert_eq!(Some(held.values().sum()), room, "{}", report.render());
+    let idle = report.cores_idle_beside_waits;
+    assert!(idle.is_some_and(|idle| idle > 0.0), "{idle:?}");
+}
+
+#[test]
 fn a_job_beside_a_running_job_waits_while_the_simulated_cpu_is_busy() {
     // The second arrives once the first has kept the cores busy for a CPU
     // window.

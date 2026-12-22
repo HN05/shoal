@@ -1036,11 +1036,13 @@ impl Machine {
         let demand: u64 = self.demands().iter().sum();
         let idle_cpu = self.cores.capacity().saturating_sub(demand);
         let counted = |work: &&Work| work.admissible() && !work.resuming() && !work.pooled;
+        let mut waiting_need = 0;
         for work in self.work.iter().filter(counted) {
             let id = &work.arrival.id;
             if admitted.contains(id) {
                 continue;
             }
+            waiting_need += work.cpu_need(agent);
             let reason = reason(held.get(id));
             memory_waits |= reason == WaitReason::Memory;
             self.tallies.held(reason, step);
@@ -1048,11 +1050,14 @@ impl Machine {
                 idle_cpu >= work.cpu_need(agent),
                 free >= work.expected().unwrap_or(work.arrival.peak),
             );
-            self.tallies.waited_with_room(work.arrival.kind, step, room);
+            self.tallies
+                .waited_with_room((work.arrival.kind, reason), step, room);
         }
         if memory_waits {
             self.tallies.idle(free, step);
         }
+        let cores = (idle_cpu.min(waiting_need), self.cores.capacity());
+        self.tallies.cores_beside_waits(cores, step);
     }
 
     /// Start the work `pass` admitted, and have the commands it displaced

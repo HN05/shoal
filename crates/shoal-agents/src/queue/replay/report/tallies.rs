@@ -32,6 +32,11 @@ pub(in crate::queue::replay) struct Tallies {
     idle: u128,
     usage: UsageTally,
     room: BTreeMap<WaitKind, Room>,
+    /// How long each reason held work while idle cores had room for it.
+    held_beside_idle_cores: BTreeMap<WaitReason, Duration>,
+    /// The millicore-seconds idle cores could have given waiting work, and
+    /// those the cores had in all.
+    cores_beside_waits: (u128, u128),
     /// How long each piece of work that ended took from its arrival.
     completions: Vec<(WaitKind, u64)>,
     /// How long each run with a curve that ended ran against its recorded
@@ -59,6 +64,8 @@ impl Tallies {
             idle: 0,
             usage: UsageTally::default(),
             room: BTreeMap::new(),
+            held_beside_idle_cores: BTreeMap::new(),
+            cores_beside_waits: (0, 0),
             completions: Vec::new(),
             slowdowns: Vec::new(),
             last_end: None,
@@ -118,19 +125,34 @@ impl Tallies {
         self.idle += u128::from(free) * u128::from(step.as_secs());
     }
 
-    /// Count `step` that waiting work of `kind` spent while idle cores had
-    /// room for it where `cpu`, and free memory where
+    /// Count `step` that waiting work of `kind`, held by `reason`, spent
+    /// while idle cores had room for it where `cpu`, and free memory where
     /// `memory`.
     pub(in crate::queue::replay) fn waited_with_room(
         &mut self,
-        kind: WaitKind,
+        (kind, reason): (WaitKind, WaitReason),
         step: Duration,
         (cpu, memory): (bool, bool),
     ) {
+        if cpu {
+            *self.held_beside_idle_cores.entry(reason).or_default() += step;
+        }
         let room = self.room.entry(kind).or_default();
         let seconds = |fits: bool| if fits { step.as_secs() } else { 0 };
         room.cpu += seconds(cpu);
         room.memory += seconds(memory);
+    }
+
+    /// Count, over `step`, the `idle` millicores that waiting work could
+    /// have used of the `capacity` of the cores.
+    pub(in crate::queue::replay) fn cores_beside_waits(
+        &mut self,
+        (idle, capacity): (u64, u64),
+        step: Duration,
+    ) {
+        let seconds = u128::from(step.as_secs());
+        self.cores_beside_waits.0 += u128::from(idle) * seconds;
+        self.cores_beside_waits.1 += u128::from(capacity) * seconds;
     }
 
     /// Count what the work used of the cores and memory over `step` from
@@ -193,8 +215,16 @@ impl Tallies {
             without_curve,
             usage: self.usage.usage(),
             waited_with_room: room,
+            cores_idle_beside_waits: share(self.cores_beside_waits),
+            held_beside_idle_cores: (self.held_beside_idle_cores.into_iter())
+                .map(|(reason, held)| (reason, held.as_secs()))
+                .collect(),
             completion: Grouped::of(self.completions, Stats::of),
             slowdown: Grouped::of(self.slowdowns, Ratios::of),
         }
     }
+}
+
+fn share((part, whole): (u128, u128)) -> Option<f64> {
+    (whole > 0).then(|| part as f64 / whole as f64)
 }

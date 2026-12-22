@@ -41,6 +41,8 @@ fn report() -> Report {
             }),
             by_kind: BTreeMap::new(),
         },
+        cores_idle_beside_waits: Some(0.25),
+        held_beside_idle_cores: BTreeMap::from([(WaitReason::Cpu, 80), (WaitReason::Memory, 40)]),
         completion: Grouped {
             overall: Some(stats(5)),
             by_kind: BTreeMap::from([(WaitKind::Job, stats(1)), (WaitKind::Command, stats(2))]),
@@ -62,7 +64,9 @@ fn the_scorecard_takes_cpu_ci_jobs_waits_lost_work_and_swap_from_the_report() {
 
     let expected = Scorecard {
         cpu_busy: Some(0.6),
+        cores_idle_beside_waits: Some(0.25),
         waited_beside_idle_cores: 120,
+        held_beside_idle_cores: BTreeMap::from([(WaitReason::Cpu, 80), (WaitReason::Memory, 40)]),
         ci_jobs: Some(stats(1)),
         waits_by_kind: BTreeMap::from([(WaitKind::Command, stats(3))]),
         waits_by_tier: BTreeMap::from([(Tier::Finishing, stats(4))]),
@@ -82,6 +86,8 @@ fn the_scorecard_shows_cpu_and_ci_jobs_only_where_work_ran() {
     let text = Scorecard::of(&report()).render();
     for line in [
         "CPU busy            60%",
+        "Idle beside waits   25.0% of the cores",
+        "  memory            0m40s",
         "CI job to its end   p50 1m00s, p90 2m00s",
         "1 stops, 5 protection stops, 7 OOM kills, 9 overruns",
         "In swap             3.0 GiB·h past RAM",
@@ -91,5 +97,6 @@ fn the_scorecard_shows_cpu_and_ci_jobs_only_where_work_ran() {
 
     let idle = Scorecard::of(&Report::default()).render();
     assert!(!idle.contains("CPU busy"), "{idle}");
+    assert!(!idle.contains("Idle beside waits"), "{idle}");
     assert!(!idle.contains("CI job"), "{idle}");
 }
