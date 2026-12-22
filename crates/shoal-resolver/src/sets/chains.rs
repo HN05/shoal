@@ -3,10 +3,12 @@ use std::collections::{BTreeSet, HashSet};
 use anyhow::Result;
 use futures_util::future::{BoxFuture, FutureExt as _};
 use futures_util::{StreamExt as _, stream};
-use shoal_selectors::{Kind, Relation, Selector, Walk, Way};
+use shoal_selectors::{Filter, Kind, Predicate, Reader, Relation, Selector, Walk, Way};
 
 use super::graph::Candidate;
 use super::steps::{self, ReadElsewhere, Stepping};
+use crate::lines::Describing;
+use crate::properties::Held;
 
 const CONCURRENT_STEPS: usize = 8;
 
@@ -35,7 +37,7 @@ pub(crate) async fn walk(
         }
         Way::Up => parents_of_each(at, from, elsewhere).await?,
     };
-    Ok(kept(walk, found))
+    Ok(kept(at, walk, found).await)
 }
 
 fn relation(walk: &Walk) -> Relation {
@@ -43,18 +45,75 @@ fn relation(walk: &Walk) -> Relation {
         .expect("a step to a kind after an entity takes a relation")
 }
 
-/// `found` without repeats and what the filters of `walk` leave out.
-pub(crate) fn kept(walk: &Walk, found: Vec<Candidate>) -> Vec<Candidate> {
+/// `found` without repeats and what the filters and the condition of
+/// `walk` leave out.
+pub(crate) async fn kept(at: &Stepping<'_>, walk: &Walk, found: Vec<Candidate>) -> Vec<Candidate> {
     let mut seen = HashSet::new();
     let found = found
         .into_iter()
         .filter(|candidate| seen.insert(candidate.selector));
-    match &walk.filters {
+    let found = match &walk.filters {
         Some(filters) => found
             .filter(|candidate| filters.keeps(|filter| candidate.holds.contains(&filter)))
             .collect(),
         None => found.collect(),
+    };
+    match &walk.predicate {
+        Some(predicate) => conditioned(at, predicate, found).await,
+        None => found,
     }
+}
+
+fn in_state(candidate: &Candidate) -> impl Fn(Filter) -> bool + '_ {
+    move |filter| candidate.holds.contains(&filter)
+}
+
+/// The members of `found` that `predicate` keeps, reading the properties
+/// it compares a few members at a time. A member whose properties cannot
+/// be read is left out, with a note.
+async fn conditioned(
+    at: &Stepping<'_>,
+    predicate: &Predicate,
+    found: Vec<Candidate>,
+) -> Vec<Candidate> {
+    if predicate.properties().is_empty() {
+        let holds = |candidate: &Candidate| predicate.holds(&in_state(candidate), &|_| None);
+        return found.into_iter().filter(holds).collect();
+    }
+    let describing = Describing {
+        daemon: at.daemon,
+        caller: at.caller,
+        graph: at.graph,
+        reader: Reader::default(),
+    };
+    let reads: Vec<BoxFuture<'_, Result<Held>>> = (found.iter())
+        .map(|candidate| describing.held(candidate).boxed())
+        .collect();
+    let held: Vec<Result<Held>> = stream::iter(reads)
+        .buffered(CONCURRENT_STEPS)
+        .collect()
+        .await;
+    let mut kept = Vec::new();
+    let mut unread = BTreeSet::new();
+    for (candidate, held) in found.into_iter().zip(held) {
+        match held {
+            Ok(held) => {
+                let value = |property| held.value(property);
+                if predicate.holds(&in_state(&candidate), &value) {
+                    kept.push(candidate);
+                }
+            }
+            Err(error) => {
+                unread.insert(format!("{}: {error:#}", candidate.selector));
+            }
+        }
+    }
+    for unread in unread {
+        at.leave_out(format!(
+            "the condition [{predicate}] could not read the properties of {unread}, so the set leaves it out"
+        ));
+    }
+    kept
 }
 
 async fn step_each(

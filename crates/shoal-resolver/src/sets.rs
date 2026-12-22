@@ -182,7 +182,7 @@ pub(crate) async fn members(
             daemon,
             caller,
             graph,
-            filters: walk.filters.clone(),
+            walk: walk.clone(),
             partial: Mutex::new(Vec::new()),
         };
         found = match at {
@@ -217,13 +217,13 @@ async fn first(
     let kind = walk.kind;
     let Some(owner) = kind.owner() else {
         let found = every(daemon, caller, at.graph, kind).await?;
-        return Ok(chains::kept(walk, found));
+        return Ok(chains::kept(at, walk, found).await);
     };
     let from = context_owner(context, owner).ok_or_else(|| ownerless(set, owner))?;
     let (entity, from) = one(daemon, caller, context, from).await?;
     let relation = Relation::between(owner, kind).expect("an owner steps to the kind it numbers");
     let found = steps::step(at, relation, from, &entity).await?;
-    Ok(chains::kept(walk, found))
+    Ok(chains::kept(at, walk, found).await)
 }
 
 fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {

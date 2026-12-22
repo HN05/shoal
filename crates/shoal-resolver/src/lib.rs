@@ -4,6 +4,7 @@
 mod current;
 pub mod daemon;
 mod lines;
+mod properties;
 mod references;
 mod relations;
 mod resolution;

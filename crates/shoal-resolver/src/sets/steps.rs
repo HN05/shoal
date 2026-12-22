@@ -18,19 +18,19 @@ use shoal_protocol::alerts::Alert;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::threads::Thread;
-use shoal_selectors::{Filter, Filters, Kind, Relation, RepositoryItem, Selector, SpaceItem};
+use shoal_selectors::{Filter, Kind, Relation, RepositoryItem, Selector, SpaceItem, Walk};
 
 use super::graph::{self, Candidate, Graph, Shared};
 use super::states;
 use crate::daemon::{Daemon, Listed, RegisteredRepository, SpaceFacts};
 
-/// A step reads the states of the set's filters from the forge only when
-/// they are named.
+/// A step reads the states of its filters and condition from the forge
+/// only when they are named.
 pub(crate) struct Stepping<'a> {
     pub daemon: &'a dyn Daemon,
     pub caller: &'a Caller,
     pub graph: &'a Graph,
-    pub filters: Option<Filters>,
+    pub walk: Walk,
     pub partial: Mutex<Vec<String>>,
 }
 
@@ -66,8 +66,7 @@ impl Stepping<'_> {
     }
 
     fn names(&self, any: &[Filter]) -> bool {
-        let mut named = self.filters.iter().flat_map(Filters::named);
-        named.any(|filter| any.contains(&filter))
+        self.walk.named().iter().any(|filter| any.contains(filter))
     }
 
     fn names_checks(&self) -> bool {
@@ -81,14 +80,15 @@ impl Stepping<'_> {
     }
 
     fn names_state(&self) -> bool {
-        let mut named = self.filters.iter().flat_map(Filters::named);
-        named.any(|filter| !matches!(filter, Filter::Passing | Filter::Failing | Filter::Pending))
+        let named = self.walk.named();
+        (named.iter())
+            .any(|filter| !matches!(filter, Filter::Passing | Filter::Failing | Filter::Pending))
     }
 
     fn listed_state(&self) -> StateFilter {
-        match &self.filters {
-            Some(filters) if !filters.requires(Filter::Open) => StateFilter::All,
-            _ => StateFilter::Open,
+        match self.walk.narrows() && !self.walk.requires(Filter::Open) {
+            true => StateFilter::All,
+            false => StateFilter::Open,
         }
     }
 }

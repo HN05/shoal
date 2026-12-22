@@ -302,3 +302,56 @@ async fn a_set_says_it_lacks_the_other_machines_while_the_hub_cannot_be_asked() 
     let partial = members.partial.join("; ");
     assert!(partial.contains("connection refused"), "{partial}");
 }
+
+/// The members `selectors` name in the stand-in where space 6 has priority
+/// 90 and machine 1 reported 1 GiB of free memory.
+async fn conditioned(selectors: &[&str]) -> Members {
+    let mut daemon = stand_in();
+    daemon.spaces[2].priority = shoal_protocol::priority::Priority::try_from(90).unwrap();
+    daemon.machines[0].memory_free = Some(1 << 30);
+    let selectors: Vec<Query> = (selectors.iter())
+        .map(|text| text.parse().unwrap())
+        .collect();
+    let page = Page::default();
+    let members = resolve_set(&daemon, Caller::root(), None, &selectors, &page);
+    members.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_condition_keeps_the_members_whose_properties_and_states_hold() {
+    assert_eq!(shown(&conditioned(&["s[priority>80]"]).await), "s6");
+    assert_eq!(
+        shown(&conditioned(&["s[priority>80 & !blocked]"]).await),
+        ""
+    );
+    assert_eq!(
+        shown(&conditioned(&["m1/s[priority>80 | working]"]).await),
+        "s6 s3"
+    );
+    assert_eq!(shown(&conditioned(&[r#"s[name="three"]"#]).await), "s3");
+    assert_eq!(
+        shown(&conditioned(&["m:online/s[!(priority>80)]"]).await),
+        "s3"
+    );
+}
+
+#[tokio::test]
+async fn a_comparison_leaves_out_a_member_without_the_value() {
+    assert_eq!(shown(&conditioned(&["m[memory/free<2GiB]"]).await), "m1");
+    assert_eq!(shown(&conditioned(&["m[memory/free>=2GiB]"]).await), "");
+    assert_eq!(shown(&conditioned(&["m[!(memory/free<2GiB)]"]).await), "m2");
+}
+
+#[tokio::test]
+async fn a_condition_that_names_a_state_reaches_past_the_default_filter() {
+    let members = conditioned(&["r12/pr[failing | merged]"]).await;
+    assert_eq!(shown(&members), "r12/pr42 r12/pr40");
+    let members = conditioned(&[r#"r12/pr[title="PR 40"]"#]).await;
+    assert_eq!(shown(&members), "");
+}
+
+#[tokio::test]
+async fn an_empty_set_is_an_answer() {
+    let members = conditioned(&["s[priority>100]"]).await;
+    assert_eq!((members.members.len(), members.total), (0, 0));
+}

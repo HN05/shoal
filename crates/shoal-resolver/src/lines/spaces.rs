@@ -19,11 +19,7 @@ use crate::sets::graph;
 
 impl Describing<'_> {
     pub(super) async fn space(&self, id: &SpaceId) -> Result<SpaceLine> {
-        let facts = match self.graph.space(id) {
-            Some(facts) => facts.clone(),
-            None => (self.daemon.spaces().facts(id).await?)
-                .with_context(|| format!("space {id} is gone"))?,
-        };
+        let facts = self.facts(id).await?;
         let machine = (facts.machine.as_ref())
             .and_then(|id| self.graph.machine(id))
             .map(|machine| Selector::Machine(machine.number));
@@ -43,6 +39,14 @@ impl Describing<'_> {
                 .iter()
                 .map(|blocker| self.blocking(blocker))
                 .collect(),
+        })
+    }
+
+    pub(crate) async fn facts(&self, id: &SpaceId) -> Result<SpaceFacts> {
+        Ok(match self.graph.space(id) {
+            Some(facts) => facts.clone(),
+            None => (self.daemon.spaces().facts(id).await?)
+                .with_context(|| format!("space {id} is gone"))?,
         })
     }
 
