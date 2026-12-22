@@ -428,6 +428,16 @@ impl Budget {
         left.least()
     }
 
+    /// The least left in a step beside the claims so far, the bytes only
+    /// builds may claim included, before the givers not yet placed keep
+    /// their memory or give it back: the most a build ranked below them
+    /// all may take.
+    pub fn left_beside_claims(&self) -> i128 {
+        let mut left = self.left.plus(&self.builds_only);
+        left.sub(&self.relief);
+        left.least()
+    }
+
     fn left(&self) -> u64 {
         bytes(self.left.least())
     }

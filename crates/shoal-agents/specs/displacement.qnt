@@ -259,7 +259,7 @@ module displacement {
           else { ...taken, head: { ...booked, spare: booked.spare - peakOf(w) } }
         if (taken.started.contains(w)) passedHead
         else if (booked.after == NoBooking)
-          { ...passedHead, buildWaits: true, head: { after: 0, spare: 0 } }
+          { ...passedHead, buildWaits: true, head: { after: 0, spare: least(passedHead.left) } }
         else { ...passedHead, buildWaits: true }
       else if (booked.after == NoBooking)
         { ...walk, buildWaits: true, head: booking(st, rn, peakOf(w), keptFree(st, hand, rn, walk)) }
@@ -463,6 +463,19 @@ module displacement {
       .then(all { assert(state.get("build") == Giving and state.get("job") == Queued), giveBack("build") })
       .then(pass)
       .expect(state.get("job") == Running and state.get("build") == Queued and invariants)
+
+  // The lint claims the build's memory and waits for it to come back. Its
+  // claim leaves 4 of the 10 in its first step, so the test fits beside it
+  // and starts.
+  run aBuildPassesAClaimThatLeavesRoomBesideItTest =
+    init
+      .then(startFrom(
+        Map("job" -> Done, "lint" -> Queued, "test" -> Queued, "build" -> Running, "agent" -> Done, "merge" -> Done),
+        fresh.set("build", 1),
+      ))
+      .then(pass)
+      .expect(state.get("build") == Giving and state.get("lint") == Queued
+        and state.get("test") == Running and invariants)
 
   // A command of the job's band keeps its memory: the job waits for it to
   // end.

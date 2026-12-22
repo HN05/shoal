@@ -635,7 +635,7 @@ fn beside_a_booking_now(running: Band, booked: Band) -> Vec<(Build, u32)> {
         ..JobsOfBuilds::new(builds, (Memory::Healthy, Vec::new()))
     };
     let room = Room {
-        booking: Some(Booking::now()),
+        booking: Some(Booking::now(0)),
         booked_band: Some(booked),
         ..room(8 * GIB)
     };

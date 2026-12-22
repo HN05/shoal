@@ -685,6 +685,74 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
 }
 
 #[test]
+fn lower_ranked_work_takes_what_a_claim_leaves_beside_it() {
+    // The 5 GiB job claims the 4 GiB build's memory where 3 GiB is left,
+    // which leaves 2 GiB beside it once the build gives its memory back.
+    let finishing = band(Priority::NORMAL, Tier::Finishing);
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 3 * GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+            builds_only: 0,
+        }),
+        ..dynamic(free(3 * GIB))
+    };
+    let limits = Limits {
+        givers: vec![command_giver("build", finishing, 4 * GIB)],
+        ..limits
+    };
+    let pass_with = |test| {
+        let queue = [
+            ranked(job("pr-job", 5 * GIB), Priority::NORMAL, Tier::Checking),
+            ranked(command("test", test), Priority::NORMAL, Tier::Finishing),
+        ];
+        super::admit(&[], &queue, &limits, false)
+    };
+
+    let fits = pass_with(GIB);
+    assert_eq!(displaced(&fits), [Giving::Run("build".into())]);
+    assert_eq!(fits.admitted, ["test"], "{:?}", fits.held);
+    let too_big = pass_with(2 * GIB);
+    assert!(too_big.admitted.is_empty(), "{:?}", too_big.admitted);
+    assert!(matches!(
+        too_big.held.get("test"),
+        Some(HeldBy::BehindBooking { .. })
+    ));
+}
+
+#[test]
+fn work_beside_a_claim_counts_the_bytes_only_builds_may_claim() {
+    // The 5 GiB job claims the 4 GiB build's memory from a budget 3 GiB
+    // short, drawing 5 GiB of the 7 GiB only builds may claim. The 2 GiB
+    // they keep leave room beside it, so the test waits only for memory.
+    let finishing = band(Priority::NORMAL, Tier::Finishing);
+    let limits = Limits {
+        budget: Some(capacity::Budget {
+            free: 0,
+            deficit: 3 * GIB,
+            agent: 2 * GIB,
+            builds_only: 7 * GIB,
+        }),
+        givers: vec![command_giver("build", finishing, 4 * GIB)],
+        ..dynamic(free(3 * GIB))
+    };
+    let queue = [
+        ranked(job("pr-job", 5 * GIB), Priority::NORMAL, Tier::Checking),
+        ranked(command("test", GIB), Priority::NORMAL, Tier::Finishing),
+    ];
+
+    let pass = super::admit(&[], &queue, &limits, false);
+
+    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
+    assert!(
+        matches!(pass.held.get("test"), Some(HeldBy::Memory { .. })),
+        "{:?}",
+        pass.held
+    );
+}
+
+#[test]
 fn work_of_one_band_never_takes_memory_from_running_work() {
     let checking = band(Priority::NORMAL, Tier::Checking);
     let limits = one_gib_beside(vec![command_giver("build", checking, 4 * GIB)]);

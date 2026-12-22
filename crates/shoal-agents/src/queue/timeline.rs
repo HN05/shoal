@@ -220,11 +220,13 @@ impl Timeline {
 }
 
 impl Booking {
-    /// A start that waits for nothing the running builds' ends decide.
-    pub fn now() -> Self {
+    /// A start that waits for nothing the running builds' ends decide,
+    /// with `free` bytes left beside it once it starts. As a booking does,
+    /// it keeps the booked build more than it needs.
+    pub fn now(free: i128) -> Self {
         Self::At {
             after: Duration::ZERO,
-            spare: 0,
+            spare: u64::try_from(free - 1).unwrap_or(0),
         }
     }
 

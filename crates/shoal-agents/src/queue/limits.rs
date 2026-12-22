@@ -893,8 +893,8 @@ enum InTarget {
     /// keeps its memory.
     Short(i128),
     /// It took its memory, which the running work it displaced has yet to
-    /// give back.
-    Claimed,
+    /// give back, with this much left beside it and the claims before it.
+    Claimed(i128),
     /// No target set weighs memory, such as without memory readings.
     Unweighed,
     /// It does not fit beside memory outside Shoal, which no running
@@ -991,8 +991,8 @@ impl<'a> Builds<'a> {
     fn book(&mut self, (needed, whole): (u64, u64), left: u64, target: InTarget) -> Unfit {
         let free = match target {
             // Its start waits only for the memory displaced work gives back.
-            InTarget::Claimed => {
-                self.booking = Some(Booking::now());
+            InTarget::Claimed(beside) => {
+                self.booking = Some(Booking::now(beside));
                 return Some(HeldBy::Memory {
                     needed,
                     left,
@@ -1439,8 +1439,8 @@ impl Target {
     /// What holds back a build that the budget, if any, let take its
     /// memory, where the room now free does not fit it for `unfit`.
     fn held_after_claim(&self, unfit: Unfit) -> Box<Held> {
-        let target = match self.budget {
-            Some(_) => InTarget::Claimed,
+        let target = match &self.budget {
+            Some(budget) => InTarget::Claimed(budget.left_beside_claims()),
             None => InTarget::Unweighed,
         };
         Box::new(Held { unfit, target })

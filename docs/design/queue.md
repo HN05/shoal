@@ -543,7 +543,10 @@ that runs past its expected duration is booked to end after as long again as
 it has overrun, so its booked end moves later the longer it overruns, and
 work that ends sooner still passes it. A running build without an expected
 duration leaves a booking past it unknown. A head that took
-its memory from running work that has yet to give it back books now.
+its memory from running work that has yet to give it back books now, beside
+what the target set leaves after its claim. The target set already holds that
+memory for the head, so work ranked below it passes only by fitting in what
+the target set leaves.
 
 A build ranked below the head starts only where it gives the head its memory
 back in time:
