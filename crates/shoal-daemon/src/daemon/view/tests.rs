@@ -101,14 +101,14 @@ async fn a_listing_holds_a_space_created_before_it_that_the_caller_controls() {
     assert_eq!(scoped, [own.id, child.id]);
 }
 
-#[tokio::test]
-async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot() {
+/// A chat whose stopped agent waits in the queue to be restored, so the
+/// view's record of it shows the recovery setting.
+async fn sleeping_chat(manager: &Arc<crate::daemon::Manager>) -> shoal_protocol::model::Space {
     use crate::state::{ExecutionState, QueueKind};
     use shoal_agents::queue::store::seeds::{QueueEntry, queue_entry};
     use shoal_store::agent_queue::EntryState;
 
-    let (_temp, manager) = test_support::manager().await;
-    let chat = test_support::chat(&manager, "waiting", "chat", None, None).await;
+    let chat = test_support::chat(manager, "waiting", "chat", None, None).await;
     let id = chat.id.clone();
     manager
         .store
@@ -131,8 +131,11 @@ async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot(
         })
         .await
         .unwrap();
+    chat
+}
 
-    let source = manager.view.source();
+/// Turn the recovery setting over, and return what it was.
+fn toggle_recovery(manager: &crate::daemon::Manager) -> bool {
     let mut config = crate::config::Config::default();
     let enabled = manager
         .config_state
@@ -143,6 +146,15 @@ async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot(
         .enabled;
     config.machine.overload.recovery.enabled = !enabled;
     manager.config_state.publish(config);
+    enabled
+}
+
+#[tokio::test]
+async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot() {
+    let (_temp, manager) = test_support::manager().await;
+    let chat = sleeping_chat(&manager).await;
+    let source = manager.view.source();
+    let enabled = toggle_recovery(&manager);
 
     for (source, expected) in [(source, enabled), (manager.view.source(), !enabled)] {
         let (derived, _) = derived_at(&source, manager.store.state(), None, HashMap::new())
@@ -156,6 +168,38 @@ async fn a_config_reload_changes_sleeping_agents_only_in_the_next_view_snapshot(
             .unwrap();
         assert_eq!(asleep.readings, expected);
     }
+}
+
+#[tokio::test]
+async fn a_refresh_numbers_its_batch_after_the_last_though_the_store_is_unchanged() {
+    let (_temp, manager) = test_support::manager().await;
+    let chat = sleeping_chat(&manager).await;
+    let before = manager.view.current().await.unwrap().sequence;
+    let mut changes = manager.view.changes();
+    toggle_recovery(&manager);
+    manager.view.refresh().await.unwrap();
+    let batches = received(&mut changes);
+    let numbers: Vec<Sequence> = batches.iter().map(|batch| batch.sequence).collect();
+    assert_eq!(numbers, [Sequence::new(before.get() + 1)]);
+    assert_eq!(
+        keys(&batches),
+        [(RecordKind::Space, chat.id.to_string())],
+        "{batches:?}"
+    );
+    let current = manager.view.current().await.unwrap();
+    assert_eq!(current.sequence, numbers[0]);
+}
+
+#[tokio::test]
+async fn a_fresh_derivation_numbers_its_batch_after_the_last_though_the_store_is_unchanged() {
+    let (_temp, manager) = test_support::manager().await;
+    sleeping_chat(&manager).await;
+    let before = manager.view.current().await.unwrap().sequence;
+    let stored = manager.store.state().sequence();
+    manager.view.applying.lock().await.batches = None;
+    let current = manager.view.current().await.unwrap();
+    assert_eq!(current.sequence, Sequence::new(before.get() + 1));
+    assert_eq!(manager.store.state().sequence(), stored);
 }
 
 #[tokio::test]

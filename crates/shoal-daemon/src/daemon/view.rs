@@ -51,7 +51,8 @@ pub(crate) struct View {
     sleeping: AtomicBool,
 }
 
-/// The view's records as of one commit of the store.
+/// The view's records as of one commit of the store, and the view's
+/// number for the last batch it applied.
 #[derive(Clone)]
 pub(crate) struct Current {
     pub sequence: Sequence,
@@ -69,7 +70,6 @@ impl Default for Current {
 
 /// What applying batches keeps: the store's batches it has yet to apply,
 /// the state it applied last and what it derived from it.
-#[derive(Default)]
 struct Applying {
     /// None until the view first derives its records, and again after a
     /// failure, which derives them anew.
@@ -78,12 +78,29 @@ struct Applying {
     /// leaves for the next.
     waiting: VecDeque<Arc<Batch>>,
     state: Option<Arc<State>>,
+    /// The number of the last batch the view applied, in its own log.
+    numbered: Sequence,
     records: Replica,
     subjects: Subjects,
     /// The spaces whose agents sleep, whose records show what time and the
     /// config decide as well as the store, which every batch derives again.
     asleep: BTreeSet<SpaceId>,
     bodies: HashMap<i64, EditBodies>,
+}
+
+impl Default for Applying {
+    fn default() -> Self {
+        Self {
+            batches: None,
+            waiting: VecDeque::new(),
+            state: None,
+            numbered: Sequence::START,
+            records: Replica::default(),
+            subjects: Subjects::default(),
+            asleep: BTreeSet::new(),
+            bodies: HashMap::new(),
+        }
+    }
 }
 
 impl View {
@@ -98,7 +115,7 @@ impl View {
         }
     }
 
-    /// Each later batch of changes the view applies.
+    /// Each later batch of changes the view applies that changes a record.
     pub fn changes(&self) -> broadcast::Receiver<Arc<Changes>> {
         self.changes.subscribe()
     }
@@ -168,7 +185,7 @@ impl Source<'_> {
     /// loses no change it applied.
     fn publish(&self, applying: &Applying, changes: Changes) {
         let current = Current {
-            sequence: applying.sequence(),
+            sequence: applying.numbered,
             records: applying.records.clone(),
         };
         *self.current.lock().unwrap() = Arc::new(current);
@@ -180,10 +197,18 @@ impl Source<'_> {
 }
 
 impl Applying {
-    fn sequence(&self) -> Sequence {
+    /// The store's sequence number of the state the view applied last.
+    fn applied_through(&self) -> Sequence {
         self.state
             .as_ref()
             .map_or(Sequence::START, |state| state.sequence())
+    }
+
+    /// The view's number for the next batch it applies, which never
+    /// repeats, as the store's sequence number does across a refresh.
+    fn number(&mut self) -> Sequence {
+        self.numbered = Sequence::new(self.numbered.get() + 1);
+        self.numbered
     }
 
     /// Apply every batch the store published since the last call, and
@@ -213,7 +238,7 @@ impl Applying {
             self.batches = None;
         }
         while let Some(batch) = self.waiting.front().cloned() {
-            if batch.sequence() > self.sequence() {
+            if batch.sequence() > self.applied_through() {
                 let changes = self.apply(source, &batch, Vec::new()).await?;
                 source.publish(self, changes);
                 #[cfg(any(test, feature = "test-support"))]
@@ -269,7 +294,7 @@ impl Applying {
         }
         let changes = Changes {
             machine: None,
-            sequence: batch.sequence(),
+            sequence: self.number(),
             changes,
         };
         let applied = self.records.apply(&changes, &Every);
@@ -368,7 +393,6 @@ impl Applying {
     /// Derive every record from `state`, and return what that changed of
     /// the records the view held.
     async fn derive_anew(&mut self, source: &Source<'_>, state: Arc<State>) -> Result<Changes> {
-        let sequence = state.sequence();
         let derived = self.derive(source, state.clone(), None).await?;
         let threads: HashSet<i64> = (derived.iter())
             .filter_map(|(subject, _)| match subject {
@@ -385,6 +409,7 @@ impl Applying {
             let _ = subjects.replace(subject, derived);
         }
         self.subjects = subjects;
+        let sequence = self.number();
         let changes = self.records.replace(None, sequence, members, &Every);
         self.state = Some(state);
         Ok(Changes {
@@ -425,7 +450,7 @@ impl Applying {
             let held = self.records.get(&differing);
             let derived = expected.get(&differing);
             eprintln!(
-                "the view's record {differing:?} at sequence {sequence} differs from the one \
+                "the view's record {differing:?} at store sequence {sequence} differs from the one \
                  derived from the state: the view holds {held:#?}, the state gives {derived:#?}; \
                  a kind whose changes affect it misses it in `affects`"
             );

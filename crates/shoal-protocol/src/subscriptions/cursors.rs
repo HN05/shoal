@@ -5,8 +5,7 @@ use shoal_ids::member_ids::MemberId;
 use crate::change_log::Sequence;
 
 /// Names whoever numbered a stream of changes: one run of a daemon's view,
-/// or a hub's store. A store's change log is never one, since the view
-/// publishes changes under sequence numbers an earlier batch used.
+/// or a hub's store.
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]

@@ -421,10 +421,8 @@ other machines' spaces.
 
 A cursor says how far a replica holds a source machine's changes: the
 machine, a log ID and a sequence number. The log ID names whoever numbered
-the changes, one run of a daemon's view or a hub's store. It never names a
-store's change log, since the view publishes changes under sequence numbers
-that an earlier batch used. A sequence number of another log says nothing of
-what the replica holds.
+the changes, one run of a daemon's view or a hub's store. A sequence number
+of another log says nothing of what the replica holds.
 
 The session looks up a cursor by source machine and record kind. The state
 kinds hold a machine's current state: repositories, spaces, links, reported

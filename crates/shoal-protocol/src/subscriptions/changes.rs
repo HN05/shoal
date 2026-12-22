@@ -30,12 +30,13 @@ impl Change {
     }
 }
 
-/// The changes one batch of a machine's change log made to its records.
+/// One batch of changes to a machine's records, as a log such as its
+/// view's numbers them.
 #[derive(Debug, Clone)]
 pub struct Changes {
-    /// The machine whose log made them; none for a machine in no hub.
+    /// The machine whose records they change; none for a machine in no hub.
     pub machine: Option<MemberId>,
-    /// The log's last entry of the batch.
+    /// The number the log gave the batch.
     pub sequence: Sequence,
     pub changes: Vec<Change>,
 }

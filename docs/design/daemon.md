@@ -86,7 +86,7 @@ The protocol records the subscription topics carry are a separate layer:
 repositories, spaces with their `SpaceState`, links, reported sessions,
 threads, approval requests and alerts. A protocol change is a put of a
 record, with the spaces it belongs to, or a removal of a key. A batch of
-changes names the machine and the change log's sequence number.
+changes names the machine and the number its log gave the batch.
 
 `shoal-protocol`'s `Replica` is the one apply for protocol changes. It
 keeps the records of a selection by source machine and record key, with
@@ -128,7 +128,12 @@ the kind and key of each record it changed. For each batch, the view:
 1. maps the changed records, before and after, to what they affect;
 2. derives those records again from the batch's state;
 3. compares them with what it holds;
-4. broadcasts the changes with the batch's sequence number.
+4. broadcasts the changes, unless nothing changed.
+
+The view numbers each batch it applies in a sequence of its own, which
+starts again with each view. A refresh derives records again from a state
+whose sequence number an earlier batch used, so the store's numbers do not
+order the view's batches.
 
 A derivation reads the batch's state and, for a thread's edits, the bodies
 of their entries in the log. Those never change, so the view keeps each
