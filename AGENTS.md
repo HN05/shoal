@@ -179,8 +179,8 @@ before marking work done. Close redundant fix PRs.
 ## Coordinating
 
 Delegation and additional agent sessions require explicit user approval in
-this conversation. Tell each agent that nested delegation requires separate
-approval. Check `shoal list` before dividing work.
+this conversation. Check `shoal list` before dividing work.
+
 An audit authorizes only the workers its rule specifies. Existing CI, review
 automation and background commands are exempt.
 
