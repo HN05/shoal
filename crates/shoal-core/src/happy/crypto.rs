@@ -86,8 +86,8 @@ fn seal(
 /// HSalsa20 with a zero input to derive the XSalsa20-Poly1305 key.
 pub(crate) fn salsa_box(public: &PublicKey, secret: &StaticSecret) -> XSalsa20Poly1305 {
     let shared = secret.diffie_hellman(public);
-    let key = hsalsa::<U10>(shared.as_bytes().into(), &Default::default());
-    XSalsa20Poly1305::new(&key)
+    let key: [u8; 32] = hsalsa::<U10>(shared.as_bytes().into(), &Default::default()).into();
+    XSalsa20Poly1305::new(&key.into())
 }
 
 #[cfg(test)]
