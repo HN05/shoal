@@ -8,7 +8,7 @@ start.
 ## Files and layers
 
 Shoal reads TOML from these files, highest first. It resolves each option on
-its own, from the first file that sets it:
+its own, from the first file that sets it, except for [labels](#labels).
 
 1. A repository's **local config**: `.shoal/config.toml` in the repository's
    own directory, beside its workspaces and `.checkout`, such as
@@ -70,6 +70,25 @@ The [`config` commands](../../../../../../docs/reference/config.md) show every
 effective option with the layer that set it, edit each file and print this
 document. The CLI reads agent settings on each command, and repository files
 apply on the next request.
+
+### Labels
+
+Set `labels` at the top level for repositories, in `[machine]` for this
+machine, in `[agents.profiles.NAME]` for an agent profile, in
+`[resources.NAME]` for a resource or in `[resource_pools.POOL.resources.NAME]`
+for a pool member. Each value is an array of strings.
+
+```toml
+labels = ["ios", "mobile"]
+
+[machine]
+labels = ["xcode", "location=home"]
+```
+
+Shoal takes the union across layers and keeps all sources of each label.
+Removing one source leaves the others in effect. Use
+[`shoal view labels`](../../../../../../docs/reference/workspaces.md#labels)
+to see which labels are in use.
 
 ### Values
 

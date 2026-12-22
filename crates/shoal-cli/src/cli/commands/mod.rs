@@ -33,6 +33,7 @@ mod dispatch;
 mod download;
 mod edit;
 mod edits;
+mod entity_labels;
 mod environment;
 mod events;
 mod exec;

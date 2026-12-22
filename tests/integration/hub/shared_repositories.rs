@@ -120,3 +120,59 @@ fn shared_edits_leave_each_machine_its_local_settings() {
     });
     assert_eq!(runner(&hub, cloned)["layer"], "built_in_default");
 }
+
+#[test]
+fn labels_follow_an_unshared_origin_without_registering_it_elsewhere() {
+    let hub = machine(true, "tools");
+    let desk = machine(false, "app");
+    let laptop = machine(false, "other");
+    let origin = give_origin(&desk);
+    let second = hub.ok(&["repo", "add", &origin]);
+    join(&desk, &hub, "desk");
+    join(&laptop, &hub, "laptop");
+    let desk_repo = &desk.ok(&["repo", "ls"])[0];
+    let target = format!("r{}", desk_repo["number"]);
+    let labels = format!("r{}/labels", second["number"]);
+    let checkout = second["path"].as_str().unwrap();
+    hub.ok(&["config", "set", "--repo", checkout, "labels", "['mobile']"]);
+    desk.ok(&[
+        "set",
+        &target,
+        "--add-label",
+        "ios",
+        "--add-label",
+        "mobile",
+        "--add-label",
+        "ios",
+    ]);
+    wait_for("the second registration to read shared labels", || {
+        let report = hub.ok(&["view", &labels]);
+        let sources = &report["entities"][0]["labels"];
+        (sources["ios"].is_array() && sources["mobile"].as_array()?.len() == 2).then_some(())
+    });
+    desk.ok(&[
+        "set",
+        &target,
+        "--remove-label",
+        "ios",
+        "--remove-label",
+        "mobile",
+    ]);
+    wait_for("the local label alone to remain", || {
+        let report = hub.ok(&["view", &labels]);
+        let sources = &report["entities"][0]["labels"];
+        (sources["ios"].is_null() && sources["mobile"].as_array()?.len() == 1).then_some(())
+    });
+    let third = laptop.ok(&["repo", "ls"]);
+    let paths: Vec<_> = third
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry["path"].as_str())
+        .collect();
+    assert_eq!(paths, [laptop.repo.to_str().unwrap()], "{third}");
+    for path in [desk.repo.as_path(), Path::new(checkout)] {
+        assert!(!path.join(".shoal.toml").exists(), "{}", path.display());
+        assert!(!path.join(".shoal").exists(), "{}", path.display());
+    }
+}

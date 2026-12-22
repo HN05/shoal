@@ -23,7 +23,7 @@ fn a_name_and_priority_share_one_target() -> Result<()> {
         "urgent",
         "--recursive",
     ])?;
-    assert_eq!(args.space, Some(SpaceArg::parse("s119")?));
+    assert_eq!(args.space, Some(SetTarget::Space(SpaceArg::parse("s119")?)));
     assert_eq!(args.name.unwrap(), "Fix admission");
     assert_eq!(args.priority, Some(Priority::URGENT));
     assert!(args.recursive);
@@ -39,7 +39,12 @@ fn a_name_request_accepts_a_space_or_an_item() -> Result<()> {
     ] {
         let args = parse(&args)?;
         assert!(args.request_name);
-        assert_eq!(args.by_item.or(args.space)?, Some(SpaceArg::parse(target)?));
+        let given = match args.space {
+            Some(SetTarget::Space(target)) => Some(target),
+            Some(other) => panic!("{other:?}"),
+            None => None,
+        };
+        assert_eq!(args.by_item.or(given)?, Some(SpaceArg::parse(target)?));
     }
     Ok(())
 }
@@ -120,5 +125,24 @@ fn a_replacement_takes_both_lists_and_one_reason_for_additions() -> Result<()> {
     ] {
         assert!(parse(&invalid).is_err(), "{invalid:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn label_edits_accept_multiple_strings_or_request_a_picker() -> Result<()> {
+    let args = parse(&[
+        "r12",
+        "--add-label",
+        "gpu=amd",
+        "--add-label=gpu=nvidia",
+        "--remove-label",
+    ])?;
+    assert_eq!(args.space, Some("r12".parse()?));
+    assert_eq!(
+        args.add_label,
+        Some(vec!["gpu=amd".into(), "gpu=nvidia".into()])
+    );
+    assert_eq!(args.remove_label, Some(vec![]));
+    assert!(parse(&["--request-name", "--add-label", "ios"]).is_err());
     Ok(())
 }

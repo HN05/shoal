@@ -336,3 +336,44 @@ fn command_listing_asks_the_daemon_and_starts_none() {
     assert!(stderr.contains("daemon.sock"), "{stderr}");
     assert!(!home.path().join("state").exists());
 }
+
+#[test]
+fn label_completion_and_counts_exclude_a_workspace_the_chat_cannot_read() {
+    use support::fixture::{Base, home};
+    let fixture = Base::start(home(), "", "app", &[]);
+    let repo = fixture.repo.to_str().unwrap();
+    fixture.ok(&[
+        "create",
+        repo,
+        "--branch",
+        "hidden",
+        "--label",
+        "team-private",
+    ]);
+    let (mut agent, id) = fixture.run_chat(
+        "planning",
+        &[
+            "--permission",
+            "read_any_space=deny",
+            "--label",
+            "team-mobile",
+            "--label",
+            "team-mobile",
+        ],
+    );
+    let token = fixture.chat_scope(&id);
+    let mut scoped = fixture.command();
+    scoped.env("SHOAL_SCOPE_TOKEN", &token);
+    let visible = fixture.ok_from(&mut scoped, &["view", "labels"]);
+    assert_eq!(visible["counts"]["team-mobile"]["space"], 1, "{visible}");
+    assert!(visible["counts"]["team-private"].is_null(), "{visible}");
+    let words = ["shoal", "set", "--add-label", "team-"];
+    let lookup = || completion(fixture.root.path(), "zsh", &words);
+    let mut command = lookup();
+    command.env("SHOAL_SCOPE_TOKEN", &token);
+    assert_eq!(candidates(command), ["team-mobile"]);
+    let all = candidates(lookup());
+    assert!(all.iter().any(|value| value == "team-private"), "{all:?}");
+    fixture.end_chat_agent(&id);
+    agent.wait().unwrap();
+}

@@ -32,6 +32,7 @@ pub(super) struct Typed {
     /// Whether an issue, PR or set names the space the command acts on or
     /// takes files from, which only the daemon resolves.
     pub(super) daemon_resolves_target: bool,
+    pub(super) label_target: Option<shoal_protocol::labels::EditTarget>,
     /// Whether the command converts a space, which for a scoped caller
     /// is its own before the directory's.
     pub(super) converting: bool,
@@ -143,6 +144,15 @@ impl Typed {
                 given => given,
             };
             typed.named = named.into_iter().map(ToString::to_string).collect();
+            if let Ok(Some(target)) =
+                leaf.try_get_one::<crate::cli::args::space::SetTarget>("space")
+            {
+                use crate::cli::args::space::SetTarget;
+                match target {
+                    SetTarget::Space(space) => typed.workspace = space.selector().cloned(),
+                    SetTarget::Entity(entity) => typed.label_target = Some(entity.clone()),
+                }
+            }
             typed.converting = path.first() == Some(&"convert");
             typed.triggering = path.first() == Some(&"trigger");
             typed.daemon_resolves_target =

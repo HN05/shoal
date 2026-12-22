@@ -9,6 +9,7 @@ mod elsewhere;
 mod fzf;
 mod item_spaces;
 mod keys;
+mod labels;
 mod lines;
 mod linked;
 mod machines;
@@ -40,6 +41,7 @@ pub use item_spaces::{
     space_targets_among, warn_left_out,
 };
 pub use keys::Key;
+pub use labels::{label_changes, label_suggestions};
 pub use lines::typed_lines;
 pub use linked::pick_linked;
 pub use machines::{can_pick_machine, pick_machine};

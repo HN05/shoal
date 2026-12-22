@@ -1856,3 +1856,21 @@ fn a_space_completes_as_no_blocker_of_itself() {
     );
     assert_eq!(values(without(candidates(), None)), ["s3", "s4", "i42"]);
 }
+
+#[test]
+fn entity_label_flags_use_the_visible_inventory() {
+    for (command, flag) in [
+        ("set", "add-label"),
+        ("set", "remove-label"),
+        ("create", "label"),
+        ("start", "label"),
+    ] {
+        assert_eq!(
+            completion_for(&[command], flag),
+            Some(Completion::Live(Target::Labels {
+                removing: flag == "remove-label"
+            })),
+            "{command} {flag}"
+        );
+    }
+}

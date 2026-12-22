@@ -158,6 +158,7 @@ impl RelationArgs {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemWord {
+    Labels(Option<String>),
     /// The linked items of one kind: its prefix alone, such as `pr`.
     Kind(LinkKind),
     /// The space's latest local review, `review`, or a workspace's review
@@ -309,6 +310,14 @@ impl ItemWords {
                 );
             }
             return Ok(url.into());
+        }
+        if self.shown && word == "labels" {
+            return Ok(ItemWord::Labels(None));
+        }
+        if self.shown
+            && let Some(target) = word.strip_suffix("/labels").filter(|s| !s.is_empty())
+        {
+            return Ok(ItemWord::Labels(Some(target.to_owned())));
         }
         if self.shown
             && let Some(shown) = shown(word)?

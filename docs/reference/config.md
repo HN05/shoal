@@ -191,6 +191,8 @@ Scoped processes may run `config reload`.
 shoal repo config my-project                                 # Print the local config's path and contents
 shoal config set setup.command scripts/setup --repo my-project
 shoal config unset agents.default --repo my-project
+shoal config set --repo r12 --shared labels '["ios", "mobile"]'
+shoal config unset --repo r12 --shared labels
 ```
 
 A repository's local config holds its settings outside every Git tree, for a
@@ -205,3 +207,4 @@ returns `path` and `toml`, which is unset while the file does not exist.
 as they edit the global file. Scoped processes read and change the
 local config as their space's [`admin` permission](modes.md#permitted-actions)
 allows. Add `--shared` to edit the [shared repository config](network.md#shared-repository-settings).
+[Label edits](workspaces.md#labels) on repositories default to that shared layer.

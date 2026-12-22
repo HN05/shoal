@@ -134,6 +134,31 @@ impl Typed {
             // only the daemon resolves.
             _ if self.daemon_resolves_target => Ok(vec![]),
             Target::BlockingWork => coordination::blocking_work(paths, &spaces).await,
+            Target::Labels { removing } => {
+                let context =
+                    WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
+                let space = own_space(
+                    None,
+                    crate::env::own_chat(&self.env),
+                    self.workspace_scoping(),
+                    &context,
+                );
+                let space = if removing && self.label_target.is_none() {
+                    self.workspace.clone().or(space)
+                } else {
+                    space
+                };
+                let names = crate::cli::ui::label_suggestions(
+                    paths,
+                    space,
+                    self.directory.clone(),
+                    self.label_target.as_ref(),
+                    removing,
+                    self.limit.remote(),
+                )
+                .await?;
+                Ok(names.into_iter().map(CompletionCandidate::new).collect())
+            }
             Target::Edits => {
                 let context =
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());

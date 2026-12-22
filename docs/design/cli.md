@@ -246,6 +246,31 @@ says why, and the other lines stay. The CLI lays the lines out in columns and
 `--json` prints the typed lines. [Status lines](../reference/workspaces.md#status-lines)
 shows each kind's line.
 
+### Entity labels
+
+`view labels` derives counts from the caller's visible entities. A label
+has no separate registration or lifetime. The daemon checks access before
+matching a related entity, reading its labels or counting it. Completion
+and the picker read visible Shoal records and configuration without querying
+forges or running Git. They omit reserved names and limit removals to the
+target record or configuration layer.
+
+The [selector states](#selectors) supply read-only labels with their usual
+meanings. Machines also report their platform (`linux`, `macos`, `arm64` or
+`x86_64`), hub role (`hub`), availability (`always-on` or `intermittent`)
+and `paused`. A repository reports `shared` when its registration requests
+clones. A worktree reports `dirty` or `clean` when Git can read the tree,
+`detached` for a commit checkout and `replica` for a copy. Issues with an
+assignee report `assigned`. A space's kind adds no label. Measurements
+remain typed properties.
+
+The daemon stores each space's and worktree's own labels. The
+[configuration stack](config.md#one-schema-for-every-file) supplies the
+other Shoal labels. Issue and PR labels stay on the forge. A forge label
+can share a name with a state. Discovery shows both sources when present,
+and a reserved filter matches only the state. No label changes
+authority. See [label commands](../reference/workspaces.md#labels).
+
 ### Overviews and sections
 
 A section is content an entity holds that is only shown, a singular word

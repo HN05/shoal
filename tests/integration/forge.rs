@@ -2684,7 +2684,8 @@ fn the_current_pr_selects_the_linked_pull_for_actions_and_space_lookup() {
         "PATCH repos/team/project/pulls/8": {"body": pull(8, "closed", "Fix", &[])},
     }));
     for args in [
-        &["review", "request", "--pr", "pr."][..],
+        &["view", "pr./labels"][..],
+        &["review", "request", "--pr", "pr."],
         &["review", "request", "pr."],
         &["start", "--pr", "pr."],
         &["create", "pr."],
@@ -2700,6 +2701,22 @@ fn the_current_pr_selects_the_linked_pull_for_actions_and_space_lookup() {
 
     let topic = fixture.id("topic");
     fixture.ok(&["link", "pr8", "assigned", "--space", &topic]);
+    fixture.ok(&["set", "r1", "--add-label", "ios"]);
+    let linked = fixture.ok_in_topic(&["view", "pr8/s/labels"]);
+    assert_eq!(linked, fixture.ok_in_topic(&["view", "s./labels"]));
+    let report = fixture.ok_in_topic(&["view", "pr./labels"]);
+    for path in ["r:ios/pr8/labels", "s./pr/labels", "r:ios/s/pr/labels"] {
+        let related = fixture.ok_in_topic(&["view", path]);
+        assert_eq!(related["entities"], report["entities"], "{path}");
+    }
+    let unrelated = fixture.ok_in_topic(&["view", "r:other/pr/labels"]);
+    assert_eq!(unrelated["entities"], json!([]), "{unrelated}");
+    assert_eq!(report["entities"][0]["selector"], "r1/pr8", "{report}");
+    assert_eq!(
+        report["entities"][0]["labels"]["open"],
+        json!(["state"]),
+        "{report}"
+    );
     let closed = fixture.ok_in_topic(&["pr", "close", "pr."]);
     assert_eq!(
         closed["url"], "https://github.com/team/project/pull/8",

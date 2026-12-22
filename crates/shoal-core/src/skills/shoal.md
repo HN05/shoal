@@ -228,6 +228,15 @@ issue has an open blocker. Shoal checks forge dependencies and the issue's
 `preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
+Use `shoal start --label ios` or `shoal create --label ios` to label a new
+space. Use `shoal set s12 --add-label release --remove-label ios` to edit a
+space you control. Repeat a flag for more labels. Match the whole string,
+including any `=`. Children keep their own labels. `shoal view labels` counts
+visible uses. `shoal view s12/labels` shows labels and sources, `m/labels`
+groups them by machine and `r:ios/s/labels` shows the spaces in repositories
+labelled `ios`. Built-in state labels are read-only. Only the user edits
+shared repository labels with `shoal set r12 --add-label ios`.
+
 Use `shoal set [space]` to change the blockers of a workspace or chat you
 control, even before launch. Use the same targets as `start`. Repeat either
 flag and give one optional one-line `--reason` for the additions. For example,

@@ -12,6 +12,9 @@ use crate::cli::{args::space_arg::SpaceArg, ui};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Target {
+    Labels {
+        removing: bool,
+    },
     Commands,
     Repositories,
     /// The refs `git switch` takes: branches, and remote ones as
@@ -234,6 +237,11 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         return Some(Target::Selectors(accepts));
     }
     match (id, parent, name) {
+        ("label", "", "start" | "create") | ("add_label" | "remove_label", "", "set") => {
+            Some(Target::Labels {
+                removing: id == "remove_label",
+            })
+        }
         ("number" | "duplicate_of_approval", _, "approvals")
         | ("number", "approvals", "withdraw") => Some(Target::ApprovalRequests),
         ("thread", _, _) | ("of", "", "resolve") => Some(Target::Threads),
