@@ -76,21 +76,14 @@ fn write(root: &Path) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 fn check(root: &Path) -> Result<ExitCode, String> {
-    let generated = shoal_bindings::generate().map_err(|error| error.to_string())?;
-    let again = shoal_bindings::generate().map_err(|error| error.to_string())?;
-    let nondeterministic = generated.nondeterministic(&again);
-    if !nondeterministic.is_empty() {
-        let paths: Vec<String> = (nondeterministic.iter())
-            .map(|path| path.display().to_string())
-            .collect();
-        let paths = paths.join(", ");
-        return Err(format!("a second generation wrote other bytes to {paths}"));
+    match shoal_bindings::check(root)? {
+        None => {
+            say("The generated files are current.")?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some(report) => {
+            say(report.trim_end())?;
+            Ok(ExitCode::FAILURE)
+        }
     }
-    let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
-    if differences.is_empty() {
-        say("The generated files are current.")?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    say(files::report(&generated, &differences).trim_end())?;
-    Ok(ExitCode::FAILURE)
 }

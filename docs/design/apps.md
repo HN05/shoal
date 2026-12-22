@@ -127,10 +127,13 @@ declarations and then the files generated from the document. A change commits
 its generated files with it, so builds and editors use them without a
 generation step. CI checks the document and what it generates:
 
-- The `rust` job runs `shoal-bindings --check`. It generates every file twice
-  and fails when the runs differ, or when a file is stale, missing, or sits in
-  a generated directory that no generator writes it to. It prints each stale
-  file's diff and the regeneration command.
+- A test of `shoal-bindings` generates every file twice and fails when the
+  runs differ, or when a file is stale, missing, or sits in a generated
+  directory that no generator writes it to. It prints each stale file's diff
+  and the regeneration command. The committed files belong to packages that
+  `shoal-bindings` depends on, so the `rust` job runs the test whenever they
+  or their source change. `shoal run generate -- --check` runs the same
+  check outside the tests.
 - The `scripts` job runs `scripts/check_rpc_contract.py`, which compares the
   PR's document with its merge base's. The contract is every method with the
   parameters, results, errors and notifications it reaches, without

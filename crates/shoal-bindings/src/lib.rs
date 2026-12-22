@@ -11,7 +11,7 @@ pub mod names;
 pub mod python;
 pub mod selectors;
 
-use std::fmt;
+use std::{fmt, path::Path};
 
 use files::Generated;
 
@@ -59,6 +59,27 @@ pub fn generate() -> Result<Generated, Error> {
     generated.insert(selectors::path(), selectors::module(&selectors::rules()));
     Ok(generated)
 }
+
+/// The report of how the generated files below `root`, the repository's
+/// root, differ from the source, or `None` when they are current. A second
+/// generation that writes other bytes fails the check.
+pub fn check(root: &Path) -> Result<Option<String>, String> {
+    let generated = generate().map_err(|error| error.to_string())?;
+    let again = generate().map_err(|error| error.to_string())?;
+    let nondeterministic = generated.nondeterministic(&again);
+    if !nondeterministic.is_empty() {
+        let paths: Vec<String> = (nondeterministic.iter())
+            .map(|path| path.display().to_string())
+            .collect();
+        let paths = paths.join(", ");
+        return Err(format!("a second generation wrote other bytes to {paths}"));
+    }
+    let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
+    Ok((!differences.is_empty()).then(|| files::report(&generated, &differences)))
+}
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod test_support;

@@ -153,10 +153,6 @@ jobs:
         if: steps.affected.outputs.packages != ''
         run: python3 scripts/check_package_sources.py
 
-      - name: Generated files match the source
-        if: steps.affected.outputs.packages != ''
-        run: cargo run --locked --quiet --package shoal-bindings -- --check
-
       - name: cargo test --doc
         if: steps.affected.outputs.packages != ''
         shell: bash
