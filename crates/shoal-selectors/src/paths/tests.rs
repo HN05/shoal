@@ -25,6 +25,10 @@ fn a_member_follows_entities_one_entity_or_the_current_one() {
     assert_eq!(path.member, Some(Member::Property(Property::MemoryFree)));
     assert_eq!(parsed("s12/progress"), ["s12/progress"]);
     assert_eq!(parsed("./name"), ["./name"]);
+    assert_eq!(
+        parsed("m:online/s[priority>80 & !done]/pr:failing"),
+        ["m:online/s[priority>80 & !done]/pr:failing"]
+    );
 }
 
 #[test]
@@ -61,6 +65,43 @@ fn a_current_entity_checks_its_member_once_its_kind_is_known() {
         message.contains("a machine holds no `priority`"),
         "{message}"
     );
+}
+
+#[test]
+fn a_condition_keeps_its_slashes_and_quoted_text() {
+    assert_eq!(
+        parsed("m[memory/free<2GiB | paused]"),
+        ["m[memory/free<2GiB | paused]"]
+    );
+    assert_eq!(parsed(r#"s[name="a/b,c]"]/pr"#), [r#"s[name="a/b,c]"]/pr"#]);
+    let message = refused("m[memory/free<2GiB");
+    assert!(message.contains("no `]` closes"), "{message}");
+}
+
+#[test]
+fn filters_and_a_condition_on_one_step_are_refused_with_the_condition_for_both() {
+    let message = refused("s:-done[priority>80]");
+    assert!(message.contains("'s[!done & priority>80]'"), "{message}");
+    let message = refused("m1/s:blocked,waiting[chat]/pr");
+    assert!(
+        message.contains("'m1/s[(blocked | waiting) & chat]/pr'"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_condition_without_states_keeps_the_default_filter() {
+    let walked = |text: &str| match Query::parse(text).unwrap() {
+        Query::Set(set) => set
+            .walk()
+            .pop()
+            .unwrap()
+            .filters
+            .map(|filters| filters.to_string()),
+        Query::One(_) => None,
+    };
+    assert_eq!(walked("r12/pr[conflicted]").as_deref(), Some(":open"));
+    assert_eq!(walked("r12/pr[merged | draft]"), None);
 }
 
 #[test]

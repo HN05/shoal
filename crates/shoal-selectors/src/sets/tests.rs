@@ -23,6 +23,7 @@ fn set() -> impl Strategy<Value = Set> {
             let mut steps = vec![Step {
                 way: Way::To(kind),
                 filters: None,
+                predicate: None,
             }];
             let mut last = kind;
             for (next, way) in ways {
@@ -40,7 +41,11 @@ fn set() -> impl Strategy<Value = Set> {
                     Way::To(kind) | Way::Down(kind) => kind,
                     Way::Up => last,
                 };
-                steps.push(Step { way, filters: None });
+                steps.push(Step {
+                    way,
+                    filters: None,
+                    predicate: None,
+                });
             }
             let mut set = Set { from, steps };
             let kinds: Vec<Kind> = set.walk().iter().map(|walk| walk.kind).collect();

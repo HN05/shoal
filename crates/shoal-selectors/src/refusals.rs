@@ -93,6 +93,19 @@ pub enum Refusal {
         text: String,
         problem: String,
     },
+    /// A word in a condition that names neither a state nor a property of
+    /// its kind.
+    Condition {
+        text: String,
+        kind: Kind,
+        word: String,
+    },
+    /// A segment that narrows its kind both with `:` filters and a
+    /// condition, with the one condition that says both.
+    Mixed {
+        text: String,
+        suggestion: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -164,6 +177,22 @@ impl fmt::Display for Refusal {
                 "`{text}`: a path names no entry `{word}` of `{section}`, whose entries have no names; view `{section}` whole"
             ),
             Self::Predicate { text, problem } => write!(f, "`{text}`: {problem}"),
+            Self::Condition { text, kind, word } => {
+                let mut held: Vec<String> = (Property::of(*kind).iter())
+                    .map(|property| property.path())
+                    .collect();
+                held.extend(kind.filters().iter().map(|filter| filter.name().to_owned()));
+                write!(
+                    f,
+                    "`{text}`: a condition on {}s takes no `{word}`; it takes {}",
+                    kind.noun(),
+                    alternatives(&held)
+                )
+            }
+            Self::Mixed { text, suggestion } => write!(
+                f,
+                "`{text}` narrows one step both with `:` and with a condition: say both in the condition, as in '{suggestion}'"
+            ),
             Self::NoKind {
                 text,
                 number,
