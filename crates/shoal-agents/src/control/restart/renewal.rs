@@ -166,20 +166,6 @@ impl Agents {
         .await;
     }
 
-    /// Cancel the restarts that would start an agent of `workspace_id` in a
-    /// new wrapper, leaving its record for `shoal resume`. Requires the
-    /// queue gate, which a restart holds while it records its restore.
-    pub async fn cancel_renewals(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        workspace_id: &SpaceId,
-    ) {
-        let workspace_id = workspace_id.to_owned();
-        let cancelled = move |renewal: &Renewal| renewal.space_id == workspace_id;
-        self.end_renewals(daemon, cancelled, record::CANCELLED.into())
-            .await;
-    }
-
     /// End the restarts whose new wrapper's start left the agent queue
     /// before the agent registered, as a stop that cancels it or an expired
     /// start does. The restarts and the queue are read in one transaction.
@@ -224,6 +210,16 @@ pub(crate) fn fail_started_by(
     reason: &str,
 ) -> Result<crate::follow_ups::FollowUps> {
     end_renewals(tx, |renewal| renewal.entry.as_ref() == Some(entry), reason)
+}
+
+/// Cancel the restarts that would start an agent of the space `id` in a
+/// new wrapper, leaving its record for `shoal resume`. Requires the queue
+/// gate, which a restart holds while it records its restore.
+pub(crate) fn cancel_renewals(
+    tx: &Write<'_>,
+    id: &SpaceId,
+) -> Result<crate::follow_ups::FollowUps> {
+    end_renewals(tx, |renewal| renewal.space_id == *id, record::CANCELLED)
 }
 
 /// End the restarts in a new wrapper that `ends` picks, for `reason`.

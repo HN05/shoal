@@ -441,19 +441,6 @@ fn saved_agent(state: &State, execution: &ExecutionId) -> Option<crate::agent::A
     saved.and_then(|(_, entry)| entry.agent().cloned())
 }
 
-/// Delete the restores the daemon starts of `workspace_id`'s stopped agents,
-/// returning their executions.
-fn delete_stopped_restores(db: &Write<'_>, workspace_id: &SpaceId) -> Result<Vec<ExecutionId>> {
-    let stopped = (restores(&db.state()).into_iter())
-        .filter(|queued| queued.space == *workspace_id && queued.restore.env.is_some());
-    let mut cancelled = Vec::new();
-    for queued in stopped {
-        super::store::remove_entries(db, std::slice::from_ref(&queued.id))?;
-        cancelled.push(queued.execution);
-    }
-    Ok(cancelled)
-}
-
 /// Return the entries `ids` that still start to their place in the queue.
 fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
@@ -795,12 +782,9 @@ impl Agents {
             .await
     }
 
-    /// Cancel the restores of `workspace_id`'s stopped agents, requested,
-    /// waiting or admitted, for `cause`, and the restarts that would start
-    /// one in a new wrapper. Those agents stay stopped until `shoal resume`,
-    /// their records naming `cause`. The queue gate keeps dispatch from
-    /// queueing a request meanwhile, and a restart from recording its
-    /// restore. A restore whose agent already registered has left the queue.
+    /// Cancel the restores of `workspace_id`'s stopped agents for `cause`,
+    /// as [`super::cancelled_restores::cancel_restores`] does, under the
+    /// queue gate.
     pub async fn cancel_stopped_restores(
         &self,
         daemon: &dyn Daemon,
@@ -808,26 +792,14 @@ impl Agents {
         cause: &EndCause,
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
-        self.cancel_renewals(daemon, workspace_id).await;
-        let id = workspace_id.to_owned();
-        let cause = cause.clone();
-        (self.write_saved(daemon, move |db| {
-            let mut follow_ups = crate::follow_ups::FollowUps::default();
-            let mut cancelled = Vec::new();
-            for (execution, _) in crate::saved_agents::rows::restore_requests(&db.state(), &id) {
-                let cleared = crate::saved_agents::rows::clear_restore_request(db, &execution)?;
-                follow_ups = follow_ups.and(cleared);
-                cancelled.push(execution);
-            }
-            cancelled.extend(delete_stopped_restores(db, &id)?);
-            for execution in &cancelled {
-                let named = crate::saved_agents::rows::name_cancellation(db, execution, &cause)?;
-                follow_ups = follow_ups.and(named);
-            }
-            Ok(((), follow_ups.and(FollowUps::settle(&id))))
+        let (id, cause) = (workspace_id.to_owned(), cause.clone());
+        (self.write_saved(daemon, move |tx| {
+            Ok((
+                (),
+                super::cancelled_restores::cancel_restores(tx, &id, &cause)?,
+            ))
         }))
-        .await?;
-        Ok(())
+        .await
     }
 
     /// Name `shoal queue cancel` in the record of the agent whose restore

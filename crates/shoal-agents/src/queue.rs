@@ -3,6 +3,7 @@ pub mod actions;
 pub mod agents;
 pub mod asleep;
 pub mod blockers;
+pub mod cancelled_restores;
 pub mod carrier;
 pub mod chats;
 pub mod claims;
