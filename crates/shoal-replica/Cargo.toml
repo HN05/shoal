@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
+shoal-time.workspace = true
 
 [dev-dependencies]
 shoal-ids = { workspace = true, features = ["test-support"] }

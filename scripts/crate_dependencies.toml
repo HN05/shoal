@@ -340,7 +340,7 @@ dependencies = ["shoal-retry", "shoal-time"]
 dependencies = []
 
 [shoal-replica]
-dependencies = ["shoal-ids", "shoal-protocol"]
+dependencies = ["shoal-ids", "shoal-protocol", "shoal-time"]
 
 [shoal-repositories]
 dependencies = [

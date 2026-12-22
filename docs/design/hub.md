@@ -412,6 +412,54 @@ it kept is lost. The store pins such a message only as JSON, so the wire
 changes freely without a migration; [the daemon](daemon.md#record-kinds) says
 how the store pins its other records.
 
+## Replicas of other machines
+
+`shoal-replica` holds the catch-up session that keeps a replica of other
+machines' protocol records current. The session has no I/O. No daemon runs it
+yet, so [the directory of spaces](#the-directory-of-spaces) still serves
+other machines' spaces.
+
+A cursor says how far a replica holds a source machine's changes: the
+machine, a log ID and a sequence number. The log ID names whoever numbered
+the changes, one run of a daemon's view or a hub's store. It never names a
+store's change log, since the view publishes changes under sequence numbers
+that an earlier batch used. A sequence number of another log says nothing of
+what the replica holds.
+
+The session looks up a cursor by source machine and record kind. The state
+kinds hold a machine's current state: repositories, spaces, links, reported
+sessions, threads, approval requests and alerts. One stream numbers a
+machine's changes to all of them, so they share one cursor per machine. A
+kind kept as history, such as usage summaries, can later keep a cursor per
+machine of its own.
+
+- When the link opens, the session asks for each listed machine's changes
+  after its cursor, or for a snapshot of a machine without one.
+- The peer resumes a cursor of its own log at or above the sequence number
+  through which it expired the machine's removal markers. Any other cursor
+  gets a snapshot, since the replica may hold a record whose removal the
+  peer forgot. `catch_up::answer` makes this decision for the peer.
+- The peer answers every catch-up with a delivery, an empty batch when
+  nothing changed, since only a delivery that applies ends the session's wait
+  and makes the machine current. It forwards a machine's later changes only
+  after that answer, each batch after the sequence number through which it
+  last sent the machine.
+- A batch applies when it continues the held cursor in the same log. It may
+  overlap what the replica holds, since a peer sends each record's latest
+  value. The session drops a batch older than the cursor. After a gap it
+  asks again from the cursor, and for a batch of another log it asks for a
+  snapshot. A snapshot replaces the machine's records unless it is older
+  than the cursor. The session asks once until an answer applies or the
+  link closes.
+- The peer's listing names the source machines. The session drops a
+  machine's records and cursors once the listing leaves the machine out, and
+  asks for a snapshot of each machine the listing adds. It ignores
+  deliveries of unlisted machines and deliveries while the link is closed.
+- A machine is current while the link is open, a delivery of it applied
+  since the link opened, and the peer reaches it. Otherwise its records are
+  stale, with the time they were last current: when the link closed, or when
+  the peer last reached the machine.
+
 ## The directory of spaces
 
 Each machine owns its spaces' records. It reports a summary of each space to
