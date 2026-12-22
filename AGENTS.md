@@ -10,10 +10,15 @@ only with a temporary `--state-dir`.
 
 Make it hard to write incorrect code. Use Rust's type system to rule out
 invalid states and make callers go through the checks an operation needs.
+Before adding a rule here, see if a type, lint or test can enforce it instead.
+
 Before stopping, deleting or discarding anything, build a plan without side
 effects. Only an operation that takes that plan may act on it.
 
 ### Code
+
+Give each module one responsibility. Split unrelated responsibilities
+before extending a module.
 
 Keep each function at one level of abstraction. Orchestration calls named
 domain operations. Extract lower-level details into helpers before adding
@@ -75,15 +80,19 @@ Use the README for getting started, `docs/reference/` for using commands and
 `docs/design/` for decisions and their reasons. Distinguish proposals from
 current behavior.
 
-Make the code express its intent. Keep a comment only when a reader needs
-a fact the code cannot express. This applies to doc comments too. State each
-crate's responsibility briefly at its root.
+Comments drift as code changes. Make the code clear first. Keep a comment
+only when a reader needs a fact the code cannot express. This applies to
+doc comments too. State each crate's responsibility briefly at its root.
 
 ## Validation
 
-Test decisions and rendering directly in their own crates. Use integration
-tests for behavior that crosses boundaries. Isolate repositories, state and
-environments. Never modify user installations, devices or workspaces in tests.
+Test every decision and rendering case at the lowest level that shows the
+behavior. Assert observable results. A test that repeats the implementation
+can repeat its mistakes.
+
+Use integration tests for behavior that crosses boundaries. Isolate repositories,
+state and environments. Never modify user installations, devices or workspaces
+in tests.
 
 Use [Quint](docs/design/states.md#the-spec) to check event ordering across
 processes, machines and restarts. Update the model with each transition,
@@ -93,8 +102,10 @@ For specs with a trace corpus, regenerate it with
 Rust decisions. Keep one model in Quint.
 
 Use [property tests](docs/design/states.md#specs-and-property-tests) to
-check invariants over rich inputs. Commit regression cases. Test timing
-with signals or a paused clock. Never depend on runner speed.
+check invariants over rich inputs. Commit regression cases.
+
+Wait for evidence that the event under test has happened. Use signals or a
+paused clock. Never depend on runner speed.
 
 Before review of Rust changes, run `shoal run fmt -- --check`, `shoal run lint`
 and `shoal run test-affected`. Add `shoal run doctest` for doctest changes.
@@ -102,6 +113,7 @@ Run `shoal run generate` for public API changes and commit the result.
 
 ## Issues
 
+File issues for Shoal bugs and workflow improvements you discover.
 Describe the problem, evidence and completion criteria. Use `shoal label ls`.
 Give issues and PRs at least one `area/`, exactly one `type/` and one
 `complexity/` label.
@@ -114,8 +126,7 @@ when neither decision is pending.
 
 ## Commits
 
-Plan commits before editing. Each must build and pass tests. Include related
-docs and tests. Stage selectively and read `git diff --cached` before committing.
+Shoal reviews each commit individually.
 
 Review the branch against its base before opening a PR and before each push.
 Search `shoal issue ls <words>` for each fix. If main already fixes the issue,
@@ -127,6 +138,9 @@ After checks pass, run `shoal review request`. Verify each finding. Switch
 to its thread, fix the introducing commit with a fixup and autosquash, then
 resolve the thread. Settle disagreements with the reviewer. Request another
 review whenever commits change, including after rebases.
+
+If a finding reopens or findings keep pointing to the same code, discuss
+the design with the reviewer before patching it again.
 
 Push only when `shoal review ls` shows a finished review with every finding
 resolved. Use the [PR template](.forgejo/pull_request_template.md), one

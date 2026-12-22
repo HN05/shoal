@@ -46,11 +46,9 @@ rules that apply when extending existing code.
    [documentation guidance](../../AGENTS.md#documentation). Flag comments
    that repeat the code. Explain what a reader could misunderstand and
    why it matters.
-7. **Commits.** Apply [Commits](../../AGENTS.md#commits). Check that each
-   commit is one coherent step that builds and passes with its own tests,
-   docs and generated files, and that its message explains non-obvious
-   reasoning. Flag a commit that mixes independent outcomes, or a fix that
-   belongs in an earlier commit of the series.
+7. **Commits.** Check that each commit builds and passes its tests, includes
+   the related docs and generated files, and explains non-obvious decisions.
+   Flag unrelated changes and fixes that belong in an earlier commit.
 8. **User guidance.** Read help, errors and docs against actual behavior.
    Can the user identify the target, result and safe next step? Block unsafe
    recovery advice. Check the PR template, issue links and required
