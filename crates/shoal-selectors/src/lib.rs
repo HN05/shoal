@@ -34,7 +34,7 @@ pub use readers::Reader;
 pub use references::{Bracketed, Referent, Written, bracketed_spans, reference_spans, references};
 pub use refusals::Refusal;
 pub use relations::Relation;
-pub use sections::{Section, Shown, Viewed};
+pub use sections::Section;
 pub use selectors::{
     Conversation, PostItem, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,
 };

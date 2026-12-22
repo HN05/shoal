@@ -33443,5 +33443,1466 @@
     "partial": [
       "r1/ci"
     ]
+  },
+  {
+    "next": "m3",
+    "partial": [
+      "the hub cannot be asked, so the other machines' spaces and repositories are left out: connection refused"
+    ],
+    "rows": [
+      {
+        "fields": [
+          {
+            "property": "name",
+            "value": {
+              "type": "text",
+              "value": "desk"
+            }
+          },
+          {
+            "property": "memory/free",
+            "value": {
+              "type": "bytes",
+              "value": 2147483648
+            }
+          },
+          {
+            "property": "agents",
+            "value": {
+              "type": "number",
+              "value": 2
+            }
+          },
+          {
+            "property": "paused",
+            "value": {
+              "type": "bool",
+              "value": false
+            }
+          }
+        ],
+        "selector": "m1"
+      },
+      {
+        "fields": [
+          {
+            "property": "memory/free"
+          }
+        ],
+        "selector": "m2"
+      },
+      {
+        "error": "machine m3 is gone",
+        "fields": [],
+        "selector": "m3"
+      }
+    ],
+    "total": 4
+  },
+  {
+    "rows": [],
+    "total": 0
+  },
+  {
+    "rows": [
+      {
+        "fields": [
+          {
+            "property": "name",
+            "value": {
+              "type": "text",
+              "value": "Fix login"
+            }
+          },
+          {
+            "property": "state",
+            "value": {
+              "type": "text",
+              "value": "working"
+            }
+          },
+          {
+            "property": "mode",
+            "value": {
+              "type": "text",
+              "value": "worker"
+            }
+          },
+          {
+            "property": "chat",
+            "value": {
+              "type": "bool",
+              "value": true
+            }
+          },
+          {
+            "property": "priority",
+            "value": {
+              "type": "number",
+              "value": 75
+            }
+          }
+        ],
+        "selector": "s3"
+      },
+      {
+        "fields": [
+          {
+            "property": "title",
+            "value": {
+              "type": "text",
+              "value": "Fix login"
+            }
+          },
+          {
+            "property": "checks",
+            "value": {
+              "type": "text",
+              "value": "failed"
+            }
+          },
+          {
+            "property": "decision",
+            "value": {
+              "type": "text",
+              "value": "approved"
+            }
+          },
+          {
+            "property": "conflicted",
+            "value": {
+              "type": "bool",
+              "value": false
+            }
+          }
+        ],
+        "selector": "r12/pr42"
+      },
+      {
+        "fields": [
+          {
+            "property": "workflow",
+            "value": {
+              "type": "text",
+              "value": "ci.yml"
+            }
+          }
+        ],
+        "selector": "r12/ci2765"
+      },
+      {
+        "fields": [
+          {
+            "property": "message",
+            "value": {
+              "type": "text",
+              "value": "Rebase onto main"
+            }
+          }
+        ],
+        "selector": "a7"
+      },
+      {
+        "fields": [
+          {
+            "property": "text",
+            "value": {
+              "type": "text",
+              "value": "Ship on Friday?"
+            }
+          }
+        ],
+        "selector": "s3/t2/post1"
+      }
+    ],
+    "total": 5
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "blockers": [
+            {
+              "kind": "entity",
+              "selector": "i42"
+            },
+            {
+              "kind": "named",
+              "name": "setup of s6"
+            }
+          ],
+          "chat": false,
+          "kind": "space",
+          "machine": "m1",
+          "name": "Fix login",
+          "prs": [
+            {
+              "selector": "pr14",
+              "state": {
+                "checks": {
+                  "names": [
+                    "test"
+                  ],
+                  "state": "failed"
+                },
+                "conflicts": true,
+                "draft": true,
+                "error": "reviews lookup failed: timed out",
+                "review": "changes_requested",
+                "state": "open"
+              }
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s6"
+      },
+      {
+        "line": {
+          "kind": "task",
+          "name": "ci-test",
+          "status": "queued",
+          "task": "ci_job"
+        },
+        "selector": "s9"
+      },
+      {
+        "line": {
+          "kind": "task",
+          "name": "seed",
+          "status": "process-running",
+          "task": "seed_build"
+        },
+        "selector": "s10"
+      },
+      {
+        "line": {
+          "agents": 2,
+          "kind": "machine",
+          "memory_free": 4294967296,
+          "name": "laptop",
+          "online": true,
+          "paused": true
+        },
+        "selector": "m1"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "more_prs": true,
+          "name": "shoal",
+          "open_prs": 7,
+          "spaces": 4
+        },
+        "selector": "r12"
+      },
+      {
+        "line": {
+          "kind": "issue",
+          "spaces": 1,
+          "state": "open",
+          "title": "Make a change log"
+        },
+        "selector": "i42"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "passed"
+            },
+            "review": "none",
+            "state": "open"
+          },
+          "title": "Pack old history"
+        },
+        "selector": "r12/pr14"
+      },
+      {
+        "line": {
+          "failed_jobs": [
+            "test",
+            "clippy"
+          ],
+          "kind": "ci",
+          "state": "failed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2765"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "thread": "request",
+          "waiting_on": {
+            "party": "space",
+            "selector": "s14"
+          }
+        },
+        "selector": "s3/t2"
+      },
+      {
+        "line": {
+          "from": {
+            "name": "Old space",
+            "party": "unnumbered"
+          },
+          "kind": "alert",
+          "message": "Network is back",
+          "read": false,
+          "to": {
+            "party": "user"
+          }
+        },
+        "selector": "a7"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "pending"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "space",
+            "selector": "s6"
+          },
+          "kind": "post",
+          "text": "Postgres or SQLite?"
+        },
+        "selector": "s3/t2/post1"
+      },
+      {
+        "line": {
+          "kind": "review",
+          "status": "finished: 1 blocker",
+          "workspace": "fix-login"
+        },
+        "selector": "s3/review2"
+      }
+    ],
+    "next": "s3/ap5",
+    "total": 11
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "chat": true,
+          "kind": "space",
+          "name": "Fix logout",
+          "status": "finished"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Which database?",
+          "resolved": "answered",
+          "thread": "question"
+        },
+        "selector": "t4"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "shoal"
+          },
+          "kind": "alert",
+          "message": "Space s3 stopped",
+          "read": true,
+          "to": {
+            "party": "space",
+            "selector": "s3"
+          }
+        },
+        "selector": "a8"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "alert",
+          "message": "Look at pr14",
+          "read": true,
+          "to": {
+            "party": "user"
+          }
+        },
+        "selector": "a9"
+      },
+      {
+        "line": {
+          "error": "r9 is registered on another machine, whose forge this machine does not read",
+          "kind": "unread"
+        },
+        "selector": "r9/i7"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "pending"
+            },
+            "review": "approved",
+            "state": "open"
+          },
+          "title": "Stack"
+        },
+        "selector": "r12/pr15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "closed",
+          "thread": "request"
+        },
+        "selector": "t10"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "deferred",
+          "thread": "request"
+        },
+        "selector": "t11"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "done",
+          "thread": "request"
+        },
+        "selector": "t12"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "duplicate",
+          "thread": "request"
+        },
+        "selector": "t13"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "false-positive",
+          "thread": "request"
+        },
+        "selector": "t14"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "fixed",
+          "thread": "request"
+        },
+        "selector": "t15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "withdrawn",
+          "thread": "request"
+        },
+        "selector": "t16"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "wont-fix",
+          "thread": "request"
+        },
+        "selector": "t17"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "cancelled",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2770"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "passed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2771"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2772"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "running",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2773"
+      },
+      {
+        "line": {
+          "agents": 0,
+          "kind": "machine",
+          "name": "mini",
+          "online": false
+        },
+        "selector": "m2"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "name": "site",
+          "spaces": 1
+        },
+        "selector": "r9"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "Elsewhere",
+          "prs": [
+            {
+              "selector": "r9/pr3",
+              "state": {}
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s4"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued"
+        },
+        "selector": "ci2780"
+      }
+    ],
+    "partial": [
+      "the CI runs of r12 lists only its newest; older ones are left out"
+    ],
+    "total": 22
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "agents": 2,
+          "kind": "machine",
+          "memory_free": 4294967296,
+          "name": "laptop",
+          "online": true,
+          "paused": true
+        },
+        "selector": "m1"
+      },
+      {
+        "line": {
+          "blockers": [
+            {
+              "kind": "entity",
+              "selector": "i42"
+            },
+            {
+              "kind": "named",
+              "name": "setup of s6"
+            }
+          ],
+          "chat": false,
+          "kind": "space",
+          "machine": "m1",
+          "name": "Fix login",
+          "prs": [
+            {
+              "selector": "pr14",
+              "state": {
+                "checks": {
+                  "names": [
+                    "test"
+                  ],
+                  "state": "failed"
+                },
+                "conflicts": true,
+                "draft": true,
+                "error": "reviews lookup failed: timed out",
+                "review": "changes_requested",
+                "state": "open"
+              }
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s6"
+      },
+      {
+        "line": {
+          "agents": 2,
+          "kind": "machine",
+          "memory_free": 4294967296,
+          "name": "laptop",
+          "online": true,
+          "paused": true
+        },
+        "selector": "m1"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "more_prs": true,
+          "name": "shoal",
+          "open_prs": 7,
+          "spaces": 4
+        },
+        "selector": "r12"
+      },
+      {
+        "line": {
+          "kind": "issue",
+          "spaces": 1,
+          "state": "open",
+          "title": "Make a change log"
+        },
+        "selector": "i42"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "passed"
+            },
+            "review": "none",
+            "state": "open"
+          },
+          "title": "Pack old history"
+        },
+        "selector": "r12/pr14"
+      },
+      {
+        "line": {
+          "failed_jobs": [
+            "test",
+            "clippy"
+          ],
+          "kind": "ci",
+          "state": "failed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2765"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "thread": "request",
+          "waiting_on": {
+            "party": "space",
+            "selector": "s14"
+          }
+        },
+        "selector": "s3/t2"
+      },
+      {
+        "line": {
+          "from": {
+            "name": "Old space",
+            "party": "unnumbered"
+          },
+          "kind": "alert",
+          "message": "Network is back",
+          "read": false,
+          "to": {
+            "party": "space",
+            "selector": "s3"
+          }
+        },
+        "selector": "a7"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "pending"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "post",
+          "text": "Postgres or SQLite?"
+        },
+        "selector": "s3/t2/post1"
+      },
+      {
+        "line": {
+          "kind": "review",
+          "status": "finished: 1 blocker",
+          "workspace": "fix-login"
+        },
+        "selector": "s3/review2"
+      },
+      {
+        "line": {
+          "chat": true,
+          "kind": "space",
+          "name": "Fix logout",
+          "status": "finished"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Which database?",
+          "resolved": "answered",
+          "thread": "question"
+        },
+        "selector": "t4"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "shoal"
+          },
+          "kind": "alert",
+          "message": "Space s3 stopped",
+          "read": true,
+          "to": {
+            "party": "user"
+          }
+        },
+        "selector": "a8"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "alert",
+          "message": "Look at pr14",
+          "read": true,
+          "to": {
+            "party": "space",
+            "selector": "s3"
+          }
+        },
+        "selector": "a9"
+      },
+      {
+        "line": {
+          "error": "r9 is registered on another machine, whose forge this machine does not read",
+          "kind": "unread"
+        },
+        "selector": "r9/i7"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "pending"
+            },
+            "review": "approved",
+            "state": "open"
+          },
+          "title": "Stack"
+        },
+        "selector": "r12/pr15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "closed",
+          "thread": "request"
+        },
+        "selector": "t10"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "deferred",
+          "thread": "request"
+        },
+        "selector": "t11"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "done",
+          "thread": "request"
+        },
+        "selector": "t12"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "duplicate",
+          "thread": "request"
+        },
+        "selector": "t13"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "false-positive",
+          "thread": "request"
+        },
+        "selector": "t14"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "fixed",
+          "thread": "request"
+        },
+        "selector": "t15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "withdrawn",
+          "thread": "request"
+        },
+        "selector": "t16"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "wont-fix",
+          "thread": "request"
+        },
+        "selector": "t17"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "cancelled",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2770"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "passed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2771"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2772"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "running",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2773"
+      },
+      {
+        "line": {
+          "agents": 0,
+          "kind": "machine",
+          "name": "mini",
+          "online": false
+        },
+        "selector": "m2"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "name": "site",
+          "spaces": 1
+        },
+        "selector": "r9"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "Elsewhere",
+          "prs": [
+            {
+              "selector": "r9/pr3",
+              "state": {}
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s4"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued"
+        },
+        "selector": "ci2780"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "working"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "process-running"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "parent-working"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "needs-input"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "ready"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "stopped"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "failed"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "starting"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "preparing"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "restoring"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "updating"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "reconciling"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "stopping"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "removing"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "moving"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "queued"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "blocked"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "preparation-blocked"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "waiting"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "asleep"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "inactive"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "fix",
+          "status": "finished"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "blockers": [
+            {
+              "kind": "entity",
+              "selector": "i42"
+            },
+            {
+              "kind": "named",
+              "name": "setup of s6"
+            }
+          ],
+          "chat": false,
+          "kind": "space",
+          "machine": "m1",
+          "mode": "plan",
+          "name": "Fix login",
+          "prs": [
+            {
+              "selector": "pr14",
+              "state": {
+                "checks": {
+                  "names": [
+                    "test"
+                  ],
+                  "state": "failed"
+                },
+                "conflicts": true,
+                "draft": true,
+                "error": "reviews lookup failed: timed out",
+                "review": "changes_requested",
+                "state": "open"
+              }
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s6"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "approved"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "denied"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "outdated"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "kind": "approval",
+          "name": "push fix-login",
+          "status": "withdrawn"
+        },
+        "selector": "s3/ap5"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "review": "commented",
+            "state": "closed"
+          },
+          "title": "Pack old history"
+        },
+        "selector": "r12/pr14"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "review": "commented",
+            "state": "merged"
+          },
+          "title": "Pack old history"
+        },
+        "selector": "r12/pr14"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "thread": "review",
+          "waiting_on": {
+            "party": "space",
+            "selector": "s14"
+          }
+        },
+        "selector": "s3/t2"
+      }
+    ],
+    "total": 64
+  },
+  {
+    "lines": [
+      {
+        "line": {
+          "chat": true,
+          "kind": "space",
+          "name": "Fix logout",
+          "status": "finished"
+        },
+        "selector": "s3"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Which database?",
+          "resolved": "dismissed",
+          "thread": "question"
+        },
+        "selector": "t4"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "shoal"
+          },
+          "kind": "alert",
+          "message": "Space s3 stopped",
+          "read": true,
+          "to": {
+            "party": "space",
+            "selector": "s3"
+          }
+        },
+        "selector": "a8"
+      },
+      {
+        "line": {
+          "from": {
+            "party": "user"
+          },
+          "kind": "alert",
+          "message": "Look at pr14",
+          "read": true,
+          "to": {
+            "party": "user"
+          }
+        },
+        "selector": "a9"
+      },
+      {
+        "line": {
+          "error": "r9 is registered on another machine, whose forge this machine does not read",
+          "kind": "unread"
+        },
+        "selector": "r9/i7"
+      },
+      {
+        "line": {
+          "kind": "pr",
+          "state": {
+            "checks": {
+              "state": "pending"
+            },
+            "review": "approved",
+            "state": "open"
+          },
+          "title": "Stack"
+        },
+        "selector": "r12/pr15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "closed",
+          "thread": "request"
+        },
+        "selector": "t10"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "deferred",
+          "thread": "request"
+        },
+        "selector": "t11"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "done",
+          "thread": "request"
+        },
+        "selector": "t12"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "duplicate",
+          "thread": "request"
+        },
+        "selector": "t13"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "false-positive",
+          "thread": "request"
+        },
+        "selector": "t14"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "fixed",
+          "thread": "request"
+        },
+        "selector": "t15"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "withdrawn",
+          "thread": "request"
+        },
+        "selector": "t16"
+      },
+      {
+        "line": {
+          "kind": "thread",
+          "name": "Lease race",
+          "resolved": "wont-fix",
+          "thread": "request"
+        },
+        "selector": "t17"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "cancelled",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2770"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "passed",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2771"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2772"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "running",
+          "workflow": "ci.yml"
+        },
+        "selector": "ci2773"
+      },
+      {
+        "line": {
+          "agents": 0,
+          "kind": "machine",
+          "name": "mini",
+          "online": false
+        },
+        "selector": "m2"
+      },
+      {
+        "line": {
+          "kind": "repository",
+          "name": "site",
+          "spaces": 1
+        },
+        "selector": "r9"
+      },
+      {
+        "line": {
+          "chat": false,
+          "kind": "space",
+          "name": "Elsewhere",
+          "prs": [
+            {
+              "selector": "r9/pr3",
+              "state": {}
+            }
+          ],
+          "status": "working"
+        },
+        "selector": "s4"
+      },
+      {
+        "line": {
+          "kind": "ci",
+          "state": "queued"
+        },
+        "selector": "ci2780"
+      }
+    ],
+    "partial": [
+      "the CI runs of r12 lists only its newest; older ones are left out"
+    ],
+    "total": 22
   }
 ]

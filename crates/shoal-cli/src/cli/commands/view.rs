@@ -59,18 +59,23 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }
-    if let Some(ItemWord::Shown(shown)) = args.items.item {
+    if let Some(ItemWord::Paths(mut paths)) = args.items.item {
         ensure!(
             args.check.is_none() && args.job.is_none() && !args.web && !args.no_comments,
-            "{shown} takes none of --check, --job, --web and --no-comments"
+            "paths take none of --check, --job, --web and --no-comments"
         );
+        paths.extend(args.more.into_iter().flat_map(|more| more.0));
         let page = super::overview::Page {
             limit: args.limit,
             after: args.after,
         };
         let (space, repository) = (args.items.space, args.repo.name);
-        return super::overview::show(ctx, shown, space, repository, page).await;
+        return super::path_views::show(ctx, paths, space, repository, page).await;
     }
+    ensure!(
+        args.more.is_empty(),
+        "only paths take more paths, as in view m/name m/memory/free"
+    );
     ensure!(
         args.limit.is_none() && args.after.is_none(),
         "--limit and --after page a section, as in view s12/diff --after src/a.rs"

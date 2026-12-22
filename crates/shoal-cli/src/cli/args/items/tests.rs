@@ -69,13 +69,17 @@ fn view_takes_threads_and_reviews_beside_items() {
 }
 
 #[test]
-fn view_shows_an_overview_of_other_kinds_and_a_section_of_any() {
+fn view_shows_paths_through_other_kinds_sets_sections_and_properties() {
     let view = ItemWords::viewed();
     let shown = |text: &str| match view.word(text) {
         Ok(ItemWord::Labels(target)) => {
             target.map_or_else(|| "labels".into(), |path| format!("{path}/labels"))
         }
-        Ok(ItemWord::Shown(shown)) => shown.to_string(),
+        Ok(ItemWord::Paths(paths)) => paths
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" "),
         other => panic!("{text} named {other:?}"),
     };
     for text in [
@@ -86,16 +90,32 @@ fn view_shows_an_overview_of_other_kinds_and_a_section_of_any() {
         "s.",
         "pr42/diff",
         "s12/progress",
+        "s:blocked/pr",
+        "pr:failing",
         "labels",
         "m/labels",
         "s42/labels",
+        "r12/labels",
         "r:ios/s/labels",
     ] {
         assert_eq!(shown(text), text);
     }
+    assert_eq!(shown("m/name,state"), "m/name m/state");
+    for entry in ["r3/branches/feature/labels", "s12/files/labels"] {
+        let word = view.word(entry);
+        assert!(matches!(word, Ok(ItemWord::Paths(_))), "{entry}: {word:?}");
+    }
     assert!(matches!(view.word("pr42"), Ok(ItemWord::Item(_))));
+    assert!(matches!(view.word("pr"), Ok(ItemWord::Kind(LinkKind::Pr))));
     let refused = view.word("s12/progres").unwrap_err().to_string();
-    assert!(refused.contains("is no section"), "{refused}");
+    assert!(refused.contains("a space holds no `progres`"), "{refused}");
+    let refused = view.word("r12/labels/bug").unwrap_err().to_string();
+    assert!(
+        refused.contains("a repository holds no `labels/bug`"),
+        "{refused}"
+    );
+    let refused = view.word("s:-done[priority>80]").unwrap_err().to_string();
+    assert!(refused.contains("'s[!done & priority>80]'"), "{refused}");
     assert!(ItemWords::items().word("s12/progress").is_err());
 }
 

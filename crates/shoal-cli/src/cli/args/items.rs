@@ -12,7 +12,7 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
-use shoal_selectors::{Current, Kind, Position, Selector, Shown, Viewed};
+use shoal_selectors::{Current, Entities, Kind, Path, Position, Query, Refusal, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -113,12 +113,26 @@ pub struct ViewArgs {
     /// Open the items in the browser instead.
     #[arg(long, conflicts_with_all = ["no_comments", "check", "job"])]
     pub web: bool,
-    /// Show at most this many log entries or diff files of a section.
+    /// Show at most this many entities of a set, rows of properties, or log
+    /// entries or diff files of a section.
     #[arg(long)]
     pub limit: Option<u32>,
-    /// Show a section's diff from the file after this path on.
-    #[arg(long, value_name = "PATH")]
+    /// Show a section's diff from the file after this path on, or a set
+    /// from the entity after this selector on.
+    #[arg(long, value_name = "PATH|SELECTOR")]
     pub after: Option<String>,
+    /// More paths, whose properties join the first's on each entity, as in
+    /// view m/name m/memory/free.
+    #[arg(index = 2, value_name = "PATH", value_parser = more_paths)]
+    pub more: Vec<MorePaths>,
+}
+
+/// The paths one more argument of `view` spells.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MorePaths(pub Vec<Path>);
+
+fn more_paths(word: &str) -> Result<MorePaths, Refusal> {
+    Path::parse_all(word).map(MorePaths)
 }
 
 #[derive(Debug, Args)]
@@ -169,9 +183,11 @@ pub enum ItemWord {
     /// The current entity of a kind the argument takes, `pr.`, which the
     /// daemon resolves.
     Current(Current),
-    /// The overview of an entity of a kind no item is, such as `s12`, or
-    /// one section of an entity, such as `pr42/diff`.
-    Shown(Shown),
+    /// What paths name that no item is: the overview of an entity of a
+    /// kind no item is, such as `s12`, one section of an entity, such as
+    /// `pr42/diff`, a set, such as `s:blocked`, or properties, such as
+    /// `m/name,state`.
+    Paths(Vec<Path>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -239,7 +255,7 @@ pub(in crate::cli::args) struct ItemWords {
     kinds: &'static [LinkKind],
     position: Position,
     review: bool,
-    shown: bool,
+    paths: bool,
 }
 
 const ITEMS: &[LinkKind] = &[LinkKind::Issue, LinkKind::Pr, LinkKind::Ci];
@@ -251,7 +267,7 @@ impl ItemWords {
             kinds: ITEMS,
             position: Position::of(&[Kind::Issue, Kind::Pr, Kind::Ci]),
             review: false,
-            shown: false,
+            paths: false,
         }
     }
 
@@ -276,7 +292,7 @@ impl ItemWords {
     fn viewed() -> Self {
         Self {
             review: true,
-            shown: true,
+            paths: true,
             ..Self::linked()
         }
     }
@@ -288,7 +304,7 @@ impl ItemWords {
             kinds: &[LinkKind::Pr],
             position: Position::of(&[Kind::Pr]),
             review: false,
-            shown: false,
+            paths: false,
         }
     }
 
@@ -311,18 +327,19 @@ impl ItemWords {
             }
             return Ok(url.into());
         }
-        if self.shown && word == "labels" {
+        if self.paths && word == "labels" {
             return Ok(ItemWord::Labels(None));
         }
-        if self.shown
+        if self.paths
             && let Some(target) = word.strip_suffix("/labels").filter(|s| !s.is_empty())
+            && names_entities(target)
         {
             return Ok(ItemWord::Labels(Some(target.to_owned())));
         }
-        if self.shown
-            && let Some(shown) = shown(word)?
+        if self.paths
+            && let Some(paths) = paths(word)?
         {
-            return Ok(ItemWord::Shown(shown));
+            return Ok(ItemWord::Paths(paths));
         }
         if let Some(current) = self.position.parse_current(word) {
             return Ok(ItemWord::Current(current?));
@@ -368,25 +385,42 @@ fn local_review(word: &str) -> Option<Option<Selector>> {
     }
 }
 
-/// A view `word` names that no item argument takes: of one section, or
-/// of an entity of a kind no item is. A word that names no section is
-/// refused; other text is left to the item parser.
-fn shown(word: &str) -> Result<Option<Shown>> {
-    let shown = match Shown::parse(word) {
-        Ok(shown) => shown,
-        Err(refusal @ shoal_selectors::Refusal::Section { .. }) => return Err(refusal.into()),
+/// Whether `target` names entities, whose labels `target/labels` shows,
+/// rather than a section, after which `labels` names an entry.
+fn names_entities(target: &str) -> bool {
+    Path::parse_all(target).map_or(true, |paths| paths.iter().all(|path| path.member.is_none()))
+}
+
+/// The paths `word` names that no item argument takes. A member, an entry
+/// or a condition that does not read is refused; other text is left to
+/// the item parser.
+fn paths(word: &str) -> Result<Option<Vec<Path>>> {
+    let paths = match Path::parse_all(word) {
+        Ok(paths) => paths,
+        Err(
+            refusal @ (Refusal::Member { .. }
+            | Refusal::Entry { .. }
+            | Refusal::Predicate { .. }
+            | Refusal::Condition { .. }
+            | Refusal::Mixed { .. }),
+        ) => return Err(refusal.into()),
         Err(_) => return Ok(None),
     };
-    let item = match shown.entity {
-        Viewed::One(selector) => {
-            matches!(
-                selector.kind(),
-                Kind::Issue | Kind::Pr | Kind::Ci | Kind::Thread
-            )
-        }
-        Viewed::Current(current) => current == Current::Pr,
+    let item = |path: &Path| {
+        path.member.is_none()
+            && match &path.entities {
+                Entities::Query(Query::One(selector)) => matches!(
+                    selector.kind(),
+                    Kind::Issue | Kind::Pr | Kind::Ci | Kind::Thread
+                ),
+                Entities::Current(current) => *current == Current::Pr,
+                Entities::Query(Query::Set(_)) => false,
+            }
     };
-    Ok((shown.section.is_some() || !item).then_some(shown))
+    Ok(match paths.as_slice() {
+        [one] if item(one) => None,
+        _ => Some(paths),
+    })
 }
 
 fn prefix(kind: LinkKind) -> &'static str {

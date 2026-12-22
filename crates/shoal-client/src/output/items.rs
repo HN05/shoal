@@ -93,6 +93,8 @@ crate::output::one_of! {
         Overview(shoal_protocol::sections::Overview),
         Sessions(SessionView),
         Section(shoal_protocol::sections::Content),
+        Fields(shoal_protocol::field_rows::FieldRows),
+        Lines(shoal_protocol::status_lines::StatusLines),
     }
 }
 

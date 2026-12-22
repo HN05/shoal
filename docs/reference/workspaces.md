@@ -879,6 +879,12 @@ jobs; `shoal log` follows new ones. `diff` shows 20 files at a time and names
 the path to pass to `--after` for the next page; `--limit` sets how many
 entries or files a section shows.
 
+The rest of a path after `files`, `branches` or `jobs` names one entry by
+its name, `/` and `,` included, and after `checkpoints` or `edits` by its
+number: `shoal view s12/files/notes.md`,
+`shoal view r3/branches/feature/login`. A missing entry is refused, naming
+the section's first 20 entries.
+
 This machine reads the sections of its own spaces and of itself, and the forge
 of the repositories it registers. A section of another machine's space or of
 another machine, other than its usage, is refused, saying why. A section shows
@@ -911,6 +917,38 @@ does not know, has no `path` and no files. One whose files could not be looked
 for says why in `error`. Sessions the agents' hooks never reported, such as
 those before a `/clear`, are not listed. Another machine keeps the sessions of
 the spaces it runs, so their section is refused here.
+
+### Properties and conditions
+
+A path names a property of each entity it reaches after a `/`, as
+[Paths](../design/cli.md#paths) lists them by kind. `shoal view` of
+properties prints a row per entity, a column per property, and `-` where
+the entity does not record one:
+
+```
+$ shoal view m/name m/memory/free
+    name    memory/free
+m1  desk    12.4 GiB
+m2  laptop  -
+```
+
+A `,` between slashes names siblings, so `shoal view
+s:blocked,waiting/name,priority` prints two columns. Paths that reach an
+entity by several routes print it once. `shoal view s:blocked/pr`, a set
+without a property, prints status lines, as `shoal status` does. `--limit`
+and `--after` page the rows. A path that reaches nothing prints nothing and
+exits 0.
+
+Brackets keep the members of a step a condition holds for:
+
+```sh
+shoal view 'm:online/s[priority>80 & !done]/pr:failing'
+shoal view 'm[memory/free<2GiB | paused]/name'
+```
+
+[Conditions](../design/cli.md#conditions) gives the operators and
+literals. A step takes `:` filters or a condition, not both:
+`s:-done[priority>80]` is refused, suggesting `'s[!done & priority>80]'`.
 
 ### Tokens of a turn
 

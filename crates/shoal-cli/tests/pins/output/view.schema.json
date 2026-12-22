@@ -3807,6 +3807,87 @@
       ],
       "type": "object"
     },
+    "Field": {
+      "properties": {
+        "property": {
+          "$ref": "#/$defs/Property"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PropertyValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "property"
+      ],
+      "type": "object"
+    },
+    "FieldRow": {
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/Field"
+          },
+          "type": "array"
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "selector",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "FieldRows": {
+      "properties": {
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/FieldRow"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rows",
+        "total"
+      ],
+      "type": "object"
+    },
     "FileEvent": {
       "properties": {
         "created_at": {
@@ -8092,6 +8173,98 @@
       ],
       "type": "object"
     },
+    "Property": {
+      "enum": [
+        "name",
+        "title",
+        "state",
+        "mode",
+        "chat",
+        "priority",
+        "paused",
+        "agents",
+        "memory/free",
+        "checks",
+        "decision",
+        "conflicted",
+        "workflow",
+        "message",
+        "text"
+      ],
+      "type": "string"
+    },
+    "PropertyValue": {
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "text",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "number",
+              "type": "string"
+            },
+            "value": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "bytes",
+              "type": "string"
+            },
+            "value": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "bool",
+              "type": "string"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Protection": {
       "properties": {
         "between_turns": {
@@ -11048,6 +11221,42 @@
       ],
       "type": "object"
     },
+    "StatusLines": {
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/StatusLine"
+          },
+          "type": "array"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lines",
+        "total"
+      ],
+      "type": "object"
+    },
     "Step": {
       "properties": {
         "blockers": {
@@ -12313,6 +12522,12 @@
     },
     {
       "$ref": "#/$defs/Content"
+    },
+    {
+      "$ref": "#/$defs/FieldRows"
+    },
+    {
+      "$ref": "#/$defs/StatusLines"
     }
   ],
   "title": "Viewed"

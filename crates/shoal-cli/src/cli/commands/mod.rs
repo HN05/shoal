@@ -62,6 +62,7 @@ mod preparation;
 
 mod lua;
 mod overview;
+mod path_views;
 mod permissions;
 mod ports;
 mod progress;

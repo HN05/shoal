@@ -204,6 +204,90 @@ an interface its subsystem provides and answers only with what the caller
 reads. Each resolved entity comes with its selector as the caller reads
 it: without the owner the caller's space gives.
 
+### Paths
+
+A path names entities, then at most one member of each: a property, a
+section or one entry of a section. Every step takes a `/`:
+`s:blocked/name`, `m1/memory/free`, `s12/progress`, `s12/files/notes.md`.
+The first word after the entities that names no kind starts the member.
+Collections take plural words, such as `files` and `checkpoints`, and
+individual concepts singular ones, such as `progress`, `diff` and
+`memory`. Entity prefixes such as `s` and `pr` stay as they are.
+
+`shoal-selectors` holds the closed table of each kind's properties, each
+with its type: text, a number, a size in bytes, or yes or no. A word that
+groups properties, such as `memory`, names each property below it.
+
+| Kind | Properties |
+|---|---|
+| space | `name`, `state`, `mode`, `chat`, `priority` |
+| machine | `name`, `state`, `agents`, `memory/free`, `paused` |
+| repository | `name` |
+| issue | `title`, `state` |
+| PR | `title`, `state`, `checks`, `decision`, `conflicted` |
+| CI run | `workflow`, `state` |
+| thread, approval request | `name`, `state` |
+| alert | `message`, `state` |
+| post | `text` |
+| review | `state` |
+
+A section of named entries takes the rest of the path as an entry's name,
+so a branch's name keeps its `/`: `files`, `branches` and `jobs` name
+entries by their names, and `checkpoints` and `edits` by their
+numbers. A missing entry is refused, naming the entries the section
+holds. A word after another section is refused.
+
+A `,` between two `/`s names siblings, each a path of its own:
+`s:blocked,waiting/name,priority` is `s:blocked,waiting/name` and
+`s:blocked,waiting/priority`, and `s3/pr,i` is `s3/pr` and `s3/i`. A `,`
+after `:` keeps either state, as in Sets. Paths given together, as
+siblings or as separate arguments, name one set: each entity once, however
+many paths reach it, with every property a path names of it. So
+`shoal view m/name m1/memory/free` shows one row per machine, and only
+machine 1's row has its free memory. A word that names no member of the
+kind is refused before anything resolves, naming the properties, sections
+and steps the kind holds.
+
+### Conditions
+
+A step takes either `:` filters or a condition in brackets, never both:
+`s[priority>80 & !done]`, `m[memory/free<2GiB | paused]`. Quote a
+condition in the shell. A condition holds:
+
+- a state of the step's kind, from the table in Sets;
+- a property that is yes or no, such as `chat`;
+- a comparison of a property with a literal by `=`, `!=`, `<`, `<=`, `>`
+  or `>=`, on either side;
+- `!`, then `&`, then `|`, from the tightest binding to the loosest, and
+  parentheses that group.
+
+A property is a path relative to each member, as in `memory/free`. Text is
+quoted, as in `name="fix login"`, and compares only by `=` and `!=`, as
+yes or no does with `true` and `false`. A number has digits alone. A size
+has a unit, `B`, `kB`, `MB`, `GB`, `TB`, `KiB`, `MiB`, `GiB` or `TiB`,
+and compares in bytes. A size without a unit, a number with one, and a
+property of another type than the literal are refused. A comparison with a
+value the member does not record, such as the free memory of a machine
+that never reported it, does not hold, so `!` of it does.
+
+A step that narrows its kind both ways, as `s:-done[priority>80]`, is
+refused with the one condition that says both: `'s[!done & priority>80]'`.
+A step that names a state, by a filter or in its condition, replaces its
+relation's default filter. A condition that names none keeps it, so
+`r12/pr[conflicted]` holds open PRs only.
+
+The resolver reads a property only of a member the caller reads at that
+step, so a condition finds out nothing a view of the member would not show.
+It reads a space's properties from the facts sets read, and a machine's
+from the hub's records. It reads any other entity's from its status line,
+a few members at a time. A member whose properties cannot be read is left
+out with a note, as a member of a source that only partly listed is.
+
+A set without members is an answer, not a refusal. A command that acts on
+a set resolves it once and lists the members by selector. After
+confirmation it acts on exactly those, by their IDs, so an entity that
+joins the set meanwhile is never acted on.
+
 ### Current entities
 
 `.` names the innermost current entity: the current space, else the
@@ -273,13 +357,13 @@ authority. See [label commands](../reference/workspaces.md#labels).
 
 ### Overviews and sections
 
-A section is content an entity holds that is only shown, a word that ends a
-view: `s12/progress`. A collection takes a plural word, such as `files`, and
-an individual concept a singular one, such as `diff`. `shoal-selectors`
-holds the closed set of sections and which kinds hold each, so a section a
-kind does not hold is refused before anything resolves. `shoal-protocol`'s
-closed `Content` type has one variant per section with its typed payload,
-and each sums up as a count or a line for an overview.
+A section is content an entity holds that is only shown, such as
+`s12/progress`, or one of its entries, such as `s12/files/notes.md`.
+`shoal-selectors` holds the closed set of sections and which kinds hold
+each, so a section a kind does not hold is refused before anything
+resolves. `shoal-protocol`'s closed `Content` type has
+one variant per section with its typed payload, and each sums up as a count or
+a line for an overview.
 
 The daemon answers `view` of one entity through two requests. An overview
 holds the entity's status line, how many entities each relation holds, which
@@ -294,6 +378,14 @@ A section that holds a long list comes in pages: a diff by file, with the path
 after which the next page starts, and a log by its newest entries. Space
 pickers preview each candidate's overview through an internal command that
 renders the overview of the space the picker's highlighted row names.
+
+`view` of paths that name properties asks for field rows: a page of the
+entities the paths reach, each with the value of every property a path
+names of it, as `shoal-resolver` reads them for conditions. A row whose
+properties cannot be read says why, and the other rows stay. `view` of
+sets, or of several entities, prints their status lines. Paths that mix
+properties, status lines and sections are refused, and so is a section of
+each member of a set, which `view` shows of one entity at a time.
 
 `shoal status <space>` prints the space's status line too. What a status
 showed of one space besides is in its overview's fields and its sections, as

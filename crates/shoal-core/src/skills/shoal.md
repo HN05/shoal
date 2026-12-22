@@ -72,7 +72,18 @@ a time; `--after` names where the next page starts. `shoal view s12` shows an
 entity's overview: its status line, then a line per relation and per section
 with content, such as `/progress` or `/leases`, and `shoal view s12/leases`
 shows one section; `shoal view pr42/diff --after src/a.rs` pages a diff, and
-`--repo r3` reads the PR of another registered repository. A command that acts on several spaces, such as `rm`,
+`--repo r3` reads the PR of another registered repository.
+
+After `/`, a word names a member of each entity: a property, such as
+`s:blocked/name` or `m1/memory/free`, or a section's entry, such as
+`s12/files/notes.md`. A `,` between slashes names siblings, and several paths
+join on each entity: `shoal view s:blocked,waiting/name,priority` and
+`shoal view m/name m/memory/free` print a row per entity. Brackets keep the
+members a condition holds for, in place of `:` filters:
+`shoal view 'm:online/s[priority>80 & !done]/pr:failing'`,
+`'m[memory/free<2GiB | paused]'`. `!` binds tightest, then `&`, then `|`;
+text is quoted, and a size takes a unit such as `GiB`. An empty set prints
+nothing and succeeds. A command that acts on several spaces, such as `rm`,
 acts on every member, after listing them and asking; pass `--yes` without a
 terminal. Where one space belongs, a set of several opens a picker on a
 terminal and is refused elsewhere, listing each.

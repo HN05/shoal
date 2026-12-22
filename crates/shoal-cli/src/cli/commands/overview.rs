@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use shoal_protocol::sections::{Content, Overview, RelationSummary, SectionSummary, Summary};
 use shoal_protocol::time::UnixTime;
-use shoal_selectors::{Kind, Section, Selector, Shown, Viewed};
+use shoal_selectors::{Entities, Kind, Member, Path, Query, Section, Selector};
 
 use crate::cli::{
     args::items::ViewArgs,
@@ -21,20 +21,22 @@ pub(super) struct Page {
     pub after: Option<String>,
 }
 
-/// The overview of the entity `shown` names, or one of its sections, where
-/// an item without its owner is in the repository `repository` names, else
-/// takes the one of the space `space`.
+/// The overview of the one entity `path` names, or one of its sections or
+/// a section's entry, where an item without its owner is in the
+/// repository `repository` names, else takes the one of the space `space`.
 pub(super) async fn show(
     ctx: &CommandContext<ViewArgs>,
-    shown: Shown,
+    path: Path,
     space: Option<SpaceArg>,
     repository: Option<String>,
     page: Page,
 ) -> Result<i32> {
-    let mut selector = match shown.entity {
-        Viewed::One(selector) => selector,
-        Viewed::Current(current) => ui::current_selector(ctx, current).await?,
+    let mut selector = match path.entities {
+        Entities::Query(Query::One(selector)) => selector,
+        Entities::Current(current) => ui::current_selector(ctx, current).await?,
+        Entities::Query(Query::Set(set)) => bail!("{set} names a set, which has no overview"),
     };
+    path.check(selector.kind())?;
     let context = match space {
         Some(space) => Some(ui::space_of(ctx, space).await?),
         None => ui::space_here(ctx).await?,
@@ -49,12 +51,20 @@ pub(super) async fn show(
         None => None,
     };
     let palette = Palette::stdout(ctx.json);
+    let (section, entry) = match path.member {
+        None => (None, None),
+        Some(Member::Section(section)) => (Some(section), None),
+        Some(Member::Entry { section, name }) => (Some(section), Some(name)),
+        Some(Member::Property(property)) => {
+            bail!("{property} is a property, which `view` shows as a field")
+        }
+    };
     let part = crate::client::overviews::SectionPart {
-        entry: None,
+        entry,
         limit: page.limit,
         after: page.after,
     };
-    match shown.section {
+    match section {
         None => {
             let overview =
                 crate::client::overviews::overview(&ctx.paths, selector, context, repository);
