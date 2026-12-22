@@ -5636,6 +5636,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-replica"
+version = "0.28.9"
+dependencies = [
+ "shoal-ids",
+ "shoal-protocol",
+]
+
+[[package]]
 name = "shoal-repositories"
 version = "0.28.10"
 dependencies = [

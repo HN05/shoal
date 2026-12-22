@@ -1,0 +1,18 @@
+[package]
+name = "shoal-replica"
+version.workspace = true
+description = "The catch-up session that keeps a replica of every machine's protocol records"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shoal-ids.workspace = true
+shoal-protocol.workspace = true
+
+[dev-dependencies]
+shoal-ids = { workspace = true, features = ["test-support"] }
