@@ -626,7 +626,7 @@ fn delete_record(
     records.reviews().drop_pending_reviews(tx, id)?;
     let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
     let reached = crate::accesses::records::reached_by(&tx.state(), id);
-    let reads_ended = crate::accesses::records::told_of_going(&tx.state(), id, taken, &reached);
+    let reads_ended = crate::accesses::records::tell_of_going(tx, records, id, taken, &reached)?;
     ensure!(
         spaces::records::remove_taking(tx, id, taken)?,
         "the space was removed meanwhile"

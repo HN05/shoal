@@ -1,6 +1,7 @@
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
@@ -11,7 +12,8 @@ use shoal_store::{Key, State, Write};
 
 use crate::{
     accesses::{Fate, Taken},
-    follow_ups::{FollowUp, FollowUps},
+    daemon::Records,
+    follow_ups::FollowUps,
     model::{Access, SpaceRef, WorktreeAccess, WorktreeRef, Writer, WrittenWorktree},
     notifications::AlertKind,
 };
@@ -299,52 +301,77 @@ pub fn leave(
     Ok(going)
 }
 
-pub fn told_of_going(
+/// Tell each space with access to a worktree that the removal of `owner`,
+/// taking the spaces `taken`, takes from `reached` that the access ended.
+pub fn tell_of_going(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    owner: &SpaceId,
+    taken: &[SpaceId],
+    reached: &[WorktreeId],
+) -> Result<FollowUps> {
+    let told = told_of_going(&tx.state(), owner, taken, reached);
+    tell_readers(tx, records, told)
+}
+
+/// Tell each space with access to `worktree` but `caller` that its removal
+/// for every space ended the access.
+pub fn tell_of_removal(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    worktree: &WorktreeId,
+    caller: Option<&SpaceId>,
+) -> Result<FollowUps> {
+    let told = told_of_removal(&tx.state(), worktree, caller);
+    tell_readers(tx, records, told)
+}
+
+fn tell_readers(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    told: Vec<(SpaceId, String)>,
+) -> Result<FollowUps> {
+    told.into_iter()
+        .try_fold(FollowUps::default(), |follow_ups, (reader, message)| {
+            let alert = NewAlert::shoal(AlertKind::ReadEnded, About::default(), message);
+            Ok(follow_ups.and(crate::alerting::tell_agent(tx, records, &reader, &alert)?))
+        })
+}
+
+fn told_of_going(
     state: &State,
     owner: &SpaceId,
     taken: &[SpaceId],
     reached: &[WorktreeId],
-) -> FollowUps {
+) -> Vec<(SpaceId, String)> {
     let shown = shoal_store::spaces::shown(state, owner);
-    let mut told = FollowUps::default();
+    let mut told = Vec::new();
     for worktree in taken_by_step(state, owner, taken, reached) {
         let message = format!(
             "{} went with the removal of {shown}, so this space no longer has access to it.",
             label(state, &worktree)
         );
-        for access in accessors(state, &worktree) {
-            if !taken.contains(&access.space) {
-                told = told.then(FollowUp::TellAgent(
-                    access.space,
-                    AlertKind::ReadEnded,
-                    message.clone(),
-                ));
-            }
-        }
+        let readers = accessors(state, &worktree).into_iter();
+        let staying = readers.filter(|access| !taken.contains(&access.space));
+        told.extend(staying.map(|access| (access.space, message.clone())));
     }
     told
 }
 
-pub fn told_of_removal(
+fn told_of_removal(
     state: &State,
     worktree: &WorktreeId,
     caller: Option<&SpaceId>,
-) -> FollowUps {
+) -> Vec<(SpaceId, String)> {
     let message = format!(
         "{} was removed for every space, so this space no longer has access to it.",
         label(state, worktree)
     );
-    let mut told = FollowUps::default();
-    for access in accessors(state, worktree) {
-        if Some(&access.space) != caller {
-            told = told.then(FollowUp::TellAgent(
-                access.space,
-                AlertKind::ReadEnded,
-                message.clone(),
-            ));
-        }
-    }
-    told
+    let readers = accessors(state, worktree).into_iter();
+    let others = readers.filter(|access| Some(&access.space) != caller);
+    others
+        .map(|access| (access.space, message.clone()))
+        .collect()
 }
 
 pub fn acting_in(

@@ -166,7 +166,7 @@ fn forget_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     let own: Vec<_> = shoal_store::spaces::worktree_of(&tx.state(), id)
         .into_iter()
         .collect();
-    let reads_ended = crate::accesses::records::told_of_going(&tx.state(), id, taken, &own);
+    let reads_ended = crate::accesses::records::tell_of_going(tx, records, id, taken, &own)?;
     crate::spaces::records::leave_worktrees(tx, id, taken, &own)?;
     // A worktree another space holds stays, and the space no longer works
     // there.
@@ -180,7 +180,7 @@ fn remove_worktree(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Resul
     let Some(worktree) = shoal_store::spaces::worktree_of(&tx.state(), id) else {
         return Ok(FollowUps::default());
     };
-    let told = crate::accesses::records::told_of_removal(&tx.state(), &worktree, Some(id));
+    let told = crate::accesses::records::tell_of_removal(tx, records, &worktree, Some(id))?;
     crate::spaces::records::work_in(tx, id, None);
     crate::spaces::records::remove_worktree(tx, &worktree)?;
     Ok(told)

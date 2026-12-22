@@ -369,7 +369,9 @@ with their change:
 
 - a space's [blocked notice](progress.md#editing-space-blockers), and the
   agent's notice of blockers that moved or went, or that a coordinator or the
-  space's issue dependencies changed.
+  space's issue dependencies changed;
+- the end of a reader's access to a worktree that a removal or conversion
+  takes.
 
 ### Activity of the spaces below
 

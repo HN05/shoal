@@ -128,11 +128,15 @@ impl Spaces {
         caller: Option<&SpaceId>,
     ) -> Result<()> {
         let (worktree, caller) = (worktree.clone(), caller.cloned());
+        let records = self.records.clone();
         let told = (self.store)
             .write(move |tx| {
-                let state = tx.state();
-                let told =
-                    crate::accesses::records::told_of_removal(&state, &worktree, caller.as_ref());
+                let told = crate::accesses::records::tell_of_removal(
+                    tx,
+                    &*records,
+                    &worktree,
+                    caller.as_ref(),
+                )?;
                 crate::spaces::records::remove_worktree(tx, &worktree)?;
                 Ok(told)
             })
