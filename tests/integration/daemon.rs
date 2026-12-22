@@ -208,14 +208,20 @@ exec "$SHOAL_TEST_REAL_BINARY" "$@"
         .unwrap();
     assert!(!other.status.success());
     let queued = daemon_client::connect(root.path());
+    // Not a status request, which a slow startup refuses instead of holding.
     daemon_client::send(
         &queued,
-        &json!({"protocol":protocol,"id":42,"method":"status"}),
+        &json!({"protocol":protocol,"id":42,"method":{"list_spaces":{"question":"read"}}}),
     );
     writeln!(daemon.child.stdin.as_mut().unwrap(), "resume").unwrap();
     let response = daemon_client::receive(&queued);
-    assert_eq!(response["id"], 42);
-    assert_eq!(response["data"]["pid"], daemon.child.id());
+    assert_eq!(response["id"], 42, "{response}");
+    assert_eq!(response["data"], json!([]), "{response}");
+    let status = daemon_client::exchange(
+        root.path(),
+        &json!({"protocol":protocol,"id":43,"method":"status"}),
+    );
+    assert_eq!(status["data"]["pid"], daemon.child.id(), "{status}");
     let after = fs::metadata(socket).unwrap();
     assert_eq!((before.dev(), before.ino()), (after.dev(), after.ino()));
 }
