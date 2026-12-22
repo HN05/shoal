@@ -1,6 +1,8 @@
 //! Sessions against a test daemon, as `shoal rpc` serves its clients.
 use jsonschema::Draft;
-use shoal_daemon::test_daemon::TestDaemon;
+use shoal_core::test_support::git;
+use shoal_daemon::test_daemon::{TestDaemon, configure};
+use shoal_http::test_support::Server;
 use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
 
 use super::*;
@@ -628,6 +630,92 @@ async fn an_agent_reports_progress_finishes_and_sleeps_in_its_own_space() {
         error_code(&wrong),
         (codes::SHOAL_FAILURE, Some("invalid_target")),
         "{wrong}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_marks_its_space_ready_and_withdraws_the_mark() {
+    let fixture = Fixture::start().await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+
+    let ready = agent.result("shoal/assignments/ready", json!({})).await;
+    let unready = agent.result("shoal/assignments/unready", json!({})).await;
+    let space = json!({"kind": "one", "item": fixture.space()});
+    let wrong = agent
+        .call("shoal/assignments/ready", json!({"items": space}))
+        .await;
+
+    conforms(&ready, "shoal/assignments/ready");
+    assert_eq!(ready.as_array().map(Vec::len), Some(1), "{ready}");
+    conforms(&unready, "shoal/assignments/unready");
+    assert_eq!(unready.as_array().map(Vec::len), Some(1), "{unready}");
+    assert_eq!(
+        error_code(&wrong),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{wrong}"
+    );
+}
+
+/// A Forgejo repository `team/repo` with the open issue 7, which the
+/// fixture's repository has as its origin.
+async fn issue_forge(fixture: &Fixture) -> Server {
+    let server = Server::start(|request| {
+        let body = match request.line.as_str() {
+            "GET /api/v1/user" => json!({"login": "shoal-user"}),
+            "GET /api/v1/repos/team/repo/issues/7" => {
+                json!({"number": 7, "title": "Bug", "state": "open", "assignees": []})
+            }
+            "PATCH /api/v1/repos/team/repo/issues/7" => json!({}),
+            _ => return (404, Vec::new(), Vec::new()),
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let host = &server.host;
+    let forge = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    configure(&fixture.daemon.manager, &forge).await;
+    let origin = format!("http://{host}/team/repo");
+    let path = &fixture.daemon.repository.path;
+    git(path, &["remote", "set-url", "origin", &origin]);
+    server
+}
+
+#[tokio::test]
+async fn an_issue_links_by_selector_and_another_space_shares_it_only_when_asked() {
+    let fixture = Fixture::start().await;
+    let second = fixture.daemon.workspace("second").await;
+    let _forge = issue_forge(&fixture).await;
+    let mut user = fixture.client(fixture.user()).await;
+    let other = SpaceSelector::Number(second.number).to_string();
+
+    let first = json!({"item": "i7", "relation": "assigned", "space": fixture.space()});
+    let linked = user.result("shoal/items/link", first).await;
+    let sole = json!({"item": "i7", "relation": "assigned", "space": other});
+    let refused = user.call("shoal/items/link", sole).await;
+    let shared = json!({"item": "i7", "relation": "assigned", "space": other, "share": true});
+    user.result("shoal/items/link", shared).await;
+    let items = json!({"kind": "one", "item": "i7"});
+    let unlink = json!({"relation": "assigned", "items": items, "space": other});
+    let unlinked = user.result("shoal/items/unlink", unlink).await;
+    let unlinked_status = (user.result("shoal/spaces/status", json!({"space": other}))).await;
+    let kept_status = (user.result("shoal/spaces/status", json!({"space": fixture.space()}))).await;
+
+    conforms(&linked, "shoal/items/link");
+    assert_eq!(
+        error_code(&refused),
+        (codes::SHOAL_FAILURE, Some("issue_worked")),
+        "{refused}"
+    );
+    conforms(&unlinked, "shoal/items/unlink");
+    let unlinked_issue = unlinked_status.to_string().contains("/issues/7");
+    assert!(!unlinked_issue, "{unlinked_status}");
+    assert!(
+        kept_status.to_string().contains("/issues/7"),
+        "{kept_status}"
     );
 }
 

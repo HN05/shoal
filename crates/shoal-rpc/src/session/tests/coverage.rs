@@ -56,6 +56,14 @@ fn params(method: &str) -> Value {
             json!({"blocker": "s2", "reason": "Waits", "space": "s1"})
         }
         "shoal/progress/remove_blocker" => json!({"blocker": "s2", "space": "s1"}),
+        "shoal/assignments/ready" => json!({"space": "s1"}),
+        "shoal/assignments/unready" => {
+            json!({"space": "s1", "items": {"kind": "every", "of": "pr"}})
+        }
+        "shoal/items/link" => {
+            json!({"item": "https://example.com/o/r/pull/1", "relation": "related", "space": "s1"})
+        }
+        "shoal/items/unlink" => json!({"relation": "related", "space": "s1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
     }

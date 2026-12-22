@@ -9,19 +9,11 @@ use shoal_protocol::{
 };
 use shoal_selectors::Current;
 
-use crate::{connection::Daemon, spaces};
-
-/// A blocker's text that names something no blocker can be.
-#[derive(Debug)]
-pub struct WrongKind(pub String);
-
-impl std::fmt::Display for WrongKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for WrongKind {}
+use crate::{
+    connection::Daemon,
+    named_items::{self, WrongKind},
+    spaces,
+};
 
 /// `text` with a selector of what `directory` is in, such as `.` or
 /// `pr.`, replaced by the space's ID or the PR's URL; any other text as
@@ -37,15 +29,13 @@ pub async fn current_text(
     let Some(current) = NamedBlocker::POSITION.parse_current(&text).transpose()? else {
         return Ok(text);
     };
+    if current == Current::Pr {
+        let url = named_items::current(daemon, current, directory).await?;
+        return Ok(url.to_string());
+    }
     let resolved = spaces::resolve_current(daemon, current, directory).await?;
-    match (current, resolved.entity) {
-        (Current::Pr, Entity::Item { url }) => Ok(url.to_string()),
-        (Current::Pr, _) => Err(WrongKind(format!(
-            "`{current}` names {}, which is no issue, PR or CI run",
-            resolved.selector
-        ))
-        .into()),
-        (_, Entity::Space { id, .. }) => Ok(id.to_string()),
+    match resolved.entity {
+        Entity::Space { id, .. } => Ok(id.to_string()),
         _ => Err(WrongKind(format!(
             "`{current}` names {} here, where a space belongs: name one, such as s12",
             resolved.selector
@@ -66,9 +56,5 @@ pub async fn resolved(
         NamedBlocker::Blocker(blocker) => return Ok(blocker),
         NamedBlocker::Resolve(selector) => selector,
     };
-    let resolved = spaces::resolve(daemon, selector, space).await?;
-    match resolved.entity {
-        Entity::Item { url } => Ok(url.into()),
-        _ => Err(WrongKind(format!("{selector} names no issue, PR or CI run")).into()),
-    }
+    Ok(named_items::selected(daemon, selector, space).await?.into())
 }

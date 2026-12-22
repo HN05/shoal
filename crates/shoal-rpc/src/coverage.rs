@@ -273,8 +273,8 @@ coverage! {
     Assignment(AssignmentMethod) {
         MarkDone => Exposed(&["shoal/assignments/done"]),
         UndoDone => Exposed(&["shoal/assignments/undo_done"]),
-        MarkReady => Planned,
-        ClearReady => Planned,
+        MarkReady => Exposed(&["shoal/assignments/ready"]),
+        ClearReady => Exposed(&["shoal/assignments/unready"]),
         DiscardStoppedAgent => Planned,
         ChangeStoppedPermissions => Planned,
     }
@@ -387,9 +387,9 @@ coverage! {
         RemoveFiles => Planned,
     }
     Item(ItemMethod) {
-        LinkItem => Planned,
+        LinkItem => Exposed(&["shoal/items/link"]),
         RelinkSpace => Planned,
-        UnlinkItems => Planned,
+        UnlinkItems => Exposed(&["shoal/items/unlink"]),
         SetPr => Planned,
         PrWait => Planned,
         WatchItems => Planned,

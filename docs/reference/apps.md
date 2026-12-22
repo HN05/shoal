@@ -128,6 +128,10 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/assignments/done` | Record that a space's work is finished |
 | `shoal/assignments/undo_done` | Withdraw that record |
 | `shoal/sleep/set` | Put a space's agent to sleep, set its timer, or wake it |
+| `shoal/assignments/ready` | Mark a space's linked items, or the space, ready for review |
+| `shoal/assignments/unready` | Withdraw those marks |
+| `shoal/items/link` | Link an issue, PR or CI run to a space |
+| `shoal/items/unlink` | Unlink a space's items |
 | `shoal/subscriptions/subscribe` | Follow records as they change |
 | `shoal/subscriptions/unsubscribe` | Stop following them |
 

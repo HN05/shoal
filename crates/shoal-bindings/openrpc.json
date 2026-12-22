@@ -5647,6 +5647,47 @@
         ],
         "type": "string"
       },
+      "Items": {
+        "description": "Which of a space's linked items a method acts on; all of them without\none.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Every linked item of one kind.",
+            "properties": {
+              "kind": {
+                "const": "every",
+                "type": "string"
+              },
+              "of": {
+                "$ref": "#/components/schemas/LinkKind"
+              }
+            },
+            "required": [
+              "kind",
+              "of"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "One item, by its URL, its selector such as `pr12` or `r3/i42`, or\n`pr.` for the PR of the client's working directory.",
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "one",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "item"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "JobEndedEvent": {
         "properties": {
           "name": {
@@ -7073,6 +7114,20 @@
           "ci"
         ],
         "type": "string"
+      },
+      "Linked": {
+        "properties": {
+          "title_error": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
       },
       "LinkedItem": {
         "properties": {
@@ -9976,6 +10031,35 @@
         ],
         "type": "string"
       },
+      "ReadyOutcome": {
+        "description": "The daemon sends the reply as a list so that it pages like every other\nlist.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "marked": {
+                "$ref": "#/components/schemas/ReviewMark"
+              }
+            },
+            "required": [
+              "marked"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "skipped": {
+                "$ref": "#/components/schemas/SkippedPr"
+              }
+            },
+            "required": [
+              "skipped"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Recipients": {
         "description": "Whom an alert goes to.",
         "oneOf": [
@@ -11402,6 +11486,21 @@
           "failed"
         ],
         "type": "string"
+      },
+      "SkippedPr": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "reason"
+        ],
+        "type": "object"
       },
       "Sleep": {
         "enum": [
@@ -13083,6 +13182,17 @@
         "format": "int64",
         "type": "integer"
       },
+      "Unlinked": {
+        "properties": {
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UnmergeSpecification": {
         "additionalProperties": false,
         "description": "An unmerge decision covers undoing one recorded merge of the branch: the\ncommit that merged and the default branch's commit it left; another merge\nneeds a new one.",
@@ -13851,7 +13961,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.18"
+    "version": "0.19"
   },
   "methods": [
     {
@@ -16580,6 +16690,257 @@
         }
       },
       "x-shoal-target": "space"
+    },
+    {
+      "description": "Mark a space's linked items ready for review, or the space itself when\nit links none: those `items` selects, else all; the space `space`, else\nthe caller's own. A linked draft PR leaves draft unless\n`[pr] undraft_on_ready` is false.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/assignments/ready",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "items",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Items"
+              }
+            ]
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/ReadyOutcome"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::assignments::mark_ready",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "items"
+    },
+    {
+      "description": "Withdraw a space's ready-for-review marks: those of the linked items\n`items` selects, else all, the space's own included; the space `space`,\nelse the caller's own.\n`draft` returns their PRs to draft, or keeps them out of it, whatever\n`[pr] draft_on_unready` says.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/assignments/unready",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "draft",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "items",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Items"
+              }
+            ]
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/ReviewMark"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::assignments::clear_ready",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "items"
+    },
+    {
+      "description": "Link an issue, PR or CI run to a space as `relation`: `assigned` for its\nown work, `opened` for one it created another way, or `related`; the\nspace `space`, else the caller's own. An issue another space works is\nrefused unless `share` assigns it to both.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/link",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The item's URL, its selector such as `pr12` or `r3/i42`, or `pr.`\nfor the PR of the client's working directory.",
+          "name": "item",
+          "required": true,
+          "schema": {
+            "description": "The item's URL, its selector such as `pr12` or `r3/i42`, or `pr.`\nfor the PR of the client's working directory.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "relation",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Relation"
+          }
+        },
+        {
+          "name": "share",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Linked"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::link",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied",
+          "issue_worked"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Unlink a space's items of `relation`: those `items` selects, else all\nof that relation; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/unlink",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "relation",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Relation"
+          }
+        },
+        {
+          "name": "items",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Items"
+              }
+            ]
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Unlinked"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::unlink",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "relation"
     },
     {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",

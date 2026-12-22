@@ -24,7 +24,7 @@ use crate::{
     model::{ReadyMarks, Relation, ReviewMark},
     protocol::{ItemContext, RepoTarget},
 };
-use shoal_protocol::{entities::Entity, links::issue::Claim, space_names::SpaceSelector};
+use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
 pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selection> {
     Ok(match &items.item {
@@ -60,11 +60,8 @@ pub(in crate::cli::commands) async fn item_input(
     let (Some(_), Some(selector)) = (item.repository, item.selector()) else {
         return Ok(item.input.clone());
     };
-    let resolved = crate::client::spaces::resolve(&ctx.paths, selector, None).await?;
-    match resolved.entity {
-        Entity::Item { url } => Ok(ItemInput::Url(url)),
-        _ => bail!("{selector} names no issue, PR or CI run"),
-    }
+    let url = crate::client::named_items::selected(&ctx.paths, selector, None).await?;
+    Ok(ItemInput::Url(url))
 }
 
 pub(super) async fn select(

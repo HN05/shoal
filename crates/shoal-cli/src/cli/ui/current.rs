@@ -178,14 +178,8 @@ pub async fn own_repository(ctx: &Context) -> Result<Option<RepositoryId>> {
 /// The issue, PR or CI run `current` names, such as the current space's
 /// PR for `pr.`, as the daemon resolves it.
 pub async fn current_item(ctx: &Context, current: Current) -> Result<ItemRef> {
-    let resolved = resolved(ctx, current).await?;
-    match resolved.entity {
-        Entity::Item { url } => Ok(url),
-        _ => bail!(
-            "`{current}` names {}, which is no issue, PR or CI run",
-            resolved.selector
-        ),
-    }
+    let directory = current_directory()?;
+    crate::client::named_items::current(&ctx.paths, current, directory).await
 }
 
 /// The whole selector of the entity `current` names, as the daemon

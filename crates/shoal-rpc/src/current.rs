@@ -1,14 +1,15 @@
 //! The selectors of what the client's working directory is in, such as `.`
 //! for its space, resolved from that directory as the CLI resolves them
 //! before a request names the space.
-use shoal_client::{blockers, connection::Daemon, spaces};
+use shoal_client::{blockers, connection::Daemon, named_items, spaces};
 use shoal_protocol::{
     entities::{Entity, Resolved},
+    forge::{IssueInput, items::reference::ItemRef},
     progress::{Blocker, NamedBlocker},
     references::WrittenIn,
     space_names::SpaceSelector,
 };
-use shoal_selectors::Current;
+use shoal_selectors::{Current, Selector};
 
 use crate::{
     failures::{Refused, SessionCode},
@@ -103,10 +104,43 @@ pub(crate) async fn blocker<D: Daemon>(
         let named = NamedBlocker::parse(&text).map_err(|error| invalid(format!("{error:#}")))?;
         blockers::resolved(&context.daemon, named, Some(space.clone())).await
     };
-    resolved
-        .await
-        .map_err(|error| match error.downcast::<blockers::WrongKind>() {
-            Ok(wrong) => invalid(wrong.0),
-            Err(error) => error,
-        })
+    resolved.await.map_err(wrong_kind)
+}
+
+/// The issue, PR or CI run `text` names: its URL, its selector, whose
+/// repository an item of the repository of `space` may leave out, or `pr.`
+/// for the PR of the client's working directory.
+pub(crate) async fn item<D: Daemon>(
+    context: &Context<D>,
+    text: &str,
+    space: &SpaceSelector,
+) -> anyhow::Result<ItemRef> {
+    if IssueInput::parse(text) == IssueInput::Url {
+        return text.parse().map_err(|error| invalid(format!("{error:#}")));
+    }
+    let named = async {
+        match Current::parse(text) {
+            Some(current) => {
+                let current = current.map_err(|refusal| invalid(refusal.to_string()))?;
+                let directory = context.directory().map(ToOwned::to_owned);
+                named_items::current(&context.daemon, current, directory).await
+            }
+            None => {
+                let selector: Selector = text
+                    .parse()
+                    .map_err(|error| invalid(format!("{error:#}")))?;
+                named_items::selected(&context.daemon, selector, Some(space.clone())).await
+            }
+        }
+    };
+    named.await.map_err(wrong_kind)
+}
+
+/// `error` as `invalid_target` where the text named the wrong kind of
+/// thing.
+fn wrong_kind(error: anyhow::Error) -> anyhow::Error {
+    match error.downcast::<named_items::WrongKind>() {
+        Ok(wrong) => invalid(wrong.0),
+        Err(error) => error,
+    }
 }

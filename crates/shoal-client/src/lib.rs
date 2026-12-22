@@ -37,6 +37,7 @@ pub mod launches;
 pub mod leases;
 pub mod log;
 pub mod merging;
+pub mod named_items;
 pub mod operations;
 pub mod output;
 pub mod overviews;

@@ -5766,6 +5766,7 @@ dependencies = [
  "shoal-client",
  "shoal-core",
  "shoal-daemon",
+ "shoal-http",
  "shoal-ids",
  "shoal-protocol",
  "shoal-selectors",
