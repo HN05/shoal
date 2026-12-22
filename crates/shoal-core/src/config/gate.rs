@@ -10,8 +10,8 @@ use crate::config::{options::Options, permissions::PermissionKey};
 pub struct GateConfig {
     #[serde(deserialize_with = "crate::agent::configured")]
     pub agent: Option<Agent>,
-    #[serde(deserialize_with = "crate::agent::configured")]
-    pub fallback_agent: Option<Agent>,
+    /// The gate's own agent tiers, over `[agents]`'s.
+    pub ranking: Option<shoal_protocol::agent_tiers::AgentTiers>,
     pub(crate) instructions: Option<String>,
     /// The cases the gate passes to the user, each of which an escalation
     /// quotes word for word.
@@ -39,8 +39,12 @@ pub(crate) struct GateKeyConfig {
 }
 
 impl GateConfig {
-    /// Refuse an escalation case without text, which no verdict could quote.
+    /// Refuse invalid tiers of the gate's own, and an escalation case without
+    /// text, which no verdict could quote.
     pub(crate) fn validate(&self) -> Result<()> {
+        if let Some(ranking) = &self.ranking {
+            crate::config_error::at(&["gate", "ranking"], ranking.validate())?;
+        }
         let tables = [
             ("gate", &self.escalate),
             ("gate.issue_open", &self.issue_open.escalate),

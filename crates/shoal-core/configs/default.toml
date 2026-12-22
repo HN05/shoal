@@ -439,10 +439,12 @@
 # it allows one, denies it with a reason, or passes it to you for a case listed
 # in escalate. It reads this table from the repository's checkout.
 # [gate]
-# Agent that decides (no default); unset, agents.default does.
+# Agent that decides (no default); unset, the first profile of the gate's tiers
+# that can be the gate does. The next such profile decides once more when the
+# first one fails.
 # agent = "claude"
-# Agent that decides once more when the first one fails (no default).
-# fallback_agent = "codex"
+# The gate's own tiers of profiles, best first (default: agents.ranking).
+# ranking = ["codex"]
 # What the gate is told besides its built-in instructions (no default).
 # instructions = "Follow CONTRIBUTING.md."
 # The cases that go to you, each of which the gate quotes when it passes one.

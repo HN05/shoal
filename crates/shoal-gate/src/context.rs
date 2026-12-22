@@ -176,13 +176,26 @@ pub(super) async fn commits(case: &Case, seen: Option<&str>) -> Option<String> {
     }
 }
 
+/// The gate's agent, `gate.agent` else the first profile of the gate's
+/// tiers that can be the gate, and the next such profile of the tiers,
+/// which decides once more when the first fails. The gate's tiers are
+/// `[gate] ranking`, else `[agents]`'s.
 fn gate_agents(settings: &Effective) -> Result<(Agent, Option<Agent>)> {
-    let agent = (settings.gate.agent.clone())
-        .or_else(|| settings.agents.default.clone())
-        .context("no gate agent: set gate.agent or agents.default")?;
+    let own = settings
+        .gate
+        .ranking
+        .clone()
+        .filter(|tiers| !tiers.is_empty());
+    let tiers = own.unwrap_or_else(|| settings.agent_tiers());
+    let mut able = (tiers.agents()).filter(|agent| settings.check_gate_agent(agent).is_ok());
+    let agent = match settings.gate.agent.clone() {
+        Some(agent) => agent,
+        None => (able.next().cloned()).context(
+            "no gate agent: set gate.agent, gate.ranking, agents.ranking or agents.default",
+        )?,
+    };
     settings.check_gate_agent(&agent)?;
-    let fallback = (settings.gate.fallback_agent.clone())
-        .filter(|fallback| *fallback != agent && settings.check_gate_agent(fallback).is_ok());
+    let fallback = able.find(|fallback| **fallback != agent).cloned();
     Ok((agent, fallback))
 }
 
@@ -195,3 +208,6 @@ fn bound_commit(request: &ApprovalRequest) -> Option<CommitId> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

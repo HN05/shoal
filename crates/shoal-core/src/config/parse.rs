@@ -93,6 +93,10 @@ const REMOVED: &[(&[&str], &str)] = &[
         &["agent", "max_running"],
         "agent.max_running is now agents.max_heavy_running",
     ),
+    (
+        &["gate", "fallback_agent"],
+        "[gate] fallback_agent is gone: the next profile of [gate] ranking, else agents.ranking, decides once more",
+    ),
 ];
 
 fn refuse_removed(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {

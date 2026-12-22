@@ -456,7 +456,9 @@ refuses that scope every request that changes anything.
 
 ### How the gate runs
 
-The gate is a one-shot run of `[gate] agent`, else `agents.default`, through the
+The gate is a one-shot run of `[gate] agent`, else of the first profile of
+`[gate] ranking` or the [agent tiers](agents.md#agent-tiers) that can be the
+gate, through the
 tool's `gate` [template](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
 It runs read-only in the repository's registered checkout, and reads the
 `[gate]` rules there, never the requesting workspace's. A run lasts at most 10
@@ -490,8 +492,9 @@ the gate until the action changes. The same action is:
   commit,
 - an issue with the same repository and title.
 
-When the gate times out, crashes or returns no verdict, `fallback_agent`
-decides once more. When that fails too, the request is denied with the
+When the gate times out, crashes or returns no verdict, the next profile of
+the gate's tiers that can be the gate decides once more: `[gate] ranking`,
+else the [agent tiers](agents.md#agent-tiers). When that fails too, the request is denied with the
 failure. Such a denial does not count toward the three, and you are not told.
 The agent may tell you with `shoal send` or ask in a [thread](threads.md).
 

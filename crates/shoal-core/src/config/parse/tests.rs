@@ -60,6 +60,7 @@ fn removed_settings_are_refused() {
         ),
         ("[machine]\nmax_agents = 3\n", "machine.max_heavy_agents"),
         ("agent.max_running = 2\n", "agents.max_heavy_running"),
+        ("[gate]\nfallback_agent = 'codex'\n", "[gate] ranking"),
         (
             "[machine.agents.claude]\nproxy = 'p'\n",
             "[agents.profiles.<name>]",

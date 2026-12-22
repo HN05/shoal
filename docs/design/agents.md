@@ -148,6 +148,10 @@ chat's record does not exist before then. The agents' crate keeps a space's
 own settings, which the queue and the switch read, beside the space's other
 agent records.
 
+The gate has no mode, so `[gate] ranking` stands in for a mode's tiers. It
+keeps one fallback: the next profile of its tiers that can be the gate. A
+one-shot run has no turn to switch, so it takes the order alone.
+
 ## Turn retry
 
 Shoal retries a turn that an API error ended. No failure that a retry can fix

@@ -998,8 +998,8 @@ for how a space's permissions follow from its mode's.
 
 ```toml
 [gate]
-agent = "claude"          # Default: agents.default
-fallback_agent = "codex"  # Optional
+agent = "claude"          # Default: the first profile of the tiers that can be the gate
+ranking = ["codex"]       # The gate's own tiers; default: agents.ranking
 instructions = "Follow CONTRIBUTING.md."
 escalate = ["merging into a release branch"]
 
@@ -1013,8 +1013,10 @@ The gate is the agent that decides a request under a permission of
 Shoal reads this table from the repository's checkout and the layers beside
 it, never from the requesting workspace's worktree.
 
-- `agent` is the AI tool that runs the gate.
-- `fallback_agent` decides once more when the first agent fails.
+- `agent` is the AI tool that runs the gate. The next profile of the gate's
+  tiers that can be the gate decides once more when the first fails.
+- `ranking` gives the gate tiers of its own, as [`[agents] ranking`](#agent)
+  does, over that key.
 - `instructions` follow the gate's built-in instructions.
 - `escalate` lists the cases the gate passes to you, each quoted word for word
   in its verdict. With none, the gate decides every request itself.
