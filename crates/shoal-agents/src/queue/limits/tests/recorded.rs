@@ -85,6 +85,7 @@ impl Replayed<'_> {
                     free: left,
                     deficit: 0,
                     agent: 2 * GIB,
+                    builds_only: 0,
                 }),
                 relief: run.relief(),
                 profiles: profile

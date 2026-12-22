@@ -90,6 +90,9 @@ pub struct Limits {
 struct Measured {
     sample: capacity::HostSample,
     memory: capacity::MemoryRead,
+    /// What free swap on disk may hold of the running work's
+    /// reservations as the sample read it.
+    swap: SwapCover,
 }
 
 /// A pooled start or CI job the hub granted this machine, which has yet to
@@ -300,6 +303,14 @@ impl Work {
             central: Profile::flat(expected.saturating_sub(margin)),
             margin,
         })
+    }
+
+    /// Whether it is a job, command or seed build rather than an agent.
+    fn is_build(self) -> bool {
+        matches!(
+            self,
+            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. }
+        )
     }
 
     /// How long a job, command or seed build is expected to take, none
@@ -795,7 +806,7 @@ impl AdmissionPass<'_> {
     /// A job takes only memory free beside the running work, displacing
     /// none.
     fn room_for_jobs(&self) -> concurrency::Room {
-        let kept = (self.target.budget.as_ref()).map(|budget| budget.kept_free().max(0));
+        let kept = (self.target.kept_free_for_builds()).map(|kept| kept.max(0));
         let kept = kept.map(|kept| u64::try_from(kept).unwrap_or(u64::MAX));
         let free = kept
             .zip(self.rooms.measured_left())
@@ -1196,6 +1207,39 @@ fn claimed(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Result<
     }
 }
 
+/// Whether the won claim of `cost` for the pooled work `entry` would
+/// displace running work, as [`Budget::claim_displaces`] answers it, a
+/// build's claim drawing first on the bytes only builds may claim.
+fn displaces_for(budget: &Budget, entry: &Waiting, cost: Cost, first: bool) -> Result<bool, u64> {
+    let (claim, runs_for) = ((entry.band, cost), entry.work.runs_for());
+    match entry.work.is_build() {
+        true => budget.claim_build_displaces(claim, runs_for, first),
+        false => budget.claim_displaces(claim, runs_for, first),
+    }
+}
+
+/// Take `cost` for the bid of pooled `work` as [`Budget::claim_free`]
+/// does, a build's bid drawing first on the bytes only builds may claim.
+fn claim_free_for(budget: &mut Budget, work: Work, cost: Cost) {
+    match work.is_build() {
+        true => budget.claim_build_free(cost),
+        false => {
+            budget.claim_free(cost);
+        }
+    }
+}
+
+/// Take `cost` for the work `entry` from `budget` as
+/// [`Budget::claim_guarded`] does, a build's claim drawing first on the
+/// bytes only builds may claim.
+fn claim_for(budget: &mut Budget, work: Option<Work>, band: Band, cost: Cost) -> Result<(), u64> {
+    let runs_for = work.and_then(Work::runs_for);
+    match work.is_some_and(Work::is_build) {
+        true => budget.claim_build_guarded(band, cost, runs_for),
+        false => budget.claim_guarded(band, cost, runs_for),
+    }
+}
+
 /// The target set's budget as one admission pass fills it, while measured
 /// memory leaves a number of bytes free.
 struct Target {
@@ -1225,6 +1269,7 @@ impl Target {
                 deficit: budget.deficit,
                 relief: limits.relief.clone(),
                 allowance: limits.allowance,
+                builds_only: budget.builds_only,
             };
             let givers = limits.givers.clone();
             (
@@ -1251,7 +1296,7 @@ impl Target {
         let budget = self.budget.as_mut()?;
         let runs_for = entry.work.runs_for();
         let needed = budget.needs_beside(entry.band, cost.clone(), runs_for);
-        let claimed = budget.claim_guarded(entry.band, cost, runs_for);
+        let claimed = claim_for(budget, Some(entry.work), entry.band, cost);
         // A start that takes memory, or the exception, uses up the exceptions
         // of an idle machine; one that does neither leaves them to the next.
         // Either is a claimant.
@@ -1302,13 +1347,9 @@ impl Target {
     /// Whether `work` that does not fit takes all that is left, as the
     /// first of its kind on an idle machine does.
     fn first(&self, work: Work) -> bool {
-        match work {
-            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. } => {
-                self.first_measured
-            }
-            Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
-                self.first_agent
-            }
+        match work.is_build() {
+            true => self.first_measured,
+            false => self.first_agent,
         }
     }
 
@@ -1317,10 +1358,7 @@ impl Target {
     /// none of them runs, beside agents too.
     fn use_up_exceptions(&mut self, work: Work) {
         self.first_agent = false;
-        if matches!(
-            work,
-            Work::Measured { .. } | Work::Job { .. } | Work::PooledJob { .. }
-        ) {
+        if work.is_build() {
             self.first_measured = false;
         }
     }
@@ -1336,16 +1374,13 @@ impl Target {
             return Ok(false);
         };
         let needed = budget.needs_beside(entry.band, cost.clone(), entry.work.runs_for());
-        let claim = (entry.band, cost.clone());
         let displaces =
-            (budget.claim_displaces(claim, entry.work.runs_for(), first)).map_err(|left| {
-                HeldBy::Memory {
-                    needed,
-                    left,
-                    whole_machine: false,
-                }
+            displaces_for(budget, entry, cost.clone(), first).map_err(|left| HeldBy::Memory {
+                needed,
+                left,
+                whole_machine: false,
             })?;
-        budget.claim_free(cost);
+        claim_free_for(budget, entry.work, cost);
         self.use_up_exceptions(entry.work);
         Ok(displaces)
     }
@@ -1365,17 +1400,15 @@ impl Target {
             return Ok(());
         };
         let needed = budget.needs_beside(won.band, cost.clone(), runs_for);
-        let claimed = budget
-            .claim_guarded(won.band, cost, runs_for)
-            .map_err(|left| {
-                budget.guard(runs_for);
-                budget.claim_all(won.band);
-                HeldBy::Memory {
-                    needed,
-                    left,
-                    whole_machine: false,
-                }
-            });
+        let claimed = claim_for(budget, work, won.band, cost).map_err(|left| {
+            budget.guard(runs_for);
+            budget.claim_all(won.band);
+            HeldBy::Memory {
+                needed,
+                left,
+                whole_machine: false,
+            }
+        });
         self.claimants.push((won.id.clone(), won.band));
         if let Some(work) = work {
             self.use_up_exceptions(work);
@@ -1386,10 +1419,11 @@ impl Target {
         }
     }
 
-    /// What the budget leaves free beside the running work that keeps
-    /// its memory, none without one.
-    fn kept_free(&self) -> Option<i128> {
-        self.budget.as_ref().map(Budget::kept_free)
+    /// What the budget leaves a build beside the running work that keeps
+    /// its memory, the bytes only builds may claim included, none without
+    /// one.
+    fn kept_free_for_builds(&self) -> Option<i128> {
+        (self.budget.as_ref()).map(|budget| budget.kept_free() + i128::from(budget.builds_only()))
     }
 
     /// What holds back a build the budget, if any, found no room for, as
@@ -1398,7 +1432,7 @@ impl Target {
     fn held_short(&self, held: HeldBy) -> Box<Held> {
         Box::new(Held {
             unfit: Some(held),
-            target: (self.kept_free()).map_or(InTarget::Unweighed, InTarget::Short),
+            target: (self.kept_free_for_builds()).map_or(InTarget::Unweighed, InTarget::Short),
         })
     }
 
@@ -1553,7 +1587,7 @@ impl Agents {
                 cpu: (max_jobs == MachineLimit::Dynamic).then(|| self.job_cpu(overload)),
             },
             budget: capacity::budget(&sample, counted(), overload),
-            allowance: self.planned_overrun(daemon, counted().margin_reserve),
+            allowance: planned_overrun(&config.machine, measured.swap, sample.lent.bytes),
             relief: self.agent_queue.relief(cap),
             paced: overload.memory.enabled,
             cap,
@@ -1625,23 +1659,27 @@ impl Agents {
         let activities: Vec<_> = (activities.into_iter())
             .map(|activity| cap.activity(activity))
             .collect();
-        let pool = capacity::Agents::count(activities.iter().copied()).margin_reserve;
+        let counted = capacity::Agents::count(activities.iter().copied());
+        let swap = SwapCover {
+            free: daemon.memory().disk_swap_free(),
+            reserved: Reserved::of(&counted),
+        };
+        let machine = &self.config.current().machine;
         let reserve = capacity::Reserve {
-            covered: self.covered_reserve(daemon, pool),
+            covered: covered_reserve(machine, swap),
+            lent: capacity::Lent {
+                bytes: lent_to_builds(machine, swap),
+                to_new_builds: self.job_cpu(overload).has_idle_cores(),
+            },
             outside: outside_memory::margin(&self.store.state(), UnixTime::now()),
         };
         let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.free_space);
-        Ok((Measured { sample, memory }, cap, activities))
-    }
-
-    fn covered_reserve(&self, daemon: &dyn Daemon, pool: u64) -> u64 {
-        let swap_free = daemon.memory().disk_swap_free();
-        covered_reserve(&self.config.current().machine, swap_free, pool)
-    }
-
-    fn planned_overrun(&self, daemon: &dyn Daemon, pool: u64) -> Overrun {
-        let swap_free = daemon.memory().disk_swap_free();
-        planned_overrun(&self.config.current().machine, swap_free, pool)
+        let measured = Measured {
+            sample,
+            memory,
+            swap,
+        };
+        Ok((measured, cap, activities))
     }
 
     pub(super) fn reserve_swap(&self, daemon: &dyn Daemon) -> u64 {
@@ -1707,32 +1745,59 @@ pub(crate) fn reserve_swap(machine: &config::machine::Machine, swap_free: u64) -
     }
 }
 
-/// The bytes of the reserve for the running work's mispredictions, its
-/// margins pooled into `pool`, that `swap_free` bytes of free swap on disk
-/// hold under `machine`.
-pub(crate) fn covered_reserve(
-    machine: &config::machine::Machine,
-    swap_free: u64,
-    pool: u64,
-) -> u64 {
-    match pool > 0 {
-        true => pool.min(reserve_swap(machine, swap_free)),
-        false => 0,
+/// What the running jobs, commands and seed builds reserve beyond what
+/// they hold: their margins, pooled, and what they have yet to use of
+/// their central predictions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Reserved {
+    pub margins: u64,
+    pub central: u64,
+}
+
+impl Reserved {
+    pub(crate) fn of(counted: &capacity::Agents) -> Self {
+        Self {
+            margins: counted.margin_reserve,
+            central: counted.central_reservation(),
+        }
     }
 }
 
+/// What free swap on disk may hold of the running work's reservations:
+/// `free` bytes of it and the work's `reserved` bytes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct SwapCover {
+    pub free: u64,
+    pub reserved: Reserved,
+}
+
+/// The bytes of the running work's pooled margins that free swap on disk
+/// holds under `machine`, which the machine's RAM then leaves for new
+/// work.
+pub(crate) fn covered_reserve(machine: &config::machine::Machine, swap: SwapCover) -> u64 {
+    (swap.reserved.margins).min(reserve_swap(machine, swap.free))
+}
+
+/// The bytes of what the running builds have yet to use of their central
+/// predictions that free swap on disk holds under a load that plans
+/// overruns: up to what the overrun margin leaves once swap holds the
+/// margins.
+pub(crate) fn lent_to_builds(machine: &config::machine::Machine, swap: SwapCover) -> u64 {
+    let margin = machine.planned_overrun(swap.free).bytes;
+    (swap.reserved.central).min(margin.saturating_sub(covered_reserve(machine, swap)))
+}
+
 /// How far admission may plan the work's memory past the warning
-/// threshold under `machine`, and for how long, with `swap_free` bytes of
-/// swap on disk free: what the overrun margin leaves once swap holds the
-/// running work's margins, pooled into `pool`.
+/// threshold under `machine`, and for how long: what the overrun margin
+/// leaves once swap holds the margins and the `lent` bytes of the room.
 pub(crate) fn planned_overrun(
     machine: &config::machine::Machine,
-    swap_free: u64,
-    pool: u64,
+    swap: SwapCover,
+    lent: u64,
 ) -> Overrun {
-    let margin = machine.planned_overrun(swap_free);
-    let covered = covered_reserve(machine, swap_free, pool);
-    Overrun::of(margin.bytes.saturating_sub(covered), margin.lasts)
+    let margin = machine.planned_overrun(swap.free);
+    let held = covered_reserve(machine, swap).saturating_add(lent);
+    Overrun::of(margin.bytes.saturating_sub(held), margin.lasts)
 }
 #[cfg(test)]
 mod tests;

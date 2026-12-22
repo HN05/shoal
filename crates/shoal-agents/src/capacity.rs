@@ -38,9 +38,38 @@ pub struct HostSample {
     /// The bytes by which the reserve passes what the machine's RAM
     /// leaves, which `memory_room` counts as none.
     pub reserve_short: u64,
+    /// The bytes of `memory_room` that swap on disk leaves by holding what
+    /// the running builds have yet to use, which they keep, and whether new
+    /// builds may take them.
+    pub lent: Lent,
+}
+
+/// What swap on disk holds of what the running jobs, commands and seed
+/// builds have yet to use of their central predictions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Lent {
+    pub bytes: u64,
+    /// Whether new builds may take them, as while the CPU has idle cores.
+    /// Agents never do, since an agent holds its memory without end.
+    pub to_new_builds: bool,
+}
+
+/// What starts in the room a sample reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Agent,
+    Build,
 }
 
 impl HostSample {
+    /// The lent bytes of `memory_room` that `start` may not take.
+    fn withheld_from(&self, start: Start) -> u64 {
+        match (start, self.lent.to_new_builds) {
+            (Start::Build, true) => 0,
+            _ => self.lent.bytes,
+        }
+    }
+
     /// The room of a machine where nothing that admission waits for runs.
     fn idle(&self) -> Room {
         Room::Idle {
@@ -164,12 +193,14 @@ pub enum Activity {
 
 /// The memory the target set fills: what is left free below the warning
 /// threshold once the running work uses what it is expected to, or by how
-/// much that passes it, and what an agent's start is expected to use.
+/// much that passes it, what an agent's start is expected to use, and the
+/// lent bytes beside the free memory that only new builds may claim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     pub free: u64,
     pub deficit: u64,
     pub agent: u64,
+    pub builds_only: u64,
 }
 
 pub fn cores() -> u32 {
@@ -184,15 +215,17 @@ pub fn budget(sample: &HostSample, agents: Agents, settings: &Overload) -> Optio
     if sample.memory != MemoryState::Healthy || disk_low(sample.disk.as_ref(), settings) {
         return None;
     }
-    let free = sample.memory_room?;
+    let room = sample.memory_room?;
     let agent = agents.agent_memory();
     let claimed = agent.saturating_mul(u64::from(agents.granted));
     let reserved = (agents.reserved_memory(agent).saturating_sub(claimed))
         .saturating_add(sample.reserve_short);
+    let free = |start| (room.saturating_sub(sample.withheld_from(start))).saturating_sub(reserved);
     Some(Budget {
-        free: free.saturating_sub(reserved),
-        deficit: reserved.saturating_sub(free),
+        free: free(Start::Agent),
+        deficit: reserved.saturating_sub(room),
         agent,
+        builds_only: free(Start::Build) - free(Start::Agent),
     })
 }
 
@@ -231,6 +264,12 @@ pub struct Cpu {
 }
 
 impl Cpu {
+    /// Whether the CPU stayed below its warning level over the window, so
+    /// more work runs beside the running work rather than slowing it.
+    pub fn has_idle_cores(self) -> bool {
+        self.busy.is_some_and(|busy| busy < f64::from(self.level))
+    }
+
     /// Whether a job fits beside `running` jobs: the first whatever the CPU
     /// reads, so agents' load never starves jobs, and a further one only
     /// below the level.
@@ -463,6 +502,13 @@ impl Agents {
         }
     }
 
+    /// What the running jobs, commands and seed builds have yet to use of
+    /// their central predictions.
+    pub fn central_reservation(&self) -> u64 {
+        self.job_reservation
+            .saturating_add(self.command_reservation)
+    }
+
     /// The memory the warming agents, each at `agent`, the jobs, the
     /// commands and the seed builds are expected to use beyond what the
     /// machine's reading holds.
@@ -620,6 +666,9 @@ pub struct Reserve {
     /// The bytes of the running work's margins that free swap on disk
     /// holds, which the machine's RAM then leaves for new work.
     pub covered: u64,
+    /// The bytes of what the running builds have yet to use that free swap
+    /// on disk holds, which the machine's RAM leaves to them.
+    pub lent: Lent,
     /// The margin by which memory outside Shoal's work may grow past what
     /// it reads.
     pub outside: u64,
@@ -629,14 +678,34 @@ impl Reserve {
     /// The bytes of `room`, the RAM free below the warning threshold, that
     /// new work may use with this reserve kept.
     pub fn room_left(self, room: u64) -> u64 {
-        room.saturating_add(self.covered)
+        room.saturating_add(self.held_in_swap())
             .saturating_sub(self.outside)
+    }
+
+    /// The bytes of `room` that the lent bytes add to what new work may
+    /// use with this reserve kept.
+    pub fn lent_room(self, room: u64) -> Lent {
+        Lent {
+            bytes: self.room_left(room) - self.without_lent().room_left(room),
+            ..self.lent
+        }
+    }
+
+    fn without_lent(self) -> Self {
+        Self {
+            lent: Lent::default(),
+            ..self
+        }
+    }
+
+    fn held_in_swap(self) -> u64 {
+        self.covered.saturating_add(self.lent.bytes)
     }
 
     /// The bytes by which this reserve passes `room`, the RAM free below
     /// the warning threshold.
     pub fn short_of(self, room: u64) -> u64 {
-        (self.outside).saturating_sub(room.saturating_add(self.covered))
+        (self.outside).saturating_sub(room.saturating_add(self.held_in_swap()))
     }
 }
 
@@ -655,10 +724,17 @@ pub fn sample(
         ),
         MemoryRead::Off | MemoryRead::Failed => (None, 0),
     };
-    let (memory, memory_room) = match memory {
-        MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX)),
-        MemoryRead::Failed => (MemoryState::Unavailable(MissingReading::Memory), None),
-        MemoryRead::Read(reading) => reading_memory(reading, settings, reserve),
+    let (memory, memory_room, lent) = match memory {
+        MemoryRead::Off => (MemoryState::Healthy, Some(u64::MAX), Lent::default()),
+        MemoryRead::Failed => (
+            MemoryState::Unavailable(MissingReading::Memory),
+            None,
+            Lent::default(),
+        ),
+        MemoryRead::Read(reading) => {
+            let (state, room) = reading_memory(reading, settings, reserve);
+            (state, room, lent_room(reading, settings, reserve))
+        }
     };
     HostSample {
         memory,
@@ -666,6 +742,7 @@ pub fn sample(
         disk: free_space.least(paths, settings),
         outside_room,
         reserve_short,
+        lent,
     }
 }
 
@@ -737,6 +814,18 @@ fn reading_room(reading: &load::MemoryReading, settings: &Overload, reserve: Res
         Some(load::WorkMemory::Unread) | None => None,
     };
     work.map_or(machine, |work| work.min(machine))
+}
+
+/// The bytes of the room under `reading` that `reserve`'s lent bytes add:
+/// none where the work's limit binds, which the swap that holds them
+/// counts toward.
+fn lent_room(reading: &load::MemoryReading, settings: &Overload, reserve: Reserve) -> Lent {
+    let with = reading_room(reading, settings, reserve);
+    let without = reading_room(reading, settings, reserve.without_lent());
+    Lent {
+        bytes: with - without,
+        ..reserve.lent
+    }
 }
 
 /// The bytes by which `reserve` passes what the machine's RAM leaves below
@@ -852,7 +941,7 @@ pub fn room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
         // machine still starts one.
         return match idle && disk_low(sample.disk.as_ref(), settings) {
             true => sample.idle(),
-            false => free_room(sample, agents, settings),
+            false => free_room(sample, agents, settings, Start::Agent),
         };
     }
     if idle && sample.memory == MemoryState::Healthy {
@@ -861,7 +950,7 @@ pub fn room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
     if agents.newest.is_some_and(|age| age < STAGGER) {
         return Room::Staggered;
     }
-    free_room(sample, agents, settings)
+    free_room(sample, agents, settings, Start::Agent)
 }
 
 /// What measured memory and disk leave for a command or seed build beside
@@ -881,23 +970,24 @@ pub fn measured_room(sample: &HostSample, agents: Agents, settings: &Overload) -
         return Room::Held(HeldBy::Disk);
     }
     if !settings.memory.enabled {
-        return free_room(sample, agents, settings);
+        return free_room(sample, agents, settings, Start::Build);
     }
     let running = agents.jobs - agents.granted_jobs + agents.commands;
     if running == 0 && sample.memory == MemoryState::Healthy {
         return sample.idle();
     }
-    free_room(sample, agents, settings)
+    free_room(sample, agents, settings, Start::Build)
 }
 
-/// What measured memory and disk leave once every warming agent, job,
-/// command and seed build uses what it is expected to, or nothing past the
-/// disk's warning.
-fn free_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
+/// What measured memory and disk leave `start` once every warming agent,
+/// job, command and seed build uses what it is expected to, or nothing
+/// past the disk's warning. The lent bytes leave no deficit, since the
+/// running builds keep them.
+fn free_room(sample: &HostSample, agents: Agents, settings: &Overload, start: Start) -> Room {
     if disk_low(sample.disk.as_ref(), settings) {
         return Room::Held(HeldBy::Disk);
     }
-    let Some(free) = sample.memory_room else {
+    let Some(room) = sample.memory_room else {
         return Room::Held(HeldBy::Reading {
             reading: MissingReading::Memory,
         });
@@ -907,9 +997,10 @@ fn free_room(sample: &HostSample, agents: Agents, settings: &Overload) -> Room {
         return Room::Unhealthy { agent };
     }
     let reserved = agents.reserved_memory(agent);
+    let free = room.saturating_sub(sample.withheld_from(start));
     Room::Free {
         memory: free.saturating_sub(reserved),
-        deficit: reserved.saturating_sub(free),
+        deficit: reserved.saturating_sub(room),
         agent,
     }
 }

@@ -60,17 +60,24 @@ impl Machine {
     }
 
     pub(super) fn covered_reserve(&self) -> u64 {
-        let swap_free = self.free_swap().unwrap_or(0);
-        limits::covered_reserve(&self.settings, swap_free, self.margin_pool())
+        limits::covered_reserve(&self.settings, self.swap_cover())
     }
 
-    pub(super) fn planned_overrun(&self) -> Overrun {
-        let swap_free = self.free_swap().unwrap_or(0);
-        limits::planned_overrun(&self.settings, swap_free, self.margin_pool())
+    pub(super) fn lent_to_builds(&self) -> u64 {
+        limits::lent_to_builds(&self.settings, self.swap_cover())
     }
 
-    /// The running work's margins for mispredictions, pooled.
-    fn margin_pool(&self) -> u64 {
-        capacity::Agents::count(self.activities()).margin_reserve
+    pub(super) fn planned_overrun(&self, lent: u64) -> Overrun {
+        limits::planned_overrun(&self.settings, self.swap_cover(), lent)
+    }
+
+    /// What free swap may hold of the running work's reservations, as the
+    /// daemon weighs it.
+    fn swap_cover(&self) -> limits::SwapCover {
+        let counted = capacity::Agents::count(self.activities());
+        limits::SwapCover {
+            free: self.free_swap().unwrap_or(0),
+            reserved: limits::Reserved::of(&counted),
+        }
     }
 }

@@ -231,6 +231,46 @@ and grants their jobservers more tokens. Builds of one repository that
 change together miss together, which pooling does not see. Protection stays the backstop for
 that, and a stop past a build's estimate raises it.
 
+### Idle cores
+
+A `full` machine runs nothing but Shoal's work, so an idle core is capacity
+wasted. Yet a running build reserves all it has yet to use of its central
+prediction, which it reaches only at its peak. A machine whose builds hold a
+little and reserve much thus leaves RAM free and cores idle while work waits
+for memory. The jobservers grant tokens from the same room, so those builds
+also run at one job.
+
+So under `full`, free swap on disk also holds what the running jobs, commands
+and seed builds have yet to use of their central predictions, up to what the
+[overrun margin](protection.md#the-margin) leaves once swap holds their
+margins. The running builds keep those bytes. While the CPU stays below its
+warning level over its window, new builds may take them too: their starts,
+the target set's budget and the jobservers' tokens. Where the running builds
+do reach their predictions together, memory runs past the plan into swap,
+which protection rides out as it rides out any overrun, and past the margin
+it pauses or stops the lowest-ranked commands first. The overrun admission
+plans shrinks by the lent bytes, so the two never count the same swap.
+
+At or above the CPU warning level, more work only slows what runs, so no new
+build takes the lent bytes. The running builds keep them still, so a CPU
+that turns busy leaves the work it let start no deficit, which would cut
+its jobservers' tokens or have it give memory back. The CPU reading is the
+one [busy CPU](#busy-cpu) reads, so a machine whose overload monitor samples
+no CPU lends no new build anything.
+
+Agents never take the lent bytes. The target set keeps those that new
+builds may take apart from the rest of its budget. Builds' claims draw on
+them before the rest, and no agent's claim sees them. An agent
+holds its memory without end and never gives it back by a pause, so an agent started on a build's
+unused reservation would stay when that build reaches its peak, and
+protection would stop an agent or a review to make room.
+
+Lending raises only the room in the machine's RAM. The work's limit counts
+the swap that holds the lent bytes, so where that limit leaves less than
+RAM, lending adds only what lies between the two. Under `light` and
+`balanced`, swap holds no planned overrun, and so none of the reservations
+either.
+
 ### Memory outside Shoal
 
 Memory outside Shoal's work, such as the desktop, a browser or other tools,

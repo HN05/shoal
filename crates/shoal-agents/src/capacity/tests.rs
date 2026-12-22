@@ -9,6 +9,7 @@ fn sample(memory_room: u64) -> HostSample {
         disk: None,
         outside_room: None,
         reserve_short: 0,
+        lent: Lent::default(),
     }
 }
 
@@ -733,6 +734,7 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
     };
     let room = memory_room(reading.memory, &settings);
     let reserve = |outside| Reserve {
+        lent: Lent::default(),
         outside,
         ..covered(GIB)
     };
@@ -788,6 +790,7 @@ fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
 /// A reserve whose `bytes` swap on disk holds.
 fn covered(bytes: u64) -> Reserve {
     Reserve {
+        lent: Lent::default(),
         covered: bytes,
         outside: 0,
     }
@@ -938,10 +941,82 @@ fn commands_and_ci_jobs_pool_their_margins_together() {
 #[test]
 fn swap_s_covered_bytes_join_the_room_before_the_outside_margin_takes_its_share() {
     let reserve = Reserve {
+        lent: Lent::default(),
         covered: 4 * GIB,
         outside: 5 * GIB,
     };
 
     assert_eq!(reserve.room_left(2 * GIB), GIB);
     assert_eq!(reserve.short_of(0), GIB);
+}
+
+#[test]
+fn lent_bytes_raise_the_room_only_where_the_machine_s_ram_binds() {
+    let settings = Overload::default();
+    let gib = |count: u64| count << 30;
+    let memory = |available| load::Memory {
+        total: gib(20),
+        available: gib(available),
+    };
+    let reading = |work: Option<u64>| load::MemoryReading {
+        memory: memory(10),
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work: work.map(|available| load::WorkMemory::Read {
+            memory: memory(available),
+            in_use: None,
+            stall: None,
+        }),
+        pressure: load::MemoryPressure {
+            critical: None,
+            stalled: None,
+            warning: false,
+            safe: true,
+        },
+        native: None,
+    };
+    let reserve = Reserve {
+        lent: Lent {
+            bytes: gib(5),
+            to_new_builds: true,
+        },
+        ..Reserve::default()
+    };
+    let lent = |work| lent_room(&reading(work), &settings, reserve).bytes;
+
+    assert_eq!(lent(None), gib(5));
+    assert_eq!(lent(Some(12)), gib(2), "the work's limit leaves 2 GiB more");
+    assert_eq!(lent(Some(4)), 0, "the work's limit binds already");
+}
+
+#[test]
+fn lent_bytes_go_to_new_builds_on_idle_cores_and_leave_no_deficit() {
+    let settings = Overload::default();
+    let lent = |to_new_builds| HostSample {
+        lent: Lent {
+            bytes: 5 * GIB,
+            to_new_builds,
+        },
+        ..sample(14 * GIB)
+    };
+    let beside = |estimate| Agents::count([job(MINUTE, Some(estimate * GIB), Some(GIB))]);
+    let free = |room: Room| match room {
+        Room::Free {
+            memory, deficit, ..
+        } => (memory / GIB, deficit / GIB),
+        room => panic!("{room:?}"),
+    };
+
+    let build = |sample, estimate| free(measured_room(&sample, beside(estimate), &settings));
+    let agent = |sample, estimate| free(room(&sample, beside(estimate), &settings));
+    assert_eq!(build(lent(true), 4), (11, 0));
+    assert_eq!(agent(lent(true), 4), (6, 0));
+    assert_eq!(build(lent(false), 4), (6, 0));
+    assert_eq!(
+        build(lent(false), 12),
+        (0, 0),
+        "the running build keeps them"
+    );
+    assert_eq!(build(lent(false), 16), (0, 1));
 }

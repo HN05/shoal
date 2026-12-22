@@ -859,6 +859,60 @@ fn a_full_machine_plans_work_past_its_room_into_free_swap() {
     assert!(full.past_ram > 0, "{}", full.render());
 }
 
+/// A build counted at 12 GiB that holds 2 GiB for twenty minutes on a
+/// core, and the `next` work a minute later, under `load` on a machine of
+/// `cores` cores whose work may use `gib` GiB, beside 16 GiB of swap.
+fn beside_an_unused_reservation(
+    load: Load,
+    (cores, gib): (u32, u64),
+    next: Vec<Arrival>,
+) -> Recording {
+    let reserving = using(1, holding(&[2; 20], build("reserving", 0, 12, minutes(20))));
+    let recording = Recording {
+        load,
+        memory: memory(gib),
+        ..on_cores(cores, [vec![reserving], next].concat())
+    };
+    with_swap(gib, 16, recording)
+}
+
+/// How long `recording`'s work of `kind` waited at most.
+fn longest_wait(recording: &Recording, kind: WaitKind) -> (u64, Report) {
+    let report = replay(recording, HORIZON, Estimates::Recorded);
+    (report.waits.by_kind[&kind].max, report)
+}
+
+#[test]
+fn idle_cores_of_a_full_machine_lend_a_running_build_s_unused_reservation_to_builds() {
+    let next = || using(1, build("next", 60, 9, minutes(5)));
+    let under = |load, cores| beside_an_unused_reservation(load, (cores, 20), vec![next()]);
+    let most = minutes(1).as_secs();
+    let least = minutes(18).as_secs();
+
+    let (idle_full, report) = longest_wait(&under(Load::Full, 4), WaitKind::Command);
+    assert!(idle_full <= most, "{}", report.render());
+    let (balanced, report) = longest_wait(&under(Load::Balanced, 4), WaitKind::Command);
+    assert!(balanced >= least, "{}", report.render());
+    let (busy_full, report) = longest_wait(&under(Load::Full, 1), WaitKind::Command);
+    assert!(busy_full >= least, "{}", report.render());
+}
+
+#[test]
+fn idle_cores_lend_no_memory_to_an_agent_nor_let_it_hold_a_build_s_share() {
+    let beside = |next| beside_an_unused_reservation(Load::Full, (4, 13), next);
+    let next = || using(1, build("next", 61, 9, minutes(5)));
+    let urgent = Arrival {
+        priority: Priority::URGENT,
+        ..launch("agent", 60)
+    };
+    let both = beside(vec![urgent, next()]);
+
+    let (agent_waited, report) = longest_wait(&both, WaitKind::Launch);
+    assert!(agent_waited >= minutes(18).as_secs(), "{}", report.render());
+    let (build_waited, report) = longest_wait(&both, WaitKind::Command);
+    assert!(build_waited <= minutes(1).as_secs(), "{}", report.render());
+}
+
 /// A build of 8 GiB for ten minutes beside one counted at 4 GiB that holds
 /// each of `gib` for a minute, a minute into its run, under `load`. The
 /// machine's work may use 16 GiB before memory is critical, of 20 GiB of

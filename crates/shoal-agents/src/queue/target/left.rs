@@ -61,6 +61,32 @@ impl Left {
         self.after = self.after.min(0);
     }
 
+    /// What `taken` takes of what is left in each step: none where it
+    /// takes nothing, and no more than is left there.
+    pub fn share_of(&self, taken: &Left) -> Left {
+        self.zip_with(taken, |left, taken| taken.clamp(0, left.max(0)))
+    }
+
+    /// `self` with what `other` has left added in each step.
+    pub fn plus(&self, other: &Left) -> Left {
+        self.zip_with(other, |left, other| left + other)
+    }
+
+    /// `self` with what `other` has left taken away in each step.
+    pub fn minus(&self, other: &Left) -> Left {
+        self.zip_with(other, |left, other| left - other)
+    }
+
+    fn zip_with(&self, other: &Left, combine: impl Fn(i128, i128) -> i128) -> Left {
+        let horizon = self.steps.len().max(other.steps.len());
+        Left {
+            steps: (0..horizon)
+                .map(|step| combine(self.at(step), other.at(step)))
+                .collect(),
+            after: combine(self.after, other.after),
+        }
+    }
+
     /// The least left in any step.
     pub fn least(&self) -> i128 {
         self.steps.iter().copied().fold(self.after, i128::min)

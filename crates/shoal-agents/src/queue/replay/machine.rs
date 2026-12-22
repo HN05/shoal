@@ -936,7 +936,7 @@ impl Machine {
             cap,
             margin_pool: counted().margin_reserve,
             budget: capacity::budget(&sample, counted(), overload),
-            allowance: self.planned_overrun(),
+            allowance: self.planned_overrun(sample.lent.bytes),
             timeline: Timeline {
                 now: self.now,
                 running: (self.work.iter())
@@ -967,6 +967,10 @@ impl Machine {
         let outside = self.outside.growth(self.now).saturating_add(margin);
         let reserve = capacity::Reserve {
             covered: self.covered_reserve(),
+            lent: capacity::Lent {
+                bytes: self.lent_to_builds(),
+                to_new_builds: self.cores.reading(&self.settings.overload).has_idle_cores(),
+            },
             outside: margin,
         };
         let room = self.memory.work.saturating_sub(in_use);
@@ -979,6 +983,7 @@ impl Machine {
             disk: None,
             outside_room: Some(self.memory.work.saturating_sub(outside)),
             reserve_short: reserve.short_of(room),
+            lent: reserve.lent_room(room),
         }
     }
 

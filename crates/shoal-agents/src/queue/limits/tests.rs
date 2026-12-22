@@ -552,6 +552,7 @@ fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_di
             disk: None,
             outside_room: None,
             reserve_short: 0,
+            lent: capacity::Lent::default(),
         };
         let agents = capacity::Agents::count([capacity::Activity::Running {
             age: capacity::WARM_UP,
@@ -608,6 +609,7 @@ fn one_gib_beside(givers: Vec<Giver>) -> Limits {
             free: GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..one_gib_left()
     }
@@ -997,6 +999,7 @@ fn the_first_command_takes_the_exception_even_where_it_fits() {
             free: 4 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         givers: vec![idle],
         ..one_gib_left()
@@ -1074,6 +1077,7 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
             free: 0,
             deficit: 2 * GIB,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..one_gib_left()
     };
@@ -1119,6 +1123,7 @@ fn a_claim_leaves_the_room_its_admission_needs() {
             free: 4 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         givers: vec![idle],
         measured: free(4 * GIB),
@@ -1318,6 +1323,7 @@ fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does()
         disk: None,
         outside_room: None,
         reserve_short: 0,
+        lent: capacity::Lent::default(),
     };
     let measured = |memory| Limits {
         room: capacity::room(
@@ -1433,6 +1439,7 @@ fn a_pooled_bid_in_free_room_says_it_displaces_nothing() {
             free: 4 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..room_beside(Vec::new())
     };
@@ -1489,6 +1496,36 @@ fn a_won_start_displaces_lower_ranked_running_work() {
     assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
     assert_eq!(pass.claimants, [("pooled-won".into(), urgent)]);
     assert_eq!(pass.won, ["pooled-won"]);
+}
+
+#[test]
+fn only_builds_draw_on_the_bytes_only_builds_may_claim() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let urgent = band(Priority::URGENT, Tier::New);
+    let beside = |won, builds_only| Limits {
+        won: vec![won],
+        budget: Some(capacity::Budget {
+            free: GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+            builds_only,
+        }),
+        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let running = [Giving::Run("build".into())];
+
+    let agent = |pool| super::admit(&[], &[], &beside(won_start("agent", urgent), pool), false);
+    assert_eq!(displaced(&agent(3 * GIB)), running);
+    let job = |pool| {
+        super::admit(
+            &[],
+            &[],
+            &beside(won_job("job", urgent, 3 * GIB), pool),
+            false,
+        )
+    };
+    assert_eq!(displaced(&job(0)), running);
+    assert!(displaced(&job(3 * GIB)).is_empty(), "{:?}", job(3 * GIB));
 }
 
 #[test]
@@ -1564,6 +1601,7 @@ fn a_reserved_launch_waits_for_memory_to_recover_even_with_free_bytes() {
         disk: None,
         outside_room: None,
         reserve_short: 0,
+        lent: capacity::Lent::default(),
     };
     let agents = capacity::Agents::count([capacity::Activity::Granted]);
     let mut limits = dynamic(capacity::room(&sample, agents, &Default::default()));
@@ -1716,6 +1754,7 @@ fn jobs_beside(givers: Vec<Giver>, (running, max_jobs): (u32, Option<u32>)) -> L
             free: 2 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..dynamic(free(6 * GIB))
     }
@@ -1888,6 +1927,7 @@ fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
             free: 2 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..dynamic(free(2 * GIB))
     };
@@ -2250,6 +2290,7 @@ fn a_build_above_the_machine_claims_only_the_machine() {
             free: 20 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         cap: MachineCap::at(16 * GIB),
         ..dynamic(free(20 * GIB))
@@ -2356,6 +2397,7 @@ fn grants_beside_a_waiting_job(band: Band) -> Vec<(concurrency::Build, u32)> {
             free: 8 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         jobs_of_builds,
         ..dynamic(free(8 * GIB))
@@ -2397,6 +2439,7 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
             free: 6 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         margin_pool: capacity::pooled_margin([4 * GIB, 3 * GIB]),
         timeline: Timeline {
@@ -2438,6 +2481,7 @@ fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
             free: 9 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         ..dynamic(free(9 * GIB))
     };
@@ -2466,6 +2510,7 @@ fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
             free: 6 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         margin_pool: 3 * GIB,
         timeline: Timeline {
@@ -2509,6 +2554,7 @@ fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
             free: 4 * GIB,
             deficit: 0,
             agent: 2 * GIB,
+            builds_only: 0,
         }),
         givers: vec![giver],
         margin_pool: 6 * GIB,
@@ -2595,28 +2641,62 @@ fn under(load: &str) -> config::machine::Machine {
 }
 
 #[test]
-fn swap_covers_the_pooled_margins_and_full_plans_the_rest_of_its_margin() {
-    // (load, free swap, pooled margins) -> (covered, planned overrun), in GiB.
+fn swap_covers_the_margins_and_full_lends_the_rest_of_its_margin_to_builds() {
+    // (load, free swap, pooled margins, central reservations)
+    // -> (covered, lent to builds, planned overrun), in GiB.
     let cases = [
-        (("light", 8, 4), (0, 0)),
-        (("balanced", 8, 0), (0, 0)),
-        (("balanced", 8, 4), (4, 0)),
-        (("balanced", 2, 4), (2, 0)),
-        (("full", 8, 0), (0, 8)),
-        (("full", 8, 3), (3, 5)),
-        (("full", 2, 4), (2, 0)),
+        (("light", 8, 4, 6), (0, 0, 0)),
+        (("balanced", 8, 0, 0), (0, 0, 0)),
+        (("balanced", 8, 4, 0), (4, 0, 0)),
+        (("balanced", 2, 4, 0), (2, 0, 0)),
+        (("balanced", 8, 4, 6), (4, 0, 0)),
+        (("full", 8, 0, 0), (0, 0, 8)),
+        (("full", 8, 3, 0), (3, 0, 5)),
+        (("full", 2, 4, 0), (2, 0, 0)),
+        (("full", 8, 3, 2), (3, 2, 3)),
+        (("full", 8, 3, 6), (3, 5, 0)),
     ];
-    for ((load, swap_free, pool), expected) in cases {
+    for ((load, free, margins, central), expected) in cases {
         let machine = under(load);
-        let (swap_free, pool) = (swap_free * GIB, pool * GIB);
-        let covered = covered_reserve(&machine, swap_free, pool);
-        let planned = planned_overrun(&machine, swap_free, pool).bytes;
-        assert_eq!(
-            (covered / GIB, planned / GIB),
-            expected,
-            "{load} with {swap_free} free and {pool} pooled"
-        );
+        let swap = SwapCover {
+            free: free * GIB,
+            reserved: Reserved {
+                margins: margins * GIB,
+                central: central * GIB,
+            },
+        };
+        let covered = covered_reserve(&machine, swap);
+        let lent = lent_to_builds(&machine, swap);
+        let planned = planned_overrun(&machine, swap, lent).bytes;
+        let figures = (covered / GIB, lent / GIB, planned / GIB);
+        assert_eq!(figures, expected, "{load}: {swap:?}");
     }
 }
 
 mod recorded;
+
+#[test]
+fn a_pooled_job_bids_on_the_bytes_only_builds_may_claim() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let beside = |builds_only| Limits {
+        budget: Some(capacity::Budget {
+            free: GIB,
+            deficit: 0,
+            agent: 2 * GIB,
+            builds_only,
+        }),
+        measured: free(GIB + builds_only),
+        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+    };
+    let queue = [ranked(
+        pooled_job("pooled", 3 * GIB),
+        Priority::URGENT,
+        Tier::New,
+    )];
+    let bid = |builds_only| super::admit(&[], &queue, &beside(builds_only), false);
+
+    assert_eq!(bid(0).displacing, ["pooled".into()].into());
+    let pass = bid(3 * GIB);
+    assert_eq!(pass.admitted, ["pooled"], "{:?}", pass.held);
+    assert!(pass.displacing.is_empty(), "{:?}", pass.displacing);
+}

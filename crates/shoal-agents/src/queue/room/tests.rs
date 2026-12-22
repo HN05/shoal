@@ -87,6 +87,7 @@ fn a_machine_held_by_memory_stall_reports_no_room() {
         disk: None,
         outside_room: None,
         reserve_short: 0,
+        lent: crate::capacity::Lent::default(),
     };
     let running = Activity::Running {
         age: Duration::from_secs(3600),

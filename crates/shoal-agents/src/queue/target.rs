@@ -101,6 +101,10 @@ pub struct Budget {
     /// The margins the budget reserves, pooled, against the running builds'
     /// pool that its free memory already left out.
     reserve: Reserve,
+    /// The bytes beside what is left that only builds may claim in each
+    /// step ahead, which swap on disk frees by holding what the running
+    /// builds have yet to use.
+    builds_only: Left,
 }
 
 /// What a claim takes of the target set: its central prediction in each
@@ -126,14 +130,16 @@ impl From<Profile> for Cost {
 /// What the target set fills: the `free` memory, the `deficit` by which
 /// running work's reservations pass what is free, what the running work's
 /// predicted curves leave beyond its reservations in each step ahead,
-/// `relief`, and how far waiting work may run past what is left,
-/// `allowance`.
+/// `relief`, how far waiting work may run past what is left,
+/// `allowance`, and the bytes beside the free memory that only builds may
+/// claim, `builds_only`.
 #[derive(Debug, Clone, Default)]
 pub struct BudgetRoom {
     pub free: u64,
     pub deficit: u64,
     pub relief: Profile,
     pub allowance: Overrun,
+    pub builds_only: u64,
 }
 
 impl Budget {
@@ -157,6 +163,7 @@ impl Budget {
             kept: Vec::new(),
             displaced: Vec::new(),
             reserve: Reserve::default(),
+            builds_only: Left::flat(i128::from(room.builds_only)),
         }
     }
 
@@ -227,6 +234,60 @@ impl Budget {
         Ok(())
     }
 
+    /// Take `cost` for a build of `band` as [`Self::claim_guarded`] does,
+    /// drawing on the bytes only builds may claim.
+    pub fn claim_build_guarded(
+        &mut self,
+        band: Band,
+        cost: impl Into<Cost>,
+        runs_for: Option<Duration>,
+    ) -> Result<(), u64> {
+        self.drawing_builds_only(|budget| budget.claim_guarded(band, cost, runs_for))
+    }
+
+    /// Whether a won build's claim would displace running work, as
+    /// [`Self::claim_displaces`] answers it, drawing on the bytes only
+    /// builds may claim. Changes nothing.
+    pub fn claim_build_displaces(
+        &self,
+        claim: (Band, Cost),
+        runs_for: Option<Duration>,
+        first: bool,
+    ) -> Result<bool, u64> {
+        (self.clone()).drawing_builds_only(|pooled| pooled.claim_displaces(claim, runs_for, first))
+    }
+
+    /// Take `cost` for a pooled build's bid as [`Self::claim_free`] does,
+    /// drawing on the bytes only builds may claim. One that does not fit
+    /// takes those bytes too.
+    pub fn claim_build_free(&mut self, cost: impl Into<Cost>) {
+        if !self.drawing_builds_only(|budget| budget.claim_free(cost)) {
+            self.builds_only.take_all();
+        }
+    }
+
+    /// Run `claim` against what is left and the bytes only builds may
+    /// claim together. Those bytes give up, in each step, what the claim
+    /// took of the two, up to all they hold, so a shortfall from before
+    /// stays in what is left.
+    fn drawing_builds_only<T>(&mut self, claim: impl FnOnce(&mut Self) -> T) -> T {
+        let pool = std::mem::replace(&mut self.builds_only, Left::flat(0));
+        let before = self.left.plus(&pool);
+        self.left = before.clone();
+        let claimed = claim(self);
+        let drawn = pool.share_of(&before.minus(&self.left));
+        let rest = pool.minus(&drawn);
+        self.left = self.left.minus(&rest);
+        self.builds_only = rest;
+        claimed
+    }
+
+    /// The least, over the steps ahead, of the bytes only builds may claim
+    /// that no claim has drawn on.
+    pub fn builds_only(&self) -> u64 {
+        bytes(self.builds_only.least())
+    }
+
     /// What `cost` takes of what is left in each step, its margin beside
     /// what the reserve holds now.
     fn needs(&self, cost: &Cost) -> Profile {
@@ -259,15 +320,17 @@ impl Budget {
     /// Take `cost` for a pooled start's bid from what is left once every
     /// giver keeps its memory, so the bid displaces nothing. One that does
     /// not fit there takes all that is left, which keeps that room from the
-    /// entries after it.
-    pub fn claim_free(&mut self, cost: impl Into<Cost>) {
+    /// entries after it. Returns whether it fit.
+    pub fn claim_free(&mut self, cost: impl Into<Cost>) -> bool {
         let cost = cost.into();
         self.place_givers(|_| true);
-        match self.fits(&cost) {
+        let fits = self.fits(&cost);
+        match fits {
             true => self.take(&cost),
             false => self.left.take_all(),
         }
         self.headroom += 1;
+        fits
     }
 
     /// Have the placed givers below `band` fall out, those of the lowest
@@ -316,6 +379,7 @@ impl Budget {
         self.reserve.remove(below.iter().map(|giver| giver.margin));
         self.displaced.extend(below);
         self.left.take_all();
+        self.builds_only.take_all();
     }
 
     /// Whether the claim of `cost` for work of `band` expected to take

@@ -661,3 +661,50 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn only_a_build_s_claim_draws_on_the_bytes_only_builds_may_claim() {
+    let room = BudgetRoom {
+        free: GIB,
+        builds_only: 4 * GIB,
+        ..BudgetRoom::default()
+    };
+    let new = band(Priority::NORMAL, Tier::New);
+    let mut budget = Budget::new(&room, Vec::new());
+    let build = Cost {
+        central: flat(3 * GIB),
+        margin: GIB,
+    };
+
+    assert!(budget.claim_guarded(new, 2 * GIB, None).is_err());
+    assert_eq!(budget.claim_build_guarded(new, build, None), Ok(()));
+    assert_eq!(
+        budget.builds_only(),
+        0,
+        "the build's margin drew on them too"
+    );
+    assert!(budget.claim_build_guarded(new, 2 * GIB, None).is_err());
+    assert_eq!(budget.builds_only(), 0);
+}
+
+#[test]
+fn a_build_s_claim_leaves_a_shortfall_from_before_to_what_is_left() {
+    let room = BudgetRoom {
+        free: GIB,
+        builds_only: 4 * GIB,
+        ..BudgetRoom::default()
+    };
+    let new = band(Priority::NORMAL, Tier::New);
+    let mut budget = Budget::new(&room, Vec::new());
+    budget.left.sub(&Profile::new(vec![3 * GIB], 0));
+
+    assert!(budget.claim_build_guarded(new, 8 * GIB, None).is_err());
+    assert_eq!(
+        budget.builds_only(),
+        4 * GIB,
+        "a claim that failed drew none"
+    );
+    assert_eq!(budget.claim_build_guarded(new, GIB, None), Ok(()));
+    assert_eq!(budget.builds_only(), 3 * GIB);
+    assert!(budget.claim_guarded(new, GIB / 2, None).is_err());
+}
