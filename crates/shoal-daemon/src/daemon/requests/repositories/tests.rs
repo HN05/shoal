@@ -56,3 +56,23 @@ async fn a_scoped_process_without_admin_previews_no_removal() {
     let refused = method.scope(&manager, &caller).await.unwrap_err();
     assert!(format!("{refused:#}").contains("admin"), "{refused:#}");
 }
+
+#[tokio::test]
+async fn a_scoped_caller_cannot_edit_shared_repository_settings() {
+    let (_root, manager) = manager().await;
+    let caller = Caller {
+        space_id: SpaceId::generate(),
+        execution: None,
+        granted: None,
+        access: Access::Full,
+        vouched: None,
+        device: None,
+    };
+    let mut method = RepositoryMethod::EditLocalConfig {
+        repository: "repo".into(),
+        shared: true,
+        changes: Vec::new(),
+    };
+    let error = method.scope(&manager, &caller).await.unwrap_err();
+    assert!(error.to_string().contains("only the user"), "{error}");
+}

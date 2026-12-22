@@ -23,7 +23,7 @@ const REQUESTS: &[&str] = &[
     r#"{"rename_repository":{"repository":{"value":".","path":"/work/app"},"name":"web"}}"#,
     r#"{"share_repository":{"repository":"app","shared":true}}"#,
     r#"{"local_config_path":{"repository":"app"}}"#,
-    r#"{"edit_local_config":{"repository":"app","changes":[{"key":"setup.command","value":null}]}}"#,
+    r#"{"edit_local_config":{"repository":"app","shared":false,"changes":[{"key":"setup.command","value":null}]}}"#,
     r#"{"remove_repository":{"repository":"r1","machine":"desk"}}"#,
     r#"{"preview_repository_removal":{"repository":"r1","machine":"desk"}}"#,
     r#"{"plan_repository_moves":{"root":"/work","regular_dir":false}}"#,

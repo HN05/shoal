@@ -48,7 +48,7 @@ pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec
     for sharing::Edit { key, value } in edits {
         let state = tx.state();
         let text = key.to_string();
-        let current = state.get::<HubCopyKind>(&Key::of(&[S::NAME, &text]));
+        let current = state.get::<HubCopyKind>(&Key::of(&[S::STORED_NAME, &text]));
         let current = current
             .map(|current| values::decode::<S>(current.value.as_ref()))
             .transpose()?;
@@ -58,7 +58,7 @@ pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec
         let latest = state.all::<HubCopyKind>().map(|copy| copy.revision).max();
         let revision = latest.unwrap_or(0) + 1;
         let copy = HubCopy {
-            kind: S::NAME.to_owned(),
+            kind: S::STORED_NAME.to_owned(),
             key: text,
             value: values::encode::<S>(value.as_ref()),
             revision,
@@ -75,7 +75,7 @@ pub(crate) fn record<S: Kind>(tx: &Write<'_>, edits: Vec<Edit<S>>) -> Result<Vec
 
 pub(crate) fn list<S: Kind>(state: &State) -> Result<Vec<Copy<S>>> {
     let mut stored: Vec<_> = state
-        .find::<HubCopyKind>(&BY_KIND, &Key::new(S::NAME))
+        .find::<HubCopyKind>(&BY_KIND, &Key::new(S::STORED_NAME))
         .collect();
     stored.sort_by(|a, b| a.key.cmp(&b.key));
     (stored.into_iter())

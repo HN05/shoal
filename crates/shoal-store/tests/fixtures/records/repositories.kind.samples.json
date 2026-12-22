@@ -5,6 +5,7 @@
     "name": "app",
     "number": 1,
     "path": "/checkouts/app",
+    "separate_settings": true,
     "shared_url": "https://forge.example/team/app",
     "source": "https://forge.example/team/app",
     "state": "registered",

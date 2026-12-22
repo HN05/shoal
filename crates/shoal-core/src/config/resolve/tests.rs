@@ -43,6 +43,27 @@ base = 'claude'\ninstructions = ['--system', '{instructions}']\nresume = ['--res
 fork = ['--fork', '{session}']\nadd_dir = ['--dir', '{directory}']\ngate = ['-p', '{prompt}', '{schema}', '--shoal']\ngate_resume = ['-p', '{prompt}', '{schema}', '-r', '{session}']\nenv = { MODE = 'review' }\nenv_remove = ['TOKEN']\nretry = true\n\
 prompt_cache_minutes = 5\ntransport = 'terminal'\nskill_dir = '~/reviewer-skills'\ninstructions_file = '~/reviewer/AGENTS.md'\nproxy = 'retry'\nmodel = 'opus'\neffort = 'high'\nmodel_args = ['--model', '{model}']\neffort_args = ['--effort', '{effort}']\n[agents.profiles.claude]\nretry = false\n[agents.profiles.codex]\nretry = false\n";
 
+#[test]
+fn local_settings_override_shared_repository_settings_above_the_checkout() -> anyhow::Result<()> {
+    let mut layers = ConfigLayers {
+        worktree_file: parse("[runner]\nenabled = true")?,
+        shared_repository: parse("[runner]\nenabled = false")?,
+        local_config: parse("[runner]\nenabled = true")?,
+        ..Default::default()
+    };
+    let global = Config::from_toml("")?;
+    assert!(global.resolve(&layers)?.runner.enabled);
+    layers.local_config = RepoConfig::default();
+    assert!(!global.resolve(&layers)?.runner.enabled);
+    let entries = global.stack(&layers)?.report()?;
+    let enabled = entries
+        .iter()
+        .find(|entry| entry.key == "runner.enabled")
+        .unwrap();
+    assert_eq!(enabled.layer, Layer::SharedRepository);
+    Ok(())
+}
+
 fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
 }

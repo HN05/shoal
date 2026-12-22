@@ -68,7 +68,7 @@ impl Kind for SharedRepositories {
     fn of(copies: Copies) -> Option<Vec<Copy<Self>>> {
         match copies {
             Copies::Repositories(copies) => Some(copies),
-            Copies::Files(_) | Copies::LocalConfigs(_) => None,
+            Copies::Files(_) | Copies::RepositoryConfigs(_) => None,
         }
     }
 

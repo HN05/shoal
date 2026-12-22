@@ -52,47 +52,71 @@ fn wait_for_clone_agreement(hub: &Base, origin: &str) {
     });
 }
 
-fn local_config_reads(machine: &Base, path: &str, text: &str) {
-    wait_for(
-        &format!("the local config of {path} to read {text:?}"),
-        || (machine.ok(&["repo", "config", path])["toml"] == text).then_some(()),
-    );
+fn shared_file(machine: &Base, repo: &str) -> std::path::PathBuf {
+    let config = machine.ok(&["repo", "config", repo]);
+    Path::new(config["path"].as_str().unwrap()).with_file_name("shared.toml")
 }
 
-const MAKE: &str = "[setup]\ncommand = \"make\"\n";
-
 #[test]
-fn an_edit_of_a_shared_repository_s_local_config_reaches_every_machine() {
+fn shared_edits_leave_each_machine_its_local_settings() {
     let hub = machine(true, "app");
     let desk = machine(false, "app");
     join(&desk, &hub, "desk");
     let origin = give_origin(&desk);
     let repo = desk.repo.to_str().unwrap();
-    let desks = desk.ok(&["repo", "config", repo])["path"].clone();
-    let desks = desks.as_str().unwrap();
-    fs::create_dir_all(Path::new(desks).parent().unwrap()).unwrap();
-    fs::write(desks, MAKE).unwrap();
     desk.ok(&["repo", "share", repo]);
     let cloned = registration(&hub, &origin, true);
     let cloned = cloned["path"].as_str().unwrap();
     wait_for_clone_agreement(&hub, &origin);
-    local_config_reads(&hub, cloned, MAKE);
-    hub.ok(&[
+    let shared = shared_file(&hub, cloned);
+    hub.ok(&["config", "set", "--repo", cloned, "runner.enabled", "true"]);
+    desk.ok(&[
         "config",
         "set",
         "--repo",
-        cloned,
-        "setup.command",
-        "make all",
+        repo,
+        "--shared",
+        "runner.enabled",
+        "false",
     ]);
-    let edited = hub.ok(&["repo", "config", cloned])["toml"].clone();
-    let edited = edited.as_str().unwrap();
-    local_config_reads(&desk, repo, edited);
-    desk.ok(&["repo", "unshare", repo]);
-    registration(&hub, &origin, false);
-    fs::write(desks, MAKE).unwrap();
-    desk.ok(&["repo", "share", repo]);
-    local_config_reads(&desk, repo, edited);
-    let backup = fs::read_to_string(format!("{desks}.backup")).unwrap();
-    assert_eq!(backup, MAKE);
+    wait_for("shared runner setting", || {
+        fs::read_to_string(&shared)
+            .ok()
+            .filter(|text| text.contains("false"))
+    });
+    let runner = |machine: &Base, repo: &str| {
+        let report = machine.ok(&["config", "show", "--repo", repo]);
+        report
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["key"] == "runner.enabled")
+            .unwrap()
+            .clone()
+    };
+    let local = runner(&hub, cloned);
+    assert_eq!(local["value"], true, "{local}");
+    assert_eq!(local["layer"], "local_config", "{local}");
+    let shared_setting = runner(&desk, repo);
+    assert_eq!(shared_setting["value"], false, "{shared_setting}");
+    assert_eq!(
+        shared_setting["layer"], "shared_repository",
+        "{shared_setting}"
+    );
+    hub.ok(&["config", "unset", "--repo", cloned, "runner.enabled"]);
+    assert_eq!(runner(&hub, cloned), shared_setting);
+    desk.ok(&[
+        "config",
+        "unset",
+        "--repo",
+        repo,
+        "--shared",
+        "runner.enabled",
+    ]);
+    wait_for("shared runner setting removed", || {
+        fs::read_to_string(&shared)
+            .ok()
+            .filter(|text| !text.contains("enabled"))
+    });
+    assert_eq!(runner(&hub, cloned)["layer"], "built_in_default");
 }

@@ -27,6 +27,12 @@
       "key": "key 4",
       "layer": "local_config",
       "value": "value 4"
+    },
+    {
+      "file": "/home/user/src/repo-4/file",
+      "key": "key 4",
+      "layer": "shared_repository",
+      "value": "value 4"
     }
   ]
 ]

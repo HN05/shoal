@@ -640,6 +640,10 @@ async fn start(
     if let Err(error) = startup.step("finishing repository moves", moves).await {
         log!("{error:#}");
     }
+    let settings = manager.repositories.split_shared_settings();
+    startup
+        .step("separating shared repository settings", settings)
+        .await;
     // Before requests, so a leftover number selects no space. A waiting
     // CI job's entry outlives the daemon, and so does its space.
     let tasks = async {

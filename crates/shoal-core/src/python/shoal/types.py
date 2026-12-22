@@ -8839,6 +8839,7 @@ ConfigLayer = Literal[
     "shared_config",
     "global_config",
     "worktree_file",
+    "shared_repository",
     "local_config",
 ]
 ConflictPolicy = Literal["auto", "suggest"]
@@ -8986,6 +8987,7 @@ FileLayer = Literal[
     "shared_config",
     "global_config",
     "worktree_file",
+    "shared_repository",
     "local_config",
     "personal_rex",
     "shared_rex",

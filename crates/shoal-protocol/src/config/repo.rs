@@ -10,12 +10,16 @@ pub enum ConfigLayer {
     SharedConfig,
     GlobalConfig,
     WorktreeFile,
+    SharedRepository,
     LocalConfig,
 }
 
 impl ConfigLayer {
     pub fn is_repository(self) -> bool {
-        matches!(self, Self::WorktreeFile | Self::LocalConfig)
+        matches!(
+            self,
+            Self::WorktreeFile | Self::SharedRepository | Self::LocalConfig
+        )
     }
 }
 
@@ -26,6 +30,7 @@ impl std::fmt::Display for ConfigLayer {
             Self::SharedConfig => "shared config",
             Self::GlobalConfig => "global config",
             Self::WorktreeFile => "worktree file",
+            Self::SharedRepository => "shared repository config",
             Self::LocalConfig => "local config",
         })
     }

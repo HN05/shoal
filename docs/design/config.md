@@ -18,6 +18,11 @@ declaration of each option, the schema field with its kind, generates its
 built-in default, its merge, its resolved form and its provenance. A reported
 layer is therefore the one whose value is in use.
 
+A repository has two writable files in its directory outside Git.
+`.shoal/config.toml` supplies machine-local settings over
+`.shoal/shared.toml`. Both override the committed file, which overrides
+the machine's global and shared global settings.
+
 The daemon resolves a workspace's settings once per request. Every use site
 reads those settings and never layers files on its own. Before a workspace
 exists, the registered checkout's file stands in for the worktree's.
@@ -186,8 +191,8 @@ or synchronizing shared settings. The hub and each machine keep the
 ## Sharing across a hub
 
 The machines of a network, the hub's own included, share items of several kinds,
-each under keys of its own: the shared files, repositories and the local
-configs of shared repositories. The
+each under keys of its own: the shared files, repositories and shared
+repository settings. The
 [network reference](../reference/network.md#shared-config) says when an edit goes and
 what the user sees.
 
@@ -244,27 +249,21 @@ registrations. It forwards one that names another machine, which fails at once
 while that machine is offline: a removal the hub held would later delete work
 that nobody had confirmed by then.
 
-### Local config of a shared repository
+### Shared repository settings
 
-A shared repository's local config is shared by its origin, under the shared
-files' rules. Machines sync original file contents, including invalid edits,
-and recover usable settings locally. Sync never publishes a filtered or
-default-filled copy. A correction follows the same path.
+`shoal config set --repo r12 --shared` and `unset` edit
+`.shoal/shared.toml` beside the repository's machine-local config.
+Only the user can edit this layer. Without `--shared`, edits stay on this machine.
 
-A machine agrees on the copy of every origin, but writes it only into its
-shared registrations of that origin:
+On upgrade, Shoal moves a shared registration's synchronized
+`.shoal/config.toml` to `.shoal/shared.toml` once. If both files already
+exist, Shoal preserves both. Unshared registrations keep their local settings.
 
-- A registration that comes to be shared, by `shoal repo share`, by taking a
-  shared copy or as a clone, takes the copy the machine agreed on. It does so
-  as a joining machine takes the shared files.
-- Without an agreed copy, the registration's file goes to the hub only after
-  the machine has read the hub's copies, since one may be on its way.
-- For an origin it shares no registration of, the machine keeps the copy it
-  agreed on. Neither unsharing nor a removal is then an edit, and every
-  machine's file stays as it is.
-
-Writes go through the registrations, under the claim and lock that key edits
-take. A write happens only while the file still reads what the sync compared.
+The hub synchronizes the shared file by origin across existing registrations.
+Sharing settings never requests a clone. Machines keep the agreed copy even
+without a registration and apply it when one appears. A machine preserves a
+replaced edit in `shared.toml.backup`. To clear settings everywhere, unset
+their keys. A missing file takes the agreed copy again.
 
 ## Environment
 

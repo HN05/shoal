@@ -118,11 +118,12 @@ pub(super) async fn handle(
         }
         RepositoryMethod::EditLocalConfig {
             repository,
+            shared,
             changes,
         } => Body::LocalConfigEdit(
             manager
                 .repositories
-                .edit_local_config(&**manager, &repository, changes)
+                .edit_local_config(&**manager, &repository, shared, changes)
                 .await?,
         ),
         RepositoryMethod::RemoveRepository {
@@ -316,6 +317,9 @@ impl Scoped for RepositoryMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         let repository = match self {
+            RepositoryMethod::EditLocalConfig { shared: true, .. } => {
+                anyhow::bail!("only the user can edit shared repository settings")
+            }
             RepositoryMethod::ListRepositories
             | RepositoryMethod::WorktreeRepository { .. }
             | RepositoryMethod::RepositoriesElsewhere

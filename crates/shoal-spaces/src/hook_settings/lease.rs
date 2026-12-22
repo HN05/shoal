@@ -12,6 +12,7 @@ pub(super) fn config_files(paths: &Paths, layers: &ConfigLayers) -> Vec<PathBuf>
         Some(Config::path(paths)),
         Some(Shared::path(paths)),
         layers.worktree_path.clone(),
+        layers.shared_path.clone(),
         layers.local_path.clone(),
     ]
     .into_iter()

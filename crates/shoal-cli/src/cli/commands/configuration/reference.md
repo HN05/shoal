@@ -15,16 +15,17 @@ its own, from the first file that sets it:
    `~/shoal/my-project/.shoal/config.toml`. It lies outside every Git tree.
    Use it for a repository that won't accept a committed file, or for
    settings only you want. Shoal reads it in place on every request, so an
-   edit applies to every workspace at once. A
-   [shared repository](../../../../../../docs/reference/network.md#shared-repositories)
-   has the same local config on every machine of its network.
-2. The **repository file** in a workspace's worktree: `.shoal.toml` or
+   edit applies to every workspace on this machine at once.
+2. The **shared repository config** in `.shoal/shared.toml` beside the local
+   config. Use `shoal config set --repo r12 --shared` to edit it across
+   registrations of the same origin without cloning the repository.
+3. The **repository file** in a workspace's worktree: `.shoal.toml` or
    `.shoal/config.toml`, never both. Where no workspace applies, such as for
    the seed build, the registered checkout's file applies.
-3. The **global config**: `~/.config/shoal/config.toml`, or
+4. The **global config**: `~/.config/shoal/config.toml`, or
    `$XDG_CONFIG_HOME/shoal/config.toml`. `shoal daemon install` creates it
    from [default.toml](../../../../../shoal-core/configs/default.toml).
-4. The **shared config**: `shared/config.toml` under the global config directory,
+5. The **shared config**: `shared/config.toml` under the global config directory,
    for the settings you want on every machine. It takes every key the global config
    takes, except `enabled`, `listen`, `url` and `connect` under
    `[machine.hub]`. A strict check validates it on its own. Paths, hooks and `{ cmd }`
@@ -32,7 +33,7 @@ its own, from the first file that sets it:
    the machine that runs it. The machines of a
    [network](../../../../../../docs/reference/network.md#shared-config) keep it, and
    its mode and rule files in `shared/`, the same on each.
-5. The **built-in default**.
+6. The **built-in default**.
 
 The `[machine]` table holds the settings that describe this machine. Only the
 global and shared configs set it, and their tables merge key by key. Every

@@ -157,6 +157,18 @@ fn a_check_leaves_a_file_in_an_older_format_as_it_is() {
 }
 
 #[test]
+fn only_repository_directories_supply_shared_repository_settings() {
+    let fixture = Fixture::new();
+    let file = ".shoal/shared.toml";
+    let worktree = fixture.directory("worktree", &[(".git", ""), (file, "")]);
+    let repository = fixture.directory("repository", &[(file, "")]);
+    let rejected = files_at(&fixture.paths, &worktree.join(file));
+    assert!(rejected.is_err(), "{rejected:?}");
+    let files = files_at(&fixture.paths, &repository.join(file)).unwrap();
+    assert_eq!(files.repository, Some(canonical(&repository).unwrap()));
+}
+
+#[test]
 fn a_file_stands_for_the_layer_its_place_holds() {
     let fixture = Fixture::new();
     write_beside_global_config(&fixture.paths, "config.toml", "");

@@ -100,3 +100,18 @@ fn two_repositories_of_one_checkout_are_refused() -> Result<()> {
     assert!(refused.contains("by_path"), "{refused}");
     Ok(())
 }
+
+#[test]
+fn only_pre_split_shared_registrations_need_their_settings_moved() -> Result<()> {
+    let current = repositories();
+    assert!(!current[0].needs_config_split());
+    assert!(!current[1].needs_config_split());
+    let mut old = serde_json::to_value(&current[0])?;
+    old.as_object_mut().unwrap().remove("separate_settings");
+    let old: StoredRepository = serde_json::from_value(old)?;
+    assert!(old.needs_config_split());
+    let updated = old.updated(&Repository::from(&old));
+    assert!(updated.needs_config_split());
+    assert!(!updated.with_separate_settings().needs_config_split());
+    Ok(())
+}

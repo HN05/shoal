@@ -161,7 +161,7 @@ config as its [`admin` permission](modes.md#permitted-actions) allows.
 
 ### Shared config
 
-`--shared` makes `set` and `unset` edit the shared config, `shared/config.toml`
+Without `--repo`, `--shared` makes `set` and `unset` edit the shared config, `shared/config.toml`
 under the global config directory. Shoal saves the result only when it is valid
 on its own and under this machine's global file. An edit of the global file checks it over the
 shared config in turn. Only the user's own terminal edits the shared config.
@@ -204,4 +204,4 @@ returns `path` and `toml`, which is unset while the file does not exist.
 `config set --repo NAME` and `config unset --repo NAME` edit the local config
 as they edit the global file. Scoped processes read and change the
 local config as their space's [`admin` permission](modes.md#permitted-actions)
-allows.
+allows. Add `--shared` to edit the [shared repository config](network.md#shared-repository-settings).

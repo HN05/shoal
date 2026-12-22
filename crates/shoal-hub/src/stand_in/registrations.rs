@@ -40,7 +40,7 @@ impl Registrations for Recorded {
         Box::pin(async move { taken })
     }
 
-    fn local_config_text<'a>(
+    fn shared_repository_config_text<'a>(
         &'a self,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Option<String>>> {
@@ -48,7 +48,7 @@ impl Registrations for Recorded {
         Box::pin(async move { text })
     }
 
-    fn take_local_config_copy<'a>(
+    fn take_repository_config_copy<'a>(
         &'a self,
         id: &'a RepositoryId,
         expected: Option<String>,
@@ -57,10 +57,10 @@ impl Registrations for Recorded {
     ) -> BoxFuture<'a, Result<Option<std::path::PathBuf>>> {
         let taken = (|| {
             if self.local_config(id)? != expected {
-                bail!("the local config of {id} changed");
+                bail!("the shared config of {id} changed");
             }
             if self.refusing.lock().unwrap().contains(id) {
-                bail!("the local config of {id} cannot be written");
+                bail!("the shared config of {id} cannot be written");
             }
             let mut kept = None;
             self.change(id, |found| {

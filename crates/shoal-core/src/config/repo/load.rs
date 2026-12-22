@@ -21,6 +21,8 @@ pub struct ConfigLayers {
     pub worktree_path: Option<PathBuf>,
     #[serde(default)]
     pub local_path: Option<PathBuf>,
+    pub shared_repository: RepoConfig,
+    pub shared_path: Option<PathBuf>,
     pub worktree_file: RepoConfig,
     /// The file in the repository's own directory, outside every Git tree.
     pub local_config: RepoConfig,
@@ -44,6 +46,10 @@ pub fn parse(text: &str) -> Result<RepoConfig> {
 }
 
 pub const LOCAL_DIR: &str = ".shoal";
+
+pub fn shared_config_path(repository_dir: &Path) -> PathBuf {
+    repository_dir.join(LOCAL_DIR).join("shared.toml")
+}
 
 pub fn local_config_path(repository_dir: &Path) -> PathBuf {
     repository_dir.join(LOCAL_DIR).join("config.toml")
@@ -130,7 +136,20 @@ pub fn load(workspace_dir: &Path) -> Result<(RepoConfig, modes::Files)> {
     Ok((config, files))
 }
 
-/// Read usable settings without changing a rejected value on disk.
+pub fn read_shared(
+    path: &Path,
+) -> Result<(
+    RepoConfig,
+    Vec<crate::config::recovery::Diagnostic>,
+    crate::config::signing_secrets::Exclusions,
+)> {
+    let (mut config, diagnostics, exclusions) = read_file(path)?;
+    if let Some(directory) = path.parent() {
+        resolve_script_paths(&mut config, directory);
+    }
+    Ok((config, diagnostics, exclusions))
+}
+
 fn read_file(
     path: &Path,
 ) -> Result<(

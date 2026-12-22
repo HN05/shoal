@@ -101,6 +101,8 @@ pub struct StoredRepository {
     contribution: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shared_url: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    separate_settings: bool,
     state: RepositoryState,
 }
 
@@ -122,7 +124,11 @@ impl StoredRepository {
     /// This record describing `repository`, as a change to it leaves it,
     /// where it stands.
     pub fn updated(&self, repository: &Repository) -> Self {
-        Self::describing(repository, self.state)
+        let mut updated = Self::describing(repository, self.state);
+        if self.needs_config_split() {
+            updated.separate_settings = false;
+        }
+        updated
     }
 
     /// This record standing at `state`.
@@ -131,6 +137,15 @@ impl StoredRepository {
             state,
             ..self.clone()
         }
+    }
+
+    pub fn needs_config_split(&self) -> bool {
+        self.shared_url.is_some() && !self.separate_settings
+    }
+
+    pub fn with_separate_settings(mut self) -> Self {
+        self.separate_settings = true;
+        self
     }
 
     pub fn state(&self) -> RepositoryState {
@@ -148,6 +163,7 @@ impl StoredRepository {
             workspaces_dir: repository.workspaces_dir.clone(),
             contribution: repository.contribution,
             shared_url: repository.shared_url.clone(),
+            separate_settings: repository.shared_url.is_some(),
             state,
         }
     }

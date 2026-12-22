@@ -45,7 +45,7 @@ fn registered(
     }
 }
 
-fn copy(url: &str, text: Option<&str>, revision: i64) -> Copy<SharedLocalConfigs> {
+fn copy(url: &str, text: Option<&str>, revision: i64) -> Copy<SharedRepositoryConfigs> {
     sharing::Copy {
         key: Origin::of(url),
         value: text.map(Into::into),
@@ -53,7 +53,7 @@ fn copy(url: &str, text: Option<&str>, revision: i64) -> Copy<SharedLocalConfigs
     }
 }
 
-fn local_configs_of(daemon: &StandIn) -> Vec<(String, Option<String>)> {
+fn repository_configs_of(daemon: &StandIn) -> Vec<(String, Option<String>)> {
     (daemon.registered().into_iter())
         .map(|r| (r.repository.id.to_string(), r.local_config))
         .collect()
@@ -67,12 +67,12 @@ async fn alerts_of(hub: &crate::Hub, kind: AlertKind) -> Vec<String> {
         .collect()
 }
 
-async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedLocalConfigs>> {
-    copies::list::<SharedLocalConfigs>(&hub.store.state()).unwrap()
+async fn hub_copies(hub: &crate::Hub) -> Vec<Copy<SharedRepositoryConfigs>> {
+    copies::list::<SharedRepositoryConfigs>(&hub.store.state()).unwrap()
 }
 
 #[tokio::test]
-async fn only_a_shared_repository_s_local_config_goes_to_the_hub() {
+async fn config_reaches_the_hub_independently_of_clone_sharing() {
     let root = tempfile::tempdir().unwrap();
     let registrations = vec![
         registered("app", APP, Some(APP), Some(VALID)),
@@ -82,31 +82,34 @@ async fn only_a_shared_repository_s_local_config_goes_to_the_hub() {
     let daemon: Arc<dyn Daemon> = daemon;
     let own = To::Own(hub.own_member().await.unwrap());
     for knows in [false, true] {
-        let round = hub.share_round::<SharedLocalConfigs>(&daemon, &own, knows);
+        let round = hub.share_round::<SharedRepositoryConfigs>(&daemon, &own, knows);
         round.await.unwrap();
     }
-    assert_eq!(hub_copies(&hub).await, [copy(APP, Some(VALID), 1)]);
+    let copies = hub_copies(&hub).await;
+    assert_eq!(copies[0].value.as_deref(), Some(VALID));
+    assert_eq!(copies.len(), 2);
 }
 
 #[tokio::test]
-async fn a_file_no_longer_shared_is_no_edit() {
+async fn an_absent_registration_is_no_edit() {
     let root = tempfile::tempdir().unwrap();
-    let registrations = vec![registered("app", APP, None, Some("[setup]\n"))];
+    let registrations = vec![];
     let (hub, daemon) = hub(&root, registrations).await;
-    let agreed = Agreed::<SharedLocalConfigs>::from([(Origin::of(APP), copy(APP, Some(VALID), 4))]);
-    let items = local_configs(&*daemon, &agreed, &BTreeSet::new())
+    let agreed =
+        Agreed::<SharedRepositoryConfigs>::from([(Origin::of(APP), copy(APP, Some(VALID), 4))]);
+    let items = repository_configs(&*daemon, &agreed, &BTreeSet::new())
         .await
         .unwrap();
     assert_eq!(
         items,
-        Items::<SharedLocalConfigs>::from([(Origin::of(APP), VALID.to_owned())])
+        Items::<SharedRepositoryConfigs>::from([(Origin::of(APP), VALID.to_owned())])
     );
-    let removed = Agreed::<SharedLocalConfigs>::from([(Origin::of(APP), copy(APP, None, 5))]);
+    let removed = Agreed::<SharedRepositoryConfigs>::from([(Origin::of(APP), copy(APP, None, 5))]);
     assert_eq!(
-        local_configs(&*daemon, &removed, &BTreeSet::new())
+        repository_configs(&*daemon, &removed, &BTreeSet::new())
             .await
             .unwrap(),
-        Items::<SharedLocalConfigs>::new()
+        Items::<SharedRepositoryConfigs>::new()
     );
     drop(hub);
 }
@@ -122,13 +125,13 @@ async fn a_copy_replaces_shared_registrations_files_and_is_agreed_on_for_other_o
     let stand_in = daemon.clone();
     let daemon: Arc<dyn Daemon> = daemon;
     let copies = vec![copy(APP, Some(VALID), 2), copy(OTHER, Some(VALID), 3)];
-    let take = hub.take_sent_copies::<SharedLocalConfigs>(&daemon, true, copies.clone());
+    let take = hub.take_sent_copies::<SharedRepositoryConfigs>(&daemon, true, copies.clone());
     take.await.unwrap();
     assert_eq!(
-        local_configs_of(&stand_in),
+        repository_configs_of(&stand_in),
         [
             ("app".into(), Some(VALID.into())),
-            ("other".into(), Some("[setup]\n".into()))
+            ("other".into(), Some(VALID.into()))
         ]
     );
     let [kept] = alerts_of(&hub, AlertKind::SharedFileKept)
@@ -140,7 +143,10 @@ async fn a_copy_replaces_shared_registrations_files_and_is_agreed_on_for_other_o
         "{kept}"
     );
     let key = hub.sharing_hub_key(&*daemon).await.unwrap().unwrap();
-    let agreed = hub.agreed_copies::<SharedLocalConfigs>(&key).await.unwrap();
+    let agreed = hub
+        .agreed_copies::<SharedRepositoryConfigs>(&key)
+        .await
+        .unwrap();
     assert_eq!(agreed.into_values().collect::<Vec<_>>(), copies);
 }
 
@@ -162,22 +168,22 @@ async fn a_copy_one_registration_cannot_take_comes_again_without_holding_back_th
     });
     let edits = edits.to_vec();
     let copies = (hub.store)
-        .write(move |tx| copies::record::<SharedLocalConfigs>(tx, edits))
+        .write(move |tx| copies::record::<SharedRepositoryConfigs>(tx, edits))
         .await
         .unwrap();
-    let take = hub.take_sent_copies::<SharedLocalConfigs>(&daemon, true, copies);
+    let take = hub.take_sent_copies::<SharedRepositoryConfigs>(&daemon, true, copies);
     take.await.unwrap();
     assert_eq!(
-        local_configs_of(&stand_in),
+        repository_configs_of(&stand_in),
         [("app".into(), None), ("other".into(), Some(VALID.into()))]
     );
     assert_eq!(alerts_of(&hub, AlertKind::SharedFileKept).await.len(), 1);
     stand_in.refuse_writes(&app, false);
     let own = To::Own(hub.own_member().await.unwrap());
-    let round = hub.share_round::<SharedLocalConfigs>(&daemon, &own, true);
+    let round = hub.share_round::<SharedRepositoryConfigs>(&daemon, &own, true);
     round.await.unwrap();
     assert_eq!(
-        local_configs_of(&stand_in)[0],
+        repository_configs_of(&stand_in)[0],
         ("app".into(), Some(VALID.into()))
     );
 }
@@ -193,7 +199,7 @@ async fn a_registration_that_comes_to_be_shared_takes_the_hub_s_copy() {
     let stand_in = daemon.clone();
     let daemon: Arc<dyn Daemon> = daemon;
     let copies = vec![copy(APP, Some(VALID), 2), copy(OTHER, Some(VALID), 3)];
-    let take = hub.take_sent_copies::<SharedLocalConfigs>(&daemon, true, copies);
+    let take = hub.take_sent_copies::<SharedRepositoryConfigs>(&daemon, true, copies);
     take.await.unwrap();
     for (id, url) in [("app", APP), ("fresh", OTHER)] {
         let id = RepositoryId::from(id);
@@ -205,7 +211,7 @@ async fn a_registration_that_comes_to_be_shared_takes_the_hub_s_copy() {
         (hub.shared_registration_joined(&*daemon, &id, &Origin::of(url))).await;
     }
     assert_eq!(
-        local_configs_of(&stand_in),
+        repository_configs_of(&stand_in),
         [
             ("app".into(), Some(VALID.into())),
             ("fresh".into(), Some(VALID.into()))
@@ -228,8 +234,7 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
     let (hub, daemon) = hub(&root, registrations).await;
     let daemon: Arc<dyn Daemon> = daemon;
     let own = To::Own(hub.own_member().await.unwrap());
-    let round = || hub.share_round::<SharedLocalConfigs>(&daemon, &own, true);
-    round().await.unwrap();
+    let round = || hub.share_round::<SharedRepositoryConfigs>(&daemon, &own, true);
     let id = RepositoryId::from("app");
     daemon
         .registrations()
@@ -259,27 +264,27 @@ async fn invalid_local_edits_and_fixes_reach_another_machine_unchanged() -> anyh
     for text in ["cleanup = 'often'\n# original text\n", VALID] {
         source_daemon
             .registrations()
-            .take_local_config_copy(&id, previous, Some(text.into()), false)
+            .take_repository_config_copy(&id, previous, Some(text.into()), false)
             .await?;
         source
-            .share_round::<SharedLocalConfigs>(&source_daemon, &own, true)
+            .share_round::<SharedRepositoryConfigs>(&source_daemon, &own, true)
             .await?;
         let copies = hub_copies(&source).await;
         assert_eq!(
             copies
                 .first()
-                .context("no shared local config")?
+                .context("no shared repository config")?
                 .value
                 .as_deref(),
             Some(text)
         );
         target
-            .take_sent_copies::<SharedLocalConfigs>(&target_daemon, true, copies)
+            .take_sent_copies::<SharedRepositoryConfigs>(&target_daemon, true, copies)
             .await?;
         assert_eq!(
             target_daemon
                 .registrations()
-                .local_config_text(&id)
+                .shared_repository_config_text(&id)
                 .await?
                 .as_deref(),
             Some(text)
@@ -287,7 +292,7 @@ async fn invalid_local_edits_and_fixes_reach_another_machine_unchanged() -> anyh
         assert_eq!(
             source_daemon
                 .registrations()
-                .local_config_text(&id)
+                .shared_repository_config_text(&id)
                 .await?
                 .as_deref(),
             Some(text)

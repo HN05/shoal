@@ -49,6 +49,9 @@
     "path": {
       "type": "string"
     },
+    "separate_settings": {
+      "type": "boolean"
+    },
     "shared_url": {
       "type": [
         "string",

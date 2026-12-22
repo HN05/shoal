@@ -7,8 +7,8 @@ use super::Manager;
 impl Manager {
     /// Share the repository `selector` names with the other machines of
     /// the hub, or stop sharing it, and have the hub hear of it, and of its
-    /// local config, at once. One that comes to be shared takes the hub's
-    /// copy of its local config.
+    /// shared config, at once. One that comes to be shared takes the hub's
+    /// copy of its shared config.
     pub(super) async fn share_repository(
         &self,
         selector: impl Into<Selector>,
@@ -18,16 +18,16 @@ impl Manager {
         let before = self.repositories.repository(selector.clone()).await?;
         let repository = self.repositories.share(selector, shared).await?;
         if before.shared_url.is_none() {
-            self.take_shared_local_config(&repository).await;
+            self.take_shared_repository_config(&repository).await;
         }
         self.hub.shared_repositories_changed();
-        self.hub.shared_local_configs_changed();
+        self.hub.shared_repository_configs_changed();
         Ok(repository)
     }
 
     /// Have `repository`, once shared, take the hub's copy of its local
     /// config.
-    async fn take_shared_local_config(&self, repository: &Repository) {
+    async fn take_shared_repository_config(&self, repository: &Repository) {
         let Some(url) = &repository.shared_url else {
             return;
         };

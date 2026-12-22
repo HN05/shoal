@@ -190,7 +190,7 @@ pub trait Registrations: Send + Sync {
         url: Option<String>,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn local_config_text<'a>(
+    fn shared_repository_config_text<'a>(
         &'a self,
         id: &'a RepositoryId,
     ) -> BoxFuture<'a, Result<Option<String>>>;
@@ -200,11 +200,11 @@ pub trait Registrations: Send + Sync {
         numbers: Vec<RepositoryNumbering>,
     ) -> BoxFuture<'_, Result<()>>;
 
-    /// Make the repository `id`'s local config read `text`, the hub's copy
+    /// Make the repository `id`'s shared config read `text`, the hub's copy
     /// of it, removing it for none, unless it no longer reads `expected`;
     /// with `keep`, the file it replaces stays as a backup, which is
     /// returned once there was a file to keep.
-    fn take_local_config_copy<'a>(
+    fn take_repository_config_copy<'a>(
         &'a self,
         id: &'a RepositoryId,
         expected: Option<String>,

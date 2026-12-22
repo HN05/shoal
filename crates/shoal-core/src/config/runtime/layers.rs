@@ -110,7 +110,7 @@ impl Config {
 
     fn resolve_sources(
         &self,
-        sources: &[recovery::Source; 4],
+        sources: &[recovery::Source; 5],
         global: &[GlobalLayer; 2],
         layers: &ConfigLayers,
     ) -> Result<ResolvedLayers> {
@@ -120,7 +120,8 @@ impl Config {
         }
         let mut layers = Box::new(layers.clone());
         layers.worktree_file = sources[2].parse(repo::parse)?;
-        layers.local_config = sources[3].parse(repo::parse)?;
+        layers.shared_repository = sources[3].parse(repo::parse)?;
+        layers.local_config = sources[4].parse(repo::parse)?;
         self.resolve_checked_layers(global, layers)
     }
 
@@ -128,7 +129,7 @@ impl Config {
         &self,
         global: &[GlobalLayer; 2],
         layers: &ConfigLayers,
-    ) -> Result<[recovery::Source; 4]> {
+    ) -> Result<[recovery::Source; 5]> {
         Ok([
             recovery::Source::repository(
                 self.global_files[0]
@@ -148,6 +149,13 @@ impl Config {
                     .clone()
                     .unwrap_or_else(|| ".shoal.toml".into()),
                 &layers.worktree_file,
+            )?,
+            recovery::Source::repository(
+                layers
+                    .shared_path
+                    .clone()
+                    .unwrap_or_else(|| ".shoal/shared.toml".into()),
+                &layers.shared_repository,
             )?,
             recovery::Source::repository(
                 layers

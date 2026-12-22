@@ -150,7 +150,7 @@ pub trait Imports: Send + Sync {
 #[interface]
 pub trait Followers: Send + Sync {
     /// Tell them that a local config changed.
-    fn local_config_changed(&self);
+    fn repository_config_changed(&self);
 }
 
 /// The gate agent, whose runs work in a repository's directories.

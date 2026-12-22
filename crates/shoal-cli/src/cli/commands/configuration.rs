@@ -92,13 +92,13 @@ pub(super) fn unsets(keys: Vec<String>) -> Vec<Change> {
 pub(super) enum EditedFile {
     Global,
     Shared,
-    Local(String),
+    Repository(String, bool),
 }
 
 impl EditedFile {
     pub(super) fn new(repository: Option<String>, shared: bool) -> Self {
         match (repository, shared) {
-            (Some(repository), _) => Self::Local(repository),
+            (Some(repository), shared) => Self::Repository(repository, shared),
             (None, true) => Self::Shared,
             (None, false) => Self::Global,
         }
@@ -111,7 +111,9 @@ pub(super) async fn edit<C: Prints<Edited> + Prints<LocalConfigEdit>>(
     file: EditedFile,
 ) -> Result<i32> {
     let (path, backup) = match file {
-        EditedFile::Local(repository) => return edit_local(ctx, changes, repository).await,
+        EditedFile::Repository(repository, shared) => {
+            return edit_local(ctx, changes, repository, shared).await;
+        }
         EditedFile::Global => edit_global(ctx, &changes).await?,
         // Only the user's own terminal gets here: see `belongs_to_user`.
         EditedFile::Shared => crate::config::Config::edit_shared(&ctx.paths, &changes)?,
@@ -141,10 +143,12 @@ async fn edit_local<C: Prints<LocalConfigEdit>>(
     ctx: &CommandContext<C>,
     changes: Vec<Change>,
     repository: String,
+    shared: bool,
 ) -> Result<i32> {
     let repository = crate::cli::ui::named_repository(ctx, repository).await?;
     let edit =
-        crate::client::repositories::edit_local_config(&ctx.paths, repository, changes).await?;
+        crate::client::repositories::edit_local_config(&ctx.paths, repository, shared, changes)
+            .await?;
     ctx.emit(&format!("Updated {}", edit.config.display()), edit)?;
     Ok(0)
 }

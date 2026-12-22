@@ -23,7 +23,7 @@ async fn an_unrecorded_worktree_where_the_local_config_belongs_is_never_local_co
         directory.to_str().unwrap(),
     ];
     git(&repo.path, &added);
-    let edit = repositories.edit_local_config(&*fixture.daemon, &repo.id, Vec::new());
+    let edit = repositories.edit_local_config(&*fixture.daemon, &repo.id, false, Vec::new());
     assert!(edit.await.is_err());
     assert!(!directory.join("config.toml").exists());
     repositories.repository_settings(&repo.id).await.unwrap();
@@ -244,7 +244,7 @@ async fn invalid_local_fields_preserve_valid_settings_and_a_fix_applies_on_next_
     assert!(
         fixture
             .repositories
-            .edit_local_config(&*fixture.daemon, &repo.id, Vec::new())
+            .edit_local_config(&*fixture.daemon, &repo.id, false, Vec::new())
             .await
             .is_err()
     );

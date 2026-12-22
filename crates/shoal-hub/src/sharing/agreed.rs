@@ -44,7 +44,7 @@ struct Agreement {
 
 pub(super) fn load<S: Kind>(state: &State, hub: &PublicKey) -> Result<Agreed<S>> {
     let mut agreed = Agreed::<S>::new();
-    for (key, value, revision) in agreed_with(agreements(state, S::NAME), hub) {
+    for (key, value, revision) in agreed_with(agreements(state, S::STORED_NAME), hub) {
         let copy = values::copy::<S>(key, value, revision)?;
         agreed.insert(copy.key.clone(), copy);
     }
@@ -69,7 +69,7 @@ fn agreed_with<'s, V>(rows: Vec<AgreedRow<'s, V>>, hub: &PublicKey) -> Vec<(&'s 
 pub(super) fn record<S: Kind>(tx: &Write<'_>, hub: &PublicKey, copies: &[Copy<S>]) {
     for copy in copies {
         let agreed = AgreedCopy {
-            kind: S::NAME.to_owned(),
+            kind: S::STORED_NAME.to_owned(),
             key: copy.key.to_string(),
             value: values::encode::<S>(copy.value.as_ref()),
             agreement: Agreement {

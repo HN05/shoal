@@ -18,16 +18,30 @@ pub fn check(paths: &Paths, files: &ConfigFiles) -> ConfigCheck {
         path: repo::worktree_config_path(directory),
         read: Some(repo::load(directory)),
     });
+    let repository = files
+        .repository
+        .as_deref()
+        .map(repo::shared_config_path)
+        .filter(|path| path.exists())
+        .map(|path| Checked::read(FileLayer::SharedRepository, path, repo::parse));
     let local = (files.repository.as_deref()).map(|directory| Checked {
         layer: FileLayer::LocalConfig,
         path: repo::local_config_path(directory),
         read: Some(repo::load_local(directory)),
     });
-    let combined = (worktree.is_some() || local.is_some())
-        .then(|| combine(paths, &global, worktree.as_ref(), local.as_ref()));
+    let combined = (worktree.is_some() || local.is_some()).then(|| {
+        combine(
+            paths,
+            &global,
+            worktree.as_ref(),
+            repository.as_ref(),
+            local.as_ref(),
+        )
+    });
     let files = [shared.report(), global.report()]
         .into_iter()
         .chain(worktree.as_ref().map(Checked::report))
+        .chain(repository.as_ref().map(Checked::report))
         .chain(local.as_ref().map(Checked::report))
         .collect();
     ConfigCheck { files, combined }
@@ -76,20 +90,27 @@ pub fn files_at(paths: &Paths, file: &Path) -> Result<ConfigFiles> {
         });
     }
     let named = |path: &Path, name: &str| path.file_name().is_some_and(|own| own == name);
-    let owner = (named(&file, "config.toml") && named(directory, repo::LOCAL_DIR))
-        .then(|| directory.parent())
-        .flatten();
+    let owner = ((named(&file, "config.toml") || named(&file, "shared.toml"))
+        && named(directory, repo::LOCAL_DIR))
+    .then(|| directory.parent())
+    .flatten();
     let Some(owner) = owner else {
         bail!(
             "{} is no config file Shoal reads: name the global config, shared/config.toml, \
              rex.lua, shared/rex.lua, a worktree's .shoal.toml or .shoal/config.toml, or a \
-             repository's local config",
+             repository's local or shared config",
             file.display()
         );
     };
     // A worktree's `.shoal/config.toml` and a repository directory's local
     // config share a name; only a worktree holds `.git`.
     Ok(match owner.join(".git").exists() {
+        true if named(&file, "shared.toml") => {
+            bail!(
+                "{} is inside a worktree. Name the repository directory’s .shoal/shared.toml",
+                file.display()
+            );
+        }
         true => ConfigFiles {
             worktree: Some(owner.to_owned()),
             repository: None,
@@ -163,6 +184,7 @@ fn combine(
     paths: &Paths,
     global: &Checked<Config>,
     worktree: Option<&Checked<RepositoryLayer>>,
+    repository: Option<&Checked<RepoConfig>>,
     local: Option<&Checked<RepositoryLayer>>,
 ) -> Outcome {
     let layer = |checked: Option<&Checked<RepositoryLayer>>| match checked {
@@ -176,7 +198,15 @@ fn combine(
     };
     let ((worktree_file, worktree_template_files), (local_config, local_template_files)) =
         (worktree, local);
+    let shared_repository = match repository {
+        Some(file) => match file.valid() {
+            Some(config) => config.clone(),
+            None => return Outcome::Unchecked,
+        },
+        None => RepoConfig::default(),
+    };
     let layers = ConfigLayers {
+        shared_repository,
         worktree_file,
         local_config,
         worktree_template_files,

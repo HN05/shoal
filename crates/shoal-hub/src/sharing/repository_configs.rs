@@ -29,19 +29,20 @@ use crate::{
     },
 };
 
-pub(crate) struct SharedLocalConfigs;
+pub(crate) struct SharedRepositoryConfigs;
 
 #[derive(Default)]
-pub(crate) struct LocalConfigs {
+pub(crate) struct RepositoryConfigs {
     sharing: Sharing,
     joining: std::sync::Mutex<BTreeSet<Origin>>,
 }
 
-impl Kind for SharedLocalConfigs {
+impl Kind for SharedRepositoryConfigs {
     type Key = Origin;
     type Value = String;
 
-    const NAME: &'static str = "local config";
+    const NAME: &'static str = "repository config";
+    const STORED_NAME: &'static str = "local config";
 
     fn stored(value: &String) -> SharedValue {
         SharedValue::Text(value.clone())
@@ -57,20 +58,20 @@ impl Kind for SharedLocalConfigs {
     }
 
     fn sharing(hub: &Hub) -> &Sharing {
-        &hub.shared_local_configs.sharing
+        &hub.shared_repository_configs.sharing
     }
 
     fn edits(edits: Vec<Edit<Self>>) -> Edits {
-        Edits::LocalConfigs(edits)
+        Edits::RepositoryConfigs(edits)
     }
 
     fn copies(copies: Vec<Copy<Self>>) -> Copies {
-        Copies::LocalConfigs(copies)
+        Copies::RepositoryConfigs(copies)
     }
 
     fn of(copies: Copies) -> Option<Vec<Copy<Self>>> {
         match copies {
-            Copies::LocalConfigs(copies) => Some(copies),
+            Copies::RepositoryConfigs(copies) => Some(copies),
             Copies::Files(_) | Copies::Repositories(_) => None,
         }
     }
@@ -80,8 +81,13 @@ impl Kind for SharedLocalConfigs {
         daemon: &'a dyn Daemon,
         agreed: &'a Agreed<Self>,
     ) -> BoxFuture<'a, Result<Items<Self>>> {
-        let joining = hub.shared_local_configs.joining.lock().unwrap().clone();
-        async move { local_configs(daemon, agreed, &joining).await }.boxed()
+        let joining = hub
+            .shared_repository_configs
+            .joining
+            .lock()
+            .unwrap()
+            .clone();
+        async move { repository_configs(daemon, agreed, &joining).await }.boxed()
     }
 
     fn sendable<'a>(
@@ -100,16 +106,16 @@ impl Kind for SharedLocalConfigs {
         agreed: &'a Agreed<Self>,
         sent: &'a [Edit<Self>],
     ) -> BoxFuture<'a, Result<Vec<Copy<Self>>>> {
-        hub.take_local_config_copies(&**daemon, copies, agreed, sent)
+        hub.take_repository_config_copies(&**daemon, copies, agreed, sent)
             .boxed()
     }
 
     fn read_copies(hub: &Hub) {
-        hub.shared_local_configs.copies_read();
+        hub.shared_repository_configs.copies_read();
     }
 }
 
-impl LocalConfigs {
+impl RepositoryConfigs {
     fn wait_for_copies(&self, origin: &Origin) {
         self.joining.lock().unwrap().insert(origin.clone());
         self.sharing.reread();
@@ -122,11 +128,16 @@ impl LocalConfigs {
     }
 }
 
-fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
+async fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
     let mut shared = BTreeMap::<Origin, Vec<Repository>>::new();
+    let origins = shoal_git::origins();
     for repository in repositories {
-        if let Some(url) = &repository.shared_url {
-            shared.entry(Origin::of(url)).or_default().push(repository);
+        let url = match &repository.shared_url {
+            Some(url) => Some(url.clone()),
+            None => origins.source_url_in_time(&repository.source).await,
+        };
+        if let Some(url) = url {
+            shared.entry(Origin::of(&url)).or_default().push(repository);
         }
     }
     shared
@@ -135,27 +146,32 @@ fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<R
 /// An origin no longer shared gives the copy it `agreed` on, since its file
 /// is no edit. The origins `joining` wait for the hub's copies, so their
 /// files are no edit yet.
-async fn local_configs(
+async fn repository_configs(
     daemon: &dyn Daemon,
-    agreed: &Agreed<SharedLocalConfigs>,
+    agreed: &Agreed<SharedRepositoryConfigs>,
     joining: &BTreeSet<Origin>,
-) -> Result<Items<SharedLocalConfigs>> {
-    let mut shared = shared_registrations(daemon.registrations().repositories().await?);
+) -> Result<Items<SharedRepositoryConfigs>> {
+    let mut shared = shared_registrations(daemon.registrations().repositories().await?).await;
     shared.retain(|origin, _| !joining.contains(origin));
     let agreed_value = |origin: &Origin| agreed.get(origin).and_then(|copy| copy.value.clone());
-    let mut items: Items<SharedLocalConfigs> = (agreed.keys())
+    let mut items: Items<SharedRepositoryConfigs> = (agreed.keys())
         .filter(|origin| !shared.contains_key(*origin))
         .filter_map(|origin| Some((origin.clone(), agreed_value(origin)?)))
         .collect();
     for (origin, registrations) in shared {
         let text = match daemon
             .registrations()
-            .local_config_text(&registrations[0].id)
+            .shared_repository_config_text(&registrations[0].id)
             .await
         {
+            Ok(None) if agreed_value(&origin).is_some() => {
+                let copy = &agreed[&origin];
+                take_repository_config(daemon, &registrations[0].id, copy, None, None).await?;
+                copy.value.clone()
+            }
             Ok(text) => text,
             Err(error) => {
-                log!("hub: could not read a shared local config: {error:#}");
+                log!("hub: could not read a shared repository config: {error:#}");
                 agreed_value(&origin)
             }
         };
@@ -167,8 +183,8 @@ async fn local_configs(
 }
 
 impl Hub {
-    pub fn shared_local_configs_changed(&self) {
-        self.shared_local_configs.sharing.changed();
+    pub fn shared_repository_configs_changed(&self) {
+        self.shared_repository_configs.sharing.changed();
     }
 
     pub async fn shared_registration_joined(
@@ -177,12 +193,12 @@ impl Hub {
         id: &RepositoryId,
         origin: &Origin,
     ) {
-        if let Err(error) = self.take_agreed_local_config(daemon, id, origin).await {
-            log!("hub: could not give a shared repository the hub's local config: {error:#}");
+        if let Err(error) = self.take_agreed_repository_config(daemon, id, origin).await {
+            log!("hub: could not give a shared repository the hub's shared config: {error:#}");
         }
     }
 
-    async fn take_agreed_local_config(
+    async fn take_agreed_repository_config(
         &self,
         daemon: &dyn Daemon,
         id: &RepositoryId,
@@ -191,32 +207,32 @@ impl Hub {
         let Some(key) = self.sharing_hub_key(daemon).await? else {
             return Ok(());
         };
-        let _round = self.hold_rounds::<SharedLocalConfigs>().await?;
-        let agreed = self.agreed_copies::<SharedLocalConfigs>(&key).await?;
+        let _round = self.hold_rounds::<SharedRepositoryConfigs>().await?;
+        let agreed = self.agreed_copies::<SharedRepositoryConfigs>(&key).await?;
         let Some(copy) = agreed.get(origin) else {
-            self.shared_local_configs.wait_for_copies(origin);
+            self.shared_repository_configs.wait_for_copies(origin);
             return Ok(());
         };
-        if let Some(kept) = take_local_config(daemon, id, copy, None, None).await? {
-            self.tell_local_configs_kept(daemon, &[kept]).await;
+        if let Some(kept) = take_repository_config(daemon, id, copy, None, None).await? {
+            self.tell_repository_configs_kept(daemon, &[kept]).await;
         }
         Ok(())
     }
 
     /// A copy a registration could not take is not agreed on,
     /// so the next round reads it again.
-    async fn take_local_config_copies(
+    async fn take_repository_config_copies(
         &self,
         daemon: &dyn Daemon,
-        copies: Vec<Copy<SharedLocalConfigs>>,
-        agreed: &Agreed<SharedLocalConfigs>,
-        sent: &[Edit<SharedLocalConfigs>],
-    ) -> Result<Vec<Copy<SharedLocalConfigs>>> {
-        let shared = shared_registrations(daemon.registrations().repositories().await?);
+        copies: Vec<Copy<SharedRepositoryConfigs>>,
+        agreed: &Agreed<SharedRepositoryConfigs>,
+        sent: &[Edit<SharedRepositoryConfigs>],
+    ) -> Result<Vec<Copy<SharedRepositoryConfigs>>> {
+        let shared = shared_registrations(daemon.registrations().repositories().await?).await;
         let (mut taken, mut kept) = (Vec::new(), Vec::new());
         for copy in copies {
             let agreed = agreed.get(&copy.key);
-            if stale::<SharedLocalConfigs>(&copy, agreed) {
+            if stale::<SharedRepositoryConfigs>(&copy, agreed) {
                 continue;
             }
             let sent = sent.iter().find(|sent| sent.key == copy.key);
@@ -232,21 +248,21 @@ impl Hub {
             kept.extend(written.kept);
             match written.all {
                 true => taken.push(copy),
-                false => self.shared_local_configs.sharing.missed(),
+                false => self.shared_repository_configs.sharing.missed(),
             }
         }
         if !kept.is_empty() {
-            self.tell_local_configs_kept(daemon, &kept).await;
+            self.tell_repository_configs_kept(daemon, &kept).await;
         }
         Ok(taken)
     }
 
-    async fn tell_local_configs_kept(&self, daemon: &dyn Daemon, kept: &[PathBuf]) {
+    async fn tell_repository_configs_kept(&self, daemon: &dyn Daemon, kept: &[PathBuf]) {
         let kept: Vec<String> = (kept.iter())
             .map(|path| path.display().to_string())
             .collect();
         let message = format!(
-            "The hub's copy of a shared repository's local config replaced edits this machine had not sent it; they stay in {}",
+            "The hub's copy of a shared repository config replaced edits this machine had not sent it; they stay in {}",
             kept.join(", ")
         );
         (self.notify(
@@ -267,9 +283,9 @@ struct Written {
 async fn take_into(
     daemon: &dyn Daemon,
     registrations: &[Repository],
-    copy: &Copy<SharedLocalConfigs>,
-    agreed: Option<&Copy<SharedLocalConfigs>>,
-    sent: Option<&Edit<SharedLocalConfigs>>,
+    copy: &Copy<SharedRepositoryConfigs>,
+    agreed: Option<&Copy<SharedRepositoryConfigs>>,
+    sent: Option<&Edit<SharedRepositoryConfigs>>,
 ) -> Written {
     let mut written = Written {
         kept: Vec::new(),
@@ -277,11 +293,11 @@ async fn take_into(
     };
     for repository in registrations {
         let id = &repository.id;
-        match take_local_config(daemon, id, copy, agreed, sent).await {
+        match take_repository_config(daemon, id, copy, agreed, sent).await {
             Ok(kept) => written.kept.extend(kept),
             Err(error) => {
                 log!(
-                    "hub: could not give {} the hub's copy of its local config: {error:#}",
+                    "hub: could not give {} the hub's copy of its shared config: {error:#}",
                     repository.display_name()
                 );
                 written.all = false;
@@ -291,21 +307,24 @@ async fn take_into(
     written
 }
 
-async fn take_local_config(
+async fn take_repository_config(
     daemon: &dyn Daemon,
     id: &RepositoryId,
-    copy: &Copy<SharedLocalConfigs>,
-    agreed: Option<&Copy<SharedLocalConfigs>>,
-    sent: Option<&Edit<SharedLocalConfigs>>,
+    copy: &Copy<SharedRepositoryConfigs>,
+    agreed: Option<&Copy<SharedRepositoryConfigs>>,
+    sent: Option<&Edit<SharedRepositoryConfigs>>,
 ) -> Result<Option<PathBuf>> {
-    let file = daemon.registrations().local_config_text(id).await?;
-    match taking::<SharedLocalConfigs>(copy, file.as_ref(), agreed, sent) {
+    let file = daemon
+        .registrations()
+        .shared_repository_config_text(id)
+        .await?;
+    match taking::<SharedRepositoryConfigs>(copy, file.as_ref(), agreed, sent) {
         Taking::Stale | Taking::Agree => Ok(None),
         Taking::Write { keep } => {
             let text = copy.value.clone();
             daemon
                 .registrations()
-                .take_local_config_copy(id, file, text, keep)
+                .take_repository_config_copy(id, file, text, keep)
                 .await
         }
     }

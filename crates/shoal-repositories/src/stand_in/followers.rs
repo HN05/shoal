@@ -5,5 +5,5 @@ use crate::daemon::Followers;
 pub(super) struct NoFollowers;
 
 impl Followers for NoFollowers {
-    fn local_config_changed(&self) {}
+    fn repository_config_changed(&self) {}
 }

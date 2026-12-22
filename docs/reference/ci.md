@@ -311,7 +311,10 @@ in the repository can attest a check, and a fork's PR cannot.
 
 The daemon runs a registered repository's CI jobs on this machine while
 [`runner.enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#runner)
-is on for it.
+is on for it. Use `shoal config set --repo r12 runner.enabled true` to run
+jobs on this machine alone. A local value overrides the shared repository
+setting. Use `shoal config unset --repo r12 runner.enabled` to restore the
+value from the layers below.
 
 ### Turn the runner on
 

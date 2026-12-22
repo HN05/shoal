@@ -20,15 +20,15 @@ use shoal_protocol::hub::{
 
 use crate::{Hub, daemon::Daemon, log, membership, session::Calls};
 use config::SharedFiles;
-use local_configs::SharedLocalConfigs;
 use repositories::SharedRepositories;
+use repository_configs::SharedRepositoryConfigs;
 
 pub(crate) mod agreed;
 pub(crate) mod config;
 pub(crate) mod copies;
 pub(crate) mod items;
-pub(crate) mod local_configs;
 pub(crate) mod repositories;
+pub(crate) mod repository_configs;
 mod values;
 
 const LOOK_EVERY: Duration = Duration::from_secs(10);
@@ -38,6 +38,7 @@ pub(crate) trait Kind: Sized + Send + Sync + 'static {
     type Value: Clone + PartialEq + fmt::Debug + Serialize + DeserializeOwned + Send + Sync;
 
     const NAME: &'static str;
+    const STORED_NAME: &'static str = Self::NAME;
 
     fn sharing(hub: &Hub) -> &Sharing;
 
@@ -165,7 +166,7 @@ impl Hub {
         tokio::select! {
             never = self.keep_sharing_with::<SharedFiles>(daemon, hub) => never,
             never = self.keep_sharing_with::<SharedRepositories>(daemon, hub) => never,
-            never = self.keep_sharing_with::<SharedLocalConfigs>(daemon, hub) => never,
+            never = self.keep_sharing_with::<SharedRepositoryConfigs>(daemon, hub) => never,
         }
     }
 
@@ -306,8 +307,8 @@ impl Hub {
                 self.take_sent_copies::<SharedFiles>(daemon, own, copies)
                     .await
             }
-            Copies::LocalConfigs(copies) => {
-                (self.take_sent_copies::<SharedLocalConfigs>(daemon, own, copies)).await
+            Copies::RepositoryConfigs(copies) => {
+                (self.take_sent_copies::<SharedRepositoryConfigs>(daemon, own, copies)).await
             }
         }
     }
@@ -373,8 +374,8 @@ impl Hub {
             Edits::Repositories(edits) => Copies::Repositories(
                 (self.take_shared_edits::<SharedRepositories>(daemon, from, edits)).await?,
             ),
-            Edits::LocalConfigs(edits) => Copies::LocalConfigs(
-                (self.take_shared_edits::<SharedLocalConfigs>(daemon, from, edits)).await?,
+            Edits::RepositoryConfigs(edits) => Copies::RepositoryConfigs(
+                (self.take_shared_edits::<SharedRepositoryConfigs>(daemon, from, edits)).await?,
             ),
         })
     }

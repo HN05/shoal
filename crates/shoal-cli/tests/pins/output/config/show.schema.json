@@ -6,6 +6,7 @@
         "shared_config",
         "global_config",
         "worktree_file",
+        "shared_repository",
         "local_config"
       ],
       "type": "string"

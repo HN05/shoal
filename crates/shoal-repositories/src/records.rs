@@ -212,3 +212,12 @@ pub fn touch(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
         None => Ok(()),
     }
 }
+
+pub(crate) fn settings_split(tx: &Write<'_>, id: &RepositoryId) -> Result<()> {
+    let stored = stored(&tx.state(), id)?;
+    tx.put(
+        &RegisteredRepositoryWriter::new(),
+        stored.with_separate_settings(),
+    );
+    Ok(())
+}
