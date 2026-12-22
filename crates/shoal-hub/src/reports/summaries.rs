@@ -211,6 +211,7 @@ fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &st
     let status = ListStatus::of_queued_or_running(&space, &queued, &builds);
     let threads = numbered_by(threads, &id, machine);
     SpaceSummary {
+        labels: space.labels,
         stoppable,
         works,
         awaits_activity,

@@ -115,7 +115,7 @@ fn ended_for_each_cause() -> Value {
 pub(super) fn samples() -> Vec<StoredRemoval> {
     let mut samples = vec![
         json!({
-            "parent": {"id": "parent", "name": "parent", "worktree": {"branch": "main"}},
+            "labels": ["ios"], "parent": {"id": "parent", "name": "parent", "worktree": {"branch": "main"}},
             "links": {
                 "issues": [{"kind": "issue", "url": "https://forge.example/team/repo/issues/3",
                     "title": "Fix it"}],
@@ -138,6 +138,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "size": 40}],
             "cause": "manual", "removed_at": 40,
             "worktree": {
+                "labels": ["benchmark"],
                 "checkpoint": checkpoint(1, "removal", 200),
                 "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
                 "branch": "topic", "setup_skipped": true,
@@ -244,7 +245,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
     }));
     samples.push(json!({
         "links": links(), "cause": "manual", "removed_at": 55, "mode": "worker",
-        "worktree": {"checkpoint": checkpoint(11, "removal", 220), "branch": "topic"},
+        "worktree": {"labels": ["benchmark"], "checkpoint": checkpoint(11, "removal", 220), "branch": "topic"},
         "runs": [
             {"command": ["cargo", "test"], "key": {"argv": ["cargo", "test"]},
                 "working_directory": "crates/a", "env": {"RUST_LOG": "debug"},

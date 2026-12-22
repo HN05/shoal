@@ -3728,6 +3728,12 @@
           },
           "type": "array"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "machine": {
           "$ref": "#/$defs/MemberId"
         },
@@ -6970,6 +6976,12 @@
             }
           ]
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
           "default": {
@@ -7188,6 +7200,12 @@
               "type": "null"
             }
           ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",

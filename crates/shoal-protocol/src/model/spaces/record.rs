@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 #[serde(bound(serialize = "R: RepositoryPart", deserialize = "R: RepositoryPart"))]
 #[schemars(bound = "R: RepositoryPart")]
 pub struct Space<R: RepositoryPart = Option<SpaceRepository>> {
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    #[schemars(with = "Vec<String>")]
+    pub labels: crate::labels::Labels,
     pub id: SpaceId,
     /// Unique among the spaces that exist; freed when it goes.
     #[serde(default)]
@@ -195,6 +198,7 @@ impl<R: RepositoryPart> Space<R> {
             review,
             holds,
             agent_state,
+            labels,
             coordinator_state,
             agent,
             progress,
@@ -227,6 +231,7 @@ impl<R: RepositoryPart> Space<R> {
             review,
             holds,
             agent_state,
+            labels,
             coordinator_state,
             agent,
             progress,

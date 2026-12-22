@@ -28,6 +28,17 @@ impl Spaces {
         repository: Option<crate::repository::Selector>,
         new: NewSpaceRecord,
     ) -> Result<Space> {
+        self.record_labelled_chat(daemon, repository, new, Default::default())
+            .await
+    }
+
+    pub(crate) async fn record_labelled_chat(
+        &self,
+        daemon: &dyn Daemon,
+        repository: Option<crate::repository::Selector>,
+        new: NewSpaceRecord,
+        labels: shoal_protocol::labels::Labels,
+    ) -> Result<Space> {
         let NewSpaceRecord {
             name,
             agent,
@@ -47,6 +58,7 @@ impl Spaces {
             None => (SpaceId::generate(), SpaceNumber::default()),
         };
         let chat = Space {
+            labels,
             id,
             number,
             repository: (workplace.repository.as_ref())
@@ -308,6 +320,7 @@ fn insert(
         &spaces::records::NewSpace {
             id: &chat.id,
             repository_id: chat.repository_id(),
+            labels: &chat.labels,
             name: &chat.name,
             number: SpaceNumber::default(),
             mode: chat.mode.as_ref(),
@@ -472,6 +485,7 @@ fn chat(
     let completion = crate::spaces::done::rows::read(state, &id);
     let stored = &space.record;
     Ok(Space {
+        labels: stored.labels.clone(),
         hidden: stored.hidden,
         id,
         // The system space has no number, which 0 stands for.

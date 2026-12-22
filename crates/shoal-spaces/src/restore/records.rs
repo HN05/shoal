@@ -63,19 +63,26 @@ fn for_removal(mut removed: RemovedSpace) -> RemovedSpace {
     removed
 }
 
-pub(crate) fn kept_worktree(worktree: &Worktree, checkpoint: Checkpoint) -> Box<KeptWorktree> {
-    Box::new(KeptWorktree {
+pub(crate) fn kept_worktree(
+    state: &State,
+    worktree: &Worktree,
+    checkpoint: Checkpoint,
+) -> Result<Box<KeptWorktree>> {
+    let row = shoal_store::spaces::worktree_row(state, &worktree.id)
+        .context("the worktree was removed meanwhile")?;
+    Ok(Box::new(KeptWorktree {
+        labels: row.record.labels.clone(),
         checkpoint,
         base: worktree.checkout.base().cloned(),
         head: worktree.head.clone(),
         builds_on: worktree.builds_on,
         setup_skipped: worktree.setup_skipped,
-    })
+    }))
 }
 
 mod row;
 
-pub(crate) use row::{RemovalKind, keeps_worktree};
+pub(crate) use row::{RemovalKind, keeps_worktree, kept_labels};
 
 impl Spaces {
     /// The caller took `checkpoint` before deleting any of the worktree's
@@ -132,7 +139,10 @@ impl Spaces {
         // Without a checkpoint, the worktree stays for the spaces that hold
         // it, and the record names it.
         let (worktree, worked_in) = match (space.worktree(), checkpoint) {
-            (Some(worktree), Some(checkpoint)) => (Some(kept_worktree(worktree, checkpoint)), None),
+            (Some(worktree), Some(checkpoint)) => (
+                Some(kept_worktree(&self.store.state(), worktree, checkpoint)?),
+                None,
+            ),
             (Some(worktree), None) => (None, Some(worktree.id.clone())),
             (None, Some(_)) => anyhow::bail!("a space without a worktree has no checkpoint"),
             (None, None) => (None, None),
@@ -156,6 +166,7 @@ impl Spaces {
         Ok(RemovedSpace {
             space_id: space.id,
             repository_id,
+            labels: space.labels,
             name: space.name,
             parent,
             links: space.links,

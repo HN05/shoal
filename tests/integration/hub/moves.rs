@@ -40,9 +40,12 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
     let (hub, laptop, desk, laptop_id, desk_id) = machines("");
     give_origin(&laptop);
     let work = workspace(&laptop, "work");
-    let path = laptop.space(&work)["path"].as_str().unwrap().to_owned();
+    let status = laptop.space(&work);
+    let tree = format!("w{}", status["worktree_number"]);
+    laptop.ok(&["set", &tree, "--add-label", "benchmark"]);
+    let path = status["path"].as_str().unwrap();
     fs::write(format!("{path}/notes"), "only the laptop has this\n").unwrap();
-    let path = std::path::Path::new(&path);
+    let path = std::path::Path::new(path);
     git(path, &["add", "notes"]);
     git_with_identity(path, &["commit", "-q", "-m", "notes"]);
     let number = listed(&hub, &work, &laptop_id)["number"].clone();
@@ -52,6 +55,13 @@ fn a_move_from_a_third_machine_takes_a_workspace_to_a_joined_one_with_its_id_and
     assert_eq!(moved["failed"], json!([]), "{moved}");
     assert_eq!(listed(&hub, &work, &desk_id)["number"], number);
     let there = desk.space(&work);
+    let tree = format!("w{}/labels", there["worktree_number"]);
+    let labels = desk.ok(&["view", &tree]);
+    assert_eq!(
+        labels["entities"][0]["labels"]["benchmark"],
+        json!(["record"]),
+        "{labels}"
+    );
     let there = there["path"].as_str().unwrap();
     let notes = fs::read_to_string(format!("{there}/notes"));
     assert!(

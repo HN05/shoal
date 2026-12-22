@@ -234,6 +234,7 @@ async fn pooled_edit(forge: &str) -> protocol::SpaceChange {
     let edit = SpaceMethod::SetSpace {
         space: SpaceSelector::Number(119.into()),
         change: protocol::SpaceChange {
+            labels: Default::default(),
             add_blocker: vec!["pr3".into(), "ci42".into(), "s5".into()],
             remove_blocker: vec!["i3".into()],
             reason: Some("Waiting for the API".into()),

@@ -387,7 +387,7 @@ async fn a_failed_removal_keeps_its_checkpoint() {
 }
 
 #[tokio::test]
-async fn restore_skips_setup_a_workspace_skipped() {
+async fn restore_keeps_worktree_labels_and_skips_setup_a_workspace_skipped() {
     let manager = Fixture::new().await;
     let root = &manager.root;
     let checkout = repository(root.path(), "repo");
@@ -407,6 +407,16 @@ async fn restore_skips_setup_a_workspace_skipped() {
         .create_workspace_with(&*manager, &repo.id, "topic".into(), None, new)
         .await
         .unwrap();
+    let labels = shoal_protocol::labels::Labels::from(["benchmark".into()]);
+    let change = shoal_protocol::labels::Change {
+        add: labels.clone(),
+        ..Default::default()
+    };
+    manager
+        .spaces
+        .edit_worktree_labels(workspace.repository.worktree.id.clone(), change)
+        .await
+        .unwrap();
     manager
         .spaces
         .remove_selected(
@@ -422,7 +432,16 @@ async fn restore_skips_setup_a_workspace_skipped() {
         .restore_workspace(&manager.named("topic").await)
         .await
         .unwrap();
-    assert!(restored.space.worktree().unwrap().setup_skipped);
+    let worktree = restored.space.worktree().unwrap();
+    assert!(worktree.setup_skipped);
+    let state = manager.store.state();
+    let row = shoal_store::spaces::worktree_row(&state, &worktree.id).unwrap();
+    assert_eq!(row.record.labels, labels);
+    assert!(
+        restored.space.labels.is_empty(),
+        "{:?}",
+        restored.space.labels
+    );
 }
 
 #[tokio::test]

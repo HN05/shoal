@@ -108,6 +108,7 @@ fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> Sp
         disposable: false,
         task: None,
         record: StoredSpace {
+            labels: Default::default(),
             name: SpaceName::from(name.to_owned()),
             mode: Some(ModeName::from(mode)),
             created_at: UnixTime::from_seconds(0),
@@ -190,6 +191,11 @@ pub struct SpaceRow {
 /// What a space's record holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredSpace {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    pub labels: shoal_protocol::labels::Labels,
     pub name: SpaceName,
     /// The mode its agents run in; none for a space without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

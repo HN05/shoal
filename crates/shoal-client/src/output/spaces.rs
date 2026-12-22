@@ -89,6 +89,7 @@ pub struct StartedBeside {
 
 crate::output::one_of! {
     pub enum Set {
+        Labels(shoal_protocol::labels::Report),
         Space(SpaceEdit),
         Spaces(SpaceEdits),
         Asked(()),

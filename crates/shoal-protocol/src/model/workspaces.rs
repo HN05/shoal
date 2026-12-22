@@ -401,6 +401,7 @@ impl Workspace {
             wake_at: None,
             asleep: None,
             restart: None,
+            labels: Default::default(),
             coordinator_state: None,
             agent: None,
             completion: None,

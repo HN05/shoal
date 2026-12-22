@@ -134,6 +134,15 @@ pub struct Filters {
 }
 
 impl Filters {
+    pub fn labels_keep(text: &str, has: impl Fn(&str) -> bool) -> bool {
+        text.split(':').all(|clause| {
+            clause.split(',').any(|term| {
+                let (negated, name) = Term::parts(term);
+                has(name) != negated
+            })
+        })
+    }
+
     pub fn any(filters: &[Filter]) -> Self {
         let terms = (filters.iter())
             .map(|&filter| Term {
@@ -177,11 +186,15 @@ impl Filters {
 }
 
 impl Term {
-    fn parse(whole: &str, kind: Kind, text: &str) -> Result<Self, Refusal> {
-        let (negated, name) = match text.strip_prefix('-') {
+    fn parts(text: &str) -> (bool, &str) {
+        match text.strip_prefix('-') {
             Some(name) => (true, name),
             None => (false, text),
-        };
+        }
+    }
+
+    fn parse(whole: &str, kind: Kind, text: &str) -> Result<Self, Refusal> {
+        let (negated, name) = Self::parts(text);
         match Filter::named(name).filter(|filter| kind.filters().contains(filter)) {
             Some(filter) => Ok(Self { filter, negated }),
             None => Err(Refusal::Filter {

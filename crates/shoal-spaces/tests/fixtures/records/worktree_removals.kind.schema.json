@@ -196,6 +196,13 @@
     "expires_at": {
       "$ref": "#/$defs/UnixTime"
     },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "number": {
       "$ref": "#/$defs/WorktreeNumber"
     },

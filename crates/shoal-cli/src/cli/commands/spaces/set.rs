@@ -52,6 +52,7 @@ pub(in crate::cli::commands) async fn set(
     }
     let space = ui::select_any_space(ctx, target, &acting).await?;
     let mut change = SpaceChange {
+        labels: Default::default(),
         name: args.name,
         priority: args.priority,
         add_blocker: super::super::blockers::resolved_texts(ctx, args.add_blocker).await?,

@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.16",
+    PROTOCOL = "0.17",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -327,6 +327,14 @@ return {
             UNCHANGED = "unchanged",
             CHANGED = "changed",
             OUTDATED = "outdated",
+        },
+        config_layer = {
+            BUILT_IN_DEFAULT = "built_in_default",
+            SHARED_CONFIG = "shared_config",
+            GLOBAL_CONFIG = "global_config",
+            WORKTREE_FILE = "worktree_file",
+            SHARED_REPOSITORY = "shared_repository",
+            LOCAL_CONFIG = "local_config",
         },
         conflict_policy = {
             AUTO = "auto",
@@ -758,6 +766,11 @@ return {
             TURN = "turn",
             PERMANENT = "permanent",
             MANUAL = "manual",
+        },
+        source1 = {
+            STATE = "state",
+            RECORD = "record",
+            FORGE = "forge",
         },
         start_kind = {
             LAUNCH = "launch",

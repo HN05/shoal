@@ -32,6 +32,11 @@ shoal_store::stored_record! {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RemovedWorktree {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    pub(crate) labels: shoal_protocol::labels::Labels,
     pub(crate) worktree_id: WorktreeId,
     pub(crate) number: WorktreeNumber,
     pub(crate) repository_id: RepositoryId,
@@ -74,6 +79,7 @@ pub(crate) fn keep(tx: &Write<'_>, kept: &KeptWorktree, worker: Option<SpaceId>)
     tx.put(
         &RemovedWorktreeWriter::new(),
         RemovedWorktree {
+            labels: kept.labels.clone(),
             worktree_id: checkpoint.worktree_id.clone(),
             number: shoal_store::spaces::worktree_number(&state, &checkpoint.worktree_id)
                 .unwrap_or_default(),

@@ -3,7 +3,7 @@ BEGIN;
 PRAGMA defer_foreign_keys=ON;
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,setup_finished,setup_skipped,record) VALUES ('work-0','/work/0','topic-0','ready','cccccccccccccccccccccccccccccccccccccccc','/git/0',0,0,'{}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,setup_finished,setup_skipped,record) VALUES ('work-1','/work/1','topic-1','failed','cccccccccccccccccccccccccccccccccccccccc','/git/1',0,0,'{"active_at":5,"copy":{"from":"source","checkpoint":2,"starting_checkpoint":1,"index":"cccccccccccccccccccccccccccccccccccccccc"},"error":"setup failed","observed_branch":"topic-1","lifecycle_generation":3}');
-INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,setup_finished,setup_skipped,record) VALUES ('work-2','/work/2','topic-2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2',0,0,'{"copy":{"from":"source","starting_checkpoint":3},"observed_branch":"topic-2"}');
+INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,setup_finished,setup_skipped,record) VALUES ('work-2','/work/2','topic-2','ready','cccccccccccccccccccccccccccccccccccccccc','/git/2',0,0,'{"copy":{"from":"source","starting_checkpoint":3},"observed_branch":"topic-2","labels":["ios"]}');
 INSERT INTO workspaces(id,path,branch,state,base_commit,git_dir,setup_finished,setup_skipped,record) VALUES ('work-3','/work/3','topic-3','removing','cccccccccccccccccccccccccccccccccccccccc','/git/3',0,0,'{"removal_directory":"1:2"}');
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('work-0','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('work-1','00000000-0000-0000-0000-000000000000','{}');

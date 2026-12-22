@@ -37,6 +37,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "labels": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
         "light_free": {
           "type": "boolean"
         },
@@ -148,6 +157,17 @@
         "availability"
       ],
       "type": "object"
+    },
+    "ConfigLayer": {
+      "enum": [
+        "built_in_default",
+        "shared_config",
+        "global_config",
+        "worktree_file",
+        "shared_repository",
+        "local_config"
+      ],
+      "type": "string"
     },
     "Demand": {
       "properties": {
@@ -407,6 +427,30 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "Source": {
+      "oneOf": [
+        {
+          "enum": [
+            "state",
+            "record",
+            "forge"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "$ref": "#/$defs/ConfigLayer"
+            }
+          },
+          "required": [
+            "config"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "UnixTime": {
       "format": "int64",

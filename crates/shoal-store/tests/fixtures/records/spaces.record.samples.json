@@ -14,6 +14,9 @@
   {
     "agent_started": true,
     "created_at": 1,
+    "labels": [
+      "ios"
+    ],
     "mode": "worker",
     "name": "Fix login"
   },

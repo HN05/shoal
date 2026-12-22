@@ -88,6 +88,26 @@ fn put(db: &Write<'_>, removed: &RemovedSpace, sequence: i64) {
     db.put(&RemovalWriter::new(), row);
 }
 
+pub(crate) fn kept_labels(
+    state: &State,
+    space: &SpaceId,
+    worktree: &WorktreeId,
+) -> shoal_protocol::labels::Labels {
+    if let Some(removed) = crate::worktree_removals::records::read(state, worktree) {
+        return removed.labels;
+    }
+    state
+        .get::<RemovalKind>(&Key::new(space.as_str()))
+        .and_then(|row| {
+            row.record
+                .worktree
+                .as_deref()
+                .filter(|kept| kept.checkpoint.worktree_id() == worktree)
+        })
+        .map(|kept| kept.labels.clone())
+        .unwrap_or_default()
+}
+
 pub(super) fn read(state: &State, id: &SpaceId) -> Option<RemovedSpace> {
     let core = removed_spaces::removed(state, id)?;
     let row = state.get::<RemovalKind>(&Key::new(id.as_str()))?;
@@ -124,6 +144,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         root_dir,
         worktree,
         preparing,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -148,6 +169,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
         preparing,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -181,6 +203,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         root_dir,
         worktree,
         preparing,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -208,6 +231,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
         preparing,
+        labels,
         disposable,
         agent_started,
         worked_in,
@@ -217,6 +241,11 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(super) struct StoredRemoval {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    labels: shoal_protocol::labels::Labels,
     name: SpaceName,
     parent: SpaceRef,
     links: SpaceLinks,
@@ -258,6 +287,11 @@ pub(super) struct StoredRemoval {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredWorktree {
+    #[serde(
+        default,
+        skip_serializing_if = "shoal_protocol::labels::Labels::is_empty"
+    )]
+    labels: shoal_protocol::labels::Labels,
     checkpoint: StoredCheckpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<Base>,
@@ -272,6 +306,7 @@ struct StoredWorktree {
 impl StoredWorktree {
     fn split(kept: KeptWorktree) -> Self {
         let KeptWorktree {
+            labels,
             checkpoint,
             base,
             head,
@@ -280,6 +315,7 @@ impl StoredWorktree {
         } = kept;
         let checkpoint = StoredCheckpoint::from(checkpoint);
         Self {
+            labels,
             checkpoint,
             base,
             head,
@@ -290,6 +326,7 @@ impl StoredWorktree {
 
     fn kept(self) -> KeptWorktree {
         let Self {
+            labels,
             checkpoint,
             base,
             head,
@@ -298,6 +335,7 @@ impl StoredWorktree {
         } = self;
         let checkpoint = Checkpoint::from(checkpoint);
         KeptWorktree {
+            labels,
             checkpoint,
             base,
             head,

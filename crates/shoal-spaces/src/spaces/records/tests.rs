@@ -48,6 +48,7 @@ fn a_space_recorded_without_a_number_takes_the_smallest_one_free() {
         let id = SpaceId::from(id);
         let name = SpaceName::from(id.as_str().to_owned());
         let space = NewSpace {
+            labels: &Default::default(),
             id: &id,
             repository_id: None,
             name: &name,

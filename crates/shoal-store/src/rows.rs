@@ -57,6 +57,7 @@ pub fn workspace_of(space: &SpaceRow, workspace: &WorkspaceRow) -> anyhow::Resul
     recorded.number = space.number.unwrap_or_default();
     recorded.identify_worktree(workspace.id.clone(), workspace.worktree_number);
     recorded.started_at = space.record.created_at;
+    recorded.labels = space.record.labels.clone();
     recorded.mode = space.record.mode.clone();
     recorded.hidden = space.record.hidden;
     recorded.narrowing = crate::narrowings::assigned(space.narrowing.clone())?;

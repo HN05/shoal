@@ -102,6 +102,7 @@ fn named_creation(launch: &Launch, copy: Option<crate::start_plan::CopyCreation>
         base: launch.base.clone(),
         git_profile: launch.git_profile.clone(),
         options: crate::protocol::CreationOptions {
+            labels: launch.labels.clone(),
             name: launch.name.clone(),
             priority: launch.priority,
             skip_setup: launch.skip_setup,
@@ -121,6 +122,7 @@ fn new_space_flag(creation: &Creation, issue: bool, parent: bool) -> Option<&'st
             creation.copy.is_some() || creation.files.is_some(),
         ),
         ("--issue", issue),
+        ("--label", !creation.options.labels.is_empty()),
         ("--name", creation.options.name.is_some()),
         ("--parent", parent),
         ("--base", creation.base.is_some()),

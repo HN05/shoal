@@ -303,6 +303,7 @@
 ---@field default_agent? string
 ---@field heavy_free integer The heavy agents its admission would start now: at most one while memory protection paces starts, and otherwise each start its count and disk allow. None while its memory reads anything but healthy.
 ---@field heavy_waiting integer
+---@field labels? table<string, shoal.Source[]>
 ---@field light_free boolean
 ---@field max_heavy_agents? integer Its `max_heavy_agents` when fixed, `0` for a machine that runs no heavy agents; none under `dynamic`.
 ---@field memory_free? string The bytes of memory new work may use before its warning threshold, beside what its running work is expected to use; none while it reads none.
@@ -606,6 +607,8 @@
 ---@field integrated boolean
 ---@field results? shoal.HandedBack[]
 ---@field summary? string
+
+---@alias shoal.ConfigLayer "built_in_default"|"shared_config"|"global_config"|"worktree_file"|"shared_repository"|"local_config"
 
 ---@alias shoal.ConflictPolicy "auto"|"suggest"
 
@@ -2152,6 +2155,7 @@
 ---@field hidden? boolean
 ---@field id shoal.SpaceId
 ---@field items? shoal.OwnedItem[]
+---@field labels? string[]
 ---@field machine shoal.MemberId
 ---@field mode? string
 ---@field name shoal.SpaceName
@@ -3860,6 +3864,13 @@
 
 ---@alias shoal.SnapshotState "open"|"closed"|"merged"|"waiting"|"running"|"failed"|"finished"|"cancelled"
 
+---@alias shoal.Source shoal.Source1|shoal.SourceConfig
+
+---@alias shoal.Source1 "state"|"record"|"forge"
+
+---@class shoal.SourceConfig
+---@field config shoal.ConfigLayer
+
 ---A space's JSON gives `repository_id` and its worktree's fields beside its
 ---own.
 ---@alias shoal.Space shoal.SpaceWithWorktree|shoal.SpaceBare
@@ -3881,6 +3892,7 @@
 ---@field holds? shoal.SpaceHold[]
 ---@field id shoal.SpaceId
 ---@field job? shoal.QueuedJob The CI job the runner runs in it, where a list or status shows it.
+---@field labels? string[]
 ---@field links shoal.SpaceLinks
 ---@field mode? string
 ---@field name shoal.SpaceName
@@ -3926,6 +3938,7 @@
 ---@field holds? shoal.SpaceHold[]
 ---@field id shoal.SpaceId
 ---@field job? shoal.QueuedJob The CI job the runner runs in it, where a list or status shows it.
+---@field labels? string[]
 ---@field links shoal.SpaceLinks
 ---@field mode? string
 ---@field name shoal.SpaceName
@@ -3971,6 +3984,7 @@
 ---@field holds? shoal.SpaceHold[]
 ---@field id shoal.SpaceId
 ---@field job? shoal.QueuedJob The CI job the runner runs in it, where a list or status shows it.
+---@field labels? string[]
 ---@field links shoal.SpaceLinks
 ---@field mode? string
 ---@field name shoal.SpaceName
@@ -4117,6 +4131,7 @@
 ---@field holds? shoal.SpaceHold[]
 ---@field id shoal.SpaceId
 ---@field job? shoal.QueuedJob The CI job the runner runs in it, where a list or status shows it.
+---@field labels? string[]
 ---@field links shoal.SpaceLinks
 ---@field mode? string
 ---@field name shoal.SpaceName
@@ -4163,6 +4178,7 @@
 ---@field holds? shoal.SpaceHold[]
 ---@field id shoal.SpaceId
 ---@field job? shoal.QueuedJob The CI job the runner runs in it, where a list or status shows it.
+---@field labels? string[]
 ---@field links shoal.SpaceLinks
 ---@field mode? string
 ---@field name shoal.SpaceName

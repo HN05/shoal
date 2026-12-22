@@ -120,6 +120,8 @@ pub struct Machine {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Capacity {
+    #[serde(default, skip_serializing_if = "crate::labels::Sources::is_empty")]
+    pub labels: crate::labels::Sources,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<Registered>,
     #[serde(flatten)]

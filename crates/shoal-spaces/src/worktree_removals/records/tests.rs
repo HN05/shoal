@@ -3,6 +3,7 @@ use super::*;
 pub(super) fn samples() -> Vec<RemovedWorktree> {
     let samples = serde_json::json!([
         {"worktree_id": "work", "number": 12, "repository_id": "repo", "checkpoint": 3,
+            "labels": ["benchmark"],
             "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
             "branch": "topic", "builds_on": 7, "setup_skipped": true,
             "accesses": [

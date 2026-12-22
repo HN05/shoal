@@ -22,6 +22,7 @@ use crate::{
 };
 
 pub struct NewSpace<'a> {
+    pub labels: &'a shoal_protocol::labels::Labels,
     pub id: &'a SpaceId,
     pub repository_id: Option<&'a RepositoryId>,
     pub name: &'a SpaceName,
@@ -87,7 +88,9 @@ fn insert(
     number: SpaceNumber,
     agent_started: bool,
 ) -> Result<()> {
+    shoal_protocol::labels::Owner::Space.check(space.labels)?;
     let record = StoredSpace {
+        labels: space.labels.clone(),
         name: space.name.clone(),
         mode: space.mode.cloned(),
         created_at: space.created_at,

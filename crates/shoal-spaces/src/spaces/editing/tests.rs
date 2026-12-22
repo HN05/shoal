@@ -121,3 +121,50 @@ async fn only_a_request_that_changes_the_name_relabels_the_session() {
         [(workspace.id.clone(), "Review".into())]
     );
 }
+
+#[tokio::test]
+async fn workspace_labels_survive_edits_and_a_reserved_name_refuses_the_whole_change()
+-> anyhow::Result<()> {
+    use shoal_protocol::{
+        labels::{Change, Labels},
+        protocol::SpaceChange,
+        space_names::SpaceSelector,
+    };
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await?;
+    let new = crate::workspace::NewWorkspace {
+        options: crate::protocol::CreationOptions {
+            labels: Labels::from(["gpu=amd".into()]),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let workspace = manager
+        .spaces
+        .create_workspace_with(&*manager, &repo.id, "topic".into(), None, new)
+        .await?;
+    let selector = SpaceSelector::id(&workspace.id);
+    let edit = |name: &str| {
+        let change = SpaceChange {
+            labels: Change {
+                add: Labels::from([name.into()]),
+                remove: Labels::from(["gpu".into()]),
+            },
+            ..Default::default()
+        };
+        manager
+            .spaces
+            .set_space(&*manager, crate::scope::Caller::root(), &selector, change)
+    };
+    edit("gpu=nvidia").await?;
+    edit("idle").await.unwrap_err();
+    let stored = manager.spaces.workspace(&selector).await?;
+    assert_eq!(
+        stored.labels,
+        Labels::from(["gpu=amd".into(), "gpu=nvidia".into()])
+    );
+    Ok(())
+}

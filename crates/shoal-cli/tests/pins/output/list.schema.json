@@ -3064,6 +3064,12 @@
           },
           "type": "array"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "machine": {
           "$ref": "#/$defs/MemberId"
         },
@@ -5734,6 +5740,12 @@
               "type": "null"
             }
           ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "links": {
           "$ref": "#/$defs/SpaceLinks",

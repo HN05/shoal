@@ -29,6 +29,8 @@ pub use target::StartTarget;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Launch {
+    #[serde(default, skip_serializing_if = "crate::labels::Labels::is_empty")]
+    pub labels: crate::labels::Labels,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<StartTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

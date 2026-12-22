@@ -2267,6 +2267,13 @@
         "checkpoint": {
           "$ref": "#/$defs/StoredCheckpoint"
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "setup_skipped": {
           "type": "boolean"
         }
@@ -2332,6 +2339,13 @@
         "$ref": "#/$defs/WorktreeId"
       },
       "type": "array"
+    },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
     },
     "last_sessions": {
       "items": {

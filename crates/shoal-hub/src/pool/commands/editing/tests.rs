@@ -35,6 +35,7 @@ fn start() -> PooledTask {
 
 fn replacement() -> SpaceChange {
     SpaceChange {
+        labels: Default::default(),
         add_blocker: vec![NEXT.into(), NEXT.into()],
         remove_blocker: vec![FIRST.into(), FIRST.into()],
         reason: Some("Waiting for the API".into()),
@@ -168,6 +169,7 @@ fn a_chat_can_wait_for_remote_pooled_and_unreported_spaces_by_id() {
     };
     launch.mode = Some("chat".into());
     let change = SpaceChange {
+        labels: Default::default(),
         add_blocker: vec!["s1".into(), "s2".into(), "s3".into()],
         ..replacement()
     };
@@ -191,6 +193,7 @@ fn a_chat_can_wait_for_remote_pooled_and_unreported_spaces_by_id() {
 #[test]
 fn repeated_additions_change_the_reason_without_duplicating_pr_or_ci_waits() {
     let change = |reason: &str| SpaceChange {
+        labels: Default::default(),
         add_blocker: vec![
             "https://forge.example/team/app/pulls/17".into(),
             "https://forge.example/team/app/actions/runs/42".into(),

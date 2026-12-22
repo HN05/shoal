@@ -67,6 +67,8 @@ module moves {
     },
   }
 
+  def mayEditSourceLabels: bool = m.source == Live and not(holdsAgents(m.phase))
+
   // Models `records::insert`, `records::wait`.
   action moveStarts(a: int, waits: bool): bool = all {
     m.phase == NoMove,
@@ -314,6 +316,19 @@ module moves {
       .then(sourceRestoreSettles)
       .expect(m.source == Gone and m.destination == Record and m.ticket == Claimed)
 
+  run aRefusedMoveReleasesTheSourceLabelsTest =
+    init
+      .then(moveStarts(1, true))
+      .expect(mayEditSourceLabels)
+      .then(turnEnds(1))
+      .expect(not(mayEditSourceLabels))
+      .then(packs)
+      .then(delivers)
+      .expect(not(mayEditSourceLabels))
+      .then(hearsRefused)
+      .expect(mayEditSourceLabels)
+
+  // A move that waits for its agent's turn holds nothing until then.
   run aWaitingMoveHoldsNothingTest =
     init
       .then(moveStarts(1, true))

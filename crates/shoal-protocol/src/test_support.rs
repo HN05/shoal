@@ -160,7 +160,7 @@ pub fn launches() -> Vec<crate::launches::Launch> {
             "forwarded": {},
         }),
         serde_json::json!({
-            "model": {"model": "sonnet"},
+            "model": {"model": "sonnet"}, "labels": ["ios"],
             "permissions": narrowings[2],
         }),
         serde_json::json!({

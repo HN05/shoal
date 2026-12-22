@@ -1270,6 +1270,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "labels": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Source"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
           "light_free": {
             "type": "boolean"
           },
@@ -2472,6 +2481,17 @@
           "integrated"
         ],
         "type": "object"
+      },
+      "ConfigLayer": {
+        "enum": [
+          "built_in_default",
+          "shared_config",
+          "global_config",
+          "worktree_file",
+          "shared_repository",
+          "local_config"
+        ],
+        "type": "string"
       },
       "ConflictPolicy": {
         "enum": [
@@ -7149,6 +7169,12 @@
             },
             "type": "array"
           },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "machine": {
             "$ref": "#/components/schemas/MemberId"
           },
@@ -11341,6 +11367,30 @@
         ],
         "type": "string"
       },
+      "Source": {
+        "oneOf": [
+          {
+            "enum": [
+              "state",
+              "record",
+              "forge"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "config": {
+                "$ref": "#/components/schemas/ConfigLayer"
+              }
+            },
+            "required": [
+              "config"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Space": {
         "anyOf": [
           {
@@ -11424,6 +11474,12 @@
               }
             ],
             "description": "The CI job the runner runs in it, where a list or status shows it."
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "links": {
             "allOf": [
@@ -11623,6 +11679,12 @@
               }
             ],
             "description": "The CI job the runner runs in it, where a list or status shows it."
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "links": {
             "allOf": [
@@ -13587,7 +13649,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.16"
+    "version": "0.17"
   },
   "methods": [
     {

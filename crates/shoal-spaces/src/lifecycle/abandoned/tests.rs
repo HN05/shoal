@@ -270,7 +270,12 @@ async fn an_interrupted_removal_for_every_space_forgets_the_record_of_its_intact
         .checkpoint(&*manager, &workspace, cause, None)
         .await
         .unwrap();
-    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    let kept = *crate::restore::records::kept_worktree(
+        &manager.store.state(),
+        &workspace.repository.worktree,
+        checkpoint,
+    )
+    .unwrap();
     let _held = manager
         .spaces
         .reserve_lifecycle_for_removal(&workspace, RemovalRules::default())

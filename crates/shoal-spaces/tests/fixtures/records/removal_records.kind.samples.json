@@ -103,6 +103,9 @@
       }
     ],
     "cause": "manual",
+    "labels": [
+      "ios"
+    ],
     "last_sessions": [
       {
         "agent": "claude",
@@ -242,6 +245,9 @@
         "repository_id": "repo",
         "worktree_id": "work"
       },
+      "labels": [
+        "benchmark"
+      ],
       "setup_skipped": true
     }
   },
@@ -1973,7 +1979,10 @@
         "number": 11,
         "repository_id": "repo",
         "worktree_id": "work"
-      }
+      },
+      "labels": [
+        "benchmark"
+      ]
     }
   },
   {

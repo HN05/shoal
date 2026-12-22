@@ -234,6 +234,11 @@ move to a joined machine leaves here to link again. Its state is one of:
   hub settles the move.
 - `delivered`: the destination has the package, so the spaces end here.
 
+From packing until the move ends, the source refuses label edits on each
+space the move takes and on its worktree. An edit after packing would
+disappear when the source removes the space and the destination restores
+the earlier labels.
+
 The move ends from any state. Its spaces end here, or stay here with their
 agents' restores queued, or, when the destination may have them, stay with
 their agents stopped.

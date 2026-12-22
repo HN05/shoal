@@ -87,7 +87,8 @@ impl Spaces {
         }
         let checkpoint = self.removal_checkpoint(daemon, stage).await?;
         let worktree = &stage.workspace().repository.worktree;
-        let kept = *crate::restore::records::kept_worktree(worktree, checkpoint);
+        let kept =
+            *crate::restore::records::kept_worktree(&self.store.state(), worktree, checkpoint)?;
         let record = kept.clone();
         (self.store)
             .write(move |tx| {

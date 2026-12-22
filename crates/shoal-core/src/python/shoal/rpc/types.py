@@ -291,6 +291,15 @@ class CommandStopCause(str, enum.Enum):
     LONG_PAUSE = "long_pause"
 
 
+class ConfigLayer(str, enum.Enum):
+    BUILT_IN_DEFAULT = "built_in_default"
+    SHARED_CONFIG = "shared_config"
+    GLOBAL_CONFIG = "global_config"
+    WORKTREE_FILE = "worktree_file"
+    SHARED_REPOSITORY = "shared_repository"
+    LOCAL_CONFIG = "local_config"
+
+
 class ConflictPolicy(str, enum.Enum):
     AUTO = "auto"
     SUGGEST = "suggest"
@@ -1148,6 +1157,12 @@ class SnapshotState(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
+class Source1(str, enum.Enum):
+    STATE = "state"
+    RECORD = "record"
+    FORGE = "forge"
+
+
 class SpaceStatusKind(str, enum.Enum):
     WORKSPACE = "workspace"
     CHAT = "chat"
@@ -1655,6 +1670,7 @@ class Capacity:
     at_risk: Optional[bool] = None
     away: Optional[bool] = None
     default_agent: Optional[str] = None
+    labels: Optional[Dict[str, List[Source]]] = None
     max_heavy_agents: Optional[int] = None
     """Its `max_heavy_agents` when fixed, `0` for a machine that runs no
     heavy agents; none under `dynamic`."""
@@ -4168,6 +4184,7 @@ class Listed:
     repository of each action: its tree's modes, from the top down."""
     hidden: Optional[bool] = None
     items: Optional[List[OwnedItem]] = None
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     own_agent: Optional[bool] = None
     """Whether it has an agent of its own, running or not, which keeps the
@@ -6293,6 +6310,11 @@ class SimulatorSpecification:
 
 
 @dataclasses.dataclass(frozen=True)
+class SourceConfig:
+    config: ConfigLayer
+
+
+@dataclasses.dataclass(frozen=True)
 class Space2At:
     disposable: bool
     id: SpaceId
@@ -6328,6 +6350,7 @@ class Space2At:
     holds: Optional[List[SpaceHold]] = None
     job: Optional[QueuedJob] = None
     """The CI job the runner runs in it, where a list or status shows it."""
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     narrowing: Optional[PermissionsConfig] = None
     parent: Optional[SpaceRef] = None
@@ -6387,6 +6410,7 @@ class Space2Branch:
     holds: Optional[List[SpaceHold]] = None
     job: Optional[QueuedJob] = None
     """The CI job the runner runs in it, where a list or status shows it."""
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     narrowing: Optional[PermissionsConfig] = None
     parent: Optional[SpaceRef] = None
@@ -6438,6 +6462,7 @@ class SpaceBare:
     holds: Optional[List[SpaceHold]] = None
     job: Optional[QueuedJob] = None
     """The CI job the runner runs in it, where a list or status shows it."""
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     narrowing: Optional[PermissionsConfig] = None
     parent: Optional[SpaceRef] = None
@@ -6611,6 +6636,7 @@ class SpaceWithWorktreeAt:
     holds: Optional[List[SpaceHold]] = None
     job: Optional[QueuedJob] = None
     """The CI job the runner runs in it, where a list or status shows it."""
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     narrowing: Optional[PermissionsConfig] = None
     parent: Optional[SpaceRef] = None
@@ -6671,6 +6697,7 @@ class SpaceWithWorktreeBranch:
     holds: Optional[List[SpaceHold]] = None
     job: Optional[QueuedJob] = None
     """The CI job the runner runs in it, where a list or status shows it."""
+    labels: Optional[List[str]] = None
     mode: Optional[str] = None
     narrowing: Optional[PermissionsConfig] = None
     parent: Optional[SpaceRef] = None
@@ -7219,6 +7246,7 @@ SeedDelay = _codec.Wide
 Selector = str
 SentFile = Union[SentFilePath, SentFileMachine]
 Settling = Union[SettlingFalsePositive, SettlingWontFix, SettlingDeferred, SettlingWithdrawn]
+Source = Union[Source1, SourceConfig]
 SpaceWithWorktree = Union[SpaceWithWorktreeBranch, SpaceWithWorktreeAt]
 Space = Union[SpaceWithWorktree, SpaceBare]
 Space2 = Union[Space2Branch, Space2At]

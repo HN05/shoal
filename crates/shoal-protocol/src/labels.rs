@@ -201,5 +201,66 @@ impl Sources {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Group {
+    pub selector: String,
+    pub kind: Owner,
+    pub labels: Sources,
+}
+
+impl Group {
+    pub fn new(selector: impl ToString, kind: Owner, labels: Sources) -> Self {
+        Self {
+            selector: selector.to_string(),
+            kind,
+            labels,
+        }
+    }
+
+    pub fn state(&mut self, name: &str) {
+        self.labels.insert(name, Source::State);
+    }
+
+    fn has_label(&self, name: &str) -> bool {
+        self.labels
+            .0
+            .get(name)
+            .is_some_and(|sources| !self.kind.reserved(name) || sources.contains(&Source::State))
+    }
+
+    pub fn matches(&self, conditions: &str) -> bool {
+        shoal_selectors::Filters::labels_keep(conditions, |name| self.has_label(name))
+    }
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    pub entities: Vec<Group>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub counts: BTreeMap<String, BTreeMap<Owner, usize>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub partial: Vec<String>,
+}
+
+impl Report {
+    pub fn aggregate(&mut self) {
+        self.counts.clear();
+        let mut seen = BTreeSet::new();
+        for entity in self.entities.drain(..) {
+            if seen.insert((entity.kind, entity.selector)) {
+                for label in entity.labels.0.into_keys() {
+                    *self
+                        .counts
+                        .entry(label)
+                        .or_default()
+                        .entry(entity.kind)
+                        .or_default() += 1;
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

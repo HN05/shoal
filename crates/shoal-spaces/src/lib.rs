@@ -50,6 +50,7 @@ pub mod hub_moves;
 pub mod imported_sessions;
 pub mod inspection;
 pub mod item_claims;
+mod labels;
 pub mod launches;
 pub mod leftovers;
 pub mod lifecycle;

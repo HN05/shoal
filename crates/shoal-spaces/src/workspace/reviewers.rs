@@ -26,6 +26,7 @@ impl Spaces {
         name: SpaceName,
     ) -> Result<Workspace> {
         let options = CreationOptions {
+            labels: Default::default(),
             name: Some(name),
             skip_setup: true,
             // Not disposable, so a move of the workspace above carries it.

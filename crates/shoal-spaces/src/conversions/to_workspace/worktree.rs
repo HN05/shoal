@@ -65,6 +65,7 @@ impl Spaces {
         // A disposable chat becomes a disposable workspace, which takes only
         // a new branch.
         let options = CreationOptions {
+            labels: converting.chat.labels.clone(),
             disposable: converting.chat.disposable,
             ..options
         };

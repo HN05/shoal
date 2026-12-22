@@ -2791,6 +2791,12 @@
             }
           ]
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "links": {
           "$ref": "#/$defs/SpaceLinks",
           "default": {

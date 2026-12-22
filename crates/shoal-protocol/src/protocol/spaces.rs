@@ -9,6 +9,8 @@ use crate::{
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceChange {
+    #[serde(default, skip_serializing_if = "crate::labels::Change::is_empty")]
+    pub labels: crate::labels::Change,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<SpaceName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -41,12 +43,16 @@ impl SpaceChange {
     }
 
     pub fn checked(&self) -> anyhow::Result<Self> {
+        self.labels.check(crate::labels::Owner::Space)?;
         if let Some(reason) = &self.reason {
             anyhow::ensure!(!self.add_blocker.is_empty(), "--reason needs --add-blocker");
             crate::progress::validate_line("blocker reasons", reason)?;
         }
         anyhow::ensure!(
-            self.name.is_some() || self.priority.is_some() || self.edits_blockers(),
+            self.name.is_some()
+                || self.priority.is_some()
+                || self.edits_blockers()
+                || !self.labels.is_empty(),
             "no space change requested"
         );
         Ok(Self {

@@ -151,6 +151,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: Option<RepositoryId>,
         NewSpace {
+            labels,
             name,
             parent,
             disposable,
@@ -173,7 +174,7 @@ impl Spaces {
             disposable,
             pooled,
         };
-        self.record_space_without_worktree(daemon, repository, new)
+        self.record_labelled_chat(daemon, repository, new, labels)
             .await
     }
 }

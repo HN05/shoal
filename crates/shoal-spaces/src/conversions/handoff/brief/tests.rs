@@ -30,6 +30,7 @@ fn chat() -> Space {
         started_at: crate::time::UnixTime::now(),
         tmp_dir: None,
         completion: None,
+        labels: Default::default(),
         coordinator_state: None,
         disposable: false,
         repository: Some(crate::model::SpaceRepository::without_worktree(

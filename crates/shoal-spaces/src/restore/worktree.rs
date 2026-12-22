@@ -397,6 +397,7 @@ fn restored_workspace(
         options: crate::protocol::CreationOptions {
             name: Some(kept.name.clone()),
             skip_setup: kept.worktree.setup_skipped || held_by.is_some(),
+            labels: kept.space_labels.cloned().unwrap_or_default(),
             disposable: kept.disposable,
             ..Default::default()
         },
@@ -413,6 +414,7 @@ fn restored_workspace(
 pub(crate) struct Kept<'a> {
     pub(crate) repository: &'a shoal_ids::repository_ids::RepositoryId,
     pub(crate) name: &'a shoal_protocol::space_names::SpaceName,
+    pub(crate) space_labels: Option<&'a shoal_protocol::labels::Labels>,
     pub(crate) worktree: &'a crate::model::KeptWorktree,
     pub(crate) disposable: bool,
 }
@@ -421,6 +423,7 @@ impl<'a> Kept<'a> {
     fn of(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
         Ok(Self {
             repository: removed.repository()?,
+            space_labels: Some(&removed.labels),
             name: &removed.name,
             worktree,
             disposable: removed.disposable,

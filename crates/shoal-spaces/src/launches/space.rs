@@ -153,6 +153,7 @@ impl Spaces {
             ..issue
         });
         let new = NewSpace {
+            labels: launch.labels.clone(),
             name,
             parent: self.parent_space_id(daemon, launch.parent.as_ref()).await?,
             priority: launch.priority,

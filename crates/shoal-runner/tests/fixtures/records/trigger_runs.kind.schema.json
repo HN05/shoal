@@ -313,6 +313,13 @@
             "null"
           ]
         },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "machine": {
           "type": [
             "string",

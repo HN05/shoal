@@ -519,6 +519,7 @@ impl Spaces {
             git_dir: None,
         };
         record.setup_skipped = new.options.skip_setup;
+        record.labels = new.options.labels.clone();
         record.disposable = new.options.disposable;
         let NewWorkspace {
             git_profile,

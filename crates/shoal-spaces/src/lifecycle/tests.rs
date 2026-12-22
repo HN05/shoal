@@ -1981,6 +1981,18 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
         .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
         .await
         .unwrap();
+    let labels = shoal_protocol::labels::Labels::from(["benchmark".into()]);
+    manager
+        .spaces
+        .edit_worktree_labels(
+            workspace.repository.worktree.id.clone(),
+            shoal_protocol::labels::Change {
+                add: labels.clone(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
     hold(&manager, &keeper.id, &workspace).await;
     fs::write(workspace.path.join("unsaved.txt"), "kept").unwrap();
     let unsaved = UnsavedWork::default();
@@ -2035,6 +2047,7 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
 
     let state = manager.store.state();
     let row = shoal_store::spaces::worktree_row(&state, &worktree).expect("the worktree came back");
+    assert_eq!(row.record.labels, labels);
     assert!(row.path.join("unsaved.txt").exists());
     assert_eq!(
         shoal_store::spaces::working_in(&state, &worktree).count(),
@@ -2225,7 +2238,12 @@ async fn restoring_a_worktree_still_here_is_refused() {
         .checkpoint(&*manager, &workspace, cause, None)
         .await
         .unwrap();
-    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    let kept = *crate::restore::records::kept_worktree(
+        &manager.store.state(),
+        &workspace.repository.worktree,
+        checkpoint,
+    )
+    .unwrap();
     (manager.store)
         .write(move |tx| {
             crate::worktree_removals::records::keep(tx, &kept, None);
@@ -2825,7 +2843,12 @@ async fn a_failed_removal_forgets_the_record_of_a_worktree_still_there() {
         .checkpoint(&*manager, &workspace, cause, None)
         .await
         .unwrap();
-    let kept = *crate::restore::records::kept_worktree(&workspace.repository.worktree, checkpoint);
+    let kept = *crate::restore::records::kept_worktree(
+        &manager.store.state(),
+        &workspace.repository.worktree,
+        checkpoint,
+    )
+    .unwrap();
     let keep = |kept: crate::model::KeptWorktree| {
         let store = manager.store.clone();
         async move {

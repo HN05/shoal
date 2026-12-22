@@ -31,8 +31,10 @@ pub(super) fn record_worktree(
     let id = record.repository.worktree.id.clone();
     ensure_worktree_absent(&tx.state(), &id)?;
     let number = worktree_number(&tx.state(), &id);
+    let labels = crate::restore::records::kept_labels(&tx.state(), &record.id, &id);
     record.identify_worktree(id, number);
     let observed = StoredWorkspace {
+        labels,
         observed_branch: record.branch().cloned(),
         ..Default::default()
     };

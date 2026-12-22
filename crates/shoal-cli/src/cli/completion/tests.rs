@@ -136,6 +136,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         started_at: UnixTime::from_seconds(0),
         tmp_dir: None,
         completion: None,
+        labels: Default::default(),
         coordinator_state: None,
         disposable: false,
         hidden: false,

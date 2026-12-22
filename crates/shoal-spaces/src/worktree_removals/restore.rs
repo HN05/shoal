@@ -105,6 +105,7 @@ impl Spaces {
         };
         let worktree = self.kept_removed(&removed)?;
         let kept = Kept {
+            space_labels: None,
             repository: &removed.repository_id,
             name,
             worktree: &worktree,
@@ -201,6 +202,7 @@ impl Spaces {
         let space = self.space(&SpaceSelector::id(opener.space())).await?;
         let worktree = self.kept_removed(removed)?;
         let kept = Kept {
+            space_labels: None,
             repository: &removed.repository_id,
             name: &space.name,
             worktree: &worktree,
@@ -250,6 +252,7 @@ impl Spaces {
             )
         })?;
         Ok(KeptWorktree {
+            labels: removed.labels.clone(),
             checkpoint,
             base: removed.base.clone(),
             head: removed.head.clone(),

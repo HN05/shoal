@@ -21535,6 +21535,33 @@
       "default_agent": "claude",
       "heavy_free": 3,
       "heavy_waiting": 3,
+      "labels": {
+        "linux": [
+          "state"
+        ],
+        "xcode": [
+          "record",
+          "forge",
+          {
+            "config": "built_in_default"
+          },
+          {
+            "config": "shared_config"
+          },
+          {
+            "config": "global_config"
+          },
+          {
+            "config": "worktree_file"
+          },
+          {
+            "config": "shared_repository"
+          },
+          {
+            "config": "local_config"
+          }
+        ]
+      },
       "light_free": true,
       "max_heavy_agents": 3,
       "memory_free": 3,
@@ -33271,5 +33298,122 @@
       "url": "https://git.example.com/owner/repo/actions/runs/2772",
       "workflow": "workflow 7"
     }
-  ]
+  ],
+  [
+    "https://git.example.com/team/repo/issues/8"
+  ],
+  {
+    "entities": [
+      {
+        "kind": "space",
+        "labels": {
+          "ios": [
+            "record"
+          ],
+          "ready": [
+            "state"
+          ]
+        },
+        "selector": "s2"
+      },
+      {
+        "kind": "worktree",
+        "labels": {},
+        "selector": "w3"
+      },
+      {
+        "kind": "repository",
+        "labels": {
+          "ios": [
+            {
+              "config": "built_in_default"
+            },
+            {
+              "config": "shared_config"
+            },
+            {
+              "config": "global_config"
+            },
+            {
+              "config": "worktree_file"
+            },
+            {
+              "config": "shared_repository"
+            },
+            {
+              "config": "local_config"
+            }
+          ]
+        },
+        "selector": "r5"
+      },
+      {
+        "kind": "machine",
+        "labels": {},
+        "selector": "m1"
+      },
+      {
+        "kind": "profile",
+        "labels": {},
+        "selector": "profile.codex"
+      },
+      {
+        "kind": "resource",
+        "labels": {},
+        "selector": "resource.phone"
+      },
+      {
+        "kind": "issue",
+        "labels": {
+          "bug": [
+            "forge"
+          ]
+        },
+        "selector": "r5/i4"
+      },
+      {
+        "kind": "pr",
+        "labels": {},
+        "selector": "r5/pr8"
+      },
+      {
+        "kind": "ci",
+        "labels": {},
+        "selector": "r5/ci6"
+      },
+      {
+        "kind": "thread",
+        "labels": {},
+        "selector": "s2/t1"
+      },
+      {
+        "kind": "alert",
+        "labels": {},
+        "selector": "a5"
+      }
+    ]
+  },
+  {
+    "counts": {
+      "ios": {
+        "repository": 1,
+        "space": 1
+      },
+      "mobile": {
+        "alert": 1,
+        "ci": 1,
+        "issue": 1,
+        "machine": 1,
+        "pr": 1,
+        "profile": 1,
+        "resource": 1,
+        "thread": 1,
+        "worktree": 1
+      }
+    },
+    "entities": [],
+    "partial": [
+      "r1/ci"
+    ]
+  }
 ]

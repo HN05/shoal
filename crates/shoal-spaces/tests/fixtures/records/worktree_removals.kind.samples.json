@@ -19,6 +19,9 @@
     "builds_on": 7,
     "checkpoint": 3,
     "expires_at": 200,
+    "labels": [
+      "benchmark"
+    ],
     "number": 12,
     "removed_at": 20,
     "repository_id": "repo",

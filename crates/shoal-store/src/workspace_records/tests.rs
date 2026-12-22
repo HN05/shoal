@@ -4,6 +4,7 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
     vec![
         StoredWorkspace::default(),
         StoredWorkspace {
+            labels: Default::default(),
             error: Some("setup failed".to_owned()),
             observed_branch: Some(BranchName::from("topic-1")),
             lifecycle_generation: 3,
@@ -17,6 +18,7 @@ pub(super) fn workspaces() -> Vec<StoredWorkspace> {
             removal_directory: None,
         },
         StoredWorkspace {
+            labels: ["ios".to_owned()].into(),
             error: None,
             observed_branch: Some(BranchName::from("topic-2")),
             lifecycle_generation: 0,
@@ -49,7 +51,7 @@ pub(super) fn workspace_rows() -> Vec<WorkspaceRow> {
             "head": {"branch": "topic"},
             "checkout": {"created": {"base": {"commit": a, "reference": "refs/heads/main"},
                 "git_dir": "/git/0"}},
-            "setup_finished": true},
+            "labels": ["ios"], "setup_finished": true},
         {"id": "pinned", "repository_id": "repo", "path": "/work/1", "worktree_number": 2, "state": "failed",
             "head": {"commit": {"commit": b, "made_for": {"ref": "v1"}}},
             "checkout": {"created": {"base": {"commit": b}, "git_dir": "/git/1"}},
