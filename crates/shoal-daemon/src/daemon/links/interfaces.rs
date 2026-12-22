@@ -2,7 +2,7 @@
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_links::daemon::{
     Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, IssueBlockers, Leftovers, Messages,
-    Permissions, Progress, Relay, Repositories, Reviews, Routing, Scope, Settings, Spaces, Usage,
+    Permissions, Progress, Relay, Repositories, Reviews, Scope, Settings, Spaces, Usage,
 };
 
 use crate::daemon::Manager;
@@ -53,10 +53,6 @@ impl Daemon for Manager {
     }
 
     fn relay(&self) -> &dyn Relay {
-        self
-    }
-
-    fn routing(&self) -> &dyn Routing {
         self
     }
 

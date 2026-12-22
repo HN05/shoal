@@ -23,8 +23,8 @@ use crate::{
     Links,
     daemon::{
         Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, IssueBlockers, Leftovers,
-        Messages, Permissions, Progress, Relay, Repositories, Reviews, Routing, Scope, Settings,
-        Spaces, Usage,
+        Messages, Permissions, Progress, Relay, Repositories, Reviews, Scope, Settings, Spaces,
+        Usage,
     },
 };
 
@@ -205,10 +205,6 @@ impl Daemon for StandIn {
     }
 
     fn relay(&self) -> &dyn Relay {
-        &Absent
-    }
-
-    fn routing(&self) -> &dyn Routing {
         &Absent
     }
 

@@ -83,6 +83,122 @@ async fn a_shared_claim_tells_both_agents_and_the_user_once() {
 }
 
 #[tokio::test]
+async fn a_shared_link_commits_its_alerts_before_any_follow_up() {
+    use shoal_forge_types::items::{link::LinkKind, reference::ItemRef};
+    use shoal_links::issue::Sharing;
+    use shoal_protocol::links::issue::Claim;
+    use shoal_store::tree::{OwnAgents, TrackedAgents};
+
+    let fixture = worked(&["first", "second"]).await;
+    let [first, second] = &fixture.workspaces[..] else {
+        unreachable!()
+    };
+    let url = format!("http://{}/team/repo/issues/7", fixture.server.host);
+    let issue = ItemRef::parse_kind(LinkKind::Issue, &url).unwrap();
+    let (links, id) = (fixture.manager.links.clone(), second.id.clone());
+    let follow_ups = (fixture.manager.store)
+        .write(move |tx| {
+            let shared = Assignment {
+                sharing: Sharing::Asked(Claim::Shared),
+                ..Assignment::sole(Actor::Agent)
+            };
+            let agents = (&OwnAgents::default(), &TrackedAgents::default());
+            let line = std::collections::HashSet::new();
+            let (_, follow_ups) = links.assign(tx, &id, &issue, (&shared, &line), agents)?;
+            Ok(follow_ups)
+        })
+        .await
+        .unwrap();
+    // A daemon that stops once the link commits runs none of them.
+    drop(follow_ups);
+
+    let manager = &fixture.manager;
+    assert_eq!(told(manager, second).await.len(), 1);
+    assert_eq!(told(manager, first).await.len(), 1);
+    assert_eq!(users(manager).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_chat_that_shares_the_issue_tells_both_agents() {
+    let fixture = worked(&["first"]).await;
+    let manager = &fixture.manager;
+    let repository = Some(&fixture.repository);
+    let chat = crate::daemon::test_support::chat(manager, "talk", "chat", repository, None).await;
+    let shared = Assignment {
+        sharing: shoal_links::issue::Sharing::Asked(shoal_protocol::links::issue::Claim::Shared),
+        ..Assignment::sole(Actor::Agent)
+    };
+
+    fixture.claim(&chat.id, shared).await.unwrap();
+
+    let unread = (manager.agents)
+        .agent_messages(&**manager, &SpaceSelector::id(&chat.id))
+        .await
+        .unwrap();
+    let mine: Vec<_> = (unread.iter())
+        .filter(|alert| alert.kind == AlertKind::IssueShared)
+        .collect();
+    assert_eq!(mine.len(), 1, "{unread:?}");
+    let theirs = told(manager, &fixture.workspaces[0]).await;
+    assert!(theirs[0].contains("\"talk\""), "{theirs:?}");
+    assert_eq!(users(manager).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_shared_coordinator_on_another_machine_hears_of_the_pair_once() {
+    use shoal_hub::test_support::{held_calls, outbox_len, send_outbox};
+    use shoal_protocol::hub::{
+        link::Call,
+        notices::{Fallback, Notice},
+    };
+
+    let fixture = worked(&["first", "second"]).await;
+    let manager = &fixture.manager;
+    crate::daemon::test_support::away_on_offline_machine(manager, None).await;
+    // The hub's config replaced the fixture's, which names its forge.
+    let host = &fixture.server.host;
+    let config = format!(
+        "[machine.hub]\nenabled = true\n[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"
+    );
+    crate::daemon::test_support::configure(manager, &config).await;
+    let away = shoal_ids::space_ids::SpaceId::from("away".to_owned());
+    let (first, second) = (&fixture.workspaces[0], &fixture.workspaces[1]);
+    let (children, parent) = ([first.id.clone(), second.id.clone()], away.clone());
+    (manager.store)
+        .write(move |tx| {
+            for child in &children {
+                shoal_store::test_support::seeds::parent(tx, child, &parent)?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    fixture.link_shared(second).await;
+
+    assert_eq!(outbox_len(&manager.store.state()), 1);
+    assert!(users(manager).await.is_empty());
+    send_outbox(&manager.hub, &**manager).await;
+    let held = held_calls(&manager.store.state());
+    let [
+        (
+            _,
+            Call::DeliverNotice {
+                notice: Notice::Event { told, fallback },
+                ..
+            },
+        ),
+    ] = held.as_slice()
+    else {
+        panic!("{held:?}");
+    };
+    assert_eq!(told.above, away);
+    let about = told.about.as_ref().map(|about| &about.space);
+    assert_eq!(about, Some(&second.id));
+    assert_eq!(*fallback, Fallback::User);
+}
+
+#[tokio::test]
 async fn a_space_below_the_worker_takes_the_issue_on() {
     let fixture = worked(&["first", "second"]).await;
     let [first, second] = &fixture.workspaces[..] else {

@@ -58,7 +58,9 @@ which decides its recipient as `Notifications::record` does: the
 coordinator, through `send_up_in`, for a kind that goes up the tree and names
 a space, and otherwise the user. It returns the wakes that follow the commit
 and whether space 0 took a new alert, which wakes the followers of the
-user's alerts.
+user's alerts. A writer that decides for itself whether space 0 takes the
+alert sends it up through `send_up_alerted`, with the same results, and
+`daemon_event_receiver` tells it which party one of Shoal's events reaches.
 
 An agent's event in a space without an agent of its own comes from its
 coordinator, which acts there, so the event goes to the party above that one.

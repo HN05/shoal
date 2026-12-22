@@ -151,7 +151,9 @@ impl Manager {
             file_access.clone(),
             forges.clone(),
             operations.clone(),
-            Arc::new(super::links::records::LinkRecords),
+            Arc::new(super::links::records::LinkRecords(
+                coordination_records.clone(),
+            )),
             shared_polls,
         ));
         let repositories = Arc::new(shoal_repositories::Repositories::new(

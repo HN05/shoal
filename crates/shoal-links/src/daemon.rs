@@ -2,13 +2,13 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;
 use shoal_daemon_base::{
-    alerts::{About, Alert, AlertKind, NewAlert, Unread},
+    alerts::{About, Alert, AlertKind, NewAlert, Refused, Unread},
     blockers::{ChangedBlockers, IssueBlockerEdit},
     callers::{
         Caller,
         reach::{Need, Reach},
     },
-    notifications::Coordinators,
+    notifications::{Alerted, Coordinators},
     permitted_actions::Action,
 };
 use shoal_forge::updates::ReviewSync;
@@ -38,7 +38,7 @@ use shoal_protocol::{
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::{
     Read, State, Write,
-    tree::{OwnAgents, Receiver},
+    tree::{OwnAgents, Receiver, TrackedAgents},
 };
 
 use crate::space::LinkSpace;
@@ -56,7 +56,6 @@ pub trait Daemon: Send + Sync {
     fn messages(&self) -> &dyn Messages;
     fn hub(&self) -> &dyn Hub;
     fn relay(&self) -> &dyn Relay;
-    fn routing(&self) -> &dyn Routing;
     fn scope(&self) -> &dyn Scope;
     fn permissions(&self) -> &dyn Permissions;
     fn approvals(&self) -> &dyn Approvals;
@@ -185,6 +184,8 @@ pub trait Settings: Send + Sync {
 pub trait Agents: Send + Sync {
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
 
+    fn tracked_agents(&self) -> BoxFuture<'_, TrackedAgents>;
+
     fn agent_of<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Option<Agent>>;
 
     fn space_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<SpaceAgent>>;
@@ -239,11 +240,6 @@ pub trait Relay: Send + Sync {
         message: String,
         delivery: DeliveryId,
     ) -> BoxFuture<'a, Result<()>>;
-}
-
-#[interface]
-pub trait Routing: Send + Sync {
-    fn coordinator_route<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Receiver>>;
 }
 
 #[interface]
@@ -446,4 +442,34 @@ pub trait ApprovalRecords: Send + Sync {
 #[interface]
 pub trait AlertRecords: Send + Sync {
     fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<()>;
+
+    /// Queue `alert` in `tx` for the agent of the space `id`, which reads it
+    /// once it runs, or say why the space refuses it, recording nothing.
+    fn offer_alert_in(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        alert: &NewAlert,
+    ) -> Result<Result<Alerted, Refused>>;
+
+    /// Record `alert`, one of Shoal's events in the space it names, in `tx`
+    /// for that space's coordinator, which [`Self::coordinator_of`] finds.
+    /// The coordinator may run on another machine. Space 0 takes it, and
+    /// what a coordinator refuses, only when it is `for_user`.
+    fn tell_coordinator_in(
+        &self,
+        tx: &Write<'_>,
+        agents: &TrackedAgents,
+        alert: &NewAlert,
+        for_user: bool,
+    ) -> Result<Alerted>;
+
+    /// The coordinator of the space `id` that Shoal's events in it reach,
+    /// with `agents` those the daemon tracks.
+    fn coordinator_of(
+        &self,
+        db: &Read<'_>,
+        id: &SpaceId,
+        agents: &TrackedAgents,
+    ) -> Result<Receiver>;
 }

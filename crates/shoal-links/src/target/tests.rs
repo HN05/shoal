@@ -32,7 +32,10 @@ async fn assigned(root: &tempfile::TempDir, urls: &[&str]) -> (Arc<Links>, Space
                     &id,
                     &issue,
                     (&assignment, &HashSet::new()),
-                    &shoal_store::tree::OwnAgents::default(),
+                    (
+                        &shoal_store::tree::OwnAgents::default(),
+                        &shoal_store::tree::TrackedAgents::default(),
+                    ),
                 )?);
             }
             Ok(())

@@ -5,7 +5,7 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::Unread;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_links::daemon::{Agents, Messages, SpaceAgent};
-use shoal_store::tree::OwnAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use crate::{
     agent::Agent,
@@ -16,6 +16,10 @@ use crate::{
 impl Agents for Manager {
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         Box::pin(self.agents.own_agents())
+    }
+
+    fn tracked_agents(&self) -> BoxFuture<'_, TrackedAgents> {
+        Box::pin(self.spaces.tracked_agents(self))
     }
 
     fn agent_of<'a>(&'a self, id: &'a ExecutionId) -> BoxFuture<'a, Option<Agent>> {

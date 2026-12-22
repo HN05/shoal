@@ -239,6 +239,14 @@ once. The alert names the issue, the other space's number, name and PR, and
 what made the overlap. A space hears once of each new link that makes an
 overlap. The hub tells the spaces of two machines that work one issue.
 
+The link's writer records these alerts in the link's transaction, from the
+workers and coordinators that transaction reads. A space's own alert waits
+for its agent, which reads it once it runs. A space that refuses one, as
+when its alerts are full, is logged and the others still go. A coordinator on
+another machine gets an event in the hub's outbox, and one that refuses the
+alert leaves it to the user. A link that rolls back thus records no alert,
+and a daemon that stops after the commit has recorded every one.
+
 ## Assignees on the forge
 
 An assigned issue shows on the forge who works it, through its assignees. Every

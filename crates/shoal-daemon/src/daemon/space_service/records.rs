@@ -165,7 +165,8 @@ impl LinkRecords for SpaceRecords {
     }
 
     fn relate_assigned_prs(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()> {
-        shoal_links::pr::relate_assigned(&crate::daemon::links::records::LinkRecords, tx, id)
+        let records = crate::daemon::links::records::LinkRecords(self.coordination.clone());
+        shoal_links::pr::relate_assigned(&records, tx, id)
     }
 
     fn with_assigned_issues(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>> {

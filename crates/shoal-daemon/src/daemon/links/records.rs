@@ -3,18 +3,24 @@
 //! holds, the bases workspaces build on, their conflict checks, the space
 //! tree, approval requests and queued alerts.
 use anyhow::Result;
+use shoal_coordination::alerts::Up;
+use shoal_daemon_base::alerts::Refused;
+use shoal_daemon_base::notifications::{Alerted, Source};
+use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{
     AlertRecords, ApprovalRecords, BaseRecords, ConflictRecords, ProposalKind, ReadyMarkRecords,
     Records, SpaceRecords, TreeRecords,
 };
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
+use shoal_store::tree::{Receiver, TrackedAgents};
 use shoal_store::{Read, State, Write};
 
 use crate::daemon::{
     agent_service::AgentRecords,
     alerts::NewAlert,
     approvals::{self, ApprovalRequest, proposals},
+    coordination_service::CoordinationRecords,
     events::{self, EventKind},
     item_numbers::ItemNumber,
     messages,
@@ -23,8 +29,9 @@ use crate::daemon::{
 };
 use crate::model::EventCause;
 
-/// The records of other subsystems that links read and write.
-pub(crate) struct LinkRecords;
+/// The records of other subsystems that links read and write, with
+/// coordination's records, through which Shoal's alerts go up the tree.
+pub(crate) struct LinkRecords(pub(crate) CoordinationRecords);
 
 impl Records for LinkRecords {
     fn spaces(&self) -> &dyn SpaceRecords {
@@ -174,5 +181,46 @@ impl ApprovalRecords for LinkRecords {
 impl AlertRecords for LinkRecords {
     fn queue_alert_in(&self, tx: &Write<'_>, id: &SpaceId, alert: &NewAlert) -> Result<()> {
         messages::queue_in(tx, &AgentRecords, id, alert).map(drop)
+    }
+
+    fn offer_alert_in(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        alert: &NewAlert,
+    ) -> Result<Result<Alerted, Refused>> {
+        let offered = messages::offer_in(tx, &AgentRecords, id, alert, false)?;
+        Ok(offered.map(|queued| Alerted {
+            wakes: match queued.new {
+                true => Wake::Messages.into(),
+                false => Wakes::default(),
+            },
+            user: false,
+        }))
+    }
+
+    fn tell_coordinator_in(
+        &self,
+        tx: &Write<'_>,
+        agents: &TrackedAgents,
+        alert: &NewAlert,
+        for_user: bool,
+    ) -> Result<Alerted> {
+        let up = Up {
+            alert: alert.clone(),
+            for_user,
+            source: Source::Daemon,
+        };
+        let (_, alerted) = shoal_coordination::alerts::send_up_alerted(tx, &self.0, agents, up)?;
+        Ok(alerted)
+    }
+
+    fn coordinator_of(
+        &self,
+        db: &Read<'_>,
+        id: &SpaceId,
+        agents: &TrackedAgents,
+    ) -> Result<Receiver> {
+        shoal_coordination::alerts::daemon_event_receiver(db, id, agents)
     }
 }

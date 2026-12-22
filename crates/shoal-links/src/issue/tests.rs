@@ -1,7 +1,10 @@
 use shoal_forge_types::items::link::LinkKind;
+use shoal_protocol::alerts::AlertKind;
 use shoal_store::{Store, test_support::seeds};
 
 use super::*;
+use crate::follow_ups::FollowUp;
+use crate::stand_in::alerts::KeptAlerts;
 use crate::stand_in::{StandInRecords, ready_marks::Unmarked, record, service_over};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
@@ -18,6 +21,7 @@ async fn workspace(root: &tempfile::TempDir) -> (Store, Arc<Links>, SpaceId) {
     record(&store, &workspace).await;
     let records = StandInRecords {
         ready_marks: Box::new(Unmarked),
+        alerts: Box::new(KeptAlerts::default()),
         ..StandInRecords::default()
     };
     let links = service_over(root.path(), store.clone(), "", records);
@@ -40,7 +44,7 @@ async fn unlinking_an_issue_wakes_cleanup() {
                 &id,
                 &issue(),
                 (&assignment, &HashSet::new()),
-                &OwnAgents::new([id.clone()], []),
+                (&OwnAgents::new([id.clone()], []), &TrackedAgents::default()),
             )?);
             let (_, follow_ups) = links.unlink(tx, &id, None)?;
             let pending = crate::assignment::pending::items(&tx.state(), &id);
@@ -65,7 +69,10 @@ async fn assigning_an_issue_starts_its_watch() {
                 &owned,
                 &issue(),
                 (&assignment, &HashSet::new()),
-                &OwnAgents::new([owned.clone()], []),
+                (
+                    &OwnAgents::new([owned.clone()], []),
+                    &TrackedAgents::default(),
+                ),
             )?;
             Ok(follow_ups)
         })
@@ -76,48 +83,178 @@ async fn assigning_an_issue_starts_its_watch() {
     assert_eq!(follow_ups, expected);
 }
 
+/// A write that links `ISSUE` to the space `first` alone, then to the space
+/// `second` with `--yes`, as the daemon tracks the agents of `tracked`,
+/// and returns what follows the second link.
+fn share(
+    links: &Links,
+    tx: &Write<'_>,
+    (first, second): (&SpaceId, &SpaceId),
+    tracked: &[SpaceId],
+) -> Result<FollowUps> {
+    let agents = (&OwnAgents::default(), &TrackedAgents::of(tracked));
+    let sole = Assignment::sole(Actor::User);
+    drop(links.assign(tx, first, &issue(), (&sole, &HashSet::new()), agents)?);
+    let shared = Assignment {
+        sharing: Sharing::Asked(Claim::Shared),
+        ..Assignment::sole(Actor::User)
+    };
+    let (_, follow_ups) = links.assign(tx, second, &issue(), (&shared, &HashSet::new()), agents)?;
+    Ok(follow_ups)
+}
+
+fn messages(state: &shoal_store::State, recipient: Option<&SpaceId>) -> Vec<String> {
+    let kept = crate::stand_in::alerts::kept(state, recipient).into_iter();
+    (kept.filter(|(kind, _, _)| *kind == AlertKind::IssueShared))
+        .map(|(_, _, message)| message)
+        .collect()
+}
+
 #[tokio::test]
-async fn sharing_an_issue_another_space_works_tells_both_sides() {
+async fn sharing_an_issue_records_each_sides_alerts_with_the_link() {
     let root = tempfile::tempdir().unwrap();
     let (store, links, first) = workspace(&root).await;
     let second = SpaceId::from("second");
     let (claimer, other) = (second.clone(), first.clone());
-    let (follow_ups, worker) = store
+    let (follow_ups, mine, theirs, users, linked) = store
         .write(move |tx| {
             seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
-            let sole = Assignment::sole(Actor::User);
-            drop(links.assign(
-                tx,
-                &other,
-                &issue(),
-                (&sole, &HashSet::new()),
-                &OwnAgents::default(),
-            )?);
+            let follow_ups = share(&links, tx, (&other, &claimer), &[])?;
+            let state = tx.state();
+            Ok((
+                follow_ups,
+                messages(&state, Some(&claimer)),
+                messages(&state, Some(&other)),
+                messages(&state, None),
+                crate::linked::assigned_urls(&state, &claimer)?,
+            ))
+        })
+        .await
+        .unwrap();
+    assert_eq!(linked, [issue()]);
+    assert!(mine.len() == 1 && mine[0].contains("--yes"), "{mine:?}");
+    assert!(
+        theirs.len() == 1 && theirs[0].contains("\"second\""),
+        "{theirs:?}"
+    );
+    assert_eq!(users.len(), 1, "{users:?}");
+    let alerted = FollowUps::alerted(shoal_daemon_base::notifications::Alerted {
+        wakes: Wake::Messages.into(),
+        user: true,
+    });
+    let expected = FollowUps::call(FollowUp::StartWatches(second, vec![issue()])).and(alerted);
+    assert_eq!(follow_ups, expected);
+}
+
+#[tokio::test]
+async fn repeating_a_shared_link_alerts_nobody_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, links, first) = workspace(&root).await;
+    let second = SpaceId::from("second");
+    let (claimer, other) = (second.clone(), first.clone());
+    let (follow_ups, theirs, users) = store
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
+            drop(share(&links, tx, (&other, &claimer), &[])?);
             let shared = Assignment {
                 sharing: Sharing::Asked(Claim::Shared),
                 ..Assignment::sole(Actor::User)
             };
-            let (_, follow_ups) = links.assign(
-                tx,
-                &claimer,
-                &issue(),
-                (&shared, &HashSet::new()),
-                &OwnAgents::new([claimer.clone()], []),
-            )?;
-            Ok((follow_ups, workers::space_worker(&tx.read(), &other)?))
+            let agents = (&OwnAgents::default(), &TrackedAgents::default());
+            let line = HashSet::new();
+            let (_, follow_ups) = links.assign(tx, &claimer, &issue(), (&shared, &line), agents)?;
+            let state = tx.state();
+            Ok((
+                follow_ups,
+                messages(&state, Some(&other)),
+                messages(&state, None),
+            ))
         })
         .await
         .unwrap();
-    let overlap = Overlap {
-        id: second.clone(),
-        url: issue(),
-        others: vec![worker],
-        sharing: Sharing::Asked(Claim::Shared),
+    let watched = FollowUps::call(FollowUp::StartWatches(second, vec![issue()]));
+    assert_eq!(follow_ups, watched);
+    assert_eq!((theirs.len(), users.len()), (1, 1), "{theirs:?} {users:?}");
+}
+
+#[tokio::test]
+async fn sides_with_their_own_coordinators_alert_each() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, links, first) = workspace(&root).await;
+    let (lead, second) = (SpaceId::from("lead"), SpaceId::from("second"));
+    let (leading, claimer, other) = (lead.clone(), second.clone(), first.clone());
+    let (leads, users) = store
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", leading.as_str(), "lead")?;
+            seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
+            seeds::parent(tx, &claimer, &leading)?;
+            drop(share(
+                &links,
+                tx,
+                (&other, &claimer),
+                std::slice::from_ref(&leading),
+            )?);
+            let state = tx.state();
+            Ok((messages(&state, Some(&leading)), messages(&state, None)))
+        })
+        .await
+        .unwrap();
+    assert_eq!(leads.len(), 1, "{leads:?}");
+    assert_eq!(users, leads);
+}
+
+#[tokio::test]
+async fn a_rolled_back_link_leaves_no_alert() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, links, first) = workspace(&root).await;
+    let second = SpaceId::from("second");
+    let (claimer, other) = (second.clone(), first.clone());
+    let failed = store
+        .write(move |tx| -> Result<()> {
+            seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
+            drop(share(&links, tx, (&other, &claimer), &[])?);
+            anyhow::bail!("the disk is full")
+        })
+        .await;
+    failed.unwrap_err();
+    let state = store.state();
+    assert!(crate::stand_in::alerts::kept(&state, None).is_empty());
+    assert!(crate::stand_in::alerts::kept(&state, Some(&first)).is_empty());
+    assert!(
+        crate::linked::assigned_urls(&state, &first)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_space_that_refuses_its_alert_leaves_the_others() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _, first) = workspace(&root).await;
+    let records = StandInRecords {
+        ready_marks: Box::new(Unmarked),
+        alerts: Box::new(KeptAlerts {
+            refusing: HashSet::from([first.clone()]),
+        }),
+        ..StandInRecords::default()
     };
-    let expected = FollowUps::call(FollowUp::StartWatches(second.clone(), vec![issue()]))
-        .then(FollowUp::DeliverAssignment(second, issue()))
-        .then(FollowUp::TellOverlaps(overlap));
-    assert_eq!(follow_ups, expected);
+    let links = service_over(root.path(), store.clone(), "", records);
+    let second = SpaceId::from("second");
+    let (claimer, other) = (second.clone(), first.clone());
+    let (theirs, mine) = store
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", claimer.as_str(), "second")?;
+            drop(share(&links, tx, (&other, &claimer), &[])?);
+            let state = tx.state();
+            Ok((
+                messages(&state, Some(&other)),
+                messages(&state, Some(&claimer)),
+            ))
+        })
+        .await
+        .unwrap();
+    assert!(theirs.is_empty(), "{theirs:?}");
+    assert_eq!(mine.len(), 1, "{mine:?}");
 }
 
 #[tokio::test]

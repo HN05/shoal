@@ -1,15 +1,14 @@
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::log;
+use shoal_daemon_base::notifications::Alerted;
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::links::issue::Worker;
 
 use crate::{
     Links,
     daemon::Daemon,
     head_statuses::PolledHead,
-    issue::Sharing,
     wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
 };
 
@@ -17,6 +16,8 @@ use crate::{
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
     wakes: Wakes,
+    /// Wake the followers of the user's alerts: space 0 took a new one.
+    user_alerted: bool,
     calls: Vec<FollowUp>,
 }
 
@@ -28,7 +29,6 @@ pub enum FollowUp {
     CancelConflictingRuns(SpaceId, Vec<Conflict>),
     StartWatches(SpaceId, Vec<ItemRef>),
     DeliverAssignment(SpaceId, ItemRef),
-    TellOverlaps(Overlap),
     TellPrEnded(PrEnded),
     PostHeadStatuses(SpaceId, Vec<PolledHead>),
     /// Each PR's reviews belong to its workspace, not to the space that
@@ -36,18 +36,19 @@ pub enum FollowUp {
     SyncReviews(SpaceId, Vec<PolledHead>),
 }
 
-#[derive(Debug, PartialEq)]
-pub struct Overlap {
-    pub id: SpaceId,
-    pub url: ItemRef,
-    pub others: Vec<Worker>,
-    pub sharing: Sharing,
-}
-
 impl FollowUps {
     pub fn wake(wake: Wake) -> Self {
         Self {
             wakes: wake.into(),
+            ..Self::default()
+        }
+    }
+
+    /// What follows an alert the change recorded.
+    pub fn alerted(alerted: Alerted) -> Self {
+        Self {
+            wakes: alerted.wakes,
+            user_alerted: alerted.user,
             calls: Vec::new(),
         }
     }
@@ -70,22 +71,28 @@ impl FollowUps {
 
     pub fn and(mut self, later: Self) -> Self {
         self.wakes = self.wakes | later.wakes;
+        self.user_alerted |= later.user_alerted;
         self.calls.extend(later.calls);
         self
     }
 }
 
 impl Links {
+    /// The wakes go first, so a slow call, such as one to the forge, delays
+    /// no agent's alert the change recorded.
     pub fn follow_up<'a>(
         &'a self,
         daemon: &'a dyn Daemon,
         follow_ups: FollowUps,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
+            if follow_ups.user_alerted {
+                self.notifications.recorded();
+            }
+            self.signals.wake(follow_ups.wakes);
             for call in follow_ups.calls {
                 self.call(daemon, call).await;
             }
-            self.signals.wake(follow_ups.wakes);
         })
     }
 
@@ -103,7 +110,6 @@ impl Links {
             FollowUp::DeliverAssignment(id, item) => {
                 self.deliver_assignment(daemon, &id, &item).await;
             }
-            FollowUp::TellOverlaps(overlap) => self.tell_overlaps(daemon, &overlap).await,
             FollowUp::TellPrEnded(ended) => {
                 crate::wait::pr_ends::tell_coordinator(daemon, &ended).await;
             }

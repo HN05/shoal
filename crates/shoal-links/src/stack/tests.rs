@@ -1,10 +1,7 @@
 use shoal_store::test_support::migrated_with;
 
 use super::*;
-use crate::{
-    daemon::{AlertRecords, BaseRecords},
-    stand_in::StandInRecords,
-};
+use crate::{daemon::BaseRecords, stand_in::StandInRecords};
 
 struct Bases {
     moved: bool,
@@ -23,18 +20,10 @@ impl BaseRecords for Bases {
     }
 }
 
-struct Alerts;
-
-impl AlertRecords for Alerts {
-    fn queue_alert_in(&self, _: &Write<'_>, _: &SpaceId, _: &NewAlert) -> Result<()> {
-        Ok(())
-    }
-}
-
 fn restack(moved: bool, tell: Tell) -> FollowUps {
     let records = StandInRecords {
         bases: Box::new(Bases { moved }),
-        alerts: Box::new(Alerts),
+        alerts: Box::new(crate::stand_in::alerts::KeptAlerts::default()),
         ..StandInRecords::default()
     };
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();

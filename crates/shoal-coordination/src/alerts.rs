@@ -20,7 +20,9 @@ pub use reading::users_alerts;
 pub use routing::{Reader, Recipients, party_from_in};
 pub use sending::{Outgoing, sent_alert};
 pub use sending::{recipient, send_with_files};
-pub use up::{Up, alert_receiver_in, notify_in, send_up_in};
+pub use up::{
+    Up, alert_receiver_in, daemon_event_receiver, notify_in, send_up_alerted, send_up_in,
+};
 
 /// The machine a space moved to places its alerts in an order of its own. The
 /// refusal names no absent space, so the request goes to no other machine.

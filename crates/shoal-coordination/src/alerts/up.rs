@@ -71,7 +71,10 @@ pub fn notify_in(
     }
 }
 
-fn send_up_alerted(
+/// Send `up` as [`send_up_in`] does, for a subsystem that cannot hold
+/// coordination's follow-ups and runs what follows the alert after its own
+/// commit.
+pub fn send_up_alerted(
     tx: &Write<'_>,
     records: &dyn Records,
     agents: &TrackedAgents,
@@ -119,6 +122,16 @@ fn route(db: &Read<'_>, id: &SpaceId, source: Source, agents: &TrackedAgents) ->
         Receiver::Here(party) => Route::Party(party),
         Receiver::Elsewhere(above) => Route::Elsewhere(Onward { above, past_acting }),
     })
+}
+
+/// The receiver of one of Shoal's own events in the space `id`, which
+/// [`send_up_alerted`] sends an alert from [`Source::Daemon`] to.
+pub fn daemon_event_receiver(
+    db: &Read<'_>,
+    id: &SpaceId,
+    agents: &TrackedAgents,
+) -> Result<Receiver> {
+    Ok(nearest_up(db, id, Source::Daemon, agents)?.0)
 }
 
 /// The receiver of an event from `source` that the space `id` sends up,

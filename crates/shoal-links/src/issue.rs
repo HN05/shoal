@@ -9,7 +9,10 @@ pub mod pooled;
 pub mod subjects;
 pub mod workers;
 
-use shoal_store::{Write, tree::OwnAgents};
+use shoal_store::{
+    Write,
+    tree::{OwnAgents, TrackedAgents},
+};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -32,13 +35,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use crate::{
-    Links,
-    assignment::Origin,
-    daemon::Daemon,
-    follow_ups::{FollowUp, FollowUps, Overlap},
-    space::LinkSpace,
-};
+use crate::{Links, assignment::Origin, daemon::Daemon, follow_ups::FollowUps, space::LinkSpace};
 use assignees::Dropped;
 use details::Details;
 use elsewhere::Elsewhere;
@@ -226,9 +223,13 @@ impl Links {
         line: HashSet<SpaceId>,
     ) -> Result<(bool, FollowUps)> {
         let agents = daemon.agents().own_agents().await?;
+        let tracked = daemon.agents().tracked_agents().await;
         let (id, url, links) = (id.to_owned(), url.clone(), self.clone());
         self.store
-            .write(move |tx| links.assign(tx, &id, &url, (&assignment, &line), &agents))
+            .write(move |tx| {
+                let agents = (&agents, &tracked);
+                links.assign(tx, &id, &url, (&assignment, &line), agents)
+            })
             .await
     }
 
@@ -281,13 +282,14 @@ impl Links {
     /// `line` holds the ancestor line's spaces that only the hub's directory
     /// shows. Returns whether the forge has yet to show the link: no assignee
     /// is recorded for it, as for a new one or one whose assignment failed.
+    /// A new link that others work too records their alerts with it.
     pub fn assign(
         &self,
         db: &Write<'_>,
         id: &SpaceId,
         issue: &ItemRef,
         (assignment, line): (&Assignment, &HashSet<SpaceId>),
-        agents: &OwnAgents,
+        (agents, tracked): (&OwnAgents, &TrackedAgents),
     ) -> Result<(bool, FollowUps)> {
         self.records.spaces().ensure_accepts_links(&db.read(), id)?;
         let new = !crate::linked::assigned_urls(&db.state(), id)?.contains(issue);
@@ -306,13 +308,14 @@ impl Links {
         if shared.is_empty() {
             return Ok((fresh, follow_ups));
         }
-        let overlap = Overlap {
-            id: id.clone(),
-            url: issue.clone(),
+        let overlap = overlaps::Overlap {
+            id,
+            url: issue,
             others: shared,
-            sharing: assignment.sharing.clone(),
+            sharing: &assignment.sharing,
         };
-        Ok((fresh, follow_ups.then(FollowUp::TellOverlaps(overlap))))
+        let told = overlaps::tell(db, &*self.records, tracked, overlap)?;
+        Ok((fresh, follow_ups.and(told)))
     }
 
     fn record_assignment(
