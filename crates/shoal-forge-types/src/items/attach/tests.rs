@@ -40,3 +40,15 @@ fn checks_refuse_empty_and_oversized_files() {
     assert!(write("f.webm", MAX_FILE_BYTES + 1).check().is_err());
     assert!(attachment("relative.png", None).check().is_err());
 }
+
+#[test]
+fn checks_refuse_a_file_given_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("g.png");
+    std::fs::write(&path, "x").unwrap();
+    let twice = [
+        attachment(path.to_str().unwrap(), None),
+        attachment(path.to_str().unwrap(), None),
+    ];
+    assert!(check_all(&twice).is_err());
+}

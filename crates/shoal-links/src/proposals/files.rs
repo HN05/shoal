@@ -7,8 +7,7 @@ use std::{
 use anyhow::{Context, Result};
 use shoal_core::shoal_dirs::{Contents, ShoalDir};
 use shoal_daemon_base::{file_copies::keep_copies, log};
-use shoal_forge::items::attach;
-use shoal_forge_types::items::attach::Attachment;
+use shoal_forge_types::items::attach::{Attachment, references};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus},
@@ -41,7 +40,7 @@ impl Links {
             keep_copies(dir.root(), &owner, &text, &originals).map(|copies| copies.attachments)
         })
         .await??;
-        *body = attach::retarget(body, attachments, &copies);
+        *body = references::retarget(body, attachments, &copies);
         *attachments = copies;
         Ok(())
     }

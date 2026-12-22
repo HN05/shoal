@@ -9,11 +9,10 @@ use crate::{
     },
     forge::items::{
         action::{Action, Edit, MilestoneChange},
-        attach::Attachment,
+        attach::{self, Attachment, references},
         comment::CommentEdit,
     },
 };
-use shoal_forge::items::attach;
 
 pub(super) fn pr_edit(edit: PrChanges) -> Result<Edit> {
     Ok(Edit {
@@ -103,7 +102,7 @@ pub(super) fn read_content(
         .and_then(|path| cwd.join(path).parent().map(Path::to_path_buf));
     let text = read_body(body)?.map(|text| {
         let dirs: Vec<&Path> = body_dir.as_deref().into_iter().chain([&*cwd]).collect();
-        attach::resolve_references(&text, &attachments, &dirs)
+        references::resolve_references(&text, &attachments, &dirs)
     });
     Ok((text, attachments))
 }

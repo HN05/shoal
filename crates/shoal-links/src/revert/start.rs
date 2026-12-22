@@ -4,13 +4,12 @@ use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_daemon_base::file_copies::keep_copies;
-use shoal_forge::items::{
-    attach,
-    revert::{RevertRequests, revert_options},
-};
+use shoal_forge::items::revert::{RevertRequests, revert_options};
 use shoal_forge_types::ForgeRepo;
 use shoal_forge_types::capability::Capability;
-use shoal_forge_types::items::{create::PullOptions, link::ItemKind, reference::ItemInput};
+use shoal_forge_types::items::{
+    attach::references, create::PullOptions, link::ItemKind, reference::ItemInput,
+};
 use shoal_forge_types::items::{reference::ItemRef, revert::MergedPull};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
@@ -142,7 +141,7 @@ impl Links {
         })
         .await??;
         if let Some(body) = &mut options.body {
-            *body = attach::retarget(body, &options.attachments, &copies);
+            *body = references::retarget(body, &options.attachments, &copies);
         }
         options.attachments = copies;
         Ok((options, Some(root)))

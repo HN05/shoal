@@ -13,9 +13,8 @@ use super::{
     ApprovalRequest, DecisionStatus, Specification, Target, row,
     store::{by_key, current, ensure_asks, list, retire},
 };
-use crate::forge::items::attach::Attachment;
+use crate::forge::items::attach::{Attachment, references};
 use crate::{item_numbers, store};
-use shoal_forge::items::attach;
 pub use shoal_protocol::approvals::{Duplicate, PR, ProposalDecision};
 
 /// The stored proposal, and whether this call recorded it.
@@ -298,7 +297,7 @@ fn rebase(
     if moved == attachments {
         return false;
     }
-    *body = attach::retarget(body, attachments, &moved);
+    *body = references::retarget(body, attachments, &moved);
     attachments.clone_from_slice(&moved);
     true
 }

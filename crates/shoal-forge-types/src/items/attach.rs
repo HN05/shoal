@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -112,6 +112,21 @@ impl Attachment {
         Ok(())
     }
 }
+
+pub fn check_all(attachments: &[Attachment]) -> Result<()> {
+    for (index, attachment) in attachments.iter().enumerate() {
+        attachment.check()?;
+        if attachments[..index]
+            .iter()
+            .any(|other| other.path == attachment.path)
+        {
+            bail!("{} is attached twice", attachment.path.display());
+        }
+    }
+    Ok(())
+}
+
+pub mod references;
 
 #[cfg(test)]
 mod tests;
