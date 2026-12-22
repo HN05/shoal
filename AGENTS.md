@@ -185,4 +185,4 @@ An audit authorizes only the workers its rule specifies. Existing CI, review
 automation and background commands are exempt.
 
 Use `agent-browser` for browser work. Read `agent-browser skills get core`
-first. Use Playwright only through existing repository commands.
+first.
