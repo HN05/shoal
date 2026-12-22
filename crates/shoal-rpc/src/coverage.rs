@@ -355,6 +355,7 @@ coverage! {
         HoldList => Planned,
     }
     Overview(OverviewMethod) {
+        ViewLabels => Planned,
         ViewOverview => Planned,
         ViewSection => Planned,
     }

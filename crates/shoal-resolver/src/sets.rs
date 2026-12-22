@@ -13,12 +13,29 @@ use shoal_protocol::refusal::{Reason, Refusal};
 mod chains;
 pub(crate) mod graph;
 mod pages;
-pub(crate) mod states;
+pub mod states;
 pub(crate) mod steps;
 
 use chains::Elsewhere;
 pub(crate) use graph::{Candidate, Graph, Shared};
 use steps::Stepping;
+
+pub async fn whole_selectors(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    context: Option<&SpaceId>,
+    selectors: &[Query],
+) -> Result<(Vec<Selector>, Vec<String>)> {
+    let found = paged(daemon, caller, context, selectors, &Page::default()).await?;
+    Ok((
+        found
+            .shown
+            .into_iter()
+            .map(|candidate| candidate.selector)
+            .collect(),
+        found.partial,
+    ))
+}
 
 pub async fn resolve_set(
     daemon: &dyn Daemon,

@@ -388,6 +388,7 @@ response_bodies! {
     StatusLines(Box<crate::status_lines::StatusLines>),
     SelectorCandidates(Vec<crate::entities::Candidate>),
     Overview(Box<crate::sections::Overview>),
+    EntityLabels(crate::labels::Report),
     Section(Box<crate::sections::Content>),
     LocatedSpaces(Vec<crate::model::Located>),
     SpacesEverywhere(Vec<crate::model::EverywherePart>),

@@ -47,3 +47,20 @@ pub async fn section(
     let content: Box<Content> = request(daemon, method).await?;
     Ok(*content)
 }
+
+pub async fn labels(
+    daemon: &impl Daemon,
+    query: shoal_protocol::labels::Query,
+    space: Option<SpaceSelector>,
+    directory: Option<std::path::PathBuf>,
+) -> Result<shoal_protocol::labels::Report> {
+    request(
+        daemon,
+        OverviewMethod::ViewLabels {
+            query,
+            space,
+            directory,
+        },
+    )
+    .await
+}
