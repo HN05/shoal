@@ -209,7 +209,7 @@ async fn delete_checked(
     let mut deleted = Vec::new();
     for branch in doomed {
         let (name, head) = (&branch.branch.name, &branch.branch.head);
-        git::remote_deletion::delete_at(&url, name, (head, &login), inherited).await?;
+        git::leased_push::delete_at(&url, name, (head, &login), inherited).await?;
         deleted.push(DeletedBranch {
             name: name.clone(),
             head: head.clone(),

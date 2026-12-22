@@ -1,0 +1,220 @@
+use super::*;
+use crate::test_support::{git, git_with_identity};
+
+async fn moved_after_its_check(format: &str) {
+    let root = tempfile::tempdir().unwrap();
+    let (work, remote) = (root.path().join("work"), root.path().join("remote.git"));
+    let (work_path, path) = (work.to_str().unwrap(), remote.to_str().unwrap());
+    let url = &format!("file://{path}");
+    let object_format = format!("--object-format={format}");
+    git(root.path(), &["init", "--quiet", &object_format, work_path]);
+    git(
+        root.path(),
+        &["init", "--quiet", "--bare", &object_format, path],
+    );
+    let push = |file: &str| {
+        std::fs::write(work.join(file), "text\n").unwrap();
+        git(&work, &["add", file]);
+        git_with_identity(&work, &["commit", "--quiet", "-m", file]);
+        git(&work, &["push", "--quiet", url, "HEAD:refs/heads/topic"]);
+        CommitId::from(git(&work, &["rev-parse", "HEAD"]).trim())
+    };
+    let checked = push("first");
+    let pushed = push("later");
+    let login = GitLogin {
+        username: "token",
+        password: "secret".into(),
+    };
+    let topic = BranchName::from("topic");
+
+    let refused = delete_at(url, &topic, (&checked, &login), &Default::default())
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("moved"), "{refused:#}");
+    let kept = git(&remote, &["rev-parse", "refs/heads/topic"]);
+    assert_eq!(CommitId::from(kept.trim()), pushed);
+    delete_at(url, &topic, (&pushed, &login), &Default::default())
+        .await
+        .unwrap();
+    assert_eq!(git(&remote, &["branch", "--list", "topic"]), "");
+}
+
+#[tokio::test]
+async fn a_sha1_branch_that_moved_after_its_check_is_kept() {
+    moved_after_its_check("sha1").await;
+}
+
+#[tokio::test]
+async fn a_sha256_branch_that_moved_after_its_check_is_kept() {
+    moved_after_its_check("sha256").await;
+}
+
+#[tokio::test]
+async fn git_leaves_out_the_git_variables_the_process_inherits() {
+    let inherited = crate::env::Environment::from_iter([
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", "url.file:///decoy.git.insteadOf"),
+        ("GIT_CONFIG_VALUE_0", "file:///remote.git"),
+        ("LANG", "C.UTF-8"),
+    ]);
+    let scratch = Scratch::create("file:///remote.git", "sha1", &inherited)
+        .await
+        .unwrap();
+    let push = scratch.git();
+    let removed: Vec<_> = (push.as_std().get_envs())
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| name.to_string_lossy().into_owned())
+        .collect();
+    scratch.close().await.unwrap();
+    for name in ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"] {
+        assert!(removed.iter().any(|removed| removed == name), "{removed:?}");
+    }
+    assert!(
+        !removed.iter().any(|removed| removed == "LANG"),
+        "{removed:?}"
+    );
+}
+
+struct Remote {
+    _root: tempfile::TempDir,
+    work: std::path::PathBuf,
+    bare: std::path::PathBuf,
+    url: String,
+}
+
+impl Remote {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let (work, bare) = (root.path().join("work"), root.path().join("remote.git"));
+        git(root.path(), &["init", "--quiet", work.to_str().unwrap()]);
+        git(
+            root.path(),
+            &["init", "--quiet", "--bare", bare.to_str().unwrap()],
+        );
+        let url = format!("file://{}", bare.display());
+        Self {
+            _root: root,
+            work,
+            bare,
+            url,
+        }
+    }
+
+    /// A commit only the work repository holds.
+    fn commit(&self, file: &str) -> CommitId {
+        std::fs::write(self.work.join(file), "text\n").unwrap();
+        git(&self.work, &["add", file]);
+        git_with_identity(&self.work, &["commit", "--quiet", "-m", file]);
+        CommitId::from(git(&self.work, &["rev-parse", "HEAD"]).trim())
+    }
+
+    async fn push(&self, updates: &[RefUpdate]) -> UpdateOutcome {
+        let login = GitLogin {
+            username: "token",
+            password: "secret".into(),
+        };
+        update_at(&self.url, &self.work, updates, &login, &Default::default())
+            .await
+            .unwrap()
+    }
+
+    async fn update(&self, expected: Option<&CommitId>, new: Option<&CommitId>) -> UpdateOutcome {
+        self.push(&[queue_update(expected, new)]).await
+    }
+
+    fn at(&self, reference: &str) -> Option<CommitId> {
+        let listed = git(
+            &self.bare,
+            &["for-each-ref", "--format=%(objectname)", reference],
+        );
+        (!listed.trim().is_empty()).then(|| CommitId::from(listed.trim()))
+    }
+
+    fn branch(&self) -> Option<CommitId> {
+        self.at(QUEUE)
+    }
+}
+
+const QUEUE: &str = "refs/heads/queue";
+const RECORD: &str = "refs/shoal/queue";
+
+fn queue_update(expected: Option<&CommitId>, new: Option<&CommitId>) -> RefUpdate {
+    update_of(QUEUE, expected, new)
+}
+
+fn update_of(reference: &str, expected: Option<&CommitId>, new: Option<&CommitId>) -> RefUpdate {
+    RefUpdate {
+        reference: reference.to_owned(),
+        expected: expected.cloned(),
+        new: new.cloned(),
+    }
+}
+
+fn moved() -> UpdateOutcome {
+    UpdateOutcome::Moved(vec![QUEUE.to_owned()])
+}
+
+#[tokio::test]
+async fn an_update_moves_the_branch_only_from_the_expected_commit() {
+    let remote = Remote::new();
+    let (first, second, third) = (remote.commit("a"), remote.commit("b"), remote.commit("c"));
+
+    assert_eq!(
+        remote.update(None, Some(&first)).await,
+        UpdateOutcome::Updated
+    );
+    assert_eq!(remote.branch(), Some(first.clone()));
+    assert_eq!(remote.update(None, Some(&second)).await, moved());
+    assert_eq!(remote.update(Some(&second), Some(&third)).await, moved());
+    assert_eq!(remote.branch(), Some(first.clone()));
+
+    assert_eq!(
+        remote.update(Some(&first), Some(&third)).await,
+        UpdateOutcome::Updated
+    );
+    assert_eq!(remote.branch(), Some(third.clone()));
+    assert_eq!(remote.update(Some(&first), None).await, moved());
+    assert_eq!(remote.branch(), Some(third.clone()));
+    assert_eq!(
+        remote.update(Some(&third), None).await,
+        UpdateOutcome::Updated
+    );
+    assert_eq!(remote.branch(), None);
+    assert_eq!(remote.update(Some(&third), None).await, moved());
+}
+
+#[tokio::test]
+async fn refs_of_one_push_move_together_or_not_at_all() {
+    let remote = Remote::new();
+    let (first, second) = (remote.commit("a"), remote.commit("b"));
+    let both = [
+        queue_update(None, Some(&first)),
+        update_of(RECORD, None, Some(&first)),
+    ];
+    assert_eq!(remote.push(&both).await, UpdateOutcome::Updated);
+
+    let one_stale = [
+        queue_update(Some(&second), Some(&second)),
+        update_of(RECORD, Some(&first), Some(&second)),
+    ];
+    assert_eq!(remote.push(&one_stale).await, moved());
+    assert_eq!(
+        (remote.at(QUEUE), remote.at(RECORD)),
+        (Some(first.clone()), Some(first))
+    );
+}
+
+#[tokio::test]
+async fn a_ref_at_its_new_commit_counts_as_updated_whatever_was_expected() {
+    let remote = Remote::new();
+    let (first, second) = (remote.commit("a"), remote.commit("b"));
+    assert_eq!(
+        remote.update(None, Some(&first)).await,
+        UpdateOutcome::Updated
+    );
+    assert_eq!(
+        remote.update(Some(&second), Some(&first)).await,
+        UpdateOutcome::Updated
+    );
+    assert_eq!(remote.branch(), Some(first));
+}

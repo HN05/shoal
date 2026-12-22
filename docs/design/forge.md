@@ -2,8 +2,8 @@
 
 This file covers `shoal-forge` and the forge data and logins of
 `shoal-forge-types`: which forge serves a host, the accounts requests act as,
-item references, forge reads and writes, branch deletion and other
-repositories. The [issues reference](../reference/issues.md) says what
+item references, forge reads and writes, leased branch updates, branch
+deletion and other repositories. The [issues reference](../reference/issues.md) says what
 the `issue`, `pr` and `forge` commands do.
 
 ## Requests through the daemon
@@ -593,6 +593,30 @@ maps an upload URL to the API route for the same file. It reads that route with
 the host's token, like every other GitLab request. Bitbucket's files need a
 browser session, so it has no downloads.
 
+## Leased branch updates
+
+Shoal changes refs on the forge with a Git push over HTTPS as an account,
+leased at the commits the caller read. The push creates, moves or deletes each
+ref only while the ref still holds its commit, or is still absent before it is
+created. A push of several refs is atomic: when one ref moved, the forge
+changes none. A push of one ref leaves out `--atomic`, which a forge may not
+offer. The forge checks the leases as it updates the refs, so of two machines
+that push at once, the second learns which refs moved. The forges' APIs cannot
+do this, since they delete a branch by name. Git leaves a ref that already
+holds its new commit as it is, whatever commit the caller expected, and
+reports it updated. A caller that must know a push saw its expected commits
+therefore changes at least one ref in every push.
+
+The push runs in a scratch repository and reads no Git configuration, `.netrc`
+or inherited `GIT_` variables, which could send it elsewhere or as someone
+else. The scratch repository reads the local repository's objects through its
+alternates, so the push sends the commits the forge lacks without copying the
+repository. The token reaches Git on standard input and stays in Git's
+credential cache for that host alone, never in a file, the environment or
+argv.
+
+Branch deletion and the merge queue's pushes use it.
+
 ## Branch deletion
 
 `shoal branch delete` deletes branches on the forge. The daemon runs it for a
@@ -600,12 +624,10 @@ chat as for a workspace, since a chat has no `git push --delete`. The `push`
 permission governs it as it governs a pushed deletion, with one `"propose"`
 request per branch, bound to the commit the branch points to.
 
-The daemon deletes each branch with a Git push over HTTPS as the caller's
-account, leased at that commit. The lease makes the forge keep a branch that a
-push moved after the checks. The forges' APIs cannot, since they delete a branch
-by name. The token reaches
-Git on standard input and stays in Git's credential cache for that host alone,
-never in a file, the environment or argv.
+The daemon deletes each branch with a
+[leased branch update](#leased-branch-updates) as the caller's account, leased
+at that commit. The lease makes the forge keep a branch that a push moved after
+the checks.
 
 The daemon checks every named branch before it deletes any.
 [Delete branches](../reference/branches.md#delete-branches) lists what it

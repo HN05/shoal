@@ -21,6 +21,7 @@ pub mod files;
 pub mod fold;
 pub mod fork_head;
 pub mod ignored;
+pub mod leased_push;
 pub mod left_out;
 pub mod merge;
 pub mod merge_into;
@@ -55,7 +56,6 @@ pub(crate) mod refs;
 mod remotes;
 pub(crate) use remotes::{RemoteUrls, config_values, fetched_into, remote_urls};
 pub use remotes::{configured_remote_url, remote_names, remote_push_urls, remote_url};
-pub mod remote_deletion;
 pub mod revert;
 pub(crate) mod scratch;
 pub mod seed;
@@ -374,12 +374,14 @@ pub(crate) fn porcelain_push_args(
     url: &str,
     refspecs: &[String],
     leases: &[(&str, &str)],
+    options: &[&str],
 ) -> Vec<String> {
     let mut args = vec![
         "push".to_owned(),
         "--porcelain".into(),
         "--no-verify".into(),
     ];
+    args.extend(options.iter().map(|&option| option.to_owned()));
     for (destination, expected) in leases {
         args.push(format!("--force-with-lease={destination}:{expected}"));
     }

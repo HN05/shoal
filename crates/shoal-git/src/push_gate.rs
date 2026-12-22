@@ -369,7 +369,7 @@ pub async fn porcelain_push(
     (refspecs, leases): (&[String], &[(&str, &str)]),
     env: &Environment,
 ) -> io::Result<String> {
-    let child = git(&super::porcelain_push_args(url, refspecs, leases), env)
+    let child = git(&super::porcelain_push_args(url, refspecs, leases, &[]), env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
