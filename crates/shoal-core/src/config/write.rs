@@ -5,7 +5,12 @@ use std::{fs, path::PathBuf};
 use anyhow::{Context, Result};
 
 use super::{Config, PACKAGED, Shared};
-use crate::{config_file, config_file::edits::Change, fsutil, paths::Paths};
+use crate::{
+    config_file,
+    config_file::edits::{Change, Edits},
+    fsutil,
+    paths::Paths,
+};
 
 impl Config {
     /// Write the commented template unless a config file already exists.
@@ -24,6 +29,10 @@ impl Config {
     }
 
     pub fn edit(paths: &Paths, changes: &[Change]) -> Result<(PathBuf, Option<PathBuf>)> {
+        Self::apply_edits(paths, &Edits::Settings(changes.to_vec()))
+    }
+
+    pub fn apply_edits(paths: &Paths, changes: &Edits) -> Result<(PathBuf, Option<PathBuf>)> {
         // Each file's edits check it against the other, which no edit may
         // change meanwhile.
         let _locks = lock_global_files(paths)?;
@@ -41,12 +50,17 @@ impl Config {
         let own = fsutil::read_optional(&own)
             .with_context(|| format!("read {}", own.display()))?
             .unwrap_or_default();
-        config_file::edit_held(Shared::path(paths), changes, |edited| {
-            let shared = Shared::parse(edited, paths).context("invalid edited shared config")?;
-            Self::parse_over(&own, &shared, paths)
-                .map(drop)
-                .context("the edited shared config does not combine with this machine's config")
-        })
+        config_file::edit_held(
+            Shared::path(paths),
+            &Edits::Settings(changes.to_vec()),
+            |edited| {
+                let shared =
+                    Shared::parse(edited, paths).context("invalid edited shared config")?;
+                Self::parse_over(&own, &shared, paths)
+                    .map(drop)
+                    .context("the edited shared config does not combine with this machine's config")
+            },
+        )
     }
 
     pub fn install_named(paths: &Paths, name: &str) -> Result<(PathBuf, Option<PathBuf>)> {

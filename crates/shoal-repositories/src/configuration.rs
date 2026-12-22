@@ -11,6 +11,7 @@ use shoal_core::{
         self, Config, Effective,
         repo::{ConfigLayers, Rejected, RepoConfig},
     },
+    config_file::edits::Edits,
     fsutil::off_runtime,
     repository::Selector,
 };
@@ -49,6 +50,17 @@ impl Repositories {
         selector: impl Into<Selector>,
         shared: bool,
         changes: Vec<shoal_core::config_file::edits::Change>,
+    ) -> Result<LocalConfigEdit> {
+        self.apply_config_edits(daemon, selector, shared, Edits::Settings(changes))
+            .await
+    }
+
+    pub async fn apply_config_edits(
+        &self,
+        daemon: &dyn Daemon,
+        selector: impl Into<Selector>,
+        shared: bool,
+        changes: Edits,
     ) -> Result<LocalConfigEdit> {
         let _registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;

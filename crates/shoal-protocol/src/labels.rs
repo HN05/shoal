@@ -137,6 +137,28 @@ impl Owner {
     }
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Change {
+    pub add: Labels,
+    pub remove: Labels,
+}
+
+impl Change {
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.remove.is_empty()
+    }
+
+    pub fn check(&self, owner: Owner) -> anyhow::Result<()> {
+        owner.check(&self.add)?;
+        owner.check(&self.remove)
+    }
+
+    pub fn apply(&self, labels: &mut Labels) {
+        labels.extend(self.add.iter().cloned());
+        labels.retain(|label| !self.remove.contains(label));
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
@@ -178,3 +200,6 @@ impl Sources {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
