@@ -2434,7 +2434,9 @@ while it prepared could take the room it saw.
 
 The machine keeps the hub's offer of the pooled tasks it takes in memory. It
 reads it again every few seconds, and at once when the hub says its pool
-changed, which wakes admission.
+changed, which wakes admission. The hub offers a machine nothing until a
+report on its current link describes its capacity, so that first report
+changes the pool too, as when a machine joins or reconnects.
 
 Admission weighs a pooled start by its mode, as it does a launch of its own.
 A start that names no mode takes the one its item's labels call for under

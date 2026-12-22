@@ -371,8 +371,7 @@ impl Hub {
         let notice_floor = crate::notices::floor(&self.store.state());
         let mut numbering = match sink {
             Sink::Hub(own) => {
-                self.capacities
-                    .keep((own, None), &report, capacity, medians);
+                self.keep_capacity((own, None), &report, capacity, medians);
                 let held = (held, repositories);
                 (self.record_report(daemon, (own, report, notice_floor), held, heard)).await?
             }

@@ -132,8 +132,7 @@ impl Hub {
                 let report = report.on_hub_clock(arrived(sent_at));
                 let out_of_risk = capacity.as_ref().is_some_and(|capacity| !capacity.at_risk);
                 if let Some(link) = self.links.serving(&member.id, calls) {
-                    self.capacities
-                        .keep((&member.id, Some(link)), &report, capacity, medians);
+                    self.keep_capacity((&member.id, Some(link)), &report, capacity, medians);
                     if out_of_risk {
                         self.forget_packages_out_of_risk(&member.id).await;
                     }

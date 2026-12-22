@@ -248,6 +248,29 @@ async fn a_machine_whose_link_opened_again_is_undescribed_until_it_reports_there
 }
 
 #[tokio::test]
+async fn a_machine_s_first_capacity_on_each_link_changes_the_pool() {
+    use shoal_core::config::Config;
+
+    use crate::stand_in;
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let desk = shoal_ids::member_ids::MemberId::from("desk".to_owned());
+    let mut changes = hub.pool_changes.watch();
+    let report = Report::Whole(Vec::new());
+    let mut kept_on = |link: Option<u64>| {
+        hub.keep_capacity((&desk, link), &report, Some(own_capacity()), None);
+        let changed = changes.has_changed().unwrap();
+        changes.mark_unchanged();
+        changed
+    };
+    assert_eq!(
+        [kept_on(Some(1)), kept_on(Some(1)), kept_on(Some(2))],
+        [true, false, true]
+    );
+}
+
+#[tokio::test]
 async fn the_hub_keeps_why_a_machine_is_undescribed_until_a_report_with_its_capacity() {
     use shoal_core::config::Config;
     use shoal_protocol::hub::placement::{Unreportable, Unreported};

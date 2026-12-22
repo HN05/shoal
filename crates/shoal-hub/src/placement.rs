@@ -52,6 +52,12 @@ struct Reported {
     unreported: OnLinks<Unreported>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kept {
+    FirstDescription,
+    Update,
+}
+
 impl Capacities {
     pub fn keep(
         &self,
@@ -59,15 +65,21 @@ impl Capacities {
         report: &Report,
         capacity: Option<Capacity>,
         medians: Option<Medians>,
-    ) {
+    ) -> Kept {
         let mut reported = self.reported.lock().unwrap();
         self.kept.send_modify(|kept| *kept += 1);
         let whole = matches!(report, Report::Whole(_));
+        let undescribed = on_link(&reported.capacities, member, link).is_none();
+        let kept = match capacity.is_some() && undescribed {
+            true => Kept::FirstDescription,
+            false => Kept::Update,
+        };
         if capacity.is_some() {
             reported.unreported.remove(member);
         }
         replace(&mut reported.capacities, (member, link), capacity, whole);
         replace(&mut reported.medians, (member, link), medians, whole);
+        kept
     }
 
     /// A machine whose link opened again is
@@ -152,6 +164,20 @@ fn replace<T>(
 }
 
 impl Hub {
+    /// The pool offers an undescribed machine nothing, so its first
+    /// capacity on a link changes the offers.
+    pub(crate) fn keep_capacity(
+        &self,
+        on: (&MemberId, Option<u64>),
+        report: &Report,
+        capacity: Option<Capacity>,
+        medians: Option<Medians>,
+    ) {
+        if self.capacities.keep(on, report, capacity, medians) == Kept::FirstDescription {
+            self.pool_changed();
+        }
+    }
+
     pub async fn place(
         &self,
         daemon: &dyn Daemon,

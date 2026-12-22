@@ -35,6 +35,13 @@ impl Default for Changes {
     }
 }
 
+impl Changes {
+    #[cfg(test)]
+    pub(crate) fn watch(&self) -> watch::Receiver<u64> {
+        self.0.subscribe()
+    }
+}
+
 impl Hub {
     pub async fn pool_offers(&self) -> Result<Vec<Offer>> {
         let claimed = claims::all(&self.store.state());
