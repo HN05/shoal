@@ -109,6 +109,9 @@ pub struct SpaceLine {
     pub chat: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::config::modes::ModeName>,
+    /// The profile its agent runs, or ran last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::agent::Agent>,
     pub status: ListStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<Selector>,

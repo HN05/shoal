@@ -10,6 +10,7 @@ fn space_line() -> StatusLine {
             name: "Store change log rollout".into(),
             chat: true,
             mode: None,
+            agent: None,
             status: ListStatus::Working,
             machine: Some("m1".parse().unwrap()),
             prs: Vec::new(),

@@ -42,6 +42,7 @@ pub(super) fn here(
         chat: space.worktree().is_none(),
         mode: space.mode.clone(),
         priority: shoal_spaces::spaces::priority::current(state, &space.id),
+        agent: space.agent.clone(),
         blockers: blockers(space.progress.as_ref()),
         reported: None,
     })
@@ -116,6 +117,7 @@ pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> S
         chat: space.worktree.is_none(),
         mode: space.mode.clone(),
         priority: space.priority.unwrap_or_default(),
+        agent: space.running.clone(),
         blockers: blockers(space.progress.as_ref()),
         reported: Some(Reported {
             threads: space.threads.clone(),

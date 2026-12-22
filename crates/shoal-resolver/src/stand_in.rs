@@ -109,6 +109,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         chat: false,
         mode: None,
         priority: shoal_protocol::priority::Priority::default(),
+        agent: None,
         blockers: Vec::new(),
         reported: None,
     }

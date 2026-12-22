@@ -29,6 +29,7 @@ fn space(name: &str, prs: Vec<LinkedPr>, blockers: Vec<Blocking>) -> Line {
         name: name.into(),
         chat: false,
         mode: None,
+        agent: None,
         status: ListStatus::Working,
         machine: Some("m1".parse().unwrap()),
         prs,
@@ -53,6 +54,23 @@ fn a_space_line_names_its_machine_prs_and_blockers() {
     assert_eq!(
         rendered(vec![line]),
         ["s14  Pack old history  working · m1 · pr4652 open, checks passed · blocked by i4622"]
+    );
+}
+
+#[test]
+fn a_space_line_names_its_agent_s_profile_after_its_mode() {
+    let Line::Space(line) = space("Plan the rollout", Vec::new(), Vec::new()) else {
+        unreachable!("space builds a space line");
+    };
+    let line = Line::Space(SpaceLine {
+        mode: Some(ModeName::PLAN),
+        agent: Some("claude-work".into()),
+        machine: None,
+        ..line
+    });
+    assert_eq!(
+        rendered(vec![status_line("s3", line)]),
+        ["s3  Plan the rollout  plan · claude-work · working"]
     );
 }
 

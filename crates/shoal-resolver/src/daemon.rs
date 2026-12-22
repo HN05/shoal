@@ -74,6 +74,8 @@ pub struct SpaceFacts {
     pub chat: bool,
     pub mode: Option<shoal_protocol::config::modes::ModeName>,
     pub priority: shoal_protocol::priority::Priority,
+    /// The profile its agent runs, or ran last.
+    pub agent: Option<shoal_protocol::agent::Agent>,
     /// What its progress records as blocking it or one of its steps.
     pub blockers: Vec<RecordedBlocker>,
     /// None for this machine's spaces, whose threads and approval requests

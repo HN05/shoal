@@ -105,6 +105,7 @@ fn space_state(space: &SpaceLine, palette: Palette) -> String {
     };
     let mode = space.mode.as_ref().filter(|mode| **mode != default_mode);
     parts.extend(mode.map(ToString::to_string));
+    parts.extend(space.agent.as_ref().map(ToString::to_string));
     parts.push(palette.paint(space.status.style(), space.status.to_string()));
     parts.extend(space.machine.map(|machine| machine.to_string()));
     parts.extend(space.prs.iter().map(|pr| linked_pr(pr, palette)));

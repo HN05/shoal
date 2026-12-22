@@ -11009,6 +11009,16 @@
     },
     "SpaceLine": {
       "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Agent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "blockers": {
           "items": {
             "$ref": "#/$defs/Blocking"

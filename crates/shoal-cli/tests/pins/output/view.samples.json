@@ -1768,6 +1768,7 @@
   {
     "line": {
       "line": {
+        "agent": "claude-work",
         "blockers": [
           {
             "kind": "entity",

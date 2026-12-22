@@ -31,6 +31,7 @@ impl Describing<'_> {
             name: facts.name.clone(),
             chat: facts.chat,
             mode: facts.mode.clone(),
+            agent: facts.agent.clone(),
             status: facts.status,
             machine,
             prs,

@@ -242,6 +242,7 @@
     "lines": [
       {
         "line": {
+          "agent": "claude-work",
           "blockers": [
             {
               "kind": "entity",
