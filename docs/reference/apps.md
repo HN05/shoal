@@ -382,8 +382,18 @@ method covers what it does:
 | `shoal.send(t, "Yes", attach=[f])` | `shoal.rpc.threads.post(t, text="Yes", attach=[NewFile(path=f)])` |
 | `shoal.send(t, "Pick", choice=[a, b])` | `shoal.rpc.threads.post(t, text="Pick", offer=OfferChoices(choices=[a, b]))` |
 | `shoal.send(t, "Yes", wait=True)` | `post`, then `shoal.rpc.threads.await_post(t, after=posted.posts[-1].id)` |
+| `shoal.progress("Testing")` | `shoal.rpc.progress.set_status(status="Testing")` |
+| `shoal.progress(steps=True, stdin=plan)` | `shoal.rpc.progress.set_steps([NewStep(name="Test", state=StepState.PENDING)])` |
+| `shoal.progress(add_blocker="i42", reason=r)` | `shoal.rpc.progress.add_blocker("i42", reason=r)` |
+| `shoal.progress()` | `shoal.rpc.progress.show()` |
+| `shoal.done(summary=s)` | `shoal.rpc.assignments.done(summary=s)` |
+| `shoal.done(undo=True)` | `shoal.rpc.assignments.undo_done()` |
+| `shoal.sleep()` | `shoal.rpc.sleep.set(SleepModeTurn())` |
+| `shoal.sleep(undo=True)` | `shoal.rpc.sleep.set(SleepModeAwake())` |
+| `shoal.sleep(for_="20m")` | `shoal.rpc.sleep.set(SleepModeTurn(timer=WakeTimer(at=int(time.time()) + 1200)))` |
 
-`Outcome`, `NewFile` and the `Recipients` and `Offer` classes come from
+`Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer` and the
+`Recipients`, `Offer` and `SleepMode` classes come from
 `shoal.rpc.types`. An agent's turn-final message, `send(in_chat=True)`,
 stays with the CLI, since a script has no turn. Where a function took `pr=` or
 `issue=` to name a space, name the space itself, such as `s12`, or `.` for

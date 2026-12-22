@@ -141,8 +141,8 @@ class Calls(unittest.TestCase):
         self.assertIsInstance(shoal.run(args=[]), list)
 
     def test_a_command_reads_the_stdin_it_is_given(self):
-        self.prints(json.dumps(sample("output/progress")))
-        shoal.progress(steps=True, stdin="- [ ] build\n")
+        self.prints(json.dumps(sample("output/ci/ls")))
+        shoal.ci.ls(stdin="- [ ] build\n")
         self.assertEqual(self.read_stdin(), "- [ ] build\n")
 
     def test_a_positional_after_a_missing_one_is_refused(self):

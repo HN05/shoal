@@ -7417,15 +7417,6 @@ class Skipped2:
 
 
 @dataclass(frozen=True)
-class Slept:
-    space: SpaceName
-    number: SpaceNumber
-    sleep: Optional[Sleep]
-    wake_at: Optional[UnixTime] = _runtime.field(absent=None)
-    idle_wake_minutes: Optional[int]
-
-
-@dataclass(frozen=True)
 class SliceMemoryCap:
     bytes: Optional[int]
 
@@ -8428,11 +8419,6 @@ class WithWorktreeBranch:
 
 
 @dataclass(frozen=True)
-class Withdrawn:
-    withdrawn: Completion
-
-
-@dataclass(frozen=True)
 class Work:
     done: Optional[Done] = _runtime.field(absent=None)
     blocked: bool
@@ -8965,7 +8951,6 @@ DiskProblem = Literal[
     "reserve_unavailable",
 ]
 DisplacingWork = Literal["ci_job", "command", "seed_build", "agent"]
-Done2 = Union[Withdrawn, Completion]
 Dumped = Union[Entry2, Record2, StateAt]
 EditAuthor = Literal["agent", "mixed", "others"]
 EditKind = Literal["text", "generated", "binary", "large"]

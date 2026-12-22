@@ -1,7 +1,7 @@
 # Generated from Shoal's pinned commands by shoal-cli's tests: rewrite it with SHOAL_WRITE_PINS=1.
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, List
 from .types import (
     Absorbed,
     AgentSwitch,
@@ -31,7 +31,6 @@ from .types import (
     DeletedBranch,
     DemoStart,
     Directory,
-    Done2,
     Dumped,
     EditDiff,
     Entry,
@@ -66,7 +65,6 @@ from .types import (
     Paired,
     Paused,
     PortAcquired,
-    Progress,
     PythonPath,
     Queue,
     QueueEntry,
@@ -101,7 +99,6 @@ from .types import (
     Skill,
     SkillChanged,
     SkillListing,
-    Slept,
     SlowUnit,
     Space,
     Start,
@@ -179,7 +176,6 @@ OUTPUTS = {
     "demo start": DemoStart,
     "demo stop": Stopping,
     "diff": List[EditDiff],
-    "done": Done2,
     "files": List[AttachedFile],
     "files add": List[AttachedFile],
     "files cp": List[str],
@@ -223,7 +219,6 @@ OUTPUTS = {
     "pr review": Item,
     "pr reviewers": List[Reviewer],
     "pr update": Item,
-    "progress": Optional[Progress],
     "python path": PythonPath,
     "queue": Queue,
     "queue cancel": Cancelled,
@@ -268,7 +263,6 @@ OUTPUTS = {
     "skill add": SkillChanged,
     "skill ls": SkillListing,
     "skill rm": SkillChanged,
-    "sleep": Slept,
     "start": Start,
     "status": Statuses,
     "stop": Stop2,

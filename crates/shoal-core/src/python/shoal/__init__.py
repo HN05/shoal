@@ -23,7 +23,6 @@ from .types import (
     Conversed,
     Created,
     Directory,
-    Done2,
     EditDiff,
     Interrupted,
     Item2,
@@ -34,7 +33,6 @@ from .types import (
     Merged,
     Move,
     Paused,
-    Progress,
     QueueEntry,
     Reads,
     Refreshed,
@@ -45,7 +43,6 @@ from .types import (
     Resumed,
     ReviewMark,
     Set,
-    Slept,
     Space,
     Start,
     Statuses,
@@ -322,36 +319,6 @@ def diff(
     )
 
 
-def done(
-    space: Optional[Text] = None,
-    *,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    cleanup: bool = False,
-    integrated: bool = False,
-    undo: bool = False,
-    keep_demos: bool = False,
-    attach: Optional[List[Text]] = None,
-    summary: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Done2:
-    return _runtime.call(
-        "done",
-        [
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--cleanup", cleanup),
-            _runtime.switch("--integrated", integrated),
-            _runtime.switch("--undo", undo),
-            _runtime.switch("--keep-demos", keep_demos),
-            _runtime.value("--attach", attach),
-            _runtime.value("--summary", summary),
-        ],
-        [space],
-        stdin=stdin,
-    )
-
-
 def inbox(
     *,
     repo: Optional[Text] = None,
@@ -591,32 +558,6 @@ def pause(
     stdin: Optional[Union[str, bytes]] = None,
 ) -> Paused:
     return _runtime.call("pause", [_runtime.optional_value("--machine", machine)], stdin=stdin)
-
-
-def progress(
-    status: Optional[Text] = None,
-    *,
-    steps: bool = False,
-    add_blocker: Optional[Text] = None,
-    reason: Optional[Text] = None,
-    remove_blocker: Optional[Text] = None,
-    step: Optional[Text] = None,
-    space: Optional[Text] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Optional[Progress]:
-    return _runtime.call(
-        "progress",
-        [
-            _runtime.switch("--steps", steps),
-            _runtime.value("--add-blocker", add_blocker),
-            _runtime.value("--reason", reason),
-            _runtime.value("--remove-blocker", remove_blocker),
-            _runtime.value("--step", step),
-            _runtime.value("--space", space),
-        ],
-        [status],
-        stdin=stdin,
-    )
 
 
 def react(
@@ -926,39 +867,6 @@ def setup(
             _runtime.optional_value("--machine", machine),
         ],
         [workspace],
-        stdin=stdin,
-    )
-
-
-def sleep(
-    space: Optional[Text] = None,
-    *,
-    pr: Optional[Text] = None,
-    issue: Optional[Text] = None,
-    after_each_turn: bool = False,
-    manual: bool = False,
-    interrupt: bool = False,
-    undo: bool = False,
-    for_: Optional[Text] = None,
-    until: Optional[Text] = None,
-    message: Optional[List[Text]] = None,
-    stdin: Optional[Union[str, bytes]] = None,
-) -> Slept:
-    return _runtime.call(
-        "sleep",
-        [
-            _runtime.value("--pr", pr),
-            _runtime.value("--issue", issue),
-            _runtime.switch("--after-each-turn", after_each_turn),
-            _runtime.switch("--manual", manual),
-            _runtime.switch("--interrupt", interrupt),
-            _runtime.switch("--undo", undo),
-            _runtime.value("--for", for_),
-            _runtime.value("--until", until),
-        ],
-        [space],
-        trailing=message,
-        separated=False,
         stdin=stdin,
     )
 

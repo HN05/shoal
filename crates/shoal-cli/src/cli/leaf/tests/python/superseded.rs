@@ -21,9 +21,23 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         ],
     ),
     (&["approvals", "withdraw"], &["shoal/approvals/withdraw"]),
+    (
+        &["done"],
+        &["shoal/assignments/done", "shoal/assignments/undo_done"],
+    ),
     (&["edits"], &["shoal/edits/list"]),
     (&["edits", "claim"], &["shoal/edits/claim"]),
     (&["edits", "unclaim"], &["shoal/edits/unclaim"]),
+    (
+        &["progress"],
+        &[
+            "shoal/progress/show",
+            "shoal/progress/set_status",
+            "shoal/progress/set_steps",
+            "shoal/progress/add_blocker",
+            "shoal/progress/remove_blocker",
+        ],
+    ),
     (
         &["send"],
         &[
@@ -32,6 +46,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/threads/await_post",
         ],
     ),
+    (&["sleep"], &["shoal/sleep/set"]),
     (&["thread", "add"], &["shoal/threads/add_edits"]),
     (&["thread", "forward"], &["shoal/threads/forward"]),
     (&["thread", "invite"], &["shoal/threads/invite"]),
