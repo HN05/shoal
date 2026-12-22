@@ -9,6 +9,7 @@ use shoal_daemon_base::{
     claims::Claims,
     config_state::ConfigState,
     gates::Gates,
+    host_power::HostPower,
     notifications::{Coordinators, Notifications},
 };
 use shoal_ids::member_ids::MemberId;
@@ -75,6 +76,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
         shoal_http::Client::new(&Default::default()).unwrap(),
         Default::default(),
         Default::default(),
+        HostPower::Ignored,
     ));
     hub.packages.fix_free_bytes(u64::MAX);
     hub

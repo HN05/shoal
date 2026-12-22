@@ -15,8 +15,8 @@ use crate::support::{
     repository_with,
 };
 
-/// Isolates a test daemon from the host's load and from its user's
-/// presence, which under the default `keep_awake` holds every launch.
+/// Isolates a test daemon from the host's load, and keeps it from holding
+/// the host awake.
 pub const HOST_INDEPENDENT: &str = "machine.overload.warning.enabled = false\n\
     machine.overload.memory.enabled = false\n\
     machine.overload.disk.enabled = false\n\

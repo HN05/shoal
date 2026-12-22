@@ -4,6 +4,7 @@ use crate::paths::StateFiles;
 use crate::{config::Config, daemon::store::Store, paths::Paths};
 use anyhow::Result;
 use shoal_daemon_base::forge_access::ForgeAccess;
+use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -28,8 +29,8 @@ fn acts_on_global_config(paths: &Paths) -> bool {
 
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
-    /// `inherited`, sending HTTP requests directly, with its view kept
-    /// current, for tests.
+    /// `inherited`, sending HTTP requests directly and ignoring the
+    /// machine's power, with its view kept current, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open(
         paths: Paths,
@@ -37,7 +38,8 @@ impl Manager {
         workers: Workers,
     ) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
-        let manager = Self::open_through(paths, inherited, http, workers).await?;
+        let manager =
+            Self::open_through(paths, inherited, http, workers, HostPower::Ignored).await?;
         // Keep the view current after each batch, as a daemon does, so its
         // check runs in every test.
         tokio::spawn(super::view::keep_current_while_held(Arc::downgrade(
@@ -47,12 +49,14 @@ impl Manager {
     }
 
     /// The manager of the daemon's state under `paths`, for a daemon that
-    /// inherited `inherited`, sending its HTTP requests through `http`.
+    /// inherited `inherited`, sending its HTTP requests through `http`, with
+    /// its hub treating the machine's battery as `host_power` says.
     pub async fn open_through(
         paths: Paths,
         inherited: shoal_core::env::Environment,
         http: shoal_http::Client,
         workers: Workers,
+        host_power: HostPower,
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
@@ -107,6 +111,7 @@ impl Manager {
             http,
             shared_polls.clone(),
             shared_limits.clone(),
+            host_power,
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();

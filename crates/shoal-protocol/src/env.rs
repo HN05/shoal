@@ -113,6 +113,10 @@ pub const DEV_USER_FILES: &str = "SHOAL_DEV_USER_FILES";
 /// In a debug build, the URL of a scripted forge that the daemon sends every
 /// forge request to instead, for tests.
 pub const TEST_FORGE: &str = "SHOAL_TEST_FORGE";
+/// In a debug build, set to make the daemon read none of the machine's
+/// power, sleeps, shutdowns or its user's presence, for tests on a machine
+/// whose user may walk away.
+pub const TEST_IGNORE_HOST_POWER: &str = "SHOAL_TEST_IGNORE_HOST_POWER";
 /// In a debug build, the milliseconds a shell completion's lookup waits for
 /// the daemon, for tests whose daemon may answer slowly.
 pub const TEST_COMPLETION_LIMIT_MS: &str = "SHOAL_TEST_COMPLETION_LIMIT_MS";

@@ -70,6 +70,8 @@ pub fn isolated(root: &Path, program: impl AsRef<OsStr>) -> Command {
         // A completion waits on a daemon that a background pass can hold
         // past the interactive limit.
         .env(shoal_protocol::env::TEST_COMPLETION_LIMIT_MS, "60000")
+        // The runner's lid, idle user or battery would hold a daemon's work.
+        .env(shoal_protocol::env::TEST_IGNORE_HOST_POWER, "1")
         .env("PATH", path);
     if let Some(server) = forge::diversion(root) {
         command.env(shoal_protocol::env::TEST_FORGE, server);

@@ -190,6 +190,14 @@ The crate reads the machine's power and the user's presence from the platform:
 What the daemon does on each stays with it, such as holding the agent queue
 through a sleep or stopping agents for a shutdown.
 
+### Test daemons ignore the host's power
+
+A debug build that inherits `SHOAL_TEST_IGNORE_HOST_POWER` reads none of
+these, nor the battery that the [hub](hub.md) reads. Such a daemon behaves as
+though the machine stays awake on mains power with its user present. The
+integration tests set it, so a runner with a closed lid, an idle user or a
+low battery runs their work as any other runner does.
+
 ### Presence reads start no process
 
 The daemon reads the user's presence every few seconds while it counts, as

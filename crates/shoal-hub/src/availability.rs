@@ -232,7 +232,7 @@ impl Hub {
     pub(super) async fn own_description(&self) -> Result<Description> {
         let machine = &self.config.current().machine;
         Ok(Description {
-            battery: battery::present(),
+            battery: battery::present(self.host_power),
             availability: machine.availability,
             takeover_after_minutes: machine.takeover_after_minutes,
         })

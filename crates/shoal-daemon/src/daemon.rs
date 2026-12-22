@@ -132,6 +132,7 @@ use daemon_exit::Ending;
 use events::{ShoalEventDetails, ShoalEventKind};
 use notifications::AlertKind;
 use ownership::Ownership;
+use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::slow_record;
 
 use crate::{
@@ -236,7 +237,9 @@ pub async fn run(
     #[cfg(target_os = "linux")]
     oom_scores::lower_own_score(&inherited);
     let http = http_client::from_environment(&inherited)?;
-    let manager = start(&startup, &paths, (&inherited, http.clone()), &levels).await?;
+    let host_power = HostPower::inherited(&inherited, cfg!(debug_assertions));
+    let opened = (&inherited, http.clone(), host_power);
+    let manager = start(&startup, &paths, opened, &levels).await?;
     // Before anything can remove a space, whose removal waits for its usage.
     manager.usage.serve();
     if managed {
@@ -335,14 +338,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "session names", |manager| {
         shoal_agents::session_names::run(manager.agents.clone(), manager)
     });
-    spawn_supervised(
-        &mut background,
-        &manager,
-        "shutdown lock",
-        shutdown_lock::run,
-    );
-    spawn_supervised(&mut background, &manager, "sleep lock", sleep_lock::run);
-    spawn_supervised(&mut background, &manager, "walked away", walked_away::run);
+    if host_power.followed() {
+        spawn_power_followers(&mut background, &manager);
+    }
     spawn_supervised(&mut background, &manager, "agent queue", |manager| {
         queued_starts::run(manager.agents.clone(), manager)
     });
@@ -588,11 +586,17 @@ pub async fn run(
 async fn start(
     startup: &startup::Startup,
     paths: &Paths,
-    (inherited, http): (&shoal_core::env::Environment, shoal_http::Client),
+    (inherited, http, host_power): (&shoal_core::env::Environment, shoal_http::Client, HostPower),
     levels: &log::Levels,
 ) -> Result<Arc<Manager>> {
     install_python(startup, paths).await;
-    let opening = Manager::open_through(paths.clone(), inherited.clone(), http, Workers::Real);
+    let opening = Manager::open_through(
+        paths.clone(),
+        inherited.clone(),
+        http,
+        Workers::Real,
+        host_power,
+    );
     let manager = startup.step("opening the state database", opening).await?;
     // Before recovery logs; the log levels loop follows later reloads.
     levels.set(manager.config().machine.log);
@@ -756,6 +760,13 @@ fn spawn_supervised<F, Fut>(
 {
     let manager = manager.clone();
     background.spawn(supervise(name, move || task(manager.clone())));
+}
+
+/// Follow the machine's shutdowns, sleeps and whether its user walked away.
+fn spawn_power_followers(background: &mut JoinSet<()>, manager: &Arc<Manager>) {
+    spawn_supervised(background, manager, "shutdown lock", shutdown_lock::run);
+    spawn_supervised(background, manager, "sleep lock", sleep_lock::run);
+    spawn_supervised(background, manager, "walked away", walked_away::run);
 }
 
 /// Run a background loop again after it panics, so one failure cannot stop it

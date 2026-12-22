@@ -845,8 +845,8 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
         "agents.default = 'claude'\n"
     );
     assert_eq!(fs::read_to_string(&config).unwrap(), seeded);
-    // Under the seeded config, the runner's load or its user's absence
-    // would hold the executions below.
+    // Under the seeded config, the runner's load would hold the executions
+    // below.
     fs::write(&config, format!("{HOST_INDEPENDENT}{seeded}")).unwrap();
     run(&["config", "reload"]);
 

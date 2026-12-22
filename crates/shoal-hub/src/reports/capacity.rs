@@ -68,7 +68,8 @@ impl Hub {
 
     /// Reads the battery first, which may put it at risk.
     async fn measure(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Measurement {
-        let low = off_runtime(battery::power)
+        let host = self.host_power;
+        let low = off_runtime(move || battery::power(host))
             .await
             .is_some_and(|power| power.low());
         self.risk.set(|causes| causes.low_battery = low);
@@ -200,7 +201,9 @@ fn logged<T>(measured: Result<T>, what: &str) -> Result<T> {
     })
 }
 
-async fn off_runtime<T: Send + 'static>(read: fn() -> Option<T>) -> Option<T> {
+async fn off_runtime<T: Send + 'static>(
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     tokio::task::spawn_blocking(read).await.ok().flatten()
 }
 
