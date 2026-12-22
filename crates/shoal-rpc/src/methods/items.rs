@@ -35,13 +35,23 @@ pub(crate) async fn issue_or_pr<D: Daemon>(
     space: Option<SpaceSelector>,
     repository: Option<String>,
 ) -> anyhow::Result<Acted> {
-    let (kind, item) = current::item_input(context, text).await?;
+    let (kind, item) = issue_or_pr_input(context, text).await?;
     let target = current::repo_target(context, space, repository, Some(&item)).await?;
+    Ok(Acted { target, kind, item })
+}
+
+/// The issue or PR `text` names, as [`current::item_input`] takes it; a CI
+/// run fails with `invalid_target`.
+pub(crate) async fn issue_or_pr_input<D: Daemon>(
+    context: &Context<D>,
+    text: &str,
+) -> anyhow::Result<(ItemKind, ItemInput)> {
+    let (kind, item) = current::item_input(context, text).await?;
     let Some(kind) = kind.item() else {
         let message = format!("{text} names a CI run, where an issue or PR belongs");
         return Err(current::invalid(message));
     };
-    Ok(Acted { target, kind, item })
+    Ok((kind, item))
 }
 
 /// Link an issue, PR or CI run to a space as `relation`: `assigned` for its

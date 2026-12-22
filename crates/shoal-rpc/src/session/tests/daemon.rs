@@ -665,8 +665,8 @@ async fn an_agent_marks_its_space_ready_and_withdraws_the_mark() {
 
 /// A Forgejo server where each repository has the open issue 7, which an
 /// edit closes, and whose `team/repo` the fixture's repository has as its
-/// origin.
-async fn issue_forge(fixture: &Fixture) -> Server {
+/// origin. The global config holds its forge and `settings`.
+async fn issue_forge(fixture: &Fixture, settings: &str) -> Server {
     let states = Mutex::new(HashMap::<String, String>::new());
     let server = Server::start(move |request| {
         let (method, path) = request.line.split_once(' ').unwrap();
@@ -692,7 +692,7 @@ async fn issue_forge(fixture: &Fixture) -> Server {
     });
     let host = &server.host;
     let forge = format!(
-        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n"
+        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n{settings}"
     );
     configure(&fixture.daemon.manager, &forge).await;
     let origin = format!("http://{host}/team/repo");
@@ -705,7 +705,7 @@ async fn issue_forge(fixture: &Fixture) -> Server {
 async fn an_issue_links_by_selector_and_another_space_shares_it_only_when_asked() {
     let fixture = Fixture::start().await;
     let second = fixture.daemon.workspace("second").await;
-    let _forge = issue_forge(&fixture).await;
+    let _forge = issue_forge(&fixture, "").await;
     let mut user = fixture.client(fixture.user()).await;
     let other = SpaceSelector::Number(second.number).to_string();
 
@@ -739,7 +739,7 @@ async fn an_issue_links_by_selector_and_another_space_shares_it_only_when_asked(
 #[tokio::test]
 async fn an_issue_selector_closes_the_issue_of_the_spaces_repository() {
     let fixture = Fixture::start().await;
-    let _forge = issue_forge(&fixture).await;
+    let _forge = issue_forge(&fixture, "").await;
     let mut user = fixture.client(fixture.user()).await;
 
     let close = json!({"item": "i7", "space": fixture.space()});
@@ -757,9 +757,24 @@ async fn an_issue_selector_closes_the_issue_of_the_spaces_repository() {
 }
 
 #[tokio::test]
+async fn a_ci_run_is_refused_as_a_blocker() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let blockers = json!({"item": "i7", "add": ["ci7"], "space": fixture.space()});
+    let refused = user.call("shoal/issues/edit_blockers", blockers).await;
+
+    assert_eq!(
+        error_code(&refused),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
 async fn an_issue_selector_with_a_repository_closes_that_repositorys_issue() {
     let fixture = Fixture::start().await;
-    let _forge = issue_forge(&fixture).await;
+    let _forge = issue_forge(&fixture, "").await;
     let mut user = fixture.client(fixture.user()).await;
 
     let close = json!({"item": "i7", "repository": "other/repo", "space": fixture.space()});
@@ -772,7 +787,7 @@ async fn an_issue_selector_with_a_repository_closes_that_repositorys_issue() {
 #[tokio::test]
 async fn an_agent_closes_an_issue_of_a_registered_repository_from_its_space() {
     let fixture = Fixture::start().await;
-    let _forge = issue_forge(&fixture).await;
+    let _forge = issue_forge(&fixture, "").await;
     let local = Local {
         in_own_space: true,
         ..Local::default()
@@ -787,6 +802,28 @@ async fn an_agent_closes_an_issue_of_a_registered_repository_from_its_space() {
     let url = closed["url"].as_str().unwrap_or_default();
     assert!(url.contains("/team/repo/issues/7"), "{closed}");
     assert_eq!(closed["state"], "closed", "{closed}");
+}
+
+#[tokio::test]
+async fn an_agents_issue_waits_for_approval_where_issues_are_proposed() {
+    let fixture = Fixture::start().await;
+    let proposed = "[permissions]\nissue_open = \"propose\"\n";
+    let _forge = issue_forge(&fixture, proposed).await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+
+    let issue = json!({"title": "Flaky test", "body": "It failed twice."});
+    let asked = agent.call("shoal/issues/open", issue).await;
+
+    assert_eq!(
+        error_code(&asked),
+        (codes::SHOAL_FAILURE, Some("approval_pending")),
+        "{asked}"
+    );
 }
 
 #[tokio::test]

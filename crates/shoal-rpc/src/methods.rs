@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod approvals;
 pub mod assignments;
 pub mod edits;
+pub mod issues;
 pub mod items;
 pub mod leases;
 mod links;
@@ -72,6 +73,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<items::changes::Close>();
     visit.method::<items::changes::Reopen>();
     visit.method::<items::changes::Edit>();
+    visit.method::<issues::Open>();
+    visit.method::<issues::EditBlockers>();
+    visit.method::<issues::EditSubIssues>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

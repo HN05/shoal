@@ -5779,6 +5779,97 @@
         ],
         "type": "object"
       },
+      "IssueBlocker": {
+        "oneOf": [
+          {
+            "properties": {
+              "outcome": {
+                "const": "dependency",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "outcome": {
+                "const": "existing",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "outcome": {
+                "const": "line",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/Unrecordable"
+              }
+            },
+            "required": [
+              "outcome",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "dependency": {
+                "type": "boolean"
+              },
+              "line": {
+                "type": "boolean"
+              },
+              "outcome": {
+                "const": "removed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "dependency",
+              "line"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "blocker": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "blocker"
+        ],
+        "type": "object"
+      },
+      "IssueBlockers": {
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/IssueBlocker"
+            },
+            "type": "array"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "issue",
+          "blockers"
+        ],
+        "type": "object"
+      },
       "IssueSpecification": {
         "additionalProperties": false,
         "properties": {
@@ -8748,6 +8839,81 @@
           "used_percent",
           "stall_percent",
           "full_stall_percent"
+        ],
+        "type": "object"
+      },
+      "Opened": {
+        "properties": {
+          "assignees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/IssueBlocker"
+            },
+            "type": "array"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "linked": {
+            "type": "boolean"
+          },
+          "milestone": {
+            "default": null,
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "pr": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrSummary"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "number",
+          "url",
+          "title",
+          "state",
+          "labels",
+          "assignees",
+          "created",
+          "linked"
         ],
         "type": "object"
       },
@@ -13492,6 +13658,25 @@
         ],
         "type": "object"
       },
+      "SubIssueList": {
+        "description": "The sub-issues of `issue`, as its forge records them after a change.",
+        "properties": {
+          "issue": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "sub_issues": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "issue",
+          "sub_issues"
+        ],
+        "type": "object"
+      },
       "Subscribed": {
         "properties": {
           "subscription": {
@@ -14136,6 +14321,32 @@
           "result"
         ],
         "type": "object"
+      },
+      "Unrecordable": {
+        "oneOf": [
+          {
+            "enum": [
+              "forge",
+              "other_forge",
+              "disabled",
+              "plan",
+              "cross_repository"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/LinkKind"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Unreportable": {
         "enum": [
@@ -18274,6 +18485,298 @@
         }
       },
       "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Open an issue from the space `space`, else from the one the client's\nworking directory is in, in its repository, or in the one `repository`\nnames: a registered one by its selector, such as `r3`, or any by\nOWNER/NAME or a URL. `link` assigns it to that space, and\n`blockers` name the issues it waits for. `attachments` take paths from\nthe client's working directory, where image references in `body` to\nthem resolve too.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/issues/open",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignees",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "attachments",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+          "name": "blockers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "link",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Opened"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::open_issue",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "title"
+    },
+    {
+      "description": "Add and remove the issues an issue waits for, acting as `shoal/items/close`\ndoes.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/issues/edit_blockers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+          "name": "add",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/IssueBlockers"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::edit_issue_blockers",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Add and remove an issue's sub-issues, acting as `shoal/items/close`\ndoes.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/issues/edit_sub_issues",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+          "name": "add",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "Each issue's URL or selector, such as `i42` for one of the\nrepository the request acts in.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SubIssueList"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::edit_sub_issues",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [
