@@ -75,7 +75,8 @@ pub struct BlockStream {
 impl BlockStream {
     /// Attaches the control client to the block's session and opens the stream. It uses
     /// `ticket`, such as one from a bootstrap, and asks for a new one when that has expired or
-    /// was used.
+    /// was used. Rex takes the snapshot after it accepts the stream, so the snapshot may already
+    /// hold output that followed this call.
     pub async fn open(control: &Control, block: BlockRef, ticket: Option<Ticket>) -> Result<Self> {
         control.attach(&block.session).await?;
         let instance = control.server_instance(HANDSHAKE_TIMEOUT).await?;

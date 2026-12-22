@@ -9,7 +9,7 @@ use shoal_rex::{
         Claim, ClientInfo, ClientKind, Control, Event, EventScope, Origin, OwnerChange,
         SessionEvent, Subscription, Update, Updates,
     },
-    data::{BlockStream, End, History, Metadata, StreamEvent},
+    data::{BlockStream, End, History, Metadata, StreamEvent, Ticket},
 };
 
 use crate::managed_rex::fixture::{self, Pinned, request};
@@ -119,6 +119,18 @@ async fn read_until(stream: &mut BlockStream, done: impl Fn(&Seen) -> bool) -> R
     Ok(seen)
 }
 
+/// Opens a stream of `block` and reads it through its snapshot, returning the snapshot's history.
+async fn open_stream(
+    control: &Control,
+    block: &BlockRef,
+    ticket: Option<Ticket>,
+) -> Result<(BlockStream, History)> {
+    let mut stream = BlockStream::open(control, block.clone(), ticket).await?;
+    let opened = read_until(&mut stream, |seen| !snapshots(seen).is_empty()).await?;
+    let history = *snapshots(&opened).first().context("no snapshot")?;
+    Ok((stream, history))
+}
+
 fn printed(marker: &str) -> impl Fn(&Seen) -> bool {
     move |seen: &Seen| seen.text().contains(marker)
 }
@@ -149,8 +161,7 @@ async fn the_native_client_follows_and_streams_a_real_server() -> Result<()> {
     let mut viewer = fixture.viewer(&block.session).await?;
 
     viewers_share_output_and_ownership(&mut owner, &mut viewer, &block).await?;
-    let mut stream = BlockStream::open(&owner.control, block.clone(), None).await?;
-    read_until(&mut stream, |seen| !snapshots(seen).is_empty()).await?;
+    let (mut stream, _) = open_stream(&owner.control, &block, None).await?;
     a_dropped_stream_resumes_without_duplicate_output(&owner, &mut stream, &block).await?;
     a_used_ticket_is_replaced_and_detaching_leaves_the_block(&fixture, &viewer, &block).await?;
     control_loss_refreshes_and_keeps_the_stream(&mut owner, &mut stream, &block).await?;
@@ -168,15 +179,15 @@ async fn viewers_share_output_and_ownership(
     let second = viewer.control.client().context("the viewer is connected")?;
     owner.control.own_block(block, Claim::Take).await?;
     owner.control.resize(block, 100, 30).await?;
-    let mut owner_stream = BlockStream::open(&owner.control, block.clone(), None).await?;
-    let mut viewer_stream = BlockStream::open(&viewer.control, block.clone(), None).await?;
-    let opened = read_until(&mut viewer_stream, |seen| {
+    let (mut owner_stream, _) = open_stream(&owner.control, block, None).await?;
+    let (mut viewer_stream, history) = open_stream(&viewer.control, block, None).await?;
+    assert_eq!(history, History::Initial);
+    read_until(&mut viewer_stream, |seen| {
         seen.events.iter().any(|event| {
             matches!(event, StreamEvent::Metadata(Metadata::Resize(size)) if size.columns == 100)
         })
     })
     .await?;
-    assert_eq!(snapshots(&opened), [History::Initial]);
     let size = viewer.control.terminal_size(block).await?;
     assert_eq!((size.columns, size.rows), (100, 30));
     assert_eq!(size.owner.as_ref(), Some(&first));
@@ -249,9 +260,8 @@ async fn a_used_ticket_is_replaced_and_detaching_leaves_the_block(
     let ticket = late.control.data_connect(block).await?;
     let first = BlockStream::open(&late.control, block.clone(), Some(ticket)).await?;
     first.detach().await;
-    let mut second = BlockStream::open(&late.control, block.clone(), Some(ticket)).await?;
-    let opened = read_until(&mut second, |seen| !snapshots(seen).is_empty()).await?;
-    assert_eq!(snapshots(&opened), [History::Initial]);
+    let (second, history) = open_stream(&late.control, block, Some(ticket)).await?;
+    assert_eq!(history, History::Initial);
     second.detach().await;
 
     let blocks: shoal_rex::control::Reply<serde_json::Value> = (viewer.control)
@@ -262,7 +272,7 @@ async fn a_used_ticket_is_replaced_and_detaching_leaves_the_block(
         .await?;
     let listed = blocks.value["blocks"].to_string();
     assert!(listed.contains(block.block.as_str()), "{listed}");
-    let mut watching = BlockStream::open(&viewer.control, block.clone(), None).await?;
+    let (mut watching, _) = open_stream(&viewer.control, block, None).await?;
     viewer
         .control
         .write(block, &print("STILL", "_RUNNING"))
@@ -350,7 +360,7 @@ const LONG_LINES: u32 = 12_000;
 async fn a_screen_larger_than_one_reply_is_read_in_parts(fixture: &Fixture) -> Result<()> {
     let block = fixture.new_shell("long").await?;
     let viewer = fixture.viewer(&block.session).await?;
-    let mut stream = BlockStream::open(&viewer.control, block.clone(), None).await?;
+    let (mut stream, _) = open_stream(&viewer.control, &block, None).await?;
     let lines = format!(
         "awk 'BEGIN {{ for (i = 1; i <= {LONG_LINES}; i++) printf \"LINE %05d é界é界é界é界é界é界é界é界é界é界é界é界é界é界é界é界\\n\", i }}'; {}",
         print("LONG", "_DONE")
