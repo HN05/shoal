@@ -180,8 +180,7 @@ before marking work done. Close redundant fix PRs.
 Delegation and additional agent sessions require explicit user approval in
 this conversation. Check `shoal list` before dividing work.
 
-An audit authorizes only the workers its rule specifies. Existing CI, review
-automation and background commands are exempt.
+Audit workers, CI, automated reviews and background commands need no extra approval.
 
 Use `agent-browser` for browser work. Read `agent-browser skills get core`
 first.
