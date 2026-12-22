@@ -81,6 +81,7 @@ session_codes! {
     NotInitialized => "not_initialized",
     NoSubscription => "no_subscription",
     InvalidTarget => "invalid_target",
+    Busy => "busy",
 }
 
 /// An approval the call waits on, which no daemon refusal names.

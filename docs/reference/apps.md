@@ -132,6 +132,13 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/assignments/unready` | Withdraw those marks |
 | `shoal/items/link` | Link an issue, PR or CI run to a space |
 | `shoal/items/unlink` | Unlink a space's items |
+| `shoal/leases/acquire_port`, `release_port`, `ports`, `port_catalog` | Reserve, release and list a space's ports |
+| `shoal/leases/acquire_resource`, `release_resource`, `resources`, `resource_catalog` | Lease, release and list resource permits |
+| `shoal/leases/acquire_simulator`, `release_simulator`, `simulators`, `simulator_devices`, `simulator_catalog`, `simulator_history` | Lease, release and list simulators |
+| `shoal/leases/acquire_containers`, `release_containers`, `containers`, `container_catalog` | Start, stop and list a space's containers |
+| `shoal/leases/acquire_secret`, `release_secret`, `secret_catalog` | Grant and release secrets |
+| `shoal/leases/acquire_hold`, `release_hold`, `holds` | Keep a space from cleanup |
+| `shoal/threads/hold`, `release` | Keep a thread whatever its holders |
 | `shoal/subscriptions/subscribe` | Follow records as they change |
 | `shoal/subscriptions/unsubscribe` | Stop following them |
 
@@ -167,7 +174,8 @@ The OpenRPC description gives each method's parameters, result and the
 | 1 | Shoal failed the request |
 
 For code 1, `error.data.code` says what failed, such as `not_found`,
-`scope_denied` or `protocol_mismatch`. `error.data.details` carries what a
+`scope_denied` or `protocol_mismatch`. `busy` says a lease waits for
+capacity. `error.data.details` carries what a
 client acts on: the approval request of `approval_pending` or
 `approval_denied`, the machine of `held`, the spaces of `scope_denied`. Act
 on the code, never on the message.

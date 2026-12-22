@@ -64,6 +64,34 @@ fn params(method: &str) -> Value {
             json!({"item": "https://example.com/o/r/pull/1", "relation": "related", "space": "s1"})
         }
         "shoal/items/unlink" => json!({"relation": "related", "space": "s1"}),
+        "shoal/leases/acquire_port"
+        | "shoal/leases/release_port"
+        | "shoal/leases/acquire_secret"
+        | "shoal/leases/release_secret"
+        | "shoal/leases/acquire_hold"
+        | "shoal/leases/release_hold" => {
+            json!({"name": "web", "space": "s1"})
+        }
+        "shoal/leases/acquire_resource" | "shoal/leases/release_resource" => {
+            json!({"pool": "devices", "space": "s1"})
+        }
+        "shoal/leases/ports"
+        | "shoal/leases/port_catalog"
+        | "shoal/leases/resources"
+        | "shoal/leases/resource_catalog"
+        | "shoal/leases/acquire_simulator"
+        | "shoal/leases/release_simulator"
+        | "shoal/leases/simulators"
+        | "shoal/leases/simulator_devices"
+        | "shoal/leases/simulator_catalog"
+        | "shoal/leases/simulator_history"
+        | "shoal/leases/acquire_containers"
+        | "shoal/leases/release_containers"
+        | "shoal/leases/containers"
+        | "shoal/leases/container_catalog"
+        | "shoal/leases/secret_catalog"
+        | "shoal/leases/holds" => json!({"space": "s1"}),
+        "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
     }

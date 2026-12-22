@@ -1162,6 +1162,92 @@
         ],
         "type": "object"
       },
+      "AuditEntry": {
+        "properties": {
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CleanAction"
+              }
+            ]
+          },
+          "apps_removed": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "attempts": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "erase_completed": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "evicted": {
+            "items": {
+              "$ref": "#/components/schemas/EvictedDevice"
+            },
+            "type": "array"
+          },
+          "execution_id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionId"
+              }
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "request": {
+            "$ref": "#/components/schemas/SimRequest"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "simulator_id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CleanRequestStatus"
+          },
+          "udid": {
+            "type": "string"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "workspace_name": {
+            "$ref": "#/components/schemas/SpaceName"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "workspace_name",
+          "repository_id",
+          "requested_at",
+          "updated_at",
+          "attempts",
+          "request",
+          "status",
+          "erase_completed",
+          "evicted"
+        ],
+        "type": "object"
+      },
       "Availability": {
         "enum": [
           "always_on",
@@ -1318,6 +1404,78 @@
           "heavy_free",
           "light_free",
           "heavy_waiting"
+        ],
+        "type": "object"
+      },
+      "Catalog": {
+        "properties": {
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogPool"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pools"
+        ],
+        "type": "object"
+      },
+      "CatalogPool": {
+        "properties": {
+          "capacity": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ResourceConfig"
+            },
+            "type": "object"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "capacity",
+          "resources"
+        ],
+        "type": "object"
+      },
+      "CatalogSecret": {
+        "properties": {
+          "approval_lifetime": {
+            "$ref": "#/components/schemas/Lifetime"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requires_approval": {
+            "type": "boolean"
+          },
+          "tools": {
+            "description": "Programs that receive the value; empty means the agent's environment.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "tools",
+          "requires_approval",
+          "approval_lifetime"
         ],
         "type": "object"
       },
@@ -1830,6 +1988,24 @@
           "availability"
         ],
         "type": "object"
+      },
+      "CleanAction": {
+        "enum": [
+          "create",
+          "erase",
+          "create_after_eviction"
+        ],
+        "type": "string"
+      },
+      "CleanRequestStatus": {
+        "enum": [
+          "requested",
+          "acquired",
+          "busy",
+          "failed",
+          "interrupted"
+        ],
+        "type": "string"
       },
       "CleanupReason": {
         "description": "The variants go in the order the daemon checks them.",
@@ -2500,6 +2676,51 @@
         ],
         "type": "string"
       },
+      "ContainerCatalog": {
+        "properties": {
+          "compose": {
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "runtime": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContainerRuntime"
+              }
+            ]
+          },
+          "start": {
+            "$ref": "#/components/schemas/ContainerStart"
+          },
+          "unavailable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ports",
+          "start"
+        ],
+        "type": "object"
+      },
+      "ContainerOverview": {
+        "properties": {
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/Containers"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "type": "object"
+      },
       "ContainerProject": {
         "properties": {
           "acquirer": {
@@ -2545,6 +2766,35 @@
         ],
         "type": "string"
       },
+      "ContainerService": {
+        "properties": {
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedPort"
+            },
+            "type": "array"
+          },
+          "service": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "state",
+          "ports"
+        ],
+        "type": "object"
+      },
+      "ContainerStart": {
+        "enum": [
+          "acquire",
+          "setup"
+        ],
+        "type": "string"
+      },
       "ContainerState": {
         "enum": [
           "starting",
@@ -2554,6 +2804,91 @@
           "failed"
         ],
         "type": "string"
+      },
+      "Containers": {
+        "properties": {
+          "acquirer": {
+            "$ref": "#/components/schemas/Acquirer"
+          },
+          "compose": {
+            "description": "The Compose file it started from, relative to the worktree.",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/ContainerRuntime"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/ContainerService"
+            },
+            "type": "array"
+          },
+          "services_error": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ContainerState"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "project",
+          "runtime",
+          "compose",
+          "state",
+          "acquirer",
+          "services"
+        ],
+        "type": "object"
+      },
+      "ContainersOutcome": {
+        "description": "A space's containers once they run, or the port the daemon suggests\nwhere one they reserve is taken.",
+        "oneOf": [
+          {
+            "properties": {
+              "containers": {
+                "$ref": "#/components/schemas/Containers"
+              },
+              "kind": {
+                "const": "started",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "containers"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "suggested",
+                "type": "string"
+              },
+              "suggestion": {
+                "$ref": "#/components/schemas/PortSuggestion"
+              }
+            },
+            "required": [
+              "kind",
+              "suggestion"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "CopiedFrom": {
         "properties": {
@@ -2780,6 +3115,21 @@
             "type": "object"
           }
         ]
+      },
+      "DeviceType": {
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier",
+          "name"
+        ],
+        "type": "object"
       },
       "DiffSummary": {
         "properties": {
@@ -4167,6 +4517,25 @@
         ],
         "type": "object"
       },
+      "EvictedDevice": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "installed_apps": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "udid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "Exclusive": {
         "properties": {
           "busy_seconds": {
@@ -4352,6 +4721,7 @@
               "already_initialized",
               "approval_denied",
               "approval_pending",
+              "busy",
               "dropped_out",
               "execution_failed",
               "exiting",
@@ -8440,6 +8810,27 @@
         ],
         "type": "string"
       },
+      "Overview": {
+        "properties": {
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceLease"
+            },
+            "type": "array"
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/PoolStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pools",
+          "leases"
+        ],
+        "type": "object"
+      },
       "OwnedItem": {
         "properties": {
           "role": {
@@ -8868,6 +9259,186 @@
         },
         "type": "object"
       },
+      "PoolStatus": {
+        "properties": {
+          "available": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "capacity": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "configuration_matches": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceStatus"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "used": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "capacity",
+          "used",
+          "available",
+          "configuration_matches",
+          "resources"
+        ],
+        "type": "object"
+      },
+      "PortCatalog": {
+        "properties": {
+          "configured": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PortDefinition"
+            },
+            "type": "object"
+          },
+          "end": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "on_conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy"
+          },
+          "start": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/Space2"
+          }
+        },
+        "required": [
+          "workspace",
+          "start",
+          "end",
+          "on_conflict",
+          "configured"
+        ],
+        "type": "object"
+      },
+      "PortDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_lifetime": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Lifetime"
+              }
+            ],
+            "default": "lease"
+          },
+          "env": {
+            "default": null,
+            "type": "string"
+          },
+          "on_conflict": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              }
+            ],
+            "default": null
+          },
+          "port": {
+            "default": null,
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "default": null,
+            "type": "string"
+          },
+          "requires_approval": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requires_approval",
+          "approval_lifetime"
+        ],
+        "type": "object"
+      },
+      "PortOutcome": {
+        "description": "A port reserved, or the one the daemon suggests where the requested\nport is taken.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "reserved",
+                "type": "string"
+              },
+              "reservation": {
+                "$ref": "#/components/schemas/PortReservation"
+              }
+            },
+            "required": [
+              "kind",
+              "reservation"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "suggested",
+                "type": "string"
+              },
+              "suggestion": {
+                "$ref": "#/components/schemas/PortSuggestion"
+              }
+            },
+            "required": [
+              "kind",
+              "suggestion"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PortOverview": {
+        "properties": {
+          "reserved": {
+            "items": {
+              "$ref": "#/components/schemas/PortReservation"
+            },
+            "type": "array"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/Space2"
+          }
+        },
+        "required": [
+          "workspace",
+          "reserved"
+        ],
+        "type": "object"
+      },
       "PortReservation": {
         "properties": {
           "env_var": {
@@ -8929,6 +9500,42 @@
           "env",
           "on_conflict",
           "range"
+        ],
+        "type": "object"
+      },
+      "PortSuggestion": {
+        "properties": {
+          "env_var": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requested_port": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "suggested_port": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "name",
+          "requested_port",
+          "suggested_port",
+          "env_var"
         ],
         "type": "object"
       },
@@ -9617,6 +10224,31 @@
           "failure",
           "attempt",
           "next_at"
+        ],
+        "type": "object"
+      },
+      "PublishedPort": {
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "published": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target",
+          "published",
+          "protocol"
         ],
         "type": "object"
       },
@@ -10852,6 +11484,59 @@
         ],
         "type": "object"
       },
+      "ResourceStatus": {
+        "properties": {
+          "available": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "capacity": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResourceKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read_available": {
+            "type": "boolean"
+          },
+          "readers": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "used": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "write_available": {
+            "type": "boolean"
+          },
+          "writers": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "readers",
+          "writers",
+          "read_available",
+          "write_available",
+          "name",
+          "capacity",
+          "used",
+          "available"
+        ],
+        "type": "object"
+      },
       "Resumable": {
         "enum": [
           "saved",
@@ -11031,8 +11716,66 @@
         ],
         "type": "object"
       },
+      "Runtime": {
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier",
+          "name",
+          "isAvailable"
+        ],
+        "type": "object"
+      },
       "Scope": {
         "type": "string"
+      },
+      "SecretApproval": {
+        "enum": [
+          "approved",
+          "not_needed_for_caller"
+        ],
+        "type": "string"
+      },
+      "SecretCatalog": {
+        "properties": {
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogSecret"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "secrets"
+        ],
+        "type": "object"
+      },
+      "SecretGrant": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/SecretApproval"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "approval"
+        ],
+        "type": "object"
       },
       "SecretSpecification": {
         "additionalProperties": false,
@@ -11384,6 +12127,89 @@
         ],
         "type": "string"
       },
+      "SimConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_any": {
+            "default": false,
+            "type": "boolean"
+          },
+          "default": {
+            "default": null,
+            "type": "string"
+          },
+          "idle_seconds": {
+            "default": 120,
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "max_booted": {
+            "default": 2,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_devices": {
+            "default": 4,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "profiles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Profile"
+            },
+            "default": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "max_booted",
+          "max_devices",
+          "idle_seconds",
+          "allow_any",
+          "profiles"
+        ],
+        "type": "object"
+      },
+      "SimRequest": {
+        "properties": {
+          "clean": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "queue": {
+            "default": false,
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Client-generated UUID that makes clean requests idempotent and auditable.",
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "clean",
+          "name",
+          "queue"
+        ],
+        "type": "object"
+      },
       "Simulator": {
         "properties": {
           "acquirer": {
@@ -11447,6 +12273,41 @@
         ],
         "type": "object"
       },
+      "SimulatorCatalog": {
+        "properties": {
+          "device_types": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceType"
+            },
+            "type": "array"
+          },
+          "inventory_error": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/SimConfig"
+          },
+          "preferred": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "runtimes": {
+            "items": {
+              "$ref": "#/components/schemas/Runtime"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_types",
+          "runtimes",
+          "policy",
+          "preferred"
+        ],
+        "type": "object"
+      },
       "SimulatorEvent": {
         "properties": {
           "device": {
@@ -11466,6 +12327,20 @@
           "name",
           "device",
           "runtime"
+        ],
+        "type": "object"
+      },
+      "SimulatorOverview": {
+        "properties": {
+          "simulators": {
+            "items": {
+              "$ref": "#/components/schemas/Simulator"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "simulators"
         ],
         "type": "object"
       },
@@ -16999,6 +17874,1407 @@
         }
       },
       "x-shoal-target": "mode"
+    },
+    {
+      "description": "Reserve the port `name` for a space, `port` when given; the space\n`space`, else the caller's own. Asking again returns the same port.\nWhere the requested port is taken, the result suggests another, which a\nsecond request with that `port` reserves.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_port",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "The variable that carries the port to the space's commands.",
+          "name": "env_var",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The variable that carries the port to the space's commands.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "on_conflict",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "port",
+          "required": false,
+          "schema": {
+            "default": null,
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PortOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_port",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Release a space's port `name`; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_port",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_port",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "List a space's port reservations; the space `space`, else the caller's\nown.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/ports",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PortOverview"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::ports",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The ports a space's repository configures, with their defaults; the\nspace `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/port_catalog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PortCatalog"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::port_catalog",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Lease a permit of the resource pool `pool` for a space, under `name`;\nthe space `space`, else the caller's own. The same name returns the\nsame lease. An `rwlock` pool takes `mode`, `write` unless given.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_resource",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "pool",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Lease only a member of this kind.",
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResourceKind"
+              }
+            ],
+            "default": null,
+            "description": "Lease only a member of this kind."
+          }
+        },
+        {
+          "description": "The member of the pool to lease.",
+          "name": "member",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The member of the pool to lease.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LockMode"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": "default",
+            "type": "string"
+          }
+        },
+        {
+          "description": "Keep a place in the pool's queue; ask again until it is granted.",
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Keep a place in the pool's queue; ask again until it is granted.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ResourceLease"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_resource",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "pool"
+    },
+    {
+      "description": "Release a space's lease `name` of the pool `pool`; the space `space`,\nelse the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_resource",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "pool",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": "default",
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_resource",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "pool"
+    },
+    {
+      "description": "List a space's resource leases and the pools' capacity; the space\n`space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/resources",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Overview"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::resources",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The resource pools a space's repository configures; the space `space`,\nelse the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/resource_catalog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Catalog"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::resource_catalog",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Lease a simulator device for a space, under `name`; the space `space`,\nelse the caller's own. The same name returns the same device. `clean`\nerases it first, which records `reason` in the audit trail.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_simulator",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "clean",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": "default",
+            "type": "string"
+          }
+        },
+        {
+          "name": "profile",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "description": "Keep a place in the queue; ask again until it is granted.",
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Keep a place in the queue; ask again until it is granted.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "runtime",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Simulator"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_simulator",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Release a space's simulator lease `name`; the space `space`, else the\ncaller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_simulator",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": "default",
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_simulator",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "List the simulator leases of a space, else of every space the caller\nreads.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/simulators",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SimulatorOverview"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::simulators",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The simulator devices Shoal manages, those a space leases with\n`space`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/simulator_devices",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Simulator"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::simulator_devices",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The simulator profiles a space's repository configures and the\ninstalled runtimes; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/simulator_catalog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SimulatorCatalog"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::simulator_catalog",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Up to `limit` audited simulator changes, newest first, of a space or\nof every space, older than the audit ID `before`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/simulator_history",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "default": null,
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 50,
+            "format": "uint32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/AuditEntry"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::simulator_history",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Start the Compose project a space's repository names, reserving its\nports, or return it when it runs; the space `space`, else the caller's\nown.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_containers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ContainersOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_containers",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Stop a space's containers, keeping their volumes and ports; the space\n`space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_containers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_containers",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "List the containers of a space, else of every space the caller reads.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/containers",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ContainerOverview"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::containers",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The Compose file and ports a space's repository configures; the space\n`space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/container_catalog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ContainerCatalog"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::container_catalog",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Grant a space's tools the secret `name`, which a secret that needs\napproval asks for with `reason`; the space `space`, else the caller's\nown. The value never reaches the caller.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_secret",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SecretGrant"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_secret",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Give up a space's grant of the secret `name`; the space `space`, else\nthe caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_secret",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_secret",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "The secrets a space may ask for, and which need approval; the space\n`space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/secret_catalog",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SecretCatalog"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::secret_catalog",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Keep a space from cleanup under the hold `name`; the space `space`,\nelse the caller's own. A hold on the caller's own space asks its\ncoordinator first.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/acquire_hold",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SpaceHold"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::acquire_hold",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Release a space's hold `name`; the space `space`, else the caller's\nown.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/release_hold",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::release_hold",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "List a space's holds; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/leases/holds",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/SpaceHold"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::leases::holds",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Keep a thread whatever its holders, as the caller's hold with `reason`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/hold",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::hold",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Release the caller's hold on a thread; the thread as the release leaves\nit.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/release",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::release",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",

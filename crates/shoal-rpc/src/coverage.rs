@@ -355,9 +355,9 @@ coverage! {
         EndRun => Excluded(WORKERS),
     }
     Hold(HoldMethod) {
-        HoldAcquire => Planned,
-        HoldRelease => Planned,
-        HoldList => Planned,
+        HoldAcquire => Exposed(&["shoal/leases/acquire_hold"]),
+        HoldRelease => Exposed(&["shoal/leases/release_hold"]),
+        HoldList => Exposed(&["shoal/leases/holds"]),
     }
     Overview(OverviewMethod) {
         ViewLabels => Planned,
@@ -469,8 +469,8 @@ coverage! {
         RepliedInChat => Excluded(HOOKS),
         ForwardThread => Exposed(&["shoal/threads/forward"]),
         InviteToThread => Exposed(&["shoal/threads/invite"]),
-        HoldThread => Planned,
-        ReleaseThread => Planned,
+        HoldThread => Exposed(&["shoal/threads/hold"]),
+        ReleaseThread => Exposed(&["shoal/threads/release"]),
         ResolveThread => Exposed(&["shoal/threads/resolve", "shoal/threads/reopen"]),
         ListThreads => Exposed(&["shoal/threads/list", "shoal/threads/inbox"]),
         ShowThread => Exposed(&["shoal/threads/show"]),
@@ -515,35 +515,35 @@ coverage! {
         PassOnMoved => Excluded(DAEMONS),
     }
     Port(PortMethod) {
-        PortAcquire => Planned,
-        PortRelease => Planned,
-        PortOverview => Planned,
-        PortCatalog => Planned,
+        PortAcquire => Exposed(&["shoal/leases/acquire_port"]),
+        PortRelease => Exposed(&["shoal/leases/release_port"]),
+        PortOverview => Exposed(&["shoal/leases/ports"]),
+        PortCatalog => Exposed(&["shoal/leases/port_catalog"]),
     }
     Secret(SecretMethod) {
-        SecretAcquire => Planned,
-        SecretRelease => Planned,
-        SecretCatalog => Planned,
+        SecretAcquire => Exposed(&["shoal/leases/acquire_secret"]),
+        SecretRelease => Exposed(&["shoal/leases/release_secret"]),
+        SecretCatalog => Exposed(&["shoal/leases/secret_catalog"]),
     }
     Resource(ResourceMethod) {
-        ResourceAcquire => Planned,
-        ResourceRelease => Planned,
-        ResourceOverview => Planned,
-        ResourceCatalog => Planned,
+        ResourceAcquire => Exposed(&["shoal/leases/acquire_resource"]),
+        ResourceRelease => Exposed(&["shoal/leases/release_resource"]),
+        ResourceOverview => Exposed(&["shoal/leases/resources"]),
+        ResourceCatalog => Exposed(&["shoal/leases/resource_catalog"]),
     }
     Simulator(SimulatorMethod) {
-        SimCatalog => Planned,
-        SimOverview => Planned,
-        SimList => Planned,
-        SimAcquire => Planned,
-        SimRelease => Planned,
-        SimHistory => Planned,
+        SimCatalog => Exposed(&["shoal/leases/simulator_catalog"]),
+        SimOverview => Exposed(&["shoal/leases/simulators"]),
+        SimList => Exposed(&["shoal/leases/simulator_devices"]),
+        SimAcquire => Exposed(&["shoal/leases/acquire_simulator"]),
+        SimRelease => Exposed(&["shoal/leases/release_simulator"]),
+        SimHistory => Exposed(&["shoal/leases/simulator_history"]),
     }
     Container(ContainerMethod) {
-        ContainerCatalog => Planned,
-        ContainerOverview => Planned,
-        ContainerAcquire => Planned,
-        ContainerRelease => Planned,
+        ContainerCatalog => Exposed(&["shoal/leases/container_catalog"]),
+        ContainerOverview => Exposed(&["shoal/leases/containers"]),
+        ContainerAcquire => Exposed(&["shoal/leases/acquire_containers"]),
+        ContainerRelease => Exposed(&["shoal/leases/release_containers"]),
         ContainerSetUp => Excluded(WORKERS),
         ContainerAgentStart => Excluded(WORKERS),
     }

@@ -720,6 +720,73 @@ async fn an_issue_links_by_selector_and_another_space_shares_it_only_when_asked(
 }
 
 #[tokio::test]
+async fn the_user_holds_a_space_and_an_agent_waits_for_approval_of_its_own() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+
+    let hold = json!({"name": "review", "reason": "Reading it", "space": fixture.space()});
+    let held = user.result("shoal/leases/acquire_hold", hold).await;
+    let listed = (user.result("shoal/leases/holds", json!({"space": fixture.space()}))).await;
+    let release = json!({"name": "review", "space": fixture.space()});
+    user.result("shoal/leases/release_hold", release).await;
+    let left = (user.result("shoal/leases/holds", json!({"space": fixture.space()}))).await;
+    let own = json!({"name": "mine", "reason": "Not done"});
+    let asked = agent.call("shoal/leases/acquire_hold", own).await;
+
+    conforms(&held, "shoal/leases/acquire_hold");
+    assert_eq!(listed.as_array().map(Vec::len), Some(1), "{listed}");
+    assert_eq!(left.as_array().map(Vec::len), Some(0), "{left}");
+    assert_eq!(
+        error_code(&asked),
+        (codes::SHOAL_FAILURE, Some("approval_pending")),
+        "{asked}"
+    );
+    assert!(
+        asked["error"]["data"]["details"]["request"].is_object(),
+        "{asked}"
+    );
+}
+
+#[tokio::test]
+async fn a_taken_permit_is_busy_and_a_taken_port_suggests_another() {
+    let fixture = Fixture::start().await;
+    let second = fixture.daemon.workspace("second").await;
+    configure(&fixture.daemon.manager, "[resources.lock]\ncapacity = 1\n").await;
+    let mut user = fixture.client(fixture.user()).await;
+    let other = SpaceSelector::Number(second.number).to_string();
+
+    let first = json!({"pool": "lock", "space": fixture.space()});
+    let permit = user.result("shoal/leases/acquire_resource", first).await;
+    let taken = json!({"pool": "lock", "space": other});
+    let busy = user.call("shoal/leases/acquire_resource", taken).await;
+    let web = json!({"name": "web", "space": fixture.space()});
+    let reserved = user.result("shoal/leases/acquire_port", web).await;
+    let port = &reserved["reservation"]["port"];
+    let same = json!({"name": "web", "port": port, "on_conflict": "suggest", "space": other});
+    let suggested = user.result("shoal/leases/acquire_port", same).await;
+
+    conforms(&permit, "shoal/leases/acquire_resource");
+    assert_eq!(
+        error_code(&busy),
+        (codes::SHOAL_FAILURE, Some("busy")),
+        "{busy}"
+    );
+    conforms(&reserved, "shoal/leases/acquire_port");
+    conforms(&suggested, "shoal/leases/acquire_port");
+    assert_eq!(suggested["kind"], "suggested", "{suggested}");
+    assert_eq!(
+        &suggested["suggestion"]["requested_port"], port,
+        "{suggested}"
+    );
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;
