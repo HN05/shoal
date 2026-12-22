@@ -160,10 +160,9 @@ For interactive changes, offer a sandboxed demo with
 
 ## CI
 
-Read the log. Fix failures, including SIGKILL, in separate commits. For an
-unrelated failure, rebase onto main. If it persists, compare `shoal ci ls
---branch main`. File an issue with a log excerpt if main passes. Rerun after
-a fix or issue exists. Rerun cancelled checks once the run ends.
+For an unrelated failure, rebase onto main. If it persists, compare
+`shoal ci ls --branch main`. File an issue with a log excerpt if main passes.
+Rerun after a fix or issue exists. Rerun cancelled checks once the run ends.
 
 For a broken main, run `shoal acquire resource main-broken --queue`.
 Use the oldest open `main-broken` issue or file one with that label.
