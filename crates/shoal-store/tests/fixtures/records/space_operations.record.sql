@@ -201,4 +201,6 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-ranked-3',99,0,'{
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (99,'space-ranked-3','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"harness"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-ranked-4',100,0,'{"name":"space-ranked-4","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (100,'space-ranked-4','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-resuming-0',101,0,'{"name":"space-resuming-0","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (101,'space-resuming-0','to_agent','waiting','{"execution":"e10","taking":{"agent":"claude-personal","mode":"chat","model":{},"narrowing":{},"resumes":"s1"}}',1);
 COMMIT;

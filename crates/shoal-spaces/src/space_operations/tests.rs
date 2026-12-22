@@ -22,7 +22,19 @@ fn records() -> Vec<SpaceOperation> {
         .chain(
             ranked_preparations().map(|preparing| SpaceOperation::Preparation(Box::new(preparing))),
         )
+        .chain([SpaceOperation::Conversion(resuming())])
         .collect()
+}
+
+/// Shoal's own switch to a profile of the same harness, which resumes the
+/// agent's session, and needed no migration.
+fn resuming() -> crate::conversions::pending::Pending {
+    let mut switch = crate::conversions::pending::tests::to_agent();
+    switch.execution = "e10".into();
+    switch.taking.agent = "claude-personal".into();
+    switch.taking.note = None;
+    switch.taking.resumes = Some("s1".into());
+    crate::conversions::pending::Pending::Agent(switch)
 }
 
 /// Preparations of ranked launches with each of the agent settings a start

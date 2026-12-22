@@ -301,5 +301,8 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-98',99,0,'{"name"
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (99,'space-98','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"harness"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-99','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-99',100,0,'{"name":"space-99","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (100,'space-99','preparation','starting',7,'{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (100,'space-99','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
+INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-100','00000000-0000-0000-0000-000000000000','{}');
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-100',101,0,'{"name":"space-100","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (101,'space-100','to_agent','waiting',7,'{"execution":"e10","taking":{"agent":"claude-personal","mode":"chat","model":{},"narrowing":{},"resumes":"s1"}}',1);
 COMMIT;

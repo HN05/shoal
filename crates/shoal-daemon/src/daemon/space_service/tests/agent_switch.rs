@@ -212,6 +212,44 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
     assert!(restore_queued(&manager, &workspace.id).await);
 }
 
+/// Shoal's own switch to a profile of the agent's harness resumes its
+/// session from where the other profile keeps its sessions.
+#[tokio::test]
+async fn a_switch_to_a_profile_of_the_same_harness_resumes_the_session_there() {
+    let (root, manager) = manager().await;
+    let personal = root.path().join("personal");
+    let profile = format!(
+        "[agents.profiles.claude-personal]\nbase = 'claude'\nenv = {{ CLAUDE_CONFIG_DIR = '{}' }}\n",
+        personal.display()
+    );
+    manager.publish_config(global_config(&format!("{TOOLS}{profile}")));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    transcript(root.path(), "s1", "{\"turn\":1}\n");
+
+    let to = (
+        "claude-personal".into(),
+        shoal_core::agent_tiers::Continues::Resumes,
+    );
+    (manager.spaces)
+        .switch_profile(&*manager, &workspace.id, to, "Its usage ran out.".into())
+        .await
+        .unwrap();
+
+    let copied = personal.join("projects/repo/s1.jsonl");
+    assert_eq!(std::fs::read_to_string(&copied).unwrap(), "{\"turn\":1}\n");
+    let last = only_last_session(&manager, &workspace.id).await;
+    let session = last.session.as_ref().map(|session| session.as_str());
+    assert_eq!(
+        (last.agent.name(), session),
+        ("claude-personal", Some("s1"))
+    );
+    assert_eq!(last.handoff, None);
+    let selector = SpaceSelector::id(&workspace.id);
+    let files = manager.spaces.attached_files(&selector).await.unwrap();
+    assert!(files.is_empty(), "{files:?}");
+    assert!(restore_queued(&manager, &workspace.id).await);
+}
+
 #[tokio::test]
 async fn a_running_agent_hands_over_once_its_turn_ends() {
     let (root, manager) = manager().await;
@@ -348,6 +386,7 @@ async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
         model: Default::default(),
         narrowing: Default::default(),
         note: None,
+        resumes: None,
     };
     let id = talk.id.clone();
     (manager.store)

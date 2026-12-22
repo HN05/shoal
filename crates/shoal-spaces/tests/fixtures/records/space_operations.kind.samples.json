@@ -6607,7 +6607,6 @@
     "subject": "space-98"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 100,
     "kind": "preparation",
@@ -6634,5 +6633,23 @@
     },
     "state": "starting",
     "subject": "space-99"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 101,
+    "kind": "to_agent",
+    "record": {
+      "execution": "e10",
+      "taking": {
+        "agent": "claude-personal",
+        "mode": "chat",
+        "model": {},
+        "narrowing": {},
+        "resumes": "s1"
+      }
+    },
+    "state": "waiting",
+    "subject": "space-100"
   }
 ]

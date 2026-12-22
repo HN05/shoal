@@ -135,6 +135,7 @@ pub(crate) fn to_agent() -> ToAgent {
             model: Default::default(),
             narrowing: Default::default(),
             note: Some("carry on".into()),
+            resumes: None,
         }),
         held: false,
         restart: None,

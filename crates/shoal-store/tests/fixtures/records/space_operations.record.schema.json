@@ -1985,6 +1985,16 @@
             "string",
             "null"
           ]
+        },
+        "resumes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

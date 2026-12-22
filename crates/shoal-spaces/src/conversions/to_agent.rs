@@ -82,7 +82,7 @@ impl Spaces {
 
     /// The hand-overs are held throughout, so the relocation, which takes a
     /// recorded switch over from the end of a turn, never runs it too.
-    async fn switch_agent(
+    pub(super) async fn switch_agent(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
@@ -168,10 +168,11 @@ pub(super) fn taking(
         model: change.model,
         narrowing: change.permissions.applied_to(narrowing),
         note: change.note,
+        resumes: None,
     })
 }
 
-fn default_mode(space: &Space) -> ModeName {
+pub(super) fn default_mode(space: &Space) -> ModeName {
     match space.worktree() {
         Some(_) => ModeName::DEFAULT,
         None => crate::model::chat_mode(),

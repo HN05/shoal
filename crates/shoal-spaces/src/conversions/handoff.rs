@@ -1,6 +1,8 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
-use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
+};
 
 use anyhow::Result;
 use schemars::JsonSchema;
@@ -34,6 +36,10 @@ pub struct Taking {
     pub narrowing: PermissionsConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The session the agent resumes under a profile of its harness, in
+    /// place of a handoff to a new session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumes: Option<AgentSessionId>,
 }
 
 impl Spaces {
@@ -46,9 +52,10 @@ impl Spaces {
         taking: Taking,
     ) -> Result<()> {
         let selector = SpaceSelector::id(id);
-        let listed = self
-            .copy_sessions(daemon, &self.space(&selector).await?)
-            .await?;
+        let listed = match taking.resumes {
+            Some(_) => Vec::new(),
+            None => (self.copy_sessions(daemon, &self.space(&selector).await?)).await?,
+        };
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
         let execution = (self.save_taking(daemon, id, leaving, taking, &listed)).await?;
         let restart = Restart { execution, origin };
@@ -81,10 +88,7 @@ impl Spaces {
         let space = self.space(&SpaceSelector::id(id)).await?;
         let told = brief::told(&space, leaving.as_ref(), &taking.agent, listed);
         let sides = match &leaving {
-            Some(leaving) => Some(
-                self.handoff_sides(daemon, &space, leaving, &taking.agent)
-                    .await?,
-            ),
+            Some(leaving) => Some(self.handoff_sides(daemon, &space, leaving, &taking).await?),
             None => None,
         };
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
@@ -144,7 +148,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &crate::model::Space,
         leaving: &Leaving,
-        taking: &Agent,
+        taking: &Taking,
     ) -> Result<(HandedOverSession, HandedOverSession)> {
         let settings = daemon.settings().space_settings(space).await?;
         let from = HandedOverSession {
@@ -153,9 +157,9 @@ impl Spaces {
             integration: settings.integration(&leaving.agent),
         };
         let to = HandedOverSession {
-            agent: taking.clone(),
-            session: None,
-            integration: settings.integration(taking),
+            agent: taking.agent.clone(),
+            session: taking.resumes.clone(),
+            integration: settings.integration(&taking.agent),
         };
         Ok((from, to))
     }
@@ -171,18 +175,21 @@ struct Handoff {
 }
 
 impl Taking {
+    /// The session it starts: the one it resumes, else a new one that a
+    /// handoff `told` of the work it takes over.
     fn saved(self, execution: ExecutionId, origin: Option<Origin>, told: String) -> LastSession {
+        let handoff = (self.resumes.is_none()).then_some(HandoffBrief {
+            told,
+            note: self.note,
+        });
         LastSession {
             execution,
             agent: self.agent,
-            session: None,
+            session: self.resumes,
             moved: false,
             copied: None,
             converted: false,
-            handoff: Some(HandoffBrief {
-                told,
-                note: self.note,
-            }),
+            handoff,
             origin,
             stop: None,
             turn: None,
