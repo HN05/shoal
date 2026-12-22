@@ -295,6 +295,10 @@ eligible assignment has either one pending read or one queued delivery.
 `crates/shoal-links/specs/cursor.qnt` models the order in which a watch's
 cursor takes reads of an item, as [links](links.md#a-cursor-per-item) says.
 
+`crates/shoal-links/specs/merge_queue.qnt` models the steps of a repository's
+[merge queue](links.md#the-merge-queue) on two machines, as the forge holds
+them. Its traces replay against the pure decision.
+
 `crates/shoal-workers/specs/agent_requests.qnt` models the handoff of an
 ACP agent's permission requests and elicitations from the execution wrapper
 to the daemon, as [agents](agents.md#acp-agents) says: asks, the verdicts and

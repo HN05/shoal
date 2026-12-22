@@ -1,0 +1,592 @@
+// The action `decide` models `crates/shoal-links/src/merge_queue/decide.rs`.
+// A push names the value it expects of each ref it changes, and Git checks
+// none of a ref it leaves unchanged. So the queue's record is its lock: each
+// push changes it, and `act` applies a step decided on an older snapshot only
+// while the record is as that snapshot read it. The spec leaves out drafts,
+// other bases, replay conflicts and merge gates, which unit tests cover.
+module merge_queue {
+  type PrHead = { pr: int, head: int }
+
+  // The default branch's commit at version `base` with `prs` replayed onto
+  // it. A commit the user pushes to the default branch replays no PRs.
+  type Commit = { base: int, prs: List[PrHead] }
+
+  type Label = Unlabelled | Labelled({ at: int, head: int })
+
+  type PrState = Open | Merged(Commit)
+
+  type Checks = Pending | Passed | Failed
+
+  type Branch = NoBranch | At(Commit)
+
+  // The record names the tip it claims, and a land rewrites it as landing so
+  // that a push that expects it as it was fails.
+  type Record =
+    | NoRecord
+    | Recorded({ tip: Commit, base: int, prs: List[PrHead], landing: bool })
+
+  type Queue = { branch: Branch, record: Record }
+
+  type Reason =
+    | HeadMoved
+    | OwnChecksFailed
+    | CandidateFailed(Commit)
+    | EarlierHeadLanded(Commit)
+
+  type Step =
+    | Wait
+    | RemoveLabel({ pr: int, reason: Reason })
+    | Unlabel(int)
+    | Start(Commit)
+    | Replace(Commit)
+    | Land({ base: Commit, tip: Commit })
+    | MarkMerged({ pr: int, commit: Commit })
+    | DeleteQueueBranch
+
+  // A machine pushes with the queue its snapshot read as the expected value.
+  type Decision = Idle | Decided({ step: Step, read: Queue })
+
+  pure val EMPTY: Queue = { branch: NoBranch, record: NoRecord }
+
+  pure def decided(decision: Decision): { step: Step, read: Queue } = match decision {
+    | Idle => { step: Wait, read: EMPTY }
+    | Decided(taken) => taken
+  }
+
+  type Forge = {
+    history: List[Commit],
+    heads: int -> int,
+    labels: int -> Label,
+    prStates: int -> PrState,
+    checks: int -> Checks,
+    clock: int,
+    queue: Queue,
+    passed: Set[Commit],
+    failed: Set[Commit],
+  }
+
+  pure val PRS = [1, 2, 3]
+  pure val MACHINES = Set("a", "b")
+  pure val BATCH_SIZE = 3
+  pure val LAST_HEAD = 1
+  pure val USER_VERSIONS = 3
+  // No candidate replays onto a negative version.
+  pure val FORGED: Commit = { base: -1, prs: [] }
+
+  var forge: Forge
+  var decisions: str -> Decision
+  // Ghost: a machine decided to push a candidate whose gating check failed.
+  var pushedFailed: bool
+
+  // Helpers over the forge's state.
+
+  pure def last(list: List[a]): a = list[length(list) - 1]
+
+  pure def headVersion(f: Forge): int = length(f.history) - 1
+
+  pure def isOpen(f: Forge, pr: int): bool = f.prStates.get(pr) == Open
+
+  pure def labelled(f: Forge, pr: int): bool = f.labels.get(pr) != Unlabelled
+
+  pure def labelTime(f: Forge, pr: int): int = match f.labels.get(pr) {
+    | Unlabelled => -1
+    | Labelled(label) => label.at
+  }
+
+  pure def candidate(base: int, prs: List[PrHead]): Commit = { base: base, prs: prs }
+
+  pure def recordOf(commit: Commit): Record =
+    Recorded({ tip: commit, base: commit.base, prs: commit.prs, landing: false })
+
+  pure def holds(history: List[Commit], commit: Commit): bool =
+    history.foldl(false, (found, held) => found or (
+      held.base == commit.base
+        and length(commit.prs) <= length(held.prs)
+        and held.prs.slice(0, length(commit.prs)) == commit.prs
+    ))
+
+  // The decision, in the order of `decide::next`.
+
+  type Next = Undecided | Decides(Step)
+
+  type Fate = Keep | Remove(Reason) | Silently
+
+  type Pick = Trying(int) | Picked(Commit) | Rejects(Step)
+
+  // Models `decide::labelled`; label times never tie, since the clock counts.
+  pure def labelledPrs(f: Forge): List[int] =
+    PRS.foldl([], (sorted, pr) =>
+      if (labelled(f, pr)) {
+        val before = length(sorted.select(other => labelTime(f, other) < labelTime(f, pr)))
+        sorted.slice(0, before).append(pr).concat(sorted.slice(before, length(sorted)))
+      } else sorted)
+
+  // Models `decide::queue`.
+  pure def queue(f: Forge): List[int] = labelledPrs(f).select(pr => isOpen(f, pr))
+
+  // Models `decide::removal`.
+  pure def fate(f: Forge, pr: int): Fate = match f.labels.get(pr) {
+    | Unlabelled => Keep
+    | Labelled(label) =>
+      if (f.prStates.get(pr) != Open) Silently
+      else if (label.head != f.heads.get(pr)) Remove(HeadMoved)
+      else if (f.checks.get(pr) == Failed) Remove(OwnChecksFailed)
+      else Keep
+  }
+
+  // Models `decide::remove_first_unqueued`.
+  pure def firstRemoval(f: Forge): Next =
+    labelledPrs(f).foldl(Undecided, (found, pr) =>
+      if (found != Undecided) found
+      else match fate(f, pr) {
+        | Keep => Undecided
+        | Remove(reason) => Decides(RemoveLabel({ pr: pr, reason: reason }))
+        | Silently => Decides(Unlabel(pr))
+      })
+
+  // Models `verify::verify`: the record replays PRs, and the candidate
+  // rebuilt from its inputs is the tip it claims.
+  pure def verified(f: Forge): bool = match f.queue.record {
+    | NoRecord => false
+    | Recorded(record) =>
+      length(record.prs) > 0 and record.tip == candidate(record.base, record.prs)
+  }
+
+  // Only a verified record reads its tip.
+  pure def recordedTip(f: Forge): Commit = match f.queue.record {
+    | NoRecord => FORGED
+    | Recorded(record) => record.tip
+  }
+
+  pure def recordedPrs(f: Forge): List[PrHead] = recordedTip(f).prs
+
+  pure def landedTip(f: Forge): bool = verified(f) and holds(f.history, recordedTip(f))
+
+  // Models `decide::current`.
+  pure def currentTip(f: Forge): bool =
+    verified(f)
+      and f.queue.branch == At(recordedTip(f))
+      and recordedTip(f).base == headVersion(f)
+      and recordedPrs(f).foldl(true, (ok, recorded) => ok
+        and isOpen(f, recorded.pr)
+        and labelled(f, recorded.pr)
+        and f.heads.get(recorded.pr) == recorded.head
+        and fate(f, recorded.pr) == Keep)
+
+  // Models `decide::pick_batch`: each round halves after a failure, so as
+  // many rounds as PRs suffice.
+  pure def pick(f: Forge, prs: List[PrHead]): Pick =
+    prs.foldl(Trying(length(prs)), (state, _) => match state {
+      | Trying(count) => {
+        val built = candidate(headVersion(f), prs.slice(0, count))
+        if (not(f.failed.contains(built))) Picked(built)
+        else if (count == 1)
+          Rejects(RemoveLabel({ pr: prs[0].pr, reason: CandidateFailed(built) }))
+        else Trying((count + 1) / 2)
+      }
+      | _ => state
+    })
+
+  // Models `decide::new_batch`.
+  pure def newBatch(f: Forge): Pick = {
+    val admitted = queue(f).select(pr => f.checks.get(pr) == Passed)
+    val front = admitted.slice(0, if (length(admitted) < BATCH_SIZE) length(admitted) else BATCH_SIZE)
+    pick(f, front.foldl([], (heads, pr) => heads.append({ pr: pr, head: f.heads.get(pr) })))
+  }
+
+  // Models `decide::continue_batch`.
+  pure def continueBatch(f: Forge): Step = {
+    val tip = recordedTip(f)
+    if (f.passed.contains(tip)) Land({ base: f.history[tip.base], tip: tip })
+    else if (not(f.failed.contains(tip))) Wait
+    else if (length(tip.prs) == 1)
+      RemoveLabel({ pr: tip.prs[0].pr, reason: CandidateFailed(tip) })
+    else match pick(f, tip.prs.slice(0, (length(tip.prs) + 1) / 2)) {
+      | Picked(batch) => Replace(batch)
+      | Rejects(step) => step
+      | Trying(_) => Wait
+    }
+  }
+
+  // Models `decide::finish_landing`.
+  pure def finishLanding(f: Forge): Step = {
+    val tip = recordedTip(f)
+    val found = range(0, length(tip.prs)).foldl(Undecided, (found, i) =>
+      if (found != Undecided) found
+      else {
+        val recorded = tip.prs[i]
+        val replayed = candidate(tip.base, tip.prs.slice(0, i + 1))
+        val sameHead = f.heads.get(recorded.pr) == recorded.head
+        if (isOpen(f, recorded.pr) and sameHead)
+          Decides(MarkMerged({ pr: recorded.pr, commit: replayed }))
+        else if (labelled(f, recorded.pr))
+          if (sameHead) Decides(Unlabel(recorded.pr))
+          else Decides(RemoveLabel({ pr: recorded.pr, reason: EarlierHeadLanded(replayed) }))
+        else Undecided
+      })
+    match found {
+      | Decides(step) => step
+      | Undecided => DeleteQueueBranch
+    }
+  }
+
+  // Models `decide::decide`.
+  pure def decision(f: Forge): Step =
+    if (landedTip(f)) finishLanding(f)
+    else match firstRemoval(f) {
+      | Decides(step) => step
+      | Undecided =>
+        if (currentTip(f)) continueBatch(f)
+        else match newBatch(f) {
+          | Picked(batch) => if (f.queue == EMPTY) Start(batch) else Replace(batch)
+          | Rejects(step) => step
+          | Trying(_) => if (f.queue == EMPTY) Wait else DeleteQueueBranch
+        }
+    }
+
+  pure def pushesFailed(f: Forge, step: Step): bool = match step {
+    | Start(batch) => f.failed.contains(batch)
+    | Replace(batch) => f.failed.contains(batch)
+    | _ => false
+  }
+
+  pure def landing(record: Record): Record = match record {
+    | NoRecord => NoRecord
+    | Recorded(held) => Recorded({ ...held, landing: true })
+  }
+
+  pure def pushed(f: Forge, batch: Commit): Forge =
+    { ...f, queue: { branch: At(batch), record: recordOf(batch) } }
+
+  // What the forge does with a step: a push fails unless each ref it changes
+  // is as `read` says.
+  pure def applied(f: Forge, step: Step, read: Queue): Forge = match step {
+    | Wait => f
+    | RemoveLabel(removal) => { ...f, labels: f.labels.set(removal.pr, Unlabelled) }
+    | Unlabel(pr) => { ...f, labels: f.labels.set(pr, Unlabelled) }
+    | Start(batch) => if (f.queue == read) pushed(f, batch) else f
+    | Replace(batch) => if (f.queue == read) pushed(f, batch) else f
+    | Land(land) =>
+      if (last(f.history) == land.base and f.queue.record == read.record) {
+        ...f,
+        history: f.history.append(land.tip),
+        queue: { ...f.queue, record: landing(read.record) },
+      }
+      else f
+    | MarkMerged(merge) =>
+      if (isOpen(f, merge.pr)) { ...f, prStates: f.prStates.set(merge.pr, Merged(merge.commit)) }
+      else f
+    | DeleteQueueBranch => if (f.queue == read) { ...f, queue: EMPTY } else f
+  }
+
+  action init = all {
+    forge' = {
+      history: [{ base: 0, prs: [] }],
+      heads: Set(1, 2, 3).mapBy(_ => 0),
+      labels: Set(1, 2, 3).mapBy(_ => Unlabelled),
+      prStates: Set(1, 2, 3).mapBy(_ => Open),
+      checks: Set(1, 2, 3).mapBy(_ => Pending),
+      clock: 0,
+      queue: EMPTY,
+      passed: Set(),
+      failed: Set(),
+    },
+    decisions' = MACHINES.mapBy(_ => Idle),
+    pushedFailed' = false,
+  }
+
+  action changeForge(f: Forge): bool = all {
+    forge' = f,
+    decisions' = decisions,
+    pushedFailed' = pushedFailed,
+  }
+
+  // A machine reads the forge and decides; Rust builds the candidates the
+  // decision asks for in between.
+  action decideBy(machine: str): bool = all {
+      decisions.get(machine) == Idle,
+      decisions' = decisions.set(machine, Decided({ step: decision(forge), read: forge.queue })),
+      pushedFailed' = (pushedFailed or pushesFailed(forge, decision(forge))),
+      forge' = forge,
+  }
+
+  action decide = {
+    nondet machine = oneOf(MACHINES)
+    decideBy(machine)
+  }
+
+  action actBy(machine: str): bool = all {
+      decisions.get(machine) != Idle,
+      forge' = applied(forge, decided(decisions.get(machine)).step, decided(decisions.get(machine)).read),
+      decisions' = decisions.set(machine, Idle),
+      pushedFailed' = pushedFailed,
+  }
+
+  action act = {
+    nondet machine = oneOf(MACHINES)
+    actBy(machine)
+  }
+
+  // A machine that restarts drops the step it decided and has not taken.
+  action restartOf(machine: str): bool = all {
+    decisions.get(machine) != Idle,
+    decisions' = decisions.set(machine, Idle),
+    forge' = forge,
+    pushedFailed' = pushedFailed,
+  }
+
+  action restart = {
+    nondet machine = oneOf(MACHINES)
+    restartOf(machine)
+  }
+
+  action labelAddedTo(pr: int): bool = all {
+      isOpen(forge, pr),
+      not(labelled(forge, pr)),
+      changeForge({
+        ...forge,
+        labels: forge.labels.set(pr, Labelled({ at: forge.clock, head: forge.heads.get(pr) })),
+        clock: forge.clock + 1,
+      }),
+  }
+
+  action labelAdded = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    labelAddedTo(pr)
+  }
+
+  action labelRemovedFrom(pr: int): bool = all {
+    labelled(forge, pr),
+    changeForge({ ...forge, labels: forge.labels.set(pr, Unlabelled) }),
+  }
+
+  action labelRemoved = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    labelRemovedFrom(pr)
+  }
+
+  action prPushedTo(pr: int): bool = all {
+      isOpen(forge, pr),
+      forge.heads.get(pr) < LAST_HEAD,
+      changeForge({
+        ...forge,
+        heads: forge.heads.set(pr, forge.heads.get(pr) + 1),
+        checks: forge.checks.set(pr, Pending),
+      }),
+  }
+
+  action prPushed = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    prPushedTo(pr)
+  }
+
+  action ownChecksFinishFor(pr: int, passes: bool): bool = all {
+    forge.checks.get(pr) == Pending,
+    changeForge({ ...forge, checks: forge.checks.set(pr, if (passes) Passed else Failed) }),
+  }
+
+  action ownChecksFinish = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    nondet passes = oneOf(Set(true, false))
+    ownChecksFinishFor(pr, passes)
+  }
+
+  // The user, a release or the forge's merge button moves the default branch.
+  action defaultMoved = all {
+    length(forge.history) <= USER_VERSIONS,
+    changeForge({
+      ...forge,
+      history: forge.history.append({ base: length(forge.history), prs: [] }),
+    }),
+  }
+
+  pure def branchCommit(f: Forge): Commit = match f.queue.branch {
+    | NoBranch => FORGED
+    | At(commit) => commit
+  }
+
+  // CI reports the queue branch's commit; the run of a replaced commit is
+  // cancelled.
+  action ciFinishesWith(passes: bool): bool = all {
+    forge.queue.branch != NoBranch,
+    not(forge.passed.contains(branchCommit(forge))),
+    not(forge.failed.contains(branchCommit(forge))),
+    changeForge(
+      if (passes) { ...forge, passed: forge.passed.union(Set(branchCommit(forge))) }
+      else { ...forge, failed: forge.failed.union(Set(branchCommit(forge))) }
+    ),
+  }
+
+  action ciFinishes = {
+    nondet passes = oneOf(Set(true, false))
+    ciFinishesWith(passes)
+  }
+
+  action ciRerunPasses = all {
+    forge.queue.branch != NoBranch,
+    forge.failed.contains(branchCommit(forge)),
+    changeForge({
+      ...forge,
+      passed: forge.passed.union(Set(branchCommit(forge))),
+      failed: forge.failed.exclude(Set(branchCommit(forge))),
+    }),
+  }
+
+  pure def isLanding(f: Forge): bool = match f.queue.record {
+    | NoRecord => false
+    | Recorded(record) => record.landing
+  }
+
+  // Anyone who can push writes the queue branch and a record that claims a
+  // batch the branch does not hold. One who overwrites a landing record
+  // leaves its PRs open, as one who pushes the default branch could, which
+  // the spec leaves out.
+  action queueForged = all {
+    not(isLanding(forge)),
+    forge.queue.branch != At(FORGED),
+    changeForge({
+      ...forge,
+      queue: {
+        branch: At(FORGED),
+        record: Recorded({
+          tip: FORGED,
+          base: headVersion(forge),
+          prs: [{ pr: 1, head: forge.heads.get(1) }],
+          landing: false,
+        }),
+      },
+    }),
+  }
+
+  // Someone moves the queue branch and leaves its record.
+  action queueBranchMoved = all {
+    forge.queue.branch != At(FORGED),
+    changeForge({ ...forge, queue: { ...forge.queue, branch: At(FORGED) } }),
+  }
+
+  action step = any {
+    decide,
+    act,
+    restart,
+    labelAdded,
+    labelRemoved,
+    prPushed,
+    ownChecksFinish,
+    defaultMoved,
+    ciFinishes,
+    ciRerunPasses,
+    queueForged,
+    queueBranchMoved,
+  }
+
+  val defaultMovesOnlyToPassedCandidates =
+    forge.history.foldl(true, (ok, commit) =>
+      ok and (commit.prs == [] or forge.passed.contains(commit)))
+
+  val prsMergeOnlyAtHeldCommits =
+    PRS.foldl(true, (ok, pr) => ok and match forge.prStates.get(pr) {
+      | Open => true
+      | Merged(commit) => holds(forge.history, commit) and last(commit.prs).pr == pr
+    })
+
+  val queuedPrsLeaveOnlyByLosingTheirLabel =
+    forge.queue == EMPTY implies PRS.foldl(true, (ok, pr) =>
+      ok and (isOpen(forge, pr) or not(labelled(forge, pr))))
+
+  val failedCandidatesAreNeverPushedAgain = not(pushedFailed)
+
+  pure def replays(commit: Commit, pr: PrHead): bool =
+    commit.prs.foldl(false, (found, replayed) => found or replayed == pr)
+
+  val landedPrsMergeOrAreLanding =
+    PRS.foldl(true, (ok, pr) => {
+      val current = { pr: pr, head: forge.heads.get(pr) }
+      val landed = forge.history.foldl(false, (found, commit) => found or replays(commit, current))
+      ok and (not(landed and isOpen(forge, pr)) or match forge.queue.record {
+        | NoRecord => false
+        | Recorded(record) => record.landing and replays(record.tip, current)
+      })
+    })
+
+  val invariants = and {
+    defaultMovesOnlyToPassedCandidates,
+    prsMergeOnlyAtHeldCommits,
+    queuedPrsLeaveOnlyByLosingTheirLabel,
+    failedCandidatesAreNeverPushedAgain,
+    landedPrsMergeOrAreLanding,
+  }
+
+  action queued(pr: int): bool = labelAddedTo(pr).then(ownChecksFinishFor(pr, true))
+
+  action takes(machine: str): bool = decideBy(machine).then(actBy(machine))
+
+  run aMachineFinishesTheLandingAnotherStartedTest =
+    init
+      .then(queued(1)).then(queued(2))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .expect(length(forge.history) == 2 and invariants)
+      .then(decideBy("a"))
+      .then(restartOf("a"))
+      .then(takes("b")).then(takes("b")).then(takes("b")).then(takes("b"))
+      .expect(forge.prStates.get(1) != Open and forge.prStates.get(2) != Open)
+      .then(takes("b"))
+      .expect(forge.queue == EMPTY and not(labelled(forge, 1)) and invariants)
+
+  run aFailedBatchHalvesAndItsFaultyPrLeavesTest =
+    init
+      .then(queued(1)).then(queued(2)).then(queued(3))
+      .then(takes("a"))
+      .expect(length(branchCommit(forge).prs) == 3)
+      .then(ciFinishesWith(false))
+      .then(takes("a"))
+      .expect(length(branchCommit(forge).prs) == 2)
+      .then(ciFinishesWith(false))
+      .then(takes("a"))
+      .expect(length(branchCommit(forge).prs) == 1)
+      .then(ciFinishesWith(false))
+      .then(takes("a"))
+      .expect(not(labelled(forge, 1)) and isOpen(forge, 1) and invariants)
+
+  run aStaleDecisionCannotLandTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(decideBy("b"))
+      .then(defaultMoved)
+      .then(actBy("b"))
+      .expect(length(forge.history) == 2 and forge.history[1].prs == [] and invariants)
+
+  run aForgedQueueNeverLandsTest =
+    init
+      .then(queued(1))
+      .then(queueForged)
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .expect(branchCommit(forge) != FORGED and length(forge.history) == 1 and invariants)
+
+  run aLandingFinishesWhateverTheQueueBranchHoldsTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .then(queueBranchMoved)
+      .then(takes("b")).then(takes("b")).then(takes("b"))
+      .expect(forge.queue == EMPTY and forge.prStates.get(1) != Open and invariants)
+
+  run aReplaceDecidedBeforeALandFailsTest =
+    init
+      .then(queued(1)).then(queued(2))
+      .then(takes("a"))
+      .then(labelRemovedFrom(2))
+      .then(decideBy("a"))
+      .then(labelAddedTo(2))
+      .then(ciFinishesWith(true))
+      .then(takes("b"))
+      .expect(landedTip(forge))
+      .then(actBy("a"))
+      .expect(length(branchCommit(forge).prs) == 2 and invariants)
+}

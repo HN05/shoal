@@ -886,6 +886,18 @@ hashes it. The first in
 rank takes the steps. The k-th takes over after k grace periods without
 progress, and continues from what the snapshot shows.
 
+[The merge queue spec](../../crates/shoal-links/specs/merge_queue.qnt)
+models the decision on two machines, with restarts that drop a decided step,
+pushes of the PRs, labels the user removes, a default branch that moves
+outside the queue, and a forged record. Its invariants:
+
+- The default branch moves only to a candidate whose gating checks passed,
+  unless the user moved it.
+- A PR is marked merged only at a commit the default branch holds.
+- A queued PR never leaves the queue without its label being removed.
+- A candidate that failed is never pushed again.
+- A PR whose head landed is merged, or its landing record still names it.
+
 ## Views
 
 Item views let agents read issues and PRs without knowing the forge. The daemon
