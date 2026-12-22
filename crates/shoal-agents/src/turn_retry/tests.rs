@@ -286,13 +286,22 @@ async fn a_full_message_queue_defers_only_its_own_retry() {
     assert_eq!(next, Some(deferred.due_at));
 }
 
-/// The messages of the turn failures Shoal told of since the last look.
+/// The messages of the turn failures Shoal told of since the last look,
+/// which this look deletes.
 async fn turn_failures(fixture: &Fixture) -> Vec<String> {
-    let told = std::mem::take(&mut *fixture.recorded.notified.lock().unwrap());
-    (told.into_iter())
-        .filter(|(kind, _)| *kind == AlertKind::TurnFailed)
-        .map(|(_, message)| message)
-        .collect()
+    (fixture.agents.store)
+        .write(|tx| {
+            let state = tx.state();
+            let told: Vec<_> = (shoal_daemon_base::alerts::of_recipient(&state, None).into_iter())
+                .filter(|kept| kept.kind() == AlertKind::TurnFailed)
+                .map(|kept| (kept.id, kept.message().to_owned()))
+                .collect();
+            drop(state);
+            shoal_daemon_base::alerts::delete(tx, told.iter().map(|(id, _)| *id));
+            Ok(told.into_iter().map(|(_, message)| message).collect())
+        })
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

@@ -28,7 +28,9 @@ the agents that ran here as the write began and the conversions the write
 reads. These alerts commit with their change:
 
 - a launch's failure or expiry, about its space when it has one and by its
-  name otherwise, and an expired restore's.
+  name otherwise, and an expired restore's;
+- a restore that recovery leaves to `shoal resume` while it is disabled;
+- the first of a run of turns Shoal does not retry.
 
 Other effects follow the commit:
 

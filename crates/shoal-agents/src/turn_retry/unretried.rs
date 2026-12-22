@@ -10,6 +10,7 @@ use shoal_store::kinds::Reference;
 use shoal_store::{Key, State, Write};
 
 use super::cancel;
+use crate::alerting::Alerting;
 use crate::follow_ups::FollowUps;
 use crate::kind_references::{self, OfExecution};
 use crate::{
@@ -92,14 +93,15 @@ impl Unretried {
 
 /// Drop the space's retry and note that `execution`'s turn `failure` ended
 /// went unretried, together, keeping the latest failure of a run of them.
+/// `alerting` records the first of a run's notice, `message`.
 fn record(
     tx: &Write<'_>,
-    space_id: &SpaceId,
+    alerting: &Alerting,
+    (name, space_id): (&shoal_protocol::space_names::SpaceName, &SpaceId),
     execution: &ExecutionId,
     failure: TurnFailure,
-    name: &shoal_protocol::space_names::SpaceName,
     message: String,
-) -> FollowUps {
+) -> Result<FollowUps> {
     cancel(tx, space_id);
     let noted = self::failure(&tx.state(), execution).is_some();
     let execution_id = execution.clone();
@@ -111,15 +113,10 @@ fn record(
         },
     );
     if noted {
-        FollowUps::default()
-    } else {
-        FollowUps::notify_space(
-            name,
-            space_id,
-            shoal_daemon_base::alerts::AlertKind::TurnFailed,
-            message,
-        )
+        return Ok(FollowUps::default());
     }
+    let kind = shoal_daemon_base::alerts::AlertKind::TurnFailed;
+    alerting.notify_space(tx, (name, space_id), kind, message)
 }
 
 /// The failure that ended the unretried turn of `execution`, until its agent
@@ -162,9 +159,10 @@ impl Agents {
         let (id, execution) = (space.id.clone(), execution.to_owned());
         let name = space.name.clone();
         let message = reason.message(agent, failure);
+        let alerting = self.alerting().await;
         let follow_ups = self
             .store
-            .write(move |tx| Ok(record(tx, &id, &execution, failure, &name, message)))
+            .write(move |tx| record(tx, &alerting, (&name, &id), &execution, failure, message))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())

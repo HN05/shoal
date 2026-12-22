@@ -6,36 +6,33 @@ use shoal_protocol::alerts::AlertKind;
 async fn only_the_first_failure_in_a_run_notifies_the_chat() {
     let fixture = Fixture::new().await;
     let space = fixture.chat("retry").await;
-    fixture
+    let alerting = fixture.agents.alerting().await;
+    let (id, chat) = (ExecutionId::from("retry"), space.clone());
+    let notified = fixture
         .agents
         .store
         .write(move |tx| {
-            let id = ExecutionId::from("retry");
             let name = "retry".into();
-            let first = record(
-                tx,
-                &space,
-                &id,
-                TurnFailure::ServerError,
-                &name,
-                "failed".into(),
-            );
-            assert_eq!(
-                first,
-                FollowUps::notify_space(&name, &space, AlertKind::TurnFailed, "failed".into())
-            );
-            let later = record(
-                tx,
-                &space,
-                &id,
-                TurnFailure::Overloaded,
-                &name,
-                "again".into(),
-            );
-            assert_eq!(later, FollowUps::default());
+            let failed = TurnFailure::ServerError;
+            let first = record(tx, &alerting, (&name, &chat), &id, failed, "failed".into())?;
+            let failed = TurnFailure::Overloaded;
+            let later = record(tx, &alerting, (&name, &chat), &id, failed, "again".into())?;
             assert_eq!(failure(&tx.state(), &id), Some(TurnFailure::Overloaded));
-            Ok(())
+            Ok((first, later))
         })
         .await
         .unwrap();
+    let alerted = shoal_daemon_base::notifications::Alerted {
+        user: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        notified,
+        (FollowUps::alerted(alerted), FollowUps::default())
+    );
+    let alerts = fixture.user_alerts();
+    assert_eq!(
+        alerts,
+        [(AlertKind::TurnFailed, Some(space), "failed".into())]
+    );
 }

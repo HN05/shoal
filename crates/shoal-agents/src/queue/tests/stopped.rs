@@ -561,6 +561,57 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
     );
 }
 
+/// Leaving the restores recovery no longer starts deletes and tells, in
+/// one write, only those still waiting: one admitted meanwhile goes on.
+#[tokio::test]
+async fn leaving_restores_deletes_and_alerts_only_those_still_waiting() {
+    use crate::queue::stopped::{automatic_restores, leave_restores};
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let (first, second) = (
+        fixture.workspace("first").await,
+        fixture.workspace("second").await,
+    );
+    load_stops(&fixture, &[&first, &second]).await;
+    dispatch(&fixture).await;
+    let left = automatic_restores(&fixture.agents.store.state(), Queued);
+    assert_eq!(left.len(), 2);
+    publish_recovery(&fixture);
+    dispatch(&fixture).await;
+    let entries = live(&fixture).await;
+    let starting: Vec<_> = (entries.iter())
+        .filter(|entry| entry.state == Starting)
+        .filter_map(|entry| entry.space_id.clone())
+        .collect();
+    assert_eq!(starting.len(), 1, "{entries:?}");
+    let waiting = [&first.id, &second.id]
+        .into_iter()
+        .find(|id| **id != starting[0]);
+    let waiting = waiting.unwrap().clone();
+
+    let alerting = fixture.agents.alerting().await;
+    let follow_ups = (fixture.agents.store)
+        .write(move |tx| leave_restores(tx, &alerting, &left))
+        .await
+        .unwrap();
+
+    let alerted = shoal_daemon_base::notifications::Alerted {
+        user: true,
+        ..Default::default()
+    };
+    assert_eq!(follow_ups, crate::follow_ups::FollowUps::alerted(alerted));
+    let remaining: Vec<_> = (live(&fixture).await.into_iter())
+        .filter_map(|entry| entry.space_id)
+        .collect();
+    assert_eq!(remaining, starting);
+    let alerts = fixture.user_alerts();
+    let blocked: Vec<_> = (alerts.iter())
+        .filter(|(kind, ..)| *kind == AlertKind::RecoveryBlocked)
+        .map(|(_, space, _)| space.clone())
+        .collect();
+    assert_eq!(blocked, [Some(waiting)], "{alerts:?}");
+}
+
 /// A chat's agent stopped between turns waits for an update before its
 /// restore, as a workspace's does.
 #[tokio::test]

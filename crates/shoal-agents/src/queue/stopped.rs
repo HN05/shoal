@@ -1,5 +1,6 @@
 //! Restores of stopped agents and last sessions that the daemon starts, rather
 //! than a waiting wrapper. `docs/design/queue.md` says what each waits for.
+use crate::alerting::Alerting;
 use crate::execution::recovery::RecordExt;
 use crate::follow_ups::{Call, FollowUps};
 use shoal_core::env::Environment;
@@ -384,7 +385,7 @@ fn wrapper_restore(state: &State, execution: &ExecutionId) -> Option<QueueEntryI
 }
 
 /// A restore the daemon starts that Shoal queued on its own.
-struct AutomaticRestore {
+pub(super) struct AutomaticRestore {
     id: QueueEntryId,
     space: SpaceId,
     name: SpaceName,
@@ -393,7 +394,7 @@ struct AutomaticRestore {
 }
 
 /// Each restore the daemon starts that Shoal queued on its own, in `state`.
-fn automatic_restores(records: &State, state: QueueState) -> Vec<AutomaticRestore> {
+pub(super) fn automatic_restores(records: &State, state: QueueState) -> Vec<AutomaticRestore> {
     (restores(records).into_iter())
         .filter(|queued| {
             queued.state == state && queued.restore.env.is_some() && queued.restore.automatic
@@ -474,8 +475,9 @@ fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     Ok(())
 }
 
-/// Delete the entries `ids` that still wait; a starting one belongs to its agent.
-fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
+/// Delete the entries `ids` that still wait, returning them; a starting one
+/// belongs to its agent.
+fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<Vec<QueueEntryId>> {
     let state = db.state();
     let waiting: Vec<QueueEntryId> = (ids.iter())
         .filter(|id| {
@@ -485,7 +487,39 @@ fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
         .cloned()
         .collect();
     super::store::remove_entries(db, &waiting)?;
-    Ok(())
+    Ok(waiting)
+}
+
+/// Leave the restores `left` for `shoal resume`, deleting those whose entry
+/// still waits and telling their spaces.
+pub(super) fn leave_restores(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    left: &[AutomaticRestore],
+) -> Result<FollowUps> {
+    let ids: Vec<_> = left.iter().map(|restore| restore.id.clone()).collect();
+    let deleted = delete_waiting(tx, &ids)?;
+    let mut notices = FollowUps::default();
+    for restore in left.iter().filter(|restore| deleted.contains(&restore.id)) {
+        notices = notices.and(tell_restore_left(tx, alerting, restore)?);
+    }
+    Ok(notices)
+}
+
+/// Tell the space of `restore`, which recovery no longer restores, that
+/// its agent stays stopped and what restores it.
+fn tell_restore_left(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    restore: &AutomaticRestore,
+) -> Result<FollowUps> {
+    let space = shoal_store::spaces::shown(&tx.state(), &restore.space);
+    let message = format!(
+        "Automatic recovery is disabled, so {} stays stopped; `shoal resume {space}` restores it",
+        restore.agent
+    );
+    let (name, id) = (&restore.name, &restore.space);
+    alerting.notify_space(tx, (name, id), AlertKind::RecoveryBlocked, message)
 }
 
 impl Agents {
@@ -734,17 +768,10 @@ impl Agents {
         if left.is_empty() {
             return Ok(());
         }
-        let ids: Vec<_> = left.iter().map(|restore| restore.id.clone()).collect();
-        let notices = left
-            .iter()
-            .map(|restore| self.restore_left(restore))
-            .fold(FollowUps::default(), FollowUps::and);
+        let alerting = self.alerting().await;
         let follow_ups = self
             .store
-            .write(move |db| {
-                delete_waiting(db, &ids)?;
-                Ok(notices)
-            })
+            .write(move |db| leave_restores(db, &alerting, &left))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
@@ -781,23 +808,11 @@ impl Agents {
         Ok(restores)
     }
 
-    /// Tell the space of `restore`, which recovery no longer restores, that
-    /// its agent stays stopped and what restores it.
-    fn restore_left(&self, restore: &AutomaticRestore) -> FollowUps {
-        let space = self.shown_space(&restore.space);
-        let message = format!(
-            "Automatic recovery is disabled, so {} stays stopped; `shoal resume {space}` restores it",
-            restore.agent
-        );
-        let kind = AlertKind::RecoveryBlocked;
-        FollowUps::notify_space(&restore.name, &restore.space, kind, message)
-    }
-
     /// Forget the waiting restores whose stopped agent's record is gone, as
     /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
         self.store
-            .write(|db| delete_waiting(db, &resolved_restores(&db.state())))
+            .write(|db| delete_waiting(db, &resolved_restores(&db.state())).map(drop))
             .await
     }
 
