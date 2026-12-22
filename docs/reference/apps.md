@@ -410,13 +410,29 @@ method covers what it does:
 | `shoal.link("pr12", "assigned")` | `shoal.rpc.items.link("pr12", relation=Relation.ASSIGNED)` |
 | `shoal.link("i42", "assigned", yes=True)` | `shoal.rpc.items.link("i42", relation=Relation.ASSIGNED, share=True)` |
 | `shoal.unlink("pr", "related")` | `shoal.rpc.items.unlink(Relation.RELATED, items=ItemsEvery(of=LinkKind.PR))` |
+| `shoal.acquire.port("web")` | `shoal.rpc.leases.acquire_port("web")`, a `PortOutcomeReserved` or `PortOutcomeSuggested` |
+| `shoal.acquire.resource("devices", queue=True)` | `shoal.rpc.leases.acquire_resource("devices", queue=True)`, asked again while it raises `busy` |
+| `shoal.acquire.sim(clean=True, reason=r)` | `shoal.rpc.leases.acquire_simulator(clean=True, reason=r)` |
+| `shoal.acquire.containers()` | `shoal.rpc.leases.acquire_containers()` |
+| `shoal.acquire.secret("token", reason=r)` | `shoal.rpc.leases.acquire_secret("token", reason=r)` |
+| `shoal.acquire.hold(name="keep", reason=r)` | `shoal.rpc.leases.acquire_hold("keep", reason=r)` |
+| `shoal.acquire.hold(thread="s3/t2")` | `shoal.rpc.threads.hold("s3/t2")` |
+| `shoal.release.port("web")`, and the other kinds alike | `shoal.rpc.leases.release_port("web")` |
+| `shoal.release.resource("devices", name="a")` | `shoal.rpc.leases.release_resource("devices", name="a")` |
+| `shoal.release.resource("devices")` | `shoal.rpc.leases.release_resource("devices", name=lease.name)` for each lease of `devices` in `shoal.rpc.leases.resources().leases` |
+| `shoal.release.hold(thread="s3/t2")` | `shoal.rpc.threads.release("s3/t2")` |
+| `shoal.history.sim()` | `shoal.rpc.leases.simulator_history()` |
 | `shoal.link("s3/t2", "related")` | `shoal.rpc.threads.link("s3/t2")` |
 
 `Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer` and the
 `Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation` and
 `LinkKind` come from
-`shoal.rpc.types`. An agent's turn-final message, `send(in_chat=True)`,
-stays with the CLI, since a script has no turn. Where a function took `pr=` or
+`shoal.rpc.types`. An acquisition that waits for an approval raises `RpcError` with
+`approval_pending` and the request in `details`; one that waits for
+capacity raises `busy`, and asking again with `queue=True` keeps its place.
+A release without a name, which freed every lease of a kind or of a
+pool, lists the leases and releases each. An agent's turn-final message,
+`send(in_chat=True)`, stays with the CLI, since a script has no turn. Where a function took `pr=` or
 `issue=` to name a space, name the space itself, such as `s12`, or `.` for
 the one the working directory is in. Read a body file in Python and pass
 its text as `body`.

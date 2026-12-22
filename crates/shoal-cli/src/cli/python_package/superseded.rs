@@ -2,6 +2,18 @@
 //! since public methods of `shoal.rpc` do what each does.
 /// Each superseded command's path, with the public methods that replace it.
 pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
+    (
+        &["acquire", "containers"],
+        &["shoal/leases/acquire_containers"],
+    ),
+    (
+        &["acquire", "hold"],
+        &["shoal/leases/acquire_hold", "shoal/threads/hold"],
+    ),
+    (&["acquire", "port"], &["shoal/leases/acquire_port"]),
+    (&["acquire", "resource"], &["shoal/leases/acquire_resource"]),
+    (&["acquire", "secret"], &["shoal/leases/acquire_secret"]),
+    (&["acquire", "sim"], &["shoal/leases/acquire_simulator"]),
     (&["alert", "clear"], &["shoal/alerts/clear"]),
     (&["alert", "withdraw"], &["shoal/alerts/withdraw"]),
     (
@@ -58,6 +70,19 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["shoal/threads/switch", "shoal/threads/current"],
     ),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
+    (&["history", "sim"], &["shoal/leases/simulator_history"]),
+    (
+        &["release", "containers"],
+        &["shoal/leases/release_containers"],
+    ),
+    (
+        &["release", "hold"],
+        &["shoal/leases/release_hold", "shoal/threads/release"],
+    ),
+    (&["release", "port"], &["shoal/leases/release_port"]),
+    (&["release", "resource"], &["shoal/leases/release_resource"]),
+    (&["release", "secret"], &["shoal/leases/release_secret"]),
+    (&["release", "sim"], &["shoal/leases/release_simulator"]),
 ];
 
 pub(super) fn superseded(path: &[&str]) -> bool {
