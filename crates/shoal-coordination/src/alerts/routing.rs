@@ -1,7 +1,8 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::Result;
 
-use shoal_store::tree::{self, OwnAgents, Receiver};
+use shoal_store::Read;
+use shoal_store::tree::{self, OwnAgents, Receiver, TrackedAgents};
 
 use super::up::Up;
 use crate::{
@@ -68,12 +69,7 @@ impl Coordination {
     pub async fn party_from(&self, daemon: &dyn Daemon, from: &SpaceId) -> Result<Receiver> {
         let (id, agents) = (from.clone(), daemon.agents().tracked_agents().await);
         (self.store)
-            .read(move |db| {
-                if !id.is_root() && tree::space_ref_of(db.state(), &id).is_none() {
-                    return Ok(Receiver::Elsewhere(id));
-                }
-                tree::receiver_from(db, &id, &agents)
-            })
+            .read(move |db| party_from_in(db, &id, &agents))
             .await
     }
 
@@ -128,6 +124,16 @@ impl Coordination {
             Reader::Nobody
         }
     }
+}
+
+/// The party that receives what the space `from` sends up, as the tracked
+/// `agents` decide. A space this machine has no record of runs on another
+/// machine, which finds its receiver there.
+pub fn party_from_in(db: &Read<'_>, from: &SpaceId, agents: &TrackedAgents) -> Result<Receiver> {
+    if !from.is_root() && tree::space_ref_of(db.state(), from).is_none() {
+        return Ok(Receiver::Elsewhere(from.clone()));
+    }
+    tree::receiver_from(db, from, agents)
 }
 
 #[cfg(test)]

@@ -8,7 +8,8 @@ use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_store::{Read, State, Write};
 
 use super::Parent;
-use crate::follow_ups::FollowUps;
+use crate::alerting::Alerting;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::scope::Caller;
 use crate::{model::Reparented, model::SpaceRef, removing::Removing};
 use decide::{Change, Hold, Placement};
@@ -30,8 +31,9 @@ impl Spaces {
         let wanted = self.parent_link(daemon, parent.clone()).await?;
         let held = [self.space_removals.clone(), self.completed_owners.clone()];
         let (moving, by) = (id.clone(), by.clone());
+        let alerting = self.alerting(daemon).await;
         let (reparented, follow_ups) = (self.store)
-            .write(move |tx| reparent(tx, &moving, &wanted, &held, by))
+            .write(move |tx| reparent(tx, &alerting, &moving, (&wanted, &held), &by))
             .await?;
         if let Err(error) = self.follow_up(daemon, follow_ups).await {
             crate::log!("what follows the reparent of {id} failed: {error:#}");
@@ -71,16 +73,18 @@ impl Spaces {
 
 fn reparent(
     tx: &Write<'_>,
+    alerting: &Alerting,
     id: &SpaceId,
-    wanted: &Parent,
-    held: &[Removing; 2],
-    by: SpaceId,
+    (wanted, held): (&Parent, &[Removing; 2]),
+    by: &SpaceId,
 ) -> Result<(Reparented, FollowUps)> {
     let placement = placement(&tx.read(), id, wanted, held)?;
     let from = shoal_store::parent_records::named_parent(&tx.state(), id);
     let change = decide::decide(&placement)?;
+    let mut follow_ups = FollowUps::default();
     if change == Change::Reparent {
         super::place_below(tx, repository_of(&tx.state(), id).as_ref(), id, wanted)?;
+        follow_ups = FollowUps::call(FollowUp::PassOnMoved(id.clone()));
     }
     let reparented = Reparented {
         space: shoal_store::tree::space_ref_of(&tx.state(), id)
@@ -90,8 +94,8 @@ fn reparent(
             .unwrap_or_else(|| named_by_id(placement.wanted)),
         changed: change == Change::Reparent,
     };
-    let follow_ups = report::follow_ups(&reparented, by);
-    Ok((reparented, follow_ups))
+    let told = report::tell_of_move(tx, alerting, &reparented, by)?;
+    Ok((reparented, follow_ups.and(told)))
 }
 
 fn placement(

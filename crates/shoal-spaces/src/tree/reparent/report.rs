@@ -1,8 +1,10 @@
 use crate::Spaces;
+use crate::alerting::Alerting;
 use crate::daemon::Daemon;
-use crate::follow_ups::{FollowUp, FollowUps};
+use crate::follow_ups::FollowUps;
 use crate::model::Reparented;
 use crate::notifications::AlertKind;
+use anyhow::Result;
 use futures_util::future::join_all;
 use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::space_ids::SpaceId;
@@ -11,19 +13,44 @@ use shoal_protocol::{
     protocol::{ApprovalMethod, Operation},
 };
 use shoal_store::tree::Receiver;
+use shoal_store::{Read, Write};
 
-pub(super) fn follow_ups(reparented: &Reparented, by: SpaceId) -> FollowUps {
+/// Tell the moved space's agent of a move in its write, and the
+/// coordinators the space left and gained but the party `by` that moved
+/// it, each once.
+pub(super) fn tell_of_move(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    reparented: &Reparented,
+    by: &SpaceId,
+) -> Result<FollowUps> {
     if !reparented.changed {
-        return FollowUps::default();
+        return Ok(FollowUps::default());
     }
-    let id = reparented.space.id.clone();
+    let space = &reparented.space;
     let kind = AlertKind::SpaceReparented;
-    FollowUps::call(FollowUp::PassOnMoved(id.clone()))
-        .then(FollowUp::TellAgent(id, kind, told_space(reparented)))
-        .then(FollowUp::TellCoordinatorsOfMove(
-            Box::new(reparented.clone()),
-            by,
-        ))
+    let agent = NewAlert::shoal(kind, About::default(), told_space(reparented));
+    let told = alerting.tell_agent(tx, &space.id, &agent)?;
+    let parties = coordinators(&tx.read(), alerting, reparented)?;
+    let about = About::space(&space.name, &space.id);
+    let coordinator = NewAlert::shoal(kind, about, told_coordinator(reparented));
+    (told_parties(parties, by).into_iter()).try_fold(told, |told, party| {
+        Ok(told.and(alerting.alert_receiver(tx, party, &coordinator)?))
+    })
+}
+
+/// The coordinators of the space's old and new places, as the move left
+/// the tree.
+fn coordinators(
+    db: &Read<'_>,
+    alerting: &Alerting,
+    reparented: &Reparented,
+) -> Result<Vec<Receiver>> {
+    let agents = alerting.agents(db.state());
+    [&reparented.from, &reparented.to]
+        .into_iter()
+        .map(|parent| shoal_coordination::alerts::party_from_in(db, &parent.id, &agents))
+        .collect()
 }
 
 impl Spaces {
@@ -44,36 +71,6 @@ impl Spaces {
             crate::log!("requests below {id} not passed on: {error:#}");
         }
         join_all((machines.iter()).map(|machine| tell_moved(daemon, machine, id))).await;
-    }
-
-    pub(crate) async fn tell_coordinators_of_move(
-        &self,
-        daemon: &dyn Daemon,
-        reparented: &Reparented,
-        by: &SpaceId,
-    ) {
-        let coordination = daemon.coordination();
-        let mut parties = Vec::new();
-        for parent in [&reparented.from, &reparented.to] {
-            let from = &parent.id;
-            match (coordination.party_from(daemon.coordination_daemon(), from)).await {
-                Ok(party) => parties.push(party),
-                Err(error) => crate::log!("coordinator above {from} not found: {error:#}"),
-            }
-        }
-        let space = &reparented.space;
-        for party in told_parties(parties, by) {
-            let about = About::space(&space.name, &space.id);
-            let alert = NewAlert::shoal(
-                AlertKind::SpaceReparented,
-                about,
-                told_coordinator(reparented),
-            );
-            let sent = coordination.alert_receiver(daemon.coordination_daemon(), party, alert);
-            if let Err(error) = sent.await {
-                crate::log!("reparent of {} not told: {error:#}", space.id);
-            }
-        }
     }
 }
 

@@ -291,9 +291,24 @@ impl Records for Supplied {
     }
 }
 
+/// Keeps each event for the hub with the space notices, as a machine
+/// joined to a network records it.
+impl shoal_coordination::daemon::NoticeRecords for Supplied {
+    fn record_event(
+        &self,
+        _: &shoal_store::Write<'_>,
+        told: shoal_protocol::hub::routing::Told,
+        fallback: shoal_protocol::hub::notices::Fallback,
+    ) -> anyhow::Result<Option<shoal_daemon_base::signals::Wake>> {
+        let event = shoal_protocol::hub::notices::Notice::Event { told, fallback };
+        self.notices.lock().unwrap().push(event);
+        Ok(Some(shoal_daemon_base::signals::Wake::HubOutbox))
+    }
+}
+
 impl shoal_coordination::daemon::Records for Supplied {
     fn notices(&self) -> &dyn shoal_coordination::daemon::NoticeRecords {
-        &Absent
+        self
     }
 
     fn spaces(&self) -> &dyn shoal_coordination::daemon::SpaceRecords {

@@ -7,12 +7,12 @@ use anyhow::Result;
 use shoal_daemon_base::alerts::NewAlert;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::tree::TrackedAgents;
+use shoal_store::tree::{Receiver, TrackedAgents};
 use shoal_store::{State, Write};
 
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
-use crate::follow_ups::FollowUps;
+use crate::follow_ups::{FollowUp, FollowUps};
 
 /// What records Shoal's alerts that go up the tree in a write of the
 /// spaces' records. The agents that ran here as the write began, with the
@@ -39,6 +39,20 @@ impl Alerting {
         let coordination = self.records.coordination();
         let (_, alerted) = shoal_coordination::alerts::notify_in(tx, coordination, &agents, alert)?;
         Ok(FollowUps::alerted(alerted))
+    }
+
+    /// Send `alert` to `receiver`, a party of the tree, as what a space
+    /// sends up goes once its receiver is known.
+    pub fn alert_receiver(
+        &self,
+        tx: &Write<'_>,
+        receiver: Receiver,
+        alert: &NewAlert,
+    ) -> Result<FollowUps> {
+        let coordination = self.records.coordination();
+        let (_, sent) =
+            shoal_coordination::alerts::alert_receiver_in(tx, coordination, receiver, alert)?;
+        Ok(FollowUps::call(FollowUp::Coordination(sent)))
     }
 
     /// [`tell_agent`] with these records.

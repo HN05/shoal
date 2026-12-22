@@ -1,5 +1,4 @@
-use super::{follow_ups, may_reach_elsewhere, told_coordinator, told_parties};
-use crate::follow_ups::FollowUp;
+use super::{may_reach_elsewhere, told_coordinator, told_parties};
 use crate::model::{Reparented, SpaceRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::tree::Receiver;
@@ -19,24 +18,6 @@ fn moved(changed: bool) -> Reparented {
         to: SpaceRef::root(),
         changed,
     }
-}
-
-#[test]
-fn a_move_passes_on_requests_and_tells_the_agent_and_coordinators() {
-    let follow_ups = follow_ups(&moved(true), SpaceId::from("lead"));
-
-    let calls = follow_ups.calls();
-    assert!(
-        matches!(calls, [FollowUp::PassOnMoved(id), FollowUp::TellAgent(..), FollowUp::TellCoordinatorsOfMove(..)] if id.as_str() == "child"),
-        "{calls:?}"
-    );
-}
-
-#[test]
-fn a_space_that_stays_where_it_was_tells_nobody() {
-    let follow_ups = follow_ups(&moved(false), SpaceId::root());
-
-    assert!(follow_ups.calls().is_empty(), "{:?}", follow_ups.calls());
 }
 
 #[test]

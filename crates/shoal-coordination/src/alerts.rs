@@ -17,7 +17,7 @@ mod sending;
 mod up;
 
 pub use reading::users_alerts;
-pub use routing::{Reader, Recipients};
+pub use routing::{Reader, Recipients, party_from_in};
 pub use sending::{Outgoing, sent_alert};
 pub use sending::{recipient, send_with_files};
 pub use up::{Up, alert_receiver_in, notify_in, send_up_in};

@@ -191,7 +191,10 @@ otherwise miss the space or take it. Moving a space up one level refuses
 through the same removal check.
 
 The parent link records the change, whose `parent_changed` entry the log
-shows. What follows runs after the commit:
+shows. The same write records the alert to the space's agent, and the
+alerts to the coordinators it leaves and gains, each once. The party that
+asked for the change hears nothing. A coordinator's refusal is only
+logged. What follows runs after the commit:
 
 - The pending approval requests of the moved spaces go up the tree they are
   in now, past a decider that is no longer above them. A request whose
@@ -201,9 +204,8 @@ shows. What follows runs after the commit:
   the hub lists the space below its new parent, then tells the other
   machines, since each reads the spaces above its own from the hub. The hub
   holds the message for a machine that is offline.
-- The space's agent, and the coordinators it leaves and gains, each hear of
-  it once. The party that asked for the change does not.
-- Open threads keep their parties, which `shoal thread forward` changes.
+
+Open threads keep their parties, which `shoal thread forward` changes.
 
 Permissions follow the new parent on their own, since each check caps them by
 the space above. A new parent on another machine of the network is judged as that
@@ -372,7 +374,8 @@ with their change:
   space's issue dependencies changed;
 - the end of a reader's access to a worktree that a removal or conversion
   takes;
-- the notice that the user's prompt dropped a turn's alert mark.
+- the notice that the user's prompt dropped a turn's alert mark;
+- a [reparent](#reparenting)'s alerts.
 
 A notice of an outside result follows that result, such as a final message
 that failed to send.

@@ -8,14 +8,17 @@ use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
 use shoal_core::repository::ChildRepository;
 use shoal_core::test_support::repository;
+use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
+use shoal_protocol::hub::notices::Notice;
 use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::model::SpaceRef;
 use shoal_protocol::protocol::{ApprovalMethod, Operation};
+use shoal_store::test_support::refusals::{self, Refusal};
 use std::sync::{Arc, Mutex};
 
 use crate::model::Workspace;
@@ -71,6 +74,54 @@ async fn a_space_moves_below_another_with_the_spaces_below_it() {
     assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id));
 }
 
+fn told(manager: &Fixture, recipient: Option<&SpaceId>) -> Vec<(AlertKind, Option<SpaceId>)> {
+    let kept = shoal_daemon_base::alerts::unread_of(&manager.store.state(), recipient);
+    let resent = kept.into_iter().map(|alert| alert.resent());
+    resent.map(|alert| (alert.kind, alert.about.id)).collect()
+}
+
+#[tokio::test]
+async fn a_move_tells_its_agent_and_each_coordinator_once_but_the_party_that_moved_it() {
+    let manager = Fixture::new().await;
+    let [root, middle, _, other] = tree(&manager).await;
+    for running in [&root, &middle, &other] {
+        manager.run_agent(&running.id).await;
+    }
+
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &root.id)
+        .await
+        .unwrap();
+
+    let reparented = AlertKind::SpaceReparented;
+    assert_eq!(told(&manager, Some(&middle.id)), [(reparented, None)]);
+    assert_eq!(
+        told(&manager, Some(&other.id)),
+        [(reparented, Some(middle.id))]
+    );
+    assert_eq!(told(&manager, Some(&root.id)), []);
+    assert_eq!(told(&manager, None), []);
+}
+
+#[tokio::test]
+async fn a_move_whose_alert_the_store_refuses_leaves_the_space_where_it_was() {
+    let manager = Fixture::new().await;
+    let [root, middle, _, other] = tree(&manager).await;
+    (Refusal::of(&["alerts"], "the disk is full"))
+        .impose_in(&manager.store)
+        .await
+        .unwrap();
+
+    let refused = (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await;
+
+    refusals::lift_in(&manager.store).await.unwrap();
+    assert!(refused.is_err());
+    assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
+    assert_eq!(told(&manager, None), []);
+}
+
 #[tokio::test]
 async fn space_0_as_the_parent_makes_the_space_top_level() {
     let manager = Fixture::new().await;
@@ -97,6 +148,8 @@ async fn a_space_already_below_the_parent_stays_unchanged() {
 
     assert!(!moved.changed);
     assert_eq!(parent_of(&manager, &middle.id).await, Some(root.id));
+    assert_eq!(told(&manager, None), []);
+    assert_eq!(told(&manager, Some(&middle.id)), []);
 }
 
 #[tokio::test]
@@ -351,7 +404,13 @@ async fn with_far(
 
 #[tokio::test]
 async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
-    let manager = Fixture::new().await;
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let notices = told.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        supplied.alone();
+        supplied.notices = notices.clone();
+    })
+    .await;
     let [_, middle, leaf, _] = tree(&manager).await;
     let far = Far::far();
     let parent = crate::tree::Parent {
@@ -362,11 +421,12 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
         manager.spaces.space_removals.clone(),
         manager.spaces.completed_owners.clone(),
     ];
-    let id = middle.id.clone();
+    let (id, alerting) = (middle.id.clone(), manager.spaces.alerting(&*manager).await);
 
     let (moved, link) = (manager.spaces.store)
         .write(move |tx| {
-            let (moved, _) = super::reparent(tx, &id, &parent, &held, SpaceId::root())?;
+            let root = SpaceId::root();
+            let (moved, _) = super::reparent(tx, &alerting, &id, (&parent, &held), &root)?;
             let link = shoal_store::parent_records::link(&tx.state(), &id).cloned();
             Ok((moved, link))
         })
@@ -377,7 +437,14 @@ async fn a_space_moves_below_a_parent_on_another_machine_as_the_hub_lists_it() {
     let link = link.expect("the space links its parent elsewhere");
     assert_eq!(link.parent_id, far.id);
     assert_eq!(link.elsewhere.map(|listed| listed.name), Some(far.name));
-    assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id));
+    assert_eq!(parent_of(&manager, &leaf.id).await, Some(middle.id.clone()));
+    let passed_up: Vec<_> = (told.lock().unwrap().iter())
+        .filter_map(|notice| match notice {
+            Notice::Event { told, .. } => Some((told.above.clone(), told.about.clone()?.space)),
+            Notice::Threads { .. } => None,
+        })
+        .collect();
+    assert_eq!(passed_up, [(far.id, middle.id)]);
 }
 
 #[tokio::test]

@@ -28,10 +28,7 @@ pub enum FollowUp {
     Notify(Notice),
     PassOnReleased(Released),
     UserAlertsRecorded,
-    /// Tells the space's agent, waking it as the kind does by default.
-    TellAgent(SpaceId, AlertKind, String),
     PassOnMoved(SpaceId),
-    TellCoordinatorsOfMove(Box<crate::model::Reparented>, SpaceId),
 }
 
 #[derive(Debug, PartialEq)]
@@ -153,16 +150,7 @@ impl Spaces {
                 (coordination.pass_on_released(daemon.coordination_daemon(), &released)).await;
             }
             FollowUp::UserAlertsRecorded => self.notifications.recorded(),
-            FollowUp::TellAgent(id, kind, message) => {
-                let told = daemon.messages().queue_agent_message(&id, kind, message);
-                if let Err(error) = told.await {
-                    crate::log!("{id}'s agent not told: {error:#}");
-                }
-            }
             FollowUp::PassOnMoved(id) => self.pass_on_moved(daemon, &id).await,
-            FollowUp::TellCoordinatorsOfMove(reparented, by) => {
-                (self.tell_coordinators_of_move(daemon, &reparented, &by)).await;
-            }
             FollowUp::Notify(notice) => {
                 (daemon.coordination().notify_space(
                     daemon.coordination_daemon(),
