@@ -384,6 +384,13 @@ pub fn queues_launch_in(state: &State, workspace: &SpaceId) -> bool {
         .is_some()
 }
 
+/// The agent a launch that waits in the queue or starts in `workspace`
+/// starts.
+pub fn launching_agent_in(state: &State, workspace: &SpaceId) -> Option<crate::agent::Agent> {
+    (record::of_space(state, workspace).into_iter())
+        .find_map(|entry| Some(entry.queued.launch()?.entry.agent.clone()))
+}
+
 /// Whether a launch or a restore of the space `id`'s agent waits or starts
 /// in the queue.
 pub fn queues_agent_of(state: &State, id: &SpaceId) -> bool {

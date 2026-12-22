@@ -5834,6 +5834,9 @@ class ReachedSpace:
     name: SpaceName
     number: SpaceNumber
     worktree: bool
+    wakes: Optional[bool] = None
+    """Whether the alert starts the turn of the space's agent, rather than
+    waiting for its next activity."""
 
 
 @dataclasses.dataclass(frozen=True)

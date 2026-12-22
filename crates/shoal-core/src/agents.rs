@@ -343,6 +343,18 @@ pub fn agent_off(settings: &Effective, name: &Agent) -> Option<&'static str> {
     }
 }
 
+/// Whether an agent `settings` launch as `name` takes the alerts that wait
+/// for it before its first turn as that turn's prompt. In a terminal, its
+/// first message or the wrapper's wake prompt carries them; the wrapper
+/// prompts an ACP agent with them; an app takes none.
+pub fn takes_waiting_alerts_first(settings: &Effective, name: &Agent) -> bool {
+    match agent_integration(settings, name).launch() {
+        Launch::Terminal => prompt_wake(settings.integration(name)).is_some(),
+        Launch::Acp => true,
+        Launch::App(_) => false,
+    }
+}
+
 /// Whether Shoal can type a prompt to an agent in the terminal that starts
 /// it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

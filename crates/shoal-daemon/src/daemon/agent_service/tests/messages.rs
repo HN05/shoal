@@ -363,7 +363,7 @@ async fn a_message_to_a_set_reaches_the_members_below_the_sender_but_its_own() {
     let reached = send_to_set(&manager, &scoped(parent.id.clone()), &members).await;
     assert_eq!(names(&reached.reached.now), ["child"]);
     let refused: Vec<_> = (reached.reached.refused.iter())
-        .map(|refused| refused.space.space.name.as_str())
+        .map(|refused| refused.space.name.as_str())
         .collect();
     assert_eq!(refused, ["sibling", "outside"]);
     // A member removed since the set resolved leaves the others theirs.
@@ -427,7 +427,7 @@ async fn a_message_to_a_set_from_a_coordinator_reaches_its_chats_below_it_not_be
     assert_eq!(names(&reached.reached.now), ["below"]);
     assert!(reached.reached.on_start.is_empty());
     let refused: Vec<_> = (reached.reached.refused.iter())
-        .map(|refused| refused.space.space.name.as_str())
+        .map(|refused| refused.space.name.as_str())
         .collect();
     assert_eq!(refused, ["removing", "beside"]);
 }
@@ -522,7 +522,7 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
     let [refused] = reached.reached.refused.as_slice() else {
         panic!("{:?}", reached.reached.refused);
     };
-    assert_eq!(refused.space.space.id, full.id);
+    assert_eq!(refused.space.id, full.id);
     assert!(refused.error.contains("unread"), "{}", refused.error);
     let running_spaces =
         (reached.reached.now.iter()).filter(|reached| reached.space.id == running.id);

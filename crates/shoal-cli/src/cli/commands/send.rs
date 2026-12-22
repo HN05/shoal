@@ -22,7 +22,7 @@ use crate::{
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    alerts::{MissingSpace, ReachedSpace, RefusedSpace, Sent},
+    alerts::{MissingSpace, Reached, ReachedSpace, Recipient, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
     threads::ThreadNumber,
@@ -274,21 +274,49 @@ fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
         } else if reached.is_empty() {
             outln!("No workspace or chat has an agent.");
         }
-        show_reached("Sent to:", &reached.now);
-        show_reached("Queued for when their agent next runs:", &reached.on_start);
-        show_reached("Queued until an agent starts in:", &reached.without_agent);
+        for (heading, spaces) in reached_groups(reached) {
+            show_reached(heading, &spaces);
+        }
         show_refused(&reached.refused, &reached.missing);
     })?;
     Ok(i32::from(refused))
 }
 
-fn show_reached(heading: &str, spaces: &[ReachedSpace]) {
+/// The spaces an alert reached under the heading of each group: whether it
+/// wakes their agent, and when the agent receives it.
+fn reached_groups(reached: &Reached) -> [(&'static str, Vec<&ReachedSpace>); 5] {
+    [
+        ("Wakes the agent in:", waking(&reached.now, true)),
+        (
+            "Waits for the agent's next activity in:",
+            waking(&reached.now, false),
+        ),
+        (
+            "Queued to wake the agent when it runs in:",
+            waking(&reached.on_start, true),
+        ),
+        (
+            "Queued for when their agent next runs:",
+            waking(&reached.on_start, false),
+        ),
+        (
+            "Queued until an agent starts in:",
+            reached.without_agent.iter().collect(),
+        ),
+    ]
+}
+
+fn waking(spaces: &[ReachedSpace], wakes: bool) -> Vec<&ReachedSpace> {
+    spaces.iter().filter(|space| space.wakes == wakes).collect()
+}
+
+fn show_reached(heading: &str, spaces: &[&ReachedSpace]) {
     if spaces.is_empty() {
         return;
     }
     outln!("{heading}");
     for space in spaces {
-        outln!("  {}", reached_label(space));
+        outln!("  {}", space_label(&space.space, space.worktree));
     }
 }
 
@@ -298,17 +326,18 @@ fn show_refused(refused: &[RefusedSpace], missing: &[MissingSpace]) {
     }
     outln!("Not sent to:");
     for refusal in refused {
-        outln!("  {}: {}", reached_label(&refusal.space), refusal.error);
+        let label = space_label(&refusal.space, refusal.worktree);
+        outln!("  {label}: {}", refusal.error);
     }
     for missing in missing {
         outln!("  {}: {}", missing.space, missing.error);
     }
 }
 
-fn reached_label(reached: &ReachedSpace) -> String {
-    match reached.worktree {
-        true => reached.space.label(),
-        false => format!("{} (chat)", reached.space.label()),
+fn space_label(space: &Recipient, worktree: bool) -> String {
+    match worktree {
+        true => space.label(),
+        false => format!("{} (chat)", space.label()),
     }
 }
 

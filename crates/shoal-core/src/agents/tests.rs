@@ -60,3 +60,16 @@ fn arguments_that_start_with_an_option_lead_with_no_words() {
     assert_eq!(take_leading_words(&mut args), None);
     assert_eq!(args, ["-c", "profile='work'"]);
 }
+
+#[test]
+fn only_agents_shoal_can_prompt_take_waiting_alerts_as_their_first_prompt() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let takes = |name: &str| takes_waiting_alerts_first(&settings, &name.into());
+    assert!(takes("claude"));
+    assert!(takes("codex"));
+    assert!(takes("opencode"));
+    assert!(!takes("happy-claude"));
+    assert!(!takes("my-tool"));
+}

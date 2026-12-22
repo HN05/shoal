@@ -92,6 +92,18 @@ restores nothing, so an agent Shoal stopped stays stopped until something
 that wakes arrives. An identical unread alert that waits becomes one that
 wakes when it is sent again to wake.
 
+An agent that has taken no turn has no next activity of its own: it waits in
+the agent queue to launch, or it opened its session at an empty prompt and has
+started no turn since. An alert a party sends to such an agent that Shoal can
+prompt therefore wakes, whether or not the sender asked, and becomes its first
+prompt. Shoal can prompt a terminal agent whose integration takes
+[wake prompts](#wake-prompts) and an ACP agent. When the wrapper registers an
+agent, it records how the new session opens: with a first message, at an
+empty prompt the wrapper prompts, or at an empty prompt that awaits the user,
+as in a terminal Shoal cannot type into. The daemon records an agent at an
+empty prompt the wrapper prompts until the agent reports its first turn.
+`shoal send` reports for each recipient whether the alert wakes it.
+
 ### Shoal's alerts
 
 Shoal sends its own alerts, each naming the space it concerns. It tells the user

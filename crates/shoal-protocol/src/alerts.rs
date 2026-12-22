@@ -408,12 +408,17 @@ pub struct ReachedSpace {
     #[serde(flatten)]
     pub space: Recipient,
     pub worktree: bool,
+    /// Whether the alert starts the turn of the space's agent, rather than
+    /// waiting for its next activity.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wakes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RefusedSpace {
     #[serde(flatten)]
-    pub space: ReachedSpace,
+    pub space: Recipient,
+    pub worktree: bool,
     pub error: String,
 }
 

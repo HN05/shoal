@@ -3460,6 +3460,7 @@
 ---@field id shoal.SpaceId
 ---@field name shoal.SpaceName
 ---@field number shoal.SpaceNumber
+---@field wakes? boolean Whether the alert starts the turn of the space's agent, rather than waiting for its next activity.
 ---@field worktree boolean
 
 ---@alias shoal.ReactionName "+1"|"-1"|"laugh"|"hooray"|"confused"|"heart"|"rocket"|"eyes"

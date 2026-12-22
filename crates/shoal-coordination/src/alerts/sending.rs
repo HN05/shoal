@@ -157,7 +157,11 @@ impl Coordination {
             match one.await {
                 Ok(one) => sent.add(one),
                 Err(error) if error.is::<Queued>() => {
-                    sent.reached.on_start.push(reached_of(&space))
+                    let held = ReachedSpace {
+                        wakes: said.wake,
+                        ..reached_of(&space)
+                    };
+                    sent.reached.on_start.push(held)
                 }
                 Err(error) => {
                     let refused = refusal(reached_of(&space), format!("{error:#}"));
@@ -290,15 +294,20 @@ impl Coordination {
     ) -> Result<Sent> {
         let space = daemon.spaces().space(selector).await?;
         let reader = Self::reader(&daemon.agents().own_agents().await?, &space.id);
+        let said = waking_first_turn(daemon, &space.id, reader, said).await;
         let sender = self.sender(daemon, caller).await?;
-        let message = said.message.clone();
+        let (message, wakes) = (said.message.clone(), said.wake);
         let alert =
             (self.send_to(daemon, space.clone(), &sender, said, attachments, caller)).await?;
         let mut sent = Sent {
             alerts: vec![alert],
             ..Sent::default()
         };
-        read_by(&mut sent.reached, reader).push(reached(&space));
+        let reached = ReachedSpace {
+            wakes,
+            ..reached(&space)
+        };
+        read_by(&mut sent.reached, reader).push(reached);
         if let Some(id) = caller.space_id.clone().unless_root() {
             crate::events::record_alert(&self.store, &id, message, vec![alert]).await;
         }
@@ -543,6 +552,17 @@ impl Withdrawn {
     }
 }
 
+/// What `said` says to the space `id`, whose agent `reader` names, waking
+/// an agent that has taken no turn: no later activity of its own would carry
+/// the alert, so it starts the agent's first turn.
+async fn waking_first_turn(daemon: &dyn Daemon, id: &SpaceId, reader: Reader, said: Said) -> Said {
+    let first_turn = reader != Reader::Nobody && daemon.agents().takes_first_turn(id).await;
+    Said {
+        wake: said.wake || first_turn,
+        ..said
+    }
+}
+
 /// The spaces of `reached` whose agents read an alert as `reader` does.
 fn read_by(reached: &mut Reached, reader: Reader) -> &mut Vec<ReachedSpace> {
     match reader {
@@ -556,6 +576,7 @@ fn reached(space: &Space) -> ReachedSpace {
     ReachedSpace {
         space: recipient(space),
         worktree: space.worktree().is_some(),
+        wakes: false,
     }
 }
 
@@ -570,6 +591,7 @@ fn reached_of(space: &Located) -> ReachedSpace {
                 name: space.space.name.clone(),
             },
             worktree: space.space.worktree.is_some(),
+            wakes: false,
         },
     }
 }
@@ -584,7 +606,14 @@ pub fn recipient(space: &Space) -> Recipient {
 
 fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
     crate::log!("alert to a set refused by {}: {error}", space.space.id);
-    RefusedSpace { space, error }
+    let ReachedSpace {
+        space, worktree, ..
+    } = space;
+    RefusedSpace {
+        space,
+        worktree,
+        error,
+    }
 }
 
 /// When `send` refuses the message, the copies made for it go.

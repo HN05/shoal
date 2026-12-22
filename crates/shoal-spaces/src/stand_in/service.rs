@@ -134,4 +134,8 @@ impl shoal_coordination::daemon::Agents for StandIn {
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         self.supplied.executions.own_agents()
     }
+
+    fn takes_first_turn<'a>(&'a self, _: &'a shoal_ids::space_ids::SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
 }

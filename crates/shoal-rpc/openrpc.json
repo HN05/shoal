@@ -9930,6 +9930,10 @@
           "number": {
             "$ref": "#/components/schemas/SpaceNumber"
           },
+          "wakes": {
+            "description": "Whether the alert starts the turn of the space's agent, rather than\nwaiting for its next activity.",
+            "type": "boolean"
+          },
           "worktree": {
             "type": "boolean"
           }

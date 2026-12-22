@@ -46,8 +46,16 @@ its next tool call or turn, whatever starts it.
 
 An alert you send waits, unless `--wake` says it wakes. Send `--wake` when the
 recipient must act before anything else would start its turn, such as a
-request to stop a server that holds a port. A [post](threads.md) always wakes
-its thread's other side, so a post takes no `--wake`.
+request to stop a server that holds a port.
+
+An alert you send to an agent that has taken no turn wakes it, with or without
+`--wake`, and becomes its first prompt, when Shoal can prompt the agent: Claude
+Code, Codex and ACP agents. Such an agent waits in the queue to launch, or
+sits at the empty prompt its session opened at, where the alert reaches it as a
+[wake prompt](#wake-prompts) at once.
+
+A [post](threads.md) always wakes its thread's other side, so a post takes no
+`--wake`.
 
 Each kind of Shoal's alert wakes or waits as its kind says. Answers, approval
 decisions, reviews, idle wakes, finished commands and failures wake. Machine
@@ -90,8 +98,9 @@ waits for its restore or is queued, or one whose wrapper waits to reattach, as
 after a daemon restart, receives it once it next runs. A space without an
 agent, such as one whose stopped agent `shoal restore --discard-agent`
 discarded, keeps it for an agent that starts there. The alert starts none of
-them. The exception is an idle agent Shoal stopped whose restore waits for an
-update: an alert to its space starts it, when it
+them, with two exceptions. A queued agent that has taken no turn opens with
+the alert, as [Wake the recipient](#wake-the-recipient) says. An idle agent
+Shoal stopped whose restore waits for an update starts when the alert
 [wakes](#wake-the-recipient). A member on another machine that is offline
 receives the alert once that machine connects, and a set lists it among those
 whose agents read it later.
@@ -134,9 +143,15 @@ by when their agents receive the alert:
 - `without_agent`: the space has no agent, and the alert waits for one to start
   there.
 
+The text names `now` spaces under "Wakes the agent in:" when the alert wakes
+the agent, and under "Waits for the agent's next activity in:" otherwise. It
+names `on_start` spaces under "Queued to wake the agent when it runs in:" or
+"Queued for when their agent next runs:" the same way.
+
 With `--json`, each group lists its spaces, each with its `number`, `id`,
-`name` and `worktree`, whether it has one. `refused` lists the spaces that
-refused the alert the same way, each with its `error`.
+`name` and `worktree`, whether it has one, and `wakes: true` when the alert
+wakes the space's agent. `refused` lists the spaces that refused the alert,
+each with its `number`, `id`, `name`, `worktree` and `error`.
 
 ## Withdraw an alert
 

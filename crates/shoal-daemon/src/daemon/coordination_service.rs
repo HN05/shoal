@@ -267,6 +267,10 @@ impl Agents for Manager {
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>> {
         Box::pin(self.agents.own_agents())
     }
+
+    fn takes_first_turn<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
+        Box::pin(self.agents.takes_first_turn(self, id))
+    }
 }
 
 impl Messages for Manager {

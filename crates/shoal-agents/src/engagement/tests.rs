@@ -233,6 +233,7 @@ async fn a_message_the_user_sends_every_agent_counts_for_each_it_reached() {
             name: "agent".into(),
         },
         worktree: true,
+        wakes: false,
     });
     let coordinator = Caller::of_space("parent".into());
     fixture

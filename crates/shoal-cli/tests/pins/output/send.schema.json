@@ -1013,6 +1013,9 @@
         "number": {
           "$ref": "#/$defs/SpaceNumber"
         },
+        "wakes": {
+          "type": "boolean"
+        },
         "worktree": {
           "type": "boolean"
         }

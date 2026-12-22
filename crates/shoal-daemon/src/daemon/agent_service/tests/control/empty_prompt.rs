@@ -13,6 +13,7 @@ use crate::{
     protocol::TurnEnd,
     state::AgentState,
 };
+use shoal_protocol::protocol::AlertTarget;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// An agent in `workspace` whose new session opens as `opened`, which its
@@ -119,4 +120,93 @@ async fn a_prompted_launch_leaves_waking_the_agent_to_its_hooks() {
     let id = opened_agent(&manager, &workspace, NewSession::Prompted).await;
     message(&manager, &workspace).await;
     wake(&manager, &workspace, &id, false).await;
+}
+
+/// Send a message down to the agent of `workspace` without `--wake`, saying
+/// whether it wakes the agent.
+async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
+    let to = AlertTarget::Space {
+        space: SpaceSelector::id(&workspace.id),
+    };
+    let outgoing = crate::daemon::alerts::Outgoing::text("Rebase onto main".into());
+    let sent = (manager.coordination)
+        .send_alert(manager, Caller::root(), to, outgoing)
+        .await
+        .unwrap();
+    let woken = manager
+        .agents
+        .unread_messages(&workspace.id)
+        .await
+        .unwrap()
+        .wakes;
+    let reached = [&sent.reached.now, &sent.reached.on_start];
+    let reported = reached
+        .iter()
+        .flat_map(|spaces| spaces.iter())
+        .all(|space| space.wakes);
+    assert_eq!(reported, woken, "{sent:?}");
+    woken
+}
+
+/// Queue the launch of `agent` in `workspace`, without the check that it
+/// is on PATH, which CI lacks.
+async fn queue_launch(manager: &Manager, workspace: &Workspace, agent: &str) {
+    let launch = crate::protocol::operations::QueuedLaunch::new(agent.into());
+    let request = shoal_agents::queue::agents::queued_agent_request(
+        workspace,
+        launch,
+        None,
+        &Default::default(),
+    );
+    manager.agents.queue_add(manager, request).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_message_wakes_an_agent_that_waits_in_the_queue_to_launch() {
+    let (temp, manager) = manager().await;
+    let workspace = workspace(&manager, temp.path()).await;
+    queue_launch(&manager, &workspace, "claude").await;
+    assert!(sent_wakes(&manager, &workspace).await);
+}
+
+#[tokio::test]
+async fn a_message_waits_for_a_queued_agent_shoal_cannot_prompt() {
+    let (temp, manager) = manager().await;
+    let workspace = workspace(&manager, temp.path()).await;
+    // A tool without an integration takes no wake prompt.
+    queue_launch(&manager, &workspace, "my-tool").await;
+    assert!(!sent_wakes(&manager, &workspace).await);
+}
+
+#[tokio::test]
+async fn a_message_waits_for_an_agent_whose_empty_prompt_awaits_the_user() {
+    let (temp, manager) = manager().await;
+    let workspace = workspace(&manager, temp.path()).await;
+    opened_agent(&manager, &workspace, NewSession::AwaitsUser).await;
+    assert!(!sent_wakes(&manager, &workspace).await);
+}
+
+#[tokio::test]
+async fn a_message_wakes_an_agent_that_has_taken_no_turn_without_being_asked_to() {
+    let (temp, manager) = manager().await;
+    let workspace = workspace(&manager, temp.path()).await;
+    let id = opened_agent(&manager, &workspace, NewSession::Unprompted).await;
+    assert!(sent_wakes(&manager, &workspace).await);
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.agents)
+        .set_agent_state(&*manager, &selector, AgentState::Working, Some(id), None)
+        .await
+        .unwrap();
+    let unread = manager.agents.unread_messages(&workspace.id).await.unwrap();
+    let delivered = unread
+        .alerts
+        .iter()
+        .map(shoal_protocol::alerts::MarkedAlert::of)
+        .collect();
+    (manager.agents)
+        .mark_agent_messages_delivered(&*manager, &selector, delivered)
+        .await
+        .unwrap();
+    // Once it took a turn, a message waits for its next activity.
+    assert!(!sent_wakes(&manager, &workspace).await);
 }

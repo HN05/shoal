@@ -139,6 +139,10 @@ pub trait Agents: Send + Sync {
     fn tracked_agents(&self) -> BoxFuture<'_, TrackedAgents>;
 
     fn own_agents(&self) -> BoxFuture<'_, Result<OwnAgents>>;
+
+    /// Whether the agent of the space `id` has taken no turn and takes an
+    /// alert as its first prompt.
+    fn takes_first_turn<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
 }
 
 #[interface]

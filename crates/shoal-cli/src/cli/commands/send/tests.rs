@@ -141,3 +141,40 @@ fn only_an_alert_takes_wake() {
         assert!(error.to_string().contains("--wake"), "{error}");
     }
 }
+
+#[test]
+fn a_sent_alert_groups_the_agents_it_wakes_apart_from_those_it_waits_for() {
+    let space = |number: u32, wakes: bool| ReachedSpace {
+        space: shoal_protocol::alerts::Recipient {
+            number: shoal_ids::space_ids::SpaceNumber::new(number),
+            id: format!("space-{number}").into(),
+            name: format!("space {number}").into(),
+        },
+        worktree: true,
+        wakes,
+    };
+    let reached = Reached {
+        now: vec![space(1, true), space(2, false)],
+        on_start: vec![space(3, true)],
+        ..Reached::default()
+    };
+    let groups: Vec<(&str, Vec<u32>)> = reached_groups(&reached)
+        .into_iter()
+        .filter(|(_, spaces)| !spaces.is_empty())
+        .map(|(heading, spaces)| {
+            let numbers = spaces
+                .iter()
+                .map(|space| space.space.number.get())
+                .collect();
+            (heading, numbers)
+        })
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("Wakes the agent in:", vec![1]),
+            ("Waits for the agent's next activity in:", vec![2]),
+            ("Queued to wake the agent when it runs in:", vec![3]),
+        ]
+    );
+}
