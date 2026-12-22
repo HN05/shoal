@@ -1,4 +1,5 @@
 pub mod changes;
+pub mod cursors;
 pub mod records;
 pub mod replica;
 
