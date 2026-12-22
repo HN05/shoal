@@ -30,7 +30,8 @@ reads. These alerts commit with their change:
 - a launch's failure or expiry, about its space when it has one and by its
   name otherwise, and an expired restore's;
 - a restore that recovery leaves to `shoal resume` while it is disabled;
-- the first of a run of turns Shoal does not retry.
+- the first of a run of turns Shoal does not retry;
+- an agent's stop or exit, or else its failed restore that is queued again.
 
 Other effects follow the commit:
 

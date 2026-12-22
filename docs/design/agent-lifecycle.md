@@ -483,17 +483,17 @@ queued restore. The decision says whether the agent stopped, exited or
 failed its restore, and which event, last session, requeue or new wrapper
 follows.
 
-That transaction records the decision with the execution's completion.
-Once it commits, the connection sends the alert, acknowledges the wrapper,
-starts a restart's new wrapper and runs the exit hook. A restart that goes
-on in a new wrapper restores the agent itself, so its failed restore is not
-queued again.
+That transaction records the decision with the execution's completion and
+its alert: a failed restore's that is queued again, or else the stop's or
+exit's. Once it commits, the connection acknowledges the wrapper, starts a
+restart's new wrapper and runs the exit hook. A restart that goes on in a new wrapper
+restores the agent itself, so its failed restore is not queued again.
 
 A daemon that stops in a completion step leaves the end unrecorded. The
 next daemon marks the execution unknown. Its wrapper, which no daemon
 acknowledged, reattaches and reports its exit again, and the new daemon
-takes the steps again, each safe to repeat. An alert that a stop cuts off
-after the commit is not sent.
+takes the steps again, each safe to repeat. A daemon that stops after the
+commit leaves the alerts recorded.
 
 ## Unknown executions
 

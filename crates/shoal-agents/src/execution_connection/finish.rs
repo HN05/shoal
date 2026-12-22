@@ -13,6 +13,7 @@ use tokio::sync::OwnedRwLockReadGuard;
 
 use super::{Connected, Controls, agent_event};
 use crate::Agents;
+use crate::alerting::Alerting;
 use crate::daemon::{Daemon, Records};
 use crate::executions::completion::{self, Completed, ExecutionEnd};
 use crate::executions::decide::exit::{
@@ -116,10 +117,14 @@ async fn commit(
     let tracked = (agents.executions)
         .with_agent(&id, |agent| agent.unrecorded_stop.clone())
         .await;
+    let alerting = agents.alerting().await;
     let connections = agents.executions.connections().await;
     let records = agents.records.clone();
     let (ended, completed) = (agents.store)
-        .write(move |tx| record(tx, &*records, exiting, tracked, &end))
+        .write(move |tx| {
+            let recorded = (&*records, &alerting);
+            record(tx, recorded, exiting, tracked, &end)
+        })
         .await?;
     (agents.follow_completion(daemon, &id, connections, completed)).await;
     Ok(ended)
@@ -215,15 +220,15 @@ struct Ended {
     after_viewer_unlock: FollowUps,
     exiting: Exiting,
     decision: ExitDecision,
-    space_done: bool,
 }
 
 /// Decide the end of `exiting` from what `tx` holds, with the stop the
 /// daemon keeps as `tracked` since the store could not record it, then
-/// record it with the completion `end`. Returns the completion beside it.
+/// record it with the completion `end` and the alerts it sends. Returns the
+/// completion beside it.
 fn record(
     tx: &Write<'_>,
-    records: &dyn Records,
+    (records, alerting): (&dyn Records, &Alerting),
     exiting: Exiting,
     tracked: Option<Option<crate::executions::StopRequest>>,
     end: &ExecutionEnd,
@@ -262,14 +267,48 @@ fn record(
         None => FollowUps::default(),
     };
     completed.wakes = completed.wakes.and(applied);
-    let after_viewer_unlock = wrapper_ended(&exiting, &decision);
+    let alerted = alert_end(tx, alerting, &exiting, &decision, held.space_done)?;
+    let after_viewer_unlock = wrapper_ended(&exiting).and(alerted);
     let ended = Ended {
         after_viewer_unlock,
         exiting,
         decision,
-        space_done: held.space_done,
     };
     Ok((ended, completed))
+}
+
+/// Record the alert that `decision` decides of the end of `exiting`'s
+/// agent, in a space whose work is `done` or not: a failed restore's that
+/// queues again, or else the stop's or exit's.
+fn alert_end(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    exiting: &Exiting,
+    decision: &ExitDecision,
+    done: bool,
+) -> Result<FollowUps> {
+    let Some(agent) = &exiting.agent else {
+        return Ok(FollowUps::default());
+    };
+    let space = &exiting.space;
+    let about = (&space.name, &space.id);
+    let mut follow_ups = FollowUps::default();
+    if let Some(failed) = (decision.restore_failed.as_ref()).filter(|failed| failed.requeue) {
+        let message = crate::queue::stopped::failed_restore_message(
+            &agent.name,
+            failed.exit.code,
+            failed.exit.error.as_deref(),
+        );
+        follow_ups = alerting.notify_space(tx, about, AlertKind::AgentExited, message)?;
+    }
+    let alert = (decision.end.as_ref()).and_then(|end| {
+        crate::control::end_alerts::exit_alert((space, &exiting.id), &agent.name, end, done)
+    });
+    if let Some(alert) = alert {
+        let told = alerting.notify_space(tx, about, alert.kind, alert.message)?;
+        follow_ups = follow_ups.and(told);
+    }
+    Ok(follow_ups)
 }
 
 /// Record what `decision` decides of `agent`'s end, after its execution's
@@ -340,11 +379,6 @@ impl Ended {
         agents.follow_up(daemon, self.after_viewer_unlock).await;
         let (exiting, decision) = (&self.exiting, &self.decision);
         let (space, id) = (&exiting.space, &exiting.id);
-        if let (Some(agent), Some(end)) = (&exiting.agent, &decision.end) {
-            agents
-                .notify_agent_exit(daemon, (space, id), &agent.name, end, self.space_done)
-                .await;
-        }
         let acknowledged = match decision.acknowledge {
             Some(complete) => controls.send(&Control::Finished { complete }).await,
             None => Ok(()),
@@ -361,29 +395,13 @@ impl Ended {
     }
 }
 
-fn wrapper_ended(exiting: &Exiting, decision: &ExitDecision) -> FollowUps {
+fn wrapper_ended(exiting: &Exiting) -> FollowUps {
     let viewer = FollowUps::call(Call::EndViewer(exiting.id.clone()));
-    let Some(agent) = &exiting.agent else {
-        return viewer;
-    };
-    let space = &exiting.space;
-    let ended = viewer.and(FollowUps::call(Call::RecordExit(space.id.clone())));
-    let Some(failed) = decision
-        .restore_failed
-        .as_ref()
-        .filter(|failed| failed.requeue)
-    else {
-        return ended;
-    };
-    let message = crate::queue::stopped::failed_restore_message(
-        &agent.name,
-        failed.exit.code,
-        failed.exit.error.as_deref(),
-    );
-    ended.and(FollowUps::notify_space(
-        &space.name,
-        &space.id,
-        AlertKind::AgentExited,
-        message,
-    ))
+    match &exiting.agent {
+        Some(_) => viewer.and(FollowUps::call(Call::RecordExit(exiting.space.id.clone()))),
+        None => viewer,
+    }
 }
+
+#[cfg(test)]
+mod tests;

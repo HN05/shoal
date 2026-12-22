@@ -10,25 +10,11 @@ use crate::model::Protection;
 use crate::model::Space;
 use crate::{daemon::notifications::AlertKind, state::WorkspaceState};
 use futures_util::FutureExt;
-use shoal_agents::executions::decide::exit::{AgentEnd, EndKind, ProtectionEnd};
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 use std::time::Duration;
-
-/// An agent's own exit with `code`, its processes proven stopped when
-/// `complete`.
-fn exited(code: Option<i32>, complete: bool) -> AgentEnd {
-    AgentEnd {
-        kind: EndKind::Exited { code },
-        code,
-        complete,
-        oom_kills: 0,
-        stop: None,
-    }
-}
 
 #[tokio::test]
 async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
@@ -57,18 +43,6 @@ async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
         .await
         .unwrap();
     let cleanup_woken = manager.signals.cleanup_woken();
-    let execution = ExecutionId::generate();
-    let space = Space::from(workspace.clone());
-    manager
-        .agents
-        .notify_agent_exit(
-            &*manager,
-            (&space, &execution),
-            &"helper".into(),
-            &exited(None, false),
-            false,
-        )
-        .await;
     manager
         .agents
         .post_agent_exit(
@@ -99,16 +73,6 @@ async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
         .unwrap();
     manager
         .agents
-        .notify_agent_exit(
-            &*manager,
-            (&space, &execution),
-            &"helper".into(),
-            &exited(Some(143), true),
-            false,
-        )
-        .await;
-    manager
-        .agents
         .post_agent_exit(
             &*manager,
             &Space::from(workspace.clone()),
@@ -120,13 +84,6 @@ async fn agent_exit_hook_reports_disconnects_and_skips_removing_workspaces() {
     assert_eq!(
         fs::read_to_string(workspace.path.join("exits")).unwrap(),
         "helper||false\n"
-    );
-    let events = manager.notifications.list(false, 10).await.unwrap();
-    assert_eq!(events.len(), 2);
-    assert!(
-        events
-            .iter()
-            .all(|event| event.kind == AlertKind::AgentExited)
     );
 }
 
@@ -362,33 +319,6 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             Some(Protection::load(crate::daemon::overload::Pressure::Memory(
                 shoal_protocol::test_support::pressure::IN_USE
             )))
-        );
-        let end = AgentEnd {
-            stop: Some(ProtectionEnd {
-                cause: crate::daemon::overload::Pressure::Memory(
-                    shoal_protocol::test_support::pressure::IN_USE,
-                )
-                .cause(),
-                restore_cancelled: None,
-                recovery_record: false,
-            }),
-            ..exited(Some(143), false)
-        };
-        let space = Space::from(workspace.clone());
-        manager
-            .agents
-            .notify_agent_exit(&*manager, (&space, id), &"codex".into(), &end, false)
-            .await;
-        let events = manager.notifications.list(false, 1).await.unwrap();
-        assert!(
-            events[0].message.contains("critical memory pressure"),
-            "{}",
-            events[0].message
-        );
-        assert!(
-            events[0].message.contains("recovery record unavailable"),
-            "{}",
-            events[0].message
         );
         manager
             .agents

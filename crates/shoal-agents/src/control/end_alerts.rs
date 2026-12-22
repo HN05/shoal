@@ -15,39 +15,36 @@ use crate::follow_ups::FollowUps;
 use crate::log;
 use decide::{End, Exit, Restore, SpaceState, Stop, StopEnd, Stopped};
 
-impl Agents {
-    /// Tell the coordinator, or the user, of `end`, how `agent`, which ran
-    /// as `execution` in `space`, stopped or exited, when [`decide::alert`]
-    /// says so. `done` says the space's work is done.
-    pub async fn notify_agent_exit(
-        &self,
-        daemon: &dyn Daemon,
-        (space, execution): (&crate::model::Space, &ExecutionId),
-        agent: &crate::agent::Agent,
-        end: &AgentEnd,
-        done: bool,
-    ) {
-        let stop = end.stop.as_ref().map(|stop| StopEnd {
-            execution,
-            cause: &stop.cause,
-            restore_cancelled: stop.restore_cancelled.as_ref(),
-            recovery_record: stop.recovery_record,
-        });
-        let exit = Exit {
-            agent,
-            space: space.number,
-            worktree: space.worktree().is_some(),
-            exit_code: end.code,
-            complete: end.complete,
-            oom_kills: end.oom_kills,
-            stop,
-        };
-        // An exit's alert reads nothing the space waits on.
-        let state = SpaceState { done, waits: false };
-        self.send_end_alert(daemon, &space.name, &space.id, &End::Exit(exit), state)
-            .await;
-    }
+/// The alert to the coordinator, or the user, of `end`, how `agent`, which
+/// ran as `execution` in `space`, stopped or exited, when [`decide::alert`]
+/// makes one. `done` says the space's work is done.
+pub(crate) fn exit_alert(
+    (space, execution): (&crate::model::Space, &ExecutionId),
+    agent: &crate::agent::Agent,
+    end: &AgentEnd,
+    done: bool,
+) -> Option<decide::Alert> {
+    let stop = end.stop.as_ref().map(|stop| StopEnd {
+        execution,
+        cause: &stop.cause,
+        restore_cancelled: stop.restore_cancelled.as_ref(),
+        recovery_record: stop.recovery_record,
+    });
+    let exit = Exit {
+        agent,
+        space: space.number,
+        worktree: space.worktree().is_some(),
+        exit_code: end.code,
+        complete: end.complete,
+        oom_kills: end.oom_kills,
+        stop,
+    };
+    // An exit's alert reads nothing the space waits on.
+    let state = SpaceState { done, waits: false };
+    decide::alert(&End::Exit(exit), state)
+}
 
+impl Agents {
     /// Tell the coordinator, or the user, that protection stopped `agent`,
     /// when [`decide::alert`] says so.
     pub(super) async fn notify_protection_stop(&self, daemon: &dyn Daemon, agent: &StoppedAgent) {
