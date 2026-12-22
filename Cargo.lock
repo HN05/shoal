@@ -5637,7 +5637,7 @@ dependencies = [
 
 [[package]]
 name = "shoal-replica"
-version = "0.28.9"
+version = "0.28.10"
 dependencies = [
  "anyhow",
  "serde",
