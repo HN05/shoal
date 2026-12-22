@@ -1,7 +1,7 @@
 [package]
 name = "shoal-bindings"
 version = "0.1.0"
-description = "Regenerates the committed OpenRPC document of Shoal's public API and the client bindings generated from it"
+description = "Renders the Python and Lua bindings of Shoal's public API from its OpenRPC document"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -11,10 +11,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-imara-diff = { version = "0.2", default-features = false, features = ["unified_diff"] }
 serde.workspace = true
 serde_json.workspace = true
-shoal-rpc.workspace = true
 shoal-selectors.workspace = true
 
 [dev-dependencies]
@@ -23,5 +21,5 @@ shoal-client.workspace = true
 shoal-core = { workspace = true, features = ["test-support"] }
 shoal-daemon = { workspace = true, features = ["test-support"] }
 shoal-protocol.workspace = true
-tempfile.workspace = true
+shoal-rpc.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "process", "rt-multi-thread"] }

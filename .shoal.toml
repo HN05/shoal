@@ -13,7 +13,7 @@ doctest = ["cargo", "test", "--doc"]
 test-affected = ["python3", "scripts/test_affected.py"]
 # Regenerates the public API's OpenRPC document and the bindings generated
 # from it; `shoal run generate -- --check` reports stale files instead.
-generate = ["cargo", "run", "--quiet", "--package", "shoal-bindings", "--"]
+generate = ["cargo", "run", "--quiet", "--package", "shoal-generate", "--"]
 
 [setup]
 presets = ["cargo"]

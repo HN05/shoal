@@ -122,12 +122,12 @@ The repository commits the OpenRPC document as `crates/shoal-rpc/openrpc.json`,
 and `shoal rpc --schema` prints the same bytes. The document names no release,
 so a release that keeps the contract leaves the file as it was.
 
-`shoal run generate` runs `shoal-bindings`, which writes the document from the
-declarations and then the files generated from the document. A change commits
-its generated files with it, so builds and editors use them without a
-generation step. CI checks the document and what it generates:
+`shoal run generate` runs `shoal-generate`, which writes the document from the
+declarations and then the files that `shoal-bindings` renders from the
+document. A change commits its generated files with it, so builds and editors
+use them without a generation step. CI checks the document and what it generates:
 
-- The `rust` job runs `shoal-bindings --check`. It generates every file twice
+- The `rust` job runs `shoal-generate --check`. It generates every file twice
   and fails when the runs differ, or when a file is stale, missing, or sits in
   a generated directory that no generator writes it to. It prints each stale
   file's diff and the regeneration command.

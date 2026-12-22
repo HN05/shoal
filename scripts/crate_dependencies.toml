@@ -91,8 +91,8 @@ dependencies = [
 ]
 
 [shoal-bindings]
-dependencies = ["shoal-rpc", "shoal-selectors"]
-dev-dependencies = ["shoal-client", "shoal-core", "shoal-daemon", "shoal-protocol"]
+dependencies = ["shoal-selectors"]
+dev-dependencies = ["shoal-client", "shoal-core", "shoal-daemon", "shoal-protocol", "shoal-rpc"]
 
 [shoal-client]
 dependencies = [
@@ -250,6 +250,9 @@ dependencies = [
     "shoal-text",
     "shoal-time",
 ]
+
+[shoal-generate]
+dependencies = ["shoal-bindings", "shoal-rpc"]
 
 [shoal-git]
 dependencies = [

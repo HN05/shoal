@@ -10,9 +10,13 @@ use std::{
     process::ExitCode,
 };
 
-use shoal_bindings::{coverage, files};
+use files::Generated;
+use shoal_bindings::{Error, document, lua, model, python, selectors};
 
-const USAGE: &str = "usage: shoal-bindings [--check | --coverage]";
+mod coverage;
+mod files;
+
+const USAGE: &str = "usage: shoal-generate [--check | --coverage]";
 
 enum Mode {
     Write,
@@ -65,8 +69,28 @@ fn requests() -> Vec<shoal_rpc::coverage::Request> {
     shoal_rpc::coverage::requests().collect()
 }
 
+/// Every generated file, from the checked-out source: the OpenRPC document,
+/// then the bindings read from that document alone.
+fn generate() -> Result<Generated, Error> {
+    let mut generated = Generated::default();
+    let text = shoal_rpc::openrpc::text();
+    let document = document::Document::parse(&text)?;
+    generated.insert(shoal_rpc::openrpc::COMMITTED_PATH, text);
+    let model = model::Model::build(&document)?;
+    generated.own(python::PACKAGE);
+    for (path, text) in python::files(&model)? {
+        generated.insert(path, text);
+    }
+    generated.own(lua::DIRECTORY);
+    for (path, text) in lua::files(&model)? {
+        generated.insert(path, text);
+    }
+    generated.insert(selectors::path(), selectors::module(&selectors::rules()));
+    Ok(generated)
+}
+
 fn write(root: &Path) -> Result<ExitCode, String> {
-    let generated = shoal_bindings::generate().map_err(|error| error.to_string())?;
+    let generated = generate().map_err(|error| error.to_string())?;
     let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
     files::apply(root, &generated, &differences).map_err(|error| error.to_string())?;
     for difference in &differences {
@@ -75,9 +99,10 @@ fn write(root: &Path) -> Result<ExitCode, String> {
     say(coverage::summary(&requests()))?;
     Ok(ExitCode::SUCCESS)
 }
+
 fn check(root: &Path) -> Result<ExitCode, String> {
-    let generated = shoal_bindings::generate().map_err(|error| error.to_string())?;
-    let again = shoal_bindings::generate().map_err(|error| error.to_string())?;
+    let generated = generate().map_err(|error| error.to_string())?;
+    let again = generate().map_err(|error| error.to_string())?;
     let nondeterministic = generated.nondeterministic(&again);
     if !nondeterministic.is_empty() {
         let paths: Vec<String> = (nondeterministic.iter())

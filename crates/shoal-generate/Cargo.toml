@@ -1,0 +1,19 @@
+[package]
+name = "shoal-generate"
+version = "0.1.0"
+description = "Regenerates the committed OpenRPC document of Shoal's public API and the client bindings generated from it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+imara-diff = { version = "0.2", default-features = false, features = ["unified_diff"] }
+shoal-bindings.workspace = true
+shoal-rpc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

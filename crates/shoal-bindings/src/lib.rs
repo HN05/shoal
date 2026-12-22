@@ -1,10 +1,7 @@
-//! Generates the files that the repository commits from Shoal's public API:
-//! the OpenRPC document, the Python and Lua bindings generated from it, and
-//! the rules of selectors that the Lua bindings read.
-//! See the [apps design](../../../docs/design/apps.md#the-committed-contract).
-pub mod coverage;
+//! Renders the Python and Lua bindings from the OpenRPC document of Shoal's
+//! public API, and the rules of selectors that the Lua bindings read.
+//! See the [apps design](../../../docs/design/apps.md#bindings).
 pub mod document;
-pub mod files;
 pub mod lua;
 pub mod model;
 pub mod names;
@@ -12,8 +9,6 @@ pub mod python;
 pub mod selectors;
 
 use std::fmt;
-
-use files::Generated;
 
 /// Why the document gives no bindings: what it names, such as a method's
 /// param, and what is wrong there.
@@ -39,26 +34,6 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-/// Every generated file, from the checked-out source: the OpenRPC document,
-/// then the bindings read from that document alone.
-pub fn generate() -> Result<Generated, Error> {
-    let mut generated = Generated::default();
-    let text = shoal_rpc::openrpc::text();
-    let document = document::Document::parse(&text)?;
-    generated.insert(shoal_rpc::openrpc::COMMITTED_PATH, text);
-    let model = model::Model::build(&document)?;
-    generated.own(python::PACKAGE);
-    for (path, text) in python::files(&model)? {
-        generated.insert(path, text);
-    }
-    generated.own(lua::DIRECTORY);
-    for (path, text) in lua::files(&model)? {
-        generated.insert(path, text);
-    }
-    generated.insert(selectors::path(), selectors::module(&selectors::rules()));
-    Ok(generated)
-}
 
 #[cfg(test)]
 mod test_support;

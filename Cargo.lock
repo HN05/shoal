@@ -4946,7 +4946,6 @@ dependencies = [
 name = "shoal-bindings"
 version = "0.1.0"
 dependencies = [
- "imara-diff",
  "mlua",
  "serde",
  "serde_json",
@@ -4956,7 +4955,6 @@ dependencies = [
  "shoal-protocol",
  "shoal-rpc",
  "shoal-selectors",
- "tempfile",
  "tokio",
 ]
 
@@ -5382,6 +5380,16 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "url",
+]
+
+[[package]]
+name = "shoal-generate"
+version = "0.1.0"
+dependencies = [
+ "imara-diff",
+ "shoal-bindings",
+ "shoal-rpc",
+ "tempfile",
 ]
 
 [[package]]

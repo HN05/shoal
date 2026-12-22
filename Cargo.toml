@@ -46,6 +46,7 @@ shlex = "2"
 shoal-acp = { path = "crates/shoal-acp" }
 shoal-agents = { path = "crates/shoal-agents" }
 shoal-apps = { path = "crates/shoal-apps" }
+shoal-bindings = { path = "crates/shoal-bindings" }
 shoal-cli = { path = "crates/shoal-cli" }
 shoal-client = { path = "crates/shoal-client" }
 shoal-config-derive = { path = "crates/shoal-config-derive" }

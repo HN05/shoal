@@ -155,7 +155,7 @@ jobs:
 
       - name: Generated files match the source
         if: steps.affected.outputs.packages != ''
-        run: cargo run --locked --quiet --package shoal-bindings -- --check
+        run: cargo run --locked --quiet --package shoal-generate -- --check
 
       - name: cargo test --doc
         if: steps.affected.outputs.packages != ''
