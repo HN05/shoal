@@ -209,7 +209,8 @@ transition across restarts.
 ### What the hub keeps as sent
 
 Some records embed release-specific JSON, including queued calls,
-directory summaries and launches stored with packages. Check the writer's
+directory summaries, the rows of [the hub's replica](#the-hubs-replica) and
+launches stored with packages. Check the writer's
 release even if defaults would let another release decode the data.
 Skip and log mismatches. Reports rebuild summaries, but queued calls
 can be lost. Ordinary [record kinds](daemon.md#record-kinds) still need
@@ -229,6 +230,42 @@ Request a snapshot if the log ID changes or the cursor predates the
 retained removal markers. Otherwise deleted records could reappear.
 Even an empty catch-up needs an applied answer before a replica counts
 as current. See [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt).
+
+### The hub's replica
+
+The hub keeps one row per source machine and key of a state record, of
+the kinds that hold a machine's current state rather than its history or
+forge items: the machine's latest change of the record as sent, the record or a removal marker, with
+the number of the row's last change. A log of the hub's store numbers the
+rows' changes, and the hub keeps no other log of them. The store records
+the log's ID, which the hub takes anew when no log of its own release
+exists, and the number of its last change, which counts on across logs.
+
+Each delivery of a machine's records that changes rows takes the next
+number, which every row it changes shares. A row that holds a record as the
+machine sent it keeps its number, so a snapshot after the machine's daemon
+restarted numbers only the records that differ. A snapshot marks each
+record it lacks removed.
+
+For each machine, the hub also records the cursor of the machine's own log
+through which its rows hold the machine's records, and the number through
+which it forgot the machine's removal markers. A delivery applies as the
+session's `judge` decides for a replica: a batch that continues the cursor
+in the same log, or a snapshot. The hub ignores one older than the cursor
+and refuses any other.
+
+- **The hub's own records.** Its view's records reach its rows as a
+  member's do: a snapshot when the hub role starts, then each batch the view
+  publishes that changes a state record. When the view's batches outrun the copy, it starts over with a
+  snapshot.
+- **Expiry.** An hourly pass forgets the removal markers older than 24
+  hours, as long as the store keeps its state entries, and records the
+  highest number among each machine's.
+- **Machines that leave.** A machine's rows and cursor go once the hub
+  revokes it.
+- **Kept as sent.** A row keeps its change as the release that wrote it
+  sent it, beside the record's kind and ID, so a release still knows which
+  record another release's row holds.
 
 ## The directory of spaces
 

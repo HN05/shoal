@@ -41,6 +41,7 @@ mod files;
 mod global_config;
 pub(crate) mod links;
 mod messages;
+pub(crate) mod own_records;
 mod packages;
 mod permissions;
 mod queue;
@@ -276,6 +277,13 @@ impl StandIn {
     pub(crate) fn handing_back(self, approvals: approvals::HandingBack) -> Self {
         Self {
             approvals: Box::new(approvals),
+            ..self
+        }
+    }
+
+    pub(crate) fn viewing(self, view: own_records::OwnView) -> Self {
+        Self {
+            own_records: Box::new(view),
             ..self
         }
     }

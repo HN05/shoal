@@ -1,5 +1,7 @@
 //! Changes of protocol records: what a daemon's view broadcasts and what a
 //! [`Replica`](super::replica::Replica) applies.
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 
 use super::records::{Record, RecordKey};
@@ -8,14 +10,15 @@ use crate::change_log::Sequence;
 /// A record with the spaces it belongs to, which decide who sees it. A
 /// record that belongs to no space, such as a repository or the user's
 /// alert, belongs to the machine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Member {
     pub record: Record,
     pub spaces: Vec<SpaceId>,
 }
 
 /// A change of one record: its whole new value, or its removal.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Change {
     Put(Box<Member>),
     Remove(RecordKey),

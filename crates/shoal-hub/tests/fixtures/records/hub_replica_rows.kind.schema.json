@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "change": {
+      "$ref": "#/$defs/Kept"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "removed_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sequence": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "machine",
+    "kind",
+    "id",
+    "change",
+    "sequence"
+  ],
+  "title": "StoredRow",
+  "type": "object"
+}

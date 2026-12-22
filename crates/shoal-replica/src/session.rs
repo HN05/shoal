@@ -16,8 +16,7 @@ use crate::{catch_up::CatchUp, kinds::is_state};
 
 mod deliveries;
 
-pub use deliveries::Delivery;
-use deliveries::{Judgement, judge};
+pub use deliveries::{Delivery, Judgement, judge};
 
 /// One replica's catch-up with the peer that serves it other machines'
 /// records, over a link that opens and closes. It applies what the peer

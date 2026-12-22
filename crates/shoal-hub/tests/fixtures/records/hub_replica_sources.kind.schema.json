@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "expired_through": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "pushed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Kept"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "machine",
+    "expired_through"
+  ],
+  "title": "StoredSource",
+  "type": "object"
+}

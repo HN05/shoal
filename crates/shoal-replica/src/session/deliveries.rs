@@ -34,7 +34,7 @@ impl Delivery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Judgement {
+pub enum Judgement {
     Apply,
     /// The replica already holds what the delivery brings, or newer.
     Stale,
@@ -46,7 +46,7 @@ pub(crate) enum Judgement {
 /// A batch applies only where it continues the held cursor in the same log.
 /// It may overlap what the replica holds, since a peer sends each record's
 /// latest value. A snapshot applies unless it is older than the cursor.
-pub(crate) fn judge(held: Option<&Cursor>, delivery: &Delivery) -> Judgement {
+pub fn judge(held: Option<&Cursor>, delivery: &Delivery) -> Judgement {
     let cursor = delivery.cursor();
     let Some(held) = held.filter(|held| held.log == cursor.log) else {
         return match delivery {

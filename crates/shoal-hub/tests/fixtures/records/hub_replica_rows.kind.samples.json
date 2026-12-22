@@ -1,0 +1,37 @@
+[
+  {
+    "change": {
+      "message": {
+        "put": {
+          "record": {
+            "kind": "alert",
+            "record": {
+              "id": 4
+            }
+          },
+          "spaces": []
+        }
+      },
+      "release": "1.0.0"
+    },
+    "id": "4",
+    "kind": "alert",
+    "machine": "laptop",
+    "sequence": 3
+  },
+  {
+    "change": {
+      "message": {
+        "remove": {
+          "id": "7",
+          "kind": "thread"
+        }
+      }
+    },
+    "id": "7",
+    "kind": "thread",
+    "machine": "laptop",
+    "removed_at": 1,
+    "sequence": 4
+  }
+]

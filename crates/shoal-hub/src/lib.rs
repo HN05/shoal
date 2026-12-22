@@ -84,6 +84,7 @@ mod queue;
 
 pub mod removal;
 mod renaming;
+mod replica;
 mod reports;
 mod restart_notices;
 mod risk;
@@ -274,6 +275,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_rerunning_cut_off_jobs(&*daemon),
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
+        hub.keep_replica(&*daemon),
         hub.keep_own_polls(&*daemon),
         hub.keep_own_limits(&*daemon),
         hub.keep_continuing(&daemon),

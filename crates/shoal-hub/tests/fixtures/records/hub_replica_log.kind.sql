@@ -1,0 +1,1 @@
+INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','hub_replica_log','log',0,X'83A36C6F67A76875622D6C6F67A772656C65617365A5312E302E30A77468726F75676804');

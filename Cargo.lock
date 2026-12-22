@@ -5464,6 +5464,7 @@ dependencies = [
  "shoal-ids",
  "shoal-interface-derive",
  "shoal-protocol",
+ "shoal-replica",
  "shoal-retry",
  "shoal-schedule",
  "shoal-selectors",

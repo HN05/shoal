@@ -74,6 +74,7 @@ shoal-power = { path = "crates/shoal-power" }
 shoal-protocol = { path = "crates/shoal-protocol" }
 shoal-proxy = { path = "crates/shoal-proxy" }
 shoal-refs = { path = "crates/shoal-refs" }
+shoal-replica = { path = "crates/shoal-replica" }
 shoal-repositories = { path = "crates/shoal-repositories" }
 shoal-resolver = { path = "crates/shoal-resolver" }
 shoal-retry = { path = "crates/shoal-retry" }

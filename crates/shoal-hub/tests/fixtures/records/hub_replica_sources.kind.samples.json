@@ -1,0 +1,29 @@
+[
+  {
+    "expired_through": 2,
+    "machine": "laptop",
+    "pushed": {
+      "message": {
+        "log": "view",
+        "machine": "laptop",
+        "sequence": 9
+      },
+      "release": "1.0.0"
+    }
+  },
+  {
+    "expired_through": 0,
+    "machine": "desk"
+  },
+  {
+    "expired_through": 0,
+    "machine": "phone",
+    "pushed": {
+      "message": {
+        "log": "view",
+        "machine": "laptop",
+        "sequence": 9
+      }
+    }
+  }
+]

@@ -26,6 +26,7 @@ use crate::packages::dark::{BusyKind, LagKind, TriedKind};
 use crate::pool::{GoneJobKind, JobBoundKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
+use crate::replica::rows::{ReplicaLogKind, ReplicaRowKind, ReplicaSourceKind};
 use crate::rollouts::record::HubRolloutKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::value_fetches::FetchKind;
@@ -88,6 +89,9 @@ pub static SCHEMA: Schema = Schema {
         JobBoundKind::INFO,
         HubMemberKind::INFO,
         HubRolloutKind::INFO,
+        ReplicaRowKind::INFO,
+        ReplicaSourceKind::INFO,
+        ReplicaLogKind::INFO,
     ],
 };
 

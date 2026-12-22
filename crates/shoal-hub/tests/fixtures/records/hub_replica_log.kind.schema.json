@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "LogId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "log": {
+      "$ref": "#/$defs/LogId"
+    },
+    "release": {
+      "type": "string"
+    },
+    "through": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "log",
+    "release",
+    "through"
+  ],
+  "title": "StoredLog",
+  "type": "object"
+}
