@@ -14,6 +14,25 @@
     "AgentSessionId": {
       "type": "string"
     },
+    "AgentTier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "AgentTiers": {
+      "items": {
+        "$ref": "#/$defs/AgentTier"
+      },
+      "type": "array"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -164,6 +183,9 @@
               "type": "null"
             }
           ]
+        },
+        "agent_settings": {
+          "$ref": "#/$defs/SpaceAgentSettings"
         },
         "base": {
           "type": [
@@ -770,6 +792,14 @@
       "minimum": 0,
       "type": "integer"
     },
+    "ProfileSwitch": {
+      "enum": [
+        "any",
+        "harness",
+        "off"
+      ],
+      "type": "string"
+    },
     "Pushes": {
       "enum": [
         "deny",
@@ -800,6 +830,31 @@
         "failed"
       ],
       "type": "string"
+    },
+    "SpaceAgentSettings": {
+      "properties": {
+        "switch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tiers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentTiers"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
     },
     "SpaceChoice": {
       "oneOf": [

@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::firing_ids::FiringId;
+use shoal_protocol::agent_tiers::SpaceAgentSettings;
 use shoal_protocol::launches::LaunchSource;
 
 use crate::agent::{Agent, ModelChoice};
@@ -47,6 +48,8 @@ impl Planned {
             here,
             replace,
             source,
+            agent_settings,
+            ranked,
         } = launch;
         let plan = StoredStart {
             launch: StoredLaunch {
@@ -60,6 +63,8 @@ impl Planned {
                 now: *now,
                 here: *here,
                 replace: *replace,
+                agent_settings: agent_settings.clone(),
+                ranked: *ranked,
             },
             pr: pr.clone(),
         };
@@ -104,6 +109,8 @@ impl Planned {
             now,
             here,
             replace,
+            agent_settings,
+            ranked,
         } = launch;
         let issue = match issue {
             Some(url) => Some(LaunchIssue {
@@ -128,6 +135,8 @@ impl Planned {
             here,
             replace,
             source: source.map(StoredSource::source),
+            agent_settings,
+            ranked,
         };
         Ok(QueuedStart { launch, pr })
     }
@@ -179,6 +188,22 @@ impl StoredStart {
     pub fn model(&self) -> Option<&str> {
         self.launch.model.model.as_deref()
     }
+
+    /// Whether the queue chooses the launch's agent from the space's agent
+    /// tiers.
+    pub fn ranked(&self) -> bool {
+        self.launch.ranked
+    }
+
+    /// The agent settings the start gives its space.
+    pub fn agent_settings(&self) -> &SpaceAgentSettings {
+        &self.launch.agent_settings
+    }
+
+    /// Whether it forks a session, which only its agent's harness resumes.
+    pub fn forks(&self) -> bool {
+        self.launch.fork.is_some()
+    }
 }
 
 /// What a launch keeps of its [`QueuedLaunch`].
@@ -206,6 +231,10 @@ struct StoredLaunch {
     here: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     replace: bool,
+    #[serde(default, skip_serializing_if = "SpaceAgentSettings::is_empty")]
+    agent_settings: SpaceAgentSettings,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    ranked: bool,
 }
 
 /// What a launch keeps of its [`LaunchSource`].

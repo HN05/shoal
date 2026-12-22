@@ -443,6 +443,37 @@ the templates for them is not restored until it has them again.
 
 A desktop app takes neither value.
 
+## Agent tiers
+
+`[agents] ranking` lists tiers of profiles, best first. A tier is a profile or
+a list of profiles of equal standing.
+
+```toml
+[agents]
+ranking = [["claude-work", "codex"], "sonnet"]
+```
+
+A launch without `--agent` takes the highest tier with an available profile.
+Within that tier it takes the profile with the fewest agents running or
+starting on this machine. A profile is unavailable while:
+
+- its last launch on this machine failed, until one of its launches starts;
+- a usage limit holds the key it would send, as
+  [upstream limits](#upstream-limits) say.
+
+A short rate limit, an overloaded API or a server error leaves a profile
+available, and the turn retry handles it. A launch whose start forks a
+session or names `--model` chooses only among the profiles of its first
+choice's harness, the AI tool at the end of their bases.
+
+The queue chooses again on each pass until the launch starts. A launch that a
+usage limit holds thus moves to another profile once one is available, and
+launches spread across a tier as they start. When no profile of the tiers is
+available, the launch keeps its choice and waits for the limit that holds it.
+
+`--agent X` starts on X. A profile outside the tiers starts only through
+`--agent`. Without a ranking, `agents.default` is the one tier.
+
 ## Turn retry
 
 A tool's

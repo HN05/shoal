@@ -14844,7 +14844,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.20"
+    "version": "0.21"
   },
   "methods": [
     {

@@ -234,6 +234,30 @@ impl Agents {
             .collect()
     }
 
+    /// Whether a usage limit standing at `now` holds the requests an agent
+    /// of `agent` under `settings` sends, asking for `model` over its
+    /// configured one. A short rate limit does not.
+    pub fn usage_limited(
+        &self,
+        settings: &shoal_core::config::Effective,
+        (agent, model): (&Agent, Option<String>),
+        now: UnixTime,
+    ) -> bool {
+        let requested = shoal_protocol::agent::ModelChoice {
+            model,
+            effort: None,
+        };
+        let limits = self.upstream_limits.lock().unwrap();
+        let sends = holds::Sends {
+            last: None,
+            account: limits.account(agent).cloned(),
+            tool: agent.clone(),
+            model: shoal_core::agents::resolve_model(settings, agent, requested).model,
+            route: settings.proxy_route(agent),
+        };
+        holds::usage_limited(&sends, &limits.standing(now))
+    }
+
     /// Whether any upstream limit stands at `now`.
     pub fn upstream_limit_stands(&self, now: UnixTime) -> bool {
         !self

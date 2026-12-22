@@ -83,11 +83,13 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
     let copying = json!({"setup": true, "post_setup": true,
         "agent": {"agent": "claude", "prompt": null}});
     let copying = (copying, json!({"waits": {"for": "copy", "space": "api"}}));
+    let ranked = ranked_steps().map(|steps| (steps, json!({"waits": {"for": "disk"}})));
     (steps
         .into_iter()
         .zip(extras)
         .chain(elsewhere)
         .chain([copying])
+        .chain(ranked)
         .enumerate())
     .map(|(index, (steps, mut waiting))| {
         waiting["workspace_id"] = json!(format!("work-{index}"));
@@ -96,6 +98,16 @@ pub(super) fn waiting() -> Vec<StoredPreparation> {
         serde_json::from_value(waiting).unwrap()
     })
     .collect()
+}
+
+/// The steps of a ranked launch with each of the agent settings a start
+/// may give, which needed no migration.
+fn ranked_steps() -> impl Iterator<Item = serde_json::Value> {
+    let settings = shoal_protocol::test_support::agent_tiers::settings();
+    settings.into_iter().map(|settings| {
+        json!({"setup": true, "post_setup": true, "agent": {"agent": "claude", "prompt": null,
+            "agent_settings": settings, "ranked": true}})
+    })
 }
 
 /// The grants of the keys later migrations added come last, in their

@@ -14,6 +14,25 @@
     "AgentSessionId": {
       "type": "string"
     },
+    "AgentTier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "AgentTiers": {
+      "items": {
+        "$ref": "#/$defs/AgentTier"
+      },
+      "type": "array"
+    },
     "Allowed": {
       "enum": [
         "deny",
@@ -665,6 +684,14 @@
       "minimum": 0,
       "type": "integer"
     },
+    "ProfileSwitch": {
+      "enum": [
+        "any",
+        "harness",
+        "off"
+      ],
+      "type": "string"
+    },
     "Pushes": {
       "enum": [
         "deny",
@@ -678,6 +705,9 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/Agent"
+        },
+        "agent_settings": {
+          "$ref": "#/$defs/SpaceAgentSettings"
         },
         "args": {
           "items": {
@@ -738,6 +768,9 @@
             "null"
           ]
         },
+        "ranked": {
+          "type": "boolean"
+        },
         "replace": {
           "type": "boolean"
         },
@@ -766,6 +799,31 @@
         "agent",
         "prompt"
       ],
+      "type": "object"
+    },
+    "SpaceAgentSettings": {
+      "properties": {
+        "switch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tiers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentTiers"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "SpaceId": {

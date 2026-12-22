@@ -35,3 +35,19 @@ fn a_launch_takes_the_default_issue_only_without_a_task_of_its_own() {
         assert_eq!(launch.issue.map(|issue| issue.title), before);
     }
 }
+
+#[test]
+fn a_launch_naming_no_agent_stays_ranked_through_a_request() {
+    let ranked = LaunchRequest::new(None).run_by("work".into());
+    assert!(ranked.ranked);
+    assert_eq!(LaunchRequest::from(ranked).agent, None);
+    let named = LaunchRequest::new(Some("codex".into())).run_by("work".into());
+    assert_eq!((named.agent.name(), named.ranked), ("codex", false));
+    assert_eq!(
+        LaunchRequest::from(named)
+            .agent
+            .as_ref()
+            .map(|agent| agent.name()),
+        Some("codex")
+    );
+}

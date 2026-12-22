@@ -78,6 +78,20 @@ fn queued() -> Vec<StoredQueued> {
         by_user: true,
     }));
     queued.push(StoredQueued::Job(JobEntry { entry: entry() }));
+    queued.extend(
+        (super::super::plans::tests::ranked_plans().into_iter()).map(|plan| {
+            StoredQueued::Launch(Box::new(LaunchEntry {
+                entry: entry(),
+                plan,
+                env: BTreeMap::new(),
+                narrowing: BTreeMap::new(),
+                assignment_blockers: Vec::new(),
+                issue_labels: Vec::new(),
+                source: None,
+                priority: None,
+            }))
+        }),
+    );
     // A restore Shoal queued on its own for an agent of each cause.
     queued.extend(
         shoal_protocol::test_support::end_causes::samples()

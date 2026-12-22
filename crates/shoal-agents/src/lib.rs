@@ -25,6 +25,7 @@ use shoal_terminal as terminal;
 pub use migrations::SCHEMA;
 
 pub mod agent_operations;
+pub mod agent_settings;
 pub mod alerting;
 pub mod away;
 pub mod busy_cpu;
@@ -146,6 +147,9 @@ pub struct Agents {
     /// The limits proxied executions' proxies found their upstreams under,
     /// which a turn retry's write reads.
     upstream_limits: Arc<std::sync::Mutex<upstream_limits::standing::Limits>>,
+    /// The profiles whose last launch failed, which ranked launches pass
+    /// over.
+    failed_profiles: queue::profiles::FailedProfiles,
     /// What this machine shares of its upstream limits with the hub's other
     /// machines, and what the hub told of theirs.
     shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
@@ -213,6 +217,7 @@ impl Agents {
             proxy_retries: Default::default(),
             turn_cancels: Default::default(),
             upstream_limits: Default::default(),
+            failed_profiles: Default::default(),
             shared_limits,
             free_space: Default::default(),
             claimants: Default::default(),

@@ -74,6 +74,18 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
 }
 
 /// Plans as launches' rows keep them, which take every part of their shape.
+/// A ranked launch's plan with each of the agent settings a start may
+/// give.
+pub(crate) fn ranked_plans() -> Vec<super::StoredStart> {
+    let settings = shoal_protocol::test_support::agent_tiers::settings();
+    (settings.into_iter())
+        .map(|settings| {
+            let plan = serde_json::json!({"launch": {"agent_settings": settings, "ranked": true}});
+            serde_json::from_value(plan).unwrap()
+        })
+        .collect()
+}
+
 pub(crate) fn plans() -> Vec<super::StoredStart> {
     let plans = serde_json::json!([
         {

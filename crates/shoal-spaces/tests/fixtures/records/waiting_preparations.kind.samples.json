@@ -2944,5 +2944,127 @@
     },
     "workspace_id": "work-28",
     "worktree_id": "work-28"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-29",
+    "worktree_id": "work-29"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness"
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-30",
+    "worktree_id": "work-30"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "any",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-31",
+    "worktree_id": "work-31"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-32",
+    "worktree_id": "work-32"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "off",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-33",
+    "worktree_id": "work-33"
   }
 ]

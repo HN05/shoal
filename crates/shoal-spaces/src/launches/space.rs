@@ -298,6 +298,7 @@ pub(super) fn agent_request(
         here: launch.here,
         replace: launch.replace,
         source: Some(source),
+        agent_settings: launch.agent_settings.clone(),
         ..LaunchRequest::new(launch.agent.clone())
     }
 }

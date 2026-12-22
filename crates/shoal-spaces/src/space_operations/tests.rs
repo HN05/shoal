@@ -19,7 +19,21 @@ fn records() -> Vec<SpaceOperation> {
         .chain(preparations.map(|preparing| SpaceOperation::Preparation(Box::new(preparing))))
         .chain(unmerges.map(|unmerging| SpaceOperation::Unmerge(Box::new(unmerging))))
         .chain(merges.map(|merging| SpaceOperation::Merge(Box::new(merging))))
+        .chain(
+            ranked_preparations().map(|preparing| SpaceOperation::Preparation(Box::new(preparing))),
+        )
         .collect()
+}
+
+/// Preparations of ranked launches with each of the agent settings a start
+/// may give, which needed no migration.
+fn ranked_preparations() -> impl Iterator<Item = crate::preparations::record::PreparationRecord> {
+    let settings = shoal_protocol::test_support::agent_tiers::settings();
+    settings.into_iter().map(|settings| {
+        let steps = serde_json::json!({"setup": true, "post_setup": true, "agent": {"agent": "claude",
+            "prompt": null, "agent_settings": settings, "ranked": true}});
+        serde_json::from_value(serde_json::json!({"steps": steps})).unwrap()
+    })
 }
 
 pub(super) fn operations() -> Vec<SpaceOperationRecord> {

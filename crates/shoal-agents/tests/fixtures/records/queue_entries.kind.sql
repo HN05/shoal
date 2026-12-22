@@ -53,6 +53,11 @@ INSERT INTO queue_entries(entry_id,record) VALUES ('cause-39','{"automatic":true
 INSERT INTO queue_entries(entry_id,record) VALUES ('cause-40','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"pressure","load":"memory","reading":{"signal":"critical_level"}},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('cause-41','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"place_closed"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('unreported','{"automatic":true,"entry":{"agent":"claude","cause":{"kind":"unreported"},"created_at":1795721037,"name":"fix-login"},"env":{},"kind":"restore"}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-9','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"]},"ranked":true}}}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-10','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"switch":"harness"},"ranked":true}}}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-11','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"any"},"ranked":true}}}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-12','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"harness"},"ranked":true}}}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-13','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"ranked":true}}}');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (1,'entry-0','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (2,'entry-1','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (3,'entry-2','launch','queued');
@@ -105,5 +110,10 @@ INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (50,'cau
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (51,'cause-39','restore','cause-run-39','queued','work');
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (52,'cause-40','restore','cause-run-40','queued','work');
 INSERT INTO agent_queue(seq,id,kind,execution_id,state,space_id) VALUES (53,'cause-41','restore','cause-run-41','queued','work');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (54,'entry-9','launch','queued');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (55,'entry-10','launch','queued');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (56,'entry-11','launch','queued');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (57,'entry-12','launch','queued');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (58,'entry-13','launch','queued');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('work',1,0,'{"name":"work","created_at":0}');
 COMMIT;

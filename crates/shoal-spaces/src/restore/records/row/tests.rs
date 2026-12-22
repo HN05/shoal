@@ -268,6 +268,16 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
         "links": links(), "cause": "manual", "removed_at": 57, "mode": "worker",
         "preparing": {"worktree_id": "work-13", "branch": "fix-13", "from": "remote"},
     }));
+    // A space whose kept launch gives each of the agent settings a start
+    // may give.
+    let settings = shoal_protocol::test_support::agent_tiers::settings();
+    samples.extend(settings.into_iter().map(|settings| {
+        json!({
+            "links": links(), "cause": "manual", "removed_at": 58, "mode": "chat",
+            "launch": {"launch": {"agent": "claude", "prompt": null,
+                "agent_settings": settings, "ranked": true}},
+        })
+    }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
         if sample.get("parent").is_none() {

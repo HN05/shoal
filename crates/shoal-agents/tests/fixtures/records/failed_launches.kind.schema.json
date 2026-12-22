@@ -6,6 +6,25 @@
     "AgentSessionId": {
       "type": "string"
     },
+    "AgentTier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "AgentTiers": {
+      "items": {
+        "$ref": "#/$defs/AgentTier"
+      },
+      "type": "array"
+    },
     "FiringId": {
       "type": "string"
     },
@@ -56,6 +75,14 @@
       "minimum": 0,
       "type": "integer"
     },
+    "ProfileSwitch": {
+      "enum": [
+        "any",
+        "harness",
+        "off"
+      ],
+      "type": "string"
+    },
     "QueueEntryId": {
       "type": "string"
     },
@@ -74,6 +101,31 @@
         }
       ]
     },
+    "SpaceAgentSettings": {
+      "properties": {
+        "switch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileSwitch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tiers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentTiers"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -82,6 +134,9 @@
     },
     "StoredLaunch": {
       "properties": {
+        "agent_settings": {
+          "$ref": "#/$defs/SpaceAgentSettings"
+        },
         "args": {
           "items": {
             "type": "string"
@@ -131,6 +186,9 @@
             "string",
             "null"
           ]
+        },
+        "ranked": {
+          "type": "boolean"
         },
         "replace": {
           "type": "boolean"

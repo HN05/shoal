@@ -2,8 +2,9 @@
 //! its slot, or its failure.
 use crate::follow_ups::FollowUps;
 use shoal_ids::{firing_ids::FiringId, space_ids::SpaceId};
-use shoal_store::State;
+use shoal_protocol::agent_tiers::{AgentSettingsChange, SpaceAgentSettings};
 use shoal_store::agent_queue::EntryState;
+use shoal_store::{State, Write};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -523,9 +524,15 @@ impl Agents {
         error: &str,
     ) -> Result<()> {
         let (entry, text, alerting) = (id.to_owned(), error.to_owned(), self.alerting().await);
+        let launch = record::get(&self.store.state(), id)
+            .filter(|queued| queued.kind() == QueueKind::Launch)
+            .map(|queued| queued.entry().agent.clone());
         let follow_ups = (self.store)
             .write(move |tx| super::failures::fail_start(tx, &alerting, &entry, &text))
             .await?;
+        if let Some(agent) = launch {
+            self.failed_profiles.launched(&agent, Some(UnixTime::now()));
+        }
         self.follow_up(daemon, follow_ups).await;
         Ok(())
     }
@@ -551,17 +558,23 @@ impl Agents {
                 }) else {
                     return Ok(None);
                 };
-                let source = (consumed.queued.launch()).and_then(|launch| launch.source.clone());
+                let launch = consumed.queued.launch();
+                let source = launch.and_then(|launch| launch.source.clone());
+                if let Some(given) = launch.map(|launch| launch.plan.agent_settings().clone()) {
+                    give_agent_settings(tx, &workspace, given);
+                }
+                let agent = consumed.queued.entry().agent.clone();
                 super::store::remove_entries(tx, std::slice::from_ref(&entry))?;
                 super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now());
-                Ok(source)
+                Ok(Some((source, agent)))
             })
             .await;
-        let source = consumed.unwrap_or_else(|error| {
+        let (source, agent) = consumed.unwrap_or_else(|error| {
             crate::log!("agent queue: {error:#}");
             None
         })?;
-        Some(source.source())
+        self.failed_profiles.launched(&agent, None);
+        Some(source?.source())
     }
 
     /// The issues queued launches without a space start on.
@@ -649,3 +662,11 @@ fn number_waiting(entries: &mut [QueueEntry]) {
 mod measured;
 #[cfg(test)]
 mod tests;
+
+/// Give the space `id` the agent settings its start gave, once its agent
+/// starts.
+fn give_agent_settings(tx: &Write<'_>, id: &SpaceId, given: SpaceAgentSettings) {
+    if !given.is_empty() {
+        crate::agent_settings::change(tx, id, &AgentSettingsChange::Set(given));
+    }
+}

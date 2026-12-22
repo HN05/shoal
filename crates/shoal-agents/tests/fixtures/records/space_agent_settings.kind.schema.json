@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentTier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "AgentTiers": {
+      "items": {
+        "$ref": "#/$defs/AgentTier"
+      },
+      "type": "array"
+    },
+    "ProfileSwitch": {
+      "enum": [
+        "any",
+        "harness",
+        "off"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "switch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProfileSwitch"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tiers": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentTiers"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "space_id"
+  ],
+  "title": "StoredSettings",
+  "type": "object"
+}

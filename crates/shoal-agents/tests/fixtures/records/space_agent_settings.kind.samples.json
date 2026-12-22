@@ -1,0 +1,49 @@
+[
+  {
+    "space_id": "space-0",
+    "tiers": [
+      [
+        "claude-work",
+        "codex"
+      ],
+      "sonnet"
+    ]
+  },
+  {
+    "space_id": "space-1",
+    "switch": "harness"
+  },
+  {
+    "space_id": "space-2",
+    "switch": "any",
+    "tiers": [
+      [
+        "claude-work",
+        "codex"
+      ],
+      "sonnet"
+    ]
+  },
+  {
+    "space_id": "space-3",
+    "switch": "harness",
+    "tiers": [
+      [
+        "claude-work",
+        "codex"
+      ],
+      "sonnet"
+    ]
+  },
+  {
+    "space_id": "space-4",
+    "switch": "off",
+    "tiers": [
+      [
+        "claude-work",
+        "codex"
+      ],
+      "sonnet"
+    ]
+  }
+]

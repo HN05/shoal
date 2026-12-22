@@ -116,5 +116,122 @@
       "launch": {}
     },
     "space_id": "chat-3"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-4",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-4"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-5",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "switch": "harness"
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-5"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-6",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "switch": "any",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-6"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-7",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "switch": "harness",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-7"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-8",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "switch": "off",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-8"
   }
 ]

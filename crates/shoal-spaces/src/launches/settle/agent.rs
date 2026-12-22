@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_protocol::launches::{Launch, settling::OpenChoice};
 
 use super::{Round, reads, settings::SoFar, step::Step};
-use crate::{agent::Agent, config::Effective};
+use crate::{agent::Agent, config::Effective, config::modes::ModeName};
 
 impl Spaces {
     pub(super) async fn check_agent(
@@ -15,8 +15,11 @@ impl Spaces {
         round: &Round<'_>,
     ) -> Result<()> {
         let settings = self.start_settings(daemon, launch, so_far, round).await?;
-        let default = settings.agents.default.clone();
-        let Some(agent) = launch.agent.clone().or(default) else {
+        let Some(agent) = launch
+            .agent
+            .clone()
+            .or_else(|| first_ranked(launch, &settings))
+        else {
             return Ok(());
         };
         crate::agents::ensure_known(&agent, &settings)?;
@@ -34,8 +37,11 @@ impl Spaces {
         settings: &Effective,
         round: &Round<'_>,
     ) -> Step<Option<Agent>> {
-        let default = settings.agents.default.clone();
-        if let Some(agent) = launch.agent.clone().or(default) {
+        if let Some(agent) = launch
+            .agent
+            .clone()
+            .or_else(|| first_ranked(launch, settings))
+        {
             return Step::Settled(Some(agent));
         }
         let installed = match round.asks.picks {
@@ -44,6 +50,14 @@ impl Spaces {
         };
         agent_choice(installed)
     }
+}
+
+/// The best profile of the agent tiers `launch` takes under `settings`,
+/// which the queue may swap for another of them.
+pub(in crate::launches) fn first_ranked(launch: &Launch, settings: &Effective) -> Option<Agent> {
+    let mode = launch.mode.clone().unwrap_or(ModeName::DEFAULT);
+    let tiers = settings.agent_choice(&mode, &launch.agent_settings).tiers;
+    tiers.agents().next().cloned()
 }
 
 /// Without any installed agent, as for a caller that does not pick, it stays

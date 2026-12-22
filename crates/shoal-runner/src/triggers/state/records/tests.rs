@@ -66,6 +66,7 @@ pub(super) fn runs() -> Vec<StoredRun> {
     }
     runs.push(launching());
     runs.push(labelled());
+    runs.extend(with_agent_settings());
     runs
 }
 
@@ -110,6 +111,34 @@ fn labelled() -> StoredRun {
         firing: None,
     };
     StoredRun::of(17, ("global", "triage"), &run, pending)
+}
+
+/// Launches that give their space each of the agent settings a start may
+/// give.
+fn with_agent_settings() -> impl Iterator<Item = StoredRun> {
+    let run = TriggerRun {
+        at: UnixTime::from_seconds(1_700_000_800),
+        origin: RunOrigin::Source,
+        outcome: RunOutcome::Launching,
+        reason: None,
+        space_id: None,
+        queue_entry: None,
+        item: None,
+    };
+    let settings = test_support::agent_tiers::settings().into_iter();
+    settings.enumerate().map(move |(index, settings)| {
+        let launch = json!({"agent_settings": settings});
+        let waiting = Waiting {
+            launch: serde_json::from_value(launch).unwrap(),
+            key: None,
+        };
+        let pending = Pending {
+            waiting: Some(waiting),
+            firing: None,
+        };
+        let name = format!("tiered-{index}");
+        StoredRun::of(18 + index as i64, ("global", &name), &run, pending)
+    })
 }
 
 pub(super) fn keys() -> Vec<StoredKey> {

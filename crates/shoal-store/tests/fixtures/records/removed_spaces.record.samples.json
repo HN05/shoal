@@ -2006,5 +2006,162 @@
       "worktree_id": "work-13"
     },
     "removed_at": 57
+  },
+  {
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-24",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
+  },
+  {
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness"
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-25",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
+  },
+  {
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "any",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-26",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
+  },
+  {
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-27",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
+  },
+  {
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "off",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-28",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
   }
 ]

@@ -125,6 +125,29 @@ Restores, `shoal resume` and reports thus use those values, not the
 configuration of the time. A restore that cannot pass them waits, as a launch
 is refused.
 
+## Agent tiers
+
+A launch without `--agent` is ranked: [agent tiers](../reference/agents.md#agent-tiers)
+choose its profile. The start resolves the first profile that can run it, so
+the launch has an agent while it waits. The queue chooses again on each pass,
+in queue order, from what only the daemon knows: which keys a usage limit
+holds and how many agents of each profile run or start here. Each launch the
+pass assigns counts toward its profile, so the launches of one pass spread
+across a tier. Choosing at admission alone would leave a held launch on its
+limited profile, since a held entry never reaches admission.
+
+Availability ignores short rate limits, which the turn retry outlasts within
+minutes. A usage limit may last a week, so it moves the launch.
+
+The profiles whose last launch failed live in memory. A failed launch is
+usually a broken install or login, which a daemon restart is a fair time to
+try again. A start of the profile clears the mark.
+
+A start's agent settings become the space's own once its agent starts, since a
+chat's record does not exist before then. The agents' crate keeps a space's
+own settings, which the queue and the switch read, beside the space's other
+agent records.
+
 ## Turn retry
 
 Shoal retries a turn that an API error ended. No failure that a retry can fix

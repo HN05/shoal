@@ -348,7 +348,9 @@ impl Spaces {
         let settings = daemon
             .settings()
             .tracked_settings(&tracked.unwrap_or_default())?;
-        let Some(agent) = (launch.agent.clone()).or_else(|| settings.agents.default.clone()) else {
+        let Some(agent) = (launch.agent.clone())
+            .or_else(|| super::settle::agent::first_ranked(launch, &settings))
+        else {
             return Ok(());
         };
         let launcher = crate::terminal::launcher_program(&settings, self.config.inherited());

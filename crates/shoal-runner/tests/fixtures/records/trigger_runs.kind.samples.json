@@ -369,5 +369,112 @@
     "origin": "source",
     "outcome": "launching",
     "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 18,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        }
+      }
+    },
+    "name": "tiered-0",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 19,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "switch": "harness"
+        }
+      }
+    },
+    "name": "tiered-1",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 20,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "switch": "any",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        }
+      }
+    },
+    "name": "tiered-2",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 21,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "switch": "harness",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        }
+      }
+    },
+    "name": "tiered-3",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 22,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "switch": "off",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        }
+      }
+    },
+    "name": "tiered-4",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
   }
 ]

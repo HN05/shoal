@@ -5836,5 +5836,102 @@
   },
   {
     "merge": {}
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness"
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "any",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "harness",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "switch": "off",
+          "tiers": [
+            [
+              "claude-work",
+              "codex"
+            ],
+            "sonnet"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
   }
 ]

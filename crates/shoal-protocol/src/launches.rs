@@ -69,6 +69,12 @@ pub struct Launch {
     pub mode: Option<ModeName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<Agent>,
+    /// The agent tiers and switch the new space takes over its mode's.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::agent_tiers::SpaceAgentSettings::is_empty"
+    )]
+    pub agent_settings: crate::agent_tiers::SpaceAgentSettings,
     #[serde(default, skip_serializing_if = "ModelChoice::is_empty")]
     pub model: ModelChoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]

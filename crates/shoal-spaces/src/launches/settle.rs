@@ -32,7 +32,7 @@ use settings::SoFar;
 use shoal_core::launches::{self, SpaceRepository, fit};
 use step::{Asks, Step};
 
-mod agent;
+pub(super) mod agent;
 mod checked;
 mod elsewhere;
 #[cfg(test)]

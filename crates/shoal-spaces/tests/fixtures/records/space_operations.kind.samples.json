@@ -6493,7 +6493,6 @@
     "subject": "space-93"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 95,
     "kind": "merge",
@@ -6502,5 +6501,138 @@
     },
     "state": "merging",
     "subject": "space-94"
+  },
+  {
+    "created_at": 1,
+    "id": 96,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "agent": {
+          "agent": "claude",
+          "agent_settings": {
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "prompt": null,
+          "ranked": true
+        },
+        "post_setup": true,
+        "setup": true
+      }
+    },
+    "state": "starting",
+    "subject": "space-95"
+  },
+  {
+    "created_at": 1,
+    "id": 97,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "agent": {
+          "agent": "claude",
+          "agent_settings": {
+            "switch": "harness"
+          },
+          "prompt": null,
+          "ranked": true
+        },
+        "post_setup": true,
+        "setup": true
+      }
+    },
+    "state": "starting",
+    "subject": "space-96"
+  },
+  {
+    "created_at": 1,
+    "id": 98,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "agent": {
+          "agent": "claude",
+          "agent_settings": {
+            "switch": "any",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "prompt": null,
+          "ranked": true
+        },
+        "post_setup": true,
+        "setup": true
+      }
+    },
+    "state": "starting",
+    "subject": "space-97"
+  },
+  {
+    "created_at": 1,
+    "id": 99,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "agent": {
+          "agent": "claude",
+          "agent_settings": {
+            "switch": "harness",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "prompt": null,
+          "ranked": true
+        },
+        "post_setup": true,
+        "setup": true
+      }
+    },
+    "state": "starting",
+    "subject": "space-98"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 100,
+    "kind": "preparation",
+    "record": {
+      "steps": {
+        "agent": {
+          "agent": "claude",
+          "agent_settings": {
+            "switch": "off",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "prompt": null,
+          "ranked": true
+        },
+        "post_setup": true,
+        "setup": true
+      }
+    },
+    "state": "starting",
+    "subject": "space-99"
   }
 ]

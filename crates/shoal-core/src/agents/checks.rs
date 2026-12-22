@@ -155,21 +155,28 @@ pub fn check_queued_launch(
     check_model(settings, agent, &model)
 }
 
-pub const NO_AGENT: &str =
-    "no agent selected; pass --agent or set agents.default in the repository or global config";
+pub const NO_AGENT: &str = "no agent selected; pass --agent or set agents.ranking or agents.default in the repository or global config";
 
-fn named_or_default(settings: &Effective, agent: Option<Agent>) -> Option<Agent> {
-    agent.or_else(|| settings.agents.default.clone())
-}
-
+/// The launch `request` asks for under `settings`: run by the agent it
+/// names, else by the first profile of its space's agent tiers that can
+/// run it, which the queue chooses again before it starts.
 pub fn resolve_launch(
     request: LaunchRequest,
     (settings, launcher): (&Effective, Option<&'static str>),
 ) -> Result<QueuedLaunch> {
-    let agent = named_or_default(settings, request.agent.clone()).context(NO_AGENT)?;
-    let launch = request.run_by(agent);
-    check_queued_launch(&launch, (settings, launcher))?;
-    Ok(launch)
+    if let Some(agent) = request.agent.clone() {
+        let launch = request.run_by(agent);
+        check_queued_launch(&launch, (settings, launcher))?;
+        return Ok(launch);
+    }
+    let mode = (request.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT);
+    let tiers = settings.agent_choice(&mode, &request.agent_settings).tiers;
+    let mut refusals = (tiers.agents()).map(|agent| {
+        let launch = request.clone().run_by(agent.clone());
+        check_queued_launch(&launch, (settings, launcher)).map(|()| launch)
+    });
+    let first = refusals.next().context(NO_AGENT)?;
+    first.or_else(|refused| refusals.find_map(Result::ok).ok_or(refused))
 }
 
 #[cfg(test)]

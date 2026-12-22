@@ -3,6 +3,34 @@ use super::StoredFailedLaunch;
 /// Failed launches as their records keep them: each plan, each failure,
 /// and each optional part present and absent.
 pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
+    let mut samples = written();
+    samples.extend(ranked());
+    samples
+}
+
+/// Ranked launches with each of the agent settings a start may give.
+fn ranked() -> Vec<StoredFailedLaunch> {
+    let settings = shoal_protocol::test_support::agent_tiers::settings();
+    (settings.into_iter().enumerate())
+        .map(|(at, settings)| {
+            let at = at + 4;
+            serde_json::from_value(serde_json::json!({
+                "id": format!("failed-{at}"),
+                "space_id": format!("chat-{at}"),
+                "plan": {"launch": {"agent_settings": settings, "ranked": true}},
+                "env": {},
+                "agent": "claude",
+                "created_at": 1795721037,
+                "error": "setup failed",
+                "failed_at": 1795721040,
+                "name": "fix-login"
+            }))
+            .unwrap()
+        })
+        .collect()
+}
+
+fn written() -> Vec<StoredFailedLaunch> {
     serde_json::from_value(serde_json::json!([
         {
             "id": "failed-0",

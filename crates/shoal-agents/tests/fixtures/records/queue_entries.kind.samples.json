@@ -234,6 +234,133 @@
     }
   },
   {
+    "entry_id": "entry-9",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
+    "entry_id": "entry-10",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "switch": "harness"
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
+    "entry_id": "entry-11",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "switch": "any",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
+    "entry_id": "entry-12",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "switch": "harness",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
+    "entry_id": "entry-13",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "switch": "off",
+            "tiers": [
+              [
+                "claude-work",
+                "codex"
+              ],
+              "sonnet"
+            ]
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
     "entry_id": "cause-0",
     "queued": {
       "automatic": true,

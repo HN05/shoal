@@ -1829,6 +1829,16 @@
             "failed": "it was to run in its caller's terminal",
             "launch": {
               "agent": "codex",
+              "agent_settings": {
+                "switch": "any",
+                "tiers": [
+                  [
+                    "claude-work",
+                    "codex"
+                  ],
+                  "sonnet"
+                ]
+              },
               "args": [
                 "--fast"
               ],
@@ -1853,6 +1863,7 @@
               },
               "now": true,
               "prompt": "Fix the login",
+              "ranked": true,
               "replace": true,
               "run": "https://forge.example/team/repo/actions/runs/6",
               "source": {
@@ -2154,6 +2165,9 @@
           "launch": {
             "launch": {
               "agent": "claude",
+              "agent_settings": {
+                "switch": "harness"
+              },
               "issue": {
                 "title": "Fix it",
                 "url": "https://forge.example/team/repo/issues/3"
@@ -2260,6 +2274,12 @@
           "launch": {
             "launch": {
               "agent": "claude",
+              "agent_settings": {
+                "switch": "off",
+                "tiers": [
+                  "codex"
+                ]
+              },
               "prompt": null
             }
           },
@@ -7458,6 +7478,14 @@
             "failed": "it was to run in its caller's terminal",
             "launch": {
               "agent": "codex",
+              "agent_settings": {
+                "tiers": [
+                  [
+                    "codex",
+                    "sonnet"
+                  ]
+                ]
+              },
               "args": [
                 "--fast"
               ],

@@ -845,7 +845,8 @@ impl Agents {
         let held = self.agent_queue.held();
         let records = self.records.clone();
         let state = self.store.state();
-        let rows = queued_rows(&state, &*records);
+        let mut rows = queued_rows(&state, &*records);
+        self.choose_profiles(daemon, &mut rows).await?;
         let claims = records.pool().pool_claims(&state);
         let (kept, queued): (Vec<_>, Vec<_>) =
             (rows.into_iter()).partition(|row| held.contains(&row.id) && Some(&row.id) != caller);

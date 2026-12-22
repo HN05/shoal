@@ -399,6 +399,16 @@ pub struct QueuedLaunch<A = crate::agent::Agent> {
     pub replace: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::launches::LaunchSource>,
+    /// The agent settings the start gives its space, over its mode's.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::agent_tiers::SpaceAgentSettings::is_empty"
+    )]
+    pub agent_settings: crate::agent_tiers::SpaceAgentSettings,
+    /// The queue chose its agent from the space's agent tiers, and chooses
+    /// again until it starts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ranked: bool,
 }
 
 impl<A> QueuedLaunch<A> {
@@ -418,6 +428,8 @@ impl<A> QueuedLaunch<A> {
             here: false,
             replace: false,
             source: None,
+            agent_settings: Default::default(),
+            ranked: false,
         }
     }
 }
@@ -448,6 +460,8 @@ impl<A> QueuedLaunch<A> {
             here,
             replace,
             source,
+            agent_settings,
+            ranked,
         } = self;
         QueuedLaunch {
             agent: agent(own),
@@ -464,23 +478,37 @@ impl<A> QueuedLaunch<A> {
             here,
             replace,
             source,
+            agent_settings,
+            ranked,
         }
     }
 }
 
-/// A launch a client asks for: the agent it names, else the space's
-/// `agents.default`.
+/// A launch a client asks for: the agent it names, else one the queue
+/// chooses from the space's agent tiers.
 pub type LaunchRequest = QueuedLaunch<Option<crate::agent::Agent>>;
 
 impl LaunchRequest {
-    pub fn run_by(self, agent: crate::agent::Agent) -> QueuedLaunch {
-        self.map_agent(|_| agent)
+    /// The launch run by the agent it names, else by `ranked`, which the
+    /// queue chooses again.
+    pub fn run_by(self, ranked: crate::agent::Agent) -> QueuedLaunch {
+        let named = self.agent.is_some();
+        let launch = self.map_agent(|named| named.unwrap_or(ranked));
+        QueuedLaunch {
+            ranked: !named,
+            ..launch
+        }
     }
 }
 
 impl From<QueuedLaunch> for LaunchRequest {
     fn from(launch: QueuedLaunch) -> Self {
-        launch.map_agent(Some)
+        let ranked = launch.ranked;
+        let request = launch.map_agent(|agent| (!ranked).then_some(agent));
+        QueuedLaunch {
+            ranked: false,
+            ..request
+        }
     }
 }
 

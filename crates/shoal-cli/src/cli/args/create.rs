@@ -276,6 +276,7 @@ impl StartArgs {
             replace: self.replace,
             mode: self.mode.clone(),
             agent: self.agent.clone(),
+            agent_settings: Default::default(),
             model: self.model.clone().into(),
             fork: None,
             fork_from: self.fork.then_some(SpaceChoice::Current),

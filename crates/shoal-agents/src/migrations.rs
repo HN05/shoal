@@ -7,6 +7,7 @@ use crate::queue::waits::store::RecordedWaitKind;
 use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
 
 use crate::agent_operations::AgentOperations;
+use crate::agent_settings::SettingsKind;
 use crate::caffeine::CaffeineKind;
 use crate::control::stops::StopKind;
 use crate::engagement::{EngagementKind, ReplyKind};
@@ -83,6 +84,7 @@ pub static SCHEMA: Schema = Schema {
         OriginKind::INFO,
         OverrunKind::INFO,
         RunKind::INFO,
+        SettingsKind::INFO,
     ],
 };
 

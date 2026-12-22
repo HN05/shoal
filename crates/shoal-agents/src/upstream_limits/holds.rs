@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use shoal_core::proxy::Route as ProxyRoute;
 use shoal_protocol::agent::Agent;
-use shoal_protocol::executions::UpstreamAccount;
+use shoal_protocol::executions::{ServiceLimit, UpstreamAccount};
 
 use super::standing::{Key, Route, Standing};
 use crate::model::HeldBy;
@@ -36,6 +36,14 @@ pub fn holding<'a>(
     (standing.iter())
         .filter(|(key, _)| sends.would_send(key))
         .max_by_key(|(_, standing)| standing.met.until)
+}
+
+/// Whether a usage limit of `standing` holds an agent that `sends` its
+/// requests as.
+pub fn usage_limited(sends: &Sends, standing: &HashMap<Key, Standing>) -> bool {
+    (standing.iter()).any(|(key, standing)| {
+        standing.met.limit == ServiceLimit::Exhausted && sends.would_send(key)
+    })
 }
 
 /// What a limit `standing` of `key` holds an agent back by, which a probe

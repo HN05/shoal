@@ -446,11 +446,17 @@ fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
     }
 }
 
+/// The reviewer's agent: the one asked for, else `[review] agent`, else
+/// the best profile of the review mode's agent tiers.
 fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
+    let review = shoal_protocol::config::modes::ModeName::REVIEW;
+    let tiers = settings.agent_choice(&review, &Default::default()).tiers;
+    let ranked = || tiers.agents().next().cloned();
     (asked.or_else(|| settings.review.agent.clone()))
-        .or_else(|| settings.agents.default.clone())
+        .or_else(ranked)
         .context(
-            "no reviewer: name its agent with --agent, or set [review] agent or agents.default",
+            "no reviewer: name its agent with --agent, or set [review] agent, agents.ranking or \
+             agents.default",
         )
 }
 
