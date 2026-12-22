@@ -103,7 +103,9 @@ impl Kind {
                 Working, Waiting, Idle, Stopped, Queued, Blocked, Ready, Done,
             ],
             Self::Machine => &[Online, Offline],
-            Self::Pr => &[Open, Draft, Merged, Closed, Passing, Failing, Pending],
+            Self::Pr => &[
+                Open, Draft, Merged, Closed, Passing, Failing, Pending, Queued,
+            ],
             Self::Issue => &[Open, Closed],
             Self::Ci => &[Queued, Running, Passed, Failed, Cancelled],
             Self::Thread => &[Open, Resolved, Waiting],

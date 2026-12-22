@@ -855,6 +855,12 @@ off any PR, so a PR that left those conditions can still leave the queue.
 A local merge into the default branch is refused, since it would put commits
 no batch tested there.
 
+A PR is queued while its label counts: the open PRs carrying the label whose
+last addition the user's login made, ordered by that addition's time, then by
+number. Status lines and the `queued` set filter read this through
+`merge_queue::queued`, which the driver shares. Which PRs a batch in flight
+holds comes from the driver's record.
+
 ### The decision
 
 A pure function in `shoal-links`, `merge_queue::decide`, takes a snapshot of

@@ -27,6 +27,7 @@ pub mod pull_head;
 mod pull_merge;
 mod pull_opening;
 pub mod pushes;
+mod queue_status;
 mod raw;
 pub mod reads;
 pub mod records;

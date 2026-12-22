@@ -1465,7 +1465,9 @@ merging, and `--cancel-auto` removes it. `-X` with another method than
 local merge: open a PR with `pr open` and merge that. Only an open PR that is
 not a draft and merges into the default branch is queued. A label that counts
 at the PR's current head stays; any other comes off and goes on again, at the
-end of the queue. No machine drives the queue yet, so a queued PR waits.
+end of the queue. A PR's status line says `queued` while the queue holds it,
+and `shoal status pr:queued` lists the queue in order. No machine drives the
+queue yet, so a queued PR waits.
 
 Unless a workspace process's `merge` permission is `direct`, its `merge` or
 `unmerge` first exits 2 with `approval_pending` for the PR's or branch's

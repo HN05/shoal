@@ -90,6 +90,7 @@ impl Describing<'_> {
                     entity: Entity::Item { url: url.clone() },
                     holds: Vec::new(),
                     shared: None,
+                    queue_position: None,
                 };
                 match self.status_line(&followed).await.line {
                     unread @ Line::Unread { .. } => (Some(unread), Vec::new()),

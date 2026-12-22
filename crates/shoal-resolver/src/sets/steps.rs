@@ -1,3 +1,4 @@
+use std::collections::{HashMap, hash_map::Entry};
 use std::sync::Mutex;
 
 use anyhow::{Result, bail};
@@ -73,22 +74,53 @@ impl Stepping<'_> {
         self.names(&[Filter::Passing, Filter::Failing, Filter::Pending])
     }
 
-    /// Whether a filter reads `item`'s state, or a PR's checks, from its
-    /// forge.
+    /// A PR's `queued` names its place in the merge queue, which no state
+    /// the forge reports for the PR holds, unlike a CI run's.
+    fn names_queue(&self) -> bool {
+        self.walk.kind == Kind::Pr && self.names(&[Filter::Queued])
+    }
+
+    /// Whether a filter reads `item`'s state, or a PR's checks or place in
+    /// the merge queue, from its forge.
     fn reads_forge_of(&self, item: &ItemRef) -> bool {
-        self.names_state() || (item.kind() == LinkKind::Pr && self.names_checks())
+        let pr = item.kind() == LinkKind::Pr;
+        self.names_state() || (pr && (self.names_checks() || self.names_queue()))
     }
 
     fn names_state(&self) -> bool {
         let named = self.walk.named();
-        (named.iter())
-            .any(|filter| !matches!(filter, Filter::Passing | Filter::Failing | Filter::Pending))
+        let queue = self.walk.kind == Kind::Pr;
+        (named.iter()).any(|filter| match filter {
+            Filter::Passing | Filter::Failing | Filter::Pending => false,
+            Filter::Queued => !queue,
+            _ => true,
+        })
     }
 
+    /// Only open PRs are queued.
     fn listed_state(&self) -> StateFilter {
-        match self.walk.narrows() && !self.walk.requires(Filter::Open) {
+        let open = self.walk.requires(Filter::Open) || self.names_queue_only();
+        match self.walk.narrows() && !open {
             true => StateFilter::All,
             false => StateFilter::Open,
+        }
+    }
+
+    fn names_queue_only(&self) -> bool {
+        self.walk.kind == Kind::Pr && self.walk.requires(Filter::Queued)
+    }
+
+    /// The PRs `registered`'s merge queue holds, in queue order, where a
+    /// filter asks for them.
+    async fn queue(&self, registered: &RegisteredRepository) -> Result<Vec<u64>> {
+        match self.names_queue() {
+            true => {
+                self.daemon
+                    .forge()
+                    .queued_prs(forge_here(registered)?)
+                    .await
+            }
+            false => Ok(Vec::new()),
         }
     }
 }
@@ -520,6 +552,7 @@ fn numbered(kind: ItemKind, number: ItemNumber) -> Candidate {
     };
     Candidate {
         shared: None,
+        queue_position: None,
         selector,
         entity,
         holds: Vec::new(),
@@ -533,6 +566,7 @@ pub(crate) fn alert(alert: &Alert) -> Candidate {
         entity: Entity::Alert { number },
         holds: vec![states::of_alert(alert.read)],
         shared: None,
+        queue_position: None,
     }
 }
 
@@ -569,6 +603,10 @@ async fn item_candidates(
         true => at.runs(registered, None).await?,
         false => Vec::new(),
     };
+    let queue = match kind == ForgeKind::Pr {
+        true => at.queue(registered).await?,
+        false => Vec::new(),
+    };
     let number = registered.repository.number;
     Ok((items.into_iter())
         .map(|item| {
@@ -576,9 +614,25 @@ async fn item_candidates(
             if kind == ForgeKind::Pr && at.names_checks() {
                 holds.extend(states::of_pr_checks(&runs, item.number, item.pr.as_ref()));
             }
-            graph::item_candidate(number, item.url, holds)
+            let pr = item.number;
+            queued(graph::item_candidate(number, item.url, holds), &queue, pr)
         })
         .collect())
+}
+
+/// The candidate for the PR `number`, marked `queued` at its place where
+/// `queue` holds it.
+fn queued(candidate: Candidate, queue: &[u64], number: u64) -> Candidate {
+    let Some(position) = queue.iter().position(|queued| *queued == number) else {
+        return candidate;
+    };
+    let mut holds = candidate.holds;
+    holds.push(Filter::Queued);
+    Candidate {
+        holds,
+        queue_position: Some(position),
+        ..candidate
+    }
 }
 
 const CONCURRENT_READS: usize = 8;
@@ -616,11 +670,35 @@ async fn linked_items(at: &Stepping<'_>, urls: Vec<ItemRef>) -> Result<Vec<Candi
         .buffered(CONCURRENT_READS)
         .try_collect()
         .await?;
-    Ok((linked.into_iter().zip(states))
+    let candidates = (linked.into_iter().zip(states))
         .map(|((registered, url), holds)| {
-            graph::item_candidate(registered.repository.number, url, holds)
+            let candidate = graph::item_candidate(registered.repository.number, url, holds);
+            (registered, candidate)
         })
-        .collect())
+        .collect();
+    queued_linked(at, candidates).await
+}
+
+/// Each linked PR marked where its repository's merge queue holds it, which
+/// reads each repository's queue once.
+async fn queued_linked(
+    at: &Stepping<'_>,
+    linked: Vec<(&RegisteredRepository, Candidate)>,
+) -> Result<Vec<Candidate>> {
+    let mut queues: HashMap<RepositoryNumber, Vec<u64>> = HashMap::new();
+    let mut candidates = Vec::new();
+    for (registered, candidate) in linked {
+        let Selector::Pr(pr) = candidate.selector else {
+            candidates.push(candidate);
+            continue;
+        };
+        let queue = match queues.entry(registered.repository.number) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(unread) => unread.insert(at.queue(registered).await?),
+        };
+        candidates.push(queued(candidate, queue, pr.number));
+    }
+    Ok(candidates)
 }
 
 async fn own_states(

@@ -62,6 +62,10 @@ pub(crate) struct StandIn {
     pub reviews: HashMap<(SpaceId, u32), ReviewId>,
     /// The workspaces whose reviews another machine keeps.
     pub reviews_elsewhere: Vec<SpaceId>,
+    /// The PRs the merge queue holds, in queue order.
+    pub queued: Vec<u64>,
+    /// The error a read of the merge queue fails with, when it fails.
+    pub queue_error: Option<&'static str>,
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
@@ -160,7 +164,7 @@ fn issue(number: u64, state: &str) -> Item {
     .unwrap()
 }
 
-fn run(number: u64, state: &str, branch: &str, pull: Option<u64>) -> Run {
+pub(crate) fn run(number: u64, state: &str, branch: &str, pull: Option<u64>) -> Run {
     serde_json::from_value(json!({
         "url": url(LinkKind::Ci, number).to_string(),
         "branch": branch,
@@ -386,6 +390,8 @@ pub(crate) fn stand_in() -> StandIn {
             ((SpaceId::from("three".to_owned()), 2), ReviewId(31)),
         ]),
         reviews_elsewhere: Vec::new(),
+        queued: Vec::new(),
+        queue_error: None,
     }
 }
 
@@ -428,6 +434,13 @@ impl StandIn {
 
     fn spaces_here(&self) -> impl Iterator<Item = &SpaceFacts> {
         (self.every_space()).filter(|space| space.machine.as_ref().is_some_and(|m| m == HERE))
+    }
+
+    fn queue(&self) -> Result<&[u64]> {
+        match self.queue_error {
+            Some(error) => Err(anyhow::anyhow!(error)),
+            None => Ok(&self.queued),
+        }
     }
 
     fn task_numbered(&self, number: SpaceNumber) -> Option<&TaskFacts> {
@@ -876,5 +889,13 @@ impl Forge for StandIn {
             }
         });
         std::future::ready(status.ok_or_else(|| anyhow::anyhow!("no PR {number}"))).boxed()
+    }
+
+    fn queued_prs<'a>(&'a self, _: &'a RepositoryId) -> BoxFuture<'a, Result<Vec<u64>>> {
+        std::future::ready(self.queue().map(<[u64]>::to_vec)).boxed()
+    }
+
+    fn pr_queued<'a>(&'a self, _: &'a RepositoryId, item: &'a Item) -> BoxFuture<'a, Result<bool>> {
+        std::future::ready(self.queue().map(|queued| queued.contains(&item.number))).boxed()
     }
 }

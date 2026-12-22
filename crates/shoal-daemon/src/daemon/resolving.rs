@@ -589,4 +589,16 @@ impl Forge for Manager {
             (self.links).pr_status(self, &context, &item, caller).await
         })
     }
+
+    fn queued_prs<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Vec<u64>>> {
+        Box::pin(self.links.queued_pulls(self, id))
+    }
+
+    fn pr_queued<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        item: &'a Item,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.links.pull_queued(self, id, item))
+    }
 }

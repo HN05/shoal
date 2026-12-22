@@ -132,6 +132,22 @@ async fn a_pr_line_carries_its_title_and_draft_state() {
 }
 
 #[tokio::test]
+async fn a_pr_line_whose_queue_is_unread_keeps_the_rest_and_says_so() {
+    let daemon = StandIn {
+        queue_error: Some("the default branch is unknown"),
+        ..stand_in()
+    };
+    let mut lines = lines_of(&daemon, None, &["r12/pr43"]).await;
+    let Line::Pr(pr) = lines.remove(0).line else {
+        panic!("pr43 is a PR");
+    };
+    assert_eq!(pr.state.checks, Some(Checks::Pending));
+    assert!(!pr.state.queued);
+    let error = pr.state.error.unwrap();
+    assert_eq!(error, "merge queue unread: the default branch is unknown");
+}
+
+#[tokio::test]
 async fn a_thread_line_names_its_kind() {
     let thread = ThreadLine {
         name: "Which database?".into(),

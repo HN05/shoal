@@ -137,7 +137,7 @@ spaces on machine 1 link.
 |---|---|
 | space | `working`, `waiting`, `idle`, `stopped`, `queued`, `blocked`, `ready`, `done` |
 | machine | `online`, `offline` |
-| PR | `open`, `draft`, `merged`, `closed`, `passing`, `failing`, `pending` |
+| PR | `open`, `draft`, `merged`, `closed`, `passing`, `failing`, `pending`, `queued` |
 | issue | `open`, `closed` |
 | CI run | `queued`, `running`, `passed`, `failed`, `cancelled` |
 | thread | `open`, `resolved`, `waiting` |
@@ -148,6 +148,18 @@ either: `m1/s:-done`, `r12/pr:failing,pending:-draft`. A step may have a
 default filter, which an explicit one replaces: `r12/pr` is `r12/pr:open`,
 `r12/ci` is `r12/ci:queued,running`, and `r12/pr:merged` reaches past the
 default.
+
+A PR is `queued` while its repository's
+[merge queue](links.md#the-merge-queue) holds it. When Shoal cannot read the
+queue, the PR's line keeps its state, checks and review and says the queue is
+unread. A set that filters by
+`queued` lists a repository's queued PRs in queue order rather than newest
+first, so `r12/pr:queued` reads as the queue. Combined with other PRs, as in
+`r12/pr:queued r12/pr`, the queued ones come first, each once. A page after
+a PR that has since merged or left the queue starts again at the queue's head,
+since that PR's place is gone: it repeats members rather than skip the rest
+of the queue. A CI run's
+`queued` is its own state, which the merge queue does not touch.
 
 ### Chains and hierarchies
 

@@ -1,5 +1,6 @@
 use anyhow::{Result, bail};
 use shoal_forge_types::ci::JobState;
+use shoal_forge_types::items::item::ItemState;
 use shoal_forge_types::items::link::ItemKind as ForgeKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::repository_ids::RepositoryId;
@@ -42,7 +43,14 @@ impl Describing<'_> {
         )
         .await?;
         let draft = item.pr.as_ref().is_some_and(|pr| pr.draft);
-        Ok((item.title, PrState::of(&status, draft)))
+        let mut state = PrState::of(&status, draft);
+        if item.state == ItemState::Open {
+            match forge.pr_queued(id, &item).await {
+                Ok(queued) => state.queued = queued,
+                Err(error) => add_error(&mut state, format!("merge queue unread: {error:#}")),
+            }
+        }
+        Ok((item.title, state))
     }
 
     pub(super) async fn run(&self, item: RepositoryItem) -> Result<RunLine> {
@@ -82,4 +90,12 @@ impl Describing<'_> {
             None => bail!("{repository} is not registered"),
         }
     }
+}
+
+/// An error beside those `state` reports, so the line keeps what was read.
+fn add_error(state: &mut PrState, error: String) {
+    state.error = Some(match state.error.take() {
+        Some(earlier) => format!("{earlier}; {error}"),
+        None => error,
+    });
 }

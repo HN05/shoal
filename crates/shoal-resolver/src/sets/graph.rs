@@ -18,6 +18,9 @@ pub(crate) struct Candidate {
     /// The thread or post several selectors may name, one per space that
     /// numbers the thread.
     pub shared: Option<Shared>,
+    /// A queued PR's place in its repository's merge queue, which orders
+    /// the PRs of a set that filters by `queued`.
+    pub queue_position: Option<usize>,
 }
 
 /// A thread by its canonical number, or a post of such a thread.
@@ -121,6 +124,7 @@ impl Graph {
 pub(crate) fn space_candidate(space: &SpaceFacts) -> Candidate {
     Candidate {
         shared: None,
+        queue_position: None,
         selector: Selector::Space(space.number),
         entity: Entity::Space {
             id: space.id.clone(),
@@ -137,6 +141,7 @@ pub(crate) fn spaces(spaces: Vec<&SpaceFacts>) -> Vec<Candidate> {
 pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
     Candidate {
         shared: None,
+        queue_position: None,
         selector: Selector::Machine(machine.number),
         entity: Entity::Machine {
             id: machine.id.clone(),
@@ -149,6 +154,7 @@ pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
 pub(crate) fn repository_candidate(repository: &FoundRepository) -> Candidate {
     Candidate {
         shared: None,
+        queue_position: None,
         selector: Selector::Repository(repository.number),
         entity: Entity::Repository {
             id: repository.id.clone(),
@@ -174,6 +180,7 @@ pub(crate) fn item_candidate(
     };
     Candidate {
         shared: None,
+        queue_position: None,
         selector,
         entity: Entity::Item { url },
         holds,

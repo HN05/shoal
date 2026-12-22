@@ -49,6 +49,56 @@ async fn a_repository_holds_its_open_prs_unless_a_filter_reaches_past_them() {
 }
 
 #[tokio::test]
+async fn queued_prs_come_in_queue_order() {
+    let daemon = crate::stand_in::StandIn {
+        queued: vec![42, 44],
+        ..stand_in()
+    };
+    let named = async |text: &str| {
+        let selectors = [text.parse().unwrap()];
+        let page = Page::default();
+        let resolved = resolve_set(&daemon, Caller::root(), None, &selectors, &page).await;
+        shown(&resolved.unwrap())
+    };
+    assert_eq!(named("r12/pr:queued").await, "r12/pr42 r12/pr44");
+    assert_eq!(named("r12/pr:-queued").await, "r12/pr43 r12/pr40");
+    assert_eq!(named("m1/pr:queued").await, "r12/pr42");
+    let both = ["r12/pr:queued".parse().unwrap(), "r12/pr".parse().unwrap()];
+    let page = Page::default();
+    let combined = resolve_set(&daemon, Caller::root(), None, &both, &page);
+    let combined = shown(&combined.await.unwrap());
+    assert_eq!(combined, "r12/pr42 r12/pr44 r12/pr43");
+}
+
+#[tokio::test]
+async fn a_queued_run_is_one_waiting_to_start_whatever_the_merge_queue_holds() {
+    use crate::stand_in::{run, url};
+    use shoal_forge_types::items::link::LinkKind;
+    use shoal_protocol::model::Relation as Linked;
+    let mut daemon = crate::stand_in::StandIn {
+        queued: vec![42],
+        ..stand_in()
+    };
+    daemon.runs.push(run(2768, "waiting", "fix", None));
+    let three = (daemon.spaces.iter_mut())
+        .find(|space| space.id.as_str() == "three")
+        .unwrap();
+    for number in [2765, 2768] {
+        three
+            .links
+            .push((Linked::Related, url(LinkKind::Ci, number)));
+    }
+    let named = async |text: &str| {
+        let selectors = [text.parse().unwrap()];
+        let page = Page::default();
+        let resolved = resolve_set(&daemon, Caller::root(), None, &selectors, &page).await;
+        shown(&resolved.unwrap())
+    };
+    assert_eq!(named("s3/ci:queued").await, "r12/ci2768");
+    assert_eq!(named("s3/ci:-queued").await, "r12/ci2765");
+}
+
+#[tokio::test]
 async fn an_item_is_the_own_work_of_the_spaces_that_link_it_so() {
     assert_eq!(named(&["r12/i7/s"]).await, "s5");
     assert_eq!(named(&["r12/pr42/s"]).await, "s3");

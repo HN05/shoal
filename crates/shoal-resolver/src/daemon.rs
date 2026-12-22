@@ -321,4 +321,12 @@ pub trait Forge: Send + Sync {
         id: &'a RepositoryId,
         number: u64,
     ) -> BoxFuture<'a, Result<PrStatus>>;
+
+    /// The PRs the repository's merge queue holds, in queue order; none
+    /// where its queue is off.
+    fn queued_prs<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Vec<u64>>>;
+
+    /// Whether the repository's merge queue holds the PR `item`.
+    fn pr_queued<'a>(&'a self, id: &'a RepositoryId, item: &'a Item)
+    -> BoxFuture<'a, Result<bool>>;
 }

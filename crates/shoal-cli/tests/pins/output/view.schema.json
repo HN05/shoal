@@ -7926,6 +7926,9 @@
             "null"
           ]
         },
+        "queued": {
+          "type": "boolean"
+        },
         "review": {
           "anyOf": [
             {

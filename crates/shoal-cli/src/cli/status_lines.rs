@@ -127,7 +127,8 @@ fn linked_pr(pr: &LinkedPr, palette: Palette) -> String {
     format!("{} {state}", pr.selector).trim_end().to_owned()
 }
 
-/// What a PR's state, checks, review and conflicts say, joined by
+/// What a PR's state, place in the merge queue, checks, review and
+/// conflicts say, joined by
 /// `separator`.
 fn pr_state(pr: &PrState, separator: &str, palette: Palette) -> String {
     let mut parts = Vec::new();
@@ -137,6 +138,9 @@ fn pr_state(pr: &PrState, separator: &str, palette: Palette) -> String {
         ItemState::Merged => palette.paint(Style::Done, "merged"),
         state => state.to_string(),
     }));
+    if pr.queued && open {
+        parts.push("queued".to_owned());
+    }
     parts.extend(
         pr.checks
             .as_ref()

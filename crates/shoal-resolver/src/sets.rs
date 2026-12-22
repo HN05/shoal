@@ -120,6 +120,7 @@ impl<'a> Finding<'a> {
                 let shared = shared(daemon, caller, &entity).await?;
                 Ok(vec![Candidate {
                     shared,
+                    queue_position: None,
                     selector,
                     entity,
                     holds: Vec::new(),
@@ -246,6 +247,7 @@ async fn first(
             entity,
             holds: Vec::new(),
             shared: None,
+            queue_position: None,
         }];
         return chains::walk(at, walk, &start, Elsewhere::Refuse).await;
     }

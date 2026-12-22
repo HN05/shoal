@@ -334,6 +334,7 @@
             "checks": {
               "state": "passed"
             },
+            "queued": true,
             "review": "none",
             "state": "open"
           },
