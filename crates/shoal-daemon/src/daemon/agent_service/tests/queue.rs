@@ -540,6 +540,19 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     let restore = entries.iter().find(|entry| entry.name == "idle").unwrap();
     assert_eq!(restore.state, Queued);
     assert!(restore.waits_for_update());
+    let listed = (manager.coordination)
+        .queues_everywhere(&*manager, Caller::root())
+        .await
+        .unwrap();
+    let names: Vec<_> = (listed.entries.iter())
+        .map(|listed| listed.entry.name.to_string())
+        .collect();
+    assert_eq!(names, ["later"]);
+    let status = (manager.spaces)
+        .space_status(&*manager, &SpaceSelector::id(&idle.id))
+        .await
+        .unwrap();
+    assert!(status.queued_agent.is_none(), "{:?}", status.queued_agent);
     let asleep = manager
         .spaces
         .workspace_by_id(&idle.id)

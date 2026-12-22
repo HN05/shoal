@@ -9,7 +9,6 @@ pub enum QueueGroup {
     Starting,
     Next,
     Held,
-    WaitsForUpdate,
     Blocked,
     Failed,
 }
@@ -20,9 +19,10 @@ impl QueueGroup {
             (QueueState::Starting, _) => Self::Starting,
             (QueueState::Failed, _) => Self::Failed,
             (QueueState::Queued, Some(EntryWait::Held { .. })) => Self::Held,
-            (QueueState::Queued, Some(EntryWait::WaitsForUpdate)) => Self::WaitsForUpdate,
             (QueueState::Queued, Some(EntryWait::Blocked)) => Self::Blocked,
-            (QueueState::Queued, Some(EntryWait::Next) | None) => Self::Next,
+            (QueueState::Queued, Some(EntryWait::Next | EntryWait::WaitsForUpdate) | None) => {
+                Self::Next
+            }
         }
     }
 
@@ -31,7 +31,6 @@ impl QueueGroup {
             Self::Starting => "Starting",
             Self::Next => "Next",
             Self::Held => "Held",
-            Self::WaitsForUpdate => "Waiting for an update",
             Self::Blocked => "Blocked",
             Self::Failed => "Failed",
         }

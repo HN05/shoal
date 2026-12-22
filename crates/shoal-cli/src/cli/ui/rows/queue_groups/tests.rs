@@ -40,7 +40,6 @@ fn the_listing_groups_entries_by_state_keeping_their_order() {
             listed("held", "queued", held(HeldBy::MaxJobs, None), None),
             listed("failed", "failed", None, None),
             listed("first", "queued", Some(EntryWait::Next), None),
-            listed("asleep", "queued", Some(EntryWait::WaitsForUpdate), None),
             listed("second", "queued", Some(EntryWait::Next), None),
             listed("starting", "starting", None, None),
         ],
@@ -52,9 +51,7 @@ fn the_listing_groups_entries_by_state_keeping_their_order() {
         .collect();
     assert_eq!(
         names,
-        [
-            "starting", "first", "second", "held", "asleep", "blocked", "failed"
-        ]
+        ["starting", "first", "second", "held", "blocked", "failed"]
     );
     let rows = names.iter().map(|name| format!("row {name}")).collect();
     assert_eq!(
@@ -67,8 +64,6 @@ fn the_listing_groups_entries_by_state_keeping_their_order() {
             "row second",
             "Held",
             "row held",
-            "Waiting for an update",
-            "row asleep",
             "Blocked",
             "row blocked",
             "Failed",

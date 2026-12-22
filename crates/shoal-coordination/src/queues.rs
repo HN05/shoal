@@ -28,7 +28,7 @@ impl Coordination {
         location: Location,
     ) -> Result<Queues> {
         let Location::Other(id) = location else {
-            let here = self.visible_queue(daemon).await?;
+            let here = self.listed_queue(daemon).await?;
             let running = daemon.queue().running_builds().await?;
             return Ok(Queues {
                 running,
@@ -64,9 +64,22 @@ impl Coordination {
     pub async fn queues_everywhere(&self, daemon: &dyn Daemon, caller: &Caller) -> Result<Queues> {
         let running = daemon.queue().running_builds().await?;
         let here = self.visible_queue(daemon).await?;
-        let queues = with_others(daemon, caller, here).await;
+        let queues = listed(with_others(daemon, caller, here).await);
         Ok(Queues { running, ..queues })
     }
+
+    /// This machine's entries that queue listings show.
+    pub async fn listed_queue(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
+        let mut entries = self.visible_queue(daemon).await?;
+        entries.retain(QueueEntry::listed);
+        Ok(entries)
+    }
+}
+
+/// `queues` with only the entries that listings show.
+fn listed(mut queues: Queues) -> Queues {
+    (queues.entries).retain(|listed| listed.entry.listed());
+    queues
 }
 
 async fn with_others(daemon: &dyn Daemon, caller: &Caller, here: Vec<QueueEntry>) -> Queues {

@@ -176,12 +176,14 @@ impl Spaces {
     }
 }
 
+/// The queued launch or restore of the agent of the space `id`, as the
+/// queue lists it.
 async fn queued_agent(
     daemon: &dyn Daemon,
     id: &SpaceId,
 ) -> Option<shoal_protocol::model::QueueEntry> {
     match daemon.agents().agent_queue_entry(id).await {
-        Ok(entry) => entry,
+        Ok(entry) => entry.filter(shoal_protocol::model::QueueEntry::listed),
         Err(error) => {
             crate::log!("the queued agent of {id} unread: {error:#}");
             None

@@ -42,7 +42,7 @@ impl<'a> MachineReads<'a> {
                 self.ensure_here(section).await?;
                 confined(manager, self.caller, QueueMethod::ListQueue).await?;
                 Ok(Content::Queue {
-                    entries: manager.coordination.visible_queue(manager).await?,
+                    entries: manager.coordination.listed_queue(manager).await?,
                 })
             }
             Section::Lease => {

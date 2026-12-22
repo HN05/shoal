@@ -484,9 +484,15 @@ arrives. It then needs a free slot, or room for its load, as a launch does.
 With disk protection on, it also needs `disk.cleanup_free_gib` available, but
 does not wait for healthy readings.
 
-Once an update arrives, `shoal queue` and the
-[`Asleep` line in status](sleep.md#asleep-in-lists-and-status) show what
-still holds the restore back. Besides admission limits, the queue names
+Until then, `shoal queue` leaves the restore out: it lists no entry for
+it, gives it no position and counts it in no waiting total. `shoal list`
+shows its space as `asleep`. `shoal attach` and `shoal queue start` with the
+space's selector still wake the agent, on any machine.
+
+Once an update, a message or an answer arrives, `shoal queue` lists the
+restore again while it waits or starts. The queue and the
+[`asleep` line of the session](sleep.md#asleep-in-lists-and-sessions) show
+what still holds the restore back. Besides admission limits, the queue names
 disk space below the cleanup threshold, changes to linked items that
 prevent delivery and a wrapper that has yet to start waiting. The daemon
 logs the hold once and again if the reason changes.
@@ -627,7 +633,8 @@ the work waiting or starting on m2. It excludes starts still in the hub
 pool. Add `--repo` to filter those entries by repository.
 
 The listing groups the entries by their state: starting, next, held,
-waiting for an update, blocked and failed, each in rank order.
+blocked and failed, each in rank order. It leaves out the
+[restores that wait for an update](#restores-that-wait-for-an-update).
 
 When memory, disk or a missing memory reading holds every heavy start on a
 machine, the listing names that hold once, above the entries, with its reading
@@ -644,14 +651,12 @@ say only `held`.
 
 ### Why an entry waits
 
-Each waiting entry is in one of four states:
+Each listed waiting entry is in one of three states:
 
 - `next`: nothing held it at the last admission pass, so only the next pass
   or the stagger between starts stands before its start. An entry that
   arrived since the last pass is next.
 - `held by` what held it back at the last pass.
-- `waits for an update`: the restore of an agent that stopped idle, which
-  starts only once an update, a message or an answer arrives for it.
 - `blocked by` the spaces, issues or setup that block it.
 
 What holds an entry back is one of:
@@ -789,7 +794,8 @@ Each `entry` gives:
 For example, `shoal queue start s.` starts the current space's entry.
 A space selects its agent's launch or restore, or else its only entry; a space with
 several other entries, such as commands, is refused. It selects among the
-entries the caller acts on, as [Scope](#scope) says. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update. An entry
+entries the caller acts on, as [Scope](#scope) says. An entry of another machine starts there, through the hub. It also restores an idle agent that waits for an update, which the listing
+leaves out. An entry
 already starting is left to start, and the command reports it. It refuses:
 
 - a launch that something still blocks, such as the work whose branch it

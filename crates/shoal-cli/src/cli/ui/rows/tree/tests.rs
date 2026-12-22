@@ -217,6 +217,7 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
             entry("in-runs", Some(3), Some(&workspaces[2].id)),
             // A scoped caller lists only its own workspaces, but every entry.
             entry("elsewhere", Some(4), Some(&"unlisted".into())),
+            // A restore that waits for an update gives no status.
             after_update,
         ],
         ..Statuses::default()
@@ -226,10 +227,10 @@ fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
         rows,
         [
             "◐ s3  runs       process running, queued (3)",
-            "◌     starts     starting                                     Add onboarding",
-            "○ s2  waits      queued (2); queued (5), waits for an update",
-            "○     new        queued (1)                                   Add onboarding",
-            "○     elsewhere  queued (4)                                   Add onboarding",
+            "◌     starts     starting                     Add onboarding",
+            "○ s2  waits      queued (2)",
+            "○     new        queued (1)                   Add onboarding",
+            "○     elsewhere  queued (4)                   Add onboarding",
             "○ s1  idle       inactive",
         ]
     );

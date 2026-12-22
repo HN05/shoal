@@ -257,16 +257,16 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     install_test_script(home.join("bin").join("zmx"), terminal_zmx());
     fixture.restart();
 
-    // Its agent stopped between turns, so its restore waits for an update,
-    // as a workspace agent's does; starting the entry wakes it at once.
+    // Its agent stopped between turns, so it sleeps until an update, as a
+    // workspace agent does, and the queue leaves its restore out; starting
+    // the restore by the chat's ID wakes it at once.
     let id = chat["id"].as_str().unwrap();
-    wait_until("restore waiting for an update", || {
-        support::queued_entries(fixture.ok(&["queue"]))
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["space_id"] == id && entry["wait"]["state"] == "waits_for_update")
+    wait_until("chat asleep", || {
+        (fixture.ok(&["list", "--chats"]).as_array().unwrap().iter())
+            .any(|listed| listed["id"] == id && listed["space_state"]["agent"]["state"] == "asleep")
     });
+    let queued = support::queued_entries(fixture.ok(&["queue"]));
+    assert_eq!(queued, serde_json::json!([]));
     fixture.ok(&["queue", "start", id]);
 
     wait_until("chat restored", || {

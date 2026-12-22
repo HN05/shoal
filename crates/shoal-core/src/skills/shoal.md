@@ -209,8 +209,9 @@ as `failed`, with its error. `shoal resume <space>` queues it again.
 The daemon starts queued agents of heavy modes as `max_heavy_agents` allows,
 higher priority first. `shoal queue` lists the entries with their `position`
 and the `rank` that explains it, and `--now` starts one regardless. It
-groups them by state: next, held with what holds it, waiting for an update,
-or blocked. `shoal view <space>/session` shows the state of its space's queued
+groups them by state: next, held with what holds it, or blocked. It leaves
+out an asleep agent's restore until an update, a message or an answer wakes
+the agent. `shoal view <space>/session` shows the state of its space's queued
 agent.
 `shoal set [space] --priority <low|normal|urgent|0-100>` and `start --priority`
 set a space's priority, at most your own space's. `--recursive` sets the

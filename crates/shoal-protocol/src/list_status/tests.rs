@@ -171,6 +171,11 @@ fn an_asleep_agent_s_restore_stays_out_of_its_queued_agents() {
     ));
     assert!(queued_in(&space(&asleep), &queued).is_empty());
     assert_eq!(queued_in(&space(&ready()), &queued).len(), 1);
+    // A restore that waits for an update gives no status, whatever the
+    // space's own state says yet.
+    let mut waiting = queued;
+    waiting[0].wait = Some(crate::model::EntryWait::WaitsForUpdate);
+    assert!(queued_in(&space(&ready()), &waiting).is_empty());
 }
 
 #[test]

@@ -6,6 +6,7 @@ use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::hub::alerts::AlertMarks;
 use shoal_protocol::hub::directory::{RegisteredRepository, RepositoryOrigin};
+use shoal_protocol::model::QueueTarget;
 use shoal_protocol::protocol::Body;
 
 use super::*;
@@ -121,9 +122,11 @@ async fn an_offline_machine_is_unreachable_without_being_asked() {
     assert!(error.contains("machine mac is offline"), "{error}");
 }
 
-struct Silent;
+/// A relay that answers every question to another machine with
+/// `QueueEntries` of its entries, or never answers without them.
+struct Answering(Option<Vec<QueueEntry>>);
 
-impl Relay for Silent {
+impl Relay for Answering {
     fn action_decision_elsewhere(
         &self,
         proposal: ActionProposal,
@@ -146,7 +149,10 @@ impl Relay for Silent {
         _: Operation,
         _: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
-        Box::pin(std::future::pending())
+        match self.0.clone() {
+            Some(entries) => Box::pin(async { Ok(Body::QueueEntries(entries)) }),
+            None => Box::pin(std::future::pending()),
+        }
     }
 
     fn ask_machine_or_hold<'a>(
@@ -178,7 +184,7 @@ impl Relay for Silent {
 
 #[tokio::test]
 async fn a_machine_that_does_not_answer_in_time_is_unreachable() {
-    let fixture = Fixture::supplying(|daemon| daemon.relay = Box::new(Silent)).await;
+    let fixture = Fixture::supplying(|daemon| daemon.relay = Box::new(Answering(None))).await;
     tokio::time::pause();
     let answer = other_queue(&*fixture.daemon, &member("fedora", true), Caller::root()).await;
     let error = answer.unwrap_err();
@@ -334,4 +340,101 @@ async fn this_machine_s_listing_holds_its_running_builds() {
         .map(|build| build.runs.as_deref())
         .collect();
     assert_eq!(runs, [Some("test")]);
+}
+
+/// The restore of the asleep agent of `space`, which waits for an update.
+fn asleep(id: &str, space: &str) -> QueueEntry {
+    let mut restore = entry(id, "repo");
+    restore.kind = shoal_protocol::state::QueueKind::Restore;
+    restore.space_id = Some(space.into());
+    restore.position = None;
+    restore.wait = Some(shoal_protocol::model::EntryWait::WaitsForUpdate);
+    restore
+}
+
+/// A command queued in `space`.
+fn command(id: &str, space: &str) -> QueueEntry {
+    let mut command = entry(id, "repo");
+    command.kind = shoal_protocol::state::QueueKind::Command;
+    command.space_id = Some(space.into());
+    command
+}
+
+#[test]
+fn listings_leave_out_restores_that_wait_for_updates_on_every_machine() {
+    let others = vec![(
+        member("fedora", true),
+        Ok(vec![asleep("away", "far"), entry("launch", "repo")]),
+    )];
+    let here = vec![asleep("restore", "near"), command("tests", "near")];
+    let queues = listed(listing(here, None, others, &[]));
+    let ids: Vec<_> = (queues.entries.iter())
+        .map(|listed| listed.entry.id.to_string())
+        .collect();
+    assert_eq!(ids, ["tests", "launch"]);
+}
+
+struct AsleepOnly;
+
+impl crate::daemon::Queue for AsleepOnly {
+    fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
+        Box::pin(async { Ok(vec![asleep("restore", "near")]) })
+    }
+
+    fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn launch_parents(
+        &self,
+        _: &[QueueEntry],
+    ) -> std::collections::HashMap<shoal_ids::queue_entry_ids::QueueEntryId, SpaceId> {
+        std::collections::HashMap::new()
+    }
+
+    fn started_launch<'a>(
+        &'a self,
+        entry: &'a shoal_ids::queue_entry_ids::QueueEntryId,
+    ) -> BoxFuture<'a, Result<Option<SpaceId>>> {
+        Absent.started_launch(entry)
+    }
+}
+
+/// A hub of this machine, laptop, and fedora, whose queue holds the
+/// restore `away` of an asleep agent and a command in its space.
+fn with_fedora(daemon: &mut crate::stand_in::Supplied) {
+    let view = HubView {
+        machine: "laptop".to_owned().into(),
+        directory: shoal_protocol::hub::directory::Directory {
+            machines: vec![member("laptop", true), member("fedora", true)],
+            ..Default::default()
+        },
+        below_elsewhere: Vec::new(),
+    };
+    daemon.queue = Box::new(AsleepOnly);
+    daemon.hub = Box::new(crate::stand_in::hub::Viewing(view));
+    let fedora = vec![asleep("away", "far"), command("tests", "far")];
+    daemon.relay = Box::new(Answering(Some(fedora)));
+}
+
+#[tokio::test]
+async fn an_asleep_agents_restore_is_unlisted_but_named_by_its_id_on_any_machine() {
+    let fixture = Fixture::supplying(with_fedora).await;
+    let (coordination, daemon) = (&fixture.coordination, &*fixture.daemon);
+    let here = coordination.machine_queue(daemon, Caller::root(), Location::Here);
+    assert!(here.await.unwrap().entries.is_empty());
+    assert!(coordination.listed_queue(daemon).await.unwrap().is_empty());
+    let everywhere = coordination.queues_everywhere(daemon, Caller::root());
+    let listed: Vec<_> = (everywhere.await.unwrap().entries.iter())
+        .map(|listed| listed.entry.id.to_string())
+        .collect();
+    assert_eq!(listed, ["tests"]);
+
+    for id in ["restore", "away"] {
+        let target = coordination.queue_target(daemon, Caller::root(), id);
+        let Ok(QueueTarget::Entry(target)) = target.await else {
+            panic!("the restore {id} is not named by its ID");
+        };
+        assert_eq!(target.entry.id.to_string(), id);
+    }
 }

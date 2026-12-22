@@ -1497,6 +1497,17 @@ stopped for `shoal restore`.
 Woken, the restore is admitted as a launch is, once free disk space has
 recovered. Later stops do not take back an update's admission.
 
+Queue listings leave out a restore while it waits for an update. It takes no
+slot and holds back no work, so listing it, numbering it or counting it in
+the waiting total would make the work behind it seem to wait longer. The
+daemon numbers the waiting entries after it resolves what each waits for, and
+skips these restores. `shoal list` and `shoal status` show the agent as
+asleep instead. The full set of entries still drives scheduling, wakeups and
+explicit actions. `ListQueue` answers with every entry, since the wrapper,
+`shoal attach` and the selector lookup of another machine's entries read it.
+The listing requests for one machine or every machine filter the entries
+after they gather them.
+
 The pass distinguishes an update that Shoal recorded from one it can
 deliver. If a wrapper has yet to wait, disk space has yet to recover or
 an item claim prevents delivery, the pass checks for recorded updates
@@ -1856,7 +1867,8 @@ The listing reads the blockers again, since they clear between passes, and
 takes the rest from the last pass. A restore whose space's blockers stopped
 it keeps a hold the pass named, since a message wakes it past them. An entry
 that arrived since that pass is next, unless it is the restore of an agent
-that stopped idle. A pass leaves out an entry a caller holds to start
+that stopped idle, which the listing leaves out while it waits for an
+update. A pass leaves out an entry a caller holds to start
 itself, and that entry keeps the state an earlier pass gave it. A `--here`
 start that the queue keeps waiting thus stays held until the daemon sees
 its caller let go. It does not list as next ahead of entries ranked above

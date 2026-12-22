@@ -205,7 +205,7 @@ pub fn queued_in<'a, W: RepositoryPart>(
             && entry.state == QueueState::Queued
     };
     (queued.iter())
-        .filter(|entry| entry.space() == Some(&space.id) && !asleep(entry))
+        .filter(|entry| entry.space() == Some(&space.id) && entry.listed() && !asleep(entry))
         .collect()
 }
 
