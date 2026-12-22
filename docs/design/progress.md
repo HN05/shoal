@@ -116,10 +116,11 @@ its place takes a name the plan lacked. Anything else, such as a step
 inserted beside the rename, cannot be told from a replacement, so the
 blocker goes.
 
-Neither guess is certain, so the agent hears of each blocker that moved or
-went, with the command that undoes it. A blocker that went starts the
-agent's next turn, since its turn may otherwise end with the space
-unblocked. A blocker that moved waits for the next turn or update.
+Neither guess is certain, so the write that changes the plan tells the
+agent of each blocker that moved or went, with the command that undoes it.
+A blocker that went starts the agent's next turn, since its turn may
+otherwise end with the space unblocked. A blocker that moved waits for the
+next turn or update.
 
 A space is blocked while it has a blocker of its own, or while every open step
 has one.
@@ -160,10 +161,10 @@ again when claiming a waiting preparation.
 
 The owner commits the edit with any name and priority changes. It journals
 the individual edits and the final progress together. Only a transition
-into blocked work sends the blocked notice. After commit Shoal wakes the
-queue and tells a running or sleeping agent about external changes. The
-notice alone never wakes the agent. The agent can finish its turn before
-the ordinary blocked sleep and restore rules apply.
+into blocked work records the blocked notice. The same write tells a
+running or sleeping agent about external changes, and Shoal wakes the queue
+after commit. The notice alone never wakes the agent. The agent can finish
+its turn before the ordinary blocked sleep and restore rules apply.
 
 For a [pooled start](hub.md#the-pool), the hub keeps reasons and local
 exceptions with the launch. A machine that claims the start applies the

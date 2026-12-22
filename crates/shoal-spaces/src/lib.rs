@@ -32,6 +32,7 @@ pub mod accesses;
 pub mod acp_sessions;
 pub mod admission_inputs;
 pub mod agent_peaks;
+pub mod alerting;
 mod byte_streams;
 pub mod carried_commits;
 pub mod carried_sessions;

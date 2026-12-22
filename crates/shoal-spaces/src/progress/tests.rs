@@ -1,4 +1,4 @@
-use crate::follow_ups::{FollowUp, FollowUps, Notice};
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::progress::*;
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
@@ -501,9 +501,10 @@ async fn a_handover_keeps_issue_waits_without_local_blockers() {
         progress::IssueWaits::from([("i9".into(), vec![(BlockerKind::Issue, "i7".into())])]);
     let id = source.id.clone();
     let expected = waits.clone();
+    let alerting = manager.spaces.alerting(&*manager).await;
     let follow = manager
         .store
-        .write(move |tx| assignments::record(tx, &id, waits, UnixTime::EPOCH))
+        .write(move |tx| assignments::record(tx, &alerting, &id, waits, UnixTime::EPOCH))
         .await
         .unwrap();
     manager.spaces.follow_up(&*manager, follow).await.unwrap();
@@ -566,9 +567,10 @@ async fn issue_waits_alone_count_for_triggers_and_subscriptions() {
     ];
     let waits = progress::IssueWaits::from([("i9".into(), targets)]);
     let id = blocked.id.clone();
+    let alerting = manager.spaces.alerting(&*manager).await;
     let follow = manager
         .store
-        .write(move |tx| assignments::record(tx, &id, waits, UnixTime::EPOCH))
+        .write(move |tx| assignments::record(tx, &alerting, &id, waits, UnixTime::EPOCH))
         .await
         .unwrap();
     manager.spaces.follow_up(&*manager, follow).await.unwrap();
@@ -630,15 +632,21 @@ async fn block(manager: &Fixture, space: &crate::model::Space, number: u32) -> F
     let change = (manager.spaces.looked_up(&**manager, space, change))
         .await
         .unwrap();
-    let id = space.id.clone();
+    let (id, alerting) = (space.id.clone(), manager.spaces.alerting(&**manager).await);
     (manager.store)
-        .write(move |tx| save(tx, &id, change, UnixTime::EPOCH))
+        .write(move |tx| save(tx, &alerting, &id, change, UnixTime::EPOCH))
         .await
         .unwrap()
 }
 
+fn user_alerts(manager: &Fixture) -> Vec<(AlertKind, String)> {
+    let kept = shoal_daemon_base::alerts::unread_of(&manager.store.state(), None);
+    let resent = kept.into_iter().map(|alert| alert.resent());
+    resent.map(|alert| (alert.kind, alert.message)).collect()
+}
+
 #[tokio::test]
-async fn a_change_publishes_the_progress_and_becoming_blocked_tells_the_coordinator() {
+async fn a_change_publishes_the_progress_and_becoming_blocked_tells_the_coordinator_with_it() {
     let manager = Fixture::new().await;
     let [workspace] = workspaces(&manager, &manager.root, ["blocked"]).await;
     let space = (manager.spaces.space(&SpaceSelector::id(&workspace.id)))
@@ -647,18 +655,44 @@ async fn a_change_publishes_the_progress_and_becoming_blocked_tells_the_coordina
     let blocked = block(&manager, &space, 1).await;
     let still_blocked = block(&manager, &space, 2).await;
 
-    let notice = Notice {
-        name: space.name.clone(),
-        id: space.id.clone(),
-        kind: crate::notifications::AlertKind::SpaceBlocked,
-        message: format!(
-            "Space {} (blocked) is blocked by PR https://github.com/team/app/pull/1: Needs it",
-            Selector::from(space.number)
-        ),
-    };
     let published = || FollowUps::call(FollowUp::PublishProgress(space.id.clone()));
-    assert_eq!(blocked, published().then(FollowUp::Notify(notice)));
+    assert_eq!(blocked, published().then(FollowUp::UserAlertsRecorded));
     assert_eq!(still_blocked, published());
+    let message = format!(
+        "Space {} (blocked) is blocked by PR https://github.com/team/app/pull/1: Needs it",
+        Selector::from(space.number)
+    );
+    assert_eq!(user_alerts(&manager), [(AlertKind::SpaceBlocked, message)]);
+}
+
+#[tokio::test]
+async fn a_block_whose_write_fails_tells_nobody() {
+    let manager = Fixture::new().await;
+    let [workspace] = workspaces(&manager, &manager.root, ["blocked"]).await;
+    let space = (manager.spaces.space(&SpaceSelector::id(&workspace.id)))
+        .await
+        .unwrap();
+    let change = ProgressChange::AddBlocker {
+        blocker: shoal_protocol::progress::Blocker::Pr(
+            "https://github.com/team/app/pull/1".parse().unwrap(),
+        ),
+        step: None,
+        reason: "Needs it".into(),
+    };
+    let change = (manager.spaces.looked_up(&*manager, &space, change))
+        .await
+        .unwrap();
+    let (id, alerting) = (space.id.clone(), manager.spaces.alerting(&*manager).await);
+
+    (manager.store)
+        .write(move |tx| -> anyhow::Result<()> {
+            let _rolled_back = save(tx, &alerting, &id, change, UnixTime::EPOCH)?;
+            anyhow::bail!("the disk is full")
+        })
+        .await
+        .unwrap_err();
+
+    assert_eq!(user_alerts(&manager), []);
 }
 
 #[tokio::test]

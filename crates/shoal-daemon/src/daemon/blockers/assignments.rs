@@ -96,6 +96,7 @@ impl Manager {
             return Ok(());
         }
         let now = UnixTime::now();
+        let alerting = self.spaces.alerting(self).await;
         let (follow, agents) = self
             .store
             .write(move |tx| {
@@ -113,7 +114,7 @@ impl Manager {
                     if let Some(entry) = queue::waiting(&state, &id) {
                         agents = agents.and(entry.refresh(tx, waits.values())?);
                     }
-                    follow = follow.and(assignments::record(tx, &id, waits, now)?);
+                    follow = follow.and(assignments::record(tx, &alerting, &id, waits, now)?);
                 }
                 Ok((follow, agents))
             })

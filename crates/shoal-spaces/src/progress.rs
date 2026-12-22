@@ -9,8 +9,10 @@ use shoal_store::{State, Write};
 use std::collections::HashSet;
 
 use super::notifications::AlertKind;
-use crate::follow_ups::{FollowUp, FollowUps, Notice};
+use crate::alerting::Alerting;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::time::UnixTime;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_protocol::progress;
 use shoal_protocol::{
     events::{BlockerEvent, EventKind},
@@ -224,7 +226,13 @@ fn mark_published(tx: &Write<'_>, id: &SpaceId, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<FollowUps> {
+fn save(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    id: &SpaceId,
+    change: Change,
+    now: UnixTime,
+) -> Result<FollowUps> {
     let before = stored(&tx.state(), id)
         .map(|(plan, _)| plan)
         .unwrap_or_default();
@@ -233,9 +241,14 @@ fn save(tx: &Write<'_>, id: &SpaceId, change: Change, now: UnixTime) -> Result<F
         events,
         followed,
     } = before.clone().applied(change)?;
+    let (was_blocked, progress) = (before.progress(now).blocked(), after.progress(now));
     let (_, written) = write(tx, id, &before, after, &events, now)?;
-    let told = followed.told(id).map(FollowUps::call).unwrap_or_default();
-    Ok(written.and(told))
+    let blocked = tell_of_block(tx, alerting, id, was_blocked, &progress)?;
+    let told = match followed.alert() {
+        Some(alert) => alerting.tell_agent(tx, id, &alert)?,
+        None => FollowUps::default(),
+    };
+    Ok(written.and(blocked).and(told))
 }
 
 fn write(
@@ -250,20 +263,13 @@ fn write(
         return Ok((false, FollowUps::default()));
     }
     rows::write(tx, id, &after, now);
-    let follow = journal(
-        tx,
-        id,
-        before.progress(now).blocked(),
-        &after.progress(now),
-        events,
-    )?;
+    let follow = journal(tx, id, &after.progress(now), events)?;
     Ok((true, follow))
 }
 
 fn journal(
     tx: &Write<'_>,
     id: &SpaceId,
-    was_blocked: bool,
     progress: &Progress,
     events: &[(EventKind, BlockerEvent)],
 ) -> Result<FollowUps> {
@@ -271,33 +277,43 @@ fn journal(
         super::events::record_blocker(tx, id, *kind, event)?;
     }
     super::events::record_progress(tx, id, progress)?;
-    let published = FollowUps::call(FollowUp::PublishProgress(id.clone()));
-    let became_blocked = progress.blocked() && !was_blocked;
-    let notice = match became_blocked {
-        true => blocked_notice(tx, id, progress)?,
-        false => None,
-    };
-    Ok(notice.into_iter().fold(published, FollowUps::then))
+    Ok(FollowUps::call(FollowUp::PublishProgress(id.clone())))
 }
 
-fn blocked_notice(tx: &Write<'_>, id: &SpaceId, progress: &Progress) -> Result<Option<FollowUp>> {
-    let Some(name) = shoal_store::space_records::name_of(&tx.state(), id) else {
-        return Ok(None);
-    };
+/// Tell the coordinator of a space that `progress` newly blocks.
+fn tell_of_block(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    id: &SpaceId,
+    was_blocked: bool,
+    progress: &Progress,
+) -> Result<FollowUps> {
+    match blocked_alert(&tx.state(), id, was_blocked, progress) {
+        Some(alert) => alerting.notify(tx, alert),
+        None => Ok(FollowUps::default()),
+    }
+}
+
+fn blocked_alert(
+    state: &State,
+    id: &SpaceId,
+    was_blocked: bool,
+    progress: &Progress,
+) -> Option<NewAlert> {
+    if was_blocked || !progress.blocked() {
+        return None;
+    }
+    let name = shoal_store::space_records::name_of(state, id)?;
     let blockers: Vec<String> = (progress.all_blockers())
         .map(|(_, blocker)| format!("{}: {}", blocker.cause(), blocker.reason))
         .collect();
     let message = format!(
         "Space {} ({name}) is blocked by {}",
-        shoal_store::spaces::shown(&tx.state(), id),
+        shoal_store::spaces::shown(state, id),
         blockers.join("; ")
     );
-    Ok(Some(FollowUp::Notify(Notice {
-        name,
-        id: id.clone(),
-        kind: AlertKind::SpaceBlocked,
-        message,
-    })))
+    let about = About::space(&name, id);
+    Some(NewAlert::shoal(AlertKind::SpaceBlocked, about, message))
 }
 
 pub fn record_status(
@@ -407,22 +423,23 @@ impl Spaces {
                 ..Default::default()
             },
             change => {
+                let alerting = self.alerting(daemon).await;
                 let follow = self
                     .store
-                    .write(move |tx| save(tx, &query, change, now))
+                    .write(move |tx| save(tx, &alerting, &query, change, now))
                     .await?;
                 self.follow_up(daemon, follow).await?;
                 return self.space_progress(selector).await;
             }
         };
-        let records = self.records.clone();
+        let (records, alerting) = (self.records.clone(), self.alerting(daemon).await);
         let follow_ups = self
             .claims
             .write_unclaimed(
                 shoal_daemon_base::claims::Wanted::sole(
                     shoal_daemon_base::claims::ClaimKind::QueueAdmission,
                 ),
-                move |tx| edit.store(tx, &*records, &id, now),
+                move |tx| edit.store(tx, &*records, &alerting, &id, now),
             )
             .await?;
         self.follow_up(daemon, follow_ups).await?;

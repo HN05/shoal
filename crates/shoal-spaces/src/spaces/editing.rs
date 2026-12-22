@@ -1,4 +1,4 @@
-use crate::{follow_ups::FollowUps, progress::editing::Edit};
+use crate::{alerting::Alerting, follow_ups::FollowUps, progress::editing::Edit};
 use anyhow::{Context, Result};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
@@ -33,7 +33,10 @@ impl Spaces {
             None => Ceiling::Unrestricted,
         };
         let id = self.editable_space(selector).await?;
-        let blockers = self.blocker_edit(daemon, caller, &id, &change).await?;
+        let blockers = match self.blocker_edit(daemon, caller, &id, &change).await? {
+            Some(edit) => Some((edit, self.alerting(daemon).await)),
+            None => None,
+        };
         let (space, follow) = self.apply_change(id, change, ceiling, blockers).await?;
         self.follow_up(daemon, follow).await?;
         let renamed =
@@ -78,7 +81,7 @@ impl Spaces {
         id: SpaceId,
         change: SpaceChange,
         ceiling: Ceiling,
-        blockers: Option<Edit>,
+        blockers: Option<(Edit, Alerting)>,
     ) -> Result<(UpdatedSpace, FollowUps)> {
         let records = self.records.clone();
         let owner = self.root_dir_owner();
@@ -88,7 +91,7 @@ impl Spaces {
             super::pooled::ensure_staying(&tx.state(), &*records, &id)?;
             let previous_name = store_change(tx, &*records, (&id, change), ceiling)?;
             let follow = match blockers {
-                Some(edit) => edit.store(tx, &*records, &id, now)?,
+                Some((edit, alerting)) => edit.store(tx, &*records, &alerting, &id, now)?,
                 None => FollowUps::default(),
             };
             let (space, agents) =

@@ -357,6 +357,20 @@ unknown ownership from authorizing a kill.
 Every such check asks whether the caller's scope reaches the target. A refusal
 names the space outside it.
 
+### Alerts in the spaces' writes
+
+A change to the spaces records the alerts it causes in its own transaction,
+so a failed write leaves no alert and a stop after the commit loses none.
+An alert for a space's agent queues as the agent's message, with the wake
+its kind or its writer chooses. One that goes up the tree routes through
+`Alerting`, as coordination routes its own, by the agents that ran here as
+the write began and the conversions the write reads. These alerts commit
+with their change:
+
+- a space's [blocked notice](progress.md#editing-space-blockers), and the
+  agent's notice of blockers that moved or went, or that a coordinator or the
+  space's issue dependencies changed.
+
 ### Activity of the spaces below
 
 The parent's agent, a workspace's or a chat's, receives the issue and PR

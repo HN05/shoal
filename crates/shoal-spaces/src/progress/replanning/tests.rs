@@ -1,8 +1,6 @@
-use crate::follow_ups::FollowUp;
 use crate::progress::Plan;
 use crate::progress::replanning::*;
 use crate::state::BlockerKind;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::progress::{
     MAX_STEPS, PlanBlocker, PlanStep, ProgressChange, RecordedBlocker, StepState,
 };
@@ -50,11 +48,12 @@ fn blocked_steps(plan: &Plan) -> Vec<String> {
 }
 
 fn told(followed: &Followed) -> Option<(&'static str, String)> {
-    Some(match followed.told(&SpaceId::from("space"))? {
-        FollowUp::TellAgent(_, _, text) => ("next turn", text),
-        FollowUp::WakeAgent(_, _, text) => ("wake", text),
-        other => panic!("unexpected follow-up {other:?}"),
-    })
+    let alert = followed.alert()?;
+    let delivery = match alert.wakes {
+        true => "wake",
+        false => "next turn",
+    };
+    Some((delivery, alert.message))
 }
 
 #[test]

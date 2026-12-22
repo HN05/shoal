@@ -10,8 +10,9 @@ use shoal_protocol::{
 };
 use shoal_store::{State, Write};
 
-use super::{Plan, rows, stored, write};
-use crate::follow_ups::{FollowUp, FollowUps};
+use super::{Plan, rows, stored, tell_of_block, write};
+use crate::{alerting::Alerting, follow_ups::FollowUps};
+use shoal_daemon_base::alerts::{About, NewAlert};
 
 pub fn held_spaces(state: &State) -> HashSet<SpaceId> {
     rows::every(state)
@@ -93,7 +94,13 @@ fn change_message(before: &Plan, after: &Plan) -> String {
     message
 }
 
-pub fn record(tx: &Write<'_>, id: &SpaceId, waits: Waits, now: UnixTime) -> Result<FollowUps> {
+pub fn record(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    id: &SpaceId,
+    waits: Waits,
+    now: UnixTime,
+) -> Result<FollowUps> {
     let before = stored(&tx.state(), id)
         .map(|(plan, _)| plan)
         .unwrap_or_default();
@@ -104,13 +111,14 @@ pub fn record(tx: &Write<'_>, id: &SpaceId, waits: Waits, now: UnixTime) -> Resu
         issue_waits: waits,
         ..before.clone()
     };
-    let message = change_message(&before, &after);
-    let (_, follow) = write(tx, id, &before, after, &[], now)?;
-    Ok(follow.then(FollowUp::TellAgent(
-        id.clone(),
-        AlertKind::BlockersChanged,
-        message,
-    )))
+    let kind = AlertKind::BlockersChanged;
+    let alert = NewAlert::shoal(kind, About::default(), change_message(&before, &after));
+    let (was_blocked, progress) = (before.progress(now).blocked(), after.progress(now));
+    let (_, written) = write(tx, id, &before, after, &[], now)?;
+    let blocked = tell_of_block(tx, alerting, id, was_blocked, &progress)?;
+    Ok(written
+        .and(blocked)
+        .and(alerting.tell_agent(tx, id, &alert)?))
 }
 
 pub fn current(state: &State, id: &SpaceId) -> Waits {

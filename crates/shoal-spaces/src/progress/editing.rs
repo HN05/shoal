@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::{
+    alerts::{About, NewAlert},
     blockers::{LaunchWaits, Target},
     signals::Wake,
 };
@@ -14,10 +15,7 @@ use shoal_protocol::{
 use shoal_store::Write;
 
 use super::{Plan, blockers::Named, stored};
-use crate::{
-    daemon::Records,
-    follow_ups::{FollowUp, FollowUps},
-};
+use crate::{alerting::Alerting, daemon::Records, follow_ups::FollowUps};
 
 #[derive(Default)]
 pub(crate) struct Edit {
@@ -158,6 +156,7 @@ impl Edit {
         mut self,
         tx: &Write<'_>,
         records: &dyn Records,
+        alerting: &Alerting,
         id: &SpaceId,
         now: UnixTime,
     ) -> Result<FollowUps> {
@@ -177,15 +176,19 @@ impl Edit {
         }
         super::rows::write(tx, id, &edited.plan, now);
         crate::starts::waiting::update_blockers(tx, id, &progress.blockers);
-        let follow = super::journal(tx, id, was_blocked, &progress, &edited.events)?
+        let follow = super::journal(tx, id, &progress, &edited.events)?
+            .and(super::tell_of_block(
+                tx,
+                alerting,
+                id,
+                was_blocked,
+                &progress,
+            )?)
             .and(FollowUps::wake(Wake::Agents));
         if external && has_agent(&state, records, id)? {
-            let message = change_message(&progress);
-            return Ok(follow.then(FollowUp::TellAgent(
-                id.clone(),
-                AlertKind::BlockersChanged,
-                message,
-            )));
+            let kind = AlertKind::BlockersChanged;
+            let alert = NewAlert::shoal(kind, About::default(), change_message(&progress));
+            return Ok(follow.and(alerting.tell_agent(tx, id, &alert)?));
         }
         Ok(follow)
     }

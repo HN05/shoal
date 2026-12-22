@@ -1,11 +1,11 @@
-use shoal_ids::space_ids::SpaceId;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_protocol::{
     events::BlockerEvent,
     progress::{PlanBlocker, PlanStep, RecordedBlocker, StepNumber},
 };
 
 use super::Plan;
-use crate::{follow_ups::FollowUp, notifications::AlertKind};
+use crate::notifications::AlertKind;
 
 #[derive(Debug, Default)]
 pub(super) struct Followed {
@@ -67,7 +67,7 @@ impl Followed {
     /// A blocker that went wakes the agent: it may have to add the blocker
     /// again before its turn ends, or Shoal stops it as idle with nothing that
     /// restores it.
-    pub(super) fn told(&self, id: &SpaceId) -> Option<FollowUp> {
+    pub(super) fn alert(&self) -> Option<NewAlert> {
         let texts = [
             (!self.dropped.is_empty()).then(|| dropped_text(&self.dropped)),
             (!self.moved.is_empty()).then(|| moved_text(&self.moved)),
@@ -76,10 +76,10 @@ impl Followed {
         if text.is_empty() {
             return None;
         }
-        let (id, kind) = (id.clone(), AlertKind::BlockersChanged);
+        let alert = NewAlert::shoal(AlertKind::BlockersChanged, About::default(), text);
         Some(match self.dropped.is_empty() {
-            true => FollowUp::TellAgent(id, kind, text),
-            false => FollowUp::WakeAgent(id, kind, text),
+            true => alert,
+            false => alert.waking(true),
         })
     }
 }
