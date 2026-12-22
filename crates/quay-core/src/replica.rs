@@ -102,15 +102,12 @@ pub struct ReplicaContents {
     pub sources: Vec<(Source, SourceState)>,
 }
 
-#[derive(Debug, Clone)]
-struct Stored {
-    source: Source,
-    record: Record,
-}
-
+/// The records each source reports, by key and then source, so that one
+/// source's snapshot or removal never drops another source's copy of a
+/// record. Readers show a reachable source's copy, else the first source's.
 #[derive(Debug, Clone, Default)]
 pub struct Replica {
-    records: BTreeMap<RecordKey, Stored>,
+    records: BTreeMap<RecordKey, BTreeMap<Source, Record>>,
     sources: BTreeMap<Source, SourceState>,
 }
 
@@ -131,8 +128,8 @@ impl Replica {
     }
 
     pub fn contents(&self) -> ReplicaContents {
-        let records = (self.records.values())
-            .map(|stored| (stored.source.clone(), stored.record.clone()))
+        let records = (self.records.values().flatten())
+            .map(|(source, record)| (source.clone(), record.clone()))
             .collect();
         let sources = (self.sources.iter())
             .map(|(source, state)| (source.clone(), *state))
@@ -142,20 +139,45 @@ impl Replica {
 
     pub fn apply(&mut self, batch: &ReplicaBatch) {
         if batch.replaces {
-            self.records
-                .retain(|_, stored| stored.source != batch.source);
+            self.records.retain(|_, copies| {
+                copies.remove(&batch.source);
+                !copies.is_empty()
+            });
         }
         for record in &batch.records {
             self.insert(batch.source.clone(), record.clone());
         }
         for key in &batch.removed {
-            self.records.remove(key);
+            self.remove(&batch.source, key);
         }
         self.sources.insert(batch.source.clone(), batch.state);
     }
 
     fn insert(&mut self, source: Source, record: Record) {
-        self.records.insert(record.key(), Stored { source, record });
+        let copies = self.records.entry(record.key()).or_default();
+        copies.insert(source, record);
+    }
+
+    fn remove(&mut self, source: &Source, key: &RecordKey) {
+        let Some(copies) = self.records.get_mut(key) else {
+            return;
+        };
+        copies.remove(source);
+        if copies.is_empty() {
+            self.records.remove(key);
+        }
+    }
+
+    fn shown(&self, key: &RecordKey) -> Option<(&Source, &Record)> {
+        self.shown_of(self.records.get(key)?)
+    }
+
+    fn shown_of<'a>(
+        &self,
+        copies: &'a BTreeMap<Source, Record>,
+    ) -> Option<(&'a Source, &'a Record)> {
+        let reachable = |source: &Source| self.source_state(source).unwrap_or_default().reachable;
+        (copies.iter().find(|(source, _)| reachable(source))).or_else(|| copies.iter().next())
     }
 
     pub fn source_state(&self, source: &Source) -> Option<SourceState> {
@@ -163,8 +185,8 @@ impl Replica {
     }
 
     pub fn stale(&self, key: &RecordKey) -> Option<Stale> {
-        let stored = self.records.get(key)?;
-        let state = self.source_state(&stored.source).unwrap_or_default();
+        let (source, _) = self.shown(key)?;
+        let state = self.source_state(source).unwrap_or_default();
         (!state.reachable).then_some(Stale {
             last_current: state.last_current,
         })
@@ -177,7 +199,7 @@ impl Replica {
         };
         (self.records.range(first..))
             .take_while(move |(key, _)| key.kind == kind)
-            .map(|(_, stored)| &stored.record)
+            .filter_map(|(_, copies)| Some(self.shown_of(copies)?.1))
     }
 
     pub fn repositories(&self) -> impl Iterator<Item = &Repository> {
@@ -201,7 +223,7 @@ impl Replica {
             kind: RecordKind::Space,
             id: id.to_string(),
         };
-        match &self.records.get(&key)?.record {
+        match self.shown(&key)?.1 {
             Record::Space(space) => Some(space),
             _ => None,
         }
@@ -241,7 +263,7 @@ impl Replica {
             kind: RecordKind::OpenItems,
             id: repository.to_string(),
         };
-        match &self.records.get(&key)?.record {
+        match self.shown(&key)?.1 {
             Record::OpenItems(items) => Some(items),
             _ => None,
         }

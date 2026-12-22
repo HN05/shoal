@@ -372,10 +372,11 @@ replicate every machine's records, and subscriptions serve them from the
 replica. Every local client and the CLI read that one copy. The replica never
 routes a request, and writes never touch it.
 
-A client keeps the records its subscriptions report, by their keys, with the
-source each came through. When a source cannot be reached, its records stay
-and show as stale, with the time they were last current. Its next snapshot
-replaces them.
+A client keeps the records its subscriptions report by source and key. One
+source's snapshot or removal never drops another source's copy of a record,
+and views show a reachable source's copy, else the first source's. When a source cannot be reached, its
+records stay and show as stale, with the time they were last current. Its
+next snapshot replaces them.
 
 A client without a daemon, such as the iOS app or a browser, keeps its own
 replica in a store behind the core's storage trait: SQLite on iOS and iPadOS,

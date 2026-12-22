@@ -111,3 +111,51 @@ fn stored_contents_stay_stale_until_their_source_reports() {
         })
     );
 }
+
+#[test]
+fn a_removal_or_snapshot_keeps_another_sources_copy_of_the_record() {
+    let (local, hub) = (Source::local(), Source::new("hub"));
+    let mut replica = Replica::default();
+    replica.apply(&snapshot(
+        &local,
+        vec![space(workspace("a", 1, "a", 0))],
+        10,
+    ));
+    replica.apply(&snapshot(&hub, vec![space(workspace("a", 1, "a", 0))], 10));
+    let removed = Update::Removed(key("a"));
+    replica.apply(&ReplicaBatch::of_update(local.clone(), removed, at(11)));
+    assert_eq!(ids(&replica), ["a"]);
+    replica.apply(&snapshot(&local, Vec::new(), 12));
+    assert_eq!(ids(&replica), ["a"]);
+    replica.apply(&snapshot(&hub, Vec::new(), 12));
+    assert_eq!(ids(&replica), Vec::<String>::new());
+}
+
+#[test]
+fn a_record_two_sources_report_shows_once() {
+    let (local, hub) = (Source::local(), Source::new("hub"));
+    let mut replica = Replica::default();
+    replica.apply(&snapshot(
+        &local,
+        vec![space(workspace("a", 1, "a", 0))],
+        10,
+    ));
+    replica.apply(&snapshot(&hub, vec![space(workspace("a", 1, "a", 0))], 10));
+    assert_eq!(ids(&replica), ["a"]);
+}
+
+#[test]
+fn a_record_shows_a_reachable_sources_copy_once_another_source_is_lost() {
+    let (local, hub) = (Source::local(), Source::new("hub"));
+    let mut replica = Replica::default();
+    for source in [&local, &hub] {
+        replica.apply(&snapshot(
+            source,
+            vec![space(workspace("a", 1, "a", 0))],
+            10,
+        ));
+    }
+    let lost = replica.source_state(&hub).unwrap();
+    replica.apply(&ReplicaBatch::of_loss(hub, lost));
+    assert_eq!(replica.stale(&key("a")), None);
+}
