@@ -32,6 +32,7 @@ use crate::{
 
 mod agents;
 mod alert_records;
+pub(crate) mod bare;
 pub(crate) mod callers;
 pub(crate) mod gate;
 pub(crate) mod hub;

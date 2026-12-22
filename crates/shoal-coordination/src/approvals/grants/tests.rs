@@ -134,7 +134,16 @@ async fn a_coordinator_elsewhere_approves_under_a_grant_its_machine_lists() {
         .unwrap();
     let (key, decider) = (requested.key.clone(), far.clone());
     (fixture.store())
-        .write(move |tx| super::super::routing::route(tx, &key, &decider, None).map(drop))
+        .write(move |tx| {
+            super::super::routing::route(
+                tx,
+                &crate::stand_in::bare::Bare::default(),
+                &key,
+                &decider,
+                None,
+            )
+            .map(drop)
+        })
         .await
         .unwrap();
     let coordinator = Caller::of_space(far.clone());

@@ -8,9 +8,11 @@ use std::collections::BTreeSet;
 
 use super::row::Selected;
 use super::{
-    ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Released, Target, proposals, row,
+    ApprovalRequest, DecisionStatus, MERGE, ReasonRequired, Released, Target, notices, proposals,
+    row,
 };
 use crate::{
+    daemon::Records,
     events::{self, EventKind},
     follow_ups::{FollowUp, FollowUps},
     item_numbers::{self, ItemKind, ItemNumber},
@@ -64,17 +66,6 @@ pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
         .map(|request| request.key().to_owned());
     for key in binding {
         row::remove(tx, &key)?;
-    }
-    Ok(())
-}
-
-pub(super) fn give_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) -> Result<()> {
-    let Some(mut stored) = by_key(&tx.read(), key)? else {
-        return Ok(());
-    };
-    if stored.status == DecisionStatus::Pending && stored.decider.as_ref() == decider {
-        stored.decider = None;
-        row::write(tx, &stored)?;
     }
     Ok(())
 }
@@ -263,18 +254,21 @@ fn own_request(read: &Read<'_>, space: &Space, number: ItemNumber) -> Result<App
         })
 }
 
+/// Withdraw `selected`, retracting the user's unread notice of it, or
+/// else telling whoever was told of it.
 pub(super) fn record_withdrawal(
     tx: &Write<'_>,
+    records: &dyn Records,
     selected: &ApprovalRequest,
 ) -> Result<(ApprovalRequest, FollowUps)> {
     let request = withdraw(tx, selected)?;
     let retracted = notifications::retract_about(tx, AlertKind::ApprovalRequested, &request.key);
-    let mut follow_ups = FollowUps::default();
+    let mut follow_ups = match retracted {
+        true => FollowUps::default(),
+        false => notices::announce_withdrawal(tx, records, &request)?,
+    };
     if request.target.is_proposal() {
         follow_ups.add(FollowUp::PruneProposalFiles(Box::new(request.clone())));
-    }
-    if !retracted {
-        follow_ups.add(FollowUp::AnnounceWithdrawal(Box::new(request.clone())));
     }
     Ok((request, follow_ups))
 }
@@ -458,8 +452,9 @@ impl Coordination {
             daemon.links().ensure_not_pushing(&current)?;
         }
         let _announcement = self.claim_announcement(&selected.key).await?;
+        let records = self.records.clone();
         let (request, follow_ups) = (self.store)
-            .write(move |tx| record_withdrawal(tx, &selected))
+            .write(move |tx| record_withdrawal(tx, &*records, &selected))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(request)

@@ -43,6 +43,25 @@ Only after commit should the daemon wake agents or followers and the hub
 forward events and file records. Use the same path for thread posts.
 A remote recipient needs the switch reminder only in a workspace.
 
+The writers that route, decide and withdraw an approval request record its
+notice in the same transaction. A routing queues the alert for a decider on
+this machine and records an event for a decider on another one. A request
+that space 0 holds becomes the user's notice, which names the request's key,
+so that its withdrawal retracts it. A decider here that refuses the alert
+gives the request back to the user in that write. So does a decider on
+another machine while this one joined no network. When the decider's machine
+refuses the event, the hub returns the event's hand back to this machine. The
+transaction that takes it gives the request back to the user, unless the
+request was decided, withdrawn or routed elsewhere meanwhile. A store failure
+there leaves the hand back for the hub to send again.
+
+A repeated announcement reads the request again and announces it only while
+it still waits for the same decider. A decision tells the requester, except
+where the requester's command waits for the decision itself. A withdrawal
+retracts the user's unread notice. Without one, it tells the decider, or else
+the user. The gate, the permission checks and the walk up the tree run before
+the write, under the announcement claim, so the write does no I/O.
+
 ### A refused alert and a failed transaction
 
 Check the recipient and unread limits before writing. A space that is

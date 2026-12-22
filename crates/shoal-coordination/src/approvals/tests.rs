@@ -5,16 +5,13 @@ use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::resources::{Definition, LockMode, Scope};
 use shoal_store::test_support::seeds;
 
-use super::routing::{decide, route};
-use super::store::{MergeRun, by_key, list, merge_run, record_withdrawal, request_merge, withdraw};
+use super::routing::decide;
+use super::store::{MergeRun, by_key, list, merge_run, request_merge, withdraw};
 use super::text::RequestText;
 use super::*;
 use crate::{
-    alerts::NewAlert,
-    follow_ups::{FollowUp, FollowUps},
     item_numbers::ItemNumber,
-    notifications::{About, AlertKind},
-    stand_in::Fixture,
+    stand_in::{Fixture, bare::Bare},
     store,
 };
 use shoal_protocol::test_support::generators;
@@ -53,7 +50,7 @@ fn item(space: u32, item: u32) -> ItemNumber {
     }
 }
 
-fn sample(owner: &SpaceId, target: Target) -> ApprovalRequest {
+pub(super) fn sample(owner: &SpaceId, target: Target) -> ApprovalRequest {
     ApprovalRequest::new(
         owner,
         target,
@@ -228,12 +225,12 @@ async fn replaced_merge_requests_keep_their_numbers_and_refuse_decisions() -> Re
             let numbers: Vec<_> = requests.iter().map(|request| request.number).collect();
             assert_eq!(numbers, [item(1, 1), item(1, 2), item(1, 3)]);
             for outdated in &requests[..2] {
-                assert!(decide(db, &outdated.key, true).is_err());
+                assert!(decide(db, &Bare::default(), &outdated.key, true).is_err());
                 let stored = by_key(&db.read(), &outdated.key)?.unwrap();
                 assert_eq!(stored.status, DecisionStatus::Outdated);
                 assert!(!stored.active);
             }
-            assert!(decide(db, &requests[2].key, true)?.new);
+            assert!(decide(db, &Bare::default(), &requests[2].key, true)?.new);
             Ok(())
         })
         .await
@@ -250,7 +247,7 @@ async fn a_merge_retried_with_other_wording_keeps_its_request_and_approval() -> 
             let pending = request_merge(db, request("merge feature into main"))?.unwrap();
             let retried = request_merge(db, request("Merge feature (1 commit) into main."))?;
             assert_eq!(retried.unwrap().key, pending.key);
-            assert!(decide(db, &pending.key, true)?.new);
+            assert!(decide(db, &Bare::default(), &pending.key, true)?.new);
             let approved = request_merge(db, request("Merge feature (2 commits) into main."))?;
             assert!(approved.is_none());
             assert_eq!(
@@ -330,7 +327,7 @@ async fn an_approved_merge_lets_one_merge_proceed() -> Result<()> {
             owners(db)?;
             let request = || merge("abc", "merge it");
             let approved = request_merge(db, request())?.unwrap();
-            assert!(decide(db, &approved.key, true)?.new);
+            assert!(decide(db, &Bare::default(), &approved.key, true)?.new);
             assert!(request_merge(db, request())?.is_none());
             let again = request_merge(db, request())?.unwrap();
             assert_eq!(again.status, DecisionStatus::Pending);
@@ -588,14 +585,14 @@ async fn decisions_bind_settings_and_release_obeys_configured_lifetime() {
                 let mut changed = request.clone();
                 changed.specification = resource(LockMode::Write);
                 assert!(check(&tx, changed).is_err());
-                assert!(decide(&tx, &pending.key, false)?.new);
+                assert!(decide(&tx, &Bare::default(), &pending.key, false)?.new);
                 assert_eq!(
                     check(&tx, request.clone())?.unwrap().status,
                     DecisionStatus::Denied
                 );
                 super::row::remove(&tx, &pending.key)?;
                 let approved = check(&tx, request.clone())?.unwrap();
-                assert!(decide(&tx, &approved.key, true)?.new);
+                assert!(decide(&tx, &Bare::default(), &approved.key, true)?.new);
                 assert!(check(&tx, request.clone())?.is_none());
                 assert!(release(
                     &tx,
@@ -729,7 +726,7 @@ fn deciding_a_request_withdrawn_meanwhile_is_refused_naming_its_status() -> Resu
     owners(&db)?;
     let request = pending_port(&db, "web")?;
     withdraw(&db, &request)?;
-    let error = (decide(&db, &request.key, true).err()).expect("refused");
+    let error = (decide(&db, &Bare::default(), &request.key, true).err()).expect("refused");
     let error = error.to_string();
     assert!(error.contains("withdrawn"), "{error}");
     assert_eq!(
@@ -745,9 +742,9 @@ fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
-    assert!(decide(&db, &request.key, true)?.new);
-    assert!(!decide(&db, &request.key, true)?.new);
-    let error = (decide(&db, &request.key, false).err()).expect("refused");
+    assert!(decide(&db, &Bare::default(), &request.key, true)?.new);
+    assert!(!decide(&db, &Bare::default(), &request.key, true)?.new);
+    let error = (decide(&db, &Bare::default(), &request.key, false).err()).expect("refused");
     let error = error.to_string();
     assert!(error.contains("approved"), "{error}");
     assert_eq!(
@@ -758,61 +755,12 @@ fn a_decision_repeats_as_recorded_and_refuses_the_opposite_one() -> Result<()> {
 }
 
 #[test]
-fn a_new_decision_tells_its_requester_and_a_repeated_one_no_one() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = shoal_store::test_support::write(&mut db)?;
-    owners(&db)?;
-    let request = pending_port(&db, "web")?;
-    let decided = decide(&db, &request.key, true)?;
-    let told = FollowUp::TellRequester(Box::new(decided.request.clone()));
-    assert_eq!(decided.follow_ups, FollowUps::call(told));
-    let repeated = decide(&db, &request.key, true)?;
-    assert_eq!(repeated.follow_ups, FollowUps::default());
-    Ok(())
-}
-
-#[test]
-fn a_routed_request_is_announced_to_its_decider() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = shoal_store::test_support::write(&mut db)?;
-    owners(&db)?;
-    let request = pending_port(&db, "web")?;
-    let (routed, follow_ups) = route(&db, &request.key, &SpaceId::from("other"), None)?;
-    assert_eq!(routed.decider, Some(SpaceId::from("other")));
-    let announced = FollowUp::AnnounceApproval(Box::new(routed));
-    assert_eq!(follow_ups, FollowUps::call(announced));
-    Ok(())
-}
-
-#[test]
-fn a_withdrawal_tells_the_decider_only_once_the_request_s_notice_was_read() -> Result<()> {
-    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
-    let db = shoal_store::test_support::write(&mut db)?;
-    owners(&db)?;
-    let unread = pending_port(&db, "web")?;
-    let about = About {
-        name: None,
-        id: Some(unread.space_id.clone()),
-        subject: Some(unread.key.clone()),
-    };
-    let notice = NewAlert::shoal(AlertKind::ApprovalRequested, about, "web".into());
-    crate::notifications::insert(&db, &notice)?;
-    let (_, retracted) = record_withdrawal(&db, &unread)?;
-    assert_eq!(retracted, FollowUps::default());
-    let read = pending_port(&db, "api")?;
-    let (withdrawn, told) = record_withdrawal(&db, &read)?;
-    let announced = FollowUp::AnnounceWithdrawal(Box::new(withdrawn));
-    assert_eq!(told, FollowUps::call(announced));
-    Ok(())
-}
-
-#[test]
 fn withdrawing_a_request_decided_meanwhile_is_refused_naming_its_decision() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let selected = pending_port(&db, "web")?;
-    decide(&db, &selected.key, false)?;
+    decide(&db, &Bare::default(), &selected.key, false)?;
     let error = withdraw(&db, &selected).unwrap_err().to_string();
     assert!(error.contains("denied"), "{error}");
     assert_eq!(
@@ -843,7 +791,7 @@ fn retiring_a_request_approved_meanwhile_outdates_the_approval() -> Result<()> {
     let db = shoal_store::test_support::write(&mut db)?;
     owners(&db)?;
     let request = pending_port(&db, "web")?;
-    decide(&db, &request.key, true)?;
+    decide(&db, &Bare::default(), &request.key, true)?;
     retire(&db, &request.key)?;
     assert_eq!(
         stands(&db.read(), &request)?,
@@ -859,7 +807,7 @@ fn the_gate_never_denies_a_request_the_user_approved_meanwhile() -> Result<()> {
     owners(&db)?;
     let request = pending_port(&db, "web")?;
     assert!(gated::give_gate(&db, &request.key)?);
-    decide(&db, &request.key, true)?;
+    decide(&db, &Bare::default(), &request.key, true)?;
     assert!(gated::deny(&db, &request.key).is_err());
     assert_eq!(
         stands(&db.read(), &request)?,

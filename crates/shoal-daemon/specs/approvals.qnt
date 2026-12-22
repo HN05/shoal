@@ -9,11 +9,12 @@
 // One workspace's agent runs one kind of command, which the trace picks: an
 // action a permission holds back, a merge, or a push. Its parent may have an
 // agent, which may hold the permission that governs the command, and the
-// user decides what no space above may. Resource grants, which a workspace
-// keeps for later acquisitions by design, issue and PR proposals, the
-// `decide` permission, other machines and the gate's limit of three denials
-// are left out. A reparent moves the workspace to the top level, away from
-// its parent, once.
+// user decides what no space above may. The parent may run on another
+// machine, which may refuse an announcement after the routing committed.
+// Resource grants, which a workspace keeps for later acquisitions by design,
+// issue and PR proposals, the `decide` permission, the hub's other routes
+// and the gate's limit of three denials are left out. A reparent moves the
+// workspace to the top level, away from its parent, once.
 module approvals {
   // ---- The command and who decides it
 
@@ -29,6 +30,9 @@ module approvals {
 
   // Who approved a request, which lets its command proceed.
   type Approver = Nobody | TheGate | TheParent | TheUser
+
+  // Whom the latest announcement of a request reached.
+  type Notice = Unannounced | ToldParent | ToldUser
 
   // The gate's step, `GateStep`, or none for a request the gate never had.
   type Gate = NoGate | Deciding | Allowed | Unapplied | Unjudged | Escalated
@@ -47,11 +51,15 @@ module approvals {
     // or -1 for none.
     operation: int,
     // Ghosts: who approved it, how often its command proceeded, whether one
-    // of those uses was at another commit, and whether it ever left pending.
+    // of those uses was at another commit, whether it ever left pending,
+    // whom it was announced to, and whether its decision was told to the
+    // requester.
     approver: Approver,
     uses: int,
     usedElsewhere: bool,
     left: bool,
+    told: Notice,
+    decisionTold: bool,
   }
 
   type Stage = Reserved | Recorded | Started | Pushing | Landed | Failed | Ended
@@ -70,6 +78,9 @@ module approvals {
     // which the store keeps until the work ends.
     moved: bool,
     passingOn: bool,
+    // The parent runs on another machine, so its announcements go through
+    // the hub.
+    parentElsewhere: bool,
     // The workspace's head, and the commit the remote's ref holds, -1 for
     // none. Commits follow one another, so a push of a lower commit than the
     // remote holds is no fast-forward.
@@ -84,6 +95,10 @@ module approvals {
     announcing: Set[int],
     carrying: Set[int],
     pushing: Set[int],
+    // The announcements to the parent on another machine that the outbox
+    // or the hub still holds, which survive a crash. Its machine may yet
+    // refuse them.
+    inFlight: Set[int],
   }
 
   val MAX_COMMIT = 2
@@ -106,15 +121,19 @@ module approvals {
     uses: 0,
     usedElsewhere: false,
     left: false,
+    told: Unannounced,
+    decisionTold: false,
   }
 
-  pure def started(kind: Kind, gated: bool, parentAgent: bool, parentDirect: bool): State = {
+  pure def started(kind: Kind, gated: bool, parentAgent: bool, parentDirect: bool,
+      parentElsewhere: bool): State = {
     kind: kind,
     gated: gated,
     parentAgent: parentAgent,
     parentDirect: parentDirect,
     moved: false,
     passingOn: false,
+    parentElsewhere: parentElsewhere,
     head: 0,
     remote: -1,
     requests: Map(),
@@ -122,17 +141,19 @@ module approvals {
     announcing: Set(),
     carrying: Set(),
     pushing: Set(),
+    inFlight: Set(),
   }
 
   action initWith(kind: Kind, gated: bool, parentAgent: bool, parentDirect: bool): bool =
-    st' = started(kind, gated, parentAgent, parentDirect)
+    st' = started(kind, gated, parentAgent, parentDirect, false)
 
   action init = {
     nondet kind = Set(Action, Merge, Push).oneOf()
     nondet gated = Set(true, false).oneOf()
     nondet parentAgent = Set(true, false).oneOf()
     nondet parentDirect = Set(true, false).oneOf()
-    initWith(kind, gated, parentAgent, parentDirect)
+    nondet parentElsewhere = Set(true, false).oneOf()
+    st' = started(kind, gated, parentAgent, parentDirect, parentElsewhere)
   }
 
   // ---- Reading the state
@@ -190,10 +211,12 @@ module approvals {
   }
 
   // `routing::decide`: the lifecycle moves a pending request to its
-  // decision, which leaves it current, so the command finds a denial.
+  // decision, which leaves it current, so the command finds a denial. The
+  // same write tells the requester.
   pure def decided(s: State, k: int, status: Status, by: Approver): State = {
     val r = s.requests.get(k)
-    change(s, k, { ...r, status: status, left: true, approver: if (status == Approved) by else r.approver })
+    change(s, k, { ...r, status: status, left: true, decisionTold: true,
+      approver: if (status == Approved) by else r.approver })
   }
 
   pure def reservePush(s: State, k: int, by: Approver): State =
@@ -230,6 +253,23 @@ module approvals {
   // and holds the permission, else the user.
   pure def nearest(s: State): Decider =
     if (not(s.moved) and s.parentAgent and s.parentDirect) ParentDecides else UserDecides
+
+  pure def noticeOf(decider: Decider): Notice =
+    if (decider == ParentDecides) ToldParent else ToldUser
+
+  // `routing::route`: the write that routes a request announces it to its
+  // decider.
+  pure def routedTo(r: Request, decider: Decider): Request =
+    { ...r, routed: true, decider: decider, told: noticeOf(decider) }
+
+  // Route request `k` to `decider`: an announcement to the parent on
+  // another machine waits in the outbox, in the same write.
+  pure def routed(s: State, k: int, decider: Decider): State = {
+    val sent = change(s, k, routedTo(s.requests.get(k), decider))
+    if (decider == ParentDecides and s.parentElsewhere)
+      { ...sent, inFlight: sent.inFlight.union(Set(k)) }
+    else sent
+  }
 
   // ---- The agent's command
 
@@ -308,13 +348,14 @@ module approvals {
   // `notify_approval`, after the command that recorded or found the
   // request: one still pending goes to the gate where the space's
   // permission is `gate`, else to the nearest party that may decide it. A
-  // routed one is announced again where it is.
+  // routed one is announced again where it is (`announce_again`).
   pure def announced(s: State, k: int): State = {
     val r = s.requests.get(k)
     val rest = { ...s, announcing: s.announcing.exclude(Set(k)) }
-    if (r.status != Pending or r.gate == Deciding or r.routed) rest
+    if (r.status != Pending or r.gate == Deciding) rest
+    else if (r.routed) routed(rest, k, r.decider)
     else if (r.gate == NoGate and r.operation == -1 and s.gated) change(rest, k, { ...r, gate: Deciding })
-    else change(rest, k, { ...r, routed: true, decider: nearest(s) })
+    else routed(rest, k, nearest(s))
   }
 
   action announce(k: int): bool = all {
@@ -329,7 +370,26 @@ module approvals {
     st.parentAgent,
     st.requests.get(k).routed,
     st.requests.get(k).decider == ParentDecides,
-    st' = change(st, k, { ...st.requests.get(k), decider: UserDecides }),
+    st' = change(st, k, routedTo(st.requests.get(k), UserDecides)),
+  }
+
+  // The parent's machine takes an announcement the hub carried.
+  action parentMachineTakes(k: int): bool = all {
+    st.inFlight.contains(k),
+    st' = { ...st, inFlight: st.inFlight.exclude(Set(k)) },
+  }
+
+  // `hand_back_refused`, once the hub returns an announcement the parent's
+  // machine refused: only a request that still waits for the parent goes
+  // to the user, so a refusal after a decision, a withdrawal or a pass-on
+  // changes nothing.
+  action parentMachineRefuses(k: int): bool = all {
+    st.inFlight.contains(k),
+    val rest = { ...st, inFlight: st.inFlight.exclude(Set(k)) }
+    val r = st.requests.get(k)
+    st' = if (pending(st, k) and r.routed and r.decider == ParentDecides)
+        change(rest, k, routedTo(r, UserDecides))
+      else rest,
   }
 
   // `release_decided_by` and `pass_on_from`: the parent's agent stops, and
@@ -363,7 +423,7 @@ module approvals {
     st.passingOn,
     val passed = st.requests.keys().mapBy(k => {
       val r = st.requests.get(k)
-      if (r.status == Pending and r.routed and r.decider == ParentDecides) { ...r, decider: UserDecides } else r
+      if (r.status == Pending and r.routed and r.decider == ParentDecides) routedTo(r, UserDecides) else r
     })
     st' = { ...st, passingOn: false, requests: passed },
   }
@@ -554,6 +614,8 @@ module approvals {
     any {
       agentWithdraws(k),
       announce(k),
+      parentMachineTakes(k),
+      parentMachineRefuses(k),
       parentEscalates(k),
       gateAllows(k),
       gateDenies(k),
@@ -609,6 +671,20 @@ module approvals {
   val routedToAnAgent = every(st, r =>
     (r.status == Pending and r.routed and r.decider == ParentDecides) implies st.parentAgent)
 
+  // The parent's agent was told of every request that waits for it, in the
+  // write that routed the request there, so no crash loses the notice. A
+  // request the parent's stop released waits for the user to hear of it
+  // once it is announced again.
+  val announcedToItsDecider = every(st, r =>
+    (r.status == Pending and r.routed and r.decider == ParentDecides) implies r.told == ToldParent)
+
+  // A decision the user or the parent made tells the requester in the same
+  // write. The gate tells of its denials itself, and a push's request is a
+  // proposal, whose decision the push's worker reports.
+  val decisionsAreTold = every(st, r =>
+    (r.status == Approved or r.status == Denied) and st.kind != Push and r.gate != Deciding
+      implies r.decisionTold)
+
   // While this daemon knows a push runs, nothing decides its request. A push
   // whose worker outlived a crash can still land after its request was
   // decided, as permissions.md says.
@@ -640,11 +716,33 @@ module approvals {
     decidedStaysDecided,
     gateDecidesFirst,
     routedToAnAgent,
+    announcedToItsDecider,
+    decisionsAreTold,
     aRunningPushKeepsItsRequest,
     aPushLeavesTheGate,
   }
 
   // ---- Scenarios
+
+  // The parent's machine refuses an announcement it never delivered: the
+  // request goes to the user.
+  run aRefusedAnnouncementGoesToTheUserTest =
+    (st' = started(Action, false, true, true, true))
+      .then(agentAsks)
+      .then(announce(0))
+      .expect(st.inFlight.contains(0))
+      .then(parentMachineRefuses(0))
+      .expect(st.requests.get(0).decider == UserDecides and st.requests.get(0).told == ToldUser)
+
+  // A refusal that arrives after the agent withdrew its request leaves it
+  // withdrawn, with no notice for the user.
+  run aLateRefusalLeavesAWithdrawnRequestTest =
+    (st' = started(Action, false, true, true, true))
+      .then(agentAsks)
+      .then(announce(0))
+      .then(agentWithdraws(0))
+      .then(parentMachineRefuses(0))
+      .expect(st.requests.get(0).status == Withdrawn and st.requests.get(0).told == ToldParent)
 
   // An approved merge lets one merge proceed: the same merge at the same
   // commit, as after an unmerge, asks again.
@@ -833,5 +931,5 @@ module approvals {
       .then(daemonRestarts)
       .expect(st.passingOn and st.requests.get(0).decider == ParentDecides)
       .then(movedRequestsPassOn)
-      .expect(st.requests.get(0).decider == UserDecides and invariants)
+      .expect(st.requests.get(0).decider == UserDecides and st.requests.get(0).told == ToldUser and invariants)
 }

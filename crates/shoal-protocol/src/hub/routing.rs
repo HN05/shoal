@@ -168,6 +168,27 @@ pub enum ToldRecord {
     },
 }
 
+impl Told {
+    /// Shoal's message of `kind` for the space `space` itself, under a new
+    /// delivery.
+    pub fn message(space: SpaceId, kind: AlertKind, message: String) -> Self {
+        Self {
+            above: space,
+            about: None,
+            for_user: false,
+            exact: false,
+            past_acting: false,
+            record: ToldRecord::Alert {
+                kind,
+                message,
+                files: Vec::new(),
+                wakes: kind.wakes(),
+            },
+            delivery: DeliveryId::generate(),
+        }
+    }
+}
+
 impl ToldRecord {
     pub fn kind(&self) -> AlertKind {
         match self {

@@ -56,21 +56,8 @@ impl Hub {
         kind: AlertKind,
         message: String,
     ) -> Result<()> {
-        let told = Told {
-            above: id.clone(),
-            about: None,
-            for_user: false,
-            exact: false,
-            past_acting: false,
-            record: ToldRecord::Alert {
-                kind,
-                message,
-                files: Vec::new(),
-                wakes: kind.wakes(),
-            },
-            delivery: DeliveryId::generate(),
-        };
-        self.send_told(daemon, told).await
+        self.send_told(daemon, Told::message(id.clone(), kind, message))
+            .await
     }
 
     pub(super) async fn send_told(&self, daemon: &dyn Daemon, told: Told) -> Result<()> {

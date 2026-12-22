@@ -17,10 +17,7 @@ pub struct FollowUps {
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
     KeepCodeVersions(RepositoryId, BTreeSet<SpaceId>),
-    AnnounceApproval(Box<ApprovalRequest>),
-    TellRequester(Box<ApprovalRequest>),
     PruneProposalFiles(Box<ApprovalRequest>),
-    AnnounceWithdrawal(Box<ApprovalRequest>),
 }
 
 impl FollowUps {
@@ -88,13 +85,8 @@ impl Coordination {
             FollowUp::KeepCodeVersions(repository, spaces) => {
                 self.keep_code_versions(daemon, &repository, spaces).await;
             }
-            FollowUp::AnnounceApproval(request) => self.announce_approval(daemon, &request).await,
-            FollowUp::TellRequester(request) => self.tell_requester(daemon, &request).await,
             FollowUp::PruneProposalFiles(request) => {
                 daemon.links().prune_proposal_files(&request).await;
-            }
-            FollowUp::AnnounceWithdrawal(request) => {
-                self.announce_withdrawal(daemon, &request).await;
             }
         }
     }
