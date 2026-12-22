@@ -205,6 +205,25 @@ impl Fixture {
         PathBuf::from(failed["path"].as_str().unwrap())
     }
 
+    /// Removes the workspace `name`, whose directory the test deleted. The
+    /// daemon may notice the deletion and remove it first.
+    pub(crate) fn remove_deleted(&self, name: &str) {
+        let id = self.id(name);
+        let output = self.run(&["rm", "--wait", &id, "--yes"]);
+        if output.status.success() {
+            return;
+        }
+        let refusal = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            refusal.contains("already being removed"),
+            "{}",
+            printed(&output)
+        );
+        wait_until("the daemon's removal", || {
+            !self.run(&["status", &id]).status.success()
+        });
+    }
+
     pub(crate) fn assert_refused_before_prompting(&self, args: &[&str], refusal: &str) {
         install_test_script(self.root.path().join("bin/codex"), "#!/bin/sh\n");
         let picked = self.root.path().join("picked");

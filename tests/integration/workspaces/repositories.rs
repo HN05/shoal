@@ -1162,7 +1162,12 @@ fn repository_removal_preserves_resources_on_failure_and_retries_after_restart()
             .success()
     );
     fs::remove_file(fixture.root.path().join("sim-fail")).unwrap();
-    fixture.ok(&["repo", "rm", id, "--yes"]);
+    // The daemon retries the removal it began before the restart, which
+    // may finish first.
+    let removed = fixture.run(&["repo", "rm", id, "--yes"]);
+    let refusal = String::from_utf8_lossy(&removed.stderr);
+    let retried = refusal.contains("no registered repository");
+    assert!(removed.status.success() || retried, "{}", printed(&removed));
     assert!(!fixture.repo.exists());
     assert!(!Path::new(saved["path"].as_str().unwrap()).exists());
     assert!(

@@ -1699,12 +1699,12 @@ fn resume_picker_describes_what_each_space_would_resume() {
     assert!(rows[0].starts_with(&format!("{gone}\t")), "{rows:?}");
     // The stopped command comes back with its space's agent.
     let said = String::from_utf8_lossy(&output.stdout);
-    assert!(said.contains("Starting 1 agent"), "{}", printed(&output));
+    assert!(restores(&said, "1 agent"), "{}", printed(&output));
     fixture.save_stopped_command(&first);
     let (output, _) = fixture.pick_in(idle_path, &["resume"], first["id"].as_str().unwrap(), "");
     assert!(output.status.success(), "{}", printed(&output));
     let said = String::from_utf8_lossy(&output.stdout);
-    assert!(said.contains("Starting 1 agent"), "{}", printed(&output));
+    assert!(restores(&said, "1 agent"), "{}", printed(&output));
     let refused = fixture.run(&[
         "resume",
         &fixture.id("first"),
@@ -1723,7 +1723,15 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let (output, _) = fixture.pick(&["resume"], &picked, "");
     assert!(output.status.success(), "{}", printed(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("Starting 2 agents"), "{stdout}");
+    assert!(restores(&stdout, "2 agents"), "{stdout}");
+}
+
+/// Whether `said` reports `agents` restored, which start at once or queue
+/// as the machine's load allows.
+fn restores(said: &str, agents: &str) -> bool {
+    ["Starting", "Queued"]
+        .iter()
+        .any(|verb| said.contains(&format!("{verb} {agents}")))
 }
 
 #[test]

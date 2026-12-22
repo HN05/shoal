@@ -579,7 +579,7 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
     ]);
     let missing = fixture.add("missing");
     fs::remove_dir_all(missing["path"].as_str().unwrap()).unwrap();
-    fixture.ok(&["rm", "--wait", &fixture.id("missing"), "--yes"]);
+    fixture.remove_deleted("missing");
     assert_eq!(
         fs::read_to_string(fixture.root.path().join("removed"))
             .unwrap()

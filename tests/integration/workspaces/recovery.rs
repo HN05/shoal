@@ -715,12 +715,7 @@ fn deleted_worktrees_are_forgotten_even_when_their_metadata_is_unverifiable() {
             .success()
     );
     assert!(elsewhere.join("tracked").exists());
-    assert!(
-        fixture
-            .run(&["rm", "--wait", &fixture.id("deleted"), "--yes"])
-            .status
-            .success()
-    );
+    fixture.remove_deleted("deleted");
     let names: Vec<_> = fixture
         .ok(&["list"])
         .as_array()
