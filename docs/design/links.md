@@ -800,6 +800,82 @@ network host, so a push only to local repositories starts none. A poll that
 cannot find that host's forge tries again until the window ends, then ends the
 lookup. A host that serves no forge thus never keeps the space.
 
+## The merge queue
+
+With `[merge.queue] enabled`, a repository's PRs reach the default branch
+only through a batch whose gating checks passed on the exact commit the
+default branch moves to. [#6085](https://git.henriknordvik.com/HN05/shoal/issues/6085)
+holds the whole design. No daemon stores the queue's state. The forge holds it:
+
+- A PR is queued while it carries `[merge.queue] label`, added by the user's
+  login. Queued PRs are ordered by the time the label was added, then number.
+- The branch `shoal/queue/<default branch>` holds the batch in flight, a
+  candidate that replays PRs onto the default branch's head.
+- The queue's record names the candidate's tip, its base, each PR's head and
+  replayed last commit, and whether it is landing.
+- The commit statuses on the tip say how the batch did. A candidate passed
+  once every context in `[merge.queue] checks` succeeded, and failed once one
+  failed.
+
+### The decision
+
+A pure function in `shoal-links`, `merge_queue::decide`, takes a snapshot of
+that state and returns the next step. It reads no store, forge or clock, so
+every machine takes the same step from the same state. Building a candidate
+is no forge write, so the decision asks for each candidate it needs with a
+`Build` step, and the caller replays it, reads its statuses and decides again.
+
+The record is a claim. Anyone who can push may write it, and the driver lands
+with the user's login. So the decision trusts a record only once the caller
+has rebuilt the candidate from the record's inputs and found the same tip and
+the same replayed commits. A record that has not matched is stale, and it
+never lands a commit or marks a PR merged.
+
+The decision takes the first step that applies, in this order:
+
+1. **Finish a landing.** When the default branch contains the record's
+   verified tip, it marks each recorded PR merged at its replayed last commit,
+   then removes its label without a comment. A PR whose head moved after the
+   land is not marked merged: its label goes with a comment that names the
+   commit its earlier head landed as. Parts already done are skipped. The
+   queue branch and the record go last.
+2. **Remove a label.** A labelled PR leaves the queue, with a comment, once
+   its head moved after the label was added, its own checks failed, it is a
+   draft, its base is not the default branch, or it closed unmerged. A PR
+   that merged outside the queue loses its label without a comment.
+3. **Continue the batch** while it is current: the queue branch is at the
+   record's tip, the record's base is the default branch's head, and every
+   recorded PR is still open, labelled at the recorded head and free of a
+   removal reason. A PR admitted later, a check pending again or a changed
+   `batch_size` leaves it current. A passed batch lands. A failed batch is
+   replaced by the candidate of its recorded PRs' front half, and a failed
+   batch of one PR removes that PR's label.
+4. **Start or replace a batch** from the first `batch_size` admitted PRs. A
+   PR is admitted once no check on its head is pending or failed and the
+   gates `shoal merge` applies hold; until then later PRs pass it. A
+   candidate with a failed gating status is never pushed again: the decision
+   halves it until one has not failed, and removes the label of a PR whose
+   candidate alone failed or whose replay conflicts. Without a PR to batch, a
+   stale queue branch and record are deleted.
+
+A rerun that passes on a failed candidate lets that candidate land, since the
+decision reads the statuses on that commit.
+
+### The record is the queue's lock
+
+Each push names the value it expects of each ref it changes, so two machines
+that act at once cannot both succeed. Git checks no expected value of a ref
+the push leaves unchanged, so the record is the queue's only lock: every push
+that starts, replaces, lands or deletes a batch changes the record and
+expects it as the snapshot read it. The land fast-forwards the default
+branch, expecting the record's base, and rewrites the record as landing in
+the same atomic push. A replace decided before the land then fails rather
+than overwrite the landed record and lose its PRs.
+
+A queue branch moved without its record makes the batch stale, and a landing
+finishes from the record whatever the branch holds. The record's ref and
+format belong to the daemon's queue driver.
+
 ## Views
 
 Item views let agents read issues and PRs without knowing the forge. The daemon

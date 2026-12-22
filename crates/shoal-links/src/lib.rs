@@ -15,6 +15,7 @@ pub mod labels;
 pub mod linked;
 mod linking;
 mod merge_path;
+pub mod merge_queue;
 mod merge_review;
 pub mod merge_warning;
 mod migrations;
