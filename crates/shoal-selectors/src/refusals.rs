@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{Kind, Section};
+use crate::{Kind, Property, Section};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -73,6 +73,26 @@ pub enum Refusal {
         kind: Option<Kind>,
         word: String,
     },
+    /// A member a path names after no entity, such as `name` alone.
+    Memberless(String),
+    /// A word after an entity that names none of its members, for a kind
+    /// known before the entity resolves.
+    Member {
+        text: String,
+        kind: Option<Kind>,
+        word: String,
+    },
+    /// A word after a section that names no entry of it.
+    Entry {
+        text: String,
+        section: Section,
+        word: String,
+    },
+    /// A condition in brackets that does not read as one.
+    Predicate {
+        text: String,
+        problem: String,
+    },
 }
 
 impl fmt::Display for Refusal {
@@ -118,6 +138,32 @@ impl fmt::Display for Refusal {
                     ),
                 }
             }
+            Self::Memberless(text) => write!(
+                f,
+                "`{text}` names a member of no entity: name the entity first, as in ./{text} or s12/{text}"
+            ),
+            Self::Member { text, kind, word } => match kind {
+                None => write!(
+                    f,
+                    "`{text}`: `{word}` names no property or section; a property is {}",
+                    alternatives(&Property::ALL.map(Property::path))
+                ),
+                Some(kind) => write!(
+                    f,
+                    "`{text}`: {} {kind} holds no `{word}`; it holds {}",
+                    article(kind.noun()),
+                    members(*kind)
+                ),
+            },
+            Self::Entry {
+                text,
+                section,
+                word,
+            } => write!(
+                f,
+                "`{text}`: a path names no entry `{word}` of `{section}`, whose entries have no names; view `{section}` whole"
+            ),
+            Self::Predicate { text, problem } => write!(f, "`{text}`: {problem}"),
             Self::NoKind {
                 text,
                 number,
@@ -259,6 +305,20 @@ impl fmt::Display for Refusal {
 }
 
 impl std::error::Error for Refusal {}
+
+/// What a path may name after an entity of `kind`.
+fn members(kind: Kind) -> String {
+    let mut held: Vec<String> = (Property::of(kind).iter())
+        .map(|property| property.path())
+        .collect();
+    held.extend(
+        Section::of(kind)
+            .iter()
+            .map(|section| section.word().to_owned()),
+    );
+    held.extend(kind.steps().iter().map(|step| step.prefix().to_owned()));
+    alternatives(&held)
+}
 
 fn nouns(kinds: &[Kind]) -> String {
     let nouns: Vec<String> = (kinds.iter())

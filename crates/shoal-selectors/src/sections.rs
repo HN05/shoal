@@ -81,6 +81,16 @@ impl Section {
         }
     }
 
+    /// What names each of its entries, as `files/notes.md` or
+    /// `checkpoints/3` do; none for a section without named entries.
+    pub const fn entries(self) -> Option<&'static str> {
+        match self {
+            Self::Files | Self::Branches | Self::Jobs => Some("name"),
+            Self::Checkpoints | Self::Edits => Some("number"),
+            _ => None,
+        }
+    }
+
     pub fn of_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|section| section.word() == word)
     }
