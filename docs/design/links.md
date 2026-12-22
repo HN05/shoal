@@ -89,7 +89,13 @@ to the user.
 
 Reconcile [forge assignees](../reference/links.md#assignees-on-the-forge)
 in the background. A slow forge or failed write must leave the local link
-usable. Reconcile again if a poll sees an assignment disappear.
+usable. Reconcile again if a poll sees an assignment disappear, and store
+that request in the poll's transaction, since the committed snapshot no
+longer shows the removal. Keep other settle requests in memory, since their
+cause stays in the records. At startup, serve the stored requests and
+reconcile each issue whose records disagree on whether an agent here works
+it, including issues the agent account stays on after their space's
+removal.
 
 Record which user logins Shoal added. Remove only those and only after
 the last relevant link goes away. A queued start in the hub pool can

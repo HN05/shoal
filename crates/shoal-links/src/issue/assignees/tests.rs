@@ -416,6 +416,58 @@ async fn an_agent_starting_puts_the_agent_account_on_and_exiting_takes_it_off() 
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
 }
 
+#[tokio::test]
+async fn a_starting_daemon_settles_the_agent_assignees_a_lost_request_left() {
+    let fixture = agents().await;
+    fixture.link().await;
+    let (agents, id) = (&fixture.daemon.agents, &fixture.workspace.id);
+    let restart = || fixture.links.settle_unsettled_agents(&fixture.daemon);
+    agents.lock().unwrap().insert(id.clone());
+    restart().await;
+    assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
+    let requests = fixture.server.received().len();
+    restart().await;
+    assert_eq!(fixture.server.received().len(), requests);
+    agents.lock().unwrap().remove(id);
+    restart().await;
+    assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
+}
+
+#[tokio::test]
+async fn a_starting_daemon_serves_the_settle_request_a_poll_stored() {
+    let fixture = agents().await;
+    fixture.link_as(Actor::Agent).await;
+    fixture.assign_elsewhere(&[]);
+    let id = fixture.workspace.id.clone();
+    let stored = fixture.links.store.write(move |tx| {
+        crate::issue::agent_settles::store_request(tx, &id);
+        Ok(())
+    });
+    stored.await.unwrap();
+    let restart = || fixture.links.settle_requested_agents(&fixture.daemon);
+    restart().await;
+    assert_eq!(
+        fixture.changes(),
+        [json!(["shoal-agent"]), json!(["shoal-agent"])]
+    );
+    let requests = fixture.server.received().len();
+    restart().await;
+    assert_eq!(fixture.server.received().len(), requests);
+}
+
+#[tokio::test]
+async fn a_starting_daemon_takes_the_agent_account_off_issues_no_space_works() {
+    let fixture = agents_with(&["shoal-agent"], "").await;
+    let url = format!("http://{}/team/repo/issues/7", fixture.server.host);
+    let recorded = fixture.links.store.write(move |tx| {
+        crate::issue::agents::record_agent_assigned(tx, &url);
+        Ok(())
+    });
+    recorded.await.unwrap();
+    fixture.links.settle_unsettled_agents(&fixture.daemon).await;
+    assert_eq!(fixture.changes(), [json!([])]);
+}
+
 async fn observe_issue(
     fixture: &Fixture,
     assignees: &[&str],

@@ -145,6 +145,9 @@ fn record_baseline(
         };
         record_baseline_item(tx, id, observed, read, &mut seen)?;
     }
+    if seen.lost_assignee {
+        crate::issue::agent_settles::store_request(tx, id);
+    }
     let space = polled_space(&tx.read(), id, read.agents)?;
     let told = tell_ended(tx, &seen, &space, read)?;
     Ok(told.and(seen.follow_ups(&space)))
