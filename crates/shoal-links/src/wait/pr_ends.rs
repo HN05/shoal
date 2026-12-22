@@ -1,13 +1,11 @@
-use shoal_daemon_base::{
-    alerts::{About, NewAlert},
-    log,
-    notifications::Source,
-};
+use anyhow::Result;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_forge_types::{items::link::LinkKind, updates::UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{alerts::AlertKind, space_names::SpaceName};
+use shoal_store::{Write, tree::TrackedAgents};
 
-use crate::daemon::Daemon;
+use crate::{daemon::Records, follow_ups::FollowUps};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrEnd {
@@ -42,18 +40,19 @@ impl PrEnded {
     }
 }
 
-/// The user hears of the PR elsewhere, so space 0 takes nothing.
-pub async fn tell_coordinator(daemon: &dyn Daemon, ended: &PrEnded) {
+/// Record the notice of `ended` for the coordinator of its space in `tx`,
+/// the write that sees the end. The user hears of the PR elsewhere, so
+/// space 0 takes nothing.
+pub fn tell_coordinator(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    agents: &TrackedAgents,
+    ended: &PrEnded,
+) -> Result<FollowUps> {
     let about = About::space(&ended.name, &ended.id);
     let alert = NewAlert::shoal(AlertKind::PrEnded, about, ended.notice());
-    let told = daemon.coordinators().tell(alert, false, Source::Daemon);
-    if let Err(error) = told.await {
-        log!(
-            "coordinator of {} not told {}: {error:#}",
-            ended.id,
-            ended.url
-        );
-    }
+    let alerted = (records.alerts()).tell_coordinator_in(tx, agents, &alert, false)?;
+    Ok(FollowUps::alerted(alerted))
 }
 
 #[cfg(test)]

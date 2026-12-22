@@ -915,19 +915,95 @@ async fn a_child_agents_merged_pr_reaches_the_parents_agent_once() {
     }
     register_watch(&manager, &child.id, CHILD_PR.as_str()).await;
     let merged = snapshot("first").with_state(Some(SnapshotState::Merged));
+    let mut pending = Vec::new();
     for read in [snapshot("first"), merged.clone(), merged] {
         let observed = vec![(CHILD_PR.as_str().into(), read)];
         let follow_ups = (manager.links)
             .record_background_activity(&*manager, &child.id, observed)
             .await
             .unwrap();
-        manager.links.follow_up(&*manager, follow_ups).await;
+        pending.push(follow_ups);
     }
     let kind = crate::daemon::alerts::AlertKind::PrEnded;
+    // The polls' commits recorded the alert before any follow-up ran, as for
+    // a daemon that stops once they commit.
     let told = alerts_of(&manager, &parent.id, kind).await;
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains(CHILD_PR.as_str()), "{}", told[0]);
+    for follow_ups in pending {
+        manager.links.follow_up(&*manager, follow_ups).await;
+    }
+    assert_eq!(alerts_of(&manager, &parent.id, kind).await.len(), 1);
     assert!(alerts_of(&manager, &child.id, kind).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_merged_pr_below_a_coordinator_on_another_machine_waits_in_the_outbox() {
+    use shoal_hub::test_support::{held_calls, outbox_len, send_outbox};
+    use shoal_protocol::hub::{
+        link::Call,
+        notices::{Fallback, Notice},
+    };
+
+    let (root, manager) = manager().await;
+    let repo_path = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(repo_path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let child = manager
+        .create_workspace(&repo.id, "child".into(), None, None, None)
+        .await
+        .unwrap();
+    crate::daemon::test_support::away_on_offline_machine(&manager, None).await;
+    let (owned, away) = (child.id.clone(), SpaceId::from("away".to_owned()));
+    let parent = away.clone();
+    (manager.store)
+        .write(move |tx| shoal_store::test_support::seeds::parent(tx, &owned, &parent))
+        .await
+        .unwrap();
+    let working = crate::state::AgentState::Working;
+    (manager.agents)
+        .set_agent_state(
+            &*manager,
+            &SpaceSelector::id(&child.id),
+            working,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    register_watch(&manager, &child.id, CHILD_PR.as_str()).await;
+    let merged = snapshot("first").with_state(Some(SnapshotState::Merged));
+    for read in [snapshot("first"), merged] {
+        let observed = vec![(CHILD_PR.as_str().into(), read)];
+        let follow_ups = (manager.links)
+            .record_background_activity(&*manager, &child.id, observed)
+            .await
+            .unwrap();
+        // A daemon that stops once the poll commits runs none of them.
+        drop(follow_ups);
+    }
+
+    assert_eq!(outbox_len(&manager.store.state()), 1);
+    send_outbox(&manager.hub, &*manager).await;
+    let held = held_calls(&manager.store.state());
+    let [
+        (
+            _,
+            Call::DeliverNotice {
+                notice: Notice::Event { told, fallback },
+                ..
+            },
+        ),
+    ] = held.as_slice()
+    else {
+        panic!("{held:?}");
+    };
+    assert_eq!(told.above, away);
+    assert!(!told.for_user);
+    assert_eq!(*fallback, Fallback::Log);
 }
 
 #[tokio::test]

@@ -415,6 +415,10 @@ merges or closes unmerged. It acts on the state of its children's work, and a
 ready mark alone would leave it believing the PR still waits. Only the end of
 the PR goes up: comments, reviews and CI results are the child's agent's to
 act on. The user sees the PR's end on the forge, so space 0 takes none.
+The poll that first sees the end records the line in the transaction that
+records the end, for a coordinator on this machine or as an event in the
+hub's outbox for one on another. A later poll thus never passes an end whose
+line a stopped daemon lost.
 
 ### Stops
 

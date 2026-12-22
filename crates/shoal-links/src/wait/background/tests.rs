@@ -8,8 +8,8 @@ use super::*;
 use crate::{
     follow_ups::FollowUp,
     head_statuses::PolledHead,
-    stand_in::service,
-    wait::{conflict_cancels::Conflict, pr_ends::PrEnd},
+    stand_in::{StandInRecords, alerts::KeptAlerts, service},
+    wait::conflict_cancels::Conflict,
 };
 
 mod changes;
@@ -19,12 +19,39 @@ mod synced;
 
 const PR: &str = "https://forge.example/team/repo/pulls/1";
 
-fn unsynced(agents: &OwnAgents) -> BaselineRead<'_> {
+/// A read of the space `fix`, whose coordinator is the agent of `lead`
+/// when that space is above it.
+fn unsynced<'a>(agents: &'a OwnAgents, records: &'a dyn Records) -> BaselineRead<'a> {
     BaselineRead {
         merges: None,
         agents,
+        tracked: TrackedAgents::of(&[lead()]),
+        records,
         synced: HashMap::new(),
     }
+}
+
+fn alerting() -> StandInRecords {
+    StandInRecords {
+        alerts: Box::new(KeptAlerts::default()),
+        ..StandInRecords::default()
+    }
+}
+
+/// Records the space `lead` and puts the space `fix` below it.
+fn lead_fix(tx: &Write<'_>) -> Result<()> {
+    seeds::ready_workspace(tx, "repo", lead().as_str(), "lead")?;
+    seeds::parent(tx, &fix(), &lead())
+}
+
+/// The messages of the alerts the agent of `lead` keeps about an assigned
+/// PR's end.
+fn ends_told(state: &shoal_store::State) -> Vec<String> {
+    let kept = crate::stand_in::alerts::kept(state, Some(&lead())).into_iter();
+    let ends = kept.filter(|(kind, space, _)| {
+        *kind == shoal_protocol::alerts::AlertKind::PrEnded && space.as_ref() == Some(&fix())
+    });
+    ends.map(|(_, _, message)| message).collect()
 }
 
 async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
@@ -32,15 +59,17 @@ async fn last_read(reads: Vec<Snapshot>) -> FollowUps {
 }
 
 async fn last_read_of(relation: Relation, agents: &OwnAgents, reads: Vec<Snapshot>) -> FollowUps {
-    last_read_after(relation, agents, None, reads).await
+    last_read_after(relation, agents, None, reads).await.0
 }
 
+/// What the last of `reads` follows up with, and [`ends_told`] once they
+/// committed.
 async fn last_read_after(
     relation: Relation,
     agents: &OwnAgents,
     linked: Option<Snapshot>,
     reads: Vec<Snapshot>,
-) -> FollowUps {
+) -> (FollowUps, Vec<String>) {
     let root = tempfile::tempdir().unwrap();
     let store = shoal_store::test_support::unsynced_store_with(
         root.path().join("state.db"),
@@ -53,6 +82,7 @@ async fn last_read_after(
     let follow_ups = store.write(move |tx| {
         let id = SpaceId::from("fix");
         seeds::ready_workspace(tx, "repo", id.as_str(), "fix")?;
+        lead_fix(tx)?;
         match relation {
             Relation::Assigned => {
                 let registration = shoal_protocol::links::pr::Registration {
@@ -69,14 +99,15 @@ async fn last_read_after(
         if let Some(linked) = linked {
             start_baseline(tx, &id, PR, &linked)?;
         }
-        let mut follow_ups = FollowUps::default();
+        let (mut follow_ups, records) = (FollowUps::default(), alerting());
         for read in reads {
-            let polled = unsynced(&agents);
+            let polled = unsynced(&agents, &records);
             follow_ups = record_baseline(tx, &id, vec![(PR.into(), read)], &polled)?;
         }
         Ok(follow_ups)
     });
-    follow_ups.await.unwrap()
+    let follow_ups = follow_ups.await.unwrap();
+    (follow_ups, ends_told(&store.state()))
 }
 
 fn read(fields: Value) -> Snapshot {
@@ -105,6 +136,18 @@ fn at_base(base: char, conflict: bool) -> Snapshot {
 
 fn fix() -> SpaceId {
     SpaceId::from("fix")
+}
+
+fn lead() -> SpaceId {
+    SpaceId::from("lead")
+}
+
+/// What follows the alert of an assigned PR's end that `lead` takes.
+fn lead_alerted() -> FollowUps {
+    FollowUps::alerted(shoal_daemon_base::notifications::Alerted {
+        wakes: shoal_daemon_base::signals::Wake::Messages.into(),
+        user: false,
+    })
 }
 
 #[tokio::test]
@@ -168,32 +211,89 @@ async fn a_read_that_changes_nothing_follows_up_with_nothing() {
 async fn an_assigned_pr_closing_in_a_space_with_its_own_agent_tells_its_coordinator() {
     let agents = OwnAgents::new([fix()], []);
     let closed = pr().with_state(Some(SnapshotState::Closed));
-    let follow_ups = last_read_of(Relation::Assigned, &agents, vec![pr(), closed]).await;
-    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Closed));
-    assert_eq!(follow_ups, FollowUps::call(told));
+    let reads = vec![pr(), closed];
+    let (follow_ups, told) = last_read_after(Relation::Assigned, &agents, None, reads).await;
+    assert_eq!(follow_ups, lead_alerted());
+    assert!(
+        told.len() == 1 && told[0].contains("closed unmerged"),
+        "{told:?}"
+    );
 }
 
 #[tokio::test]
 async fn a_merge_before_the_first_background_read_counts_from_the_watchs_start() {
     let agents = OwnAgents::new([fix()], []);
     let merged = pr().with_state(Some(SnapshotState::Merged));
-    let follow_ups = last_read_after(Relation::Assigned, &agents, Some(pr()), vec![merged]).await;
-    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Merged));
+    let reads = vec![merged];
+    let (follow_ups, told) = last_read_after(Relation::Assigned, &agents, Some(pr()), reads).await;
     let synced = FollowUp::SyncRepository(RepositoryId::from("repo"));
-    assert_eq!(follow_ups, FollowUps::call(synced).then(told));
+    assert_eq!(follow_ups, FollowUps::call(synced).and(lead_alerted()));
+    assert!(told.len() == 1 && told[0].contains("merged"), "{told:?}");
+}
+
+#[tokio::test]
+async fn an_assigned_pr_ending_in_a_space_without_its_own_agent_alerts_nobody() {
+    let closed = pr().with_state(Some(SnapshotState::Closed));
+    let reads = vec![pr(), closed];
+    let none = OwnAgents::default();
+    let (follow_ups, told) = last_read_after(Relation::Assigned, &none, None, reads).await;
+    assert_eq!(follow_ups, FollowUps::default());
+    assert!(told.is_empty(), "{told:?}");
+}
+
+#[tokio::test]
+async fn a_rolled_back_poll_leaves_no_pr_end_alert() {
+    let root = tempfile::tempdir().unwrap();
+    let store = shoal_store::test_support::unsynced_store_with(
+        root.path().join("state.db"),
+        crate::migrations::TESTED,
+    )
+    .await
+    .unwrap();
+    store
+        .write(move |tx| {
+            seeds::ready_workspace(tx, "repo", fix().as_str(), "fix")?;
+            lead_fix(tx)
+        })
+        .await
+        .unwrap();
+    let failed = store
+        .write(move |tx| -> Result<()> {
+            let registration = shoal_protocol::links::pr::Registration {
+                kind: shoal_protocol::links::pr::RegistrationKind::Watch {
+                    urls: vec![PR.parse()?],
+                    merged_head: None,
+                },
+                error: None,
+            };
+            crate::pr::store_registration(tx, &fix(), Some(&registration));
+            let agents = OwnAgents::new([fix()], []);
+            let records = alerting();
+            let polled = unsynced(&agents, &records);
+            drop(record_baseline(
+                tx,
+                &fix(),
+                vec![(PR.into(), pr())],
+                &polled,
+            )?);
+            let closed = pr().with_state(Some(SnapshotState::Closed));
+            drop(record_baseline(
+                tx,
+                &fix(),
+                vec![(PR.into(), closed)],
+                &polled,
+            )?);
+            assert_eq!(ends_told(&tx.state()).len(), 1);
+            anyhow::bail!("the disk is full")
+        })
+        .await;
+    failed.unwrap_err();
+    assert!(ends_told(&store.state()).is_empty());
+    assert!(observed_item(&store.state(), &fix(), PR).is_none());
 }
 
 fn pr() -> Snapshot {
     read(json!({"kind": "pr"}))
-}
-
-fn fix_ended(end: PrEnd) -> crate::wait::pr_ends::PrEnded {
-    crate::wait::pr_ends::PrEnded {
-        id: fix(),
-        name: SpaceName::from("fix".to_owned()),
-        url: PR.to_owned(),
-        end,
-    }
 }
 
 #[test]
@@ -260,10 +360,11 @@ async fn a_space_acts_only_on_the_assigned_pr_when_it_also_follows_a_related_pr(
         .await
         .unwrap();
     let actions = fixture.store.write(move |tx| {
-        let agents = OwnAgents::new([id.clone()], []);
+        lead_fix(tx)?;
+        let (agents, records) = (OwnAgents::new([id.clone()], []), alerting());
         let poll = |read: Snapshot| {
             let observations = vec![(PR.to_owned(), read.clone()), (related.to_owned(), read)];
-            record_baseline(tx, &id, observations, &unsynced(&agents))
+            record_baseline(tx, &id, observations, &unsynced(&agents, &records))
         };
         drop(poll(at_base('b', false))?);
         drop(poll(at_base('c', true))?);
@@ -274,6 +375,5 @@ async fn a_space_acts_only_on_the_assigned_pr_when_it_also_follows_a_related_pr(
     let (conflict, merge) = actions.await.unwrap();
     assert_eq!(conflict, conflict_actions());
     let sync = FollowUp::SyncRepository(RepositoryId::from("repo"));
-    let told = FollowUp::TellPrEnded(fix_ended(PrEnd::Merged));
-    assert_eq!(merge, FollowUps::call(sync).then(told));
+    assert_eq!(merge, FollowUps::call(sync).and(lead_alerted()));
 }

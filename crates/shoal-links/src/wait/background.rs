@@ -14,19 +14,24 @@ use shoal_forge::updates::{ReviewSync, Snapshot};
 use shoal_forge_types::items::{link::Selection, reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{model::Relation, space_names::SpaceName, time::UnixTime};
-use shoal_store::tree::OwnAgents;
+use shoal_store::tree::{OwnAgents, TrackedAgents};
 
 use super::{
     activity::{Delivery, Polled},
     branch_report::BranchReport,
     followed::{followed_links, observed_item, opened_open_prs},
     merge_lookups::{MergeTarget, follow_merge},
+    pr_ends,
     records::{ObservedWriter, StoredObserved},
     sharing::Record,
     starts::PollStart,
     synced::synced_activity,
 };
-use crate::{Links, daemon::Daemon, follow_ups::FollowUps};
+use crate::{
+    Links,
+    daemon::{Daemon, Records},
+    follow_ups::FollowUps,
+};
 use seen::{PolledSpace, Seen};
 
 impl Links {
@@ -90,14 +95,17 @@ impl Links {
         // The baseline sees a merge whatever the cursor still delivers.
         let merges = self.merge_target(daemon, id, &observations).await?;
         let agents = daemon.agents().own_agents().await?;
+        let tracked = daemon.agents().tracked_agents().await;
         let synced = synced_activity(daemon, id, &observations);
-        let owned = id.to_owned();
+        let (owned, records) = (id.to_owned(), self.records.clone());
         let follow_ups = self
             .store
             .write(move |tx| {
                 let read = BaselineRead {
                     merges: merges.as_ref(),
                     agents: &agents,
+                    tracked,
+                    records: &*records,
                     synced,
                 };
                 record_baseline(tx, &owned, observations, &read)
@@ -111,6 +119,9 @@ impl Links {
 struct BaselineRead<'a> {
     merges: Option<&'a MergeTarget>,
     agents: &'a OwnAgents,
+    /// Those the daemon tracks, whose coordinators hear of a PR's end.
+    tracked: TrackedAgents,
+    records: &'a dyn Records,
     /// By the PR's URL.
     synced: HashMap<String, ReviewSync>,
 }
@@ -134,7 +145,23 @@ fn record_baseline(
         };
         record_baseline_item(tx, id, observed, read, &mut seen)?;
     }
-    Ok(seen.follow_ups(&polled_space(&tx.read(), id, read.agents)?))
+    let space = polled_space(&tx.read(), id, read.agents)?;
+    let told = tell_ended(tx, &seen, &space, read)?;
+    Ok(told.and(seen.follow_ups(&space)))
+}
+
+fn tell_ended(
+    tx: &Write<'_>,
+    seen: &Seen,
+    space: &PolledSpace,
+    read: &BaselineRead<'_>,
+) -> Result<FollowUps> {
+    let mut follow_ups = FollowUps::default();
+    for ended in seen.ended(space) {
+        let told = pr_ends::tell_coordinator(tx, read.records, &read.tracked, &ended)?;
+        follow_ups = follow_ups.and(told);
+    }
+    Ok(follow_ups)
 }
 
 fn baseline_items(state: &shoal_store::State, id: &SpaceId) -> Result<Vec<(Relation, ItemRef)>> {

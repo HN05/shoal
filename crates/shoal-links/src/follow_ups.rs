@@ -5,12 +5,7 @@ use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 
-use crate::{
-    Links,
-    daemon::Daemon,
-    head_statuses::PolledHead,
-    wait::{conflict_cancels::Conflict, pr_ends::PrEnded},
-};
+use crate::{Links, daemon::Daemon, head_statuses::PolledHead, wait::conflict_cancels::Conflict};
 
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
@@ -29,7 +24,6 @@ pub enum FollowUp {
     CancelConflictingRuns(SpaceId, Vec<Conflict>),
     StartWatches(SpaceId, Vec<ItemRef>),
     DeliverAssignment(SpaceId, ItemRef),
-    TellPrEnded(PrEnded),
     PostHeadStatuses(SpaceId, Vec<PolledHead>),
     /// Each PR's reviews belong to its workspace, not to the space that
     /// follows it.
@@ -109,9 +103,6 @@ impl Links {
             }
             FollowUp::DeliverAssignment(id, item) => {
                 self.deliver_assignment(daemon, &id, &item).await;
-            }
-            FollowUp::TellPrEnded(ended) => {
-                crate::wait::pr_ends::tell_coordinator(daemon, &ended).await;
             }
             FollowUp::PostHeadStatuses(id, heads) => {
                 self.post_polled_statuses(daemon, &id, heads).await;

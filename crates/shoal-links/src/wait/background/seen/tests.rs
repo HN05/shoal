@@ -53,9 +53,6 @@ fn everything_seen_follows_up_with_each_call_in_order() {
             id.clone(),
             vec![conflict()],
         ))
-        .then(FollowUp::TellPrEnded(
-            workspace().ended(PR.to_owned(), PrEnd::Merged),
-        ))
         .then(FollowUp::PostHeadStatuses(id.clone(), vec![head()]))
         .then(FollowUp::SyncReviews(id, vec![head()]));
     assert_eq!(seen.follow_ups(&workspace()), expected);
@@ -96,8 +93,7 @@ fn a_conflict_in_a_space_without_a_branch_cancels_nothing() {
 #[test]
 fn a_pr_that_closed_in_a_space_with_its_own_agent_tells_its_coordinator() {
     let told = workspace().ended(PR.to_owned(), PrEnd::Closed);
-    let expected = FollowUps::call(FollowUp::TellPrEnded(told));
-    assert_eq!(ended(PrEnd::Closed).follow_ups(&workspace()), expected);
+    assert_eq!(ended(PrEnd::Closed).ended(&workspace()), [told]);
 }
 
 #[test]
@@ -106,6 +102,5 @@ fn a_pr_that_ended_in_a_space_without_its_own_agent_tells_nobody() {
         own_agent: false,
         ..workspace()
     };
-    let seen = ended(PrEnd::Closed);
-    assert_eq!(seen.follow_ups(&space), FollowUps::default());
+    assert_eq!(ended(PrEnd::Closed).ended(&space), []);
 }

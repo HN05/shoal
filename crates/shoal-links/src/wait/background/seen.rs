@@ -81,11 +81,17 @@ impl Seen {
         }
     }
 
+    /// The assigned PRs that ended, which a space with an agent of its own
+    /// tells its coordinator of, since the coordinator does not receive the
+    /// space's activity.
+    pub fn ended(&self, space: &PolledSpace) -> Vec<PrEnded> {
+        let ended = self.ended.iter().filter(|_| space.own_agent);
+        (ended.map(|(url, end)| space.ended(url.clone(), *end))).collect()
+    }
+
     /// The agent account is settled again once an issue lost an assignee,
     /// since another Shoal acting as the same account may have taken it off
-    /// one an agent here works. A space with an agent of its own tells its
-    /// coordinator of each assigned PR that ended, whose activity the
-    /// coordinator does not receive.
+    /// one an agent here works.
     pub fn follow_ups(self, space: &PolledSpace) -> FollowUps {
         let mut follow_ups = FollowUps::default();
         if let Some(repository) = space.repository.clone().filter(|_| self.merged) {
@@ -100,10 +106,6 @@ impl Seen {
         if space.branch && !self.conflicts.is_empty() {
             let cancel = FollowUp::CancelConflictingRuns(space.id.clone(), self.conflicts);
             follow_ups = follow_ups.then(cancel);
-        }
-        let ended = self.ended.into_iter().filter(|_| space.own_agent);
-        for (url, end) in ended {
-            follow_ups = follow_ups.then(FollowUp::TellPrEnded(space.ended(url, end)));
         }
         if !self.heads.is_empty() {
             let sync = FollowUp::SyncReviews(space.id.clone(), self.heads.clone());
