@@ -105,5 +105,27 @@
     "state": "open",
     "title": "title 0",
     "url": "https://git.example.com/owner/repo/issues/12"
+  },
+  {
+    "assignees": [],
+    "kind": "pr",
+    "labels": [],
+    "milestone": "milestone 2",
+    "number": 20,
+    "queue": "queued",
+    "state": "open",
+    "title": "title 2",
+    "url": "https://git.example.com/owner/repo/pulls/20"
+  },
+  {
+    "assignees": [],
+    "kind": "pr",
+    "labels": [],
+    "milestone": "milestone 2",
+    "number": 21,
+    "queue": "unqueued",
+    "state": "open",
+    "title": "title 2",
+    "url": "https://git.example.com/owner/repo/pulls/21"
   }
 ]

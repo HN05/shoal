@@ -423,8 +423,8 @@
 
 # Merge PRs through a queue that tests them together on the default branch's
 # head before it moves. Shoal reads this table only from the .shoal.toml
-# committed to the default branch. No machine drives the queue yet, so PRs
-# still merge as before.
+# committed to the default branch. shoal merge then adds the label instead of
+# merging. No machine drives the queue yet, so a queued PR waits.
 # [merge.queue]
 # enabled = false
 # A PR is queued while it carries this label, added by your login.

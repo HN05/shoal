@@ -240,17 +240,17 @@ pub fn act(
     })
 }
 
-/// Carry out `action`, a merge of the PR `item` names or of the linked
-/// one, which the daemon refuses unless the merge still has the warning
-/// `confirmed` names; without it, the merge goes ahead whatever it warns
-/// about.
+/// Carry out `action`, a merge, an automatic merge or its cancellation of
+/// the PR `item` names or of the linked one. The daemon refuses a merge
+/// unless it still has the warning `confirmed` names; without it, the merge
+/// goes ahead whatever it warns about.
 pub async fn merge(
     daemon: &impl Daemon,
     target: RepoTarget,
     item: Option<ItemInput>,
     action: Action,
     confirmed: Option<shoal_protocol::model::ConfirmedWarning>,
-) -> Result<Item> {
+) -> Result<shoal_protocol::links::pull_merge::PullMerge> {
     let method = ItemMethod::ItemAction {
         target,
         kind: ItemKind::Pr,

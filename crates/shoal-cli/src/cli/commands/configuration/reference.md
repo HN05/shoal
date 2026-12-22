@@ -1748,11 +1748,16 @@ commit status context that `checks` names has succeeded on that commit, the
 default branch fast-forwards to it. A batch that fails is split in half, and
 a PR whose own batch fails leaves the queue.
 
-Shoal reads `[merge.queue]` only from the `.shoal.toml` committed to the
-default branch, so every machine drives the queue alike.
+Shoal reads `[merge.queue]`, and the `[merge] method` the queue replays by,
+only from the `.shoal.toml` committed to the default branch, as this machine
+last fetched it, so every machine drives the queue alike.
 
-No machine drives the queue yet: Shoal checks these options, and PRs still
-merge as before until the queue's driver,
+With the queue on, `shoal merge` of a PR adds `label` with your login instead
+of merging. See
+[merges through the queue](../../../../../../docs/reference/issues.md#through-the-merge-queue).
+
+No machine drives the queue yet: a queued PR keeps its label and waits until
+the queue's driver,
 [#6171](https://git.henriknordvik.com/HN05/shoal/issues/6171), lands. See
 [the merge queue](../../../../../../docs/design/links.md#the-merge-queue).
 

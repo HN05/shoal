@@ -17,7 +17,9 @@ Issues, CI runs and reviews do not merge.
 Without an item, `shoal merge` decides from the space's links:
 
 - A space with one open PR linked as assigned or opened merges it on the forge
-  as an [item action](issues.md#merge-a-pr).
+  as an [item action](issues.md#merge-a-pr), or
+  [queues it](issues.md#through-the-merge-queue) in a repository with the
+  merge queue on.
 - A space with several such PRs is refused, and the refusal names them.
 - A chat without one is refused.
 - A workspace without one merges its recorded branch into the default branch

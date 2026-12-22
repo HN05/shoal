@@ -1048,9 +1048,9 @@ fn changes_use_the_agent_account_and_merges_the_users() {
             "item"
         );
         let merged = act(json!({"action": "merge", "method": "rebase", "delete_branch": false}));
-        assert_eq!(merged["type"], "item", "{merged}");
+        assert_eq!(merged["type"], "pull_merge", "{merged}");
         let cancelled = act(json!({"action": "cancel_auto_merge"}));
-        assert_eq!(cancelled["type"], "item", "{cancelled}");
+        assert_eq!(cancelled["type"], "pull_merge", "{cancelled}");
         let auth: Vec<_> = fixture
             .requests()
             .into_iter()
@@ -6439,7 +6439,7 @@ fn checkout_merges_go_out_without_the_agent_account() {
     let repository = fixture.space(&fixture.id("topic"))["repository_id"].clone();
     let merged = fixture.request(json!({"item_action": {"checkout": repository, "kind": "pr",
         "item": "8", "action": {"action": "merge", "method": "rebase", "delete_branch": false}}}));
-    assert_eq!(merged["type"], "item", "{merged}");
+    assert_eq!(merged["type"], "pull_merge", "{merged}");
     assert_eq!(writes(&fixture)[0][0], format!("POST {endpoint}/merge"));
 }
 

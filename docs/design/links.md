@@ -817,6 +817,41 @@ holds the whole design. No daemon stores the queue's state. The forge holds it:
   once every context in `[merge.queue] checks` succeeded, and failed once one
   failed.
 
+### Queueing a PR
+
+Every machine must read the same queue, so Shoal reads `[merge.queue]` and
+`[merge] method` only from the repository config on the remote default branch,
+as the checkout last fetched it. A workspace's own file or a machine's local
+config would let an agent's branch turn the queue off for its own merge.
+Until a fetch records which branch is the default, a merge looks it up on the
+remote and is refused when that fails, so an unknown branch never lets a merge
+pass the queue. Status lines read no queue until then.
+
+`shoal merge` of a PR, and `--auto`, add the label instead of merging, and
+`--cancel-auto` removes it. Decision: the daemon adds the label with the
+user's login, whoever asks, since the queue counts only that login's label. An
+agent's merge still passes its `merge` permission first, bound to the PR's
+head, and the label goes on only while the head is the approved one. Shoal
+reads the head again once the label is on, and takes the label off and fails
+when a push moved it meanwhile. A label carries no method, message or branch
+deletion, so a merge that asks for one the queue would not apply is refused
+rather than dropped.
+
+Adding a label the PR carries records no new addition, so a label that should
+count again must come off first. A PR keeps its label, and with it its place in
+the queue, only while the label counts and the forge's timeline shows it was
+added at the PR's current head. A label another login added, one a later push
+outdated, or one whose head the forge cannot tell comes off, then goes on again
+with the user's login. A push resets the PR's place, since the queue would
+otherwise test a head nobody approved at that place.
+
+Only an open, ready PR into the default branch joins the queue, since the
+queue merges into the default branch alone. A forge must offer every
+capability in `merge_queue::CAPABILITIES`, the one list the driver checks too,
+or `shoal merge` refuses and names the one it lacks, rather than leave a label
+for a queue that never runs. `--cancel-auto` takes the label
+off any PR, so a PR that left those conditions can still leave the queue.
+
 ### The decision
 
 A pure function in `shoal-links`, `merge_queue::decide`, takes a snapshot of

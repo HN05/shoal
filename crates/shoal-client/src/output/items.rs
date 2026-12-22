@@ -125,7 +125,7 @@ crate::output::one_of! {
 
 crate::output::one_of! {
     pub enum Merged {
-        Item(crate::forge::items::item::Item),
+        Pr(shoal_protocol::links::pull_merge::PullMerge),
         Branch(shoal_protocol::model::MergedBranch),
     }
 }

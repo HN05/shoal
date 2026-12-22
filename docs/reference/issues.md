@@ -594,6 +594,48 @@ whether it may. A request binds:
 With `"propose"`, a later commit, another method or another message needs
 another approval.
 
+### Through the merge queue
+
+In a repository whose committed config turns on
+[the merge queue](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#the-merge-queue), `shoal merge` and `--auto` queue the PR instead of
+merging it. Shoal adds the queue's label with your login, since the queue
+counts only that login's label, and prints `PR queued`. `--cancel-auto`
+removes the label and prints `PR left the queue`. A PR the queue already holds
+at its current head keeps its label and its place. Otherwise the label comes
+off and goes on again with your login, which puts the PR at the end of the
+queue: when someone else added it, when the PR was pushed since, or when the
+forge cannot tell which head it covers.
+
+Only an open PR that is not a draft and merges into the default branch joins
+the queue. Shoal refuses any other, saying what to do instead. It also refuses
+to queue a PR on a forge that cannot run the queue, such as GitHub, GitLab or
+Bitbucket, naming what the forge lacks. `--cancel-auto` takes the label off any
+PR, on any forge.
+
+Shoal reads the queue's settings from the `.shoal.toml` on the default branch
+as this machine last fetched it, never from a workspace's file or a local
+config.
+
+An agent's merge asks for approval as above, bound to the PR's head. Once
+approved, Shoal adds the label with your login, and refuses while the PR's head
+is another commit than the approved one. A push while the label goes on takes
+the label off again, and the merge fails naming both commits.
+
+A label carries no merge options, so `shoal merge` refuses these in a queue
+repository:
+
+- `-X` with another method than `[merge] method`, by which the queue replays
+  every PR,
+- `--message`, since the queue keeps the message its replay gives,
+- `--delete-branch`, since the queue deletes a PR's branch when the
+  repository's merges do.
+
+The question about [files changed on both sides](#files-changed-on-both-sides)
+comes before the label as before a merge.
+
+No machine drives the queue yet, so a queued PR keeps its label and waits until
+[#6171](https://git.henriknordvik.com/HN05/shoal/issues/6171) lands.
+
 ## Revert a PR
 
 ```sh

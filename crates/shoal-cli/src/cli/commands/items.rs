@@ -34,7 +34,7 @@ use self::{
     list::list,
     open::{open_issue, open_pr, pull_options},
 };
-pub(super) use actions::{act, act_in, report};
+pub(super) use actions::{act, act_in};
 pub(crate) use content::read_body;
 pub(super) use context::{
     current_context, in_context, named_repository, select_item_target, select_repo_context,

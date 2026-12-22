@@ -114,11 +114,7 @@ pub(in crate::cli::commands) async fn act_in<C: Prints<Item>>(
     report(ctx, item, outcome)
 }
 
-pub(in crate::cli::commands) fn report<C: Prints<Item>>(
-    ctx: &CommandContext<C>,
-    item: Item,
-    outcome: &str,
-) -> Result<i32> {
+fn report<C: Prints<Item>>(ctx: &CommandContext<C>, item: Item, outcome: &str) -> Result<i32> {
     ctx.emit(&format!("{outcome}: {}", item.url), item)?;
     Ok(0)
 }

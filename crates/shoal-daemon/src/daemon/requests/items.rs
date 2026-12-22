@@ -18,6 +18,7 @@ use crate::{
     protocol::{self, Body, ItemContext, ItemMethod, RepoTarget, ViewPiece},
 };
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_links::actions::changes_merge;
 use shoal_protocol::space_names::SpaceSelector;
 
 #[cfg(test)]
@@ -181,20 +182,26 @@ pub(super) async fn handle(
                 ))
                 .await?;
             }
-            Body::Item(match confirmed {
-                Some(confirmed) => {
+            match confirmed {
+                Some(confirmed) => Body::PullMerge(
                     (manager
                         .links
                         .confirmed_merge(&**manager, &target, item, action, &confirmed, caller))
-                    .await?
-                }
-                None => {
+                    .await?,
+                ),
+                None if changes_merge(&action) => Body::PullMerge(
+                    (manager
+                        .links
+                        .merge_pull(&**manager, &target, item, action, caller))
+                    .await?,
+                ),
+                None => Body::Item(
                     (manager
                         .links
                         .item_action(&**manager, &target, kind, item, action, caller))
-                    .await?
-                }
-            })
+                    .await?,
+                ),
+            }
         }
         ItemMethod::MergeWarning { target, item } => {
             // Before the question, which a merge its gate refuses never asks.

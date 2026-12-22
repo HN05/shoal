@@ -48,7 +48,7 @@ pub(super) fn acting(args: &MergeArgs) -> Option<Acting> {
 }
 
 fn merging_pr(item: Option<ItemInput>, args: &MergeArgs) -> Acting {
-    let action = pull::action(args).0;
+    let action = pull::action(args);
     crate::cli::commands::items::in_context(move |target| {
         crate::client::items::act(target, ItemKind::Pr, item.clone(), action.clone())
     })

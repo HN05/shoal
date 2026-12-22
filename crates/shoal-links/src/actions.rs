@@ -88,6 +88,10 @@ impl Links {
         action: Action,
         caller: &Caller,
     ) -> Result<Item> {
+        if changes_merge(&action) {
+            let merged = self.merge_pull(daemon, target, input, action, caller);
+            return Ok(merged.await?.item);
+        }
         action.validate(kind)?;
         let targeted = self.target_item(daemon, target, input, kind, Access::Change, caller);
         let (target, item) = targeted.await?;
@@ -96,7 +100,7 @@ impl Links {
         (self.targeted_item_action(daemon, &target, kind, &item, action, caller)).await
     }
 
-    async fn targeted_item_action(
+    pub(crate) async fn targeted_item_action(
         &self,
         daemon: &dyn Daemon,
         target: &ForgeTarget,
@@ -460,10 +464,16 @@ fn own_state(action: &Action) -> bool {
 }
 
 fn users_decision(action: &Action) -> bool {
-    match action {
-        Action::Merge { .. } | Action::AutoMerge { .. } | Action::CancelAutoMerge => true,
-        _ => has_verdict(action),
-    }
+    changes_merge(action) || has_verdict(action)
+}
+
+/// A merge, an automatic merge or its cancellation, which a merge queue
+/// takes instead of the forge.
+pub fn changes_merge(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Merge { .. } | Action::AutoMerge { .. } | Action::CancelAutoMerge
+    )
 }
 
 fn has_verdict(action: &Action) -> bool {

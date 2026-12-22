@@ -343,6 +343,7 @@ response_bodies! {
     Inspection(Inspection),
     CopyOrigin(super::CopyOrigin),
     Item(crate::forge::items::item::Item),
+    PullMerge(crate::links::pull_merge::PullMerge),
     Items(Vec<crate::forge::items::item::Item>),
     ApiResponse(Vec<String>),
     Downloaded(Vec<DownloadPiece>),

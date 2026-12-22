@@ -101,6 +101,8 @@ pub enum ItemMethod {
         target: RepoTarget,
         item: Option<crate::forge::items::reference::ItemInput>,
     },
+    /// Answered with `pull_merge` for a merge, an automatic merge or its
+    /// cancellation, and with `item` for other actions.
     ItemAction {
         #[serde(flatten)]
         target: RepoTarget,

@@ -75,7 +75,7 @@ impl Links {
     }
 }
 
-async fn target_repository(
+pub(crate) async fn target_repository(
     daemon: &dyn Daemon,
     forges: &ForgeAccess,
     target: &ForgeTarget,

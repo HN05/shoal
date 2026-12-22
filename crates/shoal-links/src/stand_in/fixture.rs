@@ -98,6 +98,20 @@ impl Fixture {
         git(&self.checkout, &["remote", "add", "origin", url]);
     }
 
+    /// Record that the remote default branch was last fetched at `commit`.
+    pub fn fetched_default(&self, commit: &str) {
+        git(
+            &self.checkout,
+            &["update-ref", "refs/remotes/origin/main", commit],
+        );
+        let head = [
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ];
+        git(&self.checkout, &head);
+    }
+
     pub async fn workspace(&mut self, id: &str, branch: &str) -> Workspace {
         let path = self.root.path().join(id);
         let added = [

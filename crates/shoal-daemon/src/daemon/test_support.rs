@@ -27,6 +27,16 @@ pub mod overload;
 pub(crate) mod readers;
 pub(crate) mod seeds;
 
+/// Add the remote `origin` at `url`, which no test reaches, and record its
+/// default branch `main` at `repo`'s HEAD as a fetch would.
+#[cfg(test)]
+pub(crate) fn add_origin(repo: &std::path::Path, url: &str) {
+    git(repo, &["remote", "add", "origin", url]);
+    git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let head = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main"];
+    git(repo, &["symbolic-ref", head[0], head[1]]);
+}
+
 /// Record the simulator lease `name` of `workspace` on the device `udid`,
 /// which `acquirer` acquired, as a simulator demo's preset leases it.
 /// Releasing one with a device reads it with simctl.

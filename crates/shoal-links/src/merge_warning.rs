@@ -5,19 +5,21 @@ use shoal_forge_types::{
     ForgeRepo,
     items::{
         action::Action,
-        item::Item,
         link::ItemKind,
         reference::{ItemInput, ItemRef},
     },
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
+    links::pull_merge::{PullMerge, QueueChange},
     model::{ChangedOnBothSides, ConfirmedWarning, MergeWarning},
     protocol::RepoTarget,
 };
 use shoal_refs::CommitId;
 
-use crate::{Links, actions::configure_merge, daemon::Daemon, place::Access};
+use crate::{
+    Links, actions::configure_merge, daemon::Daemon, place::Access, pull_merge::queue_change,
+};
 
 impl Links {
     pub async fn merge_warning(
@@ -58,7 +60,7 @@ impl Links {
         action: Action,
         confirmed: &ConfirmedWarning,
         caller: &Caller,
-    ) -> Result<Item> {
+    ) -> Result<PullMerge> {
         ensure!(action.merges(), "only a merge confirms a merge warning");
         let pull = self.context_pull(daemon, target, input, Access::Read, Caller::root());
         let (_, url) = pull.await?;
@@ -68,7 +70,7 @@ impl Links {
             "the merge warning changed since you confirmed the merge; run shoal merge again"
         );
         let input = Some(url.into());
-        (self.item_action(daemon, target, ItemKind::Pr, input, action, caller)).await
+        (self.merge_pull(daemon, target, input, action, caller)).await
     }
 
     pub async fn bind_merge(
@@ -81,7 +83,22 @@ impl Links {
     ) -> Result<String> {
         let item = self.target_item(daemon, target, input, ItemKind::Pr, Access::Change, caller);
         let (target, url) = item.await?;
-        configure_merge(daemon, target.own_place(), action).await?;
+        let queue = self.merge_queue(daemon, &target).await?;
+        let terms = match &queue {
+            Some(queue) => {
+                if queue_change(action, queue)? == QueueChange::Queued {
+                    let head = self.queueable_head(&target, &url, queue).await?;
+                    if action.merge_head().is_none() {
+                        action.bind_merge_head(head);
+                    }
+                }
+                " through the merge queue".to_owned()
+            }
+            None => {
+                configure_merge(daemon, target.own_place(), action).await?;
+                merge_terms(action)
+            }
+        };
         if action.merges() && action.merge_head().is_none() {
             let forge = target.into_forge()?;
             let pull = forge
@@ -91,11 +108,7 @@ impl Links {
             action.bind_merge_head(head);
         }
         let at = (action.merge_head()).map_or_else(String::new, |head| format!(" at {head}"));
-        Ok(format!(
-            "{} {url}{at}{}",
-            action.name(),
-            merge_terms(action)
-        ))
+        Ok(format!("{} {url}{at}{terms}", action.name()))
     }
 
     pub async fn context_pull(

@@ -8,7 +8,7 @@ use crate::{
     daemon::{
         Manager,
         scope::{Caller, Scoped},
-        test_support::{configure, git, manager, repository},
+        test_support::{configure, manager, repository},
     },
     forge::items::{
         action::{Action, MergeMethod},
@@ -74,15 +74,7 @@ impl Fixture {
             ),
         )
         .await;
-        git(
-            &repo,
-            &[
-                "remote",
-                "add",
-                "origin",
-                &format!("http://{host}/team/repo"),
-            ],
-        );
+        crate::daemon::test_support::add_origin(&repo, &format!("http://{host}/team/repo"));
         Self {
             _root: root,
             server,

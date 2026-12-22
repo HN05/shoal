@@ -13,6 +13,7 @@ pub mod approved_push;
 pub mod issue;
 pub mod label;
 pub mod pr;
+pub mod pull_merge;
 pub mod pull_opening;
 pub mod revert;
 

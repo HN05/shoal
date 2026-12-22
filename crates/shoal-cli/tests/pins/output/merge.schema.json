@@ -6,68 +6,6 @@
     "CommitId": {
       "type": "string"
     },
-    "Item": {
-      "properties": {
-        "assignees": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "kind": {
-          "$ref": "#/$defs/ItemKind"
-        },
-        "labels": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "milestone": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "number": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "pr": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PrSummary"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "state": {
-          "$ref": "#/$defs/ItemState"
-        },
-        "title": {
-          "type": "string"
-        },
-        "url": {
-          "$ref": "#/$defs/ItemRef"
-        }
-      },
-      "required": [
-        "kind",
-        "number",
-        "url",
-        "title",
-        "state",
-        "labels",
-        "assignees",
-        "milestone"
-      ],
-      "type": "object"
-    },
     "ItemKind": {
       "enum": [
         "issue",
@@ -176,6 +114,78 @@
       ],
       "type": "object"
     },
+    "PullMerge": {
+      "properties": {
+        "assignees": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ItemState"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/ItemRef"
+        }
+      },
+      "required": [
+        "kind",
+        "number",
+        "url",
+        "title",
+        "state",
+        "labels",
+        "assignees",
+        "milestone"
+      ],
+      "type": "object"
+    },
     "PulledBranch": {
       "properties": {
         "branch": {
@@ -209,6 +219,18 @@
       ],
       "type": "object"
     },
+    "QueueChange": {
+      "oneOf": [
+        {
+          "const": "queued",
+          "type": "string"
+        },
+        {
+          "const": "unqueued",
+          "type": "string"
+        }
+      ]
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -219,7 +241,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
-      "$ref": "#/$defs/Item"
+      "$ref": "#/$defs/PullMerge"
     },
     {
       "$ref": "#/$defs/MergedBranch"

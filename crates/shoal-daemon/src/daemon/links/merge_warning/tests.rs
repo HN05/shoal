@@ -191,10 +191,7 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
         .repository(workspace.repository_id())
         .await
         .unwrap();
-    crate::daemon::test_support::git(
-        &checkout.path,
-        &["remote", "add", "origin", "https://github.com/team/repo"],
-    );
+    crate::daemon::test_support::add_origin(&checkout.path, "https://github.com/team/repo");
     let context = RepoTarget::from(crate::protocol::ItemContext::space(SpaceSelector::id(
         &workspace.id,
     )));
@@ -306,7 +303,7 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
         .await
         .unwrap();
     let origin = format!("http://{host}/team/repo");
-    crate::daemon::test_support::git(&checkout.path, &["remote", "add", "origin", &origin]);
+    crate::daemon::test_support::add_origin(&checkout.path, &origin);
     let first = format!("http://{host}/team/repo/pulls/1");
     let id_of_first = workspace.id.clone();
     let linked = manager.store.write(move |tx| {
@@ -391,7 +388,7 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
     )
     .await;
     let origin = format!("http://{host}/team/repo");
-    crate::daemon::test_support::git(&repo, &["remote", "add", "origin", &origin]);
+    crate::daemon::test_support::add_origin(&repo, &origin);
     let context = RepoTarget::from(crate::protocol::ItemContext::space(SpaceSelector::id(
         &workspace.id,
     )));
