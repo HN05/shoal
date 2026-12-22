@@ -153,8 +153,8 @@ pass on the current head. Leave merging to the user. Wait for the merge commit's
 ### Terminal recordings
 
 For terminal output changes, record an MP4 in the development sandbox with
-`python3 scripts/record.py <tape>`. Keep files under `target/`. Watch the
-video at a typical terminal width and attach it with `shoal send pr<N> --attach`.
+`python3 scripts/record.py <tape>`. Watch the video at a typical terminal
+width and attach it with `shoal send pr<N> --attach`.
 For interactive changes, offer a sandboxed demo with
 `shoal demo start shoal -- python3 scripts/demo.py`.
 
