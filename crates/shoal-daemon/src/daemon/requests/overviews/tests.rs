@@ -67,3 +67,17 @@ async fn the_named_repository_wins_over_one_with_the_same_item_number() {
     let named = in_repository(&manager, Selector::parse("pr42").unwrap(), None);
     assert_eq!(named.await.unwrap(), Selector::parse("pr42").unwrap());
 }
+
+#[test]
+fn a_missing_entry_names_the_first_entries_and_counts_the_rest() {
+    let selector = Selector::parse("s12").unwrap();
+    let held: Vec<String> = (1..=25).map(|number| number.to_string()).collect();
+    let message = missing_entry(selector, Section::Edits, "99", &held).to_string();
+    assert!(message.contains(", 20 and 5 more"), "{message}");
+    assert!(
+        message.contains("`shoal view s12/edits` lists"),
+        "{message}"
+    );
+    let message = missing_entry(selector, Section::Edits, "99", &held[..2]).to_string();
+    assert!(message.ends_with("it holds 1, 2"), "{message}");
+}

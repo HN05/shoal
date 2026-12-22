@@ -49,6 +49,11 @@ pub(super) async fn show(
         None => None,
     };
     let palette = Palette::stdout(ctx.json);
+    let part = crate::client::overviews::SectionPart {
+        entry: None,
+        limit: page.limit,
+        after: page.after,
+    };
     match shown.section {
         None => {
             let overview =
@@ -72,8 +77,7 @@ pub(super) async fn show(
                 Section::Sessions,
                 context,
                 repository,
-                page.limit,
-                page.after,
+                part,
             );
             let Content::Sessions(agent) = content.await? else {
                 bail!("the daemon answered a session section with another section");
@@ -87,7 +91,7 @@ pub(super) async fn show(
         }
         Some(section) => {
             let content = crate::client::overviews::section(
-                &ctx.paths, selector, section, context, repository, page.limit, page.after,
+                &ctx.paths, selector, section, context, repository, part,
             );
             ctx.show(content.await?, |content| {
                 for line in sections::lines(content, palette) {

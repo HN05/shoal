@@ -28,10 +28,13 @@ pub enum OverviewMethod {
     },
     /// The section `section` of the entity `selector` names: at most
     /// `limit` entries of a log, or files of a diff, those of a diff after
-    /// the path `after`. Answers with [`super::Body::Section`].
+    /// the path `after`, or only its entry `entry`. Answers with
+    /// [`super::Body::Section`].
     ViewSection {
         selector: Selector,
         section: Section,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<SpaceSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

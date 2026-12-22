@@ -24,25 +24,33 @@ pub async fn overview(
     Ok(*overview)
 }
 
-/// The section `section` of the entity `selector` names: at most `limit`
+/// What a section read holds: only the entry `entry`, or at most `limit`
 /// entries of a log or files of a diff, those of a diff after the path
 /// `after`.
+#[derive(Debug, Clone, Default)]
+pub struct SectionPart {
+    pub entry: Option<String>,
+    pub limit: Option<u32>,
+    pub after: Option<String>,
+}
+
+/// The part `part` of the section `section` of the entity `selector` names.
 pub async fn section(
     daemon: &impl Daemon,
     selector: Selector,
     section: Section,
     space: Option<SpaceSelector>,
     repository: Option<shoal_protocol::repository::Selector>,
-    limit: Option<u32>,
-    after: Option<String>,
+    part: SectionPart,
 ) -> Result<Content> {
     let method = OverviewMethod::ViewSection {
         selector,
         section,
+        entry: part.entry,
         space,
         repository,
-        limit,
-        after,
+        limit: part.limit,
+        after: part.after,
     };
     let content: Box<Content> = request(daemon, method).await?;
     Ok(*content)

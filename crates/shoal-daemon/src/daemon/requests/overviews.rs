@@ -7,6 +7,7 @@ use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
+use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::sections::{Content, Overview, SectionSummary, SpaceFields, Summary};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{
@@ -66,6 +67,7 @@ pub(super) async fn handle(
         OverviewMethod::ViewSection {
             selector,
             section,
+            entry,
             space,
             repository,
             limit,
@@ -76,9 +78,33 @@ pub(super) async fn handle(
             let context = context.await?;
             let reads = Reads::of(manager, caller, context.as_ref(), selector).await?;
             let page = SectionPage { limit, after };
-            Body::Section(Box::new(reads.section(section, &page).await?))
+            let content = reads.section(section, &page).await?;
+            let content = match entry {
+                Some(name) => (content.entry(&name))
+                    .map_err(|held| missing_entry(selector, section, &name, &held))?,
+                None => content,
+            };
+            Body::Section(Box::new(content))
         }
     }))
+}
+
+/// How many entries a refusal of a missing one names.
+const NAMED_ENTRIES: usize = 20;
+
+fn missing_entry(selector: Selector, section: Section, name: &str, held: &[String]) -> Refusal {
+    let whole = format!("{selector}/{section}");
+    let held = match held {
+        [] => "it holds none".to_owned(),
+        held if held.len() <= NAMED_ENTRIES => format!("it holds {}", held.join(", ")),
+        held => format!(
+            "it holds {} and {} more, which `shoal view {whole}` lists",
+            held[..NAMED_ENTRIES].join(", "),
+            held.len() - NAMED_ENTRIES
+        ),
+    };
+    let message = format!("{whole} holds no entry `{name}`; {held}");
+    Refusal::new(Reason::NotFound, message)
 }
 
 /// The item `selector` names in the registered repository `repository`

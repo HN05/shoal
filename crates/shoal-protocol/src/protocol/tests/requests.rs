@@ -116,7 +116,7 @@ const REQUESTS: &[&str] = &[
     r#"{"edit_labels":{"target":{"repository":12},"change":{"add":["ios"],"remove":["mobile"]},"space":null,"directory":"/repo"}}"#,
     r#"{"view_labels":{"query":{"target":"r:ios/s"},"space":"3","directory":null}}"#,
     r#"{"view_overview":{"selector":"s12","space":"3"}}"#,
-    r#"{"view_section":{"selector":"s12","section":"diff","space":"3","limit":50,"after":"src/a.rs"}}"#,
+    r#"{"view_section":{"selector":"s12","section":"diff","entry":"src/a.rs","space":"3","limit":50,"after":"src/a.rs"}}"#,
     r#"{"watch_space_events":{"since":4,"follow":true}}"#,
     r#"{"space_log":{"space":"fix","filter":"entries","limit":50}}"#,
     r#""stop_targets""#,

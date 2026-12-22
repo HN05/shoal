@@ -20,6 +20,7 @@ pub use diffs::{DiffPage, FilePatch};
 pub use space_fields::{Setup, SpaceFields, WorktreeFields};
 
 mod diffs;
+mod entries;
 mod space_fields;
 mod space_status;
 mod summaries;
