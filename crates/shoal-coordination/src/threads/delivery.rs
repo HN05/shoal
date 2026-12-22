@@ -136,7 +136,7 @@ pub(super) fn deliver(
             let files = post.map(|post| post.files.clone()).unwrap_or_default();
             let told = told_elsewhere(thread, id, texts, files);
             match outside.notices().record_event(tx, told, Fallback::User)? {
-                Some(recorded) => *follow_ups = std::mem::take(follow_ups).and(recorded),
+                Some(wake) => follow_ups.add_wake(wake),
                 None => crate::log!(
                     "thread {} not delivered to {id}: this machine joined no network",
                     thread.number.thread()

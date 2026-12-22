@@ -339,7 +339,7 @@ pub trait NoticeRecords: Send + Sync {
         tx: &shoal_store::Write<'_>,
         told: shoal_protocol::hub::routing::Told,
         fallback: shoal_protocol::hub::notices::Fallback,
-    ) -> Result<Option<crate::follow_ups::FollowUps>>;
+    ) -> Result<Option<shoal_daemon_base::signals::Wake>>;
 }
 
 pub trait Records: Send + Sync {

@@ -127,6 +127,27 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
     alerts::delete(tx, retracted.map(|kept| kept.id))
 }
 
+/// Who an alert of Shoal's goes to: the coordinator of the space it names,
+/// as an event from `Some` source, when its kind goes up the tree, or else
+/// the user alone.
+pub fn goes_up(alert: &NewAlert) -> Option<Source> {
+    alert
+        .kind
+        .coordination()
+        .filter(|_| alert.about.name.is_some())
+}
+
+/// What follows an alert recorded in the transaction of another change,
+/// once that change commits.
+#[must_use]
+#[derive(Debug, Default, PartialEq)]
+pub struct Alerted {
+    /// Such as the messages of the agent that took it, or the hub's outbox.
+    pub wakes: crate::signals::Wakes,
+    /// Whether space 0 took a new alert, for [`Notifications::recorded`].
+    pub user: bool,
+}
+
 /// What tells a space's coordinator, the nearest party above it with an
 /// agent, which space 0, the user, ends, about an event.
 #[interface]
@@ -267,9 +288,7 @@ impl Notifications {
     /// stands for; where it went. A coordinating agent receives the files
     /// the space sent as the alert's attached files.
     pub async fn record(&self, coordinators: &dyn Coordinators, alert: NewAlert) -> Result<Sent> {
-        if let Some(source) = alert.kind.coordination()
-            && alert.about.name.is_some()
-        {
+        if let Some(source) = goes_up(&alert) {
             return coordinators.tell(alert, true, source).await;
         }
         let id = self.record_for_user(alert).await?;

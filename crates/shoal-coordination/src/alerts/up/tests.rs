@@ -204,3 +204,45 @@ async fn space_0_takes_what_no_network_carries_up() {
         .unwrap();
     assert!(sent.user && !sent.passed_up, "{sent:?}");
 }
+
+/// Record `alert`, one of Shoal's, in one write, which returns what it
+/// sent and left to follow.
+async fn notify(fixture: &Fixture, alert: NewAlert) -> Result<(Sent, Alerted)> {
+    let agents = fixture.daemon.agents.tracked_agents().await;
+    let records = fixture.daemon.clone();
+    (fixture.store())
+        .write(move |tx| notify_in(tx, &*records, &agents, alert))
+        .await
+}
+
+#[tokio::test]
+async fn a_shoal_alert_goes_up_by_its_kind_or_else_to_the_user() {
+    let fixture = Fixture::new().await;
+    let top = fixture.workspace("top", None).await;
+    let child = fixture.workspace("child", Some(&top.id)).await;
+    fixture.run_agent(&top.id);
+    let about = || About::space(&child.name, &child.id);
+    let exited = NewAlert::shoal(AlertKind::AgentExited, about(), "Exited".into());
+    let (sent, alerted) = notify(&fixture, exited).await.unwrap();
+    assert!(sent.alerts.len() == 1 && !sent.user, "{sent:?}");
+    let messages = Alerted {
+        wakes: Wake::Messages.into(),
+        user: false,
+    };
+    assert_eq!(alerted, messages);
+    assert_eq!(fixture.queued(&top.id).await, ["Exited"]);
+
+    let blocked = NewAlert::shoal(AlertKind::RecoveryBlocked, about(), "Blocked".into());
+    let (sent, alerted) = notify(&fixture, blocked).await.unwrap();
+    assert!(sent.user, "{sent:?}");
+    assert_eq!(
+        alerted,
+        Alerted {
+            user: true,
+            ..Alerted::default()
+        }
+    );
+    assert_eq!(fixture.queued(&top.id).await, ["Exited"]);
+    let listed = fixture.notifications.list(false, 10).await.unwrap();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+}

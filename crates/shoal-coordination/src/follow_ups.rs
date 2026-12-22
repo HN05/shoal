@@ -60,6 +60,16 @@ impl FollowUps {
     }
 }
 
+impl From<shoal_daemon_base::notifications::Alerted> for FollowUps {
+    fn from(alerted: shoal_daemon_base::notifications::Alerted) -> Self {
+        Self {
+            wakes: alerted.wakes,
+            user_alerted: alerted.user,
+            calls: Vec::new(),
+        }
+    }
+}
+
 impl Coordination {
     /// The wakes go first, so a slow call, such as one to another machine,
     /// delays no wait here.

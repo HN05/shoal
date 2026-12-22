@@ -5,7 +5,7 @@ use shoal_daemon_base::signals::Wake;
 use shoal_protocol::hub::{notices::Fallback, routing::Told};
 use shoal_store::Write;
 
-use crate::{daemon::NoticeRecords, follow_ups::FollowUps};
+use crate::daemon::NoticeRecords;
 
 /// The events a machine records for its hub, which holds none while it
 /// joined no network.
@@ -22,16 +22,11 @@ impl Outbox {
 }
 
 impl NoticeRecords for Outbox {
-    fn record_event(
-        &self,
-        _: &Write<'_>,
-        told: Told,
-        fallback: Fallback,
-    ) -> Result<Option<FollowUps>> {
+    fn record_event(&self, _: &Write<'_>, told: Told, fallback: Fallback) -> Result<Option<Wake>> {
         if self.alone {
             return Ok(None);
         }
         self.events.lock().unwrap().push((told, fallback));
-        Ok(Some(FollowUps::wake(Wake::HubOutbox)))
+        Ok(Some(Wake::HubOutbox))
     }
 }

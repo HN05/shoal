@@ -72,14 +72,7 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
 }
 
 impl shoal_coordination::daemon::NoticeRecords for NoticeWriter {
-    fn record_event(
-        &self,
-        tx: &Write<'_>,
-        told: Told,
-        fallback: Fallback,
-    ) -> Result<Option<shoal_coordination::follow_ups::FollowUps>> {
-        Ok(self
-            .record(tx, Notice::Event { told, fallback })?
-            .map(shoal_coordination::follow_ups::FollowUps::wake))
+    fn record_event(&self, tx: &Write<'_>, told: Told, fallback: Fallback) -> Result<Option<Wake>> {
+        self.record(tx, Notice::Event { told, fallback })
     }
 }

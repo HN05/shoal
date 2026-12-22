@@ -1,6 +1,7 @@
 //! An alert that goes up the tree, recorded in the transaction of the
 //! change it reports, as `docs/design/coordination.md` describes.
 use anyhow::Result;
+use shoal_daemon_base::notifications::{Alerted, goes_up};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::files::SentFile;
@@ -43,6 +44,39 @@ pub fn send_up_in(
     agents: &TrackedAgents,
     up: Up,
 ) -> Result<(Sent, FollowUps)> {
+    let (sent, alerted) = send_up_alerted(tx, records, agents, up)?;
+    Ok((sent, alerted.into()))
+}
+
+/// Record `alert`, one of Shoal's, in the caller's transaction as
+/// [`shoal_daemon_base::notifications::Notifications::record`] does: for
+/// the coordinator of the space it names when its kind goes up the tree,
+/// as [`send_up_in`] sends it, or else for the user.
+pub fn notify_in(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    agents: &TrackedAgents,
+    alert: NewAlert,
+) -> Result<(Sent, Alerted)> {
+    match goes_up(&alert) {
+        Some(source) => {
+            let up = Up {
+                alert,
+                for_user: true,
+                source,
+            };
+            send_up_alerted(tx, records, agents, up)
+        }
+        None => to_user(tx, &alert, true),
+    }
+}
+
+fn send_up_alerted(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    agents: &TrackedAgents,
+    up: Up,
+) -> Result<(Sent, Alerted)> {
     let route = match &up.alert.about.id {
         Some(id) => route(&tx.read(), id, up.source, agents)?,
         None => Route::Party(SpaceId::root()),
@@ -61,16 +95,17 @@ pub fn alert_receiver_in(
     receiver: Receiver,
     alert: &NewAlert,
 ) -> Result<(Sent, FollowUps)> {
-    match receiver {
-        Receiver::Here(party) => to_party(tx, records, &party, alert, party.is_root()),
+    let (sent, alerted) = match receiver {
+        Receiver::Here(party) => to_party(tx, records, &party, alert, party.is_root())?,
         Receiver::Elsewhere(above) => {
             let onward = Onward {
                 above,
                 past_acting: false,
             };
-            pass_up(tx, records, onward, alert, false)
+            pass_up(tx, records, onward, alert, false)?
         }
-    }
+    };
+    Ok((sent, alerted.into()))
 }
 
 /// The party above the space `id` that an event from `source` reaches,
@@ -105,7 +140,7 @@ fn to_party(
     party: &SpaceId,
     alert: &NewAlert,
     for_user: bool,
-) -> Result<(Sent, FollowUps)> {
+) -> Result<(Sent, Alerted)> {
     if party.is_root() {
         return to_user(tx, alert, for_user);
     }
@@ -115,11 +150,14 @@ fn to_party(
                 alerts: vec![queued.id],
                 ..Sent::default()
             };
-            let follow_ups = match queued.new {
-                true => FollowUps::wake(Wake::Messages),
-                false => FollowUps::default(),
+            let alerted = match queued.new {
+                true => Alerted {
+                    wakes: Wake::Messages.into(),
+                    user: false,
+                },
+                false => Alerted::default(),
             };
-            Ok((sent, follow_ups))
+            Ok((sent, alerted))
         }
         Err(refused) => {
             crate::log!("space {party} refused an alert, so space 0 takes it: {refused}");
@@ -129,21 +167,21 @@ fn to_party(
 }
 
 /// Space 0 takes only what is for the user.
-fn to_user(tx: &Write<'_>, alert: &NewAlert, for_user: bool) -> Result<(Sent, FollowUps)> {
+fn to_user(tx: &Write<'_>, alert: &NewAlert, for_user: bool) -> Result<(Sent, Alerted)> {
     if !for_user {
-        return Ok((Sent::default(), FollowUps::default()));
+        return Ok((Sent::default(), Alerted::default()));
     }
     let recorded = crate::notifications::insert(tx, alert)?;
-    let mut follow_ups = FollowUps::default();
-    if recorded.new {
-        follow_ups.alert_user();
-    }
+    let alerted = Alerted {
+        user: recorded.new,
+        ..Alerted::default()
+    };
     let sent = Sent {
         alerts: vec![recorded.id],
         user: true,
         ..Sent::default()
     };
-    Ok((sent, follow_ups))
+    Ok((sent, alerted))
 }
 
 /// A refusal on the other machine leaves the hub to give the user what is
@@ -154,7 +192,7 @@ fn pass_up(
     onward: Onward,
     alert: &NewAlert,
     for_user: bool,
-) -> Result<(Sent, FollowUps)> {
+) -> Result<(Sent, Alerted)> {
     let Some(told) = told(&tx.state(), onward, alert, for_user) else {
         crate::log!("an alert passed up names no space, so space 0 takes it");
         return to_user(tx, alert, for_user);
@@ -164,12 +202,16 @@ fn pass_up(
         false => Fallback::Log,
     };
     match records.notices().record_event(tx, told, fallback)? {
-        Some(follow_ups) => {
+        Some(wake) => {
             let sent = Sent {
                 passed_up: true,
                 ..Sent::default()
             };
-            Ok((sent, follow_ups))
+            let alerted = Alerted {
+                wakes: wake.into(),
+                user: false,
+            };
+            Ok((sent, alerted))
         }
         None => {
             crate::log!("this machine joined no network to pass an alert up, so space 0 takes it");
