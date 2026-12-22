@@ -1,4 +1,5 @@
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::subscriptions::cursors::Cursor;
 
 use super::*;
 

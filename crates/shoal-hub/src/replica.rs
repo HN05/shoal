@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::{change_log::Sequence, subscriptions::cursors::Cursor};
-use shoal_replica::session::Delivery;
+use shoal_protocol::{
+    change_log::Sequence,
+    subscriptions::{catch_up::Delivery, cursors::Cursor},
+};
 use shoal_store::{State, Write};
 use tokio::sync::broadcast::error::RecvError;
 

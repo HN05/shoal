@@ -5,11 +5,12 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
+        catch_up::Delivery,
         changes::{Change, Member},
         cursors::Cursor,
     },
 };
-use shoal_replica::session::{Delivery, Judgement, judge};
+use shoal_replica::session::{Judgement, judge};
 
 use super::rows::StoredRow;
 use crate::kept_messages;

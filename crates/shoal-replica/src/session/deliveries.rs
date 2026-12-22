@@ -1,37 +1,7 @@
-use shoal_protocol::{
-    change_log::Sequence,
-    subscriptions::{
-        changes::{Change, Member},
-        cursors::Cursor,
-    },
+use shoal_protocol::subscriptions::{
+    catch_up::{CatchUp, Delivery},
+    cursors::Cursor,
 };
-
-use crate::catch_up::CatchUp;
-
-/// What a peer sends of a source machine's state records.
-#[derive(Debug, Clone)]
-pub enum Delivery {
-    /// Every record of the cursor's machine, as of the cursor.
-    Snapshot {
-        cursor: Cursor,
-        members: Vec<Member>,
-    },
-    /// The changes of the cursor's machine numbered after `after` and
-    /// through the cursor, in the cursor's log.
-    Batch {
-        after: Sequence,
-        cursor: Cursor,
-        changes: Vec<Change>,
-    },
-}
-
-impl Delivery {
-    pub fn cursor(&self) -> &Cursor {
-        match self {
-            Self::Snapshot { cursor, .. } | Self::Batch { cursor, .. } => cursor,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judgement {

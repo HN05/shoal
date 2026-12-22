@@ -1,3 +1,4 @@
+pub mod catch_up;
 pub mod changes;
 pub mod cursors;
 pub mod records;

@@ -1,11 +1,12 @@
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
+        catch_up::Delivery,
         changes::{Change, Member},
         cursors::Cursor,
     },
 };
-use shoal_replica::{kinds::is_state, session::Delivery};
+use shoal_replica::kinds::is_state;
 
 /// A machine's state records as of `cursor`.
 pub(crate) fn snapshot(cursor: Cursor, members: Vec<Member>) -> Delivery {

@@ -1,5 +1,5 @@
 use shoal_ids::member_ids::MemberId;
-use shoal_protocol::subscriptions::cursors::LogId;
+use shoal_protocol::{change_log::Sequence, subscriptions::cursors::LogId};
 
 use super::*;
 

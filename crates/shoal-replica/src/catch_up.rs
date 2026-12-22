@@ -1,26 +1,7 @@
-use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     change_log::Sequence,
-    subscriptions::cursors::{Cursor, LogId},
+    subscriptions::{catch_up::CatchUp, cursors::LogId},
 };
-
-/// What a replica asks of a source machine's state records.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CatchUp {
-    /// The changes numbered after the cursor.
-    After(Cursor),
-    /// Every record of the machine.
-    Snapshot(Option<MemberId>),
-}
-
-impl CatchUp {
-    pub fn machine(&self) -> Option<&MemberId> {
-        match self {
-            Self::After(cursor) => cursor.machine.as_ref(),
-            Self::Snapshot(machine) => machine.as_ref(),
-        }
-    }
-}
 
 /// How a peer numbers the changes of a source machine it serves.
 #[derive(Debug, Clone, PartialEq, Eq)]

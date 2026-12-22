@@ -4,6 +4,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
+        catch_up::{CatchUp, Delivery},
         changes::Changes,
         cursors::Cursor,
         records::RecordKind,
@@ -12,11 +13,11 @@ use shoal_protocol::{
 };
 use shoal_time::UnixTime;
 
-use crate::{catch_up::CatchUp, kinds::is_state};
+use crate::kinds::is_state;
 
 mod deliveries;
 
-pub use deliveries::{Delivery, Judgement, judge};
+pub use deliveries::{Judgement, judge};
 
 /// One replica's catch-up with the peer that serves it other machines'
 /// records, over a link that opens and closes. It applies what the peer
