@@ -150,6 +150,16 @@ pub enum SpaceMethod {
         #[serde(default)]
         page: crate::entities::Page,
     },
+    /// The properties that `paths` name of each entity on the page `page`
+    /// of those they reach, as for `resolve_set`. Answers with
+    /// [`super::Body::FieldRows`].
+    FieldRows {
+        paths: Vec<shoal_selectors::Path>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+        #[serde(default)]
+        page: crate::entities::Page,
+    },
     /// The entities of `kinds` that complete a selector after `owner`, or
     /// without one in the context of the space `space`, as for `resolve`,
     /// from what the daemon holds without asking the forge or the hub. An
@@ -323,6 +333,7 @@ impl SpaceMethod {
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
@@ -360,6 +371,7 @@ impl SpaceMethod {
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::FindSpaces { .. }
@@ -407,6 +419,7 @@ impl SpaceMethod {
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::SetSpace { .. }
@@ -456,6 +469,7 @@ impl SpaceMethod {
             | Self::FindWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::IssueScope { .. }
@@ -496,6 +510,7 @@ impl SpaceMethod {
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. } => None,
             Self::ListSpaces { .. }
             | Self::JudgeSpaces { .. }

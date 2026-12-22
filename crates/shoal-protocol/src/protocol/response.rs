@@ -385,6 +385,7 @@ response_bodies! {
     Resolved(Box<crate::entities::Resolved>),
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),
+    FieldRows(Box<crate::field_rows::FieldRows>),
     SelectorCandidates(Vec<crate::entities::Candidate>),
     Overview(Box<crate::sections::Overview>),
     EntityLabels(crate::labels::Report),

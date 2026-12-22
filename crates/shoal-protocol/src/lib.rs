@@ -30,6 +30,7 @@ pub mod entities;
 pub mod env;
 pub mod events;
 pub mod executions;
+pub mod field_rows;
 pub mod files;
 pub mod gateway;
 pub mod handed_runs;

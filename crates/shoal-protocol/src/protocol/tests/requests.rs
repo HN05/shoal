@@ -57,6 +57,7 @@ const REQUESTS: &[&str] = &[
     r#"{"resolve_current":{"current":"..","directory":"/work/fix"}}"#,
     r#"{"resolve_set":{"selectors":["m1/s:-done","r12/pr42/s"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
     r#"{"status_lines":{"selectors":["s3","m1/s:working"],"space":"3","page":{"limit":20,"after":"s6"}}}"#,
+    r#"{"field_rows":{"paths":["m[memory/free<2GiB]/name","s:blocked/priority"],"space":"3","page":{"limit":20,"after":"m2"}}}"#,
     r#"{"selector_candidates":{"kinds":["issue","thread"],"owner":"r12","space":"3","repository":"app"}}"#,
     r#"{"select_spaces":{"spaces":["3"],"machines":[{"named":"laptop"}],"below":true}}"#,
     r#"{"set_space":{"space":"3","change":{"name":"Login retries","priority":75}}}"#,

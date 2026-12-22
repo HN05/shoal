@@ -78,50 +78,85 @@ pub(crate) async fn paged(
     selectors: &[Query],
     page: &Page,
 ) -> Result<Paged> {
-    let context = Context::of(daemon, context).await?;
-    let mut graph = None;
+    let mut finding = Finding::of(daemon, caller, context).await?;
     let mut found = Vec::new();
-    let mut partial = Vec::new();
     for query in selectors {
+        found.extend(finding.found(query).await?);
+    }
+    Ok(finding.paged(found, page))
+}
+
+/// What selectors name in one context, from one read of the spaces,
+/// machines and repositories, which the first set makes.
+pub(crate) struct Finding<'a> {
+    daemon: &'a dyn Daemon,
+    caller: &'a Caller,
+    context: Context,
+    graph: Option<Graph>,
+    partial: Vec<String>,
+}
+
+impl<'a> Finding<'a> {
+    pub(crate) async fn of(
+        daemon: &'a dyn Daemon,
+        caller: &'a Caller,
+        context: Option<&SpaceId>,
+    ) -> Result<Self> {
+        Ok(Self {
+            daemon,
+            caller,
+            context: Context::of(daemon, context).await?,
+            graph: None,
+            partial: Vec::new(),
+        })
+    }
+
+    /// The entity or the members `query` names.
+    pub(crate) async fn found(&mut self, query: &Query) -> Result<Vec<Candidate>> {
+        let (daemon, caller) = (self.daemon, self.caller);
         match query {
             Query::One(selector) => {
-                let (entity, selector) = one(daemon, caller, &context, *selector).await?;
+                let (entity, selector) = one(daemon, caller, &self.context, *selector).await?;
                 let shared = shared(daemon, caller, &entity).await?;
-                let holds = Vec::new();
-                found.push(Candidate {
+                Ok(vec![Candidate {
                     shared,
                     selector,
                     entity,
-                    holds,
-                });
+                    holds: Vec::new(),
+                }])
             }
             Query::Set(set) => {
-                let graph = match &mut graph {
+                let graph = match &mut self.graph {
                     Some(graph) => graph,
-                    None => graph.insert(load(daemon, caller).await?),
+                    None => self.graph.insert(load(daemon, caller).await?),
                 };
-                if partial.is_empty() {
-                    partial.extend(graph.partial.iter().cloned());
+                if self.partial.is_empty() {
+                    self.partial.extend(graph.partial.iter().cloned());
                 }
-                let (members, left_out) = members(daemon, caller, &context, graph, set).await?;
-                found.extend(members);
-                partial.extend(left_out);
+                let (members, left_out) =
+                    members(daemon, caller, &self.context, graph, set).await?;
+                self.partial.extend(left_out);
+                Ok(members)
             }
         }
     }
-    let page = Page {
-        after: page.after.map(|after| context.reader.whole(after)),
-        ..page.clone()
-    };
-    let (shown, total, next) = pages::paged(found, &page);
-    Ok(Paged {
-        context,
-        graph,
-        shown,
-        total,
-        next,
-        partial,
-    })
+
+    /// The page `page` of `found`, each member once.
+    pub(crate) fn paged(self, found: Vec<Candidate>, page: &Page) -> Paged {
+        let page = Page {
+            after: page.after.map(|after| self.context.reader.whole(after)),
+            ..page.clone()
+        };
+        let (shown, total, next) = pages::paged(found, &page);
+        Paged {
+            context: self.context,
+            graph: self.graph,
+            shown,
+            total,
+            next,
+            partial: self.partial,
+        }
+    }
 }
 
 /// The thread or post `entity` names, by its thread's canonical number,

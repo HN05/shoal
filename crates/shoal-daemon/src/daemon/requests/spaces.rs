@@ -154,6 +154,12 @@ pub(super) async fn handle(
             );
             Body::StatusLines(Box::new(lines.await?))
         }
+        SpaceMethod::FieldRows { paths, space, page } => {
+            let context = resolution_context(manager, caller, space.as_ref()).await?;
+            let rows =
+                shoal_resolver::field_rows(&**manager, caller, context.as_ref(), &paths, &page);
+            Body::FieldRows(Box::new(rows.await?))
+        }
         SpaceMethod::SelectorCandidates {
             kinds,
             owner,
@@ -404,6 +410,7 @@ impl Checked for SpaceMethod {
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
+            | Self::FieldRows { .. }
             | Self::SelectorCandidates { .. }
             | Self::SelectSpaces { .. }
             | Self::WatchSpaceEvents { .. } => None,
@@ -438,6 +445,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::WorktreeSetup { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
+            | SpaceMethod::FieldRows { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
             // A space comes to read only spaces the caller reads.
             SpaceMethod::ReadWorktrees { space, reads } => {
@@ -485,6 +493,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::WorktreeSetup { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
+            | SpaceMethod::FieldRows { .. }
             | SpaceMethod::SelectorCandidates { .. }
             | SpaceMethod::SpaceStatus { .. }
             | SpaceMethod::SpaceSessions { .. }

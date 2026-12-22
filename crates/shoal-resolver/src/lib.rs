@@ -3,6 +3,7 @@
 
 mod current;
 pub mod daemon;
+mod fields;
 mod lines;
 mod properties;
 mod references;
@@ -13,6 +14,7 @@ mod sets;
 mod stand_in;
 
 pub use current::{containing_worktree, resolve_current};
+pub use fields::field_rows;
 pub use lines::status_lines;
 pub use references::mention;
 pub use relations::relation_counts;

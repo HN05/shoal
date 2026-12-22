@@ -162,6 +162,7 @@ coverage! {
         ResolveCurrent => Exposed(&["shoal/spaces/resolve_current"]),
         ResolveSet => Exposed(&["shoal/spaces/resolve_set"]),
         StatusLines => Planned,
+        FieldRows => Planned,
         SelectorCandidates => Planned,
         SelectSpaces => Planned,
         ReadWorktrees => Planned,
