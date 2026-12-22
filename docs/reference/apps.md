@@ -120,6 +120,14 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/alerts/send` | Send an alert up, to a space or to several, with files |
 | `shoal/alerts/clear` | Clear the user's alerts |
 | `shoal/alerts/withdraw` | Withdraw an alert before it is read |
+| `shoal/progress/show` | Read a space's status line, steps and blockers |
+| `shoal/progress/set_status` | Set or clear a space's status line |
+| `shoal/progress/set_steps` | Replace a space's plan |
+| `shoal/progress/add_blocker` | Record what blocks a space or a step |
+| `shoal/progress/remove_blocker` | Remove a blocker |
+| `shoal/assignments/done` | Record that a space's work is finished |
+| `shoal/assignments/undo_done` | Withdraw that record |
+| `shoal/sleep/set` | Put a space's agent to sleep, set its timer, or wake it |
 | `shoal/subscriptions/subscribe` | Follow records as they change |
 | `shoal/subscriptions/unsubscribe` | Stop following them |
 

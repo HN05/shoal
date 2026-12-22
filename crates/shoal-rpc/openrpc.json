@@ -8139,6 +8139,23 @@
         ],
         "type": "object"
       },
+      "NewStep": {
+        "additionalProperties": false,
+        "description": "A step of a space's plan.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
       "Offer": {
         "description": "What a post offers the other side to answer.",
         "oneOf": [
@@ -11394,6 +11411,129 @@
         ],
         "type": "string"
       },
+      "SleepMode": {
+        "description": "How a space's agent sleeps. A sleeping agent may also take a timer,\nwhich replaces its timer and sends its message when due.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Asleep from the end of its turn until its next turn starts.",
+            "properties": {
+              "kind": {
+                "const": "turn",
+                "type": "string"
+              },
+              "timer": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WakeTimer"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Back to sleep after every turn, until it wakes.",
+            "properties": {
+              "kind": {
+                "const": "permanent",
+                "type": "string"
+              },
+              "timer": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WakeTimer"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Asleep, with updates queued, until it wakes; with `interrupt`, its\ncurrent turn ends at once, which only a space above may ask.",
+            "properties": {
+              "interrupt": {
+                "default": false,
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "manual",
+                "type": "string"
+              },
+              "timer": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WakeTimer"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Awake, its timer cancelled; an agent that Shoal stopped comes back.",
+            "properties": {
+              "kind": {
+                "const": "awake",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Slept": {
+        "properties": {
+          "idle_wake_minutes": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "sleep": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Sleep"
+              }
+            ]
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "wake_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          }
+        },
+        "required": [
+          "space",
+          "number"
+        ],
+        "type": "object"
+      },
       "SnapshotState": {
         "enum": [
           "open",
@@ -12312,6 +12452,14 @@
         "minimum": 1,
         "type": "integer"
       },
+      "StepState": {
+        "enum": [
+          "pending",
+          "active",
+          "done"
+        ],
+        "type": "string"
+      },
       "StoppedProcess": {
         "properties": {
           "command": {
@@ -13169,6 +13317,20 @@
         ],
         "type": "object"
       },
+      "WakeTimer": {
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
       "Weight": {
         "enum": [
           "light",
@@ -13689,7 +13851,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.17"
+    "version": "0.18"
   },
   "methods": [
     {
@@ -15970,6 +16132,504 @@
         }
       },
       "x-shoal-target": "alert"
+    },
+    {
+      "description": "Read a space's progress: its status line, steps and blockers; the\nspace `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/progress/show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::progress::get",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Set a space's status line, one line in the agent's words, or clear it\nwithout `status`; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/progress/set_status",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::progress::set",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Replace a space's plan with `steps`, in order; the space `space`, else\nthe caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/progress/set_steps",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "steps",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/NewStep"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::progress::set",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "steps"
+    },
+    {
+      "description": "Record what blocks a space, or one of its steps with `step`: an issue,\nPR or CI run by its selector or URL, or a space by its selector, with a\none-line `reason`. The space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/progress/add_blocker",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "blocker",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "step",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StepNumber"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::progress::set",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "blocker"
+    },
+    {
+      "description": "Remove a blocker of a space, or of one of its steps with `step`; the\nspace `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/progress/remove_blocker",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "blocker",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "step",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StepNumber"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::progress::set",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "blocker"
+    },
+    {
+      "description": "Record that a space's work is finished at its HEAD, which tells its\ncoordinator and closes its threads; the space `space`, else the\ncaller's own. Files a relative path names from the client's working\ndirectory hand back what is longer than `summary`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/assignments/done",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NewFile"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "Request cleanup even when `[cleanup.done] enabled` is false.",
+          "name": "cleanup",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Request cleanup even when `[cleanup.done] enabled` is false.",
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Another branch has the work under new commits.",
+          "name": "integrated",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Another branch has the work under new commits.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "keep_demos",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "description": "One line, of at most 512 bytes, saying what the work found.",
+          "name": "summary",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "One line, of at most 512 bytes, saying what the work found.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Completion"
+        }
+      },
+      "x-shoal-client": "shoal_client::assignments::mark_done",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Withdraw a space's recorded completion and reopen the threads it\nclosed; the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/assignments/undo_done",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Completion"
+        }
+      },
+      "x-shoal-client": "shoal_client::assignments::undo_done",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/sleep/set",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SleepMode"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Slept"
+        }
+      },
+      "x-shoal-client": "shoal_client::sleep::set",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "mode"
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",

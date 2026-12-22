@@ -5,8 +5,11 @@ use crate::declaration::Visit;
 pub mod agents;
 pub mod alerts;
 pub mod approvals;
+pub mod assignments;
 pub mod edits;
+pub mod progress;
 mod selectors;
+pub mod sleep;
 pub mod spaces;
 pub mod subscriptions;
 pub mod threads;
@@ -51,6 +54,14 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<alerts::SendAlert>();
     visit.method::<alerts::Clear>();
     visit.method::<alerts::Withdraw>();
+    visit.method::<progress::Show>();
+    visit.method::<progress::SetStatus>();
+    visit.method::<progress::SetSteps>();
+    visit.method::<progress::AddBlocker>();
+    visit.method::<progress::RemoveBlocker>();
+    visit.method::<assignments::Done>();
+    visit.method::<assignments::UndoDone>();
+    visit.method::<sleep::Set>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

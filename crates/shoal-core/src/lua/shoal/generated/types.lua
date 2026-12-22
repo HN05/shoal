@@ -3050,6 +3050,11 @@
 ---@field reviewers string[]
 ---@field title string
 
+---A step of a space's plan.
+---@class shoal.NewStep
+---@field name string
+---@field state shoal.StepState
+
 ---What a post offers the other side to answer.
 ---@alias shoal.Offer shoal.OfferSurface|shoal.OfferChoices
 
@@ -3347,6 +3352,16 @@
 ---@field status? string
 ---@field steps shoal.Step[]
 ---@field updated_at shoal.UnixTime
+
+---@alias shoal.ProgressAddBlockerResult shoal.Progress|nil
+
+---@alias shoal.ProgressRemoveBlockerResult shoal.Progress|nil
+
+---@alias shoal.ProgressSetStatusResult shoal.Progress|nil
+
+---@alias shoal.ProgressSetStepsResult shoal.Progress|nil
+
+---@alias shoal.ProgressShowResult shoal.Progress|nil
 
 ---@class shoal.ProposedAt
 ---@field branch? shoal.BranchName
@@ -3871,6 +3886,35 @@
 
 ---@alias shoal.Sleep "turn"|"permanent"|"manual"
 
+---How a space's agent sleeps. A sleeping agent may also take a timer,
+---which replaces its timer and sends its message when due.
+---@alias shoal.SleepMode shoal.SleepModeTurn|shoal.SleepModePermanent|shoal.SleepModeManual|shoal.SleepModeAwake
+
+---@class shoal.SleepModeAwake
+---@field kind "awake"
+
+---@alias shoal.SleepModeKind "turn"|"permanent"|"manual"|"awake"
+
+---@class shoal.SleepModeManual
+---@field interrupt? boolean
+---@field kind "manual"
+---@field timer? shoal.WakeTimer
+
+---@class shoal.SleepModePermanent
+---@field kind "permanent"
+---@field timer? shoal.WakeTimer
+
+---@class shoal.SleepModeTurn
+---@field kind "turn"
+---@field timer? shoal.WakeTimer
+
+---@class shoal.Slept
+---@field idle_wake_minutes? string
+---@field number shoal.SpaceNumber
+---@field sleep? shoal.Sleep
+---@field space shoal.SpaceName
+---@field wake_at? shoal.UnixTime
+
 ---@alias shoal.SnapshotState "open"|"closed"|"merged"|"waiting"|"running"|"failed"|"finished"|"cancelled"
 
 ---@alias shoal.Source shoal.Source1|shoal.SourceConfig
@@ -4254,6 +4298,8 @@
 ---the steps.
 ---@alias shoal.StepNumber integer
 
+---@alias shoal.StepState "pending"|"active"|"done"
+
 ---@class shoal.StoppedProcess
 ---@field command string
 ---@field pid integer
@@ -4487,6 +4533,10 @@
 ---@class shoal.WaitingRun
 ---@field url shoal.ItemRef
 ---@field workflow? string
+
+---@class shoal.WakeTimer
+---@field at shoal.UnixTime
+---@field message? string
 
 ---@alias shoal.Weight "light"|"heavy"
 

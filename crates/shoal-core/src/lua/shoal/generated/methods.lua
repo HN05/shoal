@@ -240,6 +240,40 @@ return function(runtime)
         }
         return request("shoal/approvals/withdraw", params, decode, callback)
     end
+    api.assignments = {}
+
+    ---Record that a space's work is finished at its HEAD, which tells its
+    ---coordinator and closes its threads; the space `space`, else the
+    ---caller's own. Files a relative path names from the client's working
+    ---directory hand back what is longer than `summary`.
+    ---@param opts? {attach?: shoal.NewFile[], cleanup?: boolean, integrated?: boolean, keep_demos?: boolean, space?: shoal.SpaceSelector, summary?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Completion?)
+    ---@return shoal.Completion|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.assignments.done = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            attach = opts.attach,
+            cleanup = opts.cleanup,
+            integrated = opts.integrated,
+            keep_demos = opts.keep_demos,
+            space = opts.space,
+            summary = opts.summary,
+        }
+        return request("shoal/assignments/done", params, decode, callback)
+    end
+
+    ---Withdraw a space's recorded completion and reopen the threads it
+    ---closed; the space `space`, else the caller's own.
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Completion?)
+    ---@return shoal.Completion|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.assignments.undo_done = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+        }
+        return request("shoal/assignments/undo_done", params, decode, callback)
+    end
     api.edits = {}
 
     ---List the edits Shoal attributed in a space's worktree, the latest
@@ -302,6 +336,99 @@ return function(runtime)
             space = opts.space,
         }
         return request("shoal/edits/unclaim", params, decode, callback)
+    end
+    api.progress = {}
+
+    ---Read a space's progress: its status line, steps and blockers; the
+    ---space `space`, else the caller's own.
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ProgressShowResult?)
+    ---@return shoal.ProgressShowResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.progress.show = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+        }
+        return request("shoal/progress/show", params, decode, callback)
+    end
+
+    ---Set a space's status line, one line in the agent's words, or clear it
+    ---without `status`; the space `space`, else the caller's own.
+    ---@param opts? {space?: shoal.SpaceSelector, status?: string}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ProgressSetStatusResult?)
+    ---@return shoal.ProgressSetStatusResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.progress.set_status = function(opts, callback)
+        opts = opts or {}
+        local params = {
+            space = opts.space,
+            status = opts.status,
+        }
+        return request("shoal/progress/set_status", params, decode, callback)
+    end
+
+    ---Replace a space's plan with `steps`, in order; the space `space`, else
+    ---the caller's own.
+    ---@param steps shoal.NewStep[]
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ProgressSetStepsResult?)
+    ---@return shoal.ProgressSetStepsResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.progress.set_steps = function(steps, opts, callback)
+        opts = opts or {}
+        local params = {
+            steps = steps,
+            space = opts.space,
+        }
+        return request("shoal/progress/set_steps", params, decode, callback)
+    end
+
+    ---Record what blocks a space, or one of its steps with `step`: an issue,
+    ---PR or CI run by its selector or URL, or a space by its selector, with a
+    ---one-line `reason`. The space `space`, else the caller's own.
+    ---@param blocker string
+    ---@param opts {reason: string, space?: shoal.SpaceSelector, step?: shoal.StepNumber}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ProgressAddBlockerResult?)
+    ---@return shoal.ProgressAddBlockerResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.progress.add_blocker = function(blocker, opts, callback)
+        opts = opts or {}
+        local params = {
+            blocker = blocker,
+            reason = opts.reason,
+            space = opts.space,
+            step = opts.step,
+        }
+        return request("shoal/progress/add_blocker", params, decode, callback)
+    end
+
+    ---Remove a blocker of a space, or of one of its steps with `step`; the
+    ---space `space`, else the caller's own.
+    ---@param blocker string
+    ---@param opts? {space?: shoal.SpaceSelector, step?: shoal.StepNumber}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.ProgressRemoveBlockerResult?)
+    ---@return shoal.ProgressRemoveBlockerResult|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.progress.remove_blocker = function(blocker, opts, callback)
+        opts = opts or {}
+        local params = {
+            blocker = blocker,
+            space = opts.space,
+            step = opts.step,
+        }
+        return request("shoal/progress/remove_blocker", params, decode, callback)
+    end
+    api.sleep = {}
+
+    ---Put a space's agent to sleep, or wake it; the space `space`, else the
+    ---caller's own.
+    ---@param mode shoal.SleepMode
+    ---@param opts? {space?: shoal.SpaceSelector}
+    ---@param callback? fun(err: shoal.Error?, result: shoal.Slept?)
+    ---@return shoal.Slept|shoal.Request? result Inside `shoal.async`, the result; with a callback, the request.
+    api.sleep.set = function(mode, opts, callback)
+        opts = opts or {}
+        local params = {
+            mode = mode,
+            space = opts.space,
+        }
+        return request("shoal/sleep/set", params, decode, callback)
     end
     api.spaces = {}
 

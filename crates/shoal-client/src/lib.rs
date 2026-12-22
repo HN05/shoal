@@ -10,6 +10,7 @@ pub mod approvals;
 pub mod apps;
 pub mod assignments;
 pub mod attaching;
+pub mod blockers;
 pub mod branches;
 pub mod caffeine;
 pub mod change_log;

@@ -1157,6 +1157,13 @@ class Sleep(str, enum.Enum):
     MANUAL = "manual"
 
 
+class SleepModeKind(str, enum.Enum):
+    TURN = "turn"
+    PERMANENT = "permanent"
+    MANUAL = "manual"
+    AWAKE = "awake"
+
+
 class SnapshotState(str, enum.Enum):
     OPEN = "open"
     CLOSED = "closed"
@@ -1192,6 +1199,12 @@ class StartKind(str, enum.Enum):
 class StatusReplyKind(str, enum.Enum):
     LIVE = "live"
     REPORTED = "reported"
+
+
+class StepState(str, enum.Enum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    DONE = "done"
 
 
 class ThreadHoldBy(str, enum.Enum):
@@ -5307,6 +5320,13 @@ class NewPull:
 
 
 @dataclasses.dataclass(frozen=True)
+class NewStep:
+    """A step of a space's plan."""
+    name: str
+    state: StepState
+
+
+@dataclasses.dataclass(frozen=True)
 class OfferChoices:
     _tag = ("kind", "choices")
     choices: List[str]
@@ -6333,6 +6353,43 @@ class SimulatorSpecification:
 
 
 @dataclasses.dataclass(frozen=True)
+class SleepModeAwake:
+    _tag = ("kind", "awake")
+    kind: Literal["awake"] = "awake"
+
+
+@dataclasses.dataclass(frozen=True)
+class SleepModeManual:
+    _tag = ("kind", "manual")
+    kind: Literal["manual"] = "manual"
+    interrupt: Optional[bool] = None
+    timer: Optional[WakeTimer] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class SleepModePermanent:
+    _tag = ("kind", "permanent")
+    kind: Literal["permanent"] = "permanent"
+    timer: Optional[WakeTimer] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class SleepModeTurn:
+    _tag = ("kind", "turn")
+    kind: Literal["turn"] = "turn"
+    timer: Optional[WakeTimer] = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Slept:
+    number: SpaceNumber
+    space: SpaceName
+    idle_wake_minutes: Optional[_codec.Wide] = None
+    sleep: Optional[Sleep] = None
+    wake_at: Optional[UnixTime] = None
+
+
+@dataclasses.dataclass(frozen=True)
 class SourceConfig:
     config: ConfigLayer
 
@@ -7044,6 +7101,12 @@ class WaitingRun:
 
 
 @dataclasses.dataclass(frozen=True)
+class WakeTimer:
+    at: UnixTime
+    message: Optional[str] = None
+
+
+@dataclasses.dataclass(frozen=True)
 class WithWorktreeAt:
     checkout: Checkout
     path: str
@@ -7256,6 +7319,11 @@ PreparationWait = Union[PreparationWaitBlockers, PreparationWaitBase, Preparatio
 Presence = Union[PresencePreparing, PresenceReady, PresenceStopping, PresenceUpdating, PresenceReconciling, PresenceRestoring, PresenceRemoving, PresenceFailed, PresenceMoving]
 PressureReading = Union[PressureReadingInUse, PressureReadingFullStall, PressureReadingCriticalLevel]
 Priority = int
+ProgressAddBlockerResult = Union[Progress, None]
+ProgressRemoveBlockerResult = Union[Progress, None]
+ProgressSetStatusResult = Union[Progress, None]
+ProgressSetStepsResult = Union[Progress, None]
+ProgressShowResult = Union[Progress, None]
 ProposedLabelChange = Union[ProposedLabelChangeCreate, ProposedLabelChangeEdit2, ProposedLabelChangeDelete]
 Query = str
 QueueEntryId = str
@@ -7269,6 +7337,7 @@ SeedDelay = _codec.Wide
 Selector = str
 SentFile = Union[SentFilePath, SentFileMachine]
 Settling = Union[SettlingFalsePositive, SettlingWontFix, SettlingDeferred, SettlingWithdrawn]
+SleepMode = Union[SleepModeTurn, SleepModePermanent, SleepModeManual, SleepModeAwake]
 Source = Union[Source1, SourceConfig]
 SpaceWithWorktree = Union[SpaceWithWorktreeBranch, SpaceWithWorktreeAt]
 Space = Union[SpaceWithWorktree, SpaceBare]

@@ -1,9 +1,10 @@
 //! The selectors of what the client's working directory is in, such as `.`
 //! for its space, resolved from that directory as the CLI resolves them
 //! before a request names the space.
-use shoal_client::{connection::Daemon, spaces};
+use shoal_client::{blockers, connection::Daemon, spaces};
 use shoal_protocol::{
     entities::{Entity, Resolved},
+    progress::{Blocker, NamedBlocker},
     references::WrittenIn,
     space_names::SpaceSelector,
 };
@@ -85,4 +86,27 @@ pub(crate) async fn own_space<D: Daemon>(
         selector.unwrap_or(SpaceSelector::Current(Current::Innermost)),
     )
     .await
+}
+
+/// The blocker `text` names, resolved from the client's working
+/// directory; a PR's or CI run's selector without its repository names one
+/// of the repository of `space`. Text that names no blocker fails with
+/// `invalid_target`.
+pub(crate) async fn blocker<D: Daemon>(
+    context: &Context<D>,
+    text: String,
+    space: &SpaceSelector,
+) -> anyhow::Result<Blocker> {
+    let directory = context.directory().map(ToOwned::to_owned);
+    let resolved = async {
+        let text = blockers::current_text(&context.daemon, text, directory).await?;
+        let named = NamedBlocker::parse(&text).map_err(|error| invalid(format!("{error:#}")))?;
+        blockers::resolved(&context.daemon, named, Some(space.clone())).await
+    };
+    resolved
+        .await
+        .map_err(|error| match error.downcast::<blockers::WrongKind>() {
+            Ok(wrong) => invalid(wrong.0),
+            Err(error) => error,
+        })
 }

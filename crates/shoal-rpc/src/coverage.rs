@@ -271,8 +271,8 @@ coverage! {
         SessionSignalled => Excluded(WORKERS),
     }
     Assignment(AssignmentMethod) {
-        MarkDone => Planned,
-        UndoDone => Planned,
+        MarkDone => Exposed(&["shoal/assignments/done"]),
+        UndoDone => Exposed(&["shoal/assignments/undo_done"]),
         MarkReady => Planned,
         ClearReady => Planned,
         DiscardStoppedAgent => Planned,
@@ -280,9 +280,14 @@ coverage! {
     }
     Agent(AgentMethod) {
         SetAgentState => Excluded(HOOKS),
-        SetProgress => Planned,
-        Progress => Planned,
-        Sleep => Planned,
+        SetProgress => Exposed(&[
+            "shoal/progress/set_status",
+            "shoal/progress/set_steps",
+            "shoal/progress/add_blocker",
+            "shoal/progress/remove_blocker",
+        ]),
+        Progress => Exposed(&["shoal/progress/show"]),
+        Sleep => Exposed(&["shoal/sleep/set"]),
         StartWokenTurn => Excluded(HOOKS),
         ReportTurnFailure => Excluded(HOOKS),
         ReportSubagent => Excluded(HOOKS),

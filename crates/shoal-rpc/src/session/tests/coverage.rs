@@ -45,6 +45,18 @@ fn params(method: &str) -> Value {
         "shoal/alerts/list" | "shoal/alerts/clear" => json!({}),
         "shoal/alerts/send" => json!({"text": "Done.", "to": {"kind": "space", "space": "s1"}}),
         "shoal/alerts/withdraw" => json!({"alert": "7"}),
+        "shoal/progress/show" | "shoal/assignments/done" | "shoal/assignments/undo_done" => {
+            json!({"space": "s1"})
+        }
+        "shoal/progress/set_status" => json!({"status": "Testing", "space": "s1"}),
+        "shoal/progress/set_steps" => {
+            json!({"steps": [{"name": "Test", "state": "pending"}], "space": "s1"})
+        }
+        "shoal/progress/add_blocker" => {
+            json!({"blocker": "s2", "reason": "Waits", "space": "s1"})
+        }
+        "shoal/progress/remove_blocker" => json!({"blocker": "s2", "space": "s1"}),
+        "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
     }
 }

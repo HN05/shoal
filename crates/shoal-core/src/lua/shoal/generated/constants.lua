@@ -2,7 +2,7 @@
 ---The public API's protocol, its failure codes and events, and each
 ---enum's values, by the subject that uses it.
 return {
-    PROTOCOL = "0.17",
+    PROTOCOL = "0.18",
     errors = {
         ALREADY_INITIALIZED = "already_initialized",
         APPROVAL_DENIED = "approval_denied",
@@ -190,6 +190,8 @@ return {
     },
     approvals = {
     },
+    assignments = {
+    },
     edits = {
         author = {
             AGENT = "agent",
@@ -201,6 +203,21 @@ return {
             GENERATED = "generated",
             BINARY = "binary",
             LARGE = "large",
+        },
+    },
+    progress = {
+        step_state = {
+            PENDING = "pending",
+            ACTIVE = "active",
+            DONE = "done",
+        },
+    },
+    sleep = {
+        mode_kind = {
+            TURN = "turn",
+            PERMANENT = "permanent",
+            MANUAL = "manual",
+            AWAKE = "awake",
         },
     },
     spaces = {

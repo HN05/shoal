@@ -571,6 +571,67 @@ async fn a_post_carries_files_from_the_clients_directory_and_choices() {
 }
 
 #[tokio::test]
+async fn an_agent_reports_progress_finishes_and_sleeps_in_its_own_space() {
+    let fixture = Fixture::start().await;
+    let second = fixture.daemon.workspace("second").await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+    let blocker = SpaceSelector::Number(second.number).to_string();
+
+    let status = json!({"status": "Testing the API"});
+    agent.result("shoal/progress/set_status", status).await;
+    let steps = json!({"steps": [{"name": "Write", "state": "done"}, {"name": "Test", "state": "pending"}]});
+    agent.result("shoal/progress/set_steps", steps).await;
+    let blocked = json!({"blocker": blocker, "reason": "Needs its API"});
+    agent.result("shoal/progress/add_blocker", blocked).await;
+    let progress = agent.result("shoal/progress/show", json!({})).await;
+    let done = agent
+        .result("shoal/assignments/done", json!({"summary": "Covered"}))
+        .await;
+    let undone = agent.result("shoal/assignments/undo_done", json!({})).await;
+    let slept = agent
+        .result("shoal/sleep/set", json!({"mode": {"kind": "turn"}}))
+        .await;
+    let worktree = fixture.workspace.repository.worktree.path.clone();
+    let mut here = Client::connect_in(fixture.user(), Some(worktree));
+    here.initialize().await;
+    let current = json!({"blocker": ".", "reason": "Needs this one", "space": blocker});
+    here.result("shoal/progress/add_blocker", current).await;
+    let blocked = here
+        .result("shoal/progress/show", json!({"space": blocker}))
+        .await;
+    let thread = json!({"blocker": "s1/t1", "reason": "Wrong kind", "space": blocker});
+    let wrong = here.call("shoal/progress/add_blocker", thread).await;
+
+    conforms(&progress, "shoal/progress/show");
+    assert_eq!(progress["status"], "Testing the API", "{progress}");
+    assert_eq!(
+        progress["steps"].as_array().map(Vec::len),
+        Some(2),
+        "{progress}"
+    );
+    assert_eq!(
+        progress["blockers"].as_array().map(Vec::len),
+        Some(1),
+        "{progress}"
+    );
+    conforms(&done, "shoal/assignments/done");
+    conforms(&undone, "shoal/assignments/undo_done");
+    assert_eq!(slept["sleep"], "turn", "{slept}");
+    let id = fixture.workspace.id.to_string();
+    assert!(blocked["blockers"].to_string().contains(&id), "{blocked}");
+    assert_eq!(
+        error_code(&wrong),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{wrong}"
+    );
+}
+
+#[tokio::test]
 async fn resolves_selectors_alone_and_in_sets() {
     let fixture = Fixture::start().await;
     fixture.daemon.workspace("second").await;
