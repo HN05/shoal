@@ -2,7 +2,8 @@ use anyhow::{Context, Result};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
-    MERGED_HINT, capability,
+    MERGED_HINT,
+    capability::{self, CapabilityRequests},
     items::{commits::CommitRequests, item::ItemRequests, revert::NewRevert},
     transport::{account::Account, api::Request, backend::LoginHint},
 };
@@ -78,6 +79,18 @@ pub(crate) trait Merging: Supports {
         method: UpdateMethod,
     ) -> Result<Vec<Request>>;
 
+    /// Records `number` as merged at `commit`, which its base branch already
+    /// holds, without merging anything.
+    async fn mark_merged(
+        &self,
+        _repo: &ForgeRepo,
+        _account: &Account,
+        _number: PullNumber,
+        _commit: &CommitId,
+    ) -> Result<()> {
+        Err(capability::unsupported(self, Capability::MarkMerged))
+    }
+
     async fn revert(
         &self,
         _repo: &ForgeRepo,
@@ -86,6 +99,44 @@ pub(crate) trait Merging: Supports {
         _revert: &NewRevert,
     ) -> Result<(PullNumber, BranchName)> {
         Err(capability::unsupported(self, Capability::RevertPrs))
+    }
+}
+
+#[shoal_forge_derive::extension(pub MergeRequests, pub(crate) MergeSteps)]
+impl ForgeRepo {
+    pub async fn mark_merged(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        commit: &CommitId,
+    ) -> Result<()> {
+        self.require(Capability::MarkMerged)?;
+        let Err(error) = self.kind().mark_merged(self, account, number, commit).await else {
+            return Ok(());
+        };
+        // A retry after a lost answer finds the PR merged, which Forgejo
+        // refuses without saying so.
+        if self
+            .merged_at(account, number, commit)
+            .await
+            .unwrap_or(false)
+        {
+            return Ok(());
+        }
+        Err(error.context(format!(
+            "could not mark {} merged at {commit}",
+            number.selector()
+        )))
+    }
+
+    async fn merged_at(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        commit: &CommitId,
+    ) -> Result<bool> {
+        let pull = self.read(account, ItemKind::Pr, number.get()).await?;
+        Ok(pull.item.state == ItemState::Merged && pull.merge_commit.as_ref() == Some(commit))
     }
 }
 
@@ -106,3 +157,6 @@ async fn merged_pull_commits(
     }
     repo.pull_commit_ids(account, number).await.map(Some)
 }
+
+#[cfg(test)]
+mod tests;

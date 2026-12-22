@@ -7,6 +7,9 @@ impl Supports for GitHub {
             Capability::AutoMergeAtHead => Support::Unsupported(Some(
                 "GitHub keeps an automatic merge set after a push from an account with write access, and documents no check of the expected head after it sets one",
             )),
+            Capability::MarkMerged => Support::Unsupported(Some(
+                "GitHub marks a PR merged on its own once its base branch holds the PR's head commit",
+            )),
             Capability::ExclusiveLabels => {
                 Support::Unsupported(Some("GitHub labels are never exclusive"))
             }

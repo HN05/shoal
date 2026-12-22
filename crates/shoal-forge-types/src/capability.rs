@@ -40,6 +40,7 @@ states!(Capability: Variants {
     RequestChanges => "request_changes",
     Reactions => "reactions",
     RevertPrs => "revert_prs",
+    MarkMerged => "mark_merged",
     RunJobs => "run_jobs",
     MeaningSearch => "meaning_search",
 });
@@ -81,6 +82,7 @@ impl Capability {
             Self::RequestChanges => "request changes on PRs",
             Self::Reactions => "react to issues, PRs and comments",
             Self::RevertPrs => "have the forge revert merged PRs",
+            Self::MarkMerged => "mark a PR merged at a commit its base branch holds",
             Self::RunJobs => "run CI jobs on this machine",
             Self::MeaningSearch => "search issues and PRs by meaning",
         }

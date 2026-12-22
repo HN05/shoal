@@ -10,7 +10,7 @@ use crate::{
     },
     transport::{
         account::Account,
-        api::{Request, TransportRequests},
+        api::{Refusal, Request, TransportRequests},
     },
 };
 use shoal_forge_types::{
@@ -23,6 +23,7 @@ use shoal_forge_types::{
     numbers::PullNumber,
     raw::HttpMethod,
 };
+use shoal_refs::CommitId;
 
 impl Merging for Forgejo {
     /// Forgejo counts only the commits a comparison's head has beyond its base,
@@ -85,10 +86,24 @@ impl Merging for Forgejo {
         Ok(vec![merge_request(repo, current, merge, true)?])
     }
 
+    async fn mark_merged(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+        commit: &CommitId,
+    ) -> Result<()> {
+        let request = mark_merged_request(repo, number, commit);
+        match repo.send_refusable(account, &request, &[405, 409]).await? {
+            Ok(_) => Ok(()),
+            Err(refusal) => Err(mark_merged_failure(refusal, &request)),
+        }
+    }
+
     fn cancel_auto_merge(&self, repo: &ForgeRepo, current: &Current) -> Result<Vec<Request>> {
         Ok(vec![Request::new(
             HttpMethod::Delete,
-            merge_endpoint(repo, current),
+            merge_endpoint(repo, current.item.number),
             None,
         )])
     }
@@ -108,11 +123,30 @@ impl Merging for Forgejo {
     }
 }
 
-fn merge_endpoint(repo: &ForgeRepo, current: &Current) -> String {
-    format!(
-        "{}/merge",
-        repo.item_endpoint(ItemKind::Pr, current.item.number)
+fn merge_endpoint(repo: &ForgeRepo, number: u64) -> String {
+    format!("{}/merge", repo.item_endpoint(ItemKind::Pr, number))
+}
+
+fn mark_merged_request(repo: &ForgeRepo, number: PullNumber, commit: &CommitId) -> Request {
+    let body = json!({"Do": "manually-merged", "MergeCommitID": commit.as_str()});
+    Request::new(
+        HttpMethod::Post,
+        merge_endpoint(repo, number.get()),
+        Some(body),
     )
+}
+
+/// Forgejo answers 405 naming the `manually-merged` style where the repository
+/// disallows it, and 409 where the base branch lacks the commit.
+fn mark_merged_failure(refusal: Refusal, request: &Request) -> anyhow::Error {
+    let reason = match refusal.status {
+        405 if refusal.message.contains("manually-merged") => {
+            "the repository does not allow marking PRs merged; turn on allow_manual_merge in its settings"
+        }
+        409 => "the PR's base branch does not hold the commit",
+        _ => return refusal.failure(request),
+    };
+    refusal.failure(request).context(reason)
 }
 
 struct Merge<'a> {
@@ -142,7 +176,10 @@ fn merge_request(
     }
     Ok(Request::new(
         HttpMethod::Post,
-        merge_endpoint(repo, current),
+        merge_endpoint(repo, current.item.number),
         Some(body),
     ))
 }
+
+#[cfg(test)]
+mod tests;

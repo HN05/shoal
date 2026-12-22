@@ -9,7 +9,7 @@ pub(crate) mod discussion;
 pub mod issue;
 pub mod item;
 pub mod list;
-pub(crate) mod merging;
+pub mod merging;
 mod milestone;
 pub mod pull_diff;
 pub mod reaction;

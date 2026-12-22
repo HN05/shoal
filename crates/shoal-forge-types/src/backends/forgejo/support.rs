@@ -45,7 +45,8 @@ impl Supports for Forgejo {
             | Capability::LineComments
             | Capability::ApprovePrs
             | Capability::RequestChanges
-            | Capability::Reactions => Support::Supported,
+            | Capability::Reactions
+            | Capability::MarkMerged => Support::Supported,
         }
     }
 }

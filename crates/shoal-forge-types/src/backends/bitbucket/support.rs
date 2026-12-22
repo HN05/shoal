@@ -31,6 +31,9 @@ impl Supports for Bitbucket {
                 "Bitbucket serves images and attached files only to a signed-in browser",
             )),
             Capability::Reactions => Support::Unsupported(Some("Bitbucket has no reactions")),
+            Capability::MarkMerged => Support::Unsupported(Some(
+                "Bitbucket has no API for marking a pull request merged",
+            )),
             Capability::AutoMerge => {
                 Support::Unsupported(Some("Bitbucket's API cannot merge a pull request later"))
             }

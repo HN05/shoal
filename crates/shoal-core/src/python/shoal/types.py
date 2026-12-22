@@ -8790,6 +8790,7 @@ Capability = Literal[
     "request_changes",
     "reactions",
     "revert_prs",
+    "mark_merged",
     "run_jobs",
     "meaning_search",
 ]

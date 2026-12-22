@@ -161,6 +161,10 @@
         "supported": false
       },
       {
+        "capability": "mark_merged",
+        "supported": true
+      },
+      {
         "capability": "run_jobs",
         "hint": "hint 10",
         "supported": true

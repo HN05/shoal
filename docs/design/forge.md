@@ -404,6 +404,14 @@ A forge checks that head when an automatic merge is set. Only GitLab keeps it
 bound to that head until the merge. Elsewhere, a later push still merges, and
 the `auto_merge_at_head` capability tells the forges apart.
 
+A PR whose commits its base branch already holds, such as one a merge queue
+pushed, is marked merged at the commit that holds them, without a merge. Only
+Forgejo and Gitea offer this, through the merge endpoint's `manually-merged`
+style, which the repository's `allow_manual_merge` setting permits. A refusal
+for that reason names the setting, and one for a commit the base branch lacks
+names the commit. The `mark_merged` capability tells the forges apart; the
+others mark such a PR merged on their own or not at all.
+
 ### Reverts
 
 A revert uses the forge's own where it has one. Elsewhere Shoal reverts the
