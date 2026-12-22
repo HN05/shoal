@@ -14,6 +14,10 @@ use super::{
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Machine {
+    #[serde(skip_serializing_if = "shoal_protocol::labels::Labels::is_empty")]
+    pub labels: shoal_protocol::labels::Labels,
+    #[serde(skip)]
+    pub label_sources: shoal_protocol::labels::Sources,
     pub(crate) root_dir: Option<PathBuf>,
     pub auto_update: bool,
     pub(crate) load: overload::Load,
@@ -46,6 +50,8 @@ pub struct Machine {
 impl Default for Machine {
     fn default() -> Self {
         Self {
+            labels: Default::default(),
+            label_sources: Default::default(),
             root_dir: None,
             auto_update: true,
             load: Default::default(),
@@ -277,6 +283,19 @@ impl Machine {
     /// file's, with each `same_as` reference followed and the overload
     /// thresholds the files leave out following `load`.
     pub(crate) fn layered(shared: Written, own: Written) -> Result<Self> {
+        use shoal_protocol::{
+            config::repo::ConfigLayer,
+            labels::{Source, Sources},
+        };
+        let mut sources = Sources::default();
+        for (written, layer) in [
+            (&own, ConfigLayer::GlobalConfig),
+            (&shared, ConfigLayer::SharedConfig),
+        ] {
+            if written.table.contains_key("labels") {
+                sources.extend(&written.read()?.labels, Source::Config(layer));
+            }
+        }
         let written = own.over(shared)?;
         let mut machine = written.read()?;
         let overload = written
@@ -285,6 +304,8 @@ impl Machine {
             .and_then(toml::Value::as_table);
         (machine.overload).follow_load(machine.load, overload.unwrap_or(&toml::Table::new()));
         machine.follow_references()?;
+        machine.labels.extend(sources.0.keys().cloned());
+        machine.label_sources = sources;
         Ok(machine)
     }
 

@@ -669,3 +669,32 @@ fn shared_launch_options_use_profile_validation() {
         assert!(error.contains("agents"), "{setting}: {error}");
     }
 }
+
+#[test]
+fn machine_labels_keep_both_sources_and_reject_derived_names() -> Result<()> {
+    use shoal_protocol::{
+        config::repo::ConfigLayer,
+        labels::{Labels, Source},
+    };
+    let paths = Paths::for_test("/home/test");
+    let shared = Shared::parse("machine.labels = ['xcode', 'docker']", &paths)?;
+    let config = Config::parse_over(
+        "machine.labels = ['xcode', 'location=home']",
+        &shared,
+        &paths,
+    )?;
+    assert_eq!(
+        config.machine.labels,
+        Labels::from(["docker".into(), "xcode".into(), "location=home".into()])
+    );
+    assert_eq!(
+        config.machine.label_sources.0["xcode"],
+        [
+            Source::Config(ConfigLayer::GlobalConfig),
+            Source::Config(ConfigLayer::SharedConfig)
+        ]
+    );
+    let error = Config::parse("machine.labels = ['offline']", &paths).unwrap_err();
+    assert!(format!("{error:#}").contains("offline"), "{error:#}");
+    Ok(())
+}

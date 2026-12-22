@@ -64,6 +64,47 @@ fn local_settings_override_shared_repository_settings_above_the_checkout() -> an
     Ok(())
 }
 
+#[test]
+fn duplicate_labels_keep_both_layers_without_merging_other_settings() -> anyhow::Result<()> {
+    use shoal_protocol::labels::Labels;
+    let settings = |name: &str, capacity: u32| {
+        parse(&format!(
+            r#"
+        labels = ["mobile", "{name}", "mobile"]
+        [resources.phone]
+        labels = ["{name}"]
+        capacity = {capacity}
+        [agents.profiles.codex]
+        labels = ["{name}"]
+    "#
+        ))
+    };
+    let layers = ConfigLayers {
+        shared_repository: settings("ios", 5)?,
+        local_config: settings("gpu=amd", 2)?,
+        ..Default::default()
+    };
+    let global = Config::from_toml("")?;
+    let stack = global.stack(&layers)?;
+    assert_eq!(
+        stack.repository_labels().0["mobile"],
+        [
+            Source::Config(Layer::LocalConfig),
+            Source::Config(Layer::SharedRepository)
+        ]
+    );
+    assert_eq!(stack.profile_labels()["codex"].0.len(), 2);
+    let resolved = stack.resolve()?;
+    assert_eq!(resolved.labels.len(), 3);
+    assert_eq!(
+        resolved.resources["phone"].labels(),
+        &Labels::from(["ios".into(), "gpu=amd".into()])
+    );
+    assert_eq!(resolved.resources["phone"].settings().capacity, 2);
+    parse("labels=['shared']").unwrap_err();
+    Ok(())
+}
+
 fn json<T: Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap()
 }
@@ -863,4 +904,79 @@ fn the_audit_mode_starts_a_light_workspace_at_a_commit() {
     assert_eq!(audit.weight, modes::Weight::Light);
     assert_eq!(audit.rules.last().map(String::as_str), Some("audit"));
     modes::check(&settings.modes, &settings.rules).unwrap();
+}
+
+#[test]
+fn reports_include_effective_resource_settings_and_only_current_pool_members() {
+    let stack = stack(
+        "",
+        "resources.gpu.capacity = 3\nresource_pools.devices.resources.phone.labels = ['ios']",
+        "resources.gpu.labels = ['cuda']\nresource_pools.devices.resources.tablet.capacity = 2",
+    );
+    let members = stack.resource_labels();
+    assert!(!members.contains_key("devices.phone"), "{members:?}");
+    assert!(members.contains_key("devices.tablet"), "{members:?}");
+    let report = stack.report().unwrap();
+    let entry = report
+        .iter()
+        .find(|entry| entry.key == "resources.gpu")
+        .unwrap();
+    assert_eq!(entry.value["capacity"], 3);
+    assert_eq!(entry.value["labels"], json(&["cuda"]));
+}
+
+#[test]
+fn a_labels_only_layer_leaves_lease_policies_intact() -> anyhow::Result<()> {
+    let base = parse(
+        r#"
+        [resources.gpu]
+        requires_approval = true
+        capacity = 3
+        [resource_pools.devices.resources.phone]
+        kind = "rwlock"
+        [resource_pools.devices.resources.tablet]
+    "#,
+    )?;
+    let top = parse(
+        r#"
+        resources.gpu.labels = ["cuda"]
+        resource_pools.devices.resources.phone.labels = ["ios"]
+    "#,
+    )?;
+    let before = crate::resources::definitions(&base.resources, &base.resource_pools)?;
+    let merged = top.over(base);
+    let after = crate::resources::definitions(&merged.resources, &merged.resource_pools)?;
+    assert_eq!(before, after);
+    let phone = &merged.resource_pools["devices"].resources["phone"];
+    assert!(phone.labels().contains("ios"), "{phone:?}");
+    Ok(())
+}
+
+#[test]
+fn mixed_pool_overrides_keep_approval_for_members_with_only_new_labels() -> anyhow::Result<()> {
+    let settings = stack(
+        "",
+        r#"
+        [resource_pools.devices.resources.phone]
+        requires_approval = true
+        labels = ["mobile"]
+        [resource_pools.devices.resources.tablet]
+        capacity = 3
+        "#,
+        r#"
+        resource_pools.devices.resources.phone.labels = ["ios"]
+        resource_pools.devices.resources.tablet.capacity = 2
+        "#,
+    )
+    .resolve()?;
+    let definitions = crate::resources::definitions(&settings.resources, &settings.resource_pools)?;
+    let devices = &definitions["devices"].resources;
+    assert!(devices["phone"].requires_approval, "{devices:?}");
+    assert_eq!(devices["tablet"].capacity, 2);
+    let phone = &settings.resource_pools["devices"].resources["phone"];
+    assert_eq!(
+        phone.labels(),
+        &shoal_protocol::labels::Labels::from(["ios".into(), "mobile".into()])
+    );
+    Ok(())
 }

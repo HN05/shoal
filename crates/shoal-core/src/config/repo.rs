@@ -55,6 +55,9 @@ pub use terminal::*;
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Settings)]
 pub struct RepoConfig {
+    #[option(labels)]
+    #[serde(skip_serializing_if = "shoal_protocol::labels::Labels::is_empty")]
+    pub labels: shoal_protocol::labels::Labels,
     #[option(named)]
     pub commands: crate::named_commands::CommandEntries,
     pub git_profile: Option<String>,
@@ -88,9 +91,9 @@ pub struct RepoConfig {
     /// the worktree file.
     #[option(named)]
     pub secrets: crate::secrets::Secrets,
-    #[option(named)]
-    pub resources: BTreeMap<String, crate::resources::ResourceConfig>,
-    #[option(named)]
+    #[option(resources)]
+    pub resources: BTreeMap<String, crate::resources::Configured>,
+    #[option(resources)]
     pub resource_pools: BTreeMap<String, crate::resources::PoolConfig>,
     #[option(section)]
     pub simulators: SimulatorsConfig,
@@ -176,6 +179,10 @@ impl RepoConfig {
         at(
             &["commands"],
             crate::named_commands::validate(&crate::named_commands::argvs(&self.commands)),
+        )?;
+        at(
+            &["labels"],
+            shoal_protocol::labels::Owner::Repository.check(&self.labels),
         )?;
         at(&["agents"], self.agents.validate())?;
         at(&["modes"], crate::config::modes::validate(self))?;

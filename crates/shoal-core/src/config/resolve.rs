@@ -16,6 +16,7 @@ use crate::config::{
     repo::{ConfigLayer as Layer, ConfigLayers, RepoConfig, Settings},
     same_as,
 };
+use shoal_protocol::labels::{Source, Sources};
 
 #[derive(Debug, Serialize)]
 pub struct Effective {
@@ -164,6 +165,76 @@ impl Stack {
         Ok(settings)
     }
 
+    pub fn repository_labels(&self) -> Sources {
+        let mut labels = Sources::default();
+        for (config, layer) in self.sources() {
+            labels.extend(&config.labels, Source::Config(layer));
+        }
+        labels
+    }
+
+    pub fn label_layer(&self, target: &shoal_protocol::labels::EditTarget) -> Option<Layer> {
+        use shoal_protocol::labels::EditTarget;
+        if let EditTarget::Resource(name) = target {
+            self.resource_labels().get(name)?;
+        }
+        self.sources().into_iter().find_map(|(config, layer)| {
+            let present = match target {
+                EditTarget::Profile(name) => config.agents.profiles.contains_key(name),
+                EditTarget::Resource(name) => match name.split_once('.') {
+                    Some((pool, member)) => config
+                        .resource_pools
+                        .get(pool)
+                        .is_some_and(|pool| pool.resources.contains_key(member)),
+                    None => config.resources.contains_key(name),
+                },
+                _ => false,
+            };
+            present.then_some(layer)
+        })
+    }
+
+    pub fn profile_labels(&self) -> BTreeMap<String, Sources> {
+        let mut profiles = BTreeMap::<String, Sources>::new();
+        for (config, layer) in self.sources() {
+            for (name, profile) in &config.agents.profiles {
+                profiles
+                    .entry(name.clone())
+                    .or_default()
+                    .extend(&profile.labels, Source::Config(layer));
+            }
+        }
+        profiles
+    }
+
+    pub fn resource_labels(&self) -> BTreeMap<String, Sources> {
+        let mut resources = BTreeMap::<String, Sources>::new();
+        let mut pools = BTreeMap::new();
+        for (config, _) in &self.layers {
+            crate::resources::merge(&mut pools, config.resource_pools.clone());
+        }
+        for (config, layer) in self.sources() {
+            for (name, resource) in &config.resources {
+                resources
+                    .entry(name.clone())
+                    .or_default()
+                    .extend(resource.labels(), Source::Config(layer));
+            }
+            for (pool, config) in &config.resource_pools {
+                for (name, resource) in &config.resources {
+                    if !pools[pool].resources.contains_key(name) {
+                        continue;
+                    }
+                    resources
+                        .entry(format!("{pool}.{name}"))
+                        .or_default()
+                        .extend(resource.labels(), Source::Config(layer));
+                }
+            }
+        }
+        resources
+    }
+
     pub fn report(&self) -> Result<Vec<Entry>> {
         self.clone().resolve()?;
         let mut entries = Vec::new();
@@ -262,9 +333,6 @@ pub(crate) fn agent_secrets(
 
 #[cfg(any(test, feature = "test-support"))]
 impl RepoConfig {
-    /// This config layered over `base`: an option set here wins, an omitted
-    /// one falls through, and a named port, resource, pool or command
-    /// replaces the one below it whole.
     pub fn over(self, mut base: Self) -> Self {
         base.merge(self, Merge::SameLevel);
         base

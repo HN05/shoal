@@ -13,6 +13,9 @@ macro_rules! agent_options {
         #[serde(default, deny_unknown_fields)]
         #[options(resolved = Self)]
         pub(crate) struct Profile {
+            #[option(labels)]
+            #[serde(skip_serializing_if="shoal_protocol::labels::Labels::is_empty")]
+            pub(crate) labels: shoal_protocol::labels::Labels,
             $($(#[$attr])* pub(crate) $field: $ty,)*
         }
 

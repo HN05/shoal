@@ -170,6 +170,27 @@ pub fn scalar_entry<T: Serialize>(
     Ok(())
 }
 
+pub fn label_entry(
+    key: String,
+    sources: &[(&crate::labels::Labels, Layer)],
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    let Some((_, layer)) = sources.iter().find(|(labels, _)| !labels.is_empty()) else {
+        return Ok(());
+    };
+    let labels: crate::labels::Labels = sources
+        .iter()
+        .flat_map(|(labels, _)| labels.iter().cloned())
+        .collect();
+    entries.push(Entry {
+        key,
+        value: serde_json::to_value(labels)?,
+        layer: *layer,
+        file: None,
+    });
+    Ok(())
+}
+
 pub fn list_entry<T: Serialize>(
     key: String,
     sources: &[(&Vec<T>, Layer)],
@@ -215,6 +236,26 @@ pub fn template_entry(
             .map_or(Layer::BuiltInDefault, |(_, layer)| layer),
         file: None,
     });
+    Ok(())
+}
+
+pub fn resource_entries<T: crate::resources::Layered + Clone + Serialize>(
+    prefix: &str,
+    sources: &[(&BTreeMap<String, T>, Layer)],
+    entries: &mut Vec<Entry>,
+) -> Result<()> {
+    let mut effective = BTreeMap::new();
+    for &(table, _) in sources.iter().rev() {
+        crate::resources::merge(&mut effective, table.clone());
+    }
+    for (name, (_, layer)) in winners(sources) {
+        entries.push(Entry {
+            key: key(prefix, name),
+            value: serde_json::to_value(&effective[name])?,
+            layer,
+            file: None,
+        });
+    }
     Ok(())
 }
 
