@@ -28,7 +28,7 @@ use crate::queue::state::PredictedRun;
 use crate::queue::target::{CommandHold, Giver, Giving, give_back};
 use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
-use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration};
+use shoal_protocol::runs::Estimate;
 
 use followed::Followed;
 use pool::Claim;
@@ -167,15 +167,21 @@ impl Work {
         )
     }
 
-    /// How long it is predicted to take, which is how long its recorded
-    /// run took, or for a paused command what it has left of that.
+    /// How long admission predicts it takes from its start, as its
+    /// estimate says, none while that is unknown.
+    fn predicted(&self) -> Option<Duration> {
+        self.estimate.and_then(|estimate| estimate.runs_for())
+    }
+
+    /// How long admission predicts it takes, or for a paused command what
+    /// it has left of that, none once it ran past that.
     fn runs_for(&self) -> Option<Duration> {
         match self.state {
             State::Waiting {
-                resumes: Some(Resume::Paused(left)),
+                resumes: Some(Resume::Paused(_)),
                 ..
-            } => Some(left),
-            _ => self.arrival.runs_for,
+            } => timeline::remaining(self.predicted(), self.ran),
+            _ => self.predicted(),
         }
     }
 
@@ -204,29 +210,19 @@ impl Work {
         estimate.map(|estimate| self.may_use.map_or(estimate, |may| estimate.min(may)))
     }
 
-    /// A job's cost: what admission counts it at, and its recorded run's
-    /// length.
+    /// A job's cost: what admission counts it at.
     fn job_cost(&self) -> JobCost {
-        let estimate = self.counted().map(|estimate| Estimate {
-            duration: self.arrival.runs_for.map(|runs_for| ExpectedDuration {
-                seconds: runs_for.as_secs(),
-                margin: 0,
-                source: EstimateSource::Own,
-                errors: EstimateSource::Own,
-            }),
-            ..estimate
-        });
         JobCost {
-            estimate,
+            estimate: self.counted(),
             ..JobCost::default()
         }
     }
 
-    /// When the build ends, as the timeline predicts it with its estimate
-    /// counted at no more than `cap`, none for other work and for a build
-    /// that does not run.
+    /// When the build ends, as the timeline predicts it from its estimate
+    /// and how long it ran, with its estimate counted at no more than
+    /// `cap`, none for other work and for a build that does not run.
     fn running_build(&self, cap: MachineCap) -> Option<timeline::Running> {
-        let State::Running { left, .. } = self.state else {
+        let State::Running { .. } = self.state else {
             return None;
         };
         let build = self.measured() || self.arrival.kind == WaitKind::Job;
@@ -235,10 +231,9 @@ impl Work {
         let margin =
             (estimate.and_then(|estimate| estimate.margin)).map_or(0, |margin| margin.memory);
         let holds = self.holds();
-        build.then(|| timeline::Running {
-            margin: capacity::unused_margin(expected, margin, holds),
-            holds: expected.max(holds),
-            ends_in: left,
+        let margin = capacity::unused_margin(expected, margin, holds);
+        build.then(|| {
+            timeline::Running::of((expected.max(holds), margin), self.ran, self.predicted())
         })
     }
 

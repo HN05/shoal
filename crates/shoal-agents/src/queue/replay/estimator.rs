@@ -3,7 +3,10 @@ use std::{collections::HashMap, time::Duration};
 use shoal_curves::{Curve, Forecast};
 use shoal_daemon_base::run_usage::{RunHistory, RunStop, RunUsage};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{runs::Estimate, time::UnixTime};
+use shoal_protocol::{
+    runs::{Estimate, EstimateSource, ExpectedDuration},
+    time::UnixTime,
+};
 
 use crate::capacity::JobCost;
 
@@ -13,6 +16,23 @@ use super::{Arrival, Estimates};
 pub(super) struct Estimator {
     estimates: Estimates,
     history: HashMap<RepositoryId, RunHistory>,
+}
+
+/// What the queue recorded `arrival`'s wait at, none while its estimate
+/// was unknown.
+fn recorded(arrival: &Arrival) -> Option<Estimate> {
+    JobCost::counted_at(arrival.estimate?).estimate
+}
+
+/// The length of `arrival`'s recorded run as an expected duration without
+/// margin, none for work whose run the store did not record.
+fn recorded_length(arrival: &Arrival) -> Option<ExpectedDuration> {
+    arrival.runs_for.map(|runs_for| ExpectedDuration {
+        seconds: runs_for.as_secs(),
+        margin: 0,
+        source: EstimateSource::Own,
+        errors: EstimateSource::Own,
+    })
 }
 
 /// How a replayed run ended, as its key's estimate reads it, with how far
@@ -37,17 +57,32 @@ impl Estimator {
 
     /// What admission counts `arrival` at as it joins the queue, none
     /// while its estimate is unknown. Work without runs of a key keeps
-    /// what the queue recorded, which keeps no margin.
+    /// what the queue recorded, which keeps no margin. A wait records no
+    /// duration, so recorded estimates take the duration calibration
+    /// predicts, and work that calibration does not time takes the length
+    /// of its recorded run.
     pub(super) fn estimate(&self, arrival: &Arrival) -> Option<Estimate> {
-        match (self.estimates, &arrival.run) {
-            (Estimates::Calibrated, Some(run)) => {
-                let history = self.history.get(&run.repository)?;
-                history.expected(&run.key)
-            }
-            (Estimates::Recorded, _) | (Estimates::Calibrated, None) => {
-                Some(JobCost::counted_at(arrival.estimate?).estimate?)
-            }
-        }
+        let estimate = match (self.estimates, &arrival.run) {
+            (Estimates::Calibrated, Some(_)) => self.calibrated(arrival)?,
+            (Estimates::Calibrated, None) => recorded(arrival)?,
+            (Estimates::Recorded, _) => Estimate {
+                duration: self
+                    .calibrated(arrival)
+                    .and_then(|estimate| estimate.duration),
+                ..recorded(arrival)?
+            },
+        };
+        Some(Estimate {
+            duration: estimate.duration.or_else(|| recorded_length(arrival)),
+            ..estimate
+        })
+    }
+
+    /// What calibration counts `arrival` at as it joins the queue, none
+    /// for work without runs of a key and while its estimate is unknown.
+    fn calibrated(&self, arrival: &Arrival) -> Option<Estimate> {
+        let run = arrival.run.as_ref()?;
+        self.history.get(&run.repository)?.expected(&run.key)
     }
 
     /// A forecast of `arrival`'s run, as the daemon makes one as the run

@@ -2203,8 +2203,12 @@ later origin on. A run holds what its curve recorded at the point of its run
 it has reached, and its peak where its curve kept no memory. An agent holds
 what admission counted it at from its start until it ends. The origins that
 ended before the first arrival start its margin, and the replay's own readings add to it as the
-overload monitor's do. Each build is predicted to take as long as its
-recorded run took. Each step of a few seconds, shorter than the
+overload monitor's do. Admission predicts each build's end as the daemon
+does, from the duration its estimate expects and how long it has run, so a
+build that runs past that leaves a booking past it unknown. Recorded
+estimates take the duration calibration expects, since a wait records none,
+and work that calibration does not time takes its recorded run's length.
+Each step of a few seconds, shorter than the
 stagger, makes one admission pass. A displaced command pauses, as on Linux, while
 swap on disk has room for it, and stops once its pause lasts too long. Idle
 agents never sleep for higher-ranked work, since the store records no turns.
@@ -2296,7 +2300,7 @@ overrun out, stopping nothing, while the margin the machine's `load` sets
 from free swap lasts: until swap fills by the margin's bytes past what it
 held as the overrun began, the margin's time passes, or the running work is
 no longer predicted to free what runs past the plan within the margin left.
-Each run is predicted to end as its recorded run did. The replay follows the
+Each run is predicted to end as admission predicts it. The replay follows the
 overrun with the overload monitor's own code, which reads how far memory in
 RAM runs past the plan, so what runs past RAM counts once, as swap. Once the
 ride-out ends, it stays ended until memory falls back below the critical

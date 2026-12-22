@@ -328,6 +328,57 @@ fn a_running_build_counts_at_its_prediction_past_its_peak_so_the_next_starts_bes
     );
 }
 
+/// A recorded wait keeps its memory and takes the duration calibration
+/// predicts from the runs of its key, and work that calibration does not
+/// time takes its recorded run's length.
+#[test]
+fn replayed_work_takes_its_duration_from_calibration_else_its_recorded_run() {
+    let timed = builds_past_their_peak(3);
+    let untimed = builds_past_their_peak(0);
+    let arrival = Arrival {
+        runs_for: Some(minutes(45)),
+        ..timed.arrivals[0].clone()
+    };
+    let estimate = |recording: &Recording, estimates| {
+        estimator::Estimator::new(estimates, recording.history.clone()).estimate(&arrival)
+    };
+
+    let calibrated = estimate(&timed, Estimates::Calibrated);
+    let recorded = estimate(&timed, Estimates::Recorded);
+    let untimed = estimate(&untimed, Estimates::Recorded);
+
+    let runs_for = |estimate: Option<shoal_protocol::runs::Estimate>| {
+        estimate.and_then(|estimate| estimate.runs_for())
+    };
+    assert!(runs_for(calibrated) < Some(minutes(45)), "{calibrated:?}");
+    assert_eq!(runs_for(recorded), runs_for(calibrated));
+    assert_eq!(recorded.map(|estimate| estimate.memory), Some(8 * GIB));
+    assert_eq!(runs_for(untimed), Some(minutes(45)));
+}
+
+/// The long build's earlier runs took 20 minutes, so admission predicts it
+/// to end then, but this run takes 45. Once it runs past its prediction,
+/// the head's booking past it is unknown, so the short build behind the
+/// head waits for the long build's end.
+#[test]
+fn a_build_past_its_predicted_end_holds_short_work_behind_the_booking_past_it() {
+    let mut recording = builds_past_their_peak(3);
+    let long = Arrival {
+        run: recording.arrivals[0].run.clone(),
+        ..build("long", 0, 8, minutes(45))
+    };
+    let short = Arrival {
+        tier: Tier::New,
+        ..build("short", 33 * 60, 1, minutes(1))
+    };
+    recording.arrivals = vec![long, build("head", 60, 8, minutes(10)), short];
+
+    let report = replay(&recording, HORIZON, Estimates::Calibrated);
+
+    let behind = report.waits.held.get(&WaitReason::Booking).copied();
+    assert!(behind >= Some(minutes(10).as_secs()), "{}", report.render());
+}
+
 /// Memory outside Shoal on a machine the user works at, `seconds` in: each
 /// hour it climbs by 6 GiB over 20 minutes, then falls back.
 fn working_outside(seconds: i64) -> u64 {
