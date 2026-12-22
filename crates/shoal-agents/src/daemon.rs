@@ -1029,10 +1029,13 @@ pub trait SpaceRecords: Send + Sync {
 
     fn parent_ids(&self, state: &State) -> std::collections::HashMap<SpaceId, SpaceId>;
 
-    /// Refuse an alert for the agent of the space `id` once the space is
-    /// gone or being removed, since its removal decides from the alerts it
-    /// has.
-    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()>;
+    /// Why the agent of the space `id` takes no alert: the space is gone,
+    /// or being removed, since its removal decides from the alerts it has.
+    fn alert_refusal(
+        &self,
+        state: &State,
+        id: &SpaceId,
+    ) -> Option<shoal_daemon_base::alerts::Refused>;
 
     /// Whether `shoal done` recorded the work of the space `id` complete.
     fn space_done(&self, state: &State, id: &SpaceId) -> bool;

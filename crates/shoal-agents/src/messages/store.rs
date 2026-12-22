@@ -7,7 +7,9 @@ use anyhow::{Result, ensure};
 use super::{Queued, RecordCopies, WakingUnread};
 use crate::daemon::Records;
 use shoal_daemon_base::{
-    alerts::{self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Sender, Unread},
+    alerts::{
+        self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Refused, Sender, Unread,
+    },
     notifications,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -21,9 +23,8 @@ use shoal_protocol::alerts::MarkedAlert;
 /// unread alert that does not wake the agent wakes it once queued again
 /// as one that wakes. An alert that came by the same delivery from
 /// another machine, read or not, stands for it while this machine keeps it.
-/// A workspace being removed takes none, since removal decides from the
-/// alerts it has. One that would leave more unread than its agent receives
-/// at once fails, and the caller's transaction rolls back what it recorded.
+/// A refusal fails, and the caller's transaction rolls back what it
+/// recorded.
 pub(crate) fn insert(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -32,15 +33,32 @@ pub(crate) fn insert(
     for_user: bool,
     copied: Option<&RecordCopies>,
 ) -> Result<Queued> {
+    Ok(offer(tx, records, space_id, alert, for_user, copied)??)
+}
+
+/// Queue `alert` as [`insert`] does, or say why the space refuses it: it
+/// is gone or being removed, since removal decides from the alerts it has,
+/// or a new unread alert would leave more than its agent receives at once.
+/// A refusal records nothing but the copies `copied` recorded.
+pub(crate) fn offer(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space_id: &SpaceId,
+    alert: &NewAlert,
+    for_user: bool,
+    copied: Option<&RecordCopies>,
+) -> Result<Result<Queued, Refused>> {
     if let Some(id) = alerts::delivered(&tx.state(), alert) {
-        return Ok(Queued { id, new: false });
+        return Ok(Ok(Queued { id, new: false }));
     }
     let queued = insert_new(tx, records, space_id, alert, for_user, copied)?;
-    alerts::record_delivery(tx, alert, queued.id);
+    if let Ok(queued) = &queued {
+        alerts::record_delivery(tx, alert, queued.id);
+    }
     Ok(queued)
 }
 
-/// Queue `alert` as [`insert`] does, for a delivery no alert stands for.
+/// Queue `alert` as [`offer`] does, for a delivery no alert stands for.
 fn insert_new(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -48,10 +66,10 @@ fn insert_new(
     alert: &NewAlert,
     for_user: bool,
     copied: Option<&RecordCopies>,
-) -> Result<Queued> {
-    records
-        .spaces()
-        .ensure_takes_alerts(&tx.state(), space_id)?;
+) -> Result<Result<Queued, Refused>> {
+    if let Some(refused) = records.spaces().alert_refusal(&tx.state(), space_id) {
+        return Ok(Err(refused));
+    }
     let pending = identical_unread(&tx.state(), space_id, alert);
     if let Some(copied) = copied {
         // An identical alert's copies may take new titles.
@@ -60,25 +78,29 @@ fn insert_new(
     }
     if let Some((id, woke)) = pending {
         if woke || !alert.wakes {
-            return Ok(Queued { id, new: false });
+            return Ok(Ok(Queued { id, new: false }));
         }
         alerts::mark_waking(tx, id);
-        return Ok(Queued { id, new: true });
+        return Ok(Ok(Queued { id, new: true }));
     }
-    ensure_room(&tx.state(), space_id)?;
+    if let Some(refused) = refusal_of_new(&tx.read(), space_id, alert)? {
+        return Ok(Err(refused));
+    }
     let id = alerts::insert(tx, Some(space_id), alert, for_user)?;
-    ensure_fits(&tx.read(), space_id)?;
-    Ok(Queued { id, new: true })
+    Ok(Ok(Queued { id, new: true }))
 }
 
-/// Fail when the space `space_id` holds as many unread alerts as one may.
-fn ensure_room(state: &State, space_id: &SpaceId) -> Result<()> {
-    let unread = alerts::unread_of(state, Some(space_id)).len();
-    ensure!(
-        unread < MAX_UNREAD,
-        "the space already has {MAX_UNREAD} unread alerts"
-    );
-    Ok(())
+/// Why the space `space_id` takes no new unread `alert`: it holds as many
+/// as one may, or they would take more than its agent receives at once.
+fn refusal_of_new(db: &Read<'_>, space_id: &SpaceId, alert: &NewAlert) -> Result<Option<Refused>> {
+    let unread = unread_in_order(db.state(), space_id);
+    if unread.len() >= MAX_UNREAD {
+        return Ok(Some(Refused::Full));
+    }
+    let mut shown = alerts::shown(db, unread)?;
+    shown.push(alerts::shown_once_inserted(db.state(), space_id, alert));
+    let bytes = serde_json::to_vec(&shown)?.len();
+    Ok((bytes > MAX_UNREAD_BYTES).then_some(Refused::Oversized))
 }
 
 /// The ID of an unread alert to the space `space_id` identical to `alert`,
@@ -109,7 +131,7 @@ pub fn ensure_holders_fit(db: &Read<'_>, paths: &[PathBuf]) -> Result<()> {
 fn ensure_fits(db: &Read<'_>, space_id: &SpaceId) -> Result<()> {
     ensure!(
         delivered_bytes(db, space_id)? <= MAX_UNREAD_BYTES,
-        "the space's unread alerts would exceed {MAX_UNREAD_BYTES} bytes"
+        Refused::Oversized
     );
     Ok(())
 }

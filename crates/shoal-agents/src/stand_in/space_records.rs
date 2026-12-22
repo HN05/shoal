@@ -44,10 +44,13 @@ impl SpaceRecords for Recorded {
             .collect()
     }
 
-    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()> {
+    fn alert_refusal(
+        &self,
+        state: &State,
+        id: &SpaceId,
+    ) -> Option<shoal_daemon_base::alerts::Refused> {
         let present = shoal_store::spaces::exists(state, id);
-        anyhow::ensure!(present, "no space {id}");
-        Ok(())
+        (!present).then(|| shoal_daemon_base::alerts::Refused::Absent(id.clone()))
     }
 
     /// A space is done once its record holds a completion.

@@ -1,7 +1,7 @@
-use shoal_daemon_base::alerts::{self, AlertKind, MAX_UNREAD_BYTES, NewAlert};
+use shoal_daemon_base::alerts::{self, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Refused};
 use shoal_protocol::{alerts::MarkedAlert, model::Workspace, space_names::SpaceSelector};
 
-use super::{mark_delivered, queue_shoal_message};
+use super::{mark_delivered, offer_in, queue_shoal_message};
 use crate::{follow_ups::FollowUps, stand_in::Fixture};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::delivery_ids::DeliveryId;
@@ -86,6 +86,48 @@ async fn unread_alerts_that_json_escapes_still_fit_one_delivery() {
     }
     assert!(queued > 0);
     assert_fits_one_delivery(&fixture, &workspace).await;
+}
+
+fn text(text: String) -> NewAlert {
+    NewAlert::shoal(AlertKind::Message, Default::default(), text)
+}
+
+#[tokio::test]
+async fn an_alert_too_large_to_deliver_is_refused_before_it_is_recorded() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let (id, records) = (workspace.id.clone(), fixture.agents.records.clone());
+    let (first, refused, kept, next) = (fixture.agents.store)
+        .write(move |tx| {
+            let half = MAX_UNREAD_BYTES / 2;
+            let first = offer_in(tx, &*records, &id, &text("a".repeat(half)), false)?;
+            let refused = offer_in(tx, &*records, &id, &text("b".repeat(half)), false)?;
+            let kept = alerts::every(&tx.state()).len();
+            let next = offer_in(tx, &*records, &id, &text("c".into()), false)?;
+            Ok((first.unwrap().id, refused.err(), kept, next.unwrap().id))
+        })
+        .await
+        .unwrap();
+    assert_eq!(refused, Some(Refused::Oversized));
+    assert_eq!(kept, 1);
+    assert_eq!(next, first + 1, "the refused alert took no number");
+}
+
+#[tokio::test]
+async fn a_space_holding_its_limit_of_unread_alerts_refuses_another() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let (id, records) = (workspace.id.clone(), fixture.agents.records.clone());
+    let refused = (fixture.agents.store)
+        .write(move |tx| {
+            for n in 0..MAX_UNREAD {
+                offer_in(tx, &*records, &id, &text(n.to_string()), false)?.unwrap();
+            }
+            Ok(offer_in(tx, &*records, &id, &text("one more".into()), false)?.err())
+        })
+        .await
+        .unwrap();
+    assert_eq!(refused, Some(Refused::Full));
 }
 
 #[tokio::test]

@@ -48,6 +48,32 @@ pub struct Unread {
 pub const MAX_UNREAD: usize = 50;
 pub const MAX_UNREAD_BYTES: usize = 40 * 1024;
 
+/// Why a space's agent takes no new alert. Its recipient's state refuses
+/// it, which the sender may expect, unlike a store failure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    Absent(SpaceId),
+    Removing,
+    Full,
+    Oversized,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Absent(id) => write!(f, "no space {id}"),
+            Self::Removing => f.write_str("the workspace is being removed"),
+            Self::Full => write!(f, "the space already has {MAX_UNREAD} unread alerts"),
+            Self::Oversized => write!(
+                f,
+                "the space's unread alerts would exceed {MAX_UNREAD_BYTES} bytes"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// Read alerts kept before older ones are pruned; unread ones stay.
 pub const RETAINED: usize = 500;
 
@@ -212,6 +238,19 @@ pub fn attaching_same<T>(
     candidates: Vec<(i64, T)>,
 ) -> Option<(i64, T)> {
     (candidates.into_iter()).find(|(id, _)| attachments(state, *id) == alert.attachments)
+}
+
+/// `alert` as its agent would receive it once [`insert`] records it for
+/// the space `recipient`, numbered and placed as far as either goes, so its
+/// size bounds that of the recorded one.
+pub fn shown_once_inserted(state: &State, recipient: &SpaceId, alert: &NewAlert) -> Alert {
+    let placed = record::Placed {
+        id: i64::MAX,
+        seq: i64::MAX,
+        recipient: Some(recipient),
+        for_user: false,
+    };
+    shown_alert(state, &Kept::of(alert, placed))
 }
 
 /// Record `alert` for the space `recipient`, or for the user, space 0,

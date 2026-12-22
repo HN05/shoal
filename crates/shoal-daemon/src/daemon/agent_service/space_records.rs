@@ -7,7 +7,8 @@ use crate::{
     daemon::{approvals, progress, ready_marks, spaces, threads, tree},
     state::WorkspaceState,
 };
-use anyhow::{Result, ensure};
+use anyhow::Result;
+use shoal_daemon_base::alerts::Refused;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Post;
@@ -34,12 +35,12 @@ impl SpaceRecords for AgentRecords {
         tree::parent_ids(state)
     }
 
-    fn ensure_takes_alerts(&self, state: &State, id: &SpaceId) -> Result<()> {
-        let present = (shoal_store::spaces::facts(state, id))
-            .map(|space| space.state != Some(WorkspaceState::Removing));
-        ensure!(present.is_some(), "no space {id}");
-        ensure!(present == Some(true), "the workspace is being removed");
-        Ok(())
+    fn alert_refusal(&self, state: &State, id: &SpaceId) -> Option<Refused> {
+        match shoal_store::spaces::facts(state, id) {
+            None => Some(Refused::Absent(id.clone())),
+            Some(space) if space.state == Some(WorkspaceState::Removing) => Some(Refused::Removing),
+            Some(_) => None,
+        }
     }
 
     fn removal_settled(&self, state: &State, id: &SpaceId) -> bool {

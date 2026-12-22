@@ -10,7 +10,7 @@ use crate::{
     daemon::{Daemon, Records},
     follow_ups::FollowUps,
 };
-use shoal_daemon_base::alerts::{self, About, AlertKind, NewAlert, Unread};
+use shoal_daemon_base::alerts::{self, About, AlertKind, NewAlert, Refused, Unread};
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
@@ -85,6 +85,19 @@ pub fn queue_in(
     alert: &NewAlert,
 ) -> Result<Queued> {
     store::insert(tx, records, id, alert, false, None)
+}
+
+/// Queue `alert` as [`queue_in`] does, `for_user` when the user receives
+/// it should the space go before its agent reads it, or say why the space
+/// refuses it, recording nothing.
+pub fn offer_in(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+    alert: &NewAlert,
+    for_user: bool,
+) -> Result<Result<Queued, Refused>> {
+    store::offer(tx, records, id, alert, for_user, None)
 }
 
 impl Agents {
