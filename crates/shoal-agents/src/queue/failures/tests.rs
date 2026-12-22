@@ -147,6 +147,7 @@ async fn retrying_a_failed_launch_settles_before_waking_admission() -> Result<()
     let space = f.workspace("retry").await.id;
     let records = f.agents.records.clone();
     let removals = f.agents.removals.clone();
+    let alerting = f.agents.alerting().await;
     f.agents
         .store
         .write(move |tx| {
@@ -154,7 +155,10 @@ async fn retrying_a_failed_launch_settles_before_waking_admission() -> Result<()
             let mut entry = QueueEntry::new("retry", QueueKind::Launch, EntryState::Starting);
             entry.space = Some(space.clone());
             queue_entry(tx, &entry)?;
-            assert_ne!(fail_start(tx, &entry.id, "failed")?, FollowUps::default());
+            assert_ne!(
+                fail_start(tx, &alerting, &entry.id, "failed")?,
+                FollowUps::default()
+            );
             let (new, effects) = requeue(tx, &entry.id, &*records, &*removals)?;
             assert_ne!(new, entry.id);
             assert_eq!(

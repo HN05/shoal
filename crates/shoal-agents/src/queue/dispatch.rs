@@ -1147,13 +1147,11 @@ impl Agents {
     async fn expire_starting_entries(&self, daemon: &dyn Daemon) -> Result<()> {
         let held = self.agent_queue.held();
         let cutoff = UnixTime::now() - START_GRACE;
-        let (expired, follow_ups) = self
+        let alerting = self.alerting().await;
+        let follow_ups = self
             .store
-            .write(move |tx| expiry::expire_starts(tx, &held, cutoff))
+            .write(move |tx| expiry::expire_starts(tx, &alerting, &held, cutoff))
             .await?;
-        for failure in expired {
-            self.follow_up(daemon, failure).await;
-        }
         self.follow_up(daemon, follow_ups).await;
         Ok(())
     }

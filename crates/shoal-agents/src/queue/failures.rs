@@ -20,10 +20,11 @@ use super::store::{
 };
 use crate::Agents;
 use crate::agent::Agent;
+use crate::alerting::Alerting;
 use crate::config::modes::ModeName;
 use crate::daemon::Daemon;
 use crate::daemon::{Records, Removals};
-use crate::follow_ups::{Call, FollowUps};
+use crate::follow_ups::FollowUps;
 use crate::model::{KeptLaunch, LaunchBlocker, QueueEntry, QueuedStart};
 use crate::state::QueueKind;
 use crate::state::QueueState;
@@ -31,6 +32,7 @@ use crate::time::UnixTime;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::alerts::AlertKind;
+use shoal_selectors::Selector;
 
 /// A starting entry that failed: its name, and the space it was to start
 /// its agent in, if it named one, which keeps it as its failed launch when
@@ -468,13 +470,19 @@ fn failed_start(failed: &stored::StoredFailedLaunch) -> Result<QueuedStart> {
 
 /// End the starting entry `id`, which failed with `error`, and the restart
 /// in a new wrapper that it started, in one transaction, so no dispatch pass
-/// finds that restart without its entry.
-pub(crate) fn fail_start(tx: &Write<'_>, id: &QueueEntryId, error: &str) -> Result<FollowUps> {
-    failure(tx, id, end_start(tx, id, error)?, error)
+/// finds that restart without its entry. `alerting` records its notice.
+pub(crate) fn fail_start(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    id: &QueueEntryId,
+    error: &str,
+) -> Result<FollowUps> {
+    failure(tx, alerting, id, end_start(tx, id, error)?, error)
 }
 
 fn failure(
     tx: &Write<'_>,
+    alerting: &Alerting,
     id: &QueueEntryId,
     (failed, wake): (Option<Failed>, FollowUps),
     error: &str,
@@ -483,26 +491,49 @@ fn failure(
         return Ok(wake);
     };
     let renewal = crate::control::restart::renewal::fail_started_by(tx, id, error)?;
-    Ok(wake.and(renewal).and(failure_notices(failed, error)))
-}
-
-fn failure_notices(failed: Failed, error: &str) -> FollowUps {
     let settlement = (failed.space.as_ref())
         .map(FollowUps::settle)
         .unwrap_or_default();
     let notice = match (failed.space, failed.kept) {
-        (Some(space), true) => FollowUps::call(Call::LaunchFailed(space, error.to_owned())),
-        (space, _) => queue_failure(failed.name, space, error),
+        (Some(space), true) => launch_failed(tx, alerting, &space, error)?,
+        (space, _) => queue_failure(tx, alerting, failed.name, space, error)?,
     };
-    settlement.and(notice)
+    Ok(wake.and(renewal).and(settlement).and(notice))
 }
 
-pub(super) fn queue_failure(name: SpaceName, space: Option<SpaceId>, error: &str) -> FollowUps {
+pub(super) fn queue_failure(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    name: SpaceName,
+    space: Option<SpaceId>,
+    error: &str,
+) -> Result<FollowUps> {
     let message = format!("{name} did not start from the agent queue: {error}");
+    let kind = AlertKind::QueueFailed;
     match space {
-        Some(space) => FollowUps::notify_space(&name, &space, AlertKind::QueueFailed, message),
-        None => FollowUps::notify(Some(&name), AlertKind::QueueFailed, message),
+        Some(space) => alerting.notify_space(tx, (&name, &space), kind, message),
+        None => alerting.notify_named(tx, Some(&name), kind, message),
     }
+}
+
+/// Tell the starter of `space`, whose kept launch failed with `error`, the
+/// agent of the nearest space above it with one, or else the user, naming
+/// what starts its agent again and what removes it; nothing once the space
+/// is gone.
+pub(super) fn launch_failed(
+    tx: &Write<'_>,
+    alerting: &Alerting,
+    space: &SpaceId,
+    error: &str,
+) -> Result<FollowUps> {
+    let Some(facts) = shoal_store::spaces::facts(&tx.state(), space) else {
+        return Ok(FollowUps::default());
+    };
+    let (name, number) = (SpaceName::from(facts.name), Selector::from(facts.number));
+    let message = format!(
+        "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space"
+    );
+    alerting.notify_space(tx, (&name, space), AlertKind::StartFailed, message)
 }
 
 impl Agents {
@@ -515,11 +546,12 @@ impl Agents {
     ) -> Result<()> {
         for (id, never) in unadmittable {
             let (entry, error) = (id.clone(), never.error());
-            let records = self.records.clone();
+            let (records, alerting) = (self.records.clone(), self.alerting().await);
             let follow_ups = (self.store)
                 .write(move |tx| {
                     let moving = records.spaces().moving_spaces(&tx.state());
-                    failure(tx, &entry, end_waiting(tx, &entry, error, &moving)?, error)
+                    let ended = end_waiting(tx, &entry, error, &moving)?;
+                    failure(tx, &alerting, &entry, ended, error)
                 })
                 .await?;
             self.follow_up(daemon, follow_ups).await;
@@ -603,11 +635,14 @@ impl Agents {
     /// agent of the nearest space above it with one, or else the user,
     /// naming what starts its agent again and what removes it.
     pub async fn tell_launch_failed(&self, daemon: &dyn Daemon, space: &SpaceId, error: &str) {
-        self.follow_up(
-            daemon,
-            FollowUps::call(Call::LaunchFailed(space.clone(), error.to_owned())),
-        )
-        .await;
+        let (space, error, alerting) = (space.clone(), error.to_owned(), self.alerting().await);
+        let told = (self.store)
+            .write(move |tx| launch_failed(tx, &alerting, &space, &error))
+            .await;
+        match told {
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
+            Err(error) => crate::log!("failed launch not told: {error:#}"),
+        }
     }
 }
 

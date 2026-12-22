@@ -84,12 +84,13 @@ pub(crate) fn started(id: &QueueEntryId) -> bool {
     })
 }
 
-/// What the alerts of `kind` told.
+/// What the alerts of `kind` told, through the daemon or in a write.
 pub(crate) fn told(fixture: &Fixture, kind: AlertKind) -> Vec<String> {
-    let notified = fixture.recorded.notified.lock().unwrap();
-    (notified.iter())
+    let notified = fixture.recorded.notified.lock().unwrap().clone();
+    let recorded = (fixture.user_alerts().into_iter()).map(|(kind, _, message)| (kind, message));
+    (notified.into_iter().chain(recorded))
         .filter(|(told, _)| *told == kind)
-        .map(|(_, message)| message.clone())
+        .map(|(_, message)| message)
         .collect()
 }
 

@@ -177,6 +177,18 @@ impl Fixture {
         self.recorded.find(id).expect("the test recorded the space")
     }
 
+    /// The alerts the store records for the user, as
+    /// [`super::user_alerts`] reads them.
+    pub(crate) fn user_alerts(
+        &self,
+    ) -> Vec<(
+        shoal_daemon_base::alerts::AlertKind,
+        Option<SpaceId>,
+        String,
+    )> {
+        super::user_alerts(&self.agents.store.state())
+    }
+
     /// Change the space `id` as `change` does, as the daemon reads it.
     pub(crate) fn update_space(&self, id: &SpaceId, change: impl FnOnce(&mut Space)) {
         let mut spaces = self.recorded.spaces.lock().unwrap();
@@ -380,6 +392,7 @@ async fn service(
         Default::default(),
         Default::default(),
         records.clone(),
+        Arc::new(recorded.clone()),
         Arc::new(recorded.clone()),
         hosts,
     )

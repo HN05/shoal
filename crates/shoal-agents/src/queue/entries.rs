@@ -525,9 +525,9 @@ impl Agents {
         id: &QueueEntryId,
         error: &str,
     ) -> Result<()> {
-        let (entry, text) = (id.to_owned(), error.to_owned());
+        let (entry, text, alerting) = (id.to_owned(), error.to_owned(), self.alerting().await);
         let follow_ups = (self.store)
-            .write(move |tx| super::failures::fail_start(tx, &entry, &text))
+            .write(move |tx| super::failures::fail_start(tx, &alerting, &entry, &text))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())

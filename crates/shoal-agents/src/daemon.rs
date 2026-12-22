@@ -1240,6 +1240,21 @@ pub trait ThreadRecords: Send + Sync {
     ) -> Option<shoal_protocol::item_numbers::ItemNumber>;
 }
 
+/// Shoal's alerts, which the agents record in their own transactions.
+#[interface]
+pub trait AlertRecords: Send + Sync {
+    /// Record `alert`, one of Shoal's, in `tx` for the coordinator of the
+    /// space it names when its kind goes up the tree, with `agents` those
+    /// the daemon tracks, or else for the user. A party that refuses it
+    /// leaves it to the user; a store failure fails `tx`.
+    fn notify(
+        &self,
+        tx: &Write<'_>,
+        agents: &shoal_store::tree::TrackedAgents,
+        alert: shoal_daemon_base::alerts::NewAlert,
+    ) -> Result<shoal_daemon_base::notifications::Alerted>;
+}
+
 /// The removals under way, which the daemon reserves a space for before its
 /// final checks and which the transactions that record new work read.
 #[interface]

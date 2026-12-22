@@ -19,6 +19,45 @@ leases before disconnecting the wrapper. Disconnection determines whether to
 wake the queue. Completion then dispatches wakes and restart answers, closes
 the demo session and wakes the job runner.
 
+### Alerts in the agents' writes
+
+A writer records the alert its change causes in the same transaction, through
+`Alerting`. Coordination routes it as it routes its own: up the tree for a
+kind that goes to the coordinator, and otherwise to the user. The route reads
+the agents that ran here as the write began and the conversions the write
+reads. These alerts commit with their change:
+
+- a launch's failure or expiry, about its space when it has one and by its
+  name otherwise, and an expired restore's.
+
+Other effects follow the commit:
+
+- A notice of a hook's, session's or process's result follows that result,
+  such as a failed exit hook, a process scan that cannot prove an end, a
+  failed restart or a stop at shutdown.
+- A protection stop's alert follows the stop's delivery to its wrapper, which
+  no write records. A daemon that stops in between loses the alert, and no
+  pass sends it later. Lists still show the agent stopped with its cause, and
+  the wrapper's pause records the stop in the space log.
+- A blocked space's notice to its restored agent goes before the restore,
+  and an identical unread one is not queued twice.
+- A released approval request commits to space 0 with the change. Passing it
+  on to a party above follows the commit. A registration that waits for
+  approval announces its request after the registration is refused.
+- Lease release checks live acquirers and cleans up resources. The cleanup
+  pass calls `release_leases_of_ended_executions` for a release a stop cut
+  off.
+- Usage readings follow an agent's turn or end. The daemon's start makes up
+  for a lost one: it reads every session that holds bytes no reading read, as
+  [usage](usage.md#when-sessions-are-read) describes.
+- A space's activity time follows an execution's registration or
+  reattachment. A lost one changes no cleanup decision, since cleanup keeps a
+  space while it has an execution and counts its agent's recorded stop as use.
+- Assignee settlement follows an agent's start or end. The link records keep
+  what it settles, but a lost request waits for the space's next one.
+- Viewers, demo sessions, the job runner and the merge records that a
+  `shoal merge` command's end updates from Git follow the commit.
+
 ## AI tools
 
 Shoal runs built-in and custom AI tools as agents. Each named profile

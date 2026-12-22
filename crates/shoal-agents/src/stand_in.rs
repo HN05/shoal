@@ -64,6 +64,20 @@ use crate::{Agents, daemon::*};
 
 pub(crate) use fixture::Fixture;
 
+/// The alerts `state` records for the user, oldest first, each by its kind,
+/// the space it names and its message.
+pub(crate) fn user_alerts(state: &shoal_store::State) -> Vec<(AlertKind, Option<SpaceId>, String)> {
+    (shoal_daemon_base::alerts::of_recipient(state, None).into_iter())
+        .map(|kept| {
+            (
+                kept.kind(),
+                kept.space_id.clone(),
+                kept.message().to_owned(),
+            )
+        })
+        .collect()
+}
+
 /// One install of an AI tool's skills.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum InstalledSkills {
@@ -517,7 +531,7 @@ pub(crate) struct SuppliedRecords {
 impl SuppliedRecords {
     /// The fixture's own stand-ins for what its tests reach, and `Absent`
     /// for the rest.
-    fn recorded(recorded: &Recorded) -> Self {
+    pub(crate) fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
             setups: Box::new(recorded.clone()),

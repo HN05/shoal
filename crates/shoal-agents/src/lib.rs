@@ -25,6 +25,7 @@ use shoal_terminal as terminal;
 pub use migrations::SCHEMA;
 
 pub mod agent_operations;
+pub mod alerting;
 pub mod away;
 pub mod busy_cpu;
 pub mod caffeine;
@@ -108,6 +109,7 @@ pub struct Agents {
     records: Arc<dyn daemon::Records>,
     /// The removals under way, which the records of new work read.
     removals: Arc<dyn daemon::Removals>,
+    alerts: Arc<dyn daemon::AlertRecords>,
     /// When each space's agent state was last reported.
     report_times: lost_reports::ReportTimes,
     /// The time runs of agent messages settle by.
@@ -176,6 +178,7 @@ impl Agents {
         shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
         records: Arc<dyn daemon::Records>,
         removals: Arc<dyn daemon::Removals>,
+        alerts: Arc<dyn daemon::AlertRecords>,
         session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
     ) -> Self {
         Self {
@@ -193,6 +196,7 @@ impl Agents {
             inventories,
             records,
             removals,
+            alerts,
             report_times: Default::default(),
             settle_clock: Default::default(),
             executions: Default::default(),

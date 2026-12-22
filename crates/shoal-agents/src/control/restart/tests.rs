@@ -1062,8 +1062,11 @@ async fn a_failed_new_wrapper_start_answers_its_restart_with_the_start_error_bef
         .await
         .unwrap();
     let entry = renewals[0].entry.clone().unwrap();
+    let alerting = fixture.agents.alerting().await;
     let failed = (fixture.agents.store)
-        .write(move |tx| crate::queue::failures::fail_start(tx, &entry, "no terminal host"))
+        .write(move |tx| {
+            crate::queue::failures::fail_start(tx, &alerting, &entry, "no terminal host")
+        })
         .await
         .unwrap();
     fixture.agents.fail_lost_renewals(daemon).await.unwrap();

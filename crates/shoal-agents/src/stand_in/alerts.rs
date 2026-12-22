@@ -6,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use super::Recorded;
-use crate::daemon::Alerts;
+use crate::daemon::{AlertRecords, Alerts};
 use crate::queue::wake::StillBlocked;
 
 impl Alerts for Recorded {
@@ -62,5 +62,22 @@ impl Alerts for Recorded {
 
     fn tell_still_blocked<'a>(&'a self, _: &'a SpaceId, _: StillBlocked) -> BoxFuture<'a, ()> {
         Box::pin(async {})
+    }
+}
+
+/// Records each alert for the user in the writer's transaction, as the
+/// daemon does for one that no coordinator takes.
+impl AlertRecords for Recorded {
+    fn notify(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        _: &shoal_store::tree::TrackedAgents,
+        alert: shoal_daemon_base::alerts::NewAlert,
+    ) -> Result<shoal_daemon_base::notifications::Alerted> {
+        let recorded = shoal_daemon_base::notifications::insert(tx, &alert)?;
+        Ok(shoal_daemon_base::notifications::Alerted {
+            user: recorded.new,
+            ..Default::default()
+        })
     }
 }

@@ -43,7 +43,6 @@ pub(crate) enum Call {
     StillBlocked(SpaceId, crate::queue::wake::StillBlocked),
     Notify(Option<SpaceName>, AlertKind, String),
     NotifySpace(SpaceName, SpaceId, AlertKind, String),
-    LaunchFailed(SpaceId, String),
 }
 
 /// The follow-ups of one or more changes.
@@ -59,6 +58,8 @@ pub struct FollowUps {
     queue: bool,
     /// Answer the requests for each restart, by its generation.
     answers: Vec<(OperationId, Answer)>,
+    /// Wake the followers of the user's alerts: space 0 took a new one.
+    user_alerted: bool,
 }
 
 impl FollowUps {
@@ -104,6 +105,19 @@ impl FollowUps {
         }
     }
 
+    /// What follows an alert the change recorded.
+    pub fn alerted(alerted: shoal_daemon_base::notifications::Alerted) -> Self {
+        if alerted == Default::default() {
+            return Self::default();
+        }
+        Self {
+            local_at: Some(0),
+            wakes: alerted.wakes,
+            user_alerted: alerted.user,
+            ..Self::default()
+        }
+    }
+
     pub fn wake_queue() -> Self {
         Self {
             local_at: Some(0),
@@ -141,6 +155,7 @@ impl FollowUps {
         Self {
             wakes: self.wakes | later.wakes,
             queue: self.queue || later.queue,
+            user_alerted: self.user_alerted || later.user_alerted,
             answers,
             calls,
             local_at,
@@ -149,28 +164,6 @@ impl FollowUps {
 }
 
 impl Agents {
-    async fn report_launch_failure(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        space: &SpaceId,
-        error: &str,
-    ) {
-        use shoal_protocol::space_names::SpaceSelector;
-        use shoal_selectors::Selector;
-        let Ok(space) = daemon.spaces().space(&SpaceSelector::id(space)).await else {
-            return;
-        };
-        let (name, number) = (&space.name, space.number);
-        let message = format!(
-            "{name} did not start: {error}; `shoal resume {number}` starts its agent again, and `shoal rm {number}` removes the space",
-            number = Selector::from(number)
-        );
-        (daemon
-            .alerts()
-            .notify_space(name, &space.id, AlertKind::StartFailed, message))
-        .await;
-    }
-
     /// Runs `follow_ups` after the commit of the change that returned them.
     pub async fn follow_up(&self, daemon: &dyn crate::daemon::Daemon, follow_ups: FollowUps) {
         let mut calls = follow_ups.calls.into_iter();
@@ -178,6 +171,9 @@ impl Agents {
             self.dispatch_call(daemon, call).await;
         }
         self.signals.wake(follow_ups.wakes);
+        if follow_ups.user_alerted {
+            self.notifications.recorded();
+        }
         if follow_ups.queue {
             self.agent_queue.wake();
         }
@@ -252,9 +248,6 @@ impl Agents {
                     .alerts()
                     .notify_space(&name, &space, kind, message)
                     .await
-            }
-            Call::LaunchFailed(space, error) => {
-                self.report_launch_failure(daemon, &space, &error).await
             }
             Call::Settle(space) => daemon.links().settle_agent(&space),
         }

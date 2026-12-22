@@ -1,5 +1,6 @@
 use super::*;
 use crate::time::UnixTime;
+use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Store;
 use shoal_store::agent_queue::EntryState;
@@ -85,11 +86,30 @@ fn remaining(state: &shoal_store::State) -> Vec<String> {
     ids
 }
 
+/// The kinds of the alerts `state` records for the user, each with the
+/// space it names.
+fn alert_kinds(state: &shoal_store::State) -> Vec<(AlertKind, Option<SpaceId>)> {
+    (crate::stand_in::user_alerts(state).into_iter())
+        .map(|(kind, space, _)| (kind, space))
+        .collect()
+}
+
+/// What follows a write that recorded a new alert for the user, and
+/// `later`.
+fn user_alerted(later: FollowUps) -> FollowUps {
+    let alerted = shoal_daemon_base::notifications::Alerted {
+        user: true,
+        ..Default::default()
+    };
+    FollowUps::alerted(alerted).and(later)
+}
+
 #[tokio::test]
-async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Result<()> {
+async fn expiry_commits_deletions_with_the_failures_it_alerts() -> Result<()> {
     let (_root, store) = database().await?;
+    let alerting = Alerting::for_user();
     store
-        .write(|tx| {
+        .write(move |tx| {
             let starting = |id, seen| Row::launch(id, EntryState::Starting, None, seen);
             row(tx, starting("held", Some(99)))?;
             row(tx, starting("boundary", Some(100)))?;
@@ -101,64 +121,97 @@ async fn expiry_commits_deletions_and_returns_only_reportable_failures() -> Resu
             )?;
             row(tx, Row::restore("wrapper", "wrapper", false))?;
             let held = HashSet::from(["held".into()]);
-            let (failures, follow_ups) = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
-            assert_eq!(failures.len(), 3);
+            let follow_ups = expire_starts(tx, &alerting, &held, UnixTime::from_seconds(100))?;
             // An ended launch frees its place in the queue.
-            assert_eq!(follow_ups, FollowUps::wake_queue());
-            assert!(
-                failures.contains(&FollowUps::notify(Some(&"launch".into()), shoal_protocol::alerts::AlertKind::QueueFailed, "launch did not start from the agent queue: its launch ended without opening the workspace".into())),
-                "{failures:?}"
+            assert_eq!(follow_ups, user_alerted(FollowUps::wake_queue()));
+            let workspace = Some(SpaceId::from("workspace"));
+            assert_eq!(
+                alert_kinds(&tx.state()),
+                [
+                    (AlertKind::QueueFailed, None),
+                    (AlertKind::StartFailed, workspace.clone()),
+                    (AlertKind::QueueFailed, workspace),
+                ]
             );
+            let messages = crate::stand_in::user_alerts(&tx.state());
+            assert!(
+                messages[0]
+                    .2
+                    .ends_with("its launch ended without opening the workspace"),
+                "{messages:?}"
+            );
+            assert!(messages[1].2.contains(ENDED), "{messages:?}");
             // A launch in a recorded space stays there as failed.
-            assert!(
-                failures.contains(&FollowUps::call(crate::follow_ups::Call::LaunchFailed("workspace".into(), ENDED.into()))),
-                "{failures:?}"
-            );
             let state = tx.state();
             let kept: Vec<String> = (crate::queue::failures::stored::all(&state))
                 .map(|failed| failed.id.to_string())
                 .collect();
             assert_eq!(kept, ["opened"]);
-            assert!(
-                failures.contains(&FollowUps::notify_space(&"restore".into(), &"workspace".into(), shoal_protocol::alerts::AlertKind::QueueFailed, "restore did not start from the agent queue: its restore ended before the agent started".into())),
-                "{failures:?}"
-            );
             assert_eq!(
                 remaining(&tx.state()),
                 ["boundary", "held", "queued", "recent", "unseen", "wrapper"]
             );
-            let again = expire_starts(tx, &held, UnixTime::from_seconds(100))?;
-            assert_eq!(again, (Vec::new(), FollowUps::default()));
+            let again = expire_starts(tx, &alerting, &held, UnixTime::from_seconds(100))?;
+            assert_eq!(again, FollowUps::default());
+            assert_eq!(alert_kinds(&tx.state()).len(), 3);
             Ok(())
         })
         .await
 }
 
 #[tokio::test]
-async fn explicit_failure_settles_only_known_spaces_and_reports_once() -> Result<()> {
-    use crate::follow_ups::Call;
+async fn explicit_failure_settles_only_known_spaces_and_alerts_once() -> Result<()> {
     use crate::queue::failures::fail_start;
     let (_root, store) = database().await?;
+    let alerting = Alerting::for_user();
     store
-        .write(|tx| {
+        .write(move |tx| {
             let opened = "opened".into();
             let space = SpaceId::from("workspace");
             assert_eq!(
-                fail_start(tx, &opened, "error")?,
-                FollowUps::wake_queue()
-                    .and(FollowUps::settle(&space))
-                    .and(FollowUps::call(Call::LaunchFailed(space, "error".into())))
+                fail_start(tx, &alerting, &opened, "error")?,
+                user_alerted(FollowUps::wake_queue().and(FollowUps::settle(&space)))
             );
-            assert_eq!(fail_start(tx, &opened, "error")?, FollowUps::default());
             assert_eq!(
-                fail_start(tx, &"launch".into(), "error")?,
-                FollowUps::wake_queue().and(FollowUps::notify(
-                    Some(&"launch".into()),
-                    shoal_protocol::alerts::AlertKind::QueueFailed,
+                alert_kinds(&tx.state()),
+                [(AlertKind::StartFailed, Some(space))]
+            );
+            assert_eq!(
+                fail_start(tx, &alerting, &opened, "error")?,
+                FollowUps::default()
+            );
+            assert_eq!(
+                fail_start(tx, &alerting, &"launch".into(), "error")?,
+                user_alerted(FollowUps::wake_queue())
+            );
+            let alerts = crate::stand_in::user_alerts(&tx.state());
+            assert_eq!(
+                alerts[1],
+                (
+                    AlertKind::QueueFailed,
+                    None,
                     "launch did not start from the agent queue: error".into()
-                ))
+                )
             );
             Ok(())
         })
         .await
+}
+
+#[tokio::test]
+async fn a_failed_write_rolls_back_the_failure_alert() -> Result<()> {
+    use crate::queue::failures::fail_start;
+    let (_root, store) = database().await?;
+    let alerting = Alerting::for_user();
+    let failed = store
+        .write(move |tx| -> Result<()> {
+            let _ = fail_start(tx, &alerting, &"opened".into(), "error")?;
+            anyhow::bail!("a later write in the transaction failed")
+        })
+        .await;
+    assert!(failed.is_err());
+    let state = store.state();
+    assert_eq!(alert_kinds(&state), []);
+    assert_eq!(remaining(&state).len(), 3);
+    Ok(())
 }

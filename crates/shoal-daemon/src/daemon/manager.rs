@@ -185,6 +185,9 @@ impl Manager {
             shared_limits,
             Arc::new(super::agent_service::AgentRecords),
             Arc::new(super::agent_service::SpaceRemovals(space_removals.clone())),
+            Arc::new(super::agent_service::AgentAlerts(
+                coordination_records.clone(),
+            )),
             // Tests inject hosts and never discover or close the user's
             // sessions.
             if operations.fakes() {

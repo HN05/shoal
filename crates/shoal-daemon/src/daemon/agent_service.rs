@@ -11,6 +11,7 @@ use shoal_agents::daemon::{
 
 use crate::daemon::Manager;
 
+mod alert_records;
 mod alerts;
 mod approval_records;
 mod approvals;
@@ -59,6 +60,7 @@ mod turns;
 mod usage_records;
 mod viewers;
 
+pub(crate) use alert_records::AgentAlerts;
 pub(crate) use records::AgentRecords;
 pub(crate) use removals::SpaceRemovals;
 
