@@ -382,6 +382,7 @@ mod incremental {
             queued: Vec::new(),
             builds: Vec::new(),
             unfinished: None,
+            priority: None,
         }
     }
 

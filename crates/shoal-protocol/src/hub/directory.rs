@@ -109,6 +109,9 @@ pub struct SpaceSummary {
     /// for a machine to claim it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pooled: bool,
+    /// The priority set on it, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<crate::priority::Priority>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -396,6 +399,7 @@ impl Listed {
                 items: space.items.clone(),
                 unfinished: space.unfinished.clone(),
                 pooled: space.pooled,
+                priority: space.priority,
             },
             reported_at: self.reported_at,
         }

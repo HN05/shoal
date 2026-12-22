@@ -191,6 +191,7 @@ fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &st
         queued,
         builds,
         unfinished,
+        priority,
     } = facts;
     let worktree = space.space_ref().worktree;
     let (id, number, name) = (space.id.clone(), space.number, space.name.clone());
@@ -239,6 +240,7 @@ fn summary(facts: SpaceFacts, repository: Option<RepositoryOrigin>, machine: &st
         planning,
         items,
         unfinished: unfinished.map(Box::new),
+        priority,
         pooled: false,
     }
 }

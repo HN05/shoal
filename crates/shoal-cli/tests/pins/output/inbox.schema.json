@@ -3778,6 +3778,16 @@
         "pooled": {
           "type": "boolean"
         },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Priority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "progress": {
           "anyOf": [
             {

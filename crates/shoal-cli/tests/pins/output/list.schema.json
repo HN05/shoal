@@ -3114,6 +3114,16 @@
         "pooled": {
           "type": "boolean"
         },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Priority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "progress": {
           "anyOf": [
             {
@@ -4668,6 +4678,12 @@
           "type": "object"
         }
       ]
+    },
+    "Priority": {
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
     },
     "Profile": {
       "additionalProperties": false,

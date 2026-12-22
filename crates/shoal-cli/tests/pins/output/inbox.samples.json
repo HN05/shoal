@@ -4716,6 +4716,7 @@
         },
         "planning": "https://git.example.com/team/repo/issues/42",
         "pooled": true,
+        "priority": 75,
         "progress": {
           "current": 11,
           "status": "status 8",

@@ -52,3 +52,23 @@ fn a_space_without_a_task_has_no_task_facts() {
     .unwrap();
     assert_eq!(task_elsewhere(&view.directory.spaces[0]), None);
 }
+
+#[test]
+fn a_space_elsewhere_keeps_its_reported_priority_else_the_default() {
+    let mut urgent = listed("urgent", 4, "desk");
+    urgent["priority"] = json!(90);
+    let view: HubView = serde_json::from_value(json!({
+        "machine": "laptop",
+        "machines": [],
+        "spaces": [urgent, listed("unset", 5, "desk")],
+    }))
+    .unwrap();
+    let priorities: Vec<u8> = listed_facts(&view)
+        .iter()
+        .map(|space| space.priority.into())
+        .collect();
+    assert_eq!(
+        priorities,
+        [90, u8::from(shoal_protocol::priority::Priority::default())]
+    );
+}

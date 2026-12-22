@@ -75,6 +75,7 @@ fn facts(space: Space) -> SpaceFacts {
         queued: Vec::new(),
         builds: Vec::new(),
         unfinished: None,
+        priority: None,
     }
 }
 
@@ -256,4 +257,15 @@ fn a_space_reports_each_thread_it_numbers_by_its_own_number() {
     assert_eq!(numbers("cache"), ["s1/t1"]);
     assert_eq!(numbers("api"), ["s2/t4"]);
     assert!(numbers("docs").is_empty());
+}
+
+#[test]
+fn a_space_reports_the_priority_set_on_it() {
+    let space = shoal_protocol::test_support::chat("chat", Some("repo"), "chat", "/repo".as_ref());
+    let urgent = shoal_protocol::priority::Priority::URGENT;
+    let facts = SpaceFacts {
+        priority: Some(urgent),
+        ..facts(space)
+    };
+    assert_eq!(summary(facts, None, "laptop").priority, Some(urgent));
 }

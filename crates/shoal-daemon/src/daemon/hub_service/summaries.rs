@@ -126,6 +126,7 @@ impl Around {
                 .cloned()
                 .collect(),
             unfinished,
+            priority: shoal_spaces::spaces::priority::set_on(state, &id),
             space,
         }))
     }

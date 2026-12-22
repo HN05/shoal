@@ -198,6 +198,7 @@ impl PooledTask {
                 .collect(),
             unfinished: None,
             pooled: true,
+            priority: self.priority,
         }
     }
 }

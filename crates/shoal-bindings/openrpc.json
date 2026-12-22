@@ -7273,6 +7273,14 @@
             "description": "Whether it waits in the hub's pool, which keeps its only record,\nfor a machine to claim it.",
             "type": "boolean"
           },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ],
+            "description": "The priority set on it, if any."
+          },
           "progress": {
             "allOf": [
               {
@@ -13961,7 +13969,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.19"
+    "version": "0.20"
   },
   "methods": [
     {

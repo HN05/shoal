@@ -317,6 +317,8 @@ pub struct SpaceFacts {
     /// The commands, seed builds and CI jobs this machine runs in it.
     pub builds: Vec<RunningBuild>,
     pub unfinished: Option<UnfinishedBranch>,
+    /// The priority set on it, if any.
+    pub priority: Option<shoal_protocol::priority::Priority>,
 }
 
 #[interface]

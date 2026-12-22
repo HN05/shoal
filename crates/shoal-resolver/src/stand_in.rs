@@ -108,6 +108,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         links: Vec::new(),
         chat: false,
         mode: None,
+        priority: shoal_protocol::priority::Priority::default(),
         blockers: Vec::new(),
         reported: None,
     }
