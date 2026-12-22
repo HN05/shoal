@@ -73,7 +73,7 @@ fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_room: u64) -> Run 
     let pauses = hold.pausable && swap_takes(hold.resident, pause_room);
     let interruptions = run.interruptions;
     Run {
-        ends_in: Running::command(&run).and_then(|running| running.ends_in),
+        ends_in: Running::command(&run).and_then(|running| running.ends_in()),
         active: run.active,
         stop_frees: frees,
         pause_frees: pauses.then_some(frees),
@@ -100,7 +100,7 @@ pub fn job_ending(activity: &Activity, agent: u64) -> Option<Ending> {
         return None;
     };
     let frees = using.saturating_sub(outlasting);
-    let ends_in = Running::job(activity, agent)?.ends_in?;
+    let ends_in = Running::job(activity, agent)?.ends_in()?;
     (frees > 0).then_some(Ending { ends_in, frees })
 }
 

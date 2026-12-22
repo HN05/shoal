@@ -221,7 +221,7 @@ impl CommandGiver {
         let overran = run.runs_for.is_some_and(|runs_for| run.active > runs_for);
         Some(Self {
             gives: command_gives(run)?,
-            ends_in: Running::command(run).and_then(|running| running.ends_in),
+            ends_in: Running::command(run).and_then(|running| running.ends_in()),
             settling: run.active < SHOWS_SIZE,
             overran_booking: run.backfilled && overran,
         })

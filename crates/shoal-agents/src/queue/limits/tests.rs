@@ -644,7 +644,7 @@ fn lower_ranked_work_takes_memory_higher_ranked_work_leaves_beside_its_booking()
             running: vec![crate::queue::timeline::Running {
                 margin: 0,
                 holds: 4 * GIB,
-                ends_in: Some(10 * MINUTE),
+                end: crate::queue::timeline::End::In(10 * MINUTE),
             }],
         },
         ..one_gib_beside(Vec::new())
@@ -1977,11 +1977,12 @@ fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
 /// Limits where measured memory leaves `free` bytes beside running builds
 /// that each hold their bytes until their predicted end.
 fn beside_running(free: u64, running: &[(u64, Option<Duration>)]) -> Limits {
+    use crate::queue::timeline::End;
     let running = (running.iter())
         .map(|(holds, ends_in)| crate::queue::timeline::Running {
             margin: 0,
             holds: *holds,
-            ends_in: *ends_in,
+            end: ends_in.map_or(End::Unknown, End::In),
         })
         .collect();
     Limits {
@@ -2432,7 +2433,7 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
     let running = |holds, margin, minutes: u64| crate::queue::timeline::Running {
         holds,
         margin,
-        ends_in: Some(Duration::from_secs(minutes * 60)),
+        end: crate::queue::timeline::End::In(Duration::from_secs(minutes * 60)),
     };
     let limits = Limits {
         budget: Some(capacity::Budget {
@@ -2517,7 +2518,7 @@ fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
             running: vec![crate::queue::timeline::Running {
                 holds: 4 * GIB,
                 margin: 3 * GIB,
-                ends_in: Some(Duration::from_secs(5 * 60)),
+                end: crate::queue::timeline::End::In(Duration::from_secs(5 * 60)),
             }],
             ..Timeline::default()
         },
@@ -2562,7 +2563,7 @@ fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
             running: vec![crate::queue::timeline::Running {
                 holds: 7 * GIB,
                 margin: 6 * GIB,
-                ends_in: Some(Duration::from_secs(600)),
+                end: crate::queue::timeline::End::In(Duration::from_secs(600)),
             }],
             ..Timeline::default()
         },

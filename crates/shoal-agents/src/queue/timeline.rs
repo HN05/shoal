@@ -31,9 +31,32 @@ pub struct Running {
     /// predictions miss, which joins the running builds' pooled reserve,
     /// and which swap on disk may hold until it ends.
     pub margin: u64,
-    /// How long until it is predicted to end, its margin included; none
-    /// while how long it takes is unknown, and once it ran past that.
-    pub ends_in: Option<Duration>,
+    pub end: End,
+}
+
+/// When a running build is predicted to end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// After this long, its margin included.
+    In(Duration),
+    /// It has run this long past its predicted end.
+    Overran(Duration),
+    /// How long it takes is unknown.
+    Unknown,
+}
+
+impl End {
+    /// The end of a run predicted to take `runs_for`, none while that is
+    /// unknown, after running `active` of its own time.
+    pub fn of(runs_for: Option<Duration>, active: Duration) -> Self {
+        let Some(runs_for) = runs_for else {
+            return Self::Unknown;
+        };
+        match runs_for.checked_sub(active) {
+            Some(left) => Self::In(left),
+            None => Self::Overran(active - runs_for),
+        }
+    }
 }
 
 impl Running {
@@ -44,7 +67,26 @@ impl Running {
         Self {
             holds,
             margin,
-            ends_in: remaining(runs_for, active),
+            end: End::of(runs_for, active),
+        }
+    }
+
+    /// How long until it is predicted to end, its margin included; none
+    /// while how long it takes is unknown, and once it ran past that.
+    pub fn ends_in(&self) -> Option<Duration> {
+        match self.end {
+            End::In(ends_in) => Some(ends_in),
+            End::Overran(_) | End::Unknown => None,
+        }
+    }
+
+    /// How long until a booking predicts it to end: at its predicted end,
+    /// or once it ran past that, after as long again as it has overrun, so
+    /// the longer it overruns, the later its booked end.
+    fn booked_end(&self) -> Option<Duration> {
+        match self.end {
+            End::In(ends_in) | End::Overran(ends_in) => Some(ends_in),
+            End::Unknown => None,
         }
     }
 
@@ -91,7 +133,7 @@ fn frees(expected: u64, using: u64, outlasting: u64) -> u64 {
 
 /// What a run predicted to take `runs_for` has left of that after running
 /// `active` of its own time: none while how long it takes is unknown, and
-/// once it ran past that, when its end is unknown too.
+/// once it ran past that.
 pub fn remaining(runs_for: Option<Duration>, active: Duration) -> Option<Duration> {
     runs_for.and_then(|runs_for| runs_for.checked_sub(active))
 }
@@ -102,7 +144,7 @@ pub fn remaining(runs_for: Option<Duration>, active: Duration) -> Option<Duratio
 pub enum Booking {
     /// Once `after` has passed, with `spare` bytes left beside it then.
     At { after: Duration, spare: u64 },
-    /// Not before a running build whose end is unknown ends.
+    /// Not before a running build of unknown length ends.
     Unknown,
 }
 
@@ -135,13 +177,13 @@ impl Timeline {
     /// pool.
     pub fn booking_beside(&self, needed: u64, free: i128, started: &[u64]) -> Booking {
         let mut ends: Vec<&Running> = (self.running.iter())
-            .filter(|run| run.ends_in.is_some())
+            .filter(|run| run.booked_end().is_some())
             .collect();
-        ends.sort_unstable_by_key(|run| run.ends_in);
+        ends.sort_unstable_by_key(|run| run.booked_end());
         let margins = self.running.iter().map(|run| run.margin);
         let mut squares = capacity::PooledMargins::of(margins.chain(started.iter().copied()));
         let mut free = free;
-        for ending in ends.chunk_by(|one, other| one.ends_in == other.ends_in) {
+        for ending in ends.chunk_by(|one, other| one.booked_end() == other.booked_end()) {
             let before = squares.pool();
             squares.remove(ending.iter().map(|run| run.margin));
             let after = squares.pool();
@@ -154,12 +196,12 @@ impl Timeline {
             if free > i128::from(needed) {
                 let spare = free - i128::from(needed) - 1;
                 return Booking::At {
-                    after: ending[0].ends_in.unwrap_or_default(),
+                    after: ending[0].booked_end().unwrap_or_default(),
                     spare: u64::try_from(spare).unwrap_or(u64::MAX),
                 };
             }
         }
-        match ends.last().and_then(|run| run.ends_in) {
+        match ends.last().and_then(|run| run.booked_end()) {
             Some(after) if ends.len() == self.running.len() => Booking::At { after, spare: 0 },
             _ => Booking::Unknown,
         }

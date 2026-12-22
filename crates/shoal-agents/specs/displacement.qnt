@@ -132,6 +132,15 @@ module displacement {
   pure def remaining(rn: str -> int, w: str): int =
     if (isBuild(w) and rn.get(w) <= lengthOf.get(w)) lengthOf.get(w) - rn.get(w) else -1
 
+  // `Running::booked_end`: how many steps a booking predicts a running
+  // build to run on, what it has left of its prediction, or once past it,
+  // as long again as it has overrun; -1 for an agent, which holds its
+  // memory without end.
+  pure def bookedEnd(rn: str -> int, w: str): int =
+    if (not(isBuild(w))) -1
+    else if (rn.get(w) <= lengthOf.get(w)) lengthOf.get(w) - rn.get(w)
+    else rn.get(w) - lengthOf.get(w)
+
   // `CommandGiver::giver`: the band a running command gives way in.
   pure def bandNow(rn: str -> int, bf: str -> bool, w: str): int =
     if (bf.get(w) and rn.get(w) > lengthOf.get(w)) 0 else bandOf.get(w)
@@ -150,15 +159,15 @@ module displacement {
   // one number for each build.
   pure def booking(st: str -> State, rn: str -> int, cost: int, free: int): Booking =
     val runs = Works.filter(w => st.get(w) == Running and isBuild(w))
-    val known = runs.filter(w => remaining(rn, w) >= 0)
+    val known = runs.filter(w => bookedEnd(rn, w) >= 0)
     pure def freeAt(t: int): int =
-      known.filter(w => remaining(rn, w) <= t).fold(free, (sum, w) => sum + peakOf(w))
+      known.filter(w => bookedEnd(rn, w) <= t).fold(free, (sum, w) => sum + peakOf(w))
     val fitting = 0.to(MaxRan).filter(t => cost <= freeAt(t))
     if (fitting.size() > 0) {
       val t = fitting.fold(MaxRan, (a, b) => if (a < b) a else b)
       { after: t, spare: freeAt(t) - cost }
     } else if (known == runs and runs.size() > 0) {
-      { after: known.fold(0, (a, w) => if (remaining(rn, w) > a) remaining(rn, w) else a), spare: 0 }
+      { after: known.fold(0, (a, w) => if (bookedEnd(rn, w) > a) bookedEnd(rn, w) else a), spare: 0 }
     } else { after: UnknownBooking, spare: 0 }
 
   // One admission pass, walked in rank order: `left` is the target set's
@@ -496,6 +505,20 @@ module displacement {
       .then(tick)
       .then(tick)
       .expect(state.get("build") == Running and invariants)
+
+  // The build, which keeps its memory as one started by hand does, ran a
+  // step past its prediction, so the job's booking expects it to run one
+  // step more: the test, a step long, passes the job.
+  run aShortBuildPassesABookingBehindAnOverdueBuildTest =
+    init
+      .then(startFrom(Map("job" -> Done, "lint" -> Done, "test" -> Done, "build" -> Queued, "agent" -> Done, "merge" -> Done), fresh))
+      .then(startByHand("build"))
+      .then(startFrom(
+        Map("job" -> Queued, "lint" -> Done, "test" -> Queued, "build" -> Running, "agent" -> Done, "merge" -> Done),
+        fresh.set("build", 7),
+      ))
+      .then(pass)
+      .expect(state.get("job") == Queued and state.get("test") == Running and invariants)
 
   // A build longer than the booking it would pass waits behind it.
   run aLongBuildWaitsBehindTheBookingTest =

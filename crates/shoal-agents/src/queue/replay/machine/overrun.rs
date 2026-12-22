@@ -105,7 +105,10 @@ impl Machine {
     fn weighed(&self, ids: &[QueueEntryId]) -> (Vec<Run>, Vec<Ending>) {
         let cap = self.cap();
         let pause_room = self.free_swap().unwrap_or(u64::MAX);
-        let ends_in = |work: &Work| work.running_build(cap).and_then(|running| running.ends_in);
+        let ends_in = |work: &Work| {
+            work.running_build(cap)
+                .and_then(|running| running.ends_in())
+        };
         let running = (self.work.iter()).filter(|work| matches!(work.state, State::Running { .. }));
         let (mut runs, mut others) = (Vec::new(), Vec::new());
         for work in running {

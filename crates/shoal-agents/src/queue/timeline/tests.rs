@@ -10,7 +10,7 @@ fn timeline(running: &[(u64, Option<Duration>)]) -> Timeline {
             .map(|(holds, ends_in)| Running {
                 holds: *holds * GIB,
                 margin: 0,
-                ends_in: *ends_in,
+                end: ends_in.map_or(End::Unknown, End::In),
             })
             .collect(),
         swap: 0,
@@ -63,12 +63,33 @@ fn a_running_build_of_unknown_length_leaves_a_booking_past_it_unknown() {
 }
 
 #[test]
-fn a_run_past_its_predicted_end_ends_at_an_unknown_time() {
+fn a_run_past_its_predicted_end_counts_its_overrun_with_no_end_left() {
     let late = Running::of((GIB, 0), 10 * MINUTE, Some(8 * MINUTE));
     let due = Running::of((GIB, 0), 6 * MINUTE, Some(8 * MINUTE));
+    let unknown = Running::of((GIB, 0), 6 * MINUTE, None);
 
-    assert_eq!(late.ends_in, None);
-    assert_eq!(due.ends_in, Some(2 * MINUTE));
+    assert_eq!(late.end, End::Overran(2 * MINUTE));
+    assert_eq!(late.ends_in(), None);
+    assert_eq!(due.ends_in(), Some(2 * MINUTE));
+    assert_eq!(unknown.end, End::Unknown);
+}
+
+#[test]
+fn a_build_past_its_predicted_end_is_booked_to_run_as_long_again_as_it_overran() {
+    let late = Running::of((8 * GIB, 0), 10 * MINUTE, Some(8 * MINUTE));
+    let timeline = Timeline {
+        running: vec![late],
+        ..timeline(&[])
+    };
+
+    let booking = timeline.booking(6 * GIB, 0);
+
+    assert!(
+        matches!(booking, Booking::At { after, .. } if after == 2 * MINUTE),
+        "{booking:?}"
+    );
+    assert_eq!(booking.passes(2 * GIB, Some(MINUTE)), Some(Pass::EndsFirst));
+    assert_eq!(booking.passes(2 * GIB, Some(3 * MINUTE)), None);
 }
 
 #[test]
@@ -129,7 +150,7 @@ fn a_build_s_end_takes_back_the_swap_that_held_its_margin() {
         running: vec![Running {
             holds: 8 * GIB,
             margin: 4 * GIB,
-            ends_in: Some(5 * MINUTE),
+            end: End::In(5 * MINUTE),
         }],
         swap,
         ..timeline(&[])
@@ -168,7 +189,7 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
         outlasting: Some(4 * GIB),
     };
     let running = Running::job(&job, 2 * GIB).map(|run| Running {
-        ends_in: Some(5 * MINUTE),
+        end: End::In(5 * MINUTE),
         ..run
     });
     let timeline = Timeline {
@@ -194,7 +215,7 @@ fn builds_that_end_together_free_their_memory_together() {
     let ending = |holds, margin| Running {
         holds,
         margin,
-        ends_in: Some(5 * MINUTE),
+        end: End::In(5 * MINUTE),
     };
     let timeline = Timeline {
         running: vec![ending(8 * GIB, 0), ending(5 * GIB, 4 * GIB)],
@@ -300,17 +321,21 @@ fn a_job_whose_swap_nothing_reads_frees_only_what_it_has_yet_to_use() {
 }
 
 /// A machine's free memory, a waiting build's need and the running builds,
-/// in GiB and minutes small enough that ends often fall together.
+/// some past their predicted ends, in GiB and minutes small enough that
+/// ends often fall together.
 fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)> {
     use proptest::prelude::*;
-    let run =
-        (0..8u64, 0..4u64, proptest::option::of(0..6u64)).prop_map(|(holds, margin, ends_in)| {
-            Running {
-                holds: holds * GIB,
-                margin: margin.min(holds) * GIB,
-                ends_in: ends_in.map(|minutes| MINUTE * minutes as u32),
-            }
-        });
+    let minutes = || (0..6u32).prop_map(|minutes| MINUTE * minutes);
+    let end = prop_oneof![
+        minutes().prop_map(End::In),
+        minutes().prop_map(End::Overran),
+        Just(End::Unknown),
+    ];
+    let run = (0..8u64, 0..4u64, end).prop_map(|(holds, margin, end)| Running {
+        holds: holds * GIB,
+        margin: margin.min(holds) * GIB,
+        end,
+    });
     let running = proptest::collection::vec(run, 0..6);
     (running, 0..8u64, 1..20u64, -2..8i64).prop_map(|(running, swap, needed, free)| {
         let timeline = Timeline {
@@ -322,12 +347,12 @@ fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)
     })
 }
 
-/// What is free once every build predicted to end by `at` has, recounted
+/// What is free once every build booked to end by `at` has, recounted
 /// from scratch: what they hold beside their margins, what their margins
 /// release of the running builds' pooled margins, less the swap cover
 /// that pool loses.
 fn free_at(timeline: &Timeline, free: i128, at: Duration) -> i128 {
-    let ended = |run: &Running| run.ends_in.is_some_and(|ends_in| ends_in <= at);
+    let ended = |run: &Running| run.booked_end().is_some_and(|end| end <= at);
     let pool = |runs: &mut dyn Iterator<Item = &Running>| {
         i128::from(crate::capacity::pooled_margin(runs.map(|run| run.margin)))
     };
@@ -365,12 +390,12 @@ proptest::proptest! {
             return Ok(());
         };
         let fits = |at| free_at(&timeline, free, at) > i128::from(needed);
-        let every_end_known = timeline.running.iter().all(|run| run.ends_in.is_some());
+        let every_end_known = timeline.running.iter().all(|run| run.booked_end().is_some());
         if !(every_end_known && !fits(after)) {
             let left = free_at(&timeline, free, after) - i128::from(spare);
             proptest::prop_assert!(left > i128::from(needed), "{left} left for {needed}");
         }
-        let earlier = (timeline.running.iter()).filter_map(|run| run.ends_in).filter(|end| *end < after);
+        let earlier = (timeline.running.iter()).filter_map(Running::booked_end).filter(|end| *end < after);
         for end in earlier {
             proptest::prop_assert!(!fits(end), "fits at {end:?} before {after:?}");
         }
@@ -385,7 +410,7 @@ fn a_build_s_end_frees_only_what_its_margin_releases_of_the_pool() {
     let run = |ends_in| Running {
         holds: 10 * GIB,
         margin: 6 * GIB,
-        ends_in: Some(ends_in),
+        end: End::In(ends_in),
     };
     let timeline = Timeline {
         running: vec![run(5 * MINUTE), run(60 * MINUTE)],

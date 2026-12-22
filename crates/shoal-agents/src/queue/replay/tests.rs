@@ -358,10 +358,10 @@ fn replayed_work_takes_its_duration_from_calibration_else_its_recorded_run() {
 
 /// The long build's earlier runs took 20 minutes, so admission predicts it
 /// to end then, but this run takes 45. Once it runs past its prediction,
-/// the head's booking past it is unknown, so the short build behind the
-/// head waits for the long build's end.
+/// the head books it to run as long again as it has overrun, so the short
+/// build behind the head passes by ending first.
 #[test]
-fn a_build_past_its_predicted_end_holds_short_work_behind_the_booking_past_it() {
+fn short_work_passes_a_booking_past_a_build_that_overran_its_prediction() {
     let mut recording = builds_past_their_peak(3);
     let long = Arrival {
         run: recording.arrivals[0].run.clone(),
@@ -376,7 +376,7 @@ fn a_build_past_its_predicted_end_holds_short_work_behind_the_booking_past_it() 
     let report = replay(&recording, HORIZON, Estimates::Calibrated);
 
     let behind = report.waits.held.get(&WaitReason::Booking).copied();
-    assert!(behind >= Some(minutes(10).as_secs()), "{}", report.render());
+    assert!(behind.is_none(), "{}", report.render());
 }
 
 /// Memory outside Shoal on a machine the user works at, `seconds` in: each

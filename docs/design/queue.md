@@ -538,8 +538,11 @@ margin](#memory-outside-shoal).
 
 The highest-ranked build that waits for memory, the head, books the earliest
 predicted end that frees what it needs. Where none does, it books the last
-end, since once no build runs the first starts whatever it needs. A running
-build whose end is unknown leaves a booking past it unknown. A head that took
+end, since once no build runs the first starts whatever it needs. A build
+that runs past its expected duration is booked to end after as long again as
+it has overrun, so its booked end moves later the longer it overruns, and
+work that ends sooner still passes it. A running build without an expected
+duration leaves a booking past it unknown. A head that took
 its memory from running work that has yet to give it back books now.
 
 A build ranked below the head starts only where it gives the head its memory
@@ -2204,8 +2207,8 @@ it has reached, and its peak where its curve kept no memory. An agent holds
 what admission counted it at from its start until it ends. The origins that
 ended before the first arrival start its margin, and the replay's own readings add to it as the
 overload monitor's do. Admission predicts each build's end as the daemon
-does, from the duration its estimate expects and how long it has run, so a
-build that runs past that leaves a booking past it unknown. Recorded
+does, from the duration its estimate expects and how long it has run.
+Recorded
 estimates take the duration calibration expects, since a wait records none,
 and work that calibration does not time takes its recorded run's length.
 Each step of a few seconds, shorter than the

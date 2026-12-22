@@ -997,7 +997,7 @@ impl Machine {
                 let beside_margin = running.holds - running.margin;
                 Some(Giver {
                     margin: running.margin,
-                    ends_in: running.ends_in,
+                    ends_in: running.ends_in(),
                     settling: work.running_for(self.now)? < SHOWS_SIZE,
                     ..Giver::new(Giving::Run(id.clone()), band, beside_margin)
                 })
