@@ -68,6 +68,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<assignments::Unready>();
     visit.method::<items::Link>();
     visit.method::<items::Unlink>();
+    visit.method::<items::listing::List>();
+    visit.method::<items::changes::Close>();
+    visit.method::<items::changes::Reopen>();
+    visit.method::<items::changes::Edit>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

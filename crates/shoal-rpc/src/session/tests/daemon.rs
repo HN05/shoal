@@ -1,4 +1,6 @@
 //! Sessions against a test daemon, as `shoal rpc` serves its clients.
+use std::{collections::HashMap, sync::Mutex};
+
 use jsonschema::Draft;
 use shoal_core::test_support::git;
 use shoal_daemon::test_daemon::{TestDaemon, configure};
@@ -661,22 +663,37 @@ async fn an_agent_marks_its_space_ready_and_withdraws_the_mark() {
     );
 }
 
-/// A Forgejo repository `team/repo` with the open issue 7, which the
-/// fixture's repository has as its origin.
+/// A Forgejo server where each repository has the open issue 7, which an
+/// edit closes, and whose `team/repo` the fixture's repository has as its
+/// origin.
 async fn issue_forge(fixture: &Fixture) -> Server {
-    let server = Server::start(|request| {
-        let body = match request.line.as_str() {
-            "GET /api/v1/user" => json!({"login": "shoal-user"}),
-            "GET /api/v1/repos/team/repo/issues/7" => {
-                json!({"number": 7, "title": "Bug", "state": "open", "assignees": []})
+    let states = Mutex::new(HashMap::<String, String>::new());
+    let server = Server::start(move |request| {
+        let (method, path) = request.line.split_once(' ').unwrap();
+        let issue = path.strip_prefix("/api/v1/repos/");
+        let body = match issue.and_then(|issue| issue.strip_suffix("/issues/7")) {
+            _ if path == "/api/v1/user" => json!({"login": "shoal-user"}),
+            Some(repository) => {
+                let mut states = states.lock().unwrap();
+                let state = states
+                    .entry(repository.to_owned())
+                    .or_insert("open".to_owned());
+                if method == "PATCH" {
+                    let edit: Value = serde_json::from_str(&request.body).unwrap();
+                    if let Some(edited) = edit["state"].as_str() {
+                        *state = edited.to_owned();
+                    }
+                }
+                json!({"number": 7, "title": "Bug", "state": *state, "assignees": []})
             }
-            "PATCH /api/v1/repos/team/repo/issues/7" => json!({}),
-            _ => return (404, Vec::new(), Vec::new()),
+            None => return (404, Vec::new(), Vec::new()),
         };
         (200, Vec::new(), body.to_string().into())
     });
     let host = &server.host;
-    let forge = format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n");
+    let forge = format!(
+        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n"
+    );
     configure(&fixture.daemon.manager, &forge).await;
     let origin = format!("http://{host}/team/repo");
     let path = &fixture.daemon.repository.path;
@@ -717,6 +734,59 @@ async fn an_issue_links_by_selector_and_another_space_shares_it_only_when_asked(
         kept_status.to_string().contains("/issues/7"),
         "{kept_status}"
     );
+}
+
+#[tokio::test]
+async fn an_issue_selector_closes_the_issue_of_the_spaces_repository() {
+    let fixture = Fixture::start().await;
+    let _forge = issue_forge(&fixture).await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let close = json!({"item": "i7", "space": fixture.space()});
+    let closed = user.result("shoal/items/close", close).await;
+    let pipeline = json!({"item": "ci7", "space": fixture.space()});
+    let refused = user.call("shoal/items/close", pipeline).await;
+
+    conforms(&closed, "shoal/items/close");
+    assert_eq!(closed["state"], "closed", "{closed}");
+    assert_eq!(
+        error_code(&refused),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{refused}"
+    );
+}
+
+#[tokio::test]
+async fn an_issue_selector_with_a_repository_closes_that_repositorys_issue() {
+    let fixture = Fixture::start().await;
+    let _forge = issue_forge(&fixture).await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let close = json!({"item": "i7", "repository": "other/repo", "space": fixture.space()});
+    let closed = user.result("shoal/items/close", close).await;
+
+    let url = closed["url"].as_str().unwrap_or_default();
+    assert!(url.contains("/other/repo/issues/7"), "{closed}");
+}
+
+#[tokio::test]
+async fn an_agent_closes_an_issue_of_a_registered_repository_from_its_space() {
+    let fixture = Fixture::start().await;
+    let _forge = issue_forge(&fixture).await;
+    let local = Local {
+        in_own_space: true,
+        ..Local::default()
+    };
+    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
+    agent.initialize().await;
+
+    let registered = format!("r{}", fixture.daemon.repository.number.get());
+    let close = json!({"item": "i7", "repository": registered});
+    let closed = agent.result("shoal/items/close", close).await;
+
+    let url = closed["url"].as_str().unwrap_or_default();
+    assert!(url.contains("/team/repo/issues/7"), "{closed}");
+    assert_eq!(closed["state"], "closed", "{closed}");
 }
 
 #[tokio::test]

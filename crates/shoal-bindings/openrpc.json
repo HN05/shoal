@@ -1164,6 +1164,21 @@
         ],
         "type": "object"
       },
+      "AttachmentInput": {
+        "properties": {
+          "alt": {
+            "default": null,
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "properties": {
           "action": {
@@ -7956,6 +7971,14 @@
         ],
         "type": "object"
       },
+      "Matching": {
+        "enum": [
+          "keyword",
+          "meaning",
+          "both"
+        ],
+        "type": "string"
+      },
       "Measured": {
         "description": "Whose memory a reading measured.",
         "oneOf": [
@@ -13371,6 +13394,14 @@
         ],
         "type": "object"
       },
+      "StateFilter": {
+        "enum": [
+          "open",
+          "closed",
+          "all"
+        ],
+        "type": "string"
+      },
       "StatusReply": {
         "description": "A space's status, as its machine reports it now or last did.",
         "oneOf": [
@@ -17826,6 +17857,434 @@
         }
       },
       "x-shoal-target": "relation"
+    },
+    {
+      "description": "Issues or PRs of a repository, newest first: those whose title or\ndescription matches `text`, by its words, by what it means where the\nforge searches by meaning, or both, and that carry every label of\n`labels`. The repository is that of the space `space`, else of the one\nthe client's working directory is in; `repository` names another: a\nregistered one by its selector, such as `r3`, or any by OWNER/NAME or a\nURL.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ItemKind"
+          }
+        },
+        {
+          "description": "The login that opened the items.",
+          "name": "author",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The login that opened the items.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 30,
+            "format": "uint",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "matching",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Matching"
+              }
+            ],
+            "default": "both"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "description": "`closed` includes merged PRs.",
+          "name": "state",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StateFilter"
+              }
+            ],
+            "default": "open",
+            "description": "`closed` includes merged PRs."
+          }
+        },
+        {
+          "name": "text",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::list_items",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "kind"
+    },
+    {
+      "description": "Close an issue or PR. The request acts through the space `space`, else\nthe one the client's working directory is in; `repository` names\nanother repository: a registered one by its selector, such as `r3`, or\nany by OWNER/NAME or a URL.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/close",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The item's URL, its selector such as `pr12` or `r3/i42`, or `pr.`\nfor the PR of the client's working directory. A selector without\nits repository names an item of the repository the request acts in.",
+          "name": "item",
+          "required": true,
+          "schema": {
+            "description": "The item's URL, its selector such as `pr12` or `r3/i42`, or `pr.`\nfor the PR of the client's working directory. A selector without\nits repository names an item of the repository the request acts in.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Reopen an issue or PR, acting as `shoal/items/close` does.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/reopen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
+      "description": "Change an issue's or PR's title, description, labels, assignees or\nmilestone, and a PR's base, reviewers or draft state, acting as\n`shoal/items/close` does. `attachments` take paths from the client's\nworking directory, where image references in `body` to them resolve\ntoo.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/edit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "add_assignees",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "add_labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "add_reviewers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "attachments",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "base",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "draft",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MilestoneChange"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "remove_assignees",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "remove_labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "remove_reviewers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
     },
     {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",

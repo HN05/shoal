@@ -2,10 +2,10 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use shoal_client::{connection::Daemon, items};
 use shoal_protocol::{
-    forge::items::reference::ItemInput,
+    forge::items::{link::ItemKind, reference::ItemInput},
     links::{Linked, Unlinked, issue::Claim},
     model::Relation,
-    protocol::ErrorCode,
+    protocol::{ErrorCode, RepoTarget},
     space_names::SpaceSelector,
 };
 
@@ -15,6 +15,34 @@ use crate::{
     declaration::{Declaration, Effect, Method},
     session::Context,
 };
+
+pub mod changes;
+pub mod listing;
+
+/// An issue or PR a request acts on, and where it acts.
+pub(crate) struct Acted {
+    pub target: RepoTarget,
+    pub kind: ItemKind,
+    pub item: ItemInput,
+}
+
+/// The issue or PR `text` names, as [`current::item_input`] takes it,
+/// acted on where [`current::repo_target`] finds from `space` and
+/// `repository`; a CI run fails with `invalid_target`.
+pub(crate) async fn issue_or_pr<D: Daemon>(
+    context: &Context<D>,
+    text: &str,
+    space: Option<SpaceSelector>,
+    repository: Option<String>,
+) -> anyhow::Result<Acted> {
+    let (kind, item) = current::item_input(context, text).await?;
+    let target = current::repo_target(context, space, repository, Some(&item)).await?;
+    let Some(kind) = kind.item() else {
+        let message = format!("{text} names a CI run, where an issue or PR belongs");
+        return Err(current::invalid(message));
+    };
+    Ok(Acted { target, kind, item })
+}
 
 /// Link an issue, PR or CI run to a space as `relation`: `assigned` for its
 /// own work, `opened` for one it created another way, or `related`; the
@@ -52,7 +80,7 @@ impl Method for Link {
         context: &Context<D>,
     ) -> anyhow::Result<Linked> {
         let space = current::own_space(context, self.space).await?;
-        let url = current::item(context, &self.item, &space).await?;
+        let url = current::item(context, &self.item, Some(&space)).await?;
         let kind = url.kind();
         let claim = Claim::confirmed(self.share);
         items::link(

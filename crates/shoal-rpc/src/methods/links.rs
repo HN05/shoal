@@ -37,7 +37,7 @@ pub(crate) async fn selection<D: Daemon>(
             input: None,
         },
         Some(Items::One { item }) => {
-            let url = current::item(context, &item, space).await?;
+            let url = current::item(context, &item, Some(space)).await?;
             Selection {
                 kind: Some(url.kind()),
                 input: Some(ItemInput::Url(url)),

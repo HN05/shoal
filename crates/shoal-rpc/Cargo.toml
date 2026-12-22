@@ -17,7 +17,10 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shoal-client.workspace = true
+shoal-core.workspace = true
+shoal-git.workspace = true
 shoal-protocol.workspace = true
+shoal-refs.workspace = true
 shoal-selectors.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync"] }
 

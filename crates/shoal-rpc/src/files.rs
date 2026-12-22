@@ -1,6 +1,11 @@
 //! Files a client names by path, which `shoal rpc` reads where the client
 //! runs.
-use shoal_protocol::files::NewFile;
+use std::path::Path;
+
+use shoal_protocol::{
+    files::NewFile,
+    forge::items::attach::{self, Attachment, references},
+};
 
 use crate::session::Context;
 
@@ -25,3 +30,29 @@ pub(crate) fn attached<D>(
     shoal_protocol::files::check_sent(&attached)?;
     Ok(attached)
 }
+
+/// `body` and the `attachments` it carries, each path taken from the
+/// client's working `directory`, where the body's image references to them
+/// resolve too.
+pub(crate) fn content(
+    directory: Option<&Path>,
+    body: Option<String>,
+    attachments: Vec<Attachment>,
+) -> anyhow::Result<(Option<String>, Vec<Attachment>)> {
+    let Some(directory) = directory else {
+        attach::check_all(&attachments)?;
+        return Ok((body, attachments));
+    };
+    let attachments: Vec<Attachment> = (attachments.into_iter())
+        .map(|attachment| Attachment {
+            path: directory.join(&attachment.path),
+            ..attachment
+        })
+        .collect();
+    attach::check_all(&attachments)?;
+    let body = body.map(|text| references::resolve_references(&text, &attachments, &[directory]));
+    Ok((body, attachments))
+}
+
+#[cfg(test)]
+mod tests;

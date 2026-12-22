@@ -64,6 +64,13 @@ fn params(method: &str) -> Value {
             json!({"item": "https://example.com/o/r/pull/1", "relation": "related", "space": "s1"})
         }
         "shoal/items/unlink" => json!({"relation": "related", "space": "s1"}),
+        "shoal/items/list" => json!({"kind": "issue", "space": "s1"}),
+        "shoal/items/close" | "shoal/items/reopen" => {
+            json!({"item": "https://example.com/o/r/issues/1", "space": "s1"})
+        }
+        "shoal/items/edit" => {
+            json!({"item": "https://example.com/o/r/issues/1", "title": "Bug", "space": "s1"})
+        }
         "shoal/leases/acquire_port"
         | "shoal/leases/release_port"
         | "shoal/leases/acquire_secret"

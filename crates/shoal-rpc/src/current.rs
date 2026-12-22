@@ -4,17 +4,27 @@
 use shoal_client::{blockers, connection::Daemon, named_items, spaces};
 use shoal_protocol::{
     entities::{Entity, Resolved},
-    forge::{IssueInput, items::reference::ItemRef},
+    forge::{
+        IssueInput,
+        items::{
+            link::LinkKind,
+            reference::{ItemInput, ItemRef},
+        },
+    },
     progress::{Blocker, NamedBlocker},
     references::WrittenIn,
     space_names::SpaceSelector,
 };
-use shoal_selectors::{Current, Selector};
+use shoal_selectors::{Current, RepositoryItem, Selector};
 
 use crate::{
     failures::{Refused, SessionCode},
     session::Context,
 };
+
+mod targets;
+
+pub(crate) use targets::repo_target;
 
 /// What `current` names from the client's working directory and scope.
 pub(crate) async fn resolved<D: Daemon>(
@@ -68,7 +78,7 @@ pub(crate) async fn optional_space<D: Daemon>(
     }
 }
 
-fn invalid(message: String) -> anyhow::Error {
+pub(crate) fn invalid(message: String) -> anyhow::Error {
     Refused {
         code: SessionCode::InvalidTarget,
         message,
@@ -87,6 +97,33 @@ pub(crate) async fn own_space<D: Daemon>(
         selector.unwrap_or(SpaceSelector::Current(Current::Innermost)),
     )
     .await
+}
+
+/// The issue, PR or CI run `text` names and its kind, as an item request
+/// takes it: a selector without its repository, such as `i7`, by its
+/// number in the repository the request acts in, and any other selector,
+/// `pr.` or a URL by the item's URL.
+pub(crate) async fn item_input<D: Daemon>(
+    context: &Context<D>,
+    text: &str,
+) -> anyhow::Result<(LinkKind, ItemInput)> {
+    if let Ok(selector) = text.parse::<Selector>()
+        && let Some((kind, item)) = repository_item(selector)
+        && item.repository.is_none()
+    {
+        return Ok((kind, ItemInput::Number(item.number)));
+    }
+    let url = item(context, text, None).await?;
+    Ok((url.kind(), ItemInput::Url(url)))
+}
+
+fn repository_item(selector: Selector) -> Option<(LinkKind, RepositoryItem)> {
+    match selector {
+        Selector::Issue(item) => Some((LinkKind::Issue, item)),
+        Selector::Pr(item) => Some((LinkKind::Pr, item)),
+        Selector::Ci(item) => Some((LinkKind::Ci, item)),
+        _ => None,
+    }
 }
 
 /// The blocker `text` names, resolved from the client's working
@@ -108,12 +145,13 @@ pub(crate) async fn blocker<D: Daemon>(
 }
 
 /// The issue, PR or CI run `text` names: its URL, its selector, whose
-/// repository an item of the repository of `space` may leave out, or `pr.`
-/// for the PR of the client's working directory.
+/// repository an item of the repository of `space`, else of the caller's
+/// own space, may leave out, or `pr.` for the PR of the client's working
+/// directory.
 pub(crate) async fn item<D: Daemon>(
     context: &Context<D>,
     text: &str,
-    space: &SpaceSelector,
+    space: Option<&SpaceSelector>,
 ) -> anyhow::Result<ItemRef> {
     if IssueInput::parse(text) == IssueInput::Url {
         return text.parse().map_err(|error| invalid(format!("{error:#}")));
@@ -129,7 +167,7 @@ pub(crate) async fn item<D: Daemon>(
                 let selector: Selector = text
                     .parse()
                     .map_err(|error| invalid(format!("{error:#}")))?;
-                named_items::selected(&context.daemon, selector, Some(space.clone())).await
+                named_items::selected(&context.daemon, selector, space.cloned()).await
             }
         }
     };

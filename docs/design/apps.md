@@ -116,6 +116,15 @@ methods once. The catalog, the session's dispatch and the OpenRPC document
 all walk that list, so a method's schema and the parameters its handler
 reads come from one type.
 
+### Selectors and targets
+
+A method resolves selectors, scope and the space or repository it acts in
+through the operations the CLI uses, so the two never diverge. `shoal-client`'s
+`named_items` resolves item selectors. `shoal-core`'s `item_targets` decides
+where a request about issues, PRs or CI runs acts, from the caller's kind and
+where it runs. The CLI learns those from its environment and the public API
+from the client's directory and scope. Only the CLI's pickers stay its own.
+
 ### The committed contract
 
 The repository commits the OpenRPC document as
