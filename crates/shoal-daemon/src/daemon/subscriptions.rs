@@ -7,7 +7,11 @@ mod others;
 mod sight;
 
 use shoal_protocol::scope_tokens::ScopeToken;
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::Result;
 use tokio::net::{UnixStream, unix::OwnedWriteHalf};
@@ -24,10 +28,10 @@ use crate::protocol::{Body, ErrorCode, Response};
 use open_items::OpenItemFollows;
 use others::{Others, Records};
 use shoal_daemon_base::slow_record::Unit;
+use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::subscriptions::changes::{Change, Changes};
-use shoal_protocol::subscriptions::records::RecordKey;
-use shoal_protocol::subscriptions::replica::Replica;
+use shoal_protocol::subscriptions::replica::{CopyKey, Replica};
 use shoal_protocol::{log::LogTopic, slow_units::UnitKind, subscriptions::records::Topic};
 use shoal_store::watches::Watch;
 use sight::Sight;
@@ -65,8 +69,7 @@ async fn seen(
     let current = manager.view.current().await?;
     let sight = Sight::load(manager, caller, topics, others.follows_items()).await?;
     let mut records = Replica::default();
-    let members = current.records.members().cloned();
-    records.replace(None, current.sequence, members, &sight);
+    records.resync(&current.records, &sight);
     Ok((current, sight, records))
 }
 
@@ -82,7 +85,7 @@ struct Sent {
 /// The view's changes a subscription has yet to send.
 #[derive(Default)]
 struct Pending {
-    keys: HashSet<RecordKey>,
+    keys: HashSet<CopyKey>,
     /// Whether it missed some, so it must compare everything it sent.
     lagged: bool,
     /// Whether its log or open items may have changed.
@@ -104,7 +107,9 @@ impl Pending {
     }
 
     fn add(&mut self, changes: &Changes) {
-        self.keys.extend(changes.changes.iter().map(Change::key));
+        let machine = changes.machine.as_ref();
+        let keys = (changes.changes.iter()).map(|change| CopyKey::new(machine, change.key()));
+        self.keys.extend(keys);
         self.others = true;
     }
 
@@ -268,25 +273,16 @@ impl Subscriber {
         let sight = Sight::load(manager, &self.caller, topics, follows_items).await?;
         let mut sent = sent.clone();
         let changed = match pending.lagged || sight != sent.sight {
-            true => {
-                let members = current.records.members().cloned();
-                (sent.records).replace(None, current.sequence, members, &sight)
-            }
-            false => {
-                let latest =
-                    (pending.keys.iter().cloned()).map(|key| match current.records.get(&key) {
-                        Some(member) => Change::Put(Box::new(member.clone())),
-                        None => Change::Remove(key),
-                    });
-                let changes = Changes {
-                    machine: None,
-                    sequence: current.sequence,
-                    changes: latest.collect(),
-                };
-                sent.records.apply(&changes, &sight)
-            }
+            true => sent.records.resync(&current.records, &sight),
+            false => (latest(&current, &pending.keys).into_iter())
+                .map(|mut changes| {
+                    changes.changes = sent.records.apply(&changes, &sight);
+                    changes
+                })
+                .collect(),
         };
         let mut bodies: Vec<Body> = (changed.into_iter())
+            .flat_map(|changes| changes.changes)
             .map(|change| match change {
                 Change::Put(member) => Body::RecordChanged(member.record),
                 Change::Remove(key) => Body::RecordRemoved(key),
@@ -317,6 +313,26 @@ impl Subscriber {
         };
         answer::write_frames(writer, Response::new(id, body)).await
     }
+}
+
+/// The latest record `current` holds of each of `keys`, or its removal,
+/// as one batch per machine.
+fn latest(current: &Current, keys: &HashSet<CopyKey>) -> Vec<Changes> {
+    let mut by_machine: BTreeMap<Option<&MemberId>, Vec<Change>> = BTreeMap::new();
+    for key in keys {
+        let change = match current.records.get(key) {
+            Some(member) => Change::Put(Box::new(member.clone())),
+            None => Change::Remove(key.record.clone()),
+        };
+        (by_machine.entry(key.machine.as_ref()).or_default()).push(change);
+    }
+    (by_machine.into_iter())
+        .map(|(machine, changes)| Changes {
+            machine: machine.cloned(),
+            sequence: (current.records.cursor(machine)).unwrap_or(current.sequence),
+            changes,
+        })
+        .collect()
 }
 
 /// The next change of the subscription's scope; never without a scope.

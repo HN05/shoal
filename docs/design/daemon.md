@@ -89,11 +89,14 @@ record, with the spaces it belongs to, or a removal of a key. A batch of
 changes names the machine and the change log's sequence number.
 
 `shoal-protocol`'s `Replica` is the one apply for protocol changes. It
-keeps the records of a selection by key, with each machine's last
-sequence number. A snapshot replaces only the records within the
-selection, and a record that leaves it is dropped, not removed at its
-machine. The view and each subscription apply changes through it. It
-builds for wasm32, so a client's cache can apply them too.
+keeps the records of a selection by source machine and record key, with
+each machine's last sequence number. Machines may each hold a copy of a
+record under the same key, such as a thread with parties on both. A
+machine's removal or snapshot changes only its own copies. A snapshot
+replaces only the records within the selection, and a record that leaves
+it is dropped, not removed at its machine. The view and each subscription
+apply changes through it. It builds for wasm32, so a client's cache can
+apply them too.
 
 #### The view
 

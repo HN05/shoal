@@ -11,8 +11,8 @@ use shoal_protocol::{
     subscriptions::{
         changes::{Change, Member},
         cursors::{Cursor, LogId},
-        records::{Record, RecordKey, ReportedSessions},
-        replica::Replica,
+        records::{Record, ReportedSessions},
+        replica::{CopyKey, Replica},
     },
     transcripts::ReportedSession,
 };
@@ -160,8 +160,9 @@ fn record(machine: &str, value: i64) -> Member {
     }
 }
 
-fn key(machine: &str) -> RecordKey {
-    record(machine, 0).record.key()
+fn key(machine: &str) -> CopyKey {
+    let member = MemberId::from(machine);
+    CopyKey::new(Some(&member), record(machine, 0).record.key())
 }
 
 fn value_of(member: &Member) -> i64 {
@@ -173,7 +174,7 @@ fn value_of(member: &Member) -> i64 {
 
 fn change_to(machine: &str, value: i64) -> Change {
     match value {
-        0 => Change::Remove(key(machine)),
+        0 => Change::Remove(key(machine).record),
         value => Change::Put(Box::new(record(machine, value))),
     }
 }

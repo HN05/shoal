@@ -12,7 +12,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::change_log::Sequence;
 use shoal_protocol::subscriptions::changes::{Affected, Changes, Member};
 use shoal_protocol::subscriptions::records::{Record, SpaceRecord};
-use shoal_protocol::subscriptions::replica::{Every, Replica};
+use shoal_protocol::subscriptions::replica::{CopyKey, Every, Replica};
 use shoal_store::{Batch, State};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -337,7 +337,7 @@ impl Applying {
             let Record::Space(now) = &member.record else {
                 continue;
             };
-            let before = match self.records.get(&member.record.key()) {
+            let before = match self.records.get(&CopyKey::new(None, member.record.key())) {
                 Some(Member {
                     record: Record::Space(before),
                     ..

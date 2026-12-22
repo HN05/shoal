@@ -4,7 +4,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
-        changes::{Change, Changes},
+        changes::Changes,
         cursors::Cursor,
         records::RecordKind,
         replica::{Every, Replica},
@@ -41,11 +41,13 @@ pub enum Freshness {
     Stale { last_current: UnixTime },
 }
 
-/// What a step changed in the replica, and what to ask the peer for.
+/// What a step changed in the replica, as one batch per machine it applied
+/// or dropped, even one whose copies stayed as they were, and what to ask
+/// the peer for.
 #[derive(Debug, Default)]
 #[must_use]
 pub struct Outcome {
-    pub changes: Vec<Change>,
+    pub changes: Vec<Changes>,
     pub catch_up: Vec<CatchUp>,
 }
 
@@ -105,7 +107,7 @@ impl Session {
         };
         match judge(source.state.as_ref(), &delivery) {
             Judgement::Apply => Outcome {
-                changes: source.apply(delivery, replica),
+                changes: vec![source.apply(delivery, replica)],
                 catch_up: Vec::new(),
             },
             Judgement::Stale => Outcome::default(),
@@ -149,17 +151,22 @@ impl Session {
         &mut self,
         listing: &BTreeMap<Option<MemberId>, Reach>,
         replica: &mut Replica,
-    ) -> Vec<Change> {
+    ) -> Vec<Changes> {
         let unlisted: Vec<Option<MemberId>> = (self.sources.keys())
             .filter(|machine| !listing.contains_key(*machine))
             .cloned()
             .collect();
-        let mut changes = Vec::new();
-        for machine in unlisted {
-            self.sources.remove(&machine);
-            changes.extend(replica.replace(machine.as_ref(), Sequence::START, [], &Every));
-        }
-        changes
+        (unlisted.into_iter())
+            .map(|machine| {
+                self.sources.remove(&machine);
+                let changes = replica.replace(machine.as_ref(), Sequence::START, [], &Every);
+                Changes {
+                    machine,
+                    sequence: Sequence::START,
+                    changes,
+                }
+            })
+            .collect()
     }
 }
 
@@ -186,7 +193,7 @@ impl Source {
         (!std::mem::replace(&mut self.awaiting, true)).then_some(catch_up)
     }
 
-    fn apply(&mut self, delivery: Delivery, replica: &mut Replica) -> Vec<Change> {
+    fn apply(&mut self, delivery: Delivery, replica: &mut Replica) -> Changes {
         let (cursor, changes) = match delivery {
             Delivery::Snapshot { cursor, members } => {
                 let machine = cursor.machine.as_ref();
@@ -204,11 +211,16 @@ impl Source {
                 (cursor, replica.apply(&batch, &Every))
             }
         };
+        let applied = Changes {
+            machine: cursor.machine.clone(),
+            sequence: cursor.sequence,
+            changes,
+        };
         self.state = Some(cursor);
         self.caught_up = true;
         self.awaiting = false;
         self.settle();
-        changes
+        applied
     }
 
     fn reach_changed(&mut self, reach: Reach) {

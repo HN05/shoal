@@ -1,8 +1,9 @@
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::subscriptions::{
-    changes::Member,
+    changes::{Change, Changes, Member},
     cursors::LogId,
-    records::{Record, RecordKey, ReportedSessions},
+    records::{Record, ReportedSessions},
+    replica::CopyKey,
 };
 
 use super::*;
@@ -31,8 +32,8 @@ fn record(name: &str) -> Member {
     }
 }
 
-fn key(name: &str) -> RecordKey {
-    record(name).record.key()
+fn key(name: &str) -> CopyKey {
+    CopyKey::new(machine(name).as_ref(), record(name).record.key())
 }
 
 fn snapshot(name: &str, log: &LogId, sequence: i64) -> Delivery {
@@ -56,13 +57,19 @@ fn listing(machines: &[(&str, Reach)]) -> BTreeMap<Option<MemberId>, Reach> {
         .collect()
 }
 
-/// The key of each record the changes put, and of each they remove after
-/// a `-`.
-fn keys(changes: &[Change]) -> Vec<String> {
-    (changes.iter())
-        .map(|change| match change {
-            Change::Put(member) => member.record.key().id,
-            Change::Remove(key) => format!("-{}", key.id),
+/// The key of each record the batches put, and of each they remove after
+/// a `-`, after the machine whose copy it is.
+fn keys(batches: &[Changes]) -> Vec<String> {
+    (batches.iter())
+        .flat_map(|batch| {
+            let machine = batch
+                .machine
+                .as_ref()
+                .map_or("", |machine| machine.as_str());
+            (batch.changes.iter()).map(move |change| match change {
+                Change::Put(member) => format!("{machine}:{}", member.record.key().id),
+                Change::Remove(key) => format!("{machine}:-{}", key.id),
+            })
         })
         .collect()
 }
@@ -136,10 +143,10 @@ fn a_batch_continuing_the_cursor_applies_and_moves_it() {
     let (log, mut replica) = (LogId::generate(), Replica::default());
     let mut session = holding(&log, &mut replica);
 
-    let removal = vec![Change::Remove(key("m1"))];
+    let removal = vec![Change::Remove(key("m1").record)];
     let outcome = session.delivered(batch("m1", &log, 3, 5, removal), &mut replica);
 
-    assert_eq!(keys(&outcome.changes), ["-m1"]);
+    assert_eq!(keys(&outcome.changes), ["m1:-m1"]);
     assert!(replica.get(&key("m1")).is_none());
     let held = session.cursor(machine("m1").as_ref(), RecordKind::Space);
     assert_eq!(held, Some(&cursor("m1", &log, 5)));
@@ -178,7 +185,7 @@ fn a_delivery_while_the_link_is_closed_changes_nothing() {
     let mut session = holding(&log, &mut replica);
     session.lost(at(10));
 
-    let delivery = batch("m1", &log, 3, 4, vec![Change::Remove(key("m1"))]);
+    let delivery = batch("m1", &log, 3, 4, vec![Change::Remove(key("m1").record)]);
     let outcome = session.delivered(delivery, &mut replica);
 
     assert!(unchanged(&outcome), "{outcome:?}");
@@ -192,7 +199,7 @@ fn an_unlisted_machine_loses_its_records_and_cursors() {
 
     let outcome = session.listed(listing(&[]), &mut replica);
 
-    assert_eq!(keys(&outcome.changes), ["-m1"]);
+    assert_eq!(keys(&outcome.changes), ["m1:-m1"]);
     assert!(replica.get(&key("m1")).is_none());
     assert_eq!(
         session.cursor(machine("m1").as_ref(), RecordKind::Space),

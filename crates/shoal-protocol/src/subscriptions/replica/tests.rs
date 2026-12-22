@@ -24,6 +24,10 @@ fn key(space: &str) -> RecordKey {
     }
 }
 
+fn local(space: &str) -> CopyKey {
+    CopyKey::new(None, key(space))
+}
+
 fn batch(sequence: i64, changes: Vec<Change>) -> Changes {
     Changes {
         machine: None,
@@ -86,7 +90,7 @@ fn a_record_leaving_the_selection_is_dropped() {
     moved.spaces = vec![SpaceId::from("b".to_owned())];
     let dropped = replica.apply(&batch(2, vec![put(moved)]), &selection);
     assert_eq!(keys(&dropped), ["-a"]);
-    assert!(replica.get(&key("a")).is_none());
+    assert!(replica.get(&local("a")).is_none());
 }
 
 #[test]
@@ -106,9 +110,95 @@ fn a_snapshot_replaces_only_its_machines_records_in_the_selection() {
     let replaced = replica.replace(None, Sequence::new(5), snapshot, &Every);
     assert_eq!(keys(&replaced), ["-a", "b", "c"]);
     assert!(
-        replica.get(&key("x")).is_some(),
+        replica.get(&CopyKey::new(Some(&other), key("x"))).is_some(),
         "another machine's record stays"
     );
     assert_eq!(replica.cursor(None), Some(Sequence::new(5)));
     assert_eq!(replica.cursor(Some(&other)), Some(Sequence::new(7)));
+}
+
+fn from(machine: &MemberId, sequence: i64, changes: Vec<Change>) -> Changes {
+    Changes {
+        machine: Some(machine.clone()),
+        ..batch(sequence, changes)
+    }
+}
+
+fn session_counts(replica: &Replica) -> Vec<(Option<String>, String, usize)> {
+    (replica.copies())
+        .map(|(key, member)| {
+            let Record::Sessions(sessions) = &member.record else {
+                unreachable!("only sessions are held");
+            };
+            let machine = key.machine.as_ref().map(ToString::to_string);
+            (machine, key.record.id.clone(), sessions.sessions.len())
+        })
+        .collect()
+}
+
+#[test]
+fn a_removal_drops_only_its_own_machines_copy() {
+    let (one, two) = (
+        MemberId::from("one".to_owned()),
+        MemberId::from("two".to_owned()),
+    );
+    let mut replica = Replica::default();
+    replica.apply(&from(&one, 1, vec![put(sessions("a", 1))]), &Every);
+    replica.apply(&from(&two, 1, vec![put(sessions("a", 2))]), &Every);
+    let removed = replica.apply(&from(&one, 2, vec![Change::Remove(key("a"))]), &Every);
+    assert_eq!(keys(&removed), ["-a"]);
+    assert_eq!(
+        session_counts(&replica),
+        [(Some("two".to_owned()), "a".to_owned(), 2)]
+    );
+}
+
+#[test]
+fn a_snapshot_keeps_another_machines_copy_of_the_same_record() {
+    let (one, two) = (
+        MemberId::from("one".to_owned()),
+        MemberId::from("two".to_owned()),
+    );
+    let mut replica = Replica::default();
+    replica.apply(&from(&one, 1, vec![put(sessions("a", 1))]), &Every);
+    replica.apply(&from(&two, 1, vec![put(sessions("a", 2))]), &Every);
+    let replaced = replica.replace(Some(&one), Sequence::new(4), [sessions("b", 1)], &Every);
+    assert_eq!(keys(&replaced), ["-a", "b"]);
+    assert_eq!(
+        session_counts(&replica),
+        [
+            (Some("one".to_owned()), "b".to_owned(), 1),
+            (Some("two".to_owned()), "a".to_owned(), 2),
+        ]
+    );
+}
+
+#[test]
+fn a_resync_brings_each_machine_to_the_source_and_drops_one_it_lacks() {
+    let (one, two) = (
+        MemberId::from("one".to_owned()),
+        MemberId::from("two".to_owned()),
+    );
+    let mut source = Replica::default();
+    source.apply(&from(&one, 3, vec![put(sessions("a", 2))]), &Every);
+    let mut behind = Replica::default();
+    behind.apply(&from(&one, 1, vec![put(sessions("a", 1))]), &Every);
+    behind.apply(&from(&two, 1, vec![put(sessions("a", 1))]), &Every);
+    let resynced = behind.resync(&source, &Every);
+    let by_machine: Vec<_> = (resynced.iter())
+        .map(|changes| (changes.machine.clone(), keys(&changes.changes)))
+        .collect();
+    assert_eq!(
+        by_machine,
+        [
+            (Some(one.clone()), vec!["a".to_owned()]),
+            (Some(two.clone()), vec!["-a".to_owned()])
+        ]
+    );
+    assert_eq!(
+        session_counts(&behind),
+        [(Some("one".to_owned()), "a".to_owned(), 2)]
+    );
+    assert_eq!(behind.cursor(Some(&one)), Some(Sequence::new(3)));
+    assert_eq!(behind.cursor(Some(&two)), None);
 }
