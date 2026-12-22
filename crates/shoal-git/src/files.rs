@@ -41,6 +41,15 @@ pub async fn at_revision(repo: &Path, rev: &str, name: &str) -> Result<Vec<Strin
     Ok(contents)
 }
 
+/// The contents of the file at `path` in the commit `rev`, or `None` where
+/// that commit has no such file.
+pub async fn at_commit(repo: &Path, rev: &str, path: &str) -> Result<Option<String>> {
+    match crate::changes::blob_in(repo, rev, path).await? {
+        Some(blob) => crate::code_versions::read(repo, &blob).await.map(Some),
+        None => Ok(None),
+    }
+}
+
 fn pathspec(name: &str) -> String {
     format!(":(glob)**/{name}")
 }

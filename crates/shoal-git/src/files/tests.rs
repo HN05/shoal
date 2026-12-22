@@ -51,3 +51,20 @@ async fn finds_files_of_one_name_at_any_depth() {
     contents.sort();
     assert_eq!(contents, ["nested", "root"]);
 }
+
+#[tokio::test]
+async fn reads_a_file_as_a_commit_holds_it() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    fs::create_dir(repo.join(".shoal")).unwrap();
+    fs::write(repo.join(".shoal/config.toml"), "committed").unwrap();
+    commit(&repo, ".shoal/config.toml");
+    fs::write(repo.join(".shoal/config.toml"), "unsaved").unwrap();
+
+    let read = |path| at_commit(&repo, "HEAD", path);
+    assert_eq!(
+        read(".shoal/config.toml").await.unwrap().as_deref(),
+        Some("committed")
+    );
+    assert_eq!(read(".shoal.toml").await.unwrap(), None);
+}

@@ -102,7 +102,7 @@ impl std::fmt::Display for Rejected {
 impl std::error::Error for Rejected {}
 
 /// The names a worktree's config file may have, the default first.
-const WORKTREE_FILES: [&str; 2] = [".shoal.toml", ".shoal/config.toml"];
+pub const WORKTREE_FILES: [&str; 2] = [".shoal.toml", ".shoal/config.toml"];
 
 /// The config file of the worktree at `workspace_dir`: the one of its names
 /// that exists, else the default name.

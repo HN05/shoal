@@ -60,14 +60,35 @@ pub async fn locate_among(
     })
 }
 
-async fn remote_head(repo: &Path, remote: &str, lookup: DefaultBranchLookup) -> Result<BranchName> {
+/// The default branch as the remote HEAD that `repo` last fetched names, or
+/// `None` while no fetch has recorded it. Unlike `locate`, it never reports
+/// a missing remote HEAD as an error.
+pub async fn fetched(repo: &Path) -> Result<Option<DefaultBranch>> {
+    let remotes = crate::remote_names(repo).await?;
+    let Some(remote) = default_remote(&remotes)? else {
+        return Ok(Some(
+            locate_among(repo, &remotes, DefaultBranchLookup::Cached).await?,
+        ));
+    };
+    let name = cached_remote_head(repo, remote).await?;
+    Ok(name.map(|name| DefaultBranch {
+        remote: Some(remote.to_owned()),
+        name,
+    }))
+}
+
+async fn cached_remote_head(repo: &Path, remote: &str) -> Result<Option<BranchName>> {
     let head = crate::remote_ref(remote, "HEAD");
     let prefix = crate::remote_ref(remote, "");
-    if let Some(target) = crate::refs::symbolic_target(repo, &head).await?
-        && let Some(branch) = target.strip_prefix(&prefix)
-    {
-        return Ok(branch.into());
+    let target = crate::refs::symbolic_target(repo, &head).await?;
+    Ok(target.and_then(|target| Some(target.strip_prefix(&prefix)?.into())))
+}
+
+async fn remote_head(repo: &Path, remote: &str, lookup: DefaultBranchLookup) -> Result<BranchName> {
+    if let Some(branch) = cached_remote_head(repo, remote).await? {
+        return Ok(branch);
     }
+    let head = crate::remote_ref(remote, "HEAD");
     ensure!(
         matches!(lookup, DefaultBranchLookup::Discover),
         "repository default branch is unknown; refresh {remote}/HEAD with git remote set-head"
@@ -92,3 +113,6 @@ async fn remote_head(repo: &Path, remote: &str, lookup: DefaultBranchLookup) -> 
     .await?;
     Ok(branch.into())
 }
+
+#[cfg(test)]
+mod tests;
