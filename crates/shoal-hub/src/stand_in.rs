@@ -144,6 +144,7 @@ pub(crate) struct StandIn {
     seeds: Box<dyn Seeds>,
     pooled_assignees: Box<dyn PooledAssignees>,
     granted_assignees: Box<dyn GrantedAssignees>,
+    own_records: Box<dyn crate::daemon::OwnRecords>,
 }
 
 impl Default for StandIn {
@@ -186,6 +187,7 @@ impl StandIn {
             seeds: Box::new(recorded.clone()),
             pooled_assignees: Box::new(Absent),
             granted_assignees: Box::new(Absent),
+            own_records: Box::new(Absent),
             recorded,
         }
     }
@@ -493,6 +495,10 @@ impl Daemon for StandIn {
 
     fn seeds(&self) -> &dyn Seeds {
         &*self.seeds
+    }
+
+    fn own_records(&self) -> &dyn crate::daemon::OwnRecords {
+        &*self.own_records
     }
 
     fn pooled_assignees(&self) -> &dyn PooledAssignees {

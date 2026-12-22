@@ -134,6 +134,10 @@ impl Daemon for Manager {
         self
     }
 
+    fn own_records(&self) -> &dyn shoal_hub::daemon::OwnRecords {
+        self
+    }
+
     fn pooled_assignees(&self) -> &dyn shoal_hub::daemon::PooledAssignees {
         self
     }
@@ -553,6 +557,26 @@ impl shoal_hub::daemon::Queue for Manager {
 
     fn start_won<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.start_won(self, space))
+    }
+}
+
+impl shoal_hub::daemon::OwnRecords for Manager {
+    fn changes(
+        &self,
+    ) -> tokio::sync::broadcast::Receiver<Arc<shoal_protocol::subscriptions::changes::Changes>>
+    {
+        self.view.changes()
+    }
+
+    fn snapshot(&self) -> BoxFuture<'_, Result<shoal_hub::daemon::OwnSnapshot>> {
+        Box::pin(async move {
+            let current = self.view.current().await?;
+            Ok(shoal_hub::daemon::OwnSnapshot {
+                log: self.view.log().clone(),
+                sequence: current.sequence,
+                members: current.records.members().cloned().collect(),
+            })
+        })
     }
 }
 

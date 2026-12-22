@@ -20,6 +20,7 @@ use shoal_protocol::{
     agent::Agent,
     alerts::AlertKind,
     approvals::ApprovalRequest,
+    change_log::Sequence,
     config::permissions::Permissions,
     devices::{Keeping, Kept},
     files::{Attacher, SentFile},
@@ -37,6 +38,10 @@ use shoal_protocol::{
     priority::Priority,
     protocol::{AppMethod, Request},
     space_names::SpaceName,
+    subscriptions::{
+        changes::{Changes, Member},
+        cursors::LogId,
+    },
     threads::Thread,
 };
 
@@ -68,6 +73,25 @@ pub trait Daemon: Send + Sync {
     fn coordinators(&self) -> &dyn Coordinators;
     fn devices(&self) -> &dyn Devices;
     fn seeds(&self) -> &dyn Seeds;
+    fn own_records(&self) -> &dyn OwnRecords;
+}
+
+/// This machine's protocol records, as its view derives them, which the
+/// replicas of other machines copy.
+#[interface]
+pub trait OwnRecords: Send + Sync {
+    /// Each later batch of the view that changes a record.
+    fn changes(&self) -> tokio::sync::broadcast::Receiver<Arc<Changes>>;
+
+    /// Every record the view holds now.
+    fn snapshot(&self) -> BoxFuture<'_, Result<OwnSnapshot>>;
+}
+
+/// The view's records, through the batch `sequence` numbers in `log`.
+pub struct OwnSnapshot {
+    pub log: LogId,
+    pub sequence: Sequence,
+    pub members: Vec<Member>,
 }
 
 #[interface]

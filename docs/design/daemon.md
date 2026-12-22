@@ -100,8 +100,9 @@ owner of a moved record also gets an update.
 
 For each committed batch derive affected records from that batch's state
 and compare them with the view. Broadcast only differences. Each view
-numbers the batches it applies in its own sequence, starting over with
-a new view. A refresh can reuse a store sequence number, so a replica
+numbers the batches it applies in its own sequence, under a log ID it takes
+when it starts, so a replica never resumes from a batch an earlier view
+numbered. A refresh can reuse a store sequence number, so a replica
 cannot use store numbers to order view updates.
 
 Rebuild after falling behind. Test builds compare incremental updates to

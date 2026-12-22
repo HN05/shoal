@@ -11,6 +11,7 @@ use shoal_coordination::edits::records::EditBodies;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::change_log::Sequence;
 use shoal_protocol::subscriptions::changes::{Affected, Changes, Member};
+use shoal_protocol::subscriptions::cursors::LogId;
 use shoal_protocol::subscriptions::records::{Record, SpaceRecord};
 use shoal_protocol::subscriptions::replica::{CopyKey, Every, Replica};
 use shoal_store::{Batch, State};
@@ -45,14 +46,15 @@ const KEPT_CHANGES: usize = 256;
 pub(crate) struct View {
     store: Store,
     spaces: SpaceReader,
+    log: LogId,
     applying: tokio::sync::Mutex<Applying>,
     current: std::sync::Mutex<Arc<Current>>,
     changes: broadcast::Sender<Arc<Changes>>,
     sleeping: AtomicBool,
 }
 
-/// The view's records as of one commit of the store, and the view's
-/// number for the last batch it applied.
+/// The view's records as of one commit of the store, and the number its
+/// log gave the last batch it applied.
 #[derive(Clone)]
 pub(crate) struct Current {
     pub sequence: Sequence,
@@ -104,15 +106,22 @@ impl Default for Applying {
 }
 
 impl View {
+    /// A view with a log of its own, so a replica never resumes from a
+    /// batch an earlier view numbered.
     pub fn new(store: Store, spaces: SpaceReader) -> Self {
         Self {
             store,
             spaces,
+            log: LogId::generate(),
             applying: Default::default(),
             current: Default::default(),
             changes: broadcast::channel(KEPT_CHANGES).0,
             sleeping: AtomicBool::new(false),
         }
+    }
+
+    pub fn log(&self) -> &LogId {
+        &self.log
     }
 
     /// Each later batch of changes the view applies that changes a record.
