@@ -15,6 +15,11 @@ effects. Only an operation that takes that plan may act on it.
 
 ### Code
 
+Keep each function at one level of abstraction. Orchestration calls named
+domain operations. Extract lower-level details into helpers before adding
+behavior. Misplaced responsibilities block review even when tests pass.
+Function length and helper count don't decide where the work belongs.
+
 Keep decisions separate from I/O. In the daemon, follow the
 [functional core](docs/design/daemon.md#functional-core). Read a consistent
 snapshot, pass it to a pure function, apply the changes in the transaction
