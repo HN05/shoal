@@ -52,6 +52,21 @@ enum ParamKind {
 /// standard input.
 const STDIN: &str = "stdin";
 
+/// Puts the positional arguments in their indexes' order in the places
+/// they hold, since a replaced value parser moves its argument last.
+fn in_index_order(arguments: &mut [&Arg]) {
+    let mut positional: Vec<&Arg> = (arguments.iter().copied())
+        .filter(|arg| arg.get_index().is_some())
+        .collect();
+    positional.sort_by_key(|arg| arg.get_index());
+    let mut ordered = positional.into_iter();
+    for slot in arguments.iter_mut().filter(|arg| arg.get_index().is_some()) {
+        if let Some(arg) = ordered.next() {
+            *slot = arg;
+        }
+    }
+}
+
 impl Function {
     /// The function of `command`, at `path`, which returns `output`, or
     /// what it passes through where `passthrough` says. It leaves out the
@@ -76,11 +91,13 @@ impl Function {
             output,
             stream_item: None,
         };
-        let arguments = (command.get_arguments())
+        let mut arguments: Vec<&Arg> = (command.get_arguments())
             .filter(|arg| !arg.is_hide_set())
             .filter(|arg| !(arg.is_global_set() && root.contains(arg.get_id().as_str())))
             .filter(|arg| arg.get_long() != Some("json"))
-            .filter(|arg| !matches!(arg.get_action(), ArgAction::Help | ArgAction::Version));
+            .filter(|arg| !matches!(arg.get_action(), ArgAction::Help | ArgAction::Version))
+            .collect();
+        in_index_order(&mut arguments);
         for arg in arguments {
             function
                 .take(arg)
