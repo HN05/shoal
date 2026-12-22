@@ -95,6 +95,13 @@ pub fn manifest_dir() -> std::path::PathBuf {
         .expect("cargo sets CARGO_MANIFEST_DIR")
 }
 
+/// Install the Python package below `state` as shoal-core embeds it, and
+/// return the directory to import it from.
+pub fn installed_python(state: &std::path::Path) -> std::path::PathBuf {
+    shoal_core::python::install(state).unwrap();
+    shoal_core::python::directory(state)
+}
+
 /// Serve a `shoal rpc` session, as the user of `daemon`, to each connection
 /// on `socket`.
 pub fn serve_sessions(daemon: &shoal_daemon::test_daemon::TestDaemon, socket: &std::path::Path) {

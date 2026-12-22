@@ -4955,6 +4955,7 @@ dependencies = [
  "shoal-protocol",
  "shoal-rpc",
  "shoal-selectors",
+ "tempfile",
  "tokio",
 ]
 
@@ -5099,6 +5100,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "shoal-bindings",
  "shoal-forge-types",
  "shoal-http",
  "shoal-ids",
@@ -5386,10 +5388,8 @@ dependencies = [
 name = "shoal-generate"
 version = "0.1.0"
 dependencies = [
- "imara-diff",
  "shoal-bindings",
  "shoal-rpc",
- "tempfile",
 ]
 
 [[package]]
@@ -5762,6 +5762,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "shoal-bindings",
  "shoal-client",
  "shoal-core",
  "shoal-daemon",

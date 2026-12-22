@@ -8,7 +8,14 @@ pub mod names;
 pub mod python;
 pub mod selectors;
 
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
+
+use document::Document;
+use model::Model;
+
+/// The OpenRPC document of the public API, as `shoal run generate` writes it
+/// from the declarations.
+pub const DOCUMENT: &str = include_str!("../openrpc.json");
 
 /// Why the document gives no bindings: what it names, such as a method's
 /// param, and what is wrong there.
@@ -34,6 +41,19 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// The model of the methods and types that `document` declares.
+pub fn model(document: &str) -> Result<Model, Error> {
+    Model::build(&Document::parse(document)?)
+}
+
+/// The generated modules of the Lua library, by their paths below the
+/// library's root: the bindings of `model` and the rules of selectors.
+pub fn lua_modules(model: &Model) -> Result<BTreeMap<String, String>, Error> {
+    let mut modules = lua::files(model)?;
+    modules.insert(selectors::path(), selectors::module(&selectors::rules()));
+    Ok(modules)
+}
 
 #[cfg(test)]
 mod test_support;

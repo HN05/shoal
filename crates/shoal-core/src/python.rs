@@ -7,11 +7,14 @@ use std::{
 use crate::fsutil::embedded::Installation;
 
 mod files;
-mod rpc_files;
 
 /// The file beside the package that names its release, which the runtime
 /// reads when what `shoal` prints does not read as the package expects.
 const RELEASE: (&str, &str) = ("RELEASE", env!("CARGO_PKG_VERSION"));
+
+/// The modules of `shoal.rpc`, by their paths below the package, which the
+/// build script renders from the public API's document.
+const RPC: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/python.rs"));
 
 /// The variable that names where Python imports from.
 pub const SEARCH_PATH: &str = "PYTHONPATH";
@@ -52,7 +55,7 @@ pub fn install(state: &Path) -> io::Result<()> {
 /// its source.
 fn plan(package: &Path) -> io::Result<Installation> {
     let files: Vec<(&'static str, &'static str)> = (files::FILES.iter())
-        .chain(&rpc_files::RPC_FILES)
+        .chain(RPC)
         .chain([&RELEASE])
         .copied()
         .collect();

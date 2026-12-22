@@ -1,10 +1,10 @@
 """The generated `shoal.rpc` bindings read and write their types on the
-oldest Python the package supports."""
-import os
+oldest Python the package supports. Argument: the directory to import
+`shoal` from."""
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path[:0] = [sys.argv.pop(1)]
 
 from shoal import rpc  # noqa: E402
 from shoal.rpc import _codec, types  # noqa: E402

@@ -15,7 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-DOCUMENT = "crates/shoal-rpc/openrpc.json"
+DOCUMENT = "crates/shoal-bindings/openrpc.json"
 SCHEMAS = "#/components/schemas/"
 # Keys whose value maps names to schemas, so a `description` among its keys
 # names a field rather than describing one.

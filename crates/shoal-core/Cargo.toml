@@ -54,6 +54,9 @@ toml_edit.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 
+[build-dependencies]
+shoal-bindings.workspace = true
+
 [dev-dependencies]
 gix-index = "0.59"
 itf = "0.4"

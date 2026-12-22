@@ -1,26 +1,24 @@
-//! `shoal run generate` writes the generated files from the checked-out
+//! `shoal run generate` writes the OpenRPC document from the checked-out
 //! source and sums up which daemon requests the public API covers;
-//! `-- --check` reports how the working tree differs from those files, and
 //! `-- --coverage` lists the requests by coverage.
 use std::{
     env,
     fmt::Display,
+    fs,
     io::{self, Write as _},
     path::{Path, PathBuf},
     process::ExitCode,
 };
 
-use files::Generated;
-use shoal_bindings::{Error, document, lua, model, python, selectors};
+use shoal_bindings::{Error, python};
+use shoal_rpc::openrpc::COMMITTED_PATH;
 
 mod coverage;
-mod files;
 
-const USAGE: &str = "usage: shoal-generate [--check | --coverage]";
+const USAGE: &str = "usage: shoal-generate [--coverage]";
 
 enum Mode {
     Write,
-    Check,
     Coverage,
 }
 
@@ -28,7 +26,6 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let mode = match arguments.as_slice() {
         [] => Mode::Write,
-        [flag] if flag == "--check" => Mode::Check,
         [flag] if flag == "--coverage" => Mode::Coverage,
         _ => return fail(USAGE),
     };
@@ -39,7 +36,6 @@ fn main() -> ExitCode {
     };
     let result = match mode {
         Mode::Write => write(&root),
-        Mode::Check => check(&root),
         Mode::Coverage => {
             say(coverage::listing(&requests()).trim_end()).map(|()| ExitCode::SUCCESS)
         }
@@ -69,53 +65,25 @@ fn requests() -> Vec<shoal_rpc::coverage::Request> {
     shoal_rpc::coverage::requests().collect()
 }
 
-/// Every generated file, from the checked-out source: the OpenRPC document,
-/// then the bindings read from that document alone.
-fn generate() -> Result<Generated, Error> {
-    let mut generated = Generated::default();
+/// The OpenRPC document's text, from the checked-out source. The bindings
+/// that shoal-core's build script renders from it must render, so that a
+/// document the renderer refuses never reaches a build.
+fn document() -> Result<String, Error> {
     let text = shoal_rpc::openrpc::text();
-    let document = document::Document::parse(&text)?;
-    generated.insert(shoal_rpc::openrpc::COMMITTED_PATH, text);
-    let model = model::Model::build(&document)?;
-    generated.own(python::PACKAGE);
-    for (path, text) in python::files(&model)? {
-        generated.insert(path, text);
-    }
-    generated.own(lua::DIRECTORY);
-    for (path, text) in lua::files(&model)? {
-        generated.insert(path, text);
-    }
-    generated.insert(selectors::path(), selectors::module(&selectors::rules()));
-    Ok(generated)
+    let model = shoal_bindings::model(&text)?;
+    shoal_bindings::lua_modules(&model)?;
+    python::files(&model)?;
+    Ok(text)
 }
 
 fn write(root: &Path) -> Result<ExitCode, String> {
-    let generated = generate().map_err(|error| error.to_string())?;
-    let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
-    files::apply(root, &generated, &differences).map_err(|error| error.to_string())?;
-    for difference in &differences {
-        say(format_args!("updated {}", difference.path().display()))?;
+    let text = document().map_err(|error| error.to_string())?;
+    let path = root.join(COMMITTED_PATH);
+    if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+        fs::write(&path, &text)
+            .map_err(|error| format!("cannot write {COMMITTED_PATH}: {error}"))?;
+        say(format_args!("updated {COMMITTED_PATH}"))?;
     }
     say(coverage::summary(&requests()))?;
     Ok(ExitCode::SUCCESS)
-}
-
-fn check(root: &Path) -> Result<ExitCode, String> {
-    let generated = generate().map_err(|error| error.to_string())?;
-    let again = generate().map_err(|error| error.to_string())?;
-    let nondeterministic = generated.nondeterministic(&again);
-    if !nondeterministic.is_empty() {
-        let paths: Vec<String> = (nondeterministic.iter())
-            .map(|path| path.display().to_string())
-            .collect();
-        let paths = paths.join(", ");
-        return Err(format!("a second generation wrote other bytes to {paths}"));
-    }
-    let differences = files::compare(root, &generated).map_err(|error| error.to_string())?;
-    if differences.is_empty() {
-        say("The generated files are current.")?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    say(files::report(&generated, &differences).trim_end())?;
-    Ok(ExitCode::FAILURE)
 }

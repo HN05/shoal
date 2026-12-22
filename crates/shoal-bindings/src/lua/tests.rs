@@ -15,7 +15,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use super::*;
 use crate::{
     document::Document,
-    test_support::{document, manifest_dir, post_params, serve_sessions},
+    test_support::{document, installed_python, manifest_dir, post_params, serve_sessions},
 };
 
 fn rendered() -> BTreeMap<String, String> {
@@ -158,13 +158,14 @@ fn whole_numbers(value: Value) -> Value {
     }
 }
 
-/// A Lua state that requires the generated modules from shoal-core's `src/lua`.
-fn runtime_state() -> Lua {
+/// A Lua state that requires the library shoal-core installs below `state`.
+fn runtime_state(state: &Path) -> Lua {
+    let runtime = shoal_core::lua::install(state).unwrap();
     let lua = Lua::new();
-    let root = manifest_dir().join("../shoal-core/src/lua");
-    let path = format!("{0}/?.lua;{0}/?/init.lua", root.display());
     let package: Table = lua.globals().get("package").unwrap();
-    package.set("path", path).unwrap();
+    package
+        .set("path", shoal_core::lua::package_path(&runtime))
+        .unwrap();
     lua
 }
 
@@ -242,7 +243,7 @@ async fn the_bindings_call_an_isolated_session() {
     let space = SpaceSelector::Number(workspace.number).to_string();
 
     let failures = tokio::task::spawn_blocking(move || {
-        let lua = runtime_state();
+        let lua = runtime_state(root.path());
         let script = manifest_dir().join("src/lua/tests/session.lua");
         let tests: Table = lua
             .load(std::fs::read_to_string(script).unwrap())
@@ -278,7 +279,8 @@ const POST: &str = "{\"method\":\"shoal/threads/post\",\"params\":{\"text\":\"Lo
 
 #[test]
 fn lua_sends_the_example_post_as_python_does() {
-    let lua = runtime_state();
+    let state = tempfile::tempdir().unwrap();
+    let lua = runtime_state(state.path());
     let sent: Table = lua
         .load(
             "local sent = {}\n\
@@ -307,7 +309,7 @@ fn lua_sends_the_example_post_as_python_does() {
              \x20   pass\n\
              print(json.dumps(sent, sort_keys=True, separators=(',', ':')))",
         )
-        .arg(manifest_dir().join("../shoal-core/src/python"))
+        .arg(installed_python(state.path()))
         .output()
         .unwrap();
 

@@ -5,7 +5,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use super::*;
 use crate::{
     document::Document,
-    test_support::{document, manifest_dir, post_params, serve_sessions},
+    test_support::{document, installed_python, manifest_dir, post_params, serve_sessions},
 };
 
 fn rendered(params: serde_json::Value) -> BTreeMap<String, String> {
@@ -107,24 +107,6 @@ fn two_values_of_one_name_are_refused() {
     );
 }
 
-#[test]
-fn the_embedded_list_names_every_file_of_the_package() {
-    let files = rendered(post_params());
-
-    let embedded = &files[EMBEDDED];
-    let package: Vec<&String> = (files.keys())
-        .filter(|path| path.ends_with(".py"))
-        .collect();
-    assert!(
-        embedded.contains(&format!("[(&str, &str); {}]", package.len())),
-        "{embedded}"
-    );
-    assert!(
-        embedded.contains("    (\"rpc/threads.py\", include_str!(\"shoal/rpc/threads.py\")),\n"),
-        "{embedded}"
-    );
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn the_bindings_call_an_isolated_session() {
     let daemon = TestDaemon::start().await;
@@ -151,9 +133,18 @@ async fn the_session_runtime_handles_a_scripted_shoal_rpc() {
     assert!(output.status.success(), "{}", printed(&output));
 }
 
-/// Run the test script `script` with the package's directory and `arguments`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_bindings_read_and_write_their_types() {
+    let output = run_python("test_rpc.py", &[]).await;
+
+    assert!(output.status.success(), "{}", printed(&output));
+}
+
+/// Run the test script `script` with the installed package's directory and
+/// `arguments`.
 async fn run_python(script: &str, arguments: &[std::ffi::OsString]) -> std::process::Output {
-    let package = manifest_dir().join("../shoal-core/src/python");
+    let state = tempfile::tempdir().unwrap();
+    let package = installed_python(state.path());
     let script = manifest_dir().join("src/python/tests").join(script);
     tokio::process::Command::new("python3")
         .args(["-B", "-I"])

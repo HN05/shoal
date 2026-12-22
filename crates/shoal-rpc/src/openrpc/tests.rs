@@ -57,11 +57,9 @@ fn the_document_names_the_public_protocol() {
 fn the_committed_document_is_the_text_of_the_declarations() {
     // This build orders serde_json's maps as inserted, as the `shoal`
     // binary's does.
-    let committed = include_str!("../../openrpc.json");
-
     assert!(
-        text() == committed,
-        "crates/shoal-rpc/openrpc.json is stale: run `shoal run generate`"
+        text() == shoal_bindings::DOCUMENT,
+        "{COMMITTED_PATH} is stale: run `shoal run generate`"
     );
 }
 

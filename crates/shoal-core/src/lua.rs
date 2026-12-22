@@ -7,10 +7,10 @@ use std::{
 
 use crate::fsutil::embedded::Installation;
 
-/// Each module of the library, by its path below the runtime directory's
-/// `lua`.
+/// Each module of the library that the repository holds, by its path below
+/// the runtime directory's `lua`.
 #[rustfmt::skip]
-const FILES: [(&str, &str); 14] = [
+const WRITTEN: [(&str, &str); 10] = [
     ("shoal/actions.lua", include_str!("lua/shoal/actions.lua")),
     ("shoal/async.lua", include_str!("lua/shoal/async.lua")),
     ("shoal/client.lua", include_str!("lua/shoal/client.lua")),
@@ -21,11 +21,15 @@ const FILES: [(&str, &str); 14] = [
     ("shoal/selectors.lua", include_str!("lua/shoal/selectors.lua")),
     ("shoal/stream.lua", include_str!("lua/shoal/stream.lua")),
     ("shoal/subscriptions.lua", include_str!("lua/shoal/subscriptions.lua")),
-    ("shoal/generated/constants.lua", include_str!("lua/shoal/generated/constants.lua")),
-    ("shoal/generated/methods.lua", include_str!("lua/shoal/generated/methods.lua")),
-    ("shoal/generated/selectors.lua", include_str!("lua/shoal/generated/selectors.lua")),
-    ("shoal/generated/types.lua", include_str!("lua/shoal/generated/types.lua")),
 ];
+
+/// The modules that the build script renders from the public API's
+/// document, by the same paths.
+const GENERATED: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/lua.rs"));
+
+fn files() -> Vec<(&'static str, &'static str)> {
+    WRITTEN.iter().chain(GENERATED).copied().collect()
+}
 
 /// This release's runtime directory below `state`. It holds the modules
 /// below `lua`, where Neovim's runtime path looks for them.
@@ -44,7 +48,7 @@ pub fn package_path(runtime: &Path) -> String {
 pub fn install(state: &Path) -> io::Result<PathBuf> {
     let runtime = runtime(state);
     let modules = runtime.join("lua");
-    Installation::plan(&modules, &FILES, "lua")?.apply(&modules)?;
+    Installation::plan(&modules, &files(), "lua")?.apply(&modules)?;
     OtherReleases::plan(state)?.remove()?;
     Ok(runtime)
 }

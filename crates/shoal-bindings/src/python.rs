@@ -13,13 +13,11 @@ use crate::{
     names::{constant, identifier, is_identifier},
 };
 
-/// The package's directory below the repository's root.
-pub const PACKAGE: &str = "crates/shoal-core/src/python/shoal/rpc";
+/// The package's directory below the package `shoal`.
+pub const PACKAGE: &str = "rpc";
 
-/// The Rust list that embeds the package's files in shoal-core.
-pub const EMBEDDED: &str = "crates/shoal-core/src/python/rpc_files.rs";
-
-const HEADER: &str = "# Generated from crates/shoal-rpc/openrpc.json by `shoal run generate`.\n";
+const HEADER: &str =
+    "# Generated from crates/shoal-bindings/openrpc.json when shoal-core builds.\n";
 
 const CODEC: &str = include_str!("python/codec.py");
 const RUNTIME: &str = include_str!("python/runtime.py");
@@ -66,8 +64,7 @@ const IMPORTED: [&str; 10] = [
     "enum",
 ];
 
-/// Each file of the package, by its path below the repository's root, and
-/// the list that embeds them.
+/// Each module of the package, by its path below the package `shoal`.
 pub fn files(model: &Model) -> Result<BTreeMap<String, String>, Error> {
     let mut package = BTreeMap::new();
     package.insert("_codec.py".to_owned(), format!("{HEADER}{CODEC}"));
@@ -107,26 +104,9 @@ pub fn files(model: &Model) -> Result<BTreeMap<String, String>, Error> {
         }
     }
     package.insert("__init__.py".to_owned(), init(model, &root, &subjects)?);
-    let embedded = embedded(package.keys());
-    let mut files: BTreeMap<String, String> = (package.into_iter())
+    Ok((package.into_iter())
         .map(|(path, text)| (format!("{PACKAGE}/{path}"), text))
-        .collect();
-    files.insert(EMBEDDED.to_owned(), embedded);
-    Ok(files)
-}
-
-fn embedded<'a>(paths: impl Iterator<Item = &'a String>) -> String {
-    let entries: Vec<String> = paths
-        .map(|path| format!("    (\"rpc/{path}\", include_str!(\"shoal/rpc/{path}\")),\n"))
-        .collect();
-    format!(
-        "// Generated from crates/shoal-rpc/openrpc.json by `shoal run generate`.\n\n\
-         /// Each file of the package `shoal.rpc`, by its path below `shoal`.\n\
-         #[rustfmt::skip]\n\
-         pub(super) const RPC_FILES: [(&str, &str); {}] = [\n{}];\n",
-        entries.len(),
-        entries.concat()
-    )
+        .collect())
 }
 
 /// `text` as the body of a docstring indented by `indent`.

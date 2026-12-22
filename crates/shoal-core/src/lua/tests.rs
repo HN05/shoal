@@ -6,7 +6,7 @@ use std::{
 
 use mlua::{Function, Lua, Table};
 
-use super::{FILES, install, package_path, runtime};
+use super::{WRITTEN, install, package_path, runtime};
 
 /// The library's sources, found at run time, as CI moves the built tests.
 fn source() -> PathBuf {
@@ -28,10 +28,10 @@ fn modules(directory: &Path, below: &Path, found: &mut BTreeSet<String>) {
 }
 
 #[test]
-fn the_release_embeds_every_module_of_the_library() {
+fn the_release_embeds_every_written_module() {
     let mut found = BTreeSet::new();
     modules(&source().join("shoal"), &source(), &mut found);
-    let embedded: BTreeSet<String> = FILES.iter().map(|(file, _)| (*file).to_owned()).collect();
+    let embedded: BTreeSet<String> = WRITTEN.iter().map(|(file, _)| (*file).to_owned()).collect();
     assert_eq!(embedded, found);
 }
 
@@ -79,11 +79,13 @@ fn installing_removes_the_runtimes_of_other_releases() {
 }
 
 /// Run each test of the Lua file `tests/<name>.lua`, a table of functions,
-/// each in a state of its own; the failures.
+/// each in a state of its own over the installed library; the failures.
 fn run(name: &str) -> Vec<String> {
-    let root = source();
-    let path = format!("{0}/?.lua;{0}/?/init.lua;{0}/tests/?.lua", root.display());
-    let script = fs::read_to_string(root.join("tests").join(format!("{name}.lua"))).unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let installed = install(state.path()).unwrap();
+    let tests = source().join("tests");
+    let path = format!("{};{}/?.lua", package_path(&installed), tests.display());
+    let script = fs::read_to_string(tests.join(format!("{name}.lua"))).unwrap();
     let load = |lua: &Lua| -> Table { lua.load(script.as_str()).set_name(name).eval().unwrap() };
     let probe = state_with_path(&path);
     let mut names: Vec<String> = load(&probe)

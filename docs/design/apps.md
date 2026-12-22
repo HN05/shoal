@@ -118,19 +118,21 @@ reads come from one type.
 
 ### The committed contract
 
-The repository commits the OpenRPC document as `crates/shoal-rpc/openrpc.json`,
-and `shoal rpc --schema` prints the same bytes. The document names no release,
-so a release that keeps the contract leaves the file as it was.
+The repository commits the OpenRPC document as
+`crates/shoal-bindings/openrpc.json`, and `shoal rpc --schema` prints the same
+bytes. The document names no release, so a release that keeps the contract
+leaves the file as it was.
 
 `shoal run generate` runs `shoal-generate`, which writes the document from the
-declarations and then the files that `shoal-bindings` renders from the
-document. A change commits its generated files with it, so builds and editors
-use them without a generation step. CI checks the document and what it generates:
+declarations once the [bindings](#bindings) render from it. The repository
+commits no bindings: shoal-core's build script renders them from the
+committed document, and the binary embeds them. Two branches that change the
+contract thus conflict only in the document. A PR's diff shows no change to
+the bindings, and editors and Python tools find the generated modules only
+in what a build installs. CI checks the document:
 
-- The `rust` job runs `shoal-generate --check`. It generates every file twice
-  and fails when the runs differ, or when a file is stale, missing, or sits in
-  a generated directory that no generator writes it to. It prints each stale
-  file's diff and the regeneration command.
+- A test of `shoal-rpc` fails when the committed document is not the text of
+  the declarations, and names the regeneration command.
 - The `scripts` job runs `scripts/check_rpc_contract.py`, which compares the
   PR's document with its merge base's. The contract is every method with the
   parameters, results, errors and notifications it reaches, without
@@ -167,8 +169,8 @@ give the method parameters in the coverage test of `session/tests`, raise
 
 ### Bindings
 
-`shoal-bindings` generates the Python and Lua bindings from the committed
-`openrpc.json` alone: the standard method and schema fields and the
+When shoal-core builds, `shoal-bindings` renders the Python and Lua bindings
+from the committed `openrpc.json` alone: the standard method and schema fields and the
 `x-shoal-*` extensions. It refuses a dangling reference or a schema keyword
 it does not read, naming the method, param or schema and field. It reads
 the document into one model of records, string enums and unions, and each
@@ -204,10 +206,9 @@ notification with the kinds of record it carries or names by a key, such as
 `space.changed`, or are the variant alone, such as `ended`. Two values that
 take one name in the same namespace fail the generation.
 
-Python's package `shoal.rpc` lives inside the package that shoal-core
-installs, and `rpc_files.rs` embeds its files. Its types are frozen
-dataclasses and string enums, its type hints run on Python 3.9, and a
-runtime passes its request function to `shoal.rpc.install`.
+The daemon installs Python's package `shoal.rpc` inside the package `shoal`.
+Its types are frozen dataclasses and string enums, its type hints run on
+Python 3.9, and a runtime passes its request function to `shoal.rpc.install`.
 
 #### The Python runtime
 
@@ -241,11 +242,11 @@ thread per session, so a handler may send requests. Each listener gets a
 subscription of its own: sharing one would deny a late listener its
 snapshot.
 
-Lua's generated files live in `crates/shoal-core/src/lua/shoal/generated/`:
-`types.lua` holds Lua language server annotations, `constants.lua` the
-protocol, the failure codes, the events and each enum under the subject
-that uses it, such as `threads.kind`, and `methods.lua` a function that
-binds every method to a runtime.
+shoal-core's build script renders Lua's generated modules into the
+library's `shoal/generated/`. `types.lua` holds Lua language server
+annotations, `constants.lua` the protocol, the failure codes, the events and
+each enum under the subject that uses it, such as `threads.kind`, and
+`methods.lua` a function that binds every method to a runtime.
 
 `selectors.lua` holds the rules of single-entity selectors, which
 `shoal-bindings` reads from `shoal-selectors`: each kind's prefix and
@@ -254,16 +255,16 @@ their owner, and the largest number of each part. Its parser checks syntax
 only and keeps numbers as exact strings. Sets and filters, such as
 `s12/t:open`, stay on the server, through `shoal/spaces/resolve_set`.
 
-The tests drive both languages through a minimal test transport against an
-isolated session, and check that both send `shoal/threads/post` with the
+The tests drive both languages, as shoal-core installs them, through a
+minimal test transport against an isolated session, and check that both send `shoal/threads/post` with the
 same params for the same call. The Lua tests run under `mlua` with a
 vendored Lua 5.1, and compare the selector parser with the Rust one.
 
 ### The Lua library
 
-The Lua library is the runtime of the Lua bindings. Its modules sit beside
-`generated/` in `crates/shoal-core/src/lua/shoal/`, in pure Lua that Lua 5.1
-and LuaJIT load without a host. The [reference](../reference/apps.md#lua)
+The Lua library is the runtime of the Lua bindings. Its modules sit in
+`crates/shoal-core/src/lua/shoal/`, in pure Lua that Lua 5.1 and LuaJIT load
+without a host. The [reference](../reference/apps.md#lua)
 says how to use it.
 
 - `client` binds the generated methods to one transport. It implements each
@@ -299,8 +300,8 @@ releases. An installation rewrites a changed file, removes a Lua module
 its release lacks, and removes the runtime directories of other releases;
 a host that runs another release keeps the modules it loaded.
 
-The tests run the library under a vendored Lua 5.1 against a fake
-transport in `shoal-core`, and `shoal-bindings` drives it over the stream
+The tests install the library as `shoal lua path` does and run it under a
+vendored Lua 5.1 against a fake transport in `shoal-core`, and `shoal-bindings` drives it over the stream
 transport against an isolated `shoal rpc` session.
 
 ### Wire representation

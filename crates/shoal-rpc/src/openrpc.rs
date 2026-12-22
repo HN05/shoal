@@ -1,7 +1,7 @@
 //! The OpenRPC description of the public methods, which `shoal rpc --schema`
 //! prints and bindings are generated from. Standard fields carry what
 //! OpenRPC expresses; `x-shoal-*` extensions carry the rest. The repository
-//! commits it as `crates/shoal-rpc/openrpc.json`.
+//! commits it as `crates/shoal-bindings/openrpc.json`.
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -15,7 +15,7 @@ use crate::{
 pub const OPENRPC_VERSION: &str = "1.4.0";
 
 /// The committed document's path below the repository's root.
-pub const COMMITTED_PATH: &str = "crates/shoal-rpc/openrpc.json";
+pub const COMMITTED_PATH: &str = "crates/shoal-bindings/openrpc.json";
 
 /// The document's text, byte for byte as the repository commits it.
 pub fn text() -> String {

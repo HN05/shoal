@@ -12,10 +12,11 @@ use crate::{
     names::{constant, is_identifier, snake},
 };
 
-/// The directory of the generated Lua modules.
-pub const DIRECTORY: &str = "crates/shoal-core/src/lua/shoal/generated";
+/// The directory of the generated modules below the library's root.
+pub const DIRECTORY: &str = "shoal/generated";
 
-const HEADER: &str = "-- Generated from crates/shoal-rpc/openrpc.json by `shoal run generate`.\n";
+const HEADER: &str =
+    "-- Generated from crates/shoal-bindings/openrpc.json when shoal-core builds.\n";
 
 const KEYWORDS: [&str; 22] = [
     "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in",
@@ -30,7 +31,7 @@ const EVENTS: &str = "events";
 /// The keys of the constants' root besides the subjects.
 const ROOT_KEYS: [&str; 3] = ["PROTOCOL", ERRORS, EVENTS];
 
-/// Each generated file, by its path below the repository's root.
+/// Each generated module, by its path below the library's root.
 pub fn files(model: &Model) -> Result<BTreeMap<String, String>, Error> {
     let namespaces = namespaces(model)?;
     let mut files = BTreeMap::new();

@@ -102,7 +102,7 @@ pub fn module(rules: &[Rule]) -> String {
     text
 }
 
-/// The selectors module's path below the repository's root.
+/// The selectors module's path below the Lua library's root.
 pub fn path() -> String {
     format!("{}/selectors.lua", lua::DIRECTORY)
 }

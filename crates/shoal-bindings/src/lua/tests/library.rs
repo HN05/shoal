@@ -135,7 +135,7 @@ async fn the_library_calls_an_isolated_session_through_its_stream_transport() {
     let failures = tokio::task::spawn_blocking(move || {
         let script = manifest_dir().join("src/lua/tests/library.lua");
         let script = std::fs::read_to_string(script).unwrap();
-        let probe = runtime_state();
+        let probe = runtime_state(root.path());
         let tests: Table = probe.load(script.as_str()).eval().unwrap();
         let mut names: Vec<String> = tests
             .pairs::<String, Function>()
@@ -144,7 +144,7 @@ async fn the_library_calls_an_isolated_session_through_its_stream_transport() {
         names.sort();
         let mut failures = Vec::new();
         for name in names {
-            let lua = runtime_state();
+            let lua = runtime_state(root.path());
             let (adapter, pump, sever) = adapter(&lua, socket.clone());
             let setup: Function = lua
                 .load(
