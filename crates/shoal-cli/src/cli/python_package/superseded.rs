@@ -23,6 +23,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["edits"], &["shoal/edits/list"]),
     (&["edits", "claim"], &["shoal/edits/claim"]),
     (&["edits", "unclaim"], &["shoal/edits/unclaim"]),
+    (&["link"], &["shoal/items/link", "shoal/threads/link"]),
     (
         &["progress"],
         &[
@@ -32,6 +33,10 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/progress/add_blocker",
             "shoal/progress/remove_blocker",
         ],
+    ),
+    (
+        &["ready"],
+        &["shoal/assignments/ready", "shoal/assignments/unready"],
     ),
     (
         &["send"],
@@ -52,6 +57,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["thread", "switch"],
         &["shoal/threads/switch", "shoal/threads/current"],
     ),
+    (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
 ];
 
 pub(super) fn superseded(path: &[&str]) -> bool {

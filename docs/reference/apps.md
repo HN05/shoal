@@ -395,9 +395,18 @@ method covers what it does:
 | `shoal.sleep()` | `shoal.rpc.sleep.set(SleepModeTurn())` |
 | `shoal.sleep(undo=True)` | `shoal.rpc.sleep.set(SleepModeAwake())` |
 | `shoal.sleep(for_="20m")` | `shoal.rpc.sleep.set(SleepModeTurn(timer=WakeTimer(at=int(time.time()) + 1200)))` |
+| `shoal.ready()` | `shoal.rpc.assignments.ready()` |
+| `shoal.ready("pr12")` | `shoal.rpc.assignments.ready(items=ItemsOne(item="pr12"))` |
+| `shoal.ready(undo=True)` | `shoal.rpc.assignments.unready()` |
+| `shoal.ready(undo=True, draft=True)` | `shoal.rpc.assignments.unready(draft=True)` |
+| `shoal.link("pr12", "assigned")` | `shoal.rpc.items.link("pr12", relation=Relation.ASSIGNED)` |
+| `shoal.link("i42", "assigned", yes=True)` | `shoal.rpc.items.link("i42", relation=Relation.ASSIGNED, share=True)` |
+| `shoal.unlink("pr", "related")` | `shoal.rpc.items.unlink(Relation.RELATED, items=ItemsEvery(of=LinkKind.PR))` |
+| `shoal.link("s3/t2", "related")` | `shoal.rpc.threads.link("s3/t2")` |
 
 `Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer` and the
-`Recipients`, `Offer` and `SleepMode` classes come from
+`Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation` and
+`LinkKind` come from
 `shoal.rpc.types`. An agent's turn-final message, `send(in_chat=True)`,
 stays with the CLI, since a script has no turn. Where a function took `pr=` or
 `issue=` to name a space, name the space itself, such as `s12`, or `.` for
