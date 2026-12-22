@@ -212,7 +212,9 @@ the I/O. This gives tests and [Quint](states.md#the-spec) the same boundary.
    for another machine. A [refused alert](coordination.md#a-refused-alert-and-a-failed-transaction)
    permits the change to commit. A store failure rolls it back.
 4. After commit run the writers' `#[must_use]` `FollowUps` through the
-   service. Carry nested writers' follow-ups through too. Centralizing
+   service. Carry nested writers' follow-ups through too. A subsystem that
+   cannot name another's type holds its follow-ups as `ForeignFollowUps`
+   and hands them back to that subsystem's interface. Centralizing
    wakes and calls in the writer keeps every path consistent. Recheck
    external facts such as process identity immediately before acting.
 

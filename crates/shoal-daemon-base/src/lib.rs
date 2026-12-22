@@ -24,6 +24,7 @@ pub mod events;
 pub mod failures;
 pub mod file_access;
 pub mod file_copies;
+pub mod foreign_follow_ups;
 pub mod forge_access;
 pub mod frames;
 pub mod gates;
