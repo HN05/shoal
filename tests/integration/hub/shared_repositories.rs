@@ -121,19 +121,42 @@ fn shared_edits_leave_each_machine_its_local_settings() {
     assert_eq!(runner(&hub, cloned)["layer"], "built_in_default");
 }
 
+fn common_repository_selector(
+    hub: &Base,
+    desk: &Base,
+    hub_repo: &Value,
+    desk_repo: &Value,
+) -> String {
+    wait_for("both registrations to hold the origin's hub number", || {
+        let on_hub = hub.ok(&["repo", "ls"]);
+        let local = on_hub
+            .as_array()?
+            .iter()
+            .find(|row| row["id"] == hub_repo["id"])?;
+        let elsewhere = local["elsewhere"].as_array()?;
+        elsewhere.iter().find(|row| row["id"] == desk_repo["id"])?;
+        let on_desk = desk.ok(&["repo", "ls"]);
+        let source = on_desk
+            .as_array()?
+            .iter()
+            .find(|row| row["id"] == desk_repo["id"])?;
+        (source["number"] == local["number"]).then(|| format!("r{}", local["number"]))
+    })
+}
+
 #[test]
 fn labels_follow_an_unshared_origin_without_registering_it_elsewhere() {
     let hub = machine(true, "tools");
     let desk = machine(false, "app");
     let laptop = machine(false, "other");
     let origin = give_origin(&desk);
-    let second = hub.ok(&["repo", "add", &origin]);
+    let desk_repo = desk.ok(&["repo", "ls"])[0].clone();
+    let hub_repo = hub.ok(&["repo", "add", &origin]);
     join(&desk, &hub, "desk");
     join(&laptop, &hub, "laptop");
-    let desk_repo = &desk.ok(&["repo", "ls"])[0];
-    let target = format!("r{}", desk_repo["number"]);
-    let labels = format!("r{}/labels", second["number"]);
-    let checkout = second["path"].as_str().unwrap();
+    let target = common_repository_selector(&hub, &desk, &hub_repo, &desk_repo);
+    let labels = format!("{target}/labels");
+    let checkout = hub_repo["path"].as_str().unwrap();
     hub.ok(&["config", "set", "--repo", checkout, "labels", "['mobile']"]);
     desk.ok(&[
         "set",
@@ -145,11 +168,20 @@ fn labels_follow_an_unshared_origin_without_registering_it_elsewhere() {
         "--add-label",
         "ios",
     ]);
-    wait_for("the second registration to read shared labels", || {
-        let report = hub.ok(&["view", &labels]);
-        let sources = &report["entities"][0]["labels"];
-        (sources["ios"].is_array() && sources["mobile"].as_array()?.len() == 2).then_some(())
+    let shared = shared_file(&hub, checkout);
+    wait_for("the hub to write the shared labels", || {
+        fs::read_to_string(&shared)
+            .ok()
+            .filter(|text| text.contains("ios"))
     });
+    let report = hub.ok(&["view", &labels]);
+    let sources = &report["entities"][0]["labels"];
+    assert!(sources["ios"].is_array(), "{report}");
+    assert_eq!(
+        sources["mobile"].as_array().map(Vec::len),
+        Some(2),
+        "{report}"
+    );
     desk.ok(&[
         "set",
         &target,
