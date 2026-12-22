@@ -35,4 +35,8 @@ impl Agents for StandIn {
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Absent.wakes_held(id)
     }
+
+    fn switch_before_wake<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Absent.switch_before_wake(id)
+    }
 }

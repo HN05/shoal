@@ -22,6 +22,11 @@ fn in_an_hour() -> UnixTime {
     now() + secs(60 * 60)
 }
 
+/// A reset too near for a usage limit, past any wait of the test.
+fn in_ten_minutes() -> UnixTime {
+    now() + secs(10 * 60)
+}
+
 async fn queue(manager: &Manager, workspace: &Workspace, sender: Sender, text: &str) {
     queue_about(manager, workspace, sender, About::default(), text).await;
 }
@@ -109,8 +114,24 @@ async fn a_message_wakes_an_agent_whose_retry_waits(
 
 #[tokio::test]
 async fn a_user_message_wakes_an_agent_whose_retry_waits() {
-    let running = limited_with_alert(in_an_hour()).await;
+    let running = limited_with_alert(in_ten_minutes()).await;
     a_message_wakes_an_agent_whose_retry_waits(running, Sender::User, About::default()).await;
+}
+
+/// No other profile may take the agent, so a turn would meet the usage
+/// limit again.
+#[tokio::test]
+async fn a_user_message_waits_out_a_usage_limit_no_other_profile_can_take() {
+    let (_temp, manager, workspace, _execution, _connection) =
+        limited_with_alert(in_an_hour()).await;
+    queue(&manager, &workspace, Sender::User, "status?").await;
+
+    (manager.agents)
+        .switch_before_wake(&*manager, &workspace.id)
+        .await
+        .unwrap();
+
+    assert!(!waiting(&manager, &workspace).await);
 }
 
 /// A coordinator's message wakes it as the user's does, as in #5121.

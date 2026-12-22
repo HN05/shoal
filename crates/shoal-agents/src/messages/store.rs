@@ -222,6 +222,13 @@ pub fn party_alert_unread(state: &State, space_id: &SpaceId) -> bool {
     (unread.iter()).any(|kept| kept.wakes && kept.sender != Sender::Shoal)
 }
 
+/// Whether an unread alert from another space's agent waits to wake the
+/// agent of the space `space_id`.
+pub fn agent_alert_unread(state: &State, space_id: &SpaceId) -> bool {
+    let unread = alerts::unread_of(state, Some(space_id));
+    (unread.iter()).any(|kept| kept.wakes && kept.sender == Sender::Space)
+}
+
 /// Every space's unread alerts, oldest first, as its agent reads them.
 pub fn every_unread(db: &Read<'_>) -> Result<Vec<Alert>> {
     let every = alerts::every(db.state()).into_iter();

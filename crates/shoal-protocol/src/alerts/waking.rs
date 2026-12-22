@@ -19,7 +19,9 @@ impl AlertKind {
             | Self::SpaceReparented
             | Self::LeaseTaken
             | Self::AlertRenumbered
-            | Self::SpaceRenumbered => false,
+            | Self::SpaceRenumbered
+            | Self::AgentSwitched
+            | Self::AgentLimited => false,
             Self::ApprovalRequested
             | Self::ApprovalWithdrawn
             | Self::PushFailed

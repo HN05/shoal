@@ -58,6 +58,7 @@ impl Manager {
         let mut queued = self.signals.watch_item_updates();
         let mut changed = self.signals.watch_agents();
         loop {
+            self.agents.switch_before_wake(self, &space.id).await?;
             // One reading decides both whether messages are due and when
             // held ones settle, which no signal announces.
             let unread = self.agents.unread_messages(&space.id).await?;

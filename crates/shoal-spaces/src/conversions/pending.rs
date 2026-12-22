@@ -212,6 +212,13 @@ impl Route for Converting {
     }
 }
 
+/// Whether the space `id` hands its agent over to another one.
+pub fn switching_agent(state: &State, id: &SpaceId) -> bool {
+    let kind = SpaceOperationKind::ToAgent;
+    (operation_kinds::of_kind::<SpaceOperations>(state, kind).into_iter())
+        .any(|operation| operation.subject == *id)
+}
+
 pub fn converting_to_workspaces(state: &State) -> Vec<SpaceId> {
     let kind = SpaceOperationKind::ToWorkspace;
     (operation_kinds::of_kind::<SpaceOperations>(state, kind).into_iter())

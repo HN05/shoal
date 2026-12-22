@@ -165,6 +165,9 @@ impl Agents {
         }
         self.hold_limited_retries(daemon, &execution, &key, met.until)
             .await;
+        if met.limit == shoal_protocol::executions::ServiceLimit::Exhausted {
+            self.switch_after_limit(daemon, &execution).await;
+        }
         Ok(())
     }
 
@@ -256,6 +259,17 @@ impl Agents {
             route: settings.proxy_route(agent),
         };
         holds::usage_limited(&sends, &limits.standing(now))
+    }
+
+    /// The limit the proxy of `execution` last met, while it stands at
+    /// `now`.
+    pub fn standing_limit(&self, execution: &ExecutionId, now: UnixTime) -> Option<Met> {
+        let limits = self.upstream_limits.lock().unwrap();
+        let key = limits.last(execution)?;
+        limits
+            .standing(now)
+            .remove(key)
+            .map(|standing| standing.met)
     }
 
     /// Whether any upstream limit stands at `now`.

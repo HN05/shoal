@@ -65,6 +65,10 @@ impl SpaceRecords for AgentRecords {
         spaces::records::record_mode(db, id, mode, narrowing)
     }
 
+    fn switching_agent(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_spaces::conversions::pending::switching_agent(state, id)
+    }
+
     fn converting_to_workspaces(&self, state: &State) -> HashSet<SpaceId> {
         let converting = shoal_spaces::conversions::pending::converting_to_workspaces(state);
         converting.into_iter().collect()

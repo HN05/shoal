@@ -96,7 +96,9 @@
         "unmerge_ended",
         "merge_ended",
         "review_requested",
-        "review_cancelled"
+        "review_cancelled",
+        "agent_switched",
+        "agent_limited"
       ],
       "type": "string"
     },

@@ -385,6 +385,15 @@ pub trait Conversions: Send + Sync {
     /// Whether a conversion moves the agent of the space `id` to its new
     /// place: one that restarts it there waits, or moves it now.
     fn moves_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// Continue the agent of the space `id` on profile `to`, as `continues`
+    /// says, telling a new session `note`.
+    fn switch_profile<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        to: (Agent, shoal_core::agent_tiers::Continues),
+        note: String,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 /// The merges an execution runs.
@@ -1051,6 +1060,10 @@ pub trait SpaceRecords: Send + Sync {
         mode: &ModeName,
         narrowing: &PermissionsConfig,
     ) -> Result<()>;
+
+    /// Whether the space `id` hands its agent over to another one, which
+    /// takes the alerts that wait.
+    fn switching_agent(&self, state: &State, id: &SpaceId) -> bool;
 
     /// The workspaces in which a chat's agent has yet to restart after a
     /// conversion into them.

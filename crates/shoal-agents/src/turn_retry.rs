@@ -459,10 +459,14 @@ impl Agents {
         let (now, spread) = (UnixTime::now(), spread());
         let standing = self.upstream_limits.clone();
         let attempt = Attempt { now, spread };
+        let recorded = execution.clone();
         let follow_ups = (self.store)
-            .write(move |tx| record_failure(tx, &standing, &id, &execution, failed, attempt))
+            .write(move |tx| record_failure(tx, &standing, &id, &recorded, failed, attempt))
             .await?;
         self.follow_up(daemon, follow_ups).await;
+        self.switch_limited_agent(daemon, &space, (&execution, &agent), false)
+            .await?;
+        self.user_holds.release(&space.id);
         Ok(())
     }
 

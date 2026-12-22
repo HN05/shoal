@@ -507,6 +507,24 @@
       "read": false,
       "sender": "space",
       "seq": 1016
+    },
+    {
+      "created_at": 1795900480,
+      "id": 17,
+      "kind": "agent_switched",
+      "message": "message 8",
+      "read": true,
+      "sender": "shoal",
+      "seq": 1011
+    },
+    {
+      "created_at": 1795900480,
+      "id": 18,
+      "kind": "agent_limited",
+      "message": "message 8",
+      "read": true,
+      "sender": "shoal",
+      "seq": 1011
     }
   ],
   {

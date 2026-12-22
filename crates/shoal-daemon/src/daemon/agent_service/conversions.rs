@@ -33,4 +33,16 @@ impl Conversions for Manager {
     fn moves_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.spaces.moves_agent(id))
     }
+
+    fn switch_profile<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        to: (
+            shoal_protocol::agent::Agent,
+            shoal_core::agent_tiers::Continues,
+        ),
+        note: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.spaces.switch_profile(self, id, to, note))
+    }
 }

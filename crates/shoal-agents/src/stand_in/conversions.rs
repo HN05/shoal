@@ -1,4 +1,5 @@
-//! The conversions of the spaces a test records, none of which converts.
+//! The conversions of the spaces a test records, none of which converts,
+//! with the profile switches asked for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::stops::HandoverHold;
@@ -32,5 +33,18 @@ impl Conversions for Recorded {
 
     fn moves_agent<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(false) })
+    }
+
+    fn switch_profile<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        (agent, continues): (
+            shoal_protocol::agent::Agent,
+            shoal_core::agent_tiers::Continues,
+        ),
+        _: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        (self.switched.lock().unwrap()).push((id.clone(), agent, continues));
+        Box::pin(async { Ok(()) })
     }
 }

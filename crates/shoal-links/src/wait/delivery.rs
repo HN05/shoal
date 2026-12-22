@@ -360,13 +360,16 @@ async fn held_wakes(
     id: &SpaceId,
     queued: &mut tokio::sync::watch::Receiver<u64>,
 ) -> Result<()> {
-    while daemon.agents().wakes_held(id).await? {
+    loop {
+        daemon.agents().switch_before_wake(id).await?;
+        if !daemon.agents().wakes_held(id).await? {
+            return Ok(());
+        }
         tokio::select! {
             changed = queued.changed() => changed?,
             () = tokio::time::sleep(POLL_INTERVAL) => {}
         }
     }
-    Ok(())
 }
 
 pub async fn next_agent_messages(

@@ -33,6 +33,10 @@ impl Agents for Manager {
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agents.wakes_held(id))
     }
+
+    fn switch_before_wake<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.agents.switch_before_wake(self, id))
+    }
 }
 
 impl Messages for Manager {

@@ -487,6 +487,46 @@ shoal set s12 --agent-defaults    # Back to the mode's
 `--agent-tier` takes a comma-separated tier, repeated for each tier, best
 first. A start's settings become the space's once its agent starts.
 
+### Switch when a profile runs out
+
+An agent switches to another profile only when it has a turn to run: its turn
+failed on a usage limit, or an alert from the user or another agent woke it
+while its profile's usage limit stood. A usage limit is one the
+[proxy](#upstream-limits) reports as exhausted usage, or a rate limit whose
+reset lies at least 15 minutes away. A sleeping agent with nothing to do never
+switches.
+
+`switch` limits the candidates: `any` takes every profile of the tiers,
+`harness` only those of the agent's harness, and `off` none, so the agent
+waits as the [turn retry](#turn-retry) does. The candidates come in this
+order:
+
+1. the agent's harness in its own tier, which resumes the same session
+   under the other profile at once;
+2. the other profiles of its tier;
+3. each lower tier, the agent's harness first.
+
+The second and third kinds switch only when the limit's reset lies further
+away than `switch_after_minutes`, or when the user's message waits. An agent
+on a profile outside the tiers may take any tier. An agent never switches back
+to a higher tier on its own. It switches again only once its new profile runs
+out.
+
+A profile of the same harness resumes the session: Shoal copies the session's
+files where the other profile keeps its sessions, such as another
+`CLAUDE_CONFIG_DIR`, and restores the agent there. Another harness takes the
+work over as [`shoal convert agent`](chats.md#hand-a-space-to-another-agent-tool) hands it, told
+why. Either way the switch passes the agent queue as a restore does, and
+counts as no influence on a reviewer. Its coordinator gets one alert, such as
+`s12 switched claude-work → claude-personal: usage limit until 2026-12-22
+09:00`, and the space's log records the conversion. `shoal status` shows the
+profile each space's agent runs, or ran last; a space of another machine
+shows it while its agent runs.
+
+When no candidate may take the agent, a message from the user waits with the
+turn retry. You are told which limit the agent waits for and until when, and
+the message arrives once the limit lifts.
+
 ## Turn retry
 
 A tool's

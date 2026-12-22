@@ -60,6 +60,7 @@ pub mod own_agents;
 pub mod pause;
 pub mod place_watchers;
 pub mod places;
+pub mod profile_switches;
 pub mod program_status;
 pub mod proxy_retries;
 pub mod queue;
@@ -150,6 +151,9 @@ pub struct Agents {
     /// The profiles whose last launch failed, which ranked launches pass
     /// over.
     failed_profiles: queue::profiles::FailedProfiles,
+    /// The spaces whose agents hold the user's messages until a usage
+    /// limit lifts.
+    user_holds: profile_switches::UserHolds,
     /// What this machine shares of its upstream limits with the hub's other
     /// machines, and what the hub told of theirs.
     shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
@@ -218,6 +222,7 @@ impl Agents {
             turn_cancels: Default::default(),
             upstream_limits: Default::default(),
             failed_profiles: Default::default(),
+            user_holds: Default::default(),
             shared_limits,
             free_space: Default::default(),
             claimants: Default::default(),

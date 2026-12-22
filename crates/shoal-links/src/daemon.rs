@@ -192,6 +192,8 @@ pub trait Agents: Send + Sync {
     fn manual_sleep(&self, id: &SpaceId) -> bool;
 
     fn wakes_held<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    fn switch_before_wake<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 }
 
 pub struct SpaceAgent {

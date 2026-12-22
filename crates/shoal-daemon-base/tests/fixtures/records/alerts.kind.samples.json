@@ -1272,5 +1272,29 @@
     "sender": "shoal",
     "seq": 96,
     "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 97,
+    "kind": "agent_switched",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 97,
+    "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 98,
+    "kind": "agent_limited",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 98,
+    "wakes": false
   }
 ]

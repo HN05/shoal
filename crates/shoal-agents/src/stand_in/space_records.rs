@@ -80,6 +80,11 @@ impl SpaceRecords for Recorded {
         Ok(())
     }
 
+    /// No agent hands over.
+    fn switching_agent(&self, _: &State, _: &SpaceId) -> bool {
+        false
+    }
+
     /// No chat converts into a workspace.
     fn converting_to_workspaces(&self, _: &State) -> HashSet<SpaceId> {
         HashSet::new()

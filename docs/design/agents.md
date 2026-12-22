@@ -152,6 +152,41 @@ The gate has no mode, so `[gate] ranking` stands in for a mode's tiers. It
 keeps one fallback: the next profile of its tiers that can be the gate. A
 one-shot run has no turn to switch, so it takes the order alone.
 
+### Switching a limited agent
+
+A switch costs a restore, or for another harness a new session, so it happens
+only when the agent has a turn to run. Two events give it one: a turn that
+fails on a usage limit, and an alert from the user or another agent while the
+failed turn's retry waits for that limit. A proxy that reports the limit
+after the turn failed gives the same turn. The alert's switch runs just
+before the hook delivers it or the launcher prompts the agent, so a message,
+a thread post and an alert sent up switch alike, whichever route queued
+them. The daemon decides from the pending retry: its due time is the limit's
+end, which says how long the limit lasts where the proxy names no exhausted
+usage.
+
+The switch is a conversion of the space's agent, which Shoal asks for itself.
+The conversion's record persists the switch before the hand-over stops the
+agent, and its restart passes the agent queue, so admission and priority
+apply as they do to a restore. The retry goes once the conversion is
+recorded. A crash between the two leaves a retry that the hand-over's new
+execution no longer takes. No request names the reviewer, so a switch records
+no influence on it.
+
+A resume under another profile of the same harness takes the session's files
+to where that profile looks for sessions, over an older copy. Two profiles
+that share a directory share the files, which then stay. The last session
+the hand-over saves resumes that session and counts as mid-turn, so the
+restore tells the agent to continue.
+
+The candidates exclude every higher tier, so an agent never moves back on its
+own, and a lower profile is tried only once the limit's end lies past
+`switch_after_minutes`. A message from the user skips that wait, since the
+user is waiting. When nothing may take the agent, the user's messages wait
+with the retry, which a turn would only fail. Which spaces hold them lives in
+memory, since the retry they wait for is persisted and a restart at worst lets
+one message through to meet the limit.
+
 ## Turn retry
 
 Shoal retries a turn that an API error ended. No failure that a retry can fix
@@ -194,7 +229,9 @@ While a retry waits for its key or a known reset, the agent's updates start no
 turn and restore no agent. That turn would fail as the last one did, and each
 failure notifies. The updates arrive with the retry's alert instead. An alert
 from the user or another agent still wakes the agent, as it wakes any asleep
-agent.
+agent, after the daemon tries to [switch](#switching-a-limited-agent) it to
+another profile. A user's message that no profile can take waits with the
+retry.
 
 ### A retry never competes
 
