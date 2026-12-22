@@ -1753,7 +1753,7 @@ only from the `.shoal.toml` committed to the default branch, as this machine
 last fetched it, so every machine drives the queue alike.
 
 With the queue on, `shoal merge` of a PR adds `label` with your login instead
-of merging. See
+of merging, and a local merge into the default branch is refused. See
 [merges through the queue](../../../../../../docs/reference/issues.md#through-the-merge-queue).
 
 No machine drives the queue yet: a queued PR keeps its label and waits until

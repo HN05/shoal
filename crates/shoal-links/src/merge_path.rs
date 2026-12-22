@@ -8,7 +8,9 @@ use shoal_protocol::{
 };
 use shoal_store::State;
 
-use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
+use crate::{
+    Links, daemon::Daemon, forges, merge_queue::committed::committed_settings, space::LinkSpace,
+};
 
 impl Links {
     pub async fn merge_path(
@@ -19,14 +21,21 @@ impl Links {
         let space = daemon.spaces().space(selector).await?;
         let workspace = space.worktree().is_some();
         let name = space.name.to_string();
-        let open = match space.repository_id().is_some() {
-            true => {
-                let space = self.own_link_space(daemon, space).await?;
-                self.open_own_pulls(space).await?
-            }
-            false => Vec::new(),
+        let Some(repository) = space.repository_id().cloned() else {
+            return choose(workspace, &name, Vec::new());
         };
-        choose(workspace, &name, open)
+        let space = self.own_link_space(daemon, space).await?;
+        let open = self.open_own_pulls(space).await?;
+        let path = choose(workspace, &name, open)?;
+        if path == MergePath::Local {
+            let checkout = daemon.repositories().repository(&repository).await?.path;
+            if committed_settings(&checkout).await?.is_some() {
+                bail!(
+                    "{name} cannot merge locally: its repository merges through the merge queue, and a local merge would put commits no batch tested on the default branch; open a PR with shoal pr open, then queue it with shoal merge"
+                );
+            }
+        }
+        Ok(path)
     }
 
     async fn open_own_pulls(&self, space: LinkSpace) -> Result<Vec<ItemRef>> {

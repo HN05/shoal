@@ -1461,11 +1461,11 @@ branch is unpushed.
 Where the repository's committed config turns on `[merge.queue]`, `merge` of a
 PR, and `--auto`, add the queue's label with the user's login instead of
 merging, and `--cancel-auto` removes it. `-X` with another method than
-`[merge] method`, `--message` and `--delete-branch` are refused. Only an open
-PR that is not a draft and merges into the default branch is queued. A label
-that counts at the PR's current head stays; any other comes off and goes on
-again, at the end of the queue. No machine drives the queue yet, so a queued PR
-waits.
+`[merge] method`, `--message` and `--delete-branch` are refused, and so is a
+local merge: open a PR with `pr open` and merge that. Only an open PR that is
+not a draft and merges into the default branch is queued. A label that counts
+at the PR's current head stays; any other comes off and goes on again, at the
+end of the queue. No machine drives the queue yet, so a queued PR waits.
 
 Unless a workspace process's `merge` permission is `direct`, its `merge` or
 `unmerge` first exits 2 with `approval_pending` for the PR's or branch's

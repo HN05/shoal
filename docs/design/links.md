@@ -852,6 +852,9 @@ or `shoal merge` refuses and names the one it lacks, rather than leave a label
 for a queue that never runs. `--cancel-auto` takes the label
 off any PR, so a PR that left those conditions can still leave the queue.
 
+A local merge into the default branch is refused, since it would put commits
+no batch tested there.
+
 ### The decision
 
 A pure function in `shoal-links`, `merge_queue::decide`, takes a snapshot of

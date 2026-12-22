@@ -23,7 +23,11 @@ Without an item, `shoal merge` decides from the space's links:
 - A space with several such PRs is refused, and the refusal names them.
 - A chat without one is refused.
 - A workspace without one merges its recorded branch into the default branch
-  locally, as [local merges](#local-merges) says.
+  locally, as [local merges](#local-merges) says. In a repository with
+  [the merge queue](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#the-merge-queue)
+  on, it is refused instead, since a local merge would put commits no batch
+  tested on the default branch. The refusal points to `shoal pr open` and
+  `shoal merge` of the PR.
 
 To merge a workspace locally while its PR is open, close the PR first.
 
