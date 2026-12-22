@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use shoal_refs::CommitId;
+use tokio::process::Command;
 
 use crate::{
     merge_tree::{self, Merged},
@@ -33,7 +34,7 @@ pub(crate) async fn merge(
         Merged::Tree(tree) => tree,
         Merged::Conflicts(report) => return Ok(Applied::Conflicts(report)),
     };
-    let message = cleaned_message(repo, message).await?;
+    let message = cleaned_message(crate::isolated_command(repo), message).await?;
     let commit = commit_tree(repo, &tree, &[previous, source], message).await;
     Ok(Applied::Commit(commit.context("make the merge commit")?))
 }
@@ -65,7 +66,7 @@ pub(crate) async fn squash(
         Some(message) => message.to_owned(),
         None => squash_message(repo, previous, source).await?,
     };
-    let message = cleaned_message(repo, &message).await?;
+    let message = cleaned_message(crate::isolated_command(repo), &message).await?;
     let commit = commit_tree(repo, &tree, &[previous], message).await;
     Ok(Applied::Commit(
         commit.context("make the squash merge's commit")?,
@@ -112,10 +113,9 @@ async fn squash_message(repo: &Path, previous: &CommitId, source: &CommitId) -> 
     Ok(format!("Squashed commit of the following:\n\n{log}"))
 }
 
-async fn cleaned_message(repo: &Path, message: &str) -> Result<String> {
-    let mut command = crate::isolated_command(repo);
-    command.arg("stripspace");
-    crate::bounded(command)
+pub(crate) async fn cleaned_message(mut git: Command, message: &str) -> Result<String> {
+    git.arg("stripspace");
+    crate::bounded(git)
         .input(message)
         .output()
         .await

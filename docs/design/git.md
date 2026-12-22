@@ -454,6 +454,46 @@ It also decides, from its own settings, whether and where the merge pushes and
 whether it asks first. An operation worker there merges. A merge or unmerge of
 another machine's workspace therefore runs on that machine.
 
+### Merge queue candidates
+
+A merge queue candidate is the commits that a batch of PRs becomes on top of
+a base commit. `shoal-git`'s `candidate::build` takes the base, the PRs' heads
+in queue order and the method:
+
+- A rebase copies each PR's commits beyond the base onto the candidate so
+  far, as `git rebase` picks them: merges are flattened, and a commit whose
+  change the base already took is left out. A commit that changes nothing
+  once copied is dropped.
+- A squash makes one commit per PR from the PR's changes since it forked,
+  with the message the caller gives.
+
+A PR that conflicts with the candidate before it is left out, with its
+conflicted paths, and the PRs after it replay onto the candidate without it.
+For each other PR, the result names the last commit that holds its changes.
+
+Candidates are deterministic: the same base and heads give the same commit
+IDs in every clone and on every machine, so any machine can rebuild a batch
+and recognize its commits. `git rebase` and `git commit-tree` would take the
+committer and the time from the machine that runs them, and could sign. A
+copy instead keeps the original commit's author, committer, both dates,
+encoding and message byte for byte, and Git writes it as an object with
+`git hash-object`. A copy carries no signature. A squash takes its author,
+committer and dates from the PR's head, and its message, cleaned as
+`git stripspace` cleans it, from the caller.
+
+Each copy and squash is a [trial merge](#trial-merges): a copied commit
+merges with its parent as the merge base, as `git cherry-pick` does. The
+candidate's Git commands run in an empty, temporary Git directory that reads
+and writes the repository's objects. They read no global, system or
+repository config, no attributes but those of the merged tree, and no replace
+refs, since any of these could change a merge on one machine. A candidate
+writes only objects, in the repository's common directory, and changes no
+worktree, index or ref.
+
+The queue moves refs with a
+[leased push](forge.md#leased-branch-updates), which updates them only
+while each holds the commit the queue read.
+
 ### Recorded merges
 
 A local merge is one of the spaces' [operation records](daemon.md#operations-recorded-in-the-store),

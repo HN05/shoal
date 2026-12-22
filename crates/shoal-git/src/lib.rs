@@ -3,6 +3,7 @@
 pub mod branch;
 pub mod branch_name;
 pub mod bundle;
+pub mod candidate;
 pub mod changes;
 pub mod clone_base;
 pub mod code_versions;
