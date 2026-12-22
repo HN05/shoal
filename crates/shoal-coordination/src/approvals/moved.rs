@@ -38,10 +38,10 @@ impl Coordination {
                 let chain = here
                     .into_iter()
                     .map(|ancestor| ancestor.id)
-                    .chain(elsewhere);
-                (space.clone(), chain.collect())
+                    .chain(elsewhere?);
+                Ok((space.clone(), chain.collect()))
             });
-        Ok(above.collect())
+        above.collect()
     }
 }
 

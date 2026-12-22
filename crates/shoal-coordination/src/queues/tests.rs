@@ -202,7 +202,7 @@ impl crate::daemon::Hub for SilentHub {
         Alone.runs_elsewhere(id)
     }
 
-    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Alone.ancestors_elsewhere(id)
     }
 

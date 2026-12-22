@@ -21,8 +21,8 @@ impl shoal_coordination::daemon::Hub for Alone {
         Box::pin(async { false })
     }
 
-    fn ancestors_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
-        Box::pin(async { Default::default() })
+    fn ancestors_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn reached_through_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {

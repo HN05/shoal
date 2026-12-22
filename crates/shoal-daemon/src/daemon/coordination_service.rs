@@ -331,7 +331,7 @@ impl Hub for Manager {
         Box::pin(self.hub.runs_elsewhere(self, id))
     }
 
-    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Vec<SpaceId>> {
+    fn ancestors_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Box::pin(self.hub.ancestors_elsewhere(self, id))
     }
 

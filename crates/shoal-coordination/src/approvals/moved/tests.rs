@@ -3,6 +3,7 @@ use crate::approvals::ApprovalRequestExt as _;
 use crate::approvals::{
     ApprovalRequest, DecisionStatus, MergeSpecification, Specification, Target,
 };
+use crate::stand_in::{Fixture, hub::Unreadable};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use std::collections::HashMap;
@@ -104,4 +105,27 @@ fn a_decided_request_stays_where_it_was_decided() {
     );
 
     assert!(passed.is_empty(), "{passed:?}");
+}
+
+#[tokio::test]
+async fn a_hub_that_cannot_give_the_spaces_above_leaves_each_request_with_its_decider() {
+    let fixture = Fixture::supplying(|daemon| daemon.hub = Box::new(Unreadable)).await;
+    let old = fixture.workspace("old", None).await;
+    let moved = fixture.workspace("moved", None).await;
+    let waiting = request(moved.id.as_str(), Some(old.id.as_str()));
+    (fixture.store())
+        .write(move |tx| crate::test_support::save_request(tx, &waiting))
+        .await
+        .unwrap();
+
+    let passed = (fixture.coordination)
+        .pass_on_moved(&*fixture.daemon, &moved.id)
+        .await;
+
+    assert!(passed.is_err());
+    let kept = (fixture.store())
+        .read(|db| super::super::store::list(db, None))
+        .await
+        .unwrap();
+    assert_eq!(owners_and_deciders(&kept), [(moved.id, Some(old.id))]);
 }

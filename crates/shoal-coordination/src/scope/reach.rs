@@ -348,7 +348,13 @@ impl Coordination {
         caller: &Caller,
         id: &SpaceId,
     ) -> Placement {
-        let ancestors = daemon.hub().ancestors_elsewhere(id).await;
+        let ancestors = match daemon.hub().ancestors_elsewhere(id).await {
+            Ok(ancestors) => ancestors,
+            Err(error) => {
+                crate::log!("hub: could not read the spaces above {id}: {error:#}");
+                Vec::new()
+            }
+        };
         Placement {
             own_subtree: ancestors.contains(&caller.space_id),
             ..Placement::granted(caller.granted.as_ref(), |spaces| {

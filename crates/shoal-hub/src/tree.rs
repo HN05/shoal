@@ -20,16 +20,6 @@ use shoal_core::launches::SpaceRepository;
 use shoal_core::repository::{ChildRepository, url_key};
 
 impl Hub {
-    pub async fn ancestors_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Vec<SpaceId> {
-        match self.try_ancestors_elsewhere(daemon, id).await {
-            Ok(ancestors) => ancestors,
-            Err(error) => {
-                log!("hub: could not read the spaces above {id}: {error:#}");
-                Vec::new()
-            }
-        }
-    }
-
     pub async fn reached_through_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -370,7 +360,7 @@ impl Hub {
         Ok(listed.and_then(|listed| listed.space.repository.clone()))
     }
 
-    async fn try_ancestors_elsewhere(
+    pub async fn ancestors_elsewhere(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
