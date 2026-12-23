@@ -272,6 +272,13 @@ signing and the current checkout. Rebased commits retain original metadata
 except signatures. A squash takes identity and dates from the PR head.
 Building a candidate changes no refs.
 
+Read the default branch, the queue branch, the batch record and the PRs'
+heads in one fetch so that they agree. Fetch each as a pattern that may
+match nothing, so a ref the remote lacks leaves the others intact, and
+remove the temporary refs once read. A batch record is a commit on the
+candidate's tip with an empty tree. Its fixed author, committer and date
+make the same record the same commit on every machine.
+
 ### Recorded merges
 
 Persist scope and options before starting a worker. Under the Git gate,

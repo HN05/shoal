@@ -8,7 +8,7 @@ use shoal_refs::CommitId;
 
 use crate::{merge_methods, merge_tree::trial};
 
-mod objects;
+pub(crate) mod objects;
 mod recorded;
 
 use objects::Objects;

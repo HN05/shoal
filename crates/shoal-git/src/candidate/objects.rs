@@ -10,14 +10,14 @@ use tokio::process::Command;
 
 use crate::fsutil::off_runtime;
 
-pub(super) struct Objects {
+pub(crate) struct Objects {
     /// An empty Git directory, which holds no config, attributes or refs.
     scratch: tempfile::TempDir,
     directory: PathBuf,
 }
 
 impl Objects {
-    pub(super) async fn open(repo: &Path) -> Result<Self> {
+    pub(crate) async fn open(repo: &Path) -> Result<Self> {
         let common = crate::common_dir(repo).await?;
         let format = crate::run_isolated(&common, &["rev-parse", "--show-object-format"]).await?;
         let scratch = off_runtime::run(|| Ok(tempfile::tempdir()?)).await?;
@@ -31,7 +31,7 @@ impl Objects {
         })
     }
 
-    pub(super) fn git(&self) -> Command {
+    pub(crate) fn git(&self) -> Command {
         let mut command = unconfigured(self.scratch.path());
         command
             .env("GIT_DIR", self.scratch.path())
@@ -39,7 +39,7 @@ impl Objects {
         command
     }
 
-    pub(super) async fn output(&self, args: &[&str]) -> Result<String> {
+    pub(crate) async fn output(&self, args: &[&str]) -> Result<String> {
         let mut command = self.git();
         command.args(args);
         crate::output(command).await
@@ -51,7 +51,7 @@ impl Objects {
         Ok(self.output(&args).await?.trim().to_owned())
     }
 
-    pub(super) async fn close(self) -> Result<()> {
+    pub(crate) async fn close(self) -> Result<()> {
         off_runtime::run(move || Ok(self.scratch.close()?)).await
     }
 }

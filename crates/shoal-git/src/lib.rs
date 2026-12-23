@@ -1,5 +1,6 @@
 //! Shoal's production Git access: the Git commands it runs and the reads it
 //! makes in process with `gix`. See `docs/design/git.md`.
+pub mod batch_record;
 pub mod branch;
 pub mod branch_name;
 pub mod bundle;

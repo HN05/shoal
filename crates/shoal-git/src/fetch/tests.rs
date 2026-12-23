@@ -192,3 +192,30 @@ async fn a_pushed_branch_comes_from_the_push_url_where_it_differs_from_the_fetch
 
     assert_eq!(fetched.as_ref().map(CommitId::as_str), Some(tip.as_str()));
 }
+
+#[tokio::test]
+async fn references_takes_the_refs_the_remote_has_and_leaves_out_the_rest() {
+    let root = tempfile::tempdir().unwrap();
+    let remote = repository(root.path(), "remote");
+    let repo = repository(root.path(), "repo");
+    git(&remote, &["update-ref", "refs/shoal/queue/main", "HEAD"]);
+    git(&remote, &["update-ref", "refs/heads/main-other", "HEAD"]);
+    let head = CommitId::from(git(&remote, &["rev-parse", "HEAD"]).trim());
+    let wanted = [
+        "refs/heads/main",
+        "refs/shoal/queue/main",
+        "refs/heads/absent",
+    ]
+    .map(String::from);
+
+    let fetched = references(&repo, remote.to_str().unwrap(), &wanted)
+        .await
+        .unwrap();
+
+    let expected = BTreeMap::from([
+        ("refs/heads/main".to_owned(), head.clone()),
+        ("refs/shoal/queue/main".to_owned(), head),
+    ]);
+    assert_eq!(fetched, expected);
+    assert_eq!(git(&repo, &["for-each-ref", "refs/shoal/"]), "");
+}

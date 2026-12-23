@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use anyhow::{Context, Result};
 use shoal_refs::{BranchName, CommitId};
@@ -132,6 +132,72 @@ pub async fn review_branch(repo: &Path, branch: &BranchName) -> Result<String> {
     )
     .await?;
     Ok(tracking)
+}
+
+/// Fetches `references`, full ref names, from `remote` in one fetch, which
+/// reads them all at one moment, and gives the commit of each the remote has.
+/// A ref the remote lacks is left out rather than failing the fetch.
+pub async fn references(
+    repo: &Path,
+    remote: &str,
+    references: &[String],
+) -> Result<BTreeMap<String, CommitId>> {
+    let namespace = format!("refs/shoal/fetched/{}", Uuid::new_v4());
+    let fetched = fetch_into(repo, remote, references, &namespace).await;
+    let listed = super::run_isolated(
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            &namespace,
+        ],
+    )
+    .await;
+    let deletions: String = (listed.as_deref().unwrap_or_default().lines())
+        .filter_map(|line| Some(format!("delete {}\n", line.split_once(' ')?.0)))
+        .collect();
+    let cleanup = run_with_input(repo, &["update-ref", "--stdin"], deletions).await;
+    fetched?;
+    cleanup.context("could not remove temporary fetch refs")?;
+    let listed = listed?;
+    let found: BTreeMap<&str, &str> = (listed.lines())
+        .filter_map(|line| line.split_once(' '))
+        .collect();
+    Ok((references.iter().enumerate())
+        .filter_map(|(index, reference)| {
+            let commit = found.get(format!("{namespace}/{index}/ref").as_str())?;
+            Some((reference.clone(), CommitId::from(*commit)))
+        })
+        .collect())
+}
+
+/// A pattern's `*` may match nothing, so `<ref>*` takes the ref when the
+/// remote has it and matches nothing otherwise, where the ref alone would fail
+/// the fetch. It also takes refs that merely start with the name, which land
+/// beside the one read.
+async fn fetch_into(
+    repo: &Path,
+    remote: &str,
+    references: &[String],
+    namespace: &str,
+) -> Result<()> {
+    let refspecs: Vec<String> = (references.iter().enumerate())
+        .map(|(index, reference)| format!("+{reference}*:{namespace}/{index}/ref*"))
+        .collect();
+    let mut args = FETCH_SAFE_ARGS.to_vec();
+    args.extend(["--refmap=", "--", remote]);
+    args.extend(refspecs.iter().map(String::as_str));
+    super::run_isolated(repo, &args).await.map(drop)
+}
+
+async fn run_with_input(repo: &Path, args: &[&str], input: String) -> Result<()> {
+    let mut command = super::isolated_command(repo);
+    command.args(args);
+    crate::bounded(command)
+        .input(input)
+        .checked()
+        .await
+        .map(drop)
 }
 
 #[cfg(test)]
