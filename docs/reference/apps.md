@@ -125,6 +125,15 @@ request to its API with `shoal/forge/api`. Download an image or attached
 file from it with `shoal/forge/download`, which writes the file where the
 client runs.
 
+### Reactions
+
+React to a thread's post with `shoal/threads/react`, which takes the
+reactions every forge has, such as `+1` and `eyes`. React to an issue's or
+PR's posts with `shoal/items/react`, which also takes the other names
+`shoal/forge/reactions` lists. It numbers posts as `shoal view` does: 1 for
+the description, then comments and review comments in the order they were
+made. Pass `remove` to either to take the reaction back.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

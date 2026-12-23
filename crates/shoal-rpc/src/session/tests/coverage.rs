@@ -74,6 +74,9 @@ fn params(method: &str) -> Value {
         "shoal/items/edit" => {
             json!({"item": "https://example.com/o/r/issues/1", "title": "Bug", "space": "s1"})
         }
+        "shoal/items/react" => {
+            json!({"item": "https://example.com/o/r/issues/1", "reaction": "+1", "space": "s1"})
+        }
         "shoal/issues/open" => json!({"title": "Bug", "space": "s1"}),
         "shoal/prs/review" | "shoal/prs/reviewers" => {
             json!({"item": "https://example.com/o/r/pull/1", "space": "s1"})
@@ -137,6 +140,7 @@ fn params(method: &str) -> Value {
             let url = "https://example.com/attachments/1";
             json!({"url": url, "output": "/tmp/shot.png", "space": "s1"})
         }
+        "shoal/threads/react" => json!({"thread": "s1/t1", "post": 1, "reaction": "+1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),

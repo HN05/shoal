@@ -19249,6 +19249,91 @@
       "x-shoal-target": "item"
     },
     {
+      "description": "Add the caller's reaction to an issue's or PR's comment or description,\nor with `remove`, take it back, acting as `shoal/items/close` does.\n`shoal/forge/reactions` lists the names its forge takes.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/react",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "item",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "reaction",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "The post as `shoal view` numbers it: 1 for the item's description,\nthen its comments and review comments in the order they were made.",
+          "name": "post",
+          "required": false,
+          "schema": {
+            "default": 1,
+            "description": "The post as `shoal view` numbers it: 1 for the item's description,\nthen its comments and review comments in the order they were made.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Item"
+        }
+      },
+      "x-shoal-client": "shoal_client::items::act",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
       "description": "Open an issue from the space `space`, else from the one the client's\nworking directory is in, in its repository, or in the one `repository`\nnames: a registered one by its selector, such as `r3`, or any by\nOWNER/NAME or a URL. `link` assigns it to that space, and\n`blockers` name the issues it waits for. `attachments` take paths from\nthe client's working directory, where image references in `body` to\nthem resolve too.",
       "errors": [
         {
@@ -22989,6 +23074,84 @@
         }
       },
       "x-shoal-client": "shoal_client::threads::release",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "thread"
+    },
+    {
+      "description": "Add the caller's reaction to a thread's post, or with `remove`, take it\nback; the thread then.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/threads/react",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The post's number in the thread, from 1.",
+          "name": "post",
+          "required": true,
+          "schema": {
+            "description": "The post's number in the thread, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "reaction",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ReactionName"
+          }
+        },
+        {
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/ThreadSelector"
+          }
+        },
+        {
+          "description": "The space the caller reacts as, for a caller without a scope.",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null,
+            "description": "The space the caller reacts as, for a caller without a scope."
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread"
+        }
+      },
+      "x-shoal-client": "shoal_client::threads::react",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [

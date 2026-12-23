@@ -79,6 +79,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<items::changes::Close>();
     visit.method::<items::changes::Reopen>();
     visit.method::<items::changes::Edit>();
+    visit.method::<items::changes::React>();
     visit.method::<issues::Open>();
     visit.method::<issues::EditBlockers>();
     visit.method::<issues::EditSubIssues>();
@@ -140,6 +141,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<leases::holds::List>();
     visit.method::<threads::holding::Hold>();
     visit.method::<threads::holding::Release>();
+    visit.method::<threads::reacting::React>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

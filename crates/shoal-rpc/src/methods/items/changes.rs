@@ -6,6 +6,7 @@ use shoal_protocol::{
         action::{Action, Edit as Changes, MilestoneChange},
         attach::Attachment,
         item::Item,
+        reaction::ReactionChange,
     },
     protocol::ErrorCode,
     space_names::SpaceSelector,
@@ -162,6 +163,57 @@ impl Method for Edit {
         };
         let acted = issue_or_pr(context, &self.item, self.space, self.repository).await?;
         let action = Action::edit(changes);
+        (items::act(acted.target, acted.kind, Some(acted.item), action))
+            .send(&context.daemon)
+            .await
+    }
+}
+
+/// Add the caller's reaction to an issue's or PR's comment or description,
+/// or with `remove`, take it back, acting as `shoal/items/close` does.
+/// `shoal/forge/reactions` lists the names its forge takes.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct React {
+    pub item: String,
+    pub reaction: String,
+    /// The post as `shoal view` numbers it: 1 for the item's description,
+    /// then its comments and review comments in the order they were made.
+    #[serde(default = "description")]
+    pub post: u32,
+    #[serde(default)]
+    pub remove: bool,
+    #[serde(default)]
+    pub space: Option<SpaceSelector>,
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
+fn description() -> u32 {
+    1
+}
+
+impl Declaration for React {
+    const NAME: &'static str = "shoal/items/react";
+    const CLIENT: Option<&'static str> = Some("shoal_client::items::act");
+    const EFFECT: Effect = Effect::Write;
+    const TARGET: Option<&'static str> = Some("item");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = Item;
+}
+
+impl Method for React {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Item> {
+        let change = ReactionChange {
+            post: self.post,
+            content: self.reaction,
+            remove: self.remove,
+        };
+        let acted = issue_or_pr(context, &self.item, self.space, self.repository).await?;
+        let action = Action::React(change);
         (items::act(acted.target, acted.kind, Some(acted.item), action))
             .send(&context.daemon)
             .await

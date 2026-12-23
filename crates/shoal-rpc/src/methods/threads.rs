@@ -19,6 +19,7 @@ use super::selectors::{EditSelector, ThreadSelector};
 
 pub mod following;
 pub mod holding;
+pub mod reacting;
 pub mod roles;
 pub mod switching;
 use crate::{

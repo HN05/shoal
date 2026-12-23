@@ -13,6 +13,7 @@ mod ci;
 mod files;
 mod forge;
 mod labels;
+mod reactions;
 mod reviews;
 
 struct Fixture {
