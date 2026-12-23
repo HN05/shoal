@@ -1,9 +1,10 @@
-use crate::follow_ups::FollowUp;
+use crate::follow_ups::{FollowUp, FollowUps};
 use crate::model::Completion;
 use crate::model::HandedBack;
 use crate::spaces::done::*;
 use crate::stand_in::Fixture;
 use crate::stand_in::saved_records::FinishedAgents;
+use anyhow::Result;
 use shoal_core::test_support::{install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimMode;
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -638,6 +639,93 @@ async fn a_mark_waits_for_an_admission_under_way() {
     gate.release().await.unwrap();
 
     done.await.unwrap();
+    assert!(
+        manager
+            .spaces
+            .completion(&workspace.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+async fn reopen(manager: &Fixture, space: &Space) -> Result<FollowUps> {
+    let (records, space) = (manager.spaces.records.clone(), space.clone());
+    (manager.store)
+        .write(move |tx| reopen_for_resume(tx, &*records, &space))
+        .await
+}
+
+#[tokio::test]
+async fn a_resume_withdraws_the_completion_in_its_write() {
+    let (manager, workspace) = fixture().await;
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.spaces)
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+        .await
+        .unwrap();
+
+    let follow_ups = reopen(&manager, &Space::from(workspace.clone()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        manager.spaces.completion(&workspace.id).await.unwrap(),
+        None
+    );
+    assert_ne!(follow_ups, FollowUps::default());
+}
+
+#[tokio::test]
+async fn a_resume_of_open_work_changes_nothing() {
+    let (manager, workspace) = fixture().await;
+
+    let follow_ups = reopen(&manager, &Space::from(workspace)).await.unwrap();
+
+    assert_eq!(follow_ups, FollowUps::default());
+}
+
+/// Work under way, such as a PR marked ready, holds the space's item claim,
+/// which a resume of unfinished work does not wait for.
+#[tokio::test]
+async fn preparing_a_resume_of_open_work_takes_no_item_claim() {
+    let (manager, workspace) = fixture().await;
+    let held = (manager.spaces.claims.space_items([&workspace.id]))
+        .await
+        .unwrap();
+
+    let prepared = manager.spaces.prepare_reopen(&*manager, &workspace.id);
+    let (claim, space) = tokio::select! {
+        prepared = prepared => prepared.unwrap(),
+        _ = manager.spaces.claims.refused.notified() => panic!("waited for the item claim"),
+    };
+
+    assert!(claim.is_none());
+    assert_eq!(space.map(|space| space.id), Some(workspace.id.clone()));
+    held.release().await.unwrap();
+}
+
+/// The state that refuses `shoal done --undo` keeps the completion, and the
+/// agent resumes all the same.
+#[tokio::test]
+async fn a_resume_of_a_failed_workspace_keeps_its_completion() {
+    use shoal_protocol::state::WorkspaceState;
+    let (manager, workspace) = fixture().await;
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| record_done(tx, &id))
+        .await
+        .unwrap();
+    (manager.spaces)
+        .set_state(&workspace.id, WorkspaceState::Failed, None)
+        .await
+        .unwrap();
+
+    let follow_ups = reopen(&manager, &Space::from(workspace.clone()))
+        .await
+        .unwrap();
+
+    assert_eq!(follow_ups, FollowUps::default());
     assert!(
         manager
             .spaces

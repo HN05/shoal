@@ -18,6 +18,7 @@ mod approvals;
 mod attestations;
 mod chats;
 mod checkpoints;
+mod completion_records;
 mod completions;
 mod conversions;
 mod demo_records;
@@ -61,6 +62,7 @@ mod usage_records;
 mod viewers;
 
 pub(crate) use alert_records::AgentAlerts;
+pub(crate) use completion_records::AgentCompletions;
 pub(crate) use records::AgentRecords;
 pub(crate) use removals::SpaceRemovals;
 

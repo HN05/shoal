@@ -24,6 +24,11 @@ Write another subsystem's cancellation of restores, such as `shoal done`'s,
 only while no one holds the claim. Retry without waiting for the claim on the
 store's thread.
 
+Take a space's item claim before this claim, as recording a completion does.
+A resume of a done space's agent therefore takes the item claim first. A
+resume of unfinished work takes no item claim, and its restore's transaction
+withdraws a completion recorded meanwhile.
+
 ### What wakes the dispatcher
 
 Subscribe before the first pass. Changes to work, dependencies, capacity

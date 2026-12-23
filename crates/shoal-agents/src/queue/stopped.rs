@@ -3,6 +3,7 @@
 use crate::alerting::Alerting;
 use crate::execution::recovery::RecordExt;
 use crate::follow_ups::{Call, FollowUps};
+use crate::reopening::reopen;
 use shoal_core::env::Environment;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -529,8 +530,6 @@ impl Agents {
     /// Queue the restore of the agent stopped as `execution` in `workspace`,
     /// starting it as `start` says, and return its entry. Asking for it
     /// withdraws the workspace's completion, since the work is not finished.
-    /// That waits until the queue's gate is released, since recording a
-    /// completion takes that gate under the workspace's item claim.
     async fn add_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -551,11 +550,12 @@ impl Agents {
             .record_stopped_restore(daemon, &space, execution, env, start)
             .await?;
         self.follow_up(daemon, follow_ups).await;
-        Ok(entry)
+        entry
     }
 
     /// Record the restore of the agent stopped as `execution` in `space`,
-    /// starting it as `start` says, and return its entry.
+    /// starting it as `start` says. Returns its entry, or why reading or
+    /// starting it failed after the commit, beside the commit's follow-ups.
     async fn record_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -563,31 +563,48 @@ impl Agents {
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
         start: StoppedStart,
-    ) -> Result<(QueueEntry, FollowUps)> {
+    ) -> Result<(Result<QueueEntry>, FollowUps)> {
         let agent = saved_agent(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
+        // Before the queue gate, which recording a completion waits for
+        // under the space's item claim.
+        let reopening = daemon.completions().prepare_reopen(&space.id).await?;
         // Read the entry before dispatch can start it and its agent take it.
         let _gate = self.claim_admission().await?;
-        let id = space.id.clone();
+        let (id, completions) = (space.id.clone(), self.completions.clone());
+        let reopened = reopening.space;
         let follow_ups = self
             .store
             .write(move |tx| {
                 insert(tx, &restore)?;
-                Ok(FollowUps::call(Call::Reopen(id.clone())).and(FollowUps::settle(&id)))
+                let reopened = reopen(tx, &*completions, reopened.as_ref())?;
+                Ok(reopened.and(FollowUps::settle(&id)))
             })
             .await?;
+        drop(reopening.claim);
+        let entry = self.start_recorded_restore(daemon, execution, start).await;
+        Ok((entry, follow_ups))
+    }
+
+    /// The queued restore of the agent stopped as `execution`, started as
+    /// `start` says. The caller holds the queue gate.
+    async fn start_recorded_restore(
+        &self,
+        daemon: &dyn Daemon,
+        execution: &ExecutionId,
+        start: StoppedStart,
+    ) -> Result<QueueEntry> {
         let entry = self
             .queue_entries(daemon)
             .await?
             .into_iter()
             .find(|entry| entry.execution.as_ref() == Some(execution))
             .context("the restore already left the agent queue")?;
-        let entry = match start == StoppedStart::AtOnce && entry.state == QueueState::Queued {
+        match start == StoppedStart::AtOnce && entry.state == QueueState::Queued {
             true => self.start_waiting(daemon, entry, false).await,
             false => Ok(entry),
-        }?;
-        Ok((entry, follow_ups))
+        }
     }
 
     /// Record the restore of the agent stopped as `execution` in `workspace`

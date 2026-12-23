@@ -20,6 +20,8 @@ use shoal_daemon_base::{
     alerts::{About, AlertKind},
     attestations::Attestable,
     callers::{Caller, reach::Need},
+    claims::Claim,
+    foreign_follow_ups::ForeignFollowUps,
     jobs::{JobCost, JobStop},
     stops::HandoverHold,
 };
@@ -222,10 +224,36 @@ pub trait Completions: Send + Sync {
     /// The completion `shoal done` recorded for the space `id`.
     fn completion<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Completion>>>;
 
-    /// Withdraw the completion of the space `id`, whose agent resumes.
-    fn reopen_for_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    /// Prepare the restore of a stopped agent of the space `id` that may
+    /// withdraw its completion, before the restore takes the queue gate.
+    fn prepare_reopen<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Reopening>>;
+
+    /// Run the follow-ups of [`CompletionRecords::reopen_for_resume`] once
+    /// the restore that withdrew the completion committed.
+    fn follow_up_reopen(&self, follow_ups: ForeignFollowUps) -> BoxFuture<'_, ()>;
 
     fn space_blocked<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+}
+
+/// What a restore of a stopped agent that may withdraw its space's
+/// completion holds from before it takes the queue gate until it commits.
+pub struct Reopening {
+    /// The space's item claim, which recording a completion holds too,
+    /// where a completion was recorded.
+    pub claim: Option<Claim>,
+    /// The space, unless a recorded completion stays because the space's
+    /// worktree is not proven its own.
+    pub space: Option<Space>,
+}
+
+/// The completions the agents withdraw in their own transactions.
+#[interface]
+pub trait CompletionRecords: Send + Sync {
+    /// Withdraw, in `tx`, the completion of `space`, whose stopped agent the
+    /// transaction restores, and reopen the threads it closed. A space
+    /// without a completion, or whose state refuses the withdrawal, keeps
+    /// it.
+    fn reopen_for_resume(&self, tx: &Write<'_>, space: &Space) -> Result<ForeignFollowUps>;
 }
 
 /// The processes of spaces that Shoal does not track as executions.

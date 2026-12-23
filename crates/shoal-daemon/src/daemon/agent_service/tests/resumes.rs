@@ -10,6 +10,8 @@ use crate::{
     state::{AgentState, QueueKind, QueueState, WorkspaceState},
 };
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -464,4 +466,277 @@ async fn editing_a_stopped_space_leaves_its_agent_down_and_keeps_the_wait_on_res
         .unwrap()
         .unwrap();
     assert_eq!(progress.blockers[0].target, run);
+}
+
+/// Mark `workspace` done for the user.
+async fn mark_done(manager: &Manager, workspace: &Workspace) {
+    let selector = SpaceSelector::id(&workspace.id);
+    let attacher = &crate::daemon::workspace_files::Attacher::User;
+    (manager.spaces)
+        .mark_space_done(manager, &selector, Done::default(), attacher)
+        .await
+        .unwrap();
+}
+
+/// What the record of the agent stopped as `execution` names as its end.
+async fn end_cause(manager: &Manager, execution: &str) -> Option<EndCause> {
+    let record = manager.agents.saved_record(&execution.into()).await;
+    record.and_then(|record| record.cause)
+}
+
+/// `shoal done` cancels an admitted restore with its completion, and the
+/// agent stays to a resume, which withdraws the completion as it queues the
+/// restore again.
+#[tokio::test]
+async fn done_cancels_an_admitted_restore_and_a_resume_withdraws_it() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    let now = AgentResume {
+        now: true,
+        ..AgentResume::default()
+    };
+    let entries = queued(resume(&manager, &workspace, now).await.unwrap());
+    assert_eq!(entries[0].state, QueueState::Starting);
+
+    mark_done(&manager, &workspace).await;
+
+    assert!(manager.agents.restores_underway(&workspace.id).is_empty());
+    let cause = end_cause(&manager, "finished-agent").await;
+    assert_eq!(cause, Some(EndCause::WorkDone));
+    let resumed = queued(
+        resume(&manager, &workspace, AgentResume::default())
+            .await
+            .unwrap(),
+    );
+    assert_eq!(resumed.len(), 1);
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert_eq!(completion, None);
+}
+
+/// Record the completion of `workspace` alone, as `shoal done` does once
+/// its checks passed.
+async fn record_done(manager: &Manager, workspace: &Workspace) {
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| shoal_spaces::spaces::done::record_done(tx, &id))
+        .await
+        .unwrap();
+}
+
+/// A resume of a done space waits for the space's item claim, which work on
+/// the space, such as `shoal done --undo`, holds.
+#[tokio::test]
+async fn a_resume_of_a_done_space_waits_for_its_item_claim() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    record_done(&manager, &workspace).await;
+    let held = manager.claims.space_items([&workspace.id]).await.unwrap();
+
+    let resuming = resume(&manager, &workspace, AgentResume::default());
+    tokio::pin!(resuming);
+    tokio::select! {
+        resumed = &mut resuming => panic!("resumed under the item claim: {resumed:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    assert!(manager.agents.restores_underway(&workspace.id).is_empty());
+    held.release().await.unwrap();
+
+    assert_eq!(queued(resuming.await.unwrap()).len(), 1);
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert_eq!(completion, None);
+}
+
+/// A resume of unfinished work takes no item claim, so `shoal done` can
+/// commit while the resume waits for the queue gate. The restore's
+/// transaction withdraws that completion.
+#[tokio::test]
+async fn a_completion_recorded_while_a_resume_waits_for_the_gate_is_withdrawn() {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    let admission = Wanted::sole(ClaimKind::QueueAdmission);
+    let admitting = manager.claims.take(admission).await.unwrap();
+
+    let resuming = resume(&manager, &workspace, AgentResume::default());
+    tokio::pin!(resuming);
+    tokio::select! {
+        resumed = &mut resuming => panic!("resumed during an admission: {resumed:?}"),
+        _ = manager.claims.refused.notified() => {}
+    }
+    record_done(&manager, &workspace).await;
+    admitting.release().await.unwrap();
+
+    assert_eq!(queued(resuming.await.unwrap()).len(), 1);
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert_eq!(completion, None);
+}
+
+/// Refuse the removal of a completion, which a withdrawal makes.
+async fn refuse_withdrawals(manager: &Manager) {
+    use shoal_store::test_support::refusals::{Changes, Refusal};
+    let refusal = Refusal::of(&["space_completion"], "disk full").only(Changes::Removals);
+    refusal.impose_in(&manager.store).await.unwrap();
+}
+
+/// A resume whose withdrawal fails queues no restore, and the completion
+/// and the stopped agent both stay.
+#[tokio::test]
+async fn a_failed_withdrawal_leaves_the_restore_unqueued() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    mark_done(&manager, &workspace).await;
+    refuse_withdrawals(&manager).await;
+
+    let resumed = resume(&manager, &workspace, AgentResume::default()).await;
+
+    let error = format!("{:#}", resumed.unwrap_err());
+    assert!(error.contains("disk full"), "{error}");
+    assert!(manager.agents.restores_underway(&workspace.id).is_empty());
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert!(completion.is_some());
+    let saved = manager.agents.saved_record(&"finished-agent".into()).await;
+    assert!(saved.is_some());
+}
+
+/// The connection of a wrapper that restores, with no queue entry, the agent
+/// of a workspace that another execution saved.
+struct UnqueuedRestore {
+    executing: tokio::task::JoinHandle<anyhow::Result<()>>,
+    wrapper: tokio::io::BufReader<tokio::net::UnixStream>,
+}
+
+/// Register a wrapper in `workspace` with no queue entry, as one that runs
+/// a restore in the terminal it was asked in, and report that it restored
+/// the agent `saved` saved.
+async fn restore_unqueued(
+    manager: &std::sync::Arc<Manager>,
+    workspace: &Workspace,
+    saved: &str,
+) -> UnqueuedRestore {
+    use crate::daemon::execution_connection::{ExecutionContext, execute};
+    use crate::protocol::{self, ExecutionEvent, Response};
+
+    let wrapper = crate::process::identity::capture(std::process::id())
+        .unwrap()
+        .unwrap();
+    let (client, server) = tokio::net::UnixStream::pair().unwrap();
+    let executing = tokio::spawn(execute(
+        server,
+        1,
+        manager.agents.clone(),
+        manager.clone(),
+        ExecutionContext {
+            worktree: None,
+            space: SpaceSelector::id(&workspace.id),
+            wrapper: wrapper.clone(),
+            kind: ExecutionKind::Command,
+            agent: Some(TrackedAgent::named("claude")),
+            recover: false,
+            reattach: true,
+            job: false,
+            jobserver: false,
+            shoal_run: false,
+            publish: false,
+            caller: Caller::root().clone(),
+            queue_entry: None,
+            demo: None,
+            origin: None,
+            merge: None,
+        },
+        manager.gates.owned_operation().await,
+    ));
+    let mut connection = tokio::io::BufReader::new(client);
+    let _: Response = protocol::read(&mut connection).await.unwrap();
+    let saved = ExecutionId::from(saved);
+    // The restore that starts it claimed it first.
+    manager.agents.claim_saved_for_test(&saved).await.unwrap();
+    let started = ExecutionEvent::Started {
+        account: None,
+        child: None,
+        group_id: wrapper.pid,
+        restored: true,
+        restored_from: vec![saved],
+        reports_status: false,
+    };
+    protocol::write(connection.get_mut(), &started)
+        .await
+        .unwrap();
+    UnqueuedRestore {
+        executing,
+        wrapper: connection,
+    }
+}
+
+impl UnqueuedRestore {
+    /// The next control the daemon sends the wrapper.
+    async fn control(&mut self) -> crate::protocol::Control {
+        crate::protocol::read(&mut self.wrapper).await.unwrap()
+    }
+
+    /// Report that the agent exited, and wait for the execution to end.
+    async fn finish(mut self) {
+        use crate::protocol::{self, Control, ExecutionEvent};
+        let finished = ExecutionEvent::Finished {
+            exit_code: 0,
+            error: None,
+            memory: None,
+        };
+        protocol::write(self.wrapper.get_mut(), &finished)
+            .await
+            .unwrap();
+        loop {
+            match self.control().await {
+                Control::Finished { .. } => break,
+                Control::ProgramStatus { .. } => {}
+                control => panic!("expected the execution to finish, got {control:?}"),
+            }
+        }
+        self.executing.await.unwrap().unwrap();
+    }
+}
+
+/// A wrapper that restores the agent of a done workspace without the queue
+/// withdraws the completion as it records the agent's start.
+#[tokio::test]
+async fn an_unqueued_restore_withdraws_the_completion_with_its_start() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    mark_done(&manager, &workspace).await;
+
+    let mut restore = restore_unqueued(&manager, &workspace, "finished-agent").await;
+
+    let control = restore.control().await;
+    assert!(
+        matches!(control, crate::protocol::Control::Started),
+        "{control:?}"
+    );
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert_eq!(completion, None);
+    let saved = manager.agents.saved_record(&"finished-agent".into()).await;
+    assert!(saved.is_none(), "{saved:?}");
+    restore.finish().await;
+}
+
+/// An unqueued restore whose withdrawal fails records no start, and the
+/// completion and the stopped agent both stay.
+#[tokio::test]
+async fn a_failed_withdrawal_leaves_an_unqueued_restore_unrecorded() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    stop(&manager, &workspace, "finished-agent").await;
+    mark_done(&manager, &workspace).await;
+    refuse_withdrawals(&manager).await;
+
+    let restore = restore_unqueued(&manager, &workspace, "finished-agent").await;
+
+    let ended = restore.executing.await.unwrap();
+    let completion = manager.spaces.completion(&workspace.id).await.unwrap();
+    assert!(completion.is_some(), "{ended:?}");
+    let saved = manager.agents.saved_record(&"finished-agent".into()).await;
+    assert!(saved.is_some(), "{ended:?}");
 }

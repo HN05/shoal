@@ -149,7 +149,15 @@ async fn record_child(
     takes: Takes,
 ) -> Result<()> {
     use crate::saved_agents::{rows, sessions};
-    let records = agents.records.clone();
+    // An agent that already runs starts even where its completion stays.
+    let reopening = match takes.reopen {
+        true => (daemon.completions().prepare_reopen(space).await)
+            .inspect_err(|error| crate::log!("completion of {space} not withdrawn: {error:#}"))
+            .ok(),
+        false => None,
+    };
+    let reopened = (reopening.as_ref()).and_then(|reopening| reopening.space.clone());
+    let (records, completions) = (agents.records.clone(), agents.completions.clone());
     let (execution, space) = (execution.clone(), space.clone());
     let (identity, group_id) = (child.child.clone(), child.group_id);
     let restored_from = child.restored_from.clone();
@@ -187,11 +195,7 @@ async fn record_child(
                     follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?);
                 }
             }
-            let after_reset = if takes.reopen {
-                FollowUps::call(crate::follow_ups::Call::Reopen(space.clone()))
-            } else {
-                FollowUps::default()
-            };
+            let after_reset = crate::reopening::reopen(tx, &*completions, reopened.as_ref())?;
             Ok((
                 killed,
                 follow_ups.and(rows::forget(tx, &space, &restored_from)?),
@@ -199,6 +203,7 @@ async fn record_child(
             ))
         })
         .await?;
+    drop(reopening);
     agents.follow_up(daemon, follow_ups).await;
     if killed {
         agents.overload_recovery.reset();

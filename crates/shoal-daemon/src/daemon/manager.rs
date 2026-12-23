@@ -190,6 +190,9 @@ impl Manager {
             Arc::new(super::agent_service::AgentAlerts(
                 coordination_records.clone(),
             )),
+            Arc::new(super::agent_service::AgentCompletions(
+                space_records.clone(),
+            )),
             // Tests inject hosts and never discover or close the user's
             // sessions.
             if operations.fakes() {

@@ -65,6 +65,7 @@ pub mod program_status;
 pub mod proxy_retries;
 pub mod queue;
 pub mod queued_starts;
+pub mod reopening;
 pub mod restart_recovery;
 pub mod restarts;
 pub mod resumes;
@@ -112,6 +113,7 @@ pub struct Agents {
     /// The removals under way, which the records of new work read.
     removals: Arc<dyn daemon::Removals>,
     alerts: Arc<dyn daemon::AlertRecords>,
+    completions: Arc<dyn daemon::CompletionRecords>,
     /// When each space's agent state was last reported.
     report_times: lost_reports::ReportTimes,
     /// The time runs of agent messages settle by.
@@ -187,6 +189,7 @@ impl Agents {
         records: Arc<dyn daemon::Records>,
         removals: Arc<dyn daemon::Removals>,
         alerts: Arc<dyn daemon::AlertRecords>,
+        completions: Arc<dyn daemon::CompletionRecords>,
         session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
     ) -> Self {
         Self {
@@ -205,6 +208,7 @@ impl Agents {
             records,
             removals,
             alerts,
+            completions,
             report_times: Default::default(),
             settle_clock: Default::default(),
             executions: Default::default(),

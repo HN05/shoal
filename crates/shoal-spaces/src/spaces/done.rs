@@ -2,7 +2,7 @@ use crate::Spaces;
 use crate::alerting::Alerting;
 use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_daemon_base::claims::{Claim, ClaimKind, ClaimMode, Wanted};
 use shoal_daemon_base::signals::Wake;
@@ -35,15 +35,25 @@ fn check_completion(
     space: &Space,
     event: CompletionEvent,
 ) -> Result<()> {
+    judge_completion(tx, records, space, event)?
+}
+
+/// The verdict on `event` for `space`, or the failure to read the state it
+/// rests on.
+fn judge_completion(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space: &Space,
+    event: CompletionEvent,
+) -> Result<Result<()>> {
     let state = tx.state();
-    ensure!(
-        shoal_store::spaces::is_workspace(&state, &space.id)
-            || shoal_store::spaces::is_chat(&state, &space.id),
-        "no space {}",
-        space.id
-    );
+    if !(shoal_store::spaces::is_workspace(&state, &space.id)
+        || shoal_store::spaces::is_chat(&state, &space.id))
+    {
+        return Ok(Err(anyhow!("no space {}", space.id)));
+    }
     let current = super::snapshot::state(&tx.read(), records, &space.id)?;
-    event.judge(space, &current).require()
+    Ok(event.judge(space, &current).require())
 }
 
 impl Spaces {
@@ -92,9 +102,7 @@ impl Spaces {
             .write(move |tx| {
                 let id = &undone.id;
                 check_completion(tx, records.as_ref(), &undone, CompletionEvent::Undo)?;
-                let taken = take_completion(tx, id)?;
-                let reopened = reopen_threads(tx, records.as_ref(), id)?;
-                decide::undone(taken, reopened)
+                withdraw(tx, records.as_ref(), id)
             })
             .await?;
         self.follow_up(daemon, follow_ups).await?;
@@ -123,24 +131,28 @@ impl Spaces {
         self.follow_up(daemon, follow_ups).await
     }
 
-    /// `shoal resume` restores a stopped agent, which says its work is not
-    /// finished. Withdrawing a standing completion lets a protection stop
-    /// restore the agent and keeps completion cleanup off the space.
-    pub async fn reopen_for_resume(&self, daemon: &dyn Daemon, space_id: &SpaceId) {
-        match self.completion(space_id).await {
-            Ok(Some(_)) => {}
-            Ok(None) => return,
-            Err(error) => {
-                crate::log!("completion of the resumed agent not read: {error:#}");
-                return;
-            }
+    /// Prepare the restore of a stopped agent of the space `id` that a
+    /// resume asks for, before it takes the queue gate. Where a completion
+    /// is recorded, take the space's item claim, which recording a
+    /// completion holds while it waits for that gate. Returns the space,
+    /// unless the completion stays because the space's worktree is not
+    /// proven its own. The restore's transaction withdraws a completion
+    /// recorded after this read, whose mark verified the worktree.
+    pub async fn prepare_reopen(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<(Option<Claim>, Option<Space>)> {
+        let selector = SpaceSelector::id(id);
+        if self.completion(id).await?.is_none() {
+            return Ok((None, Some(self.space(&selector).await?)));
         }
-        if let Err(error) = self
-            .undo_space_done(daemon, &SpaceSelector::id(space_id))
-            .await
-        {
+        let (space, claim) = self.claim_space_items(&selector).await?;
+        if let Err(error) = self.verify_space(daemon, &space).await {
             crate::log!("completion of the resumed agent not withdrawn: {error:#}");
+            return Ok((Some(claim), None));
         }
+        Ok((Some(claim), Some(space)))
     }
 
     /// A chat without a repository records an empty HEAD, since its `root_dir`
@@ -364,6 +376,38 @@ fn notice_alert(notice: Notice) -> NewAlert {
         About::space(&notice.name, &notice.id),
         notice.message,
     )
+}
+
+/// Withdraw the completion of `space`, whose stopped agent the resume that
+/// `tx` records restores: the restore says its work is not finished, so a
+/// protection stop restores the agent and completion cleanup leaves the
+/// space. A space without a completion, or whose state refuses the
+/// withdrawal, keeps what it has, and its agent resumes all the same.
+pub fn reopen_for_resume(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    space: &Space,
+) -> Result<FollowUps> {
+    if !rows::done(&tx.state(), &space.id) {
+        return Ok(FollowUps::default());
+    }
+    if let Err(error) = judge_completion(tx, records, space, CompletionEvent::Undo)? {
+        crate::log!("completion of the resumed agent not withdrawn: {error:#}");
+        return Ok(FollowUps::default());
+    }
+    Ok(withdraw(tx, records, &space.id)?.1)
+}
+
+/// Withdraw the completion of the space `id` and reopen the threads it
+/// closed.
+fn withdraw(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    id: &SpaceId,
+) -> Result<(Completion, FollowUps)> {
+    let taken = take_completion(tx, id)?;
+    let reopened = reopen_threads(tx, records, id)?;
+    decide::undone(taken, reopened)
 }
 
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {

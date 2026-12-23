@@ -6,7 +6,7 @@ mod approval_records;
 mod approvals;
 mod attestations;
 mod chats;
-mod completions;
+pub(crate) mod completions;
 mod conversions;
 mod demo_records;
 mod demos;

@@ -74,9 +74,13 @@ for idleness again.
 ### Done spaces
 
 An explicit resume naming a done space
-[withdraws completion](../reference/load.md#done-spaces). Automatic
-recovery and restarts preserve it. Distinguish a new idle stop after
-completion from a pending restore cancelled by completion.
+[withdraws completion](../reference/load.md#done-spaces). Commit the
+withdrawal in the transaction that queues the restore, or that records the
+agent a wrapper restored without the queue, so a crash cannot leave a restore
+beside the completion it withdraws. A completion whose worktree cannot be
+verified, or whose state refuses the withdrawal, stays, and the agent resumes
+anyway. Automatic recovery and restarts preserve it. Distinguish a new idle
+stop after completion from a pending restore cancelled by completion.
 
 ## What a restored agent is told
 

@@ -38,7 +38,8 @@ pub(crate) enum Call {
     StartWarnings(Box<crate::model::Space>, Vec<String>),
     Refresh(Box<crate::model::Workspace>),
     Settle(SpaceId),
-    Reopen(SpaceId),
+    /// What follows the completion a restore withdrew.
+    Reopened(shoal_daemon_base::foreign_follow_ups::ForeignFollowUps),
     WakeJobs,
     StillBlocked(SpaceId, crate::queue::wake::StillBlocked),
     Notify(Option<SpaceName>, AlertKind, String),
@@ -237,7 +238,7 @@ impl Agents {
             Call::RecordMemory(id, memory) => {
                 daemon.memory().record_scope_memory(&id, memory).await
             }
-            Call::Reopen(space) => daemon.completions().reopen_for_resume(&space).await,
+            Call::Reopened(follow_ups) => daemon.completions().follow_up_reopen(follow_ups).await,
             Call::StillBlocked(space, why) => daemon.alerts().tell_still_blocked(&space, why).await,
             Call::WakeJobs => daemon.job_admission().wake_jobs(),
             Call::Notify(name, kind, message) => {

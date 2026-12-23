@@ -1,6 +1,8 @@
 use super::*;
 use crate::execution::recovery::LastSession;
 use crate::stand_in::Fixture;
+use crate::stand_in::completions::Reopened;
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_store::test_support::seeds;
 
 /// Queue the restore of `execution` in the fixture's space, `starting`
@@ -111,8 +113,8 @@ async fn new_and_kept_restores_reopen_before_settling() {
         .await
         .unwrap();
     let start = StoppedStart::Queued;
-    let expected =
-        FollowUps::call(Call::Reopen(space.id.clone())).and(FollowUps::settle(&space.id));
+    let reopened = ForeignFollowUps::new(Reopened(space.id.clone()));
+    let expected = FollowUps::call(Call::Reopened(reopened)).and(FollowUps::settle(&space.id));
     for _ in 0..2 {
         let (_, effects) = fixture
             .agents
@@ -121,4 +123,36 @@ async fn new_and_kept_restores_reopen_before_settling() {
             .unwrap();
         assert_eq!(effects, expected);
     }
+}
+
+/// An immediate start that manual sleep refuses fails after the restore
+/// and its withdrawal commit, and still runs the withdrawal's follow-ups.
+#[tokio::test]
+async fn a_refused_immediate_start_still_follows_up_its_withdrawal() {
+    let fixture = Fixture::new().await;
+    let space: Space = fixture.workspace("held").await.into();
+    let selector = SpaceSelector::id(&space.id);
+    let execution = ExecutionId::from("stopped");
+    let daemon = &*fixture.daemon;
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
+    (fixture
+        .agents
+        .seed_saved_json(daemon, &space.id, &execution, record))
+    .await
+    .unwrap();
+    let manual = Some(crate::state::Sleep::Manual);
+    (fixture.agents.sleep(daemon, &selector, manual, None))
+        .await
+        .unwrap();
+
+    let started = fixture
+        .agents
+        .start_stopped_restore(daemon, &selector, &execution, BTreeMap::new())
+        .await;
+
+    let error = format!("{:#}", started.unwrap_err());
+    assert!(error.contains("manual sleep"), "{error}");
+    let reopened = fixture.recorded.reopened.lock().unwrap().clone();
+    let spaces: Vec<_> = reopened.into_iter().map(|(id, _)| id).collect();
+    assert_eq!(spaces, [space.id]);
 }

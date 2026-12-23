@@ -1168,7 +1168,9 @@ module spaces {
 
   // Queueing a saved agent's restore (`add_stopped_restore`) says the work
   // is not finished, so it withdraws a done space's completion, whoever
-  // asks: a resume, a reopen's resume or a move that stays here.
+  // asks: a resume, a reopen's resume or a move that stays here. The
+  // withdrawal commits with the restore (`reopening::reopen`), so this is
+  // one step.
   // `queue_stopped_restore` reuses an entry already queued, and keeps an
   // asleep agent's waiting wrapper (`keep_wrapper_restore`).
   def resumedIn(s: str): Agent = match agentOf(s) {

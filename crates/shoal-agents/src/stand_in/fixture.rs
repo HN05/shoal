@@ -395,6 +395,7 @@ async fn service(
         records.clone(),
         Arc::new(recorded.clone()),
         Arc::new(recorded.clone()),
+        Arc::new(recorded.clone()),
         hosts,
     )
 }
