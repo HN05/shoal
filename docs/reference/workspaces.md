@@ -674,6 +674,8 @@ Read left to right for selector, name, state and what needs attention.
 For example, `s14  Pack old history  working · m1 · blocked by i4622`
 identifies a working agent on machine 1 and its blocker. A PR line shows
 checks and review while open. A failed CI run names failing jobs.
+A machine's or a repository's name comes first, with its selector in
+parentheses: `MacBook (m1)  online`.
 
 ### Overviews
 

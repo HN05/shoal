@@ -7,6 +7,7 @@ use shoal_protocol::status_lines::{
     PrState, QueuePlace, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines,
     TaskLine, ThreadLine,
 };
+use shoal_selectors::Selector;
 
 use crate::cli::list_status::ListStatusStyle as _;
 use crate::cli::output::{Palette, Style};
@@ -16,8 +17,8 @@ const NAME_COLUMNS: usize = 40;
 
 const PARTS: &str = " · ";
 
-/// One line per entity, its selector and name in columns, then how many
-/// the page shows of all, with the cursor of the next.
+/// One line per entity, what names it in columns, then how many the page
+/// shows of all, with the cursor of the next.
 pub fn render(lines: &StatusLines, palette: Palette) -> Vec<String> {
     let cells: Vec<Cells> = lines
         .lines
@@ -29,30 +30,48 @@ pub fn render(lines: &StatusLines, palette: Palette) -> Vec<String> {
     let (selectors, names) = (selectors.max().unwrap_or(0), names.max().unwrap_or(0));
     let mut rendered: Vec<String> = (cells.iter())
         .map(|cells| {
-            let row = format!(
-                "{}  {}  {}",
+            joined([
                 shoal_text::pad(&cells.selector, selectors),
                 shoal_text::pad(&cells.name, names),
-                cells.state
-            );
-            row.trim_end().to_owned()
+                cells.state.clone(),
+            ])
         })
         .collect();
     if let Some(next) = lines.next {
-        rendered.push(format!(
-            "{} of {} shown; more with --after {next}",
-            lines.lines.len(),
-            lines.total
-        ));
+        rendered.push(more(lines.lines.len(), lines.total, next));
     }
     rendered
+}
+
+/// How many entities a page shows of all, with where the next one starts.
+fn more(shown: usize, total: usize, next: Selector) -> String {
+    format!("{shown} of {total} shown; more with --after {next}")
 }
 
 /// The text of one entity's line, as an overview starts with it.
 pub fn line(line: &StatusLine, palette: Palette) -> String {
     let cells = cells(line, palette);
-    let row = format!("{}  {}  {}", cells.selector, cells.name, cells.state);
-    row.trim_end().to_owned()
+    joined([cells.selector, cells.name, cells.state])
+}
+
+/// `columns` in a row, without those that hold nothing on any line.
+fn joined(columns: [String; 3]) -> String {
+    let shown: Vec<String> = (columns.into_iter())
+        .filter(|column| !column.is_empty())
+        .collect();
+    shown.join("  ").trim_end().to_owned()
+}
+
+/// What names an entity in text: a machine or a repository by its name,
+/// then its selector, as in `desk (m1)`, and any other by its selector.
+fn label(selector: Selector, name: Option<&str>) -> String {
+    match (selector, name) {
+        (Selector::Machine(_) | Selector::Repository(_), Some(name)) => {
+            let name = shoal_text::cut_width(name.to_owned(), NAME_COLUMNS);
+            format!("{name} ({selector})")
+        }
+        _ => selector.to_string(),
+    }
 }
 
 struct Cells {
@@ -65,8 +84,8 @@ fn cells(line: &StatusLine, palette: Palette) -> Cells {
     let (name, state) = match &line.line {
         Line::Space(space) => (space.name.to_string(), space_state(space, palette)),
         Line::Task(task) => (task.name.to_string(), task_state(task, palette)),
-        Line::Machine(machine) => (machine.name.clone(), machine_state(machine, palette)),
-        Line::Repository(repository) => (repository.name.clone(), repository_state(repository)),
+        Line::Machine(machine) => (String::new(), machine_state(machine, palette)),
+        Line::Repository(repository) => (String::new(), repository_state(repository)),
         Line::Issue(issue) => (issue.title.clone(), issue_state(issue)),
         Line::Pr(pr) => (pr.title.clone(), pr_state(&pr.state, PARTS, palette)),
         Line::Ci(run) => (
@@ -87,7 +106,7 @@ fn cells(line: &StatusLine, palette: Palette) -> Cells {
         ),
     };
     Cells {
-        selector: line.selector.to_string(),
+        selector: label(line.selector, line.line.name().as_deref()),
         name: shoal_text::cut_width(name, NAME_COLUMNS),
         state,
     }

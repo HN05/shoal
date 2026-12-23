@@ -284,8 +284,29 @@ fn machines_and_repositories_count_what_they_hold() {
     assert_eq!(
         lines,
         [
-            "m1   MacBook  online · 1 agent",
-            "r12  shoal    4 spaces · 7 open PRs",
+            "MacBook (m1)  online · 1 agent",
+            "shoal (r12)   4 spaces · 7 open PRs",
+        ]
+    );
+}
+
+#[test]
+fn a_machine_or_repository_beside_other_kinds_keeps_its_name_before_its_selector() {
+    let repository = Line::Repository(RepositoryLine {
+        name: "shoal".into(),
+        spaces: 1,
+        open_prs: None,
+        more_prs: false,
+    });
+    let lines = rendered(vec![
+        status_line("s3", space("three", Vec::new(), Vec::new())),
+        status_line("r1", repository),
+    ]);
+    assert_eq!(
+        lines,
+        [
+            "s3          three  working · m1",
+            "shoal (r1)         1 space",
         ]
     );
 }
@@ -297,7 +318,7 @@ fn an_unread_entity_says_why() {
     };
     assert_eq!(
         rendered(vec![status_line("r9/i7", unread)]),
-        ["r9/i7    unread: r9 is registered on another machine"]
+        ["r9/i7  unread: r9 is registered on another machine"]
     );
 }
 
@@ -311,6 +332,6 @@ fn a_repository_whose_forge_listed_only_its_newest_prs_counts_at_least_them() {
     });
     assert_eq!(
         rendered(vec![status_line("r12", repository)]),
-        ["r12  shoal  1 space · 1000+ open PRs"]
+        ["shoal (r12)  1 space · 1000+ open PRs"]
     );
 }
