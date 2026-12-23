@@ -109,6 +109,20 @@ into a directory where the client runs with `shoal/files/copy`. Delete them
 with `shoal/files/remove`, or with `every`, those of every workspace without
 a running agent or command and of every removed space.
 
+### Labels and forges
+
+Use `shoal/labels/list` for the labels a repository's issues and PRs can
+take. Create a label with `shoal/labels/create` and change one of the
+repository's own with `shoal/labels/edit`. To delete one, ask
+`shoal/labels/plan_deletion` how many open items carry it, then pass the
+plan it returns to `shoal/labels/delete`. Where an agent's space has the
+`labels` permission `propose`, its changes fail with `approval_pending` and
+wait for approval.
+
+Use `shoal/forge/capabilities` and `shoal/forge/reactions` for what a
+repository's forge supports and the reactions it allows. Send any other
+request to its API with `shoal/forge/api`.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
@@ -375,6 +389,13 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.files.add(from_="s3", space="s5")` | `shoal.rpc.files.add_from("s3", space="s5")` |
 | `shoal.files.cp("s3", "chart.png", dir="out")` | `shoal.rpc.files.copy("s3", names=["chart.png"], directory="out")` |
 | `shoal.files.rm(all=True, yes=True)` | `shoal.rpc.files.remove(every=True)` |
+| `shoal.label.ls(repo="team/web")` | `shoal.rpc.labels.list(repository="team/web")` |
+| `shoal.label.create("area/quay", color="0e8a16")` | `shoal.rpc.labels.create(name="area/quay", color="0e8a16")` |
+| `shoal.label.edit("bug", name="type/bug")` | `shoal.rpc.labels.edit(label="bug", name="type/bug")` |
+| `shoal.label.rm("bug", yes=True)` | `shoal.rpc.labels.delete(plan=shoal.rpc.labels.plan_deletion(name="bug").plan)` |
+| `shoal.forge.capabilities()` | `shoal.rpc.forge.capabilities()` |
+| `shoal.forge.reactions()` | `shoal.rpc.forge.reactions()` |
+| `shoal.forge.api("repos/{owner}/{repo}/branches")` | `shoal.rpc.forge.api(path="repos/{owner}/{repo}/branches")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

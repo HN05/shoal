@@ -53,6 +53,9 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     ),
     (&["files", "cp"], &["shoal/files/copy"]),
     (&["files", "rm"], &["shoal/files/remove"]),
+    (&["forge", "api"], &["shoal/forge/api"]),
+    (&["forge", "capabilities"], &["shoal/forge/capabilities"]),
+    (&["forge", "reactions"], &["shoal/forge/reactions"]),
     (&["history", "sim"], &["shoal/leases/simulator_history"]),
     (&["issue", "close"], &["shoal/items/close"]),
     (
@@ -66,6 +69,13 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["issue", "ls"], &["shoal/items/list"]),
     (&["issue", "open"], &["shoal/issues/open"]),
     (&["issue", "reopen"], &["shoal/items/reopen"]),
+    (&["label", "create"], &["shoal/labels/create"]),
+    (&["label", "edit"], &["shoal/labels/edit"]),
+    (&["label", "ls"], &["shoal/labels/list"]),
+    (
+        &["label", "rm"],
+        &["shoal/labels/plan_deletion", "shoal/labels/delete"],
+    ),
     (&["link"], &["shoal/items/link", "shoal/threads/link"]),
     (&["pr", "close"], &["shoal/items/close"]),
     (&["pr", "edit"], &["shoal/items/edit"]),
