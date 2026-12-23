@@ -1680,6 +1680,7 @@ fn resume_picker_describes_what_each_space_would_resume() {
     let first = fixture.add("first");
     let second = fixture.add("second");
     let idle = fixture.add("idle");
+    let third = fixture.add("third");
     let gone = fixture.add("gone");
     let idle_path = Path::new(idle["path"].as_str().unwrap());
     fixture.ok(&["rm", "--wait", &fixture.id("gone"), "--yes"]);
@@ -1713,20 +1714,14 @@ fn resume_picker_describes_what_each_space_would_resume() {
         "any",
     ]);
     assert!(!refused.status.success());
-    // Each pick above restored a stub agent, which must end before its
-    // space can be picked again.
-    for space in [&first, &second] {
-        let id = space["id"].as_str().unwrap();
-        wait_until("the restored agent to end", || {
-            support::fixture::agent_ended(&fixture.space(id))
-        });
-    }
-    fixture.save_stopped_command(&first);
-    fixture.save_stopped_command(&second);
+    // The picks above restored the agents of first and second, which may
+    // still be queued, so two other spaces take the pick of several.
+    fixture.save_stopped_command(&idle);
+    fixture.save_stopped_command(&third);
     let picked = format!(
         "{} {}",
-        first["id"].as_str().unwrap(),
-        second["id"].as_str().unwrap()
+        idle["id"].as_str().unwrap(),
+        third["id"].as_str().unwrap()
     );
     let (output, _) = fixture.pick(&["resume"], &picked, "");
     assert!(output.status.success(), "{}", printed(&output));
