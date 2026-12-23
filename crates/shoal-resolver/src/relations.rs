@@ -2,11 +2,11 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sections::RelationSummary;
-use shoal_selectors::{Filter, Kind, Relation, Selector, Set};
+use shoal_selectors::{Filter, Kind, Selector, Set};
 
 use crate::daemon::Daemon;
 use crate::resolution::Context;
-use crate::sets::{self, Candidate, steps};
+use crate::sets::{self, Candidate};
 
 /// How many entities each step from the entity `selector` names reaches,
 /// and how many of those need attention, with each source that listed only
@@ -24,10 +24,7 @@ pub async fn relation_counts(
     let mut partial = graph.partial.clone();
     let mut counts = Vec::new();
     for step in selector.kind().steps() {
-        let Some(relation) = Relation::between(selector.kind(), step) else {
-            continue;
-        };
-        let Some(set) = Set::step(selector, step).filter(|_| !steps::unrecorded(relation)) else {
+        let Some(set) = Set::step(selector, step) else {
             continue;
         };
         let (members, left_out) = match sets::members(daemon, caller, &context, &graph, &set).await

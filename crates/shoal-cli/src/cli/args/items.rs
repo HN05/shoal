@@ -416,14 +416,19 @@ fn names_entities(target: &str) -> bool {
     Path::parse_all(target).map_or(true, |paths| paths.iter().all(|path| path.member.is_none()))
 }
 
-/// The paths `word` names that no item argument takes. A member, an entry
-/// or a condition that does not read is refused; other text is left to
-/// the item parser.
+/// The paths `word` names that no item argument takes. A step, a filter, a
+/// member, an entry or a condition that does not read is refused; other
+/// text is left to the item parser.
 fn paths(word: &str) -> Result<Option<Vec<Path>>> {
     let paths = match Path::parse_all(word) {
         Ok(paths) => paths,
         Err(
-            refusal @ (Refusal::Member { .. }
+            refusal @ (Refusal::Step { .. }
+            | Refusal::Filter { .. }
+            | Refusal::FilteredOne(_)
+            | Refusal::Hierarchy { .. }
+            | Refusal::Member { .. }
+            | Refusal::Beyond { .. }
             | Refusal::Entry { .. }
             | Refusal::Predicate { .. }
             | Refusal::Condition { .. }

@@ -240,7 +240,8 @@ many paths reach it, with every property a path names of it. So
 `shoal view m/name m1/memory/free` shows one row per machine, and only
 machine 1's row has its free memory. A word that names no member of the
 kind is refused before anything resolves, naming the properties, sections
-and steps the kind holds.
+and steps the kind holds. So is a word after a property, such as
+`m/name/s`, naming the property the path ends at.
 
 ### Conditions
 

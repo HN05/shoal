@@ -181,7 +181,8 @@ fn a_step_no_relation_takes_is_refused_naming_those_that_lead_on() {
         }
     ));
     let message = refusal.to_string();
-    assert!(message.contains("/s or /a"), "{message}");
+    // Shoal keeps no records of a thread's alerts, so `/a` is no way on.
+    assert!(message.ends_with("a step reaches /s"), "{message}");
 }
 
 #[test]
