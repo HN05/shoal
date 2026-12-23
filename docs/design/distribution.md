@@ -34,6 +34,11 @@ allocator page. A long-lived block can otherwise keep up to 4 MiB resident
 after neighboring blocks return to the free list. Separate pages cost more
 bookkeeping and can leave unused space in the last 64 KiB arena slice.
 
+A command's runtime has two worker threads, whatever the machine's cores, since
+each thread keeps a stack and allocator pages. A machine runs several `shoal`
+processes for every open agent, and they mostly wait. The daemon's runtime has
+a worker for each core.
+
 CI's `musl-tests` job checks that both musl binaries allocate through mimalloc,
 including C's `malloc` in `shoal`. Tests also bound memory growth during host
 polling and [retention after freeing large blocks](../profiling.md#sparse-allocations).
