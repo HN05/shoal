@@ -1,31 +1,29 @@
 # Attached files
 
-This file says what the `files` commands do.
+Use `shoal files` for attachments in a workspace or [chat](chats.md).
+For a permanent copy, use `cp`. Paths printed by `--path` point to
+Shoal-managed files subject to [cleanup](#retention).
 
 ```sh
-shoal files [space]          # Pick among a workspace's or chat's files, or list them
-shoal files [space] --print  # List them on a terminal too
-shoal files [space] --path   # Only the paths of this machine's copies
-shoal done --attach report.md    # Hand back a file with the completion
-shoal files cp <space> [FILE...] [--id ID]... [--dir DIR] [--force]  # Write copies you own
-shoal files add notes.md [--space S]      # Attach files without a message
-shoal files add 'chart.html#Latency by region'  # Attach a file with a title
-shoal files add --from <space> [FILE...] [--id ID]... [--space S]  # Attach another space's files
-shoal files rm [FILE...] [--space S]      # Delete a space's files, or those with these names
-shoal files rm --all                      # Delete the files of every idle workspace and removed space
+shoal files add 'report.md#Test results'
+shoal files s12 --print
+shoal files s12 --path
+shoal files cp s12 report.md
+shoal files add --from s12 --id 37
 ```
+
+Replace `s12` with the source space and `37` with a record ID from
+`shoal files s12 --json`. To deliver a result on completion, use
+[`shoal done --attach report.md`](completion.md).
 
 ## Spaces and copies
 
-A space's attached files belong to a workspace or a [chat](chats.md), here or
-on another joined machine. Shoal keeps a copy of each in the repository
-directory's `.attachments`. A chat without a repository keeps them in the
-`root_dir` it started in. A file of another machine's space stays on that
-machine.
+Use a space number or ID for a live space and the permanent ID after
+removal. From a chat agent outside a workspace, listing, adding and
+deleting default to that chat.
 
-The commands name a space by its number or ID, and a removed space by its ID.
-Run from a chat's agent outside any workspace, `shoal files`, `add` and `rm`
-act on its chat.
+The space's machine keeps the attachment in the repository directory's
+`.attachments`. A chat without a repository uses its original `root_dir`.
 
 ## Pick a file
 
@@ -89,51 +87,45 @@ record with the `path` it lists.
 
 ## Copy files
 
-`shoal files cp <space>` writes copies of a space's files that the caller
-owns, into the current directory or the one `--dir` names, each under its
-name. `FILE` selects the files of that name, and `--id` the file of that
-record number, which `--json` lists as `id`; without either, it copies every
-file of the space. It reads each file from the machine that keeps it. It
-prints each copy's path.
+`shoal files cp s12` copies all files from space 12 to the current
+directory and prints each path. Use `--dir DIR` for another destination.
+The source can be on another joined machine.
 
-With `--id` alone, `cp` reads each record by itself rather than listing the
-space. So a reader of a thread copies a file posted there, which it may read,
-from a space whose files it may not list.
-
-It writes nothing when a copy would replace a file that exists, unless
-`--force` is given, or when two of the files share a name.
+- Give names to copy every matching file. Repeat `--id` to select
+  individual records.
+- For an attachment in a thread, use the record ID alone. This works
+  even if you can read the thread but cannot list the space's files.
+- Shoal checks destinations before writing. Use `--force` only to
+  replace existing files. If two attachments share a name, copy them
+  separately by ID into different directories.
 
 ## Attach files
 
-Every way of attaching takes a file as `PATH` or `PATH#TITLE`, split at the
-first `#`. The title says what the file is, in one line of at most 128
-characters. Clients show the name of a file without one.
+Use `PATH` or `PATH#TITLE`. The first `#` starts a one-line title of
+up to 128 characters. Without a title clients show the filename.
 
-`shoal files add` copies files of at most 100 MiB into the space's files. It
-tells none of the space's agents. Adding the same file again keeps its copy,
-and keeps its title unless the new call gives one.
+`shoal files add report.md --space s12` copies a file of at most
+100 MiB to the destination machine without messaging its agent.
+Adding the same name and content again reuses the copy and preserves
+the title unless you supply a new one.
 
-The files are on the caller's machine, and the space may run on another
-machine of the network. Then the caller's machine sends each file there,
-which keeps the copy. A file of the same name and contents keeps one copy.
-
-`shoal files add --from <space>` attaches copies of another space's files
-instead, with their titles, wherever each space runs. `FILE` and `--id`
-select files as `cp`'s do; without either, it adds every file of that space. The copies list as
-`added`, kept on the machine of the space that takes them. The caller must
-reach both spaces.
+`shoal files add --from s12 --space s15` copies attachments between
+spaces, preserving titles and recording the source as `added`. Select
+files by name or ID as for [copying](#copy-files). Omitting both
+selects every attachment. You need read access to the source and
+control of the destination.
 
 ## Delete files
 
-`shoal files rm` deletes a space's copies before their retention ends: all of
-them, or only the copies of the named files. It asks first while an agent or
-command runs in the workspace, or while the chat runs.
+**Omitting filenames deletes all attachments in the selected space.**
+Check `shoal files s12 --print` first. To delete just the copies named
+`report.md`, use `shoal files rm --space s12 report.md`. Shoal asks
+for confirmation while a workspace agent or command runs or a chat is
+running. Sending a deleted file again creates a new copy.
 
-`--all` deletes the files of every workspace and chat where nothing runs, and
-of every removed space. It asks first; noninteractive and JSON calls confirm
-with `--yes`.
-
-Sending a file again makes a new copy of a deleted one.
+`shoal files rm --all` reaches every idle workspace and chat and every
+removed space. It asks first. Noninteractive and JSON calls require
+`--yes`.
 
 ## Retention
 

@@ -1,71 +1,38 @@
 # Alerts
 
-This file says what `shoal send` and the `alert` commands do, and how alerts
-reach agents.
+Use `shoal send` for a one-way notice. To collect a reply, open a
+[thread](threads.md). From a workspace or chat, omit the destination
+to reach your coordinator or name the space that needs the message.
 
 ```sh
-shoal send "Tests pass"                       # Up: to your coordinator
-shoal send "Review pr42 now" --wake           # Start the recipient's next turn
-shoal send s12 "Stop the dev server"          # Down: to the agent of a space below
-shoal send s12 --body-file plan.md            # A file's text as one alert
-shoal send "Crash on launch" --attach shot.png  # Attach files; repeat --attach for more
-shoal send s.//s "Network is back"            # Each space below yours, after listing them
-shoal send r12/s:-done "Rebase onto main"     # Each space of repository 12 not done
-shoal send [S] --in-chat [--attach F]         # The agent's turn's final message, once it ends
-shoal alert list               # Your alerts: a picker on a terminal, else a list
-shoal alert list --unread      # Oldest unread ones first; says how many remain
-shoal alert list --space S     # Those for a space's agent
-shoal alert list --all         # Every recipient's you may read
-shoal alert list --follow      # Keep printing the user's, and raise terminal notifications
-shoal alert list --keep-unread # Show without marking read, also with --follow
-shoal alert withdraw <number> [--space S]  # Take back an unread one you sent
-shoal alert clear              # Delete the user's, including unread ones
+shoal send "Tests pass"
+shoal send "Crash on launch" --attach shot.png
+shoal send s12 --body-file plan.md
+shoal send s12 "Stop the dev server" --wake
 ```
 
-An alert is a one-way notice. The user, a space or Shoal sends it, to the user
-or to a space's agent, a workspace's or a chat's. The
-[coordination design](../design/coordination.md) says why alerts and messages
-to agents are one record.
-
-## Records
-
-Each alert records:
-
-- its `kind`;
-- its `sender`: `user`, `space` or `shoal`;
-- its `recipient`: a space by `number`, `id` and `name`, or none for the user;
-- the space that sent it or that it is about, as `space`, `space_id` and
-  `number`.
+[Check delivery](#output) after sending. You can
+[withdraw](#withdraw-an-alert) an unread alert or send a correction
+after it has been read.
 
 ## Wake the recipient
 
-An alert either wakes its recipient's agent or waits for it. One that wakes
-starts an idle agent's next turn, and restores an agent Shoal stopped while it
-waits for an update. One that waits arrives with the agent's next activity:
-its next tool call or turn, whatever starts it.
+| Situation | What to expect |
+| --- | --- |
+| Ordinary message | Arrives with the next tool call or turn |
+| `--wake` | Starts an idle agent's turn or restores one sleeping for updates |
+| Agent awaiting its first turn | Becomes part of the first prompt when Shoal can prompt the agent |
+| Thread post | Wakes the other side automatically |
 
-An alert you send waits, unless `--wake` says it wakes. Send `--wake` when the
-recipient must act before anything else would start its turn, such as a
-request to stop a server that holds a port.
+Use `--wake` if waiting for the next turn would stall work, for example
+when another agent holds a port you need. Claude Code, Codex and ACP
+agents can receive a first prompt even if you sent the message while
+they were queued.
 
-An alert you send to an agent that has taken no turn wakes it, with or without
-`--wake`, and becomes its first prompt, when Shoal can prompt the agent: Claude
-Code, Codex and ACP agents. Such an agent waits in the queue to launch, or
-sits at the empty prompt its session opened at. An agent that
-launches with alerts waiting for it, as a queued one does, opens with them at
-the end of its first message. One at its empty prompt gets them as a
-[wake prompt](#wake-prompts) at once.
-
-A [post](threads.md) always wakes its thread's other side, so a post takes no
-`--wake`.
-
-Each kind of Shoal's alert wakes or waits as its kind says. Answers, approval
-decisions, reviews, idle wakes, finished commands and failures wake. Machine
-load, caches and build output Shoal emptied or reset, an ignored config file,
-blockers that moved, a reparented space, a lease taken back, an ended read,
-renumbered alerts and spaces, and an unsent in-chat message wait. A load
-warning that names a remedy the agent applies in its own worktree wakes it,
-and so does a notice of blockers that went away.
+Shoal wakes agents for decisions, reviews, completed commands, failures
+and removed blockers. Routine notices such as cache cleanup or a moved
+blocker wait. A load warning wakes the agent if it names a remedy the
+agent can apply.
 
 ## Send up
 
@@ -79,39 +46,25 @@ characters.
 
 ## Send down
 
-A space's [selector](../design/cli.md#selectors) first sends the alert down,
-to that space's agent: `shoal send s12 "…"`. From the user's terminal,
-`shoal send` without one also sends it down, to a space you pick. A scoped
-process sends alerts down only to the spaces below its own.
-
-A [set](../design/cli.md#sets) of spaces first sends the alert to the agent of
-each member, such as `s.//s` for every space below yours, `r12/s` for the
-spaces of repository 12 or `m1/s:working` for the working spaces on machine 1.
-It leaves out the sender's own space and the members outside the sender's
-scope. The command lists the members it sends to and asks before it sends;
-`--yes` answers, and without a terminal it is needed. The members are those of
-the moment the command resolves the set.
+From your terminal, omit the destination to pick a space. For a group,
+use a [set](../design/cli.md#sets) such as `s.//s` for descendants or
+`r12/s:-done` for unfinished spaces in repository 12. Shoal takes the
+membership at selection time, excludes the sender and spaces outside
+scope, then lists the recipients and asks for confirmation. Check the
+selection before using `--yes`, which is required without a terminal.
 
 An alert sent down is at most 8 KiB. It may hold newlines and tabs, but no
 other control characters.
 
-An agent that runs connected receives the alert now. A stopped agent, one that
-waits for its restore or is queued, or one whose wrapper waits to reattach, as
-after a daemon restart, receives it once it next runs. A space without an
-agent, such as one whose stopped agent `shoal restore --discard-agent`
-discarded, keeps it for an agent that starts there. The alert starts none of
-them, with two exceptions. A queued agent that has taken no turn opens with
-the alert, as [Wake the recipient](#wake-the-recipient) says. An idle agent
-Shoal stopped whose restore waits for an update starts when the alert
-[wakes](#wake-the-recipient). A member on another machine that is offline
-receives the alert once that machine connects, and a set lists it among those
-whose agents read it later.
+Queued, stopped and reconnecting agents receive messages when they
+next run. A space without an agent keeps the alert for a future agent.
+Offline machines receive messages on reconnect. See [wake behavior](#wake-the-recipient)
+for when Shoal can start a turn.
 
-A member may still refuse the alert, such as one whose unread alerts are full
-or one being removed. The command lists it under `refused` with the reason,
-and a member no machine has any more, as one removed since the set resolved,
-under `missing`. The other members still receive the alert, and the command
-exits 1. Each member receives an alert of its own, with its own number.
+Each recipient gets a separate alert number. If a member refuses
+delivery or disappears, the command exits 1 and lists the affected
+spaces under `refused` or `missing`. Check those lists before retrying.
+Other members still receive the message.
 
 ## Reference entities
 
@@ -145,10 +98,9 @@ by when their agents receive the alert:
 - `without_agent`: the space has no agent, and the alert waits for one to start
   there.
 
-The text names `now` spaces under "Wakes the agent in:" when the alert wakes
-the agent, and under "Waits for the agent's next activity in:" otherwise. It
-names `on_start` spaces under "Queued to wake the agent when it runs in:" or
-"Queued for when their agent next runs:" the same way.
+Check whether the output says the message wakes the agent or waits
+for its next activity. A connected agent can still have a waiting
+message.
 
 With `--json`, each group lists its spaces, each with its `number`, `id`,
 `name` and `worktree`, whether it has one, and `wakes: true` when the alert
@@ -264,6 +216,16 @@ or `shoal cleanup` you run stops still alerts its coordinator.
 
 ## List alerts
 
+```sh
+shoal alert list --unread --keep-unread
+shoal alert list --space s12
+shoal alert list --all
+shoal alert list --follow
+```
+
+Viewing one recipient's alerts marks them read unless you pass
+`--keep-unread`. The `--all` view leaves them unread.
+
 `shoal alert list` shows your own alerts: the user's from the user's terminal,
 and its own space's from a space's process. `--space` shows those of a space
 your scope reaches. `--all` shows those of every recipient you may read.
@@ -281,18 +243,20 @@ files. `-p`/`--print`, `--json` or output that is not a terminal lists the
 alerts instead, oldest first. The list holds the newest `--limit` alerts,
 50 by default, or with `--unread` the oldest unread ones.
 
-Each row shows when the alert came in, its number, its sender, its recipient
-and its text. It gives today's alerts the local time, and older ones whole
-days, weeks, months or years ago, such as `1 day ago` or `2 weeks ago`. An
-`Attached file:` line follows for each file sent with the alert. It gives the
-file's path, or for a file a space on another machine sent, its name, the
-machine that keeps it and the [`shoal files cp`](files.md#copy-files) command
-that copies it here. `--json` gives each file's record `id`, `space`,
-`name`, `title` and `path`, or `machine` in place of `path`.
+### Records
 
-Showing one recipient's alerts marks them read unless `--keep-unread`. `--all`
-marks none read. `shoal status` outside a space mentions the user's unread
-alerts.
+Each row shows the time, number, sender, recipient and text. For an
+attachment, use the local path or the [copy command](files.md#copy-files)
+printed for a remote file.
+
+In JSON, check `kind`, `sender` (`user`, `space` or `shoal`) and
+`recipient` (the destination space, absent for the user). The fields
+`space`, `space_id` and `number` identify the sending space or the
+space the alert concerns. Each file has an `id`, `space`, `name`,
+`title` and either `path` or `machine`.
+
+**`shoal alert clear` deletes the user's alerts, including unread ones.**
+On a [hub](#alerts-on-a-hub) this affects multiple machines.
 
 ## Follow alerts
 

@@ -1,46 +1,36 @@
 # Threads
 
-This file says what the `thread` and `edits` commands do.
+Open a thread when you need a reply. Use an [alert](alerts.md) for a
+one-way notice. For example, ask your coordinator a question and include
+the first post so they hear about it immediately.
 
 ```sh
-shoal thread open "<name>" [--kind question|request] [--space S] [--code PATH[:FIRST-LAST]]...
-  [--body T | --body-file F] [--severity blocker|should-fix|nit]
-shoal send <thread> "<text>" [--ui FILE | --choice C... [--recommend C --reason R]] [--attach FILE]...
-  [--code PATH[:FIRST-LAST]]... [--edits N[,N]...] [--wait]
-shoal send <thread> --body-file F    # The text from a file
-shoal send <thread> --action ID [--value KEY=VALUE]...  # Answer the other side's surface
-shoal send <thread> --in-chat        # The turn's final message in the chat is the post
-shoal amend <thread>/post<N> "<text>"  # Replace the text of a post you wrote
-shoal react <thread>/post<N> <reaction> [--remove]
-shoal thread forward <thread> [--space S] [--note "<text>"] [--unlink]
-shoal thread invite <thread> <space>... [--note "<text>"]
-shoal resolve <thread> <outcome> [--of <thread> | --reason R]
-shoal resolve <thread> --undo
-shoal thread list [--space S] [--state open|resolved|all] [-p]
-shoal thread switch [<thread> | --none] [--space S]
-shoal thread add <thread> <edit>... [--space S]
-shoal thread remove <thread> <edit>... [--space S]
-shoal view <thread>
-shoal link <thread> related
-shoal unlink <thread>
+shoal thread open "Timeout policy" --kind question --body "Should retries share one deadline?"
 ```
 
-[Alerts, threads and edits](../design/coordination.md) in the design says
-why threads and edits work as they do.
+Use the returned [number](#numbers) in place of `t2`. Read the answer,
+follow up if needed and resolve the question when you have a decision.
+
+```sh
+shoal view t2
+shoal send t2 "Does that include time waiting in the queue?"
+shoal resolve t2 answered
+```
 
 ## Parties and kinds
 
-A thread is a conversation between two sides. Its opener is the user, a space
-or Shoal. Its holder, the side asked now, is the user or a space. Both sides
-post, and so may other spaces that read the thread.
+The opener starts the conversation. The holder is responsible for the
+reply. [Invite](#invite) a participant to join the discussion or
+[forward](#forward) your role to hand over responsibility. Reading a
+thread alone gives no right to post.
 
-Each thread has a kind:
+| Kind | Use it for | How to finish |
+| --- | --- | --- |
+| `question` | An answer | Resolve as `answered` |
+| `request` | Work for the holder | Accept the work with `done` |
+| `review` | A finding or comment | Use a [review outcome](reviews.md#resolve-findings) |
 
-- A `question` asks for an answer.
-- A `request` asks its holder to do something, such as implement the code it
-  points at.
-- A `review` thread is a finding of a [local review](reviews.md#local-reviews)
-  or a comment of [your own review](reviews.md#your-own-reviews).
+Before editing for a thread, [switch to it](#edits-for-a-thread).
 
 ## Open a thread
 
@@ -54,14 +44,10 @@ From a space, the thread goes to the space's
 caller's scope reaches instead. From your terminal, it goes to the space
 `--space` names, else the current space, else one you pick.
 
-A new thread is empty unless something gives it an opening post:
-
-- `--body` or `--body-file` gives the post's text.
-- `--code` points the post at code. Without a body, the post's text is the
-  thread's name.
-
-An empty thread notifies no one, keeps nothing from cleanup and stays out of
-the inbox.
+Include `--body` or `--body-file` to send the opening post. With
+`--code` alone the thread name becomes the post. Otherwise the empty
+thread reserves a number but sends no notification, stays out of the
+inbox and allows cleanup.
 
 Shoal refuses `AskUserQuestion` to the Claude Code agents it launches, since
 its dialog waits in the agent's terminal. The refusal tells the agent to ask
@@ -97,15 +83,12 @@ gave them. Shoal sends no alert for a reaction.
 
 ### Sides
 
-A space posts on the side it took part on:
+The opener speaks for the opener's side. The holder and spaces that
+control the holder can reply for the holder. Earlier parties can
+continue on their side after forwarding.
 
-- on the opener's side as its opener,
-- on the holder's side as its holder, a space above the holder or an earlier
-  holder.
-
-A space above one that took part posts as a participant, on neither side.
-A participant's post leaves the turn where it was. It offers no surface and
-answers none. It also links the thread for that space.
+A participant can comment without taking a turn. This links the thread
+to their space. Participants cannot offer or answer a surface.
 
 ### Who receives a post
 
@@ -493,22 +476,20 @@ shoal diff --thread <thread> [--since <post>]
 
 ### Recording
 
-Shoal records the edits a workspace's agent makes in its worktree, when the agent
-has Shoal's hooks: Claude Code or Codex. It leaves out files Git ignores.
-Agents without the hooks, and chats, record no edits.
+Claude Code and Codex workspace hooks record edits outside ignored
+files. Chats and agents without hooks have no edit history.
 
-Claude Code's Edit, Write and MultiEdit pass their patch. Its hunks are the
-agent's. A hunk is mixed where the file no longer holds the lines where the
-tool put them.
+For a structured Claude Code patch, a hunk is mixed if the file no
+longer contains it where the tool wrote it. For shell commands,
+NotebookEdit and Codex `apply_patch`, Shoal compares snapshots taken
+before and after the tool runs. Git has to hash unsaved files for
+each snapshot.
 
-Shoal snapshots the worktree before and after a command, Claude Code's
-NotebookEdit and Codex's `apply_patch`. Each snapshot delays the tool by the
-time Git takes to hash the worktree's unsaved files.
-
-- What changed between the two snapshots is the agent's.
-- It is mixed in a file an editor reported you edited or saved while the tool
-  ran.
-- What changed since the agent's previous tool call is someone else's.
+Changes during the tool call count as the agent's unless an editor
+reports concurrent user edits or saves in the file. Check those
+[mixed edits](#claim-mixed-edits). Changes between calls count as
+someone else's. See [snapshots](../design/coordination.md#snapshots)
+for exclusions.
 
 ### An edit
 

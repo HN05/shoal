@@ -1,19 +1,20 @@
 # Progress
 
-This file says what `shoal progress` does.
+Run `shoal progress` to see the current plan and what blocks it.
+Report a milestone with a status line. Add a blocker when work must
+wait for something Shoal can track.
 
 ```sh
-shoal progress "Reproduced; the cause is the 5-second query limit"  # Set the status line ("" clears it)
-shoal progress                                                     # Show the status line and steps
-shoal progress --space 4                                           # Another workspace or chat
-shoal progress --steps < plan.md                                   # Replace the steps (empty input clears them)
-shoal progress --add-blocker i1468 --reason "CI runner is down"    # Record what blocks the space
-shoal progress --add-blocker <id> --step 3 --reason "Needs the API" # Record what blocks step 3
-shoal progress --remove-blocker 1468 [--step 3]                    # Remove one
+shoal progress "Reproduced the timeout on large queries"
+printf '%s\n' '- [x] Reproduce' '- [ ] Fix the timeout' | shoal progress --steps
+shoal progress --add-blocker i1468 --step 2 --reason "Waiting for the query fix"
+shoal progress
+shoal progress --remove-blocker i1468 --step 2
 ```
 
-[Progress](../design/progress.md) in the design says why Shoal keeps
-progress and how blockers work.
+An empty status (`shoal progress ""`) clears the line. Empty input to
+`--steps` clears the plan. Check [step blockers](#blockers) before
+replacing a plan.
 
 ## Status line and steps
 
@@ -48,38 +49,30 @@ Other agents set the steps with `--steps`. It reads a markdown task list, one
 
 ## Blockers
 
-A blocker records what blocks the space, and why. `--step` puts it on one
-step instead, numbered as `shoal progress` shows the steps. `--reason` takes
-one line.
+Use `--add-blocker` with a one-line `--reason`. Repeating the addition
+updates the reason. Use the same target with `--remove-blocker`.
 
-`--add-blocker` takes one of these:
+| Target | Example | Also accepts |
+| --- | --- | --- |
+| Issue | `i42` | Issue URL or bare number |
+| Pull request | `pr42` | PR URL |
+| CI run | `ci42` | Run URL |
+| Workspace or chat | `s42` | Permanent space ID |
 
-- an issue, by number or URL. A bare number is always an issue, never a
-  space's number.
-- a PR or a CI run, by URL.
-- a space, a workspace or a chat, by its ID.
+A space-wide blocker stops work on the whole plan. Use `--step N` on
+both commands to limit the wait to one numbered step. If all remaining
+steps have blockers, the space is blocked too.
 
-Adding a blocker again replaces its reason. `--remove-blocker` names a blocker
-the same way. A coordinator removes a blocker of a space below with `--space`.
+Step blockers follow the tool's task ID or, without an ID, the step
+name. Shoal recognizes a rename in place if the plan length stays the
+same, the old name disappears and the new name is unique to the new
+plan. Dropping a step drops its blocker. Check the undo command in the
+agent's notice when a blocker moves or disappears. A dropped blocker
+starts a turn so the agent can restore the wait.
 
-A step's blocker follows the step by the key its plan tool gave it, or by its
-name when it has none. A plan written whole that keeps its number of steps
-renames a step when the step at its place takes a name the plan lacked and
-its old name goes. The blocker then moves to the new name. The blocker goes
-when the plan drops the step.
-
-The agent hears of each blocker that moved or went, with the command that
-undoes it. A blocker that went starts the agent's next turn, so the agent can
-add it again before Shoal stops it with nothing that restores it.
-
-A space is blocked while it has a blocker of its own, or while every step that
-is not done has one.
-
-`shoal log` shows each added and removed blocker as a `blocker_added` or
-`blocker_removed` event. When a space becomes blocked, Shoal sends its
-coordinator a `space_blocked` alert. The alert names the
-space and what blocks it, and goes the way `shoal done`'s notice goes. A space
-alerts again only after it clears and becomes blocked again.
+Check `shoal log` for `blocker_added` and `blocker_removed`. The
+coordinator receives `space_blocked` once when work becomes blocked
+and again only if it clears and becomes blocked again.
 
 ### Edit space blockers
 
@@ -114,16 +107,10 @@ still recording the start, retry the edit when the machine is ready.
 
 ### Blockers stay in Shoal
 
-A space's blockers hold back its agent and show in `shoal list`, its status
-line and, with [`[pr] progress`](#progress-in-draft-prs), the
-progress section of the space's own draft PRs. They write nothing to the
-forge: no dependency, and no line of an issue's body. To record on the forge
-that one issue waits for another, use
-[`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue), which
-holds back agents implementing the issue.
-
-A space blocker goes with `--remove-blocker` or `shoal done`, or when its
-item clears. No edit on the forge removes it.
+Local waits appear in progress and optionally in the
+[draft PR](#progress-in-draft-prs). They leave issue dependencies alone.
+Use [`shoal issue edit --add-blocker`](issues.md#blockers-of-an-issue)
+to make the dependency apply to everyone implementing an issue.
 
 ### When a blocker clears
 
@@ -157,10 +144,10 @@ until a lookup succeeds.
 ### A blocked agent
 
 In a mode with `implements = true`, Shoal also blocks work when the space
-has assigned issues and each has an open blocker. Shoal lists which issue
-each item blocks. Edit the issue to change those dependencies.
-`shoal progress --remove-blocker` removes only local blockers. When one
-issue can proceed, any remaining local blockers still apply.
+has assigned issues and each has an open blocker. Shoal groups these dependencies by assigned issue. Edit the issue to
+change them for everyone or [edit space blockers](#edit-space-blockers)
+to ignore one locally. When an assignment can proceed, independent
+local waits still apply.
 
 Once a blocked space's agent ends a turn, with no work of its own still
 running, Shoal stops it as an [idle stop](sleep.md#idle-sleep) does. It keeps
@@ -212,9 +199,9 @@ blockers follow the step.
 `3/5 Fix the timeout`. The status line follows, in place of the issue title,
 where the width allows.
 
-`shoal progress --json`, `view <space>/progress --json` and `list --json` give
-`progress`,
-which a space without progress lacks:
+`shoal progress --json` returns the progress record directly.
+Look for `progress` in space listings. A record can contain the
+following fields.
 
 - `status`, the status line.
 - `steps`, each with `name`, `done` and `blockers`.
@@ -265,5 +252,7 @@ they are.
 
 ## Scope
 
-A scoped caller sets only its own space's progress. It reads its own progress
-and that of the spaces below it.
+An agent sets status, replaces steps and adds progress blockers in
+its own space. It can inspect progress and remove blockers with
+`--space` in spaces it controls. Use [`shoal set`](#edit-space-blockers)
+to change another space's launch or space-wide waits.

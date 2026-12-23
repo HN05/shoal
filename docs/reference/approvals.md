@@ -1,57 +1,46 @@
 # Approvals
 
-This file says what `shoal approvals` does and how an agent's issues, PRs,
-pushes, merges and resources wait for approval.
-[Scope, approvals and permissions](../design/permissions.md) gives the reasons.
+Use `shoal approvals` to inspect pending requests and retained grants.
+Check the space, target and settings before deciding. Approval can
+publish a change immediately.
+
+```sh
+shoal approvals --space s3
+shoal approvals s3/ap2 --json
+shoal approvals --approve s3/ap2
+```
+
+Use the [request number](threads.md#numbers) shown in your list.
+To decline or pass the decision up, use `--deny` or `--escalate`
+instead of `--approve`.
 
 ## Approval requests
 
-An approval request asks for a yes or no before a scoped caller acts. A space's
-[permissions](modes.md#mode-permissions) decide which of its actions need one,
-and the resource settings decide which leases do. Requests cover:
+A space's [permissions](modes.md#mode-permissions) and resource settings
+determine when an agent must ask. The user's terminal acts directly.
+Check how the command returned before retrying.
 
-- issues and PRs an agent [proposes](#approval-for-agent-issues-and-prs),
-- an agent's [pushes](#approval-for-agent-pushes),
-- an agent's [merges and unmerges](branches.md#approval-of-an-agents-merge),
-- [actions](modes.md#permitted-actions) whose permission is `"propose"`,
-- [protected resources](#resource-approvals),
-- a [hold](removal.md#holds) an agent asks for on its own space.
+| Result | What to do |
+| --- | --- |
+| Exit 2 with `approval_pending` | Wait for the decision, then repeat the same command. Denial returns `approval_denied`. |
+| [Proposal](#approval-for-agent-issues-and-prs) | Wait for the result. Approval opens the issue or PR or makes the label change. |
+| [Held push](#approval-for-agent-pushes) | Git can report rejection with a request number. Approval runs the push. |
+| [Queued acquisition](#acquire-with-approval) | Leave the command running while it waits for approval and capacity. |
 
-Unscoped callers act without a request.
-
-A command that needs approval exits 2 at once, with JSON
-`code: "approval_pending"` and the request. Run it again once the request is
-decided. After approval, it proceeds. After denial, it returns
-`"approval_denied"`.
-
-Proposals and pushes are the exception, since their approval carries them out:
-
-- `issue open` and `pr open` exit 0 with `proposed`, and the agent goes on
-  with its work. Approval opens the item, or pushes the branch that `pr open`
-  held back.
-- Git reports a held `git push` as rejected, naming the request. Approval
-  runs the push.
-
-Each request has a [number](threads.md#numbers) in its space, which its
-selector names: `s3/ap2`.
+A proposed `issue open` or `pr open` exits 0 with `proposed`. Check
+the decision alert before assuming the item exists. For an
+[approved merge](branches.md#approval-of-an-agents-merge), repeat the
+command at the approved head.
 
 ### Who decides
 
-A request goes to the nearest party above its space that may decide it: a
-[workspace](create.md) or a [chat](chats.md) with an agent, or else you, at
-space 0. A request that a permission governs goes to the nearest such party
-whose own effective permission is `"direct"` for every key that governs it.
-You hold every key at `"direct"`. A request from a space without an agent of
-its own comes from the coordinator that acts there, so it goes to the parties
-above that coordinator.
+The [gate](#the-gate) can decide first. Otherwise Shoal asks the
+nearest agent above the requester with `direct` for every applicable
+key, falling back to you at space 0. When a coordinator acts for a
+space without an agent, the search starts above that coordinator.
+Escalation continues up the same path.
 
-The deciding space's agent is told. It decides the request with
-`shoal approvals --approve <request>` or `--deny <request>`, or passes it up with
-`shoal approvals --escalate <request>`. A request passed up goes to the next such
-party above.
-
-A deciding space approves a request that a permission governs only where its
-own effective permission is `"direct"` for every key that governs it:
+Check these permissions when a coordinating agent cannot approve.
 
 | Request                          | Keys                       |
 | -------------------------------- | -------------------------- |
@@ -138,16 +127,12 @@ from automatic cleanup.
 
 ## Approval for agent issues and PRs
 
-The `issue_open` and `pr_open` [permissions](modes.md#mode-permissions) decide
-whether an agent opens an issue or PR at once:
-
-- `"direct"`, the default, opens it.
-- `"propose"` records a proposal, an approval request for the item, instead.
-
-They apply to `issue open` and `pr open` in a workspace process, and to
-`issue open` from a chat's agent. `issue_other_repositories` governs
-[issues in another repository](issues.md#open-an-issue-in-another-repository) the same way.
-Unscoped callers always open directly.
+Check `issue_open` and `pr_open` in the space's
+[mode permissions](modes.md#mode-permissions). For
+[another repository](issues.md#open-an-issue-in-another-repository)
+check `issue_other_repositories`. A direct action opens immediately,
+`propose` asks a decider, `gate` asks the [gate](#the-gate) first
+and `deny` refuses the action.
 
 ### Propose an issue
 
@@ -395,47 +380,28 @@ since the forge opens its PR and pushes its branch at once.
 
 ## The gate
 
-A permission of `"gate"` lies between `"direct"` and `"propose"`. An agent, the
-gate, decides the request before anyone else sees it.
-[Permissions](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
-names the keys that take `"gate"`, and [the gate](../design/gate.md) gives
-the reasons for the gate.
+Set a supported [permission](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
+to `gate` to have an agent check requests against repository conventions.
+It looks for mistakes such as a push to the wrong ref, a duplicate issue
+or a merge with failing checks. Use [reviews](reviews.md) for the code.
 
 ### Requests the gate decides
 
-A request goes to the gate when the narrowest of the permissions that
-[govern it](#who-decides) is `"gate"`. A merge is governed by both `merge` and
-`push`, for example. When one of them is `"propose"`, the request takes the
-`"propose"` route instead.
-
-A space that holds `"gate"` or `"direct"` may give a child `"gate"`.
+The most restrictive applicable permission wins. For example, a merge
+needs both `merge` and `push`. If one is `gate` and the other is
+`propose`, the request goes to the [usual decider](#who-decides).
+A space with `gate` or `direct` may give a child `gate`.
 
 ### Verdicts
 
-The command records the request as it would for approval. The gate decides it
-at once, in the background, with one of these verdicts:
+The gate runs in the background. It can approve the recorded request,
+deny it with a reason or pass it on unchanged. Approval has the same
+effect as yours. The gate cannot edit a proposal.
 
-- Allow: the request is approved as your approval would approve it, pushing,
-  opening or merging.
-- Deny, with a reason.
-- Pass on: the request takes the `"propose"` route, to
-  [the space that decides](#who-decides) or to you. It carries the gate's
-  reason and the case it quoted.
-
-The gate never edits a proposal.
-
-### What the gate checks
-
-The gate is no code reviewer. It checks that the action follows the
-repository's conventions and is not a mistake, such as a push to the wrong ref,
-a merge with failing checks, a duplicate issue or work unrelated to the
-space's.
-
-The gate decides every request itself, sure or not. It passes one on only for a
-case that `escalate` in the
-[`[gate]` table](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#gate)
-lists, and quotes that case word for word. Shoal refuses an escalation that
-quotes none and asks the gate once more, telling it why.
+To reserve a case for a person or coordinator, list it in
+[`[gate] escalate`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#gate).
+The gate must quote the case exactly. If the quote fails validation,
+Shoal explains why and asks once more.
 
 ### What the gate reads
 
@@ -484,13 +450,16 @@ A denial reaches the agent as an [alert](alerts.md) with the reason. The agent
 changes what the reason names and runs the command again, which makes a new
 request.
 
-After three denials of the same action, the command is refused without asking
-the gate until the action changes. The same action is:
+After three denials, change the action before asking again. Shoal
+compares the target and the following details.
 
-- a push of the same ref at the same commit,
-- a PR proposal with the same title, description and labels at the same
-  commit,
-- an issue with the same repository and title.
+| Action | What identifies a retry |
+| --- | --- |
+| Issue | Repository and title |
+| PR | Title, body, labels, commit and any held push destination and commit |
+| Push | Ref, commit and what it replaces |
+| Merge | Branch, head, method, message, push setting and unpushed changes |
+| Unmerge | The merge to undo |
 
 When the gate times out, crashes or returns no verdict, the next profile of
 the gate's tiers that can be the gate decides once more: `[gate] ranking`,

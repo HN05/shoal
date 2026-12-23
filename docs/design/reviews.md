@@ -1,131 +1,61 @@
 # Reviews
 
-This file covers `shoal-reviews`: reviews by reviewer agents, the reviews a
-space writes and the review gates. [Reviews](../reference/reviews.md) says what
-each does; this file gives the reasons. [The gate](gate.md) covers the gate
-agent, which decides approval requests.
+A review binds a commit to a set of findings. [Local review](../reference/reviews.md)
+collects the findings, [review gates](#review-gates) enforce coverage
+and [publishing](#publishing) shares the result on the forge. The
+[approval gate](gate.md) decides whether an agent may take an action.
 
 ## Reviewers
 
-### The reviewer is an agent
+Run the reviewer as an ordinary queued agent so the user can attach,
+discuss findings and resume it. Keep the built-in mode light because
+a worker may occupy a heavy slot waiting for its review. Repositories
+can extend the review rule in `.shoal/rules/review.md`.
 
-A reviewer is an ordinary agent in the built-in `review` mode, which
-`shoal review request` starts or wakes. So a review runs, waits in the
-[queue](queue.md), stops and resumes as any agent does, and the user can
-attach to the reviewer and talk the review through. The mode is light, since
-an agent waits on the review, and config cannot change it, since a request
-relies on its shape. Its `review` rule gives the review's style, which a
-repository extends with `.shoal/rules/review.md`.
+Give the reviewer a separate checkout at the requested commit, with
+read access and a hold. Skip branch creation and setup. This isolates
+uncommitted edits and keeps every finding tied to the version reviewed.
+The daemon moves the checkout between rounds. A read-only reviewer
+cannot remedy a [disk warning](protection.md#warnings), so skip that wake.
 
-When `shoal start --mode review` includes `--prompt`, the daemon puts the
-review request ahead of that text in the reviewer's prompt. The worker
-then appends the review mode's instructions as for any other start.
-Before launching the reviewer, the daemon records a prompt from another
-space as [influence](#influence) by that space.
-
-### The reviewer reads the reviewed commit
-
-The reviewer runs in a workspace of its own at the reviewed commit, without a
-branch or setup, below the workspace whose work it reviews. So it never sees
-or changes the agent's uncommitted work, and it goes with that workspace. Its
-mode denies pushes, merges and new issues and PRs; it only reads, and a
-suspicion only a run would settle goes into its finding. Its space therefore
-has read access, with a hold, to its worktree, which the daemon moves to each
-new head. Since it writes no worktree, a
-[disk warning](protection.md#warnings) does not wake it.
+For an explicit start, put the review request before any extra prompt
+and append mode instructions. Record a prompt from another space as
+[influence](#influence) before launch.
 
 ### A request wakes the reviewer it has
 
-A request finds the newest review of the same work by the same agent. When
-that reviewer's space still exists, the request moves its workspace to the new
-head and wakes it with a message, so a later round keeps what the reviewer
-understood. A request for another agent, or a start in the `review` mode,
-starts a new reviewer, and so does a request whose reviewer was
-[influenced](#influence). While a reviewer still writes a review of another
-commit, a request is refused, naming the review to wait for or cancel. One
-pure decision, over the reviewer found, whether its space lives and whether it
-was influenced, chooses among these.
+Reuse the latest reviewer for the same work and agent to preserve context
+across rounds. Start fresh for an explicit review-mode start, a different
+agent, a missing workspace or an [influenced reviewer](#influence).
+Never move a checkout under a pending review of another commit. Name the
+review the caller can wait for or cancel. Also refuse machine moves that
+would separate a pending review from the workspace it covers.
 
-### A request finishes a handoff a failure cut short
+Hold the [claim](daemon.md#claims) from planning through delivery.
+A retry must distinguish a recorded request from a delivered one.
+Start a reviewer that never launched and resend a wake still recorded
+as untold, even for the same commit. A failed explicit review-mode
+launch cancels its review.
 
-A request [claims](daemon.md#claims) its work from its plan to the reviewer's
-message, so a second request, such as one after a cancel, never moves the
-reviewer while the first does. A reviewer whose agent never started, as
-after a launch that failed, gets its agent started by the next request. A
-wake records the review as untold until the reviewer has its message, so a
-request of the same commit tells a reviewer that a crash left untold. A start
-in the `review` mode whose launch fails cancels the review it asked for.
+### Findings and submission
 
-### A move waits for a reviewer's review
+Route requests by workspace and review number. Only the owning machine
+knows the internal ID. Store each finding as a [thread](coordination.md#threads)
+in the reviewed workspace so editors, code tracking and replies work
+the same way as for other threads.
 
-A move refuses a space while a reviewer writes a pending review of it or of a
-space the move carries, naming the review to wait for or cancel. The review
-lives on the machine the move leaves, and lasts only until its submit.
+Hold new and reopened findings until submission. Deliver the summary
+and findings together to wake the author once. Check the expected
+pending state inside the transaction so only one of submit and cancel
+can finish a review.
 
-### The reviewer writes with everyone's commands
-
-The request records a pending review that names the reviewer's space and the
-commit. While it is pending, the reviewer's `thread open` without a kind opens
-a finding, its `send` in a finding resolved `fixed` reopens that finding, and
-its `review submit` submits the review. So a review by a reviewer is the same
-record as one the user or a space writes. A finding's lines in the reviewer's
-workspace resolve to the reviewed commit.
-
-### A review is numbered in its workspace
-
-A workspace numbers its reviews from 1 in the order they begin, so
-`s3/review2` names one, and `review2` one of the reader's own space. A review
-goes only with its workspace, so a number is never used again. A PR's reviews
-on its forge are numbered the same way, `pr42/review1`, in the order the
-forge lists them.
-
-Requests name a review by its workspace and number, never by its ID, which
-only the workspace's machine knows. The hub routes such a request to that
-machine, which finds the review there. A status line of a review that
-another machine keeps says so, and `shoal view` of the review shows it.
-
-### A finding is a thread
-
-Each finding is a `review` [thread](coordination.md#threads) that the reviewer
-opens and the reviewed workspace holds, numbered in that workspace. A finding
-thus reads, resolves, follows the code and shows in editors as every thread
-about code does, and its discussion is posts. The holder's posts in it reach
-the reviewer, which wakes to answer. The review record keeps only the target,
-commit, reviewer, verdict and state.
-
-### A submit delivers the whole review
-
-A finding holds its posts until the review is submitted. The submit then
-delivers the summary and every thread in one alert, so a review wakes the
-agent once. A reopen waits for the submit too.
-
-### A review's state moves from the state its change expects
-
-A review moves from pending to finished or cancelled. Each
-[transition](daemon.md#transactions) checks, inside its write, the state its
-change was decided on. A cancel or a submit that finds the review in another
-state is refused, naming that state.
-
-### Outcomes are typed
-
-The holder settles a reviewer's finding with a typed outcome, which carries
-its reason or issue. A `fixed` outcome points at the changes attributed to the
-thread. The next review checks those changes and reopens the finding with a
-post saying why when the problem remains. So no review rereads free text to
-judge a fix.
-
-### A request asks about the design once rounds pile up
-
-From round `[review] design_check_after` of reviews of the same work, the
-request gives the reviewer the round and the files the earlier findings name
-most, and asks whether those findings are symptoms of the design. The `review`
-rule lets a design finding come in any round, but a reviewer that judges one
-round at a time rarely sees a pattern across rounds. The reviewer answers with
-a design finding, or says in its summary why the design holds. The round and
-the files come from the earlier reviews alone, as inputs to the message, so
-the question carries no cap on rounds and no score. A round is a requested
-commit, so reviewers of several agents that review the same commit share its
-round, and so do the reviews of a series' commits.
+Typed outcomes let the next reviewer check the edits behind `fixed`
+and reopen a finding with a reason. Across repeated rounds, include
+the files that attracted the most findings in the
+[design question](../reference/reviews.md#the-design-question).
+Count requests for the same head as one round, including all agents and
+members of the series. This surfaces patterns without imposing a limit
+on rounds.
 
 ### A disputed blocker needs the reviewer's agreement
 
@@ -153,30 +83,19 @@ grow without an owner and outlive the code it describes.
 
 ## Reviews commit by commit
 
-### A series is reviewed commit by commit
-
-Under `[review] unit = "commit"`, a review covers one commit of a branch
-against its parent, as a patch series is reviewed. Each review then has a
-bounded scope, and a new version of a series goes back to the reviewer only
-where its commits changed. This repository keeps its commits reviewable on
-their own, so a commit is the unit its authors already shape. The default,
-`pr`, reviews the whole change. A series of one commit is the same under both,
-and a series that holds a merge is reviewed as a whole, since no patch states a
-merge's changes.
+By default the review covers the whole change. Commit mode bounds each
+review to a patch against its parent so a later round can concentrate
+on changed patches. Keep a single review for a single commit or a
+series containing a merge, which has no unique parent patch.
 
 ### One request writes a review of each commit
 
-A request records a pending review of each commit it sends, in the series'
-order, and the first names the series. The series holds the branch's own
-commits: those since where [`shoal diff`](../reference/branches.md#diff)
-starts, so commits the base branch already holds never reach the reviewer. The reviewer reads the whole series for
-context, from its workspace at the series' last commit, then writes the
-reviews in order: its findings go to the oldest pending one, and its submit
-finishes that one. So a finding anchors to the commit it is about, and the
-reviewer's commands stay those of a single review. A problem a commit causes
-in a later one is raised in the review of the commit that causes it. A
-cancel of one of the reviews cancels the series' other pending reviews, since
-they are one request.
+Start at the [diff base](../reference/branches.md#diff) and record
+pending reviews in order, with the first as lead. Check out the tip
+for context but direct findings and submission to the oldest pending
+member. Attribute a regression to the commit that introduced it even
+when it becomes visible later. Cancelling a member cancels all pending
+members.
 
 A wait watches the requested review. Removing its workspace also removes
 the review and wakes the wait. For a series, the wait also watches the
@@ -345,26 +264,21 @@ too.
 
 ## Review gates
 
-### A gate counts what a review raised
-
-A gate counts the threads that a review opened or reopened. A reopened finding
-is one that review raised again.
-
-### Which review covers a commit
-
-A finished local review covers its commit once those threads are resolved. A
-written review covers its commit once its comments are resolved. One without
-comments covers it only when it approves. So a summary alone neither opens a
-gate nor closes one that a covering review opened.
-
 ### One decision attests a commit
 
-One pure decision gives a commit's attestation from its reviews. Any review of
-the commit with unresolved threads gives failure, since a later review
-settles none of them. Else a review a reviewer still writes gives pending.
-Else a covering review whose reviewer nobody but the user influenced, or
-that the user vouched for, gives success. An approval thus leaves the reviewer's findings to be resolved, and
-a reviewer's review the writer's comments.
+Use the [same decision](../../crates/shoal-reviews/src/attestation.rs)
+for enforcement and reporting. Evaluate in this order.
+
+1. Fail if a finished review still has unresolved threads it opened or
+   reopened. A later approval cannot settle another review's findings.
+2. Wait while a reviewer agent is writing. A writer's private draft
+   has no recorded commit yet.
+3. Accept the newest covering review free of influence or vouched for
+   by the user. Otherwise the commit lacks attestation.
+
+A finished reviewer review covers its commit once its findings are
+resolved. A written review needs resolved comments or, if it has no
+comments, an approval. A summary alone leaves coverage unchanged.
 
 ### An attestation carries over to a replayed series
 
@@ -386,44 +300,26 @@ one, and starts no review itself.
 
 ### A head's reviews give its status
 
-Shoal says what a PR head's reviews attest as the commit status
-`shoal/review`, so the forge shows it without a CI job. It informs, and the
-review gates enforce. The status comes from the
-[attestation](#one-decision-attests-a-commit) of the head's series, as a
-whole or [commit by commit](#a-head-is-attested-commit-by-commit). It fails
-once a commit has unresolved findings, an influenced reviewer or only a
-cancelled review, as after a failed start. Else it is pending while a
-reviewer writes a review of a commit, and success once every commit is
-attested. It fails too while some commits are attested and nobody asked for
-a review of the others. A head nobody asked a reviewer to review gets no
-status, and a draft gets one as a ready PR does.
+The forge's `shoal/review` status reports coverage on draft and ready
+PRs. The gates enforce it. [Aggregate the series](../../crates/shoal-reviews/src/attestation/status.rs)
+in order of precedence.
 
-The description sums up the series, such as "3/5 commits reviewed, 2
-findings open: s3/t1, s3/t4": its commits from the base the gates read it
-from, how many of them a finished review read, and what a failure waits
-for. It names the open findings, each once and at most three, or the review
-whose reviewer was influenced or was cancelled. The status links the
-deciding review where it was published to the PR.
+1. Fail for open findings, influence that prevents coverage or a commit
+   with only a cancelled review.
+2. Report pending for a running reviewer.
+3. Succeed if every commit passes. Fail for partial coverage.
+4. Otherwise leave the head without a status.
 
 ### The poll reconciles the status
 
-Each background poll of a space's open PRs, those it is assigned or opened,
-compares the status the reviews give each head with the checks it read
-there. The poll reads the PRs a space opened for their statuses whatever
-other settings say. A pure decision posts the status when the forge shows no
-check of its context, or shows it in another state or with another
-description. So settling a finding reaches the forge within a poll, nothing
-posts while the head's reviews stay the same, and a restart posts nothing
-the forge already shows.
+Compare context, state and description on each poll of assigned and
+opened PRs. Include opened PRs even when other watch settings would
+skip them. This catches resolutions after restart without posting the
+same result repeatedly. Forge checks omit links, so a publication link
+alone cannot trigger a new status.
 
-The forge's checks carry no link, so a status whose link alone changed is not
-posted again, such as when the deciding review is published after its status
-was posted. The link names the PR the review was published to, which already
-shows the status.
-
-Shoal also posts right after its own pushes, by `shoal pr open` and by an
-approved push, so a rebase that keeps its attestation shows success without
-waiting for a poll.
+Also post immediately after a push from PR opening or an approved push
+so a replayed series can show success without waiting for the poll.
 
 ### The machine with the reviews posts
 

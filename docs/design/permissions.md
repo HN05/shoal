@@ -1,21 +1,38 @@
 # Scope, approvals and permissions
 
-This file covers what a scoped caller may do, how it asks for approval, the
-permissions of spaces, and proposals and pushes.
-[Approvals](../reference/approvals.md) and
-[Mode permissions](../reference/modes.md#mode-permissions) say what the
-commands do.
+For each request, establish who is asking, which targets they can reach
+and whether they may perform the action. These checks are independent.
+An agent allowed to control every space still acts with an agent account
+and may need approval to push.
+
+See [mode permissions](../reference/modes.md#mode-permissions) for settings
+and [approvals](../reference/approvals.md) for how to answer a request.
 
 ## Scope
 
+Ask [`Requester`](../../crates/shoal-daemon-base/src/callers/requester.rs)
+on `&Caller` the question that decides the operation. Use `actor()` for
+account choice, `takes_approvals()` for approval policy and
+`vouches_for_reviews()` for review trust. Testing for root or branching
+on a scope flag would duplicate today's answers at every call site and
+couple decisions that can change independently.
+
+For a target space, declare [what the request needs](#what-a-request-needs).
+Even a negative answer to `controls_every_space()` says nothing conclusive
+about that target. The daemon still needs the tree, permissions and grants.
+
 ### The scope token
 
-A workspace's processes and every chat's agent carry a scope token, which the
-daemon validates. A chat's token lasts as long as the chat. Only the user's own
-terminal sends none, and acts as the root, the caller at space 0.
-[Spaces](spaces.md) says which spaces a scope reaches.
-Scope is cooperative, as
-[Scope is cooperative](overview.md#scope-is-cooperative) says.
+The daemon validates a token from workspace processes and chat agents.
+A chat's token lasts for the chat's lifetime. The user's terminal sends
+no token and acts as space 0. [Scope is cooperative](overview.md#scope-is-cooperative).
+
+Keep the token in [`ScopeToken`](../../crates/shoal-protocol/src/scope_tokens.rs)
+until transmission. Its `Debug` output is redacted, but serialization
+contains the secret. Use `digest()` when a fingerprint suffices. Call
+`expose()` only at the boundary that sends the value, such as setting a
+child's environment. Never log the raw value or a serialized request
+containing it.
 
 ### Nested processes keep scope
 
@@ -41,22 +58,15 @@ no execution, so it keeps no space from cleanup.
 
 ### Creating and removing spaces
 
-A caller creates only children of the spaces its scope reaches. A top-level
-space is a child of space 0, so only a scope that reaches space 0 creates one.
-A scoped caller lets a space read only worktrees its scope reaches, as
-[Readers](spaces.md#readers) says, and never takes over a workspace outside
-it.
-[Spaces](spaces.md) says where a new space goes.
+Top-level spaces are children of space 0. Creating one therefore needs
+control of space 0. Check [worktree access](#reaching-a-worktree)
+separately when a new space will read another worktree.
 
-The daemon confines a scoped caller's resources to its own worktree. It refuses
-the caller every allocation, removal and recovery of a workspace, except:
-
-- creating a child of a space its scope reaches,
-- removing a space below its own,
-- moving a space below its own to another place in the tree, below a parent
-  its scope reaches,
-- restoring a removed space whose recorded parent its scope reaches. The
-  caller must also control any parent it chooses for a restore or import.
+Creating a child requires control of the parent. Moving a space also
+requires control of its destination. For a restore, check the recorded
+parent as well as any replacement. Otherwise a caller could take over a
+removed space by choosing a parent it controls. Check the chosen parent
+on import too.
 
 A scoped caller releases the user's holds, and removes a space the user holds
 or one with such a space below it, only as its `user_holds` permission allows.
@@ -121,26 +131,21 @@ A decision binds to the record its decider was shown or authorized, whoever
 decides, the user or a coordinating agent. A request that took a reused
 number meanwhile is never decided by mistake.
 
-### Where a request stands
+### Decision and replay
 
-A request waits as pending until it is approved, denied, withdrawn or
-outdated. Only a pending request takes a decision or a withdrawal, so one
-that another path closed meanwhile refuses it and names where it stands.
-Repeating the decision it holds changes nothing. A decided request becomes
-outdated once the commit it binds moves on. Outdating one already outdated or
-withdrawn leaves it as it is.
+Only pending requests accept a decision or withdrawal. Repeating the
+recorded decision is harmless. A conflicting decision reports the current
+state. A change of commit can invalidate even a decided request. Withdrawal
+and invalidation survive repeated checks.
 
-### The spec
+Before changing this ordering, check
+[the approval model](../../crates/shoal-daemon/specs/approvals.qnt).
+It interleaves gate and human decisions, escalation, withdrawal, new
+commits, push workers and crashes. Preserve three guarantees.
 
-`crates/shoal-daemon/specs/approvals.qnt` models one space's requests
-from the command that records them to the use their approval lets, as
-[the spec](states.md#the-spec) says of each machine whose bugs come from the
-order of its steps. It tries the command, new commits, the gate, the parent's
-and the user's decisions, escalation, withdrawal, an approved push's worker and
-daemon crashes in any order. Its invariants state that an approval lets its
-command proceed once, only at the commit it binds, and only from a party that
-may give it, and that nothing decides a request while a push the daemon knows
-of runs for it.
+- Only an authorized party can grant a request.
+- A grant permits one use at the bound revision.
+- A decision cannot race a push the daemon knows is running.
 
 ### A record that does not decode
 
@@ -156,29 +161,13 @@ attached go too.
 
 ## Permissions
 
-### Permissions belong to spaces
+### Effective permissions
 
-Permissions belong to spaces, not repositories. The user may trust a
-top-level chat they talk with more than a worker several levels down.
-
-A space's permissions come from its agent's mode. The parent then caps each
-key, so a child gets no more from its mode than its parent has.
-[Mode permissions](../reference/modes.md#mode-permissions) says how the values
-combine.
-
-### Built-in defaults
-
-By default, an agent opens issues and PRs in its own repository and pushes at
-once. Of the actions only the user could otherwise take, the key defaults
-propose those a parent can judge and deny the rest. The user keeps an action
-by setting its key to `"propose"` or `"deny"`.
-
-Modes that coordinate open and decide their children's issues in other
-repositories, so they hold that key at `"direct"`. The `orchestrate` mode does
-what the user would, so it holds most keys at `"direct"`. It still proposes the
-actions that stop or bypass every agent. The
-[configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
-lists each mode's defaults.
+The acting space supplies the permissions even when it operates on a
+child. A mode sets defaults and the parent caps each key. This lets the
+user trust a coordinator with more than the workers it launches in the
+same repository. See the [defaults by mode](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions)
+and the exception for [explicit grants](#given-permissions).
 
 ### The machine's own work
 
@@ -247,25 +236,15 @@ acts under its own.
 
 ### Actions a key governs
 
-What only the user could do is an action a permission key governs. Examples
-are administering Shoal, stopping the daemon, reading the user's alerts and
-deciding any request below. Scope answers which spaces an agent acts on. Trust
-answers which actions it takes, and the user sets trust per mode.
+For a proposed command, bind every input that affects the decision.
+For example, a skill change shows the diff and binds a digest so that
+changing the files or the destination source requires fresh approval.
 
-With `"propose"`, the action becomes an approval request bound to what it
-does. Approval lets the same action proceed once. An approval thus never
-covers a later, different action.
-
-An action may show its decider more than its name, such as the diff of a skill
-that `shoal skill add` writes under the `skills` key. The request binds that
-too, and the action names a digest of the files it writes, so a rerun with
-other files, or against a source that changed, asks again. The agent reruns
-the command once approved, as for every other key, rather than the approval
-performing the write: one path then carries every key's actions.
-
-A command sends several requests. Approving it grants a scope token that its
-requests carry. The token takes that key's actions without asking again, for
-an hour at most, and ends with the daemon.
+For commands that the agent reruns, consuming approval once must cover
+all the daemon requests in that invocation. They share a scope token
+valid for at most an hour and only until the daemon exits. Some approvals
+instead perform the work themselves, including [proposals](#proposals)
+and [pushes](#pushes).
 
 Reading the store is the action of the `read_store` key. The change log, the
 records the store holds and a copy of the database hold every space's records
@@ -302,118 +281,67 @@ an action only where it holds that action's key at `"direct"`. A key an
 
 ### Reaching any space
 
-The daemon asks two questions of a caller and a space: whether the caller
-reads it, seeing the space and what it holds, and whether it controls it,
-acting on the space and changing it. A caller reads and controls its own
-subtree. A caller that controls a space reads it. Beyond its subtree, a key
-answers each question, and any mode can hold either. Scope is then no special
-case beside the tree: what a space reads and controls follows from its place
-and its permissions, never from its kind.
+A space reads and controls its subtree. Control implies read access.
+Beyond the subtree, `read_any_space` and `control_any_space` govern
+these rights independently. The default allows reading and denies
+control. The system space denies both. Root and `orchestrate` allow both.
 
-- `read_any_space` decides what it reads. It is `"direct"` in every mode,
-  space 0's `root` included, and `"deny"` only in the `system` mode, which
-  holds every key at its narrowest.
-- `control_any_space` decides what it controls. It is `"deny"` by default.
+For either key, `direct` extends access to all spaces, `deny` adds
+none and `propose` permits a command to request specific targets.
+The owner of a remote space makes the same decision using the grants
+and caller information vouched for by the forwarding machine.
 
-Each key takes the same values:
+For proposed access, the daemon identifies each missing target and
+the key required. The CLI asks for approval bound to the command,
+key and permanent space ID. Numbers can be reused. Collect **all**
+required approvals before consuming any, or a multi-target command
+could exhaust one grant while waiting for the next.
 
-- `"direct"` lets the space read, or act on, every space as those below it.
-- `"propose"` lets a command ask to read, or to control, the space outside its
-  subtree that it names, as every key's approval binds a command.
-- `"deny"` keeps it to its subtree.
-
-One pure decision answers both questions from where the space lies, the
-caller's grants, the keys' values and whether the caller, as the root does,
-reads or controls every space. The machine that owns a space answers a
-request another machine forwards with the same decision, from the answers and
-grants that machine vouches for.
-
-Under `"propose"`, the daemon refuses a request or a lookup that names such
-spaces as ones to ask about, naming each by ID and the key it asks under. The
-CLI then asks under that key with its command line. Each approval binds that
-command, the key and one space's ID, never its number, which may name another
-space later. A request that names several such spaces uses up no approval
-until each is approved, so a rerun never asks again for one of them. Together
-they grant a scope token whose requests read, or control, those spaces and the
-spaces below them, on any machine, while the key still proposes, and the
-refused request goes again under it. A list shows the subtree and the spaces
-granted to the command, since a list names no space to ask about.
-
-A request to control a space the caller reads but does not control is refused,
-naming who coordinates that space, such as "space 12 is outside this space's
-scope; space 4 coordinates it".
+Retry under a token covering each approved subtree across machines
+while the key still proposes. If control is denied for a visible
+space, name its coordinator so the caller knows whom to ask.
 
 ### What a request needs
 
-Each request declares one need of the space it targets:
+Choose the narrowest need that expresses the operation.
 
-- to read it, which the read question answers;
-- to read what only a caller that controls the space reads, such as its
-  agent's updates;
-- to change it, which the control question answers;
-- to act for the caller's own space only, such as reporting its agent's state;
-- to act on a space below the caller's own, never its own, such as stopping,
-  restarting or removing it.
+| Operation | Required access |
+| --- | --- |
+| View a diff, thread or checkpoint | Read |
+| Read private agent updates | Control, even though the operation reads |
+| Restore a checkpoint or send input to a demo | Control |
+| Report agent state | Own space |
+| Stop, restart or remove a space | Control of another space |
 
-A reading need also says whether the request records something on the way,
-such as marking alerts read or handing out a login. A read-only scope sends
-only a request that records nothing, so that follows from the need.
+Declare whether a read has side effects. Marking alerts read or issuing
+a login would otherwise let a read-only token change state. Reading a
+space's worktree can satisfy an ordinary read without granting control.
+For operations with two targets, check both. Copying attached files
+requires read access to the source and control of the destination.
 
-One pure decision answers every need from the caller's stances, where the
-space lies for it, whether the space is the caller's own, and whether the
-caller's space reads its worktree. A request that only reads takes a space
-whose worktree the caller's space reads, and a change of that space is
-refused. The decision also words each refusal. The user's scope confines
-no request, so the user meets every need for every space.
-
-`shoal status`, `view`, `log` and `list`, and the lookup of a workspace that
-they and other commands make, need a read. So do the reads of a space's work: its
-diff, conflicts, changes and checkpoints, its linked and watched items, and
-what its demos show. So do the reads of what it holds: its threads, reviews,
-attached files and agent sessions. A request that changes the space needs
-control, such as linking or watching an item, restoring a checkpoint, and
-opening a demo or typing into one. `shoal read` and `start --read` ask the
-read question of the worktrees they read. `files add --from` needs a read of
-its source and control of the space it adds to.
-
-### Listing what meets a need
-
-One operation lists the spaces that meet a need: the subtrees the caller
-takes for the need's question, this machine's spaces within them, and the
-spaces whose worktrees its space reads. Lists, pickers, the hub's view of
-other machines, alert routing and the log check all ask it, and the hub
-keeps the other machines' spaces below those subtrees. A list thus shows the
-spaces a request takes, every space for the user. A list of spaces also shows the task spaces of the
-CI jobs run for the spaces it lists.
+Use the same decision for lookups, lists, pickers, log filtering and
+routing, including on the hub. A list cannot ask for additional grants
+because it names no target. Space lists also include task spaces of CI
+jobs for the listed spaces.
 
 ### Reaching a worktree
 
-A worktree lies in no subtree, so the same keys answer for it through the
-spaces with [access](spaces.md#worktree-access) to it. A caller reads a
-worktree when it reads any space with access to it. It controls the
-worktree, which write access and holds need, when it controls a space with
-write access to it. A worktree no space has access to lies outside every
-subtree, so the keys alone answer for it.
+Worktrees have no place in the space tree. Derive reach from the
+spaces with [access](spaces.md#worktree-access).
 
-A caller gives a space access to a worktree when it controls that space and
-reads the worktree for read access without a hold, or controls the
-worktree for write access or a hold. A space with write access thus passes
-it to any space it controls without asking the worktree's other spaces, and
-access passed on is never wider than the caller's own. `shoal read` gives
-read access by this rule.
+- Reading any space with access permits reading the worktree.
+- Controlling a space with write access permits controlling the worktree.
+- Without any access records, only the reach keys apply.
 
-Proposed, for `shoal worktree rm` (#4377): removing a worktree for every
-space needs control of each space that holds it, and is otherwise refused
-naming the others.
+To give access, require control of the receiving space. For read access
+without a hold, require read access to the worktree. For write access
+or a hold, require control of the worktree.
 
-Under `"propose"`, an approval to read or control a worktree binds the
-worktree's ID, and one to remove it binds each holder's. One pure decision
-answers each question from the worktree's accesses, where each of those
-spaces lies for the caller, the caller's grants and the two keys.
-
-A parent caps each key as it caps every key, so a child of a space that
-reaches only its subtree never reaches further. Space 0's `root` mode holds
-both keys at `"direct"`, and so does `orchestrate`.
+Removing a worktree affects all its holders. Check
+[each holder](../../crates/shoal-daemon-base/src/callers/reach/worktrees.rs)
+even if the caller can write the worktree. Approvals for removal bind
+each holder's ID. Approvals for reading or controlling a worktree bind
+the worktree's own ID.
 
 ### Where the checks run
 

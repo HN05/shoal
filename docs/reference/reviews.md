@@ -1,40 +1,48 @@
 # Reviews
 
-This file says what the `review` commands do, for local reviews, for your own
-reviews of a space and for publishing reviews to their PR.
+Ask for a [local review](#local-reviews) to get feedback on committed
+work. To review someone else's changes, [write your own](#your-own-reviews).
+[Publishing](#publish-a-review) shares a finished review on the forge.
 
 ## Local reviews
 
 ### Request a review
 
+Commit the changes you want reviewed. From the workspace, run
+
 ```sh
-shoal review request              # The work of the space this runs in
-shoal review request 3            # A workspace's committed HEAD, or a chat's one linked PR
-shoal review request <pr-url>     # Or --pr <number-or-url>, with --repo for its repository
-shoal review request --agent codex
+shoal review request
+shoal review ls
+shoal view review
 ```
 
-`shoal review request [target]` asks a reviewer for a review of a workspace's
-committed HEAD against [`shoal diff`](branches.md#diff)'s base, or of a PR's
-head against its base. Uncommitted edits and later commits stay out. The
-review covers the commit the request reads, and the command prints the
-review it asked for.
+The request prints the review it recorded. Use its number to
+[wait for it](#follow-reviews). Check each [finding](#findings),
+[switch to its thread and resolve it](#resolve-findings), then request
+another review after changing commits.
 
-When the target already has a reviewer of the same agent, the request moves
-that reviewer's workspace to the new head and wakes it. Otherwise it starts a
-new one. While the reviewer still writes a review of another commit, the
-request is refused, naming that review; wait for it, or cancel it with
-`shoal review cancel`. A request of the commit it reviews returns that review.
+| Target | What the reviewer sees |
+| --- | --- |
+| Current workspace or `shoal review request s3` | Committed HEAD against the [diff base](branches.md#diff) |
+| `shoal review request --pr 42` or a PR URL | Pushed head against the PR base |
+| [Chat](#chat-reviews) | Its one linked PR |
 
-The reviewer is `--agent`, else
-[`[review] agent`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
-else `agents.default`. A request for another agent than the reviewer's starts a
-second reviewer beside it. `--model` and `--effort` set what a new reviewer
-runs with, over its [configured model and effort](agents.md#model-and-effort).
+Later commits and uncommitted changes stay outside the request.
+Repeating a pending request for the same commit returns that review.
+If the reviewer is busy on another commit, wait or cancel the named
+review before trying again.
 
-`shoal start --mode review` always starts a new reviewer: of the PR it names
-with `--pr` or a link, else of the work of the space `--parent` names, else of
-the space it is made in.
+Choose a reviewer with `--agent codex` or another configured agent.
+Otherwise Shoal uses [`[review] agent`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
+then the first profile in the review mode's [agent tiers](agents.md#agent-tiers).
+Without a ranking, the only tier is `agents.default`.
+Shoal normally wakes the same reviewer at
+the new head. Changing agents or [influencing the reviewer](#review-gates)
+starts a fresh reviewer. `--model` and `--effort` override
+[settings](agents.md#model-and-effort) for a new reviewer.
+
+`shoal start --mode review` always starts a new reviewer. It uses the
+specified PR, then the parent named by `--parent`, then the current space.
 
 ### The reviewer
 
@@ -76,39 +84,43 @@ a settled claim again only when the claim's reason no longer holds.
 
 ### The design question
 
-From round
+After repeated rounds the reviewer looks for a design problem behind
+recurring findings. The request includes the round number and the
+files mentioned most often. The reviewer raises a design finding or
+explains why the design holds.
+
 [`[review] design_check_after`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews)
-of reviews of the same work, 3 by default, the request also gives the round
-and the files the earlier findings name most. It asks whether those findings
-are symptoms of the design, and whether another approach would remove them.
-The reviewer answers with a design finding, or says in its review's summary
-why the design holds. A request asks nothing when the earlier reviews raised
-no findings, or when `design_check_after = 0` turns the question off. Each
-reviewed commit is one round, whichever agents review it.
+defaults to round 3. Set it to 0 to disable the question. Shoal skips
+it if there were no findings. Reviews of the same head count as one
+round, including multiple reviewers and the members of a series.
 
 ### Commit-by-commit reviews
 
-With
-[`[review] unit = "commit"`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
-a request reviews a branch's commits one by one. It records a review of each
-commit since the base, against its parent, and `shoal review request` prints
-the first. The reviewer's workspace has the series' last commit checked out.
-It reads the whole series for context, then reviews each commit on its own, in
-order: its `thread open` and `send` reach the oldest review it has yet to
-submit, and `review submit` finishes that one. A finding about a later commit
-that a commit breaks goes in the review of the commit that breaks it.
+Set `[review] unit = "commit"` to review each commit against its
+parent. The default `"pr"` reviews the whole change. Single commits
+and series containing merges always get one review.
 
-The workspace's agents receive the whole series in one message once its last
-review ends, each finding with its commit. Fix a finding in its commit: commit
-the fix with `git commit --fixup <commit>`, then run `git rebase --autosquash`
-onto the base. `shoal watch review` of one of the reviews waits for the whole
-series, and `shoal review cancel` of one cancels the rest of the series.
+The request prints the first review. The reviewer reads the series at
+its tip, then opens findings and submits reviews in order. A finding
+belongs to the commit that introduced the problem. You get one message
+when the series ends. Watching any member waits for the series.
+Cancelling one cancels all remaining pending reviews.
 
-A later request sends only the commits whose changes no finished review saw,
-by patch ID: after a rebase, or once one commit changed, only that commit goes
-back to the reviewer. A request whose every commit was reviewed sends them all
-again. A series of one commit, or one that holds a merge, is reviewed as a
-whole, as `unit = "pr"` reviews it.
+Fix the introducing commit. For example, after staging a correction
+for commit `abc1234` on a branch based on `origin/main`, run
+
+```sh
+git commit --fixup abc1234
+GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash origin/main
+shoal review request
+```
+
+Use the actual commit and base. This rewrites history without pausing
+for an editor. Check the staged changes and commits since the base first.
+
+Shoal can reuse reviews of unchanged patches after a rebase. A later
+request sends the commits still needing review. When all have coverage,
+an explicit request reviews them all again.
 
 ### Findings
 
@@ -236,26 +248,20 @@ merging branch's own file. For an unregistered repository's PR, it follows the
 global config. The gate checks a merge before the merge asks its question and
 before an agent's approval request, so a refused merge never makes one.
 
-A gate passes once a finished review covers the commit exactly and every thread
-that review opened or reopened is resolved, whatever the verdict. A
-[review you or a space wrote](#your-own-reviews) covers the commit it recorded
-when it was submitted. One without comments passes the gate only when it
-approves, and one that neither comments nor approves never decides a gate.
+Check the following in order if a gate refuses the commit.
 
-Any review of the commit with unresolved threads decides over the others, so
-no other review of that commit opens the gate. Else a review a reviewer still
-writes of the commit keeps the gate closed until it is submitted.
+1. Resolve every thread opened or reopened by finished reviews of the
+   commit. Another approval cannot clear them.
+2. Wait for pending reviewer agents. A private draft of
+   [your own review](#your-own-reviews) has no commit until submission.
+3. Check for a finished review that covers the commit. A written review
+   with no comments must approve. A summary alone cannot pass the gate.
 
-A review that would open the gate for its commit also opens it for a later
-commit that only replays the same commits, such as after a rebase: each
-commit since the workspace's base makes the same change as the one it
-replays.
-
-Under [commit-by-commit reviews](#commit-by-commit-reviews), a gate passes once
-every commit since the workspace's base passes on its own. A commit passes
-through its own reviews, through a review of the whole change at the head, or
-through a review of an earlier commit with the same patch ID. The refusal names
-the first commit that does not pass.
+A rebase can keep coverage if the series replays the same changes in
+order. In [commit mode](#commit-by-commit-reviews), each commit needs
+coverage from its own review, a whole-change review at the head or an
+earlier review of the same patch. The refusal names the first commit
+that fails.
 
 A reviewer's review opens no gate when a space's agent influenced the
 reviewer while it wrote the review, or while a finding of the review was open:
@@ -389,46 +395,37 @@ shoal review publish s3/review2   # Or review2 or 2 in this space; -s names a sp
 shoal review publish --no-sync    # Publish without syncing the findings
 ```
 
-A review lands as local threads. `shoal review publish [review]` posts a
-finished review on its PR, whoever wrote it, once you or its workspace's agent
-have read it and perhaps edited its findings. Without a review, it publishes
-the newest review of the space it runs in, or of `-s`; a chat's are those of its
-linked PRs. Whoever controls the reviewed workspace may publish its reviews, as
-[`shoal pr review --comment`](issues.md#review-a-pr) comments on a PR.
+You need control of the reviewed workspace. By default Shoal selects
+its newest review. Use `-s` to select another space or give a specific
+review number. A chat lists reviews of its linked PRs. A workspace
+converted to a chat can still publish its earlier reviews.
 
-A review of a PR publishes to that PR. A review of a workspace's work publishes
-to the one PR the workspace links as assigned or opened; a workspace with none,
-or with several, is refused. A review still being written, or a cancelled one,
-is refused, and so is one already published.
+A PR review publishes to its own PR. For a workspace review, exactly
+one PR must be linked as assigned or opened. Check `shoal view review`
+before publishing. Pending, cancelled and already published reviews
+cannot be posted. A [trigger](triggers.md) publishes its review
+automatically once the review or series finishes.
 
-Shoal posts the review as the workspace's agent account, as a comment review
-that neither approves nor requests changes:
+The workspace's agent account posts a comment review at the reviewed
+commit. This leaves the forge's approval decision unchanged. Findings
+appear inline only where the diff shows the reviewed lines. Comments
+on other versions, including unsaved edits, go in the body. If the
+forge cannot associate lines with an older commit, the body includes
+all findings and identifies the commit. Reviews with findings include
+the automated review notice.
 
-- The forge review is of the commit the review covers, so a review of an older
-  commit shows on the lines of that commit, as the forge shows an outdated
-  comment.
-- A finding on a line the PR's changes up to that commit show becomes a line
-  comment. The other findings go in the body with the summary, and so does a
-  comment written on another version of the file than the reviewed commit,
-  such as one with uncommitted changes or an editor's unsaved buffer.
-- A review with findings ends with the automated-review note.
+### Recover a failed publication
 
-Under [commit-by-commit reviews](#commit-by-commit-reviews), publishing one
-review of a series publishes the series' other finished reviews too, each as a
-forge review of its own commit, in order. A review that fails to publish stops
-the series there; publishing again posts it and the rest. On a forge whose line comments name no commit,
-such as Bitbucket, a review of a commit behind the PR's head puts every
-finding in the body, with a note naming the reviewed commit.
+Publishing a member of a [series](#commit-by-commit-reviews) publishes
+all finished members in order once none are pending. A failure stops
+the sequence. Check `shoal view review` for the outcome.
 
-A review that a [trigger](triggers.md) started publishes itself once it is
-finished, or once its series is. `shoal view review` shows where a review was
-published, or why publishing failed; `shoal review publish` then tries again. A
-review the forge received stays published even when what followed failed, so
-publishing never posts it twice. When Shoal stops while posting a review, or
-the forge's answer to the post is lost, `shoal view review` shows it as
-unconfirmed, and publishing refuses its series
-rather than risk posting it twice; check the PR for it. A workspace that became a chat keeps its
-reviews, and publishes them as the workspace did.
+- **Failed before posting.** Fix the reported problem and retry
+  `shoal review publish` to continue the series.
+- **Published.** A later failure leaves the review on the PR.
+- **Unconfirmed.** Inspect the PR. A crash or lost response can leave
+  Shoal unable to tell whether the forge accepted the review. Shoal
+  refuses to republish the series to avoid duplicate comments.
 
 ### Sync with the forge
 

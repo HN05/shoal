@@ -1,105 +1,47 @@
 # Progress and ready marks
 
-This file covers ready marks, progress, blockers and the progress section of
-draft PRs. The [progress reference](../reference/progress.md) says what
-`shoal progress` does, and
-[Ready for review](../reference/completion.md#ready-for-review) what
-`shoal ready` does.
+| Signal | What it tells the coordinator | Lifetime |
+| --- | --- | --- |
+| [Progress](../reference/progress.md) | Where the work stands | Until replaced or the space goes |
+| [Ready](../reference/completion.md#ready-for-review) | The agent needs review or an answer | Until withdrawn, unlinked or removed |
+| [Blocker](#blockers) | Which dependency prevents work | Until cleared or removed |
 
 ## Ready marks
 
-### What a mark means
+A mark covers a linked issue or PR, or the space if nothing is linked.
+It records a need for the user independently of completion and cleanup.
+New commits leave the mark in place. While the agent works on a reply,
+`working` takes precedence and the inbox hides the mark. It reappears
+when work stops. `needs input` also takes precedence over `ready`.
 
-A ready mark is the agent's signal that it needs the user before it can go on.
-Either its work is ready for review, or it has a decision or answer to ask
-them for, as a plan chat does once it has checked its issue. The shared `work`
-rule says so, so every built-in mode marks the same way.
+Check PR eligibility **when marking**. A workspace can retain links to
+old PRs and reviewers can only see commits on the forge. Skip closed
+PRs and heads that differ from HEAD, giving a reason for each. A chat
+can mark any linked open PR because its checkout need not track the PR.
 
-A mark is a status signal for integrations, apart from messages and
-completion. It never notifies, records completion or changes cleanup.
-
-### What a mark covers
-
-A mark covers a linked issue or PR, or the space when nothing is linked.
-
-A mark carries no commit. It waits for the user, not for a revision, and a
-chat's checkout rarely moves. So new commits leave a mark as it was. It lasts
-until it is withdrawn, its item is unlinked or the space goes.
-
-Only an open PR whose head on the forge is HEAD takes a mark. A branch that
-opens several PRs in turn leaves the merged ones linked, and nobody can review
-a PR at a commit it lacks. Marking skips the other PRs with their reasons
-instead of failing the rest.
-
-### Marks and draft PRs
-
-Marking a linked draft PR takes it out of draft by default, since forges and
-review bots often skip drafts. Withdrawing a mark leaves the PR ready by
-default. An agent usually withdraws a mark to push more work that still
-needs CI and review.
-
-A failed forge change fails the command and keeps the marks, so the agent can
-retry it.
-
-### Mark events and the ready hook
-
-Each mark and withdrawal is a journal event. `hooks.post_ready` runs after
-each explicit mark, under the rules of
-[the completion hook](cleanup.md#the-completion-hook). A failed hook notifies
-and keeps the marks.
-
-### Marks in chats
-
-A chat marks as a workspace does, except that its checkout is not on a PR's
-branch. So it marks each linked open PR whatever its head on the forge. Its
-marks show it `ready` in lists and the inbox.
-
-### Marks while the agent works
-
-A working agent never waits for the user. So its own `working` state outranks
-its space's `ready`, as `needs input` does, and the inbox leaves out the marks
-of a space whose agent works.
-
-The mark stays recorded and shows again when the turn ends. A space thus shows
-no `ready` while its agent works on the user's reply, and the agent need not
-mark itself again.
+Marking normally takes a PR out of draft so review bots see it.
+Withdrawing normally leaves it open for review while more changes go
+through CI. Preserve marks on a forge failure so the command can retry.
+Journal marks and withdrawals. Run `hooks.post_ready` after explicit marks
+under the [completion hook rules](cleanup.md#the-completion-hook).
+A failed hook sends a notification and leaves the marks intact.
 
 ## Progress
 
-### What progress is
-
-Progress is where a space's agent is in its work, beside its turn. It is a
-status line in the agent's own words and the steps of its plan.
-
-Progress outlives the agent until the space goes, so a finished space shows
-where its work ended. Like [agent state](agents.md#agent-state), it never
-notifies. Coordinators read it on demand.
-
-### Steps from plan tools
-
-Agents already keep their steps in their plan tools. So Shoal reads the steps
-through `PostToolUse` hooks instead of asking agents to report them.
-
-Each integration only turns its hook event into a change, and the daemon keeps
-the list. A tool that writes the whole plan replaces the steps. A task tool
-changes one task by its ID. Agents without a plan hook set the steps from a
-task list.
-
-### Progress events
-
-Each change of progress is a journal event of the space. The journal keeps
-them as it keeps turn states, since plan tools change progress as often.
+Keep the status and plan on the space so a coordinator can inspect them
+even after the agent exits. Integrations translate plan tool events into
+whole plans or changes by task ID. The daemon owns the resulting list.
+Journal changes like [agent state](agents.md#agent-state) because they can
+be just as frequent. Coordinators read routine updates on demand.
 
 ## Blockers
 
 ### What a blocker is
 
-A blocker is part of progress: it says why the work does not move. It sits on
-the space or on one step. It names a space, an issue, a PR or a CI run, with a
-one-line reason.
-
-Threads and approval requests already cover waiting for a person, so nothing
-else blocks.
+A local wait names a space, issue, PR or CI run. A space waits if it has
+a space-wide blocker or if it has unfinished steps and every one is
+blocked. [Assigned issues](#issue-blockers) can independently prevent
+work. Use threads and approvals for decisions that need a person.
 
 ### How agents set blockers
 
@@ -125,21 +67,9 @@ next turn or update.
 A space is blocked while it has a blocker of its own, or while every open step
 has one.
 
-### Blockers stay in Shoal
-
-A space's blockers are one person's local waits, such as a CI run, another
-space or an agent's reason. So they hold back the space's agent and show in
-Shoal: in `shoal list`, in status lines, in the `blocker` section and, with
-`[pr] progress`, in
-[the progress section](#progress-in-draft-prs) of the space's own draft PRs.
-They write nothing to an issue, neither a dependency nor a line of its body:
-a shared issue would otherwise carry one person's waits, and a space with
-several assigned issues would have to say which one each blocker concerns.
-
-The forge records the order of issues through
-[issue blockers](#issue-blockers) instead. A space blocker lifts through
-Shoal, as `shoal progress --remove-blocker` and `shoal done` lift it, or when
-its item clears. No edit on the forge lifts it.
+Local waits belong to one space. Publishing them as issue dependencies
+would affect other workers and would be ambiguous when a space has
+several assignments.
 
 ### Editing space blockers
 
@@ -284,77 +214,36 @@ Becoming blocked is the one blocker event that notifies. It goes the way a
 
 ### A blocked agent
 
-A blocker holds back the agent's own work, not its answers to the spaces below
-it, its coordinator or the user. So once its turn ends, Shoal stops it as an
-[idle stop](agent-lifecycle.md#idle-sleep) does, and its restore is due once
-nothing blocks the space or an alert that wakes the agent is unread. Such an
-alert is a thread post, a message from the user or the coordinator, the
-agent's own `shoal sleep` timer, or a ready mark, completion or blocked notice
-of a space below. A chat comes back the same way, through its automatic
-restore.
+A blocked agent must still answer its coordinator, the user and agents
+below it. Use the same waking-alert decision for stopping and restoring.
+An agent can report idle before its first prompt delivers unread alerts.
+Stopping it in that interval would cause a restore loop.
 
-Activity on the agent's own issues and PRs restores no blocked agent. Holding
-it back is what a blocker is for: a blocker on a broken default branch keeps
-every red CI run from waking the agents it blocks. That activity arrives with
-the next restore something else causes. The user releases a blocked agent
-through its blockers instead.
+After a turn, wait for the agent's own work and any
+[user engagement](agent-lifecycle.md#interaction) to end. With no unread
+waking alert, use [idle sleep](agent-lifecycle.md#idle-sleep). Restore
+when work clears or a waking alert arrives. Keep ordinary watch updates
+and idle reminders for the next restore. Otherwise every failed CI run
+could wake every agent waiting for a fix to main.
 
-Shoal's reminder that an agent has stayed idle restores no blocked agent
-either. It asks the agent to continue its work, which a blocker holds back, so
-it would only restore the agent once a period to stop it again.
-
-An agent an alert restores stays blocked. Its first message names what still
-blocks it and how to drop a blocker that no longer applies. Once its turn ends
-with the space still blocked, Shoal stops it again as a blocked stop, so a
-conversation with a space below takes one restore per turn.
-
-The user's engagement holds a blocked stop back. An agent the user is
-[engaged](agent-lifecycle.md#interaction) with, such as one they woke to read
-it, waits for them as an idle agent they are engaged with does, and then
-stops. Stopping it at once would put it to sleep while the user reads it. A
-turn whose wait passes without the user ends their engagement, so the next
-turns stop at once again.
-
-An idle agent in a blocked space stops only once no waking alert is unread
-for it, Shoal's own notices included. A restored agent reports itself idle
-before its first prompt delivers its alerts, and a stop in between would only
-restore it again. An unread waking alert starts an idle agent's next turn
-anyway.
-
-Whether a blocked stop's restore is due, and whether an idle agent in a
-blocked space stops, are pure decisions over whether the space is blocked and
-whether a waking alert is unread. Whether the agent stops also takes whether
-an engaged user's wait still runs.
-
-`shoal done` removes the blockers and cancels the restore.
+An alert leaves blockers intact. Tell the restored agent what still
+blocks it and how to clear obsolete waits. Apply the stop decision again
+after the reply. See [blocked agent recovery](../reference/progress.md#a-blocked-agent)
+for manual resume, stop and completion.
 
 ## Progress in draft PRs
 
 ### The section belongs to Shoal
 
-With `[pr] progress` on, an open draft PR the space opened or was assigned
-shows the space's progress. The progress fills a section at the end of the
-PR's body, which belongs to Shoal.
+[Publishing progress](../reference/progress.md#progress-in-draft-prs)
+is opt-in. A status line written for `shoal list` can distract reviewers
+from the PR description. People who follow agents on the forge can
+enable it for drafts.
 
-The daemon writes the section through the forge edits it makes for the
-space's other changes. It records each edit as its own, so the watch does not
-report it back. It limits how often it edits a PR and always writes the
-latest progress in the end, as
-[Progress in draft PRs](../reference/progress.md#progress-in-draft-prs) says.
+Replace only the marked section. Record the edit as the space's own
+to prevent its watch from reporting the change back.
 
-### The section follows the draft state
-
-The section follows the PR's draft state, not its ready mark. A draft is the
-work in progress. Reviewers read a PR out of draft, and they read its
-description, not a live plan.
-
-Each update reads the PR. It writes the section to a draft and removes it from
-any other PR. So a PR takes the same path whether it leaves draft through
-`shoal ready`, `shoal pr edit` or the forge, which Shoal's own edits and the
-background poll report.
-
-### Why it is opt-in
-
-A status line written for `shoal list` reads as noise in a description written
-for reviewers. So only someone who follows agents on the forge, and opens their
-PRs as drafts, turns it on.
+Read the draft state on each update. A ready mark can outlive a commit
+and the forge can change draft state independently. Update the section
+on an open draft, remove it on an open PR that left draft and leave
+closed or merged PRs alone.

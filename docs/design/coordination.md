@@ -1,128 +1,80 @@
 # Alerts, threads and edits
 
-This file covers `shoal-coordination`'s alerts, threads, attached files and the
-record of agents' edits. [Alerts](../reference/alerts.md),
-[Threads](../reference/threads.md) and [Attached files](../reference/files.md)
-say what each command does; this file gives the reasons.
+Use an [alert](../reference/alerts.md) for a one-way notice, a
+[thread](../reference/threads.md) for a conversation and an
+[approval](permissions.md#approvals) for authority to act. All three
+can wake an agent. Keep delivery separate from the state it describes.
+For example, announcing a finished task leaves [completion](cleanup.md)
+and cleanup unchanged.
 
 ## Alerts
 
-### One record
-
-Messages to agents and alerts to the user are one record, an alert. An alert is
-a one-way notice. It records its typed kind, its sender and its recipient. The
-sender is the user, a space or Shoal, and the recipient is the user or a space.
-One set of commands thus sends, lists and withdraws alerts in either direction,
-and threads build on the same record.
-
 ### Routing
 
-One daemon operation decides whom an alert reaches. Without a target, an alert
-goes up, to the space's [coordinator](spaces.md#coordinators), which space 0,
-the user, ends. With one, it goes down, to spaces the sender's scope reaches.
-Configurable routes can later replace that one operation.
+One alert record serves both user notifications and messages to agents.
+Its kind, sender and recipient determine how it travels.
 
-An alert sent up says whether space 0 takes it. Most do, but some reach only
-an agent, such as a ready mark or a branch conflict: the user sees those
-elsewhere, and an alert would repeat them. One operation queues an alert for
-the party the walk ends at, a space's agent or space 0.
-
-Scoped processes read their own space's alerts. They send alerts down only to
-the agents of the spaces below their own, which they coordinate.
-
-An alert sent down waits for the space's [agent of its
-own](spaces.md#an-agent-of-its-own), now when it runs and else once it next
-runs. A space without one receives the alert only when an agent next starts
-there.
-
-An alert sent up is one line, since it may reach the user's terminal
-notification. An alert sent down may span lines, because instructions to an
-agent often need several.
+- Route up to the nearest [coordinator](spaces.md#coordinators). When
+  that walk ends at the user, deliver only kinds intended for space 0.
+  A ready mark already shows in the inbox. Keep upward messages to one
+  line so they fit a terminal notification.
+- Route a targeted message to the space's own agent. It can contain
+  several lines of instructions. If the agent is absent, keep the
+  message for its next launch. Routing it to the coordinator instead
+  could return the instructions to their author.
 
 ### In the caller's transaction
 
-A writer records the alert that its change causes in the change's own
-transaction, through coordination's `send_up_in`. The walk up reads the tree
-in that transaction. The agents the daemon tracks come from memory, so the
-caller reads them first and passes them in. The writer queues the alert for an
-agent of this machine or records it for space 0. For a party on another
-machine, it records an event in the [outbox](hub.md#pending-daemon-notices).
-The hub passes that event on after commit, with the records of the alert's
-files. A commit thus never loses the alert, and a rollback leaves none. A
-thread's post to a party on another machine goes the same way. Its reminder to
-switch to the thread goes along, and the receiving machine adds it when that
-party is a workspace.
+Capture tracked agents from memory before the write. Then use
+`send_up_in` to walk the tree and record the alert in the transaction
+that makes the change. A coordinator acting in a space without its own
+agent is the sender of an agent event. Route past that coordinator even
+across machines.
 
-Another subsystem's writer records one of Shoal's alerts through `notify_in`,
-which decides its recipient as `Notifications::record` does: the
-coordinator, through `send_up_in`, for a kind that goes up the tree and names
-a space, and otherwise the user. It returns the wakes that follow the commit
-and whether space 0 took a new alert, which wakes the followers of the
-user's alerts. A writer that decides for itself whether space 0 takes the
-alert sends it up through `send_up_alerted`, with the same results, and
-`daemon_event_receiver` tells it which party one of Shoal's events reaches.
+Other subsystems use `notify_in` for Shoal notifications. Use
+`send_up_alerted` when the writer decides whether space 0 should
+receive the alert. Both return the wakes to perform after commit and
+whether to notify followers of the user's alerts. To find the recipient
+of a daemon event without sending anything, use `daemon_event_receiver`.
 
-An agent's event in a space without an agent of its own comes from its
-coordinator, which acts there, so the event goes to the party above that one.
-When that coordinator runs on another machine, the event says to go past it.
-The machine that finds the coordinator passes the event to the next party
-above.
+Record local delivery in the recipient's queue or in space 0. For a
+remote party, commit an [outbox event](hub.md#pending-daemon-notices).
+Only after commit should the daemon wake agents or followers and the hub
+forward events and file records. Use the same path for thread posts.
+A remote recipient needs the switch reminder only in a workspace.
 
 ### A refused alert and a failed transaction
 
-A recipient refuses an alert when its space is gone or being removed. It also
-refuses one that would leave more unread alerts than its agent receives at
-once, by count or by bytes. The writer checks before it records anything, so a
-refusal leaves no alert. The caller decides what follows. An alert sent up goes
-to space 0 when it is for the user. A thread's post is logged. An explicit
-`shoal send` fails with the reason. On another machine, the hub gives the user
-a refused alert that is for the user, and logs the rest.
+Check the recipient and unread limits before writing. A space that is
+gone, being removed or unable to take the whole batch can refuse an
+alert. Handle that outcome according to the sender's intent.
 
-A store failure is not a refusal. It fails the write and rolls back the change
-that caused the alert.
+| Source | On refusal |
+| --- | --- |
+| Explicit send | Return the reason to the sender |
+| Thread post | Keep the post and log the delivery problem |
+| Upward notice intended for the user | Fall back to space 0 |
+| Other remote notice | Log the refusal at the hub |
+
+A store error rolls back the originating write as well. Treating it as
+a refusal would let a change commit without a durable delivery record.
 
 ### Whether an alert wakes
 
-Whether an alert starts its recipient's next turn is a property of the alert.
-Each alert kind declares a default in the closed set of kinds, so a new kind
-cannot leave it undecided. A kind that asks the agent to act or answers what
-it waits for wakes, such as an approval decided, a review finished or an idle
-wake. A kind that only informs waits, such as machine load, a cleanup Shoal
-did or an ignored config file. Shoal may decide otherwise for one alert, as
-for a load warning whose remedy the agent applies.
+Give every kind a wake default. A decision or finished review can unblock
+work. A routine maintenance notice can ride along with the next turn.
+Allow an individual alert to override its default, for example when a
+load warning tells the agent how to fix the problem.
 
-An alert a party sends waits unless the sender wakes it. Most alerts between
-agents report progress that the recipient reads with its next activity; one
-that woke each time would cost a turn for nothing. A post always wakes its
-recipients, since it asks for a reply.
+Ordinary messages wait unless the sender requests a wake. Thread posts
+wake because they invite a reply. When collapsing identical unread
+alerts, keep the stronger wake request.
 
-An alert that waits arrives with the recipient's next activity. It still
-restores nothing, so an agent Shoal stopped stays stopped until something
-that wakes arrives. An identical unread alert that waits becomes one that
-wakes when it is sent again to wake.
-
-An agent that has taken no turn has no next activity of its own: it waits in
-the agent queue to launch, or it opened its session at an empty prompt and has
-started no turn since. An alert a party sends to such an agent that Shoal can
-prompt therefore wakes, whether or not the sender asked, and becomes its first
-prompt. Shoal can prompt a terminal agent whose integration takes
-[wake prompts](#wake-prompts) and an ACP agent. When the wrapper registers an
-agent, it records how the new session opens: with a first message, at an
-empty prompt the wrapper prompts, or at an empty prompt that awaits the user,
-as in a terminal Shoal cannot type into. The daemon records an agent at an
-empty prompt the wrapper prompts until the agent reports its first turn.
-`shoal send` reports for each recipient whether the alert wakes it.
-
-### Shoal's alerts
-
-Shoal sends its own alerts, each naming the space it concerns. It tells the user
-what they would otherwise miss, such as a busy resource and who holds it. It
-tells an agent what it needs, such as an answer, a decision or a review.
-[Shoal's alerts](../reference/alerts.md#shoals-alerts) lists them.
-
-A refused alert never fails the operation it describes. A store failure fails
-an operation that records its alert in its own transaction, since the change
-and its alert commit together.
+A waiting message could strand an agent with no first turn. Track how
+its session opens until the first turn is reported. Include queued
+messages in the launch prompt or prompt an empty session if the wrapper
+supports it. Leave a terminal that requires user input alone.
+See [wake behavior](../reference/alerts.md#wake-the-recipient).
 
 ### Alerts stay in the terminal
 
@@ -136,15 +88,8 @@ the list or delivers a batch to a follower. It uses the same local records
 and hub copies as `m2/a`. The sender and the space the alert describes
 can both move without changing which machine recorded the alert.
 
-### Alerts and completion
-
-An alert is separate from completion. Telling the user a PR is ready neither
-ends the assignment nor affects cleanup.
-
-What a finished assignment found travels with its completion instead.
-`done --summary` records one line, under the rule for an alert sent up, and
-ends the completion notice with it. Longer findings are files handed back with
-the completion.
+A completion summary travels with the completion notice. Longer
+results belong in [attached files](#attached-files).
 
 ### Withdrawal
 
@@ -250,34 +195,20 @@ files thus still collapses.
 
 ## Delivery to agents
 
-### Pushed, not polled
+### Deliver once the agent can read
 
-Shoal pushes alerts and item activity to agents, because agents forget or
-misuse watches. Built-in agent launches register a hook that delivers both
-after each tool call and prompt. That is the only point where a working agent
-accepts new context. [Delivery hooks](../reference/alerts.md#delivery-hooks)
-says what the hook delivers.
+Use the main agent's tool and prompt hooks to push alerts and item
+activity. A subagent's context never reaches the main agent. Supersede
+a running watch when a hook delivers its updates so the two paths cannot
+both consume them.
 
-A subagent's tool call delivers nothing, since the agent never sees that
-context. A delivery replaces a running watch, so nothing arrives twice.
+Batch bursts such as several approval decisions by waiting for a quiet
+interval. Bound the wait so continuous input cannot starve delivery.
+An explicit alert list bypasses settling.
 
-Agents also read alerts through Shoal commands, and a pending watch ends for a
-new alert. An alert to a space waits until its agent reads it, which marks it
-read as reading marks the user's.
-
-### Settling
-
-A space's alerts reach its agent once they settle. Otherwise a run of alerts in
-quick succession, such as the user deciding several approvals, would cost a
-wake or a hook output each. Deliveries hold unread alerts until none has
-arrived for a configured window. The window is bounded, so a steady stream
-still arrives. Reading alerts with `alert list` does not wait.
-
-### The hook never waits
-
-The delivery hook never waits for cleanup or an item change, which can hold
-Shoal's item records for minutes. An agent discards the output of a hook that
-outlasts its timeout, so the activity waits for a later delivery instead.
+Never block a delivery hook on cleanup or an item write. The client
+discards late hook output, so leave busy items for a later delivery.
+See [delivery hooks](../reference/alerts.md#delivery-hooks).
 
 ### Waking an idle agent
 
@@ -383,89 +314,43 @@ enablement choices. Shoal never answers a hook review prompt.
 
 ## Threads
 
-### Threads and approvals
-
-A thread is how a space or the user asks for something whose answer is text.
-An approval's answer is yes or no.
-
-A thread is a conversation between its opener and its holder. The opener is the
-user, a space or Shoal. The holder, whoever is asked now, is the user or a
-space. Both sides post, and so may a space above one that took part. A
-question can thus be discussed before it is settled, asked downward by the user
-or a parent, and passed on to another agent.
+A thread has two sides, opener and holder. Keep the current parties
+separate from the history of who spoke for them. Forwarding changes who
+can act for a side while preserving earlier participants' ability to
+reply. The machine that numbers the thread stores it even if its holder
+runs elsewhere.
 
 ### Kinds and outcomes
 
-A thread has a typed kind, which decides the outcomes it takes:
-
-- A `question` ends `answered`.
-- A `request` asks its holder to do something, and ends `done` once its opener
-  accepts the work.
-- A `review` thread is a review's finding or comment, and takes the outcomes
-  [reviews](reviews.md) give it.
-- Every kind may end `duplicate` of another thread, `withdrawn`, or `closed`,
-  which only Shoal sets.
-
-A thread is a duplicate of any thread its resolver reads, on any machine of
-the hub. The resolving thread's machine reads the other thread from the
-machine it lives on, and a refusal names the other thread.
-
-Shoal refuses unknown kinds and outcomes rather than keeping them as text.
-
-### State in editors
-
-Editors draw a thread with a state that comes from what Shoal records, not
-from a field of its own:
-
-- `working` while its holder's agent has switched to it;
-- `queued` while its last post from a side is its opener's;
-- `waiting` while that post is its holder's;
-- else its outcome.
+Validate outcomes against the kind. A question can be answered, a request
+can be accepted as done and a [review finding](reviews.md) has its own
+outcomes. All kinds allow withdrawal or duplication. Only Shoal sets
+`closed`. Check that the resolver can read the duplicate's target on
+its owning machine before accepting it.
 
 ### Opening and posting
 
-A space opens a thread with its coordinator, which may be space 0, or with a
-space below it. The user opens one with a space.
+Opening an empty thread reserves a number without notifying anyone or
+preventing cleanup. For a post, check [participation](../../crates/shoal-coordination/src/threads/parties.rs)
+separately from visibility. A pending review also holds its posts back
+from the holder until submission.
 
-An empty thread notifies no one and keeps nothing, so `thread open` only
-reserves its number.
+Derive the turn from posts made for a side. A participant who speaks
+for neither side links the thread but cannot offer or answer a surface
+or change whose turn it is. Editors show the outcome after resolution.
+For an open thread they show `working` when the holder has switched to
+it, otherwise `queued` after an opener post or `waiting` after a holder
+post.
 
-A space posts on the side it took part on. It posts on the opener's side as
-its opener. It posts on the holder's side as its holder, a space above the
-holder or an earlier holder, so a coordinator that passed a question on still
-answers it.
+Queue delivery with the post. Notify the other side and any current
+party someone spoke for. A participant's post reaches both sides.
+A waiting client resumes after the same post across upgrades and marks
+the reply's alert read when it prints it.
 
-A space above one that took part posts as a participant, on neither side. A
-space that only reads the thread does not post in it.
-A participant's post leaves the turn where it was. It offers no surface and
-answers none. It links the thread for its space, so that space hears the
-replies.
-
-A thread lives on the machine of the space it is numbered in. Its holder may run
-on any machine of the network, which carries the posts between them.
-
-A party amends only its own posts, replacing the text in place. The post keeps
-its number, so replies that name it still point at it, and records when it was
-amended. An amendment sends no alert: an agent acted on the first text, and a
-correction that matters goes in a new post.
-
-Each party that may post in a thread reacts to any of its posts with one of the
-reactions forges share, such as `+1` or `eyes`, and removes only its own
-reactions. A party gives each reaction to a post once, so adding it again or
-removing an absent one changes nothing. A reaction sends no alert either; the
-parties see it where they next read the thread.
-
-### How a post arrives
-
-Each post reaches the other side's current party as an alert. It also reaches
-its own side's party when someone else posted for it, and both sides' for a
-participant's post. It goes through the alert delivery that hooks already use,
-so it wakes an idle agent. The transaction that records the post queues the
-alert, which names the thread as its subject.
-
-`--wait` waits for the next post from another side and prints it, marking its
-alert read. It serves agents without Shoal's hooks. A wait that an upgrade
-interrupts resumes after the same post.
+Keep post identity stable through amendments so replies still point to
+the right place. Only authors can amend their text. Reactions are
+idempotent per party, post and reaction. Neither change sends a new
+alert because the original post may already have prompted action.
 
 ### Surfaces
 
@@ -970,67 +855,35 @@ does.
 
 ## Attached files
 
-### Chats own files
-
-A chat owns attached files as a workspace does, since its agent hands the user
-reports and pages too.
-
 ### Retention
 
-A removed space keeps every attached file by one rule, whatever its kind. The
-files stay for the same retention as its checkpoints. An agent's restored
-session may refer to any of them. A chat has no worktree to clean up, so its
-files are what remain of it.
+[Attachments](../reference/files.md) belong to the space, including
+chats. Withdrawing an alert or resolving a thread leaves its files
+available. A restored session can refer to any of them, so keep them
+under the same retention policy as checkpoints after removal.
 
-### Files sent with an alert or a post
-
-Files an agent sends the user with an alert or a post join the space's
-attached files, since the user may read the alert after the space is gone. They
-outlive the alert or post, as a message's files outlive the message. Clearing or
-withdrawing the alert, or resolving the thread, leaves them among the space's
-files until `shoal files rm` or the retention removes them.
-
-The alert or post names its files by their records rather than by path. A file
-`shoal files rm` deleted thus drops out, and a moved repository directory moves
-the files. A coordinating agent that receives the alert or post receives their
-paths instead, as the message's attached files.
-
-A line that names a file another machine keeps names that machine instead of a
-path. It ends with the `shoal files cp` command that copies the file here, so
-an agent that reads the alert, a post or `alert list` knows how to read it.
-The command names the file by its record, since a name may read as an option
-or name several files. `cp` reads a record alone, without listing the space,
-so a thread's reader, who may read a posted file but not list its owner's
-files, runs it too.
+Reference files by record. This survives a repository move, avoids
+ambiguous names and lets deleted files disappear from messages. Show
+local paths to agents. For remote files give the machine and a copy
+command with the record ID. A thread reader may have access to that
+record alone, so copying by ID must work without listing the space.
 
 ### Reading another machine's files
 
-A coordinator reads a file that a space on another machine keeps without
-moving the space. `shoal files --path` fetches each such file as the picker
-does, and fails naming one it cannot fetch rather than leave it out: a
-coordinator that read nothing would decide from the summary alone.
-`shoal files cp` writes copies the caller owns, read through the same stream
-whether this machine keeps the file or another does.
+Fail a path request visibly if a fetch fails. Silently dropping a file
+could leave a coordinator deciding from an incomplete report. Stream
+copies to the caller the same way for local and remote files.
 
-`shoal files add --from` keeps another space's files in a space. The daemon
-copies them, so their bytes never pass through the CLI, and source, target and
-caller may each run on another machine. The request goes to the machine that
-keeps the files. That machine checks the caller's scope over them as for every
-read of them, including a removed space's, and checks that the caller reaches
-the target, which is a live space the hub lists. It then sends each file to the
-target's machine, which records it as `files add` records a local one once
-all its bytes have come, since an interrupted sending ends the stream as a
-finished one does. The target's machine cannot ask the keeper itself: a
-machine vouches for a caller only on the request that caller sent, never on a
-request it sends on.
+For `files add --from`, route to the source machine. It checks source
+read access and destination control, then sends the bytes directly to
+the live destination. The caller may be on a third machine. The
+destination cannot initiate the read because the caller's machine
+vouches only for the original request.
 
-`shoal files add` to a space on another machine, and an image pasted through
-an attach, upload a file the caller holds. The caller's daemon sends its
-bytes, under the caller's vouch, to the space's machine, which checks the
-caller's reach as for a local `files add`. That machine records the file
-once all its bytes have come, under `added` or `pasted`. An upload waits in
-one staging directory under its name, so the same name and contents keep one
-copy, as adding one path again does.
+For a local upload or a pasted image, the caller's daemon sends the
+bytes to the destination, which checks access. Stage by name to
+deduplicate identical uploads. In both paths verify the byte count
+before recording the file. A broken stream can end like a complete one.
 
 ### Fetched copies
 
