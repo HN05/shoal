@@ -105,6 +105,64 @@ async fn a_protection_stop_is_recorded_until_the_agent_runs_again() {
     assert_eq!(recorded(&fixture, id).await, None);
 }
 
+fn load() -> Protection {
+    Protection::load(crate::overload::Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ))
+}
+
+fn critical_disk() -> Protection {
+    Protection {
+        cause: shoal_protocol::agent_ends::EndCause::DiskSpace {
+            path: "/state".into(),
+            free_bytes: 0,
+            stop_gib: 2,
+            resume_gib: 5,
+        },
+        between_turns: false,
+    }
+}
+
+/// Record the alert of the stop of `id` for `protection`, as its pause
+/// does: whether no pause recorded it before.
+async fn record_alert_of(fixture: &Fixture, id: &ExecutionId, protection: &Protection) -> bool {
+    let (id, protection) = (id.clone(), protection.clone());
+    let recorded = (fixture.agents.store).write(move |tx| Ok(record_alert(tx, &id, &protection)));
+    recorded.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_reattached_wrappers_stop_keeps_its_recorded_alert() {
+    let fixture = Arc::new(Fixture::new().await);
+    let id = idle_agent(&fixture).await.plan.id;
+    let agents = &fixture.agents;
+    assert!(agents.record_agent_stop(&id, &load(), None).await.unwrap());
+    assert!(record_alert_of(&fixture, &id, &load()).await);
+    agents
+        .await_agent_restore(&*fixture.daemon, &id, load())
+        .await;
+
+    assert!(!record_alert_of(&fixture, &id, &load()).await);
+}
+
+#[tokio::test]
+async fn a_disk_stop_its_pause_recorded_first_is_the_protection_stop() {
+    let fixture = Arc::new(Fixture::new().await);
+    let id = idle_agent(&fixture).await.plan.id;
+    let agents = &fixture.agents;
+    assert!(record_alert_of(&fixture, &id, &critical_disk()).await);
+    assert_eq!(recorded(&fixture, &id).await, Some(critical_disk()));
+
+    assert!(!agents.record_agent_stop(&id, &load(), None).await.unwrap());
+    let mut reading = critical_disk();
+    if let shoal_protocol::agent_ends::EndCause::DiskSpace { free_bytes, .. } = &mut reading.cause {
+        *free_bytes = 1 << 20;
+    }
+    assert!(agents.record_agent_stop(&id, &reading, None).await.unwrap());
+    assert_eq!(recorded(&fixture, &id).await, Some(reading.clone()));
+    assert!(!record_alert_of(&fixture, &id, &reading).await);
+}
+
 #[tokio::test]
 async fn a_stop_request_cancels_the_recorded_stop() {
     let fixture = Arc::new(Fixture::new().await);
@@ -305,6 +363,7 @@ pub(super) fn samples() -> Vec<StoredStop> {
             reading: None,
         },
         between_turns: true,
+        alerted: true,
     }];
     let causes = shoal_protocol::test_support::end_causes::samples();
     let stops = causes
@@ -314,6 +373,7 @@ pub(super) fn samples() -> Vec<StoredStop> {
             execution_id: format!("cause-{at}").into(),
             cause,
             between_turns: false,
+            alerted: false,
         });
     samples.extend(stops);
     samples

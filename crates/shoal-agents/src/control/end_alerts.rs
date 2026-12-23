@@ -1,18 +1,15 @@
-//! Alerting the coordinator of a space, or the user without one, of its
-//! agent's stops and exits, as [`decide`] decides from what this module
-//! reads first.
+//! The alerts to the coordinator of a space, or the user without one, of
+//! its agent's stops and exits, as [`decide`] decides from what the writes
+//! that record them read.
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::agent_ends::EndCause;
+use shoal_protocol::space_names::SpaceSelector;
 
 pub mod decide;
 
-use super::{ProtectionExt as _, StoppedAgent};
-use crate::Agents;
-use crate::daemon::Daemon;
+use crate::executions::decide::Records;
 use crate::executions::decide::exit::AgentEnd;
-use crate::follow_ups::FollowUps;
-use crate::log;
+use crate::model::Protection;
 use decide::{End, Exit, Restore, SpaceState, Stop, StopEnd, Stopped};
 
 /// The alert to the coordinator, or the user, of `end`, how `agent`, which
@@ -45,79 +42,60 @@ pub(crate) fn exit_alert(
     decide::alert(&End::Exit(exit), state)
 }
 
-impl Agents {
-    /// Tell the coordinator, or the user, that protection stopped `agent`,
-    /// when [`decide::alert`] says so.
-    pub(super) async fn notify_protection_stop(&self, daemon: &dyn Daemon, agent: &StoppedAgent) {
-        let stopped = Stopped::of(&agent.protection.cause, agent.between_turns);
-        let space = self.shown_space(&agent.workspace_id);
-        let stop = Stop {
-            agent: &agent.name,
-            execution: &agent.id,
-            space: &space,
-            protection: &agent.protection,
-            stopped,
-            restore: self.restore_of(agent),
-            handoff_saved: agent.handoff_saved,
-        };
-        let waits_matter = stopped == Stopped::BetweenTurns;
-        let state = self
-            .ended_in(daemon, &agent.workspace_id, waits_matter)
-            .await;
-        let (name, id) = (&agent.workspace, &agent.workspace_id);
-        self.send_end_alert(daemon, name, id, &End::Stop(stop), state)
-            .await;
-    }
+/// The pause of an agent, as the write that records it reads it.
+pub(crate) struct Pause<'a> {
+    pub agent: &'a crate::agent::Agent,
+    pub execution: &'a ExecutionId,
+    pub space: &'a SpaceSelector,
+    /// What the store and the daemon hold of its execution.
+    pub records: &'a Records,
+    /// Whether the agent's tool resumes a session.
+    pub resume: bool,
+    /// Whether `[overload.recovery]` restores what load stopped.
+    pub recovery: bool,
+    /// Whether protection tried to save the agent's handoff before the stop
+    /// reached its wrapper, as it does for every stop but a disk stop, whose
+    /// signal does not wait for it.
+    pub handoff_tried: bool,
+}
 
-    /// How the stopped `agent` comes back, under the config in effect.
-    fn restore_of(&self, agent: &StoppedAgent) -> Restore {
-        let recovery = self.config.current().machine.overload.recovery.enabled;
-        if !agent.recorded {
-            Restore::Unrecorded
-        } else if !agent.recover {
-            Restore::NoResumeCommand
-        } else if agent.protection.follows_overload_recovery() && !recovery {
-            Restore::RecoveryDisabled
-        } else {
-            Restore::Automatic
+/// The alert of the protection stop that `pause` ends, in a space in
+/// `state`, when [`decide::alert`] makes one.
+pub(crate) fn pause_alert(pause: &Pause<'_>, state: SpaceState) -> Option<decide::Alert> {
+    let (protection, restore) = paused_for(pause)?;
+    let stop = Stop {
+        agent: pause.agent,
+        execution: pause.execution,
+        space: pause.space,
+        protection: &protection,
+        stopped: Stopped::of(&protection.cause, protection.between_turns),
+        restore,
+        handoff_saved: !pause.handoff_tried || pause.records.saved.holds_agent(),
+    };
+    decide::alert(&End::Stop(stop), state)
+}
+
+/// The protection stop that `pause` ends, with how its agent comes back. A
+/// stop the store could not record arrives as the stop request it sent.
+fn paused_for(pause: &Pause<'_>) -> Option<(Protection, Restore)> {
+    if let Some(protection) = pause.records.protection() {
+        let restore = Restore::of(&protection, pause.resume, pause.recovery);
+        return Some((protection, restore));
+    }
+    match pause.records.stop_request()?.cause {
+        EndCause::Unrecorded { cause } => {
+            let protection = Protection {
+                cause: *cause,
+                between_turns: false,
+            };
+            Some((protection, Restore::Unrecorded))
         }
+        _ => None,
     }
+}
 
-    /// What the space `id` records as its agent stops or exits, reading
-    /// what it waits on only where `waits_matter`. What cannot be read
-    /// counts as neither done nor waiting, so the alert goes.
-    async fn ended_in(&self, daemon: &dyn Daemon, id: &SpaceId, waits_matter: bool) -> SpaceState {
-        let done = (daemon.completions().completion(id).await)
-            .map(|completion| completion.is_some())
-            .unwrap_or_else(|error| {
-                log!("completion of {id} unavailable to its agent's end alert: {error:#}");
-                false
-            });
-        let waits = !done
-            && waits_matter
-            && (self.space_waits(daemon, id).await).unwrap_or_else(|error| {
-                log!("what {id} waits on unavailable to its agent's end alert: {error:#}");
-                false
-            });
-        SpaceState { done, waits }
-    }
-
-    /// Send the alert `end` makes in a space in `state` about the space `id`,
-    /// named `name`, if [`decide::alert`] makes one.
-    async fn send_end_alert(
-        &self,
-        daemon: &dyn Daemon,
-        name: &SpaceName,
-        id: &SpaceId,
-        end: &End<'_>,
-        state: SpaceState,
-    ) {
-        if let Some(alert) = decide::alert(end, state) {
-            self.follow_up(
-                daemon,
-                FollowUps::notify_space(name, id, alert.kind, alert.message),
-            )
-            .await;
-        }
-    }
+/// Whether the alert of `protection`'s stop reads what the space waits on,
+/// as one of an agent idle between turns does.
+pub(crate) fn reads_waits(protection: &Protection) -> bool {
+    Stopped::of(&protection.cause, protection.between_turns) == Stopped::BetweenTurns
 }

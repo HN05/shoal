@@ -135,12 +135,6 @@ async fn an_idle_agent_the_user_is_away_from_sleeps_seconds_after_its_turn() {
         .await
         .unwrap();
     assert_eq!(record.turn, Some(AgentState::Idle));
-    let notifications = manager.notifications.list(false, 10).await.unwrap();
-    let stopped: Vec<_> = notifications
-        .iter()
-        .filter(|event| event.kind == AlertKind::AgentStopped)
-        .collect();
-    assert_eq!(stopped.len(), 1);
 }
 
 #[tokio::test]
@@ -502,13 +496,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
         waiting
             .iter()
             .any(|message| message.message == shoal_agents::queue::blockers::STOPPED_BLOCKED)
-    );
-    // Its stop notifies no one: the space's blocking does.
-    let notifications = manager.notifications.list(false, 10).await.unwrap();
-    assert!(
-        !notifications
-            .iter()
-            .any(|event| event.kind == AlertKind::AgentStopped)
     );
     // Its waiting restore keeps the workspace from cleanup, unlike an idle
     // agent's, even with no update left waiting for it.

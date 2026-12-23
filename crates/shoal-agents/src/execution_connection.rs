@@ -6,7 +6,6 @@ use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::{Tier, TrackedAgent};
 use shoal_protocol::launches::LaunchSource;
 use shoal_protocol::slow_units::UnitKind;
@@ -37,15 +36,12 @@ use crate::protocol::ErrorCode;
 use crate::protocol::ExecutionEvent;
 use crate::protocol::Reattach;
 use crate::protocol::Response;
-use crate::protocol::ScopeMemory;
-use crate::saved_agents::pauses::Ending;
 use crate::state::ExecutionState;
 use keepalive::keeping_alive;
 use registration::Registered;
 use relay::LastEvent;
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::events::AgentEvent;
-use shoal_daemon_base::events::EventKind;
 use shoal_protocol::space_names::SpaceSelector;
 
 pub use crate::executions::decide::Exit;
@@ -443,38 +439,6 @@ async fn register_again(
     }
 }
 
-/// What a wrapper's pause reported, with the cause of the stop the daemon
-/// sent it, if any.
-struct RecordedPause {
-    reported: Option<ScopeMemory>,
-    ended: Option<Ending>,
-    sent: Option<EndCause>,
-}
-
-/// Record that `agent`, which `execution` ran in `space`, stopped as its
-/// wrapper's `pause` reports. The signal that ended its session stopped it
-/// whatever the daemon sent, and an OOM kill counts toward its backoff.
-async fn record_pause(
-    agents: &Agents,
-    space: &SpaceId,
-    execution: &ExecutionId,
-    agent: &TrackedAgent,
-    pause: RecordedPause,
-) {
-    let oom_kills = pause.reported.map_or(0, |memory| memory.oom_kills);
-    let ended = pause.ended.map(|ending| ending.cause(oom_kills));
-    if ended == Some(EndCause::OomKill) {
-        agents.count_oom_kill(space, execution).await;
-    }
-    let stopped = AgentEvent {
-        oom_kills,
-        cause: ended.or(pause.sent),
-        ..agent_event(agent, execution, None)
-    };
-    let kind = EventKind::AgentStopped;
-    shoal_daemon_base::events::record_agent(&agents.store, space, kind, stopped).await;
-}
-
 fn agent_event(agent: &TrackedAgent, id: &ExecutionId, exit_code: Option<i32>) -> AgentEvent {
     AgentEvent {
         name: agent.name.clone(),
@@ -507,6 +471,7 @@ pub mod controls;
 mod finish;
 mod job_tokens;
 mod keepalive;
+mod pause;
 mod records;
 pub mod registration;
 mod relay;

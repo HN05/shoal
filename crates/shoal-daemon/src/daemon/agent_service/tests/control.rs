@@ -8,12 +8,11 @@ use crate::daemon::{
 use crate::model::PortRequest;
 use crate::model::Protection;
 use crate::model::Space;
-use crate::{daemon::notifications::AlertKind, state::WorkspaceState};
+use crate::state::WorkspaceState;
 use futures_util::FutureExt;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::Selector;
 use std::time::Duration;
 
 #[tokio::test]
@@ -226,7 +225,7 @@ async fn agent_exit_wakes_cleanup_for_completed_workspace() {
 }
 
 #[tokio::test]
-async fn overload_notifications_explain_recovery_policy_and_missing_records() {
+async fn an_overload_stop_saves_its_load_handoff_under_each_recovery_policy() {
     let (root, manager) = manager().await;
     let repo = repository(root.path(), "repo");
     let repo = manager
@@ -238,11 +237,7 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
         .create_workspace(&repo.id, "agent".into(), None, None, None)
         .await
         .unwrap();
-    for (recover, enabled, expected) in [
-        (false, true, "resume_command"),
-        (true, false, "disabled"),
-        (true, true, "healthy"),
-    ] {
+    for (recover, enabled) in [(false, true), (true, false), (true, true)] {
         let mut config = crate::config::Config::default();
         config.machine.overload.recovery.enabled = enabled;
         manager.publish_config(config);
@@ -300,20 +295,6 @@ async fn overload_notifications_explain_recovery_policy_and_missing_records() {
             .forget_saved_for_test(&*manager, std::slice::from_ref(id)))
         .await
         .unwrap();
-        let events = manager.notifications.list(false, 1).await.unwrap();
-        assert!(
-            events[0].message.contains(expected),
-            "{}",
-            events[0].message
-        );
-        assert!(
-            events[0].message.contains(&format!(
-                "shoal resume {} --execution {id}",
-                Selector::from(workspace.number)
-            )),
-            "{}",
-            events[0].message
-        );
         assert_eq!(
             manager.agents.agent_overload(id).await,
             Some(Protection::load(crate::daemon::overload::Pressure::Memory(
@@ -509,16 +490,6 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
     assert_eq!(
         std::fs::read_to_string(workspace.path.join("unfinished")).unwrap(),
         "work in progress"
-    );
-    let notifications = manager.notifications.list(false, 10).await.unwrap();
-    assert_eq!(notifications.len(), 1);
-    assert_eq!(notifications[0].kind, AlertKind::AgentStopped);
-    assert!(
-        notifications[0]
-            .message
-            .contains("second: critical memory pressure"),
-        "{}",
-        notifications[0].message
     );
     // Already stopping and disconnected agents cannot be selected again.
     drop(first.stop);

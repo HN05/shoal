@@ -647,6 +647,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "alerted": {
+      "type": "boolean"
+    },
     "between_turns": {
       "type": "boolean"
     },

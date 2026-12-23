@@ -9,6 +9,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
 use crate::agent::Agent;
+use crate::control::ProtectionExt as _;
 use crate::model::Protection;
 
 /// What the space of an agent that stopped or exited records then.
@@ -69,6 +70,21 @@ pub enum Restore {
     NoResumeCommand,
     /// Only by `shoal resume`: `[overload.recovery]` is off for a load stop.
     RecoveryDisabled,
+}
+
+impl Restore {
+    /// How an agent whose recorded stop is `protection` comes back: by
+    /// itself when its tool can `resume` a session and, for a stop that
+    /// follows it, the overload policy's `recovery` is on.
+    pub fn of(protection: &Protection, resume: bool, recovery: bool) -> Self {
+        if !resume {
+            Self::NoResumeCommand
+        } else if protection.follows_overload_recovery() && !recovery {
+            Self::RecoveryDisabled
+        } else {
+            Self::Automatic
+        }
+    }
 }
 
 /// A protection stop of an agent.

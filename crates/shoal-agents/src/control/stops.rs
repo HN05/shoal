@@ -50,6 +50,10 @@ pub(crate) struct StoredStop {
     cause: EndCause,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     between_turns: bool,
+    /// Whether a pause of the agent recorded the stop's alert, which a
+    /// pause its reattached wrapper reports again does not repeat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    alerted: bool,
 }
 
 impl OfExecution for StoredStop {
@@ -68,6 +72,7 @@ impl StoredStop {
             execution_id: execution_id.clone(),
             cause,
             between_turns,
+            alerted: false,
         }
     }
 
@@ -170,7 +175,9 @@ fn idle_in_turn(state: &State, id: &ExecutionId, between: Between) -> bool {
 /// Record that `protection` stops the agent of execution `id` at its
 /// space's current turn generation, unless a stop of it is recorded
 /// already, or one chosen `between` turns finds that no longer holds.
-/// Whether it was recorded.
+/// Whether it was recorded. A disk stop reaches the wrapper before
+/// protection records it, so the disk stop its pause recorded with its
+/// alert, under an earlier free-space reading, counts as this one.
 pub fn insert(
     db: &Write<'_>,
     id: &ExecutionId,
@@ -182,17 +189,51 @@ pub fn insert(
     {
         return Ok(false);
     }
-    if recorded(&db.state(), id) {
-        return Ok(false);
+    if let Some(stop) = db.state().get::<StopKind>(&Key::new(id.as_str())) {
+        let paused_first = stop.alerted
+            && matches!(stop.cause, EndCause::DiskSpace { .. })
+            && matches!(protection.cause, EndCause::DiskSpace { .. });
+        if paused_first {
+            set(db, id, protection);
+        }
+        return Ok(paused_first);
     }
     db.put(&StopWriter::new(), StoredStop::of(id, protection));
     Ok(true)
 }
 
 /// Record that `protection` stopped the agent of execution `id`, as its
-/// reattaching wrapper reports it, in place of the stop recorded before.
+/// reattaching wrapper reports it, in place of the stop recorded before,
+/// whose alert stays recorded.
 fn set(tx: &Write<'_>, id: &ExecutionId, protection: &Protection) {
-    tx.put(&StopWriter::new(), StoredStop::of(id, protection));
+    let alerted = alerted(&tx.state(), id);
+    let stop = StoredStop {
+        alerted,
+        ..StoredStop::of(id, protection)
+    };
+    tx.put(&StopWriter::new(), stop);
+}
+
+/// Whether the alert of the stop recorded for execution `id` is recorded.
+fn alerted(state: &State, id: &ExecutionId) -> bool {
+    (state.get::<StopKind>(&Key::new(id.as_str()))).is_some_and(|stop| stop.alerted)
+}
+
+/// Record that the pause of the agent of execution `id` recorded the alert
+/// of its stop for `protection`, recording the stop where protection has
+/// yet to, as for a disk stop that reaches the wrapper first. Whether no
+/// pause recorded it before.
+pub(crate) fn record_alert(tx: &Write<'_>, id: &ExecutionId, protection: &Protection) -> bool {
+    if alerted(&tx.state(), id) {
+        return false;
+    }
+    let protection = get(&tx.state(), id).unwrap_or_else(|| protection.clone());
+    let stop = StoredStop {
+        alerted: true,
+        ..StoredStop::of(id, &protection)
+    };
+    tx.put(&StopWriter::new(), stop);
+    true
 }
 
 /// Forget the stop recorded for execution `id`.
@@ -332,13 +373,13 @@ impl Agents {
     /// its `handoff` first, so a wrapper terminated before it reports the
     /// stop can still be resumed. A daemon update waits while the handoff
     /// awaits the wrapper's pause. A stop that another stop overtakes leaves
-    /// the handoff to it. Whether the handoff was saved.
+    /// the handoff to it.
     pub async fn deliver_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
         handoff: Handoff<'_>,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         let stopping = (self.executions)
             .with_agent(id, |agent| {
                 anyhow::ensure!(agent.running(), "{} is already stopping", agent.name);
@@ -361,7 +402,7 @@ impl Agents {
             .await
             .unwrap_or(Sent::Disconnected);
         match sent {
-            Sent::Delivered => Ok(saved),
+            Sent::Delivered => Ok(()),
             Sent::Overtaken(name) => anyhow::bail!("{name} is already stopping"),
             Sent::Disconnected => {
                 if saved {

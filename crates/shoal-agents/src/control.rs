@@ -832,7 +832,7 @@ impl Agents {
             (true, true) => AgentStop::Raced,
             (true, false) => AgentStop::NotStopped,
         };
-        self.settle_stops(daemon, &stopped).await;
+        self.settle_stops(&stopped);
         outcome
     }
 
@@ -886,7 +886,7 @@ impl Agents {
             }
             turns = self.protection_turns().await;
         }
-        self.settle_stops(daemon, &stopped).await;
+        self.settle_stops(&stopped);
         stopped
     }
 
@@ -939,14 +939,10 @@ impl Agents {
         (stopped, raced)
     }
 
-    /// Start a new recovery epoch after protection `stopped` agents, and
-    /// tell their coordinators.
-    async fn settle_stops(&self, daemon: &dyn Daemon, stopped: &[StoppedAgent]) {
+    /// Start a new recovery epoch after protection `stopped` agents.
+    fn settle_stops(&self, stopped: &[StoppedAgent]) {
         if !stopped.is_empty() {
             self.overload_recovery.reset();
-        }
-        for agent in stopped {
-            self.notify_protection_stop(daemon, agent).await;
         }
     }
 
@@ -991,7 +987,7 @@ impl Agents {
             turn: turn.generation,
             interacted,
         });
-        let mut stopped = self.stop_target(id, protection, turn).await?;
+        let stopped = self.stop_target(id, protection, turn).await?;
         // Nothing presses an idle stop, so it waits for a record that
         // restores the agent.
         let handoff = stops::Handoff {
@@ -1001,10 +997,7 @@ impl Agents {
             required: protection.is_idle(),
         };
         match (self.decide_stop(daemon, id, &stopped.protection, between, handoff)).await {
-            Ok(saved) => {
-                stopped.handoff_saved = saved;
-                Some(stopped)
-            }
+            Ok(()) => Some(stopped),
             // Load and disk space press, so a store that cannot record the
             // stop, as on a full disk, does not keep the agent running.
             Err(error) if error.is::<stops::Unrecorded>() && !protection.is_idle() => {
@@ -1024,7 +1017,7 @@ impl Agents {
     async fn stop_unrecorded(
         &self,
         daemon: &dyn crate::daemon::Daemon,
-        mut stopped: StoppedAgent,
+        stopped: StoppedAgent,
         error: &anyhow::Error,
     ) -> Option<StoppedAgent> {
         let (name, cause) = (&stopped.name, &stopped.protection.cause);
@@ -1045,10 +1038,7 @@ impl Agents {
             asked => asked,
         };
         match asked {
-            Ok(true) => {
-                stopped.recorded = false;
-                Some(stopped)
-            }
+            Ok(true) => Some(stopped),
             Ok(false) => None,
             Err(error) => {
                 log!("{name} not stopped for {cause}: {error:#}");
@@ -1070,10 +1060,6 @@ impl Agents {
                 name: agent.name.clone(),
                 workspace: agent.workspace.clone(),
                 workspace_id: agent.workspace_id.clone(),
-                recover: agent.recover,
-                recorded: true,
-                handoff_saved: false,
-                between_turns: turn == Some(AgentState::Idle),
                 protection: restored_after(protection, turn),
             })
             .await
@@ -1084,7 +1070,7 @@ impl Agents {
     /// the record when it cannot be delivered. Only the stop recorded saves
     /// a handoff, so one that loses leaves the winner's. The runs of its
     /// space outlive the clients it ran to follow them, and a delivered
-    /// stop sends it the results it missed. Whether the handoff was saved.
+    /// stop sends it the results it missed.
     async fn decide_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1092,7 +1078,7 @@ impl Agents {
         protection: &Protection,
         between: Option<stops::Between>,
         handoff: stops::Handoff<'_>,
-    ) -> anyhow::Result<bool> {
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.record_agent_stop(id, protection, between).await?,
             "it is stopped already or no longer idle in the turn it was chosen in"
@@ -1101,7 +1087,7 @@ impl Agents {
         let kept = self.keep_runs_for_stop(id).await;
         let delivered = self.deliver_stop(daemon, id, handoff).await;
         match delivered {
-            Ok(_) => self.send_missed_results(daemon, id).await,
+            Ok(()) => self.send_missed_results(daemon, id).await,
             Err(_) => {
                 self.release_runs(kept).await;
                 self.forget_agent_stop(id).await;
@@ -1156,20 +1142,13 @@ pub struct StoppedAgent {
     pub name: crate::agent::Agent,
     pub workspace: SpaceName,
     workspace_id: SpaceId,
-    recover: bool,
-    /// Whether the store recorded its stop, without which it has no
-    /// automatic restore.
-    recorded: bool,
-    handoff_saved: bool,
-    /// Whether it was idle between turns, with nothing to do until an update.
-    between_turns: bool,
     /// What its automatic restore waits for.
     protection: Protection,
 }
 
 /// The `protection` an agent stopped in `turn` restores after: one stopped
 /// between turns has nothing to do until what its cause names then.
-fn restored_after(protection: &Protection, turn: Option<AgentState>) -> Protection {
+pub(crate) fn restored_after(protection: &Protection, turn: Option<AgentState>) -> Protection {
     Protection {
         between_turns: protection.between_turns || turn == Some(AgentState::Idle),
         ..protection.clone()

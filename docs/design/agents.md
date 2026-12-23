@@ -83,14 +83,23 @@ because disconnection determines whether to wake the queue.
 
 For each effect, decide what happens if the daemon dies before delivery.
 Cleanup retries lease release and [usage](usage.md#when-sessions-are-read)
-catches up at startup. A protection notice can be lost after sending the
-stop to the wrapper. Keep the cause visible in status independently.
+catches up at startup.
 
 ### Alerts in the agents' writes
 
 Record an alert in the same transaction as the change it reports, such
-as a launch failure or an agent exit. Route it against that snapshot so
-a crash cannot leave a committed change without its alert.
+as a launch failure, an agent exit or a protection stop's pause. Route it
+against that snapshot so a crash cannot leave a committed change without
+its alert.
+
+A protection stop alerts with the wrapper's report that its agent paused,
+so a stop that never reaches its wrapper alerts no one. The pause's write
+marks the stop's record alerted, and a wrapper that reattaches to the next
+daemon and reports its pause again sends no second alert. A disk stop
+reaches the wrapper before protection records it, since a full disk may
+refuse that record. Its pause's write records the stop alerted, and
+protection takes that record as its own. A stop the store could not
+record alerts through its stop request, which no record marks.
 
 ## What orders agents' work
 

@@ -167,7 +167,10 @@ fn duplicate_disk_stop(phase: &decide::Phase, records: &Records) -> bool {
             .is_some_and(|stop| matches!(stop.cause, EndCause::DiskSpace { .. }))
 }
 
-fn apply_disk_stop(records: &mut Records, protection: crate::model::Protection) {
+/// Have `records` hold the disk stop `protection` that the relay sends
+/// agents before protection records it, as a full disk may refuse that
+/// record.
+pub(super) fn apply_disk_stop(records: &mut Records, protection: crate::model::Protection) {
     if records.stop_request().is_some() || records.restarting() {
         return;
     }

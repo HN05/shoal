@@ -201,8 +201,9 @@ A stop alerts when:
 - the agent has no automatic restore, such as when the store could not record
   its stop.
 
-A stop for a turn retry, for a blocked space or by `shoal restart` alerts no
-one. A blocked space's notice already told its coordinator.
+A stop alerts once the agent's wrapper reports that the agent paused, so a
+stop that never reaches the agent alerts no one. A stop for a turn retry, for
+a blocked space or by `shoal restart` alerts no one. A blocked space's notice already told its coordinator.
 
 An exit alerts with its code, or with a note to run `shoal stop` when it left
 processes behind or disconnected, and counts OOM kills. A chat's clean exit

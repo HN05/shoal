@@ -241,7 +241,6 @@ impl Agents {
             if agent.protection.is_blocked() {
                 self.leave_blocked_message(daemon, agent).await;
             }
-            self.notify_protection_stop(daemon, agent).await;
         }
     }
 

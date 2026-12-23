@@ -1,5 +1,6 @@
 [
   {
+    "alerted": true,
     "between_turns": true,
     "cause": {
       "kind": "pressure",

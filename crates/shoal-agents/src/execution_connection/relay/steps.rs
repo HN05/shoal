@@ -4,7 +4,8 @@ use anyhow::Result;
 use shoal_core::ai::SkillDirectory;
 
 use super::Steps;
-use crate::execution_connection::{RecordedPause, record_pause, register_again, start};
+use crate::execution_connection::pause::{self, RecordedPause};
+use crate::execution_connection::{register_again, start};
 use crate::execution_recovery::{self, Resumes};
 use crate::executions::decide::{self, Event, Hold, StartedChild, Step};
 use crate::places::ExecutionPlace;
@@ -136,11 +137,8 @@ impl Steps<'_, '_> {
     }
 
     /// Record that the agent stopped as its wrapper's `pause` reports.
-    async fn record_pause(&self, pause: RecordedPause) {
-        let (space, id) = (self.restore.workspace_id, self.restore.execution_id);
-        if let Some(tracked) = &self.execution.agent {
-            record_pause(self.agents, space, id, tracked, pause).await;
-        }
+    async fn record_pause(&self, paused: RecordedPause) {
+        pause::record_pause(self.agents, self.daemon, self.execution, paused).await;
     }
 
     /// Save the paused agent for what `halt` paused it for.

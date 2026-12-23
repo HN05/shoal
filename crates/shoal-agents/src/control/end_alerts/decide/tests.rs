@@ -152,6 +152,27 @@ fn a_stop_mid_turn_names_a_disabled_recovery() {
 }
 
 #[test]
+fn a_recorded_stop_restores_automatically_only_with_a_resume_command() {
+    let load = Protection::load(Pressure::Memory(
+        shoal_protocol::test_support::pressure::IN_USE,
+    ));
+    let idle = Protection::idle(EndCause::IdleSleep);
+    let restores = [
+        Restore::of(&load, false, true),
+        Restore::of(&load, true, false),
+        Restore::of(&idle, true, false),
+        Restore::of(&load, true, true),
+    ];
+    let expected = [
+        Restore::NoResumeCommand,
+        Restore::RecoveryDisabled,
+        Restore::Automatic,
+        Restore::Automatic,
+    ];
+    assert_eq!(restores, expected);
+}
+
+#[test]
 fn a_stop_tells_of_an_unsaved_handoff() {
     let (agent, execution, space) = (agent(), EXECUTION.into(), SpaceSelector::from("7"));
     let load = Protection::load(Pressure::Memory(

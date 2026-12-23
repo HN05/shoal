@@ -46,7 +46,7 @@ INSERT INTO executions(id,space_id,state,record) VALUES ('cause-40','space-0','r
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-41','space-0','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-42','space-0','running','{}');
 INSERT INTO executions(id,space_id,state,record) VALUES ('cause-23','space-0','running','{}');
-INSERT INTO agent_stops(execution_id,record) VALUES ('agent','{"between_turns":true,"cause":{"kind":"pressure","load":"memory"}}');
+INSERT INTO agent_stops(execution_id,record) VALUES ('agent','{"alerted":true,"between_turns":true,"cause":{"kind":"pressure","load":"memory"}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-0','{"cause":{"kind":"idle_sleep"}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-1','{"cause":{"kind":"making_room"}}');
 INSERT INTO agent_stops(execution_id,record) VALUES ('cause-2','{"cause":{"kind":"blocked"}}');
