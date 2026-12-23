@@ -115,6 +115,9 @@ pub struct AgentEnd {
     pub oom_kills: u64,
     /// The protection stop it ended after, whose restore it awaited.
     pub stop: Option<ProtectionEnd>,
+    /// A removal Shoal announces asked it to stop, whether it ended for that
+    /// stop or exited before the stop reached it.
+    pub announced_removal: bool,
 }
 
 /// Whether an agent stopped or exited.
@@ -194,6 +197,8 @@ pub fn exit(
             restore_cancelled: ending.restore_cancelled.clone(),
             recovery_record: restorable && session != Some(Session::KeepLast),
         }),
+        announced_removal: (records.records.stop_request())
+            .is_some_and(|stop| stop.announces_removal()),
     });
     ExitDecision {
         // A restore ends when its wrapper finishes. One that lost its

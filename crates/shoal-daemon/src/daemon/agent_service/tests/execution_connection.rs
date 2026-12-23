@@ -843,6 +843,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
 }
 
 mod registration;
+mod removals;
 mod restart_steps;
 mod restarts;
 
@@ -922,6 +923,16 @@ async fn running_agent_from(
         .create_workspace(&repo.id, "agent".into(), None, None, None)
         .await
         .unwrap();
+    running_agent_in(manager, workspace, record, claimed).await
+}
+
+/// A running agent in `workspace`, restored as [`running_agent_from`] says.
+async fn running_agent_in(
+    manager: &Arc<Manager>,
+    workspace: crate::model::Workspace,
+    record: Option<&str>,
+    claimed: bool,
+) -> RunningAgent {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();

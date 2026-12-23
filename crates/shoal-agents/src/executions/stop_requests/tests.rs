@@ -4,7 +4,8 @@ use super::*;
 use crate::state::ExecutionState;
 
 /// The rows the pin stores: each kind of save, a stop within the
-/// hand-overs, one that keeps the agent's place, and a stop for each cause.
+/// hand-overs, one that keeps the agent's place, a stop for each cause and an
+/// announced removal's.
 pub(super) fn samples() -> Vec<StoredStopRequest> {
     let mut requests = vec![
         StopRequest::manual(),
@@ -19,6 +20,7 @@ pub(super) fn samples() -> Vec<StoredStopRequest> {
             .into_iter()
             .map(|cause| StopRequest::requested(cause, Save::Everything)),
     );
+    requests.push(StopRequest::restorable_removal().announced());
     (requests.iter().enumerate())
         .map(|(at, request)| StoredStopRequest::of(&format!("stop-{at}").into(), request))
         .collect()
@@ -35,6 +37,7 @@ fn a_recorded_stop_request_reads_back_as_it_was_asked() {
         StopRequest::restorable_removal(),
         StopRequest::shutdown(EndCause::DaemonStop),
         StopRequest::handoff(),
+        StopRequest::removal().announced(),
     ] {
         put(&db, &"a".into(), &request);
         assert_eq!(get(&db.state(), &"a".into()), Some(request));

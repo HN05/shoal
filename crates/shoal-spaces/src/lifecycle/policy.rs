@@ -64,6 +64,8 @@ pub enum Removal<'a> {
         moved: Option<&'a BTreeMap<SpaceId, CheckpointNumber>>,
         lives_on: bool,
         handovers: HandoverHold,
+        /// Shoal announces the removal this one is part of.
+        announced: bool,
     },
     Converted {
         to: ConvertedTo<'a>,
@@ -105,6 +107,7 @@ impl<'a> Removal<'a> {
             refuse_holds: self.refuses_holds(),
             confirmed: self.confirmed_children(),
             cause: self.root_cause(),
+            announced: self.ends_announced(),
         })
     }
 
@@ -301,6 +304,24 @@ impl<'a> Removal<'a> {
             moved: self.moved(),
             lives_on: self.lives_on(),
             handovers: self.handover_hold(),
+            announced: self.ends_announced(),
+        }
+    }
+
+    /// Shoal announces this removal, or the one it is part of, so the ends
+    /// of the agents it stops need no alert of their own.
+    pub(super) fn ends_announced(self) -> bool {
+        match self {
+            Removal::Merged { .. }
+            | Removal::Completed { .. }
+            | Removal::UnderCompleted { .. }
+            | Removal::Deleted => true,
+            Removal::Parent { announced, .. } => announced,
+            Removal::Automatic { .. } => self.announces_children(),
+            Removal::Manual { .. }
+            | Removal::Retried { .. }
+            | Removal::Converted { .. }
+            | Removal::ForAll => false,
         }
     }
 

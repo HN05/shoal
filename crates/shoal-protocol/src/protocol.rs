@@ -95,7 +95,7 @@ pub use places::PlaceMethod;
 pub use ports::PortMethod;
 pub use queue::{BlockerDone, QueueMethod, RetryStart};
 pub use recovery::{RecoveryMethod, SavedPiece};
-pub use removal::{HeldPackageOf, QueuedLaunches, RemovalMethod, UntrackedProcesses};
+pub use removal::{Above, HeldPackageOf, QueuedLaunches, RemovalMethod, UntrackedProcesses};
 pub use repositories::RepositoryMethod;
 pub use request::{Envelope, Lifetime, Method, Operation, Reattachment, Request, name_of};
 pub use resources::ResourceMethod;

@@ -191,6 +191,7 @@ fn exit(worktree: bool, exit_code: Option<i32>, complete: bool) -> Exit<'static>
         complete,
         oom_kills: 0,
         stop: None,
+        announced_removal: false,
     }
 }
 
@@ -233,6 +234,21 @@ fn an_exit_counts_the_oom_kills() {
 fn a_chats_clean_exit_alerts_no_one() {
     let clean = exit(false, Some(0), true);
     assert_eq!(alert(&End::Exit(clean), idle()), None);
+}
+
+#[test]
+fn no_end_an_announced_removal_asked_for_alerts() {
+    let killed = |exit_code, complete| Exit {
+        announced_removal: true,
+        ..exit(true, exit_code, complete)
+    };
+    for removed in [
+        killed(Some(143), true),
+        killed(Some(0), false),
+        killed(None, false),
+    ] {
+        assert_eq!(alert(&End::Exit(removed), idle()), None);
+    }
 }
 
 #[test]

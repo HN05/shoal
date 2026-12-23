@@ -161,6 +161,7 @@ async fn a_hold_keeps_a_chat_until_it_is_released() {
         moved: None,
         lives_on: false,
         handovers: crate::stops::HandoverHold::Free,
+        announced: false,
     };
     let Err(refused) = manager
         .spaces

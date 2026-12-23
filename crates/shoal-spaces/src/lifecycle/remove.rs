@@ -21,6 +21,7 @@ use anyhow::{Context, Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::protocol::Above;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::CommitId;
 use shoal_store::Read;
@@ -195,16 +196,17 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        (cause, refuse_holds): (EventCause, bool),
+        (above, refuse_holds): (Above, bool),
         confirmed: Option<&[SpaceId]>,
     ) -> Result<RemovalResult> {
         let removal = Removal::Parent {
-            cause,
+            cause: above.cause,
             refuse_holds,
             confirmed,
             moved: None,
             lives_on: false,
             handovers: HandoverHold::Free,
+            announced: above.announced,
         };
         self.remove_requested(daemon, selector, removal).await
     }
@@ -667,6 +669,10 @@ impl Spaces {
         .within(removal.handover_hold());
         let request = match removal.keeps_agents_place() {
             true => request.keeping_place(),
+            false => request,
+        };
+        let request = match removal.ends_announced() {
+            true => request.announced(),
             false => request,
         };
         (self.stop_space_agent(daemon, space, removal.stop_policy(), &request)).await

@@ -27,6 +27,9 @@ pub struct StopRequest {
     /// The agent continues in the place it ran in, which its wrapper keeps
     /// for the agent's rerun.
     pub keeps_place: bool,
+    /// Shoal announces the removal that asked the stop, so the agent's end
+    /// needs no alert of its own.
+    pub announced: bool,
 }
 
 /// Whether a stop runs within a hold of the conversions' hand-overs, as the
@@ -60,6 +63,7 @@ impl StopRequest {
             save,
             handovers: HandoverHold::Free,
             keeps_place: false,
+            announced: false,
         }
     }
 
@@ -147,6 +151,19 @@ impl StopRequest {
     /// its agents.
     pub fn restorable_removal() -> Self {
         Self::requested(EndCause::Removal, Save::RemovedAgents)
+    }
+
+    /// This stop of a removal Shoal announces.
+    pub fn announced(self) -> Self {
+        Self {
+            announced: true,
+            ..self
+        }
+    }
+
+    /// Whether a removal Shoal announces asked the stop.
+    pub fn announces_removal(&self) -> bool {
+        self.cause == EndCause::Removal && self.announced
     }
 
     /// Whether the stop is a removal whose removal record keeps the agents.

@@ -39,6 +39,15 @@ pub enum HeldPackageOf {
     Move(MoveTicket),
 }
 
+/// The removal of a space on another machine that takes the spaces below it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Above {
+    pub cause: crate::model::EventCause,
+    /// Shoal announces it, so the ends of the agents it stops need no alert.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub announced: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RemovalMethod {
@@ -77,10 +86,10 @@ pub enum RemovalMethod {
         /// above it on another machine came from a space's process.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep_user_holds: bool,
-        /// The cause of the removal of the space above it on another
-        /// machine, which records this removal as its child.
+        /// The removal of the space above it on another machine, which
+        /// records this removal as its child.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        above: Option<crate::model::EventCause>,
+        above: Option<Above>,
     },
     /// Remove `space` as `RemoveSpace` does, answering once removal has
     /// reserved it and passed its checks. The rest goes on in the

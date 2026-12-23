@@ -15,6 +15,7 @@ struct Decisions {
     skips_stalled: bool,
     discards_archived_files: bool,
     announces_children: bool,
+    ends_announced: bool,
     inspection: InspectionPolicy,
     stop_policy: StopPolicy,
     keeps_agents_place: bool,
@@ -47,6 +48,7 @@ fn decide(removal: Removal<'_>) -> Decisions {
         skips_stalled: removal.skips_stalled(),
         discards_archived_files: removal.discards_archived_files(),
         announces_children: removal.announces_children(),
+        ends_announced: removal.ends_announced(),
         inspection: removal.inspection(),
         stop_policy: removal.stop_policy(),
         keeps_agents_place: removal.keeps_agents_place(),
@@ -153,6 +155,7 @@ impl Samples {
                 confirmed,
                 moved,
                 lives_on,
+                announced,
                 ..
             } => Removal::Parent {
                 cause,
@@ -161,6 +164,7 @@ impl Samples {
                 moved,
                 lives_on,
                 handovers: HandoverHold::Held,
+                announced,
             },
             removal => removal,
         }
@@ -174,6 +178,7 @@ impl Samples {
             moved: None,
             lives_on: false,
             handovers: HandoverHold::Free,
+            announced: !matches!(cause, EventCause::Manual | EventCause::Repository),
         }
     }
 }
@@ -209,6 +214,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         skips_stalled: true,
         discards_archived_files: false,
         announces_children: true,
+        ends_announced: true,
         inspection: InspectionPolicy::IncludeDirectoryProcesses,
         stop_policy: StopPolicy::ForRemoval,
         keeps_agents_place: false,
@@ -245,6 +251,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         skips_stalled: false,
         discards_archived_files: false,
         announces_children: false,
+        ends_announced: false,
         inspection: InspectionPolicy::IncludeDirectoryProcesses,
         stop_policy: StopPolicy::ForRemoval,
         keeps_agents_place: false,
@@ -272,6 +279,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         skips_stalled: true,
         discards_archived_files: false,
         announces_children: true,
+        ends_announced: true,
         inspection: InspectionPolicy::IncludeDirectoryProcesses,
         stop_policy: StopPolicy::RequireCompleteProof,
         keeps_agents_place: false,
@@ -299,6 +307,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         skips_stalled: false,
         discards_archived_files: true,
         announces_children: true,
+        ends_announced: true,
         inspection: InspectionPolicy::GitOnly,
         stop_policy: StopPolicy::ForRemoval,
         keeps_agents_place: false,
@@ -335,6 +344,23 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             },
             Decisions {
                 refuses_unpushed_commits: false,
+                ..completed.clone()
+            },
+        ),
+        (
+            "completed, marked done by hand",
+            Removal::Completed {
+                head: "abc",
+                integrated: false,
+                cause: EventCause::Manual,
+            },
+            Decisions {
+                cause: EventCause::Manual,
+                announces_children: false,
+                elsewhere: Some(Elsewhere {
+                    confirmed: None,
+                    cause: EventCause::Manual,
+                }),
                 ..completed.clone()
             },
         ),
@@ -459,6 +485,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 cause: EventCause::Manual,
                 waits_for_grace: false,
                 announces_children: false,
+                ends_announced: false,
                 elsewhere: Some(Elsewhere {
                     confirmed: None,
                     cause: EventCause::Manual,
@@ -480,6 +507,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 skips_stalled: true,
                 discards_archived_files: false,
                 announces_children: true,
+                ends_announced: true,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 stop_policy: StopPolicy::RequireCompleteProof,
                 keeps_agents_place: false,
@@ -513,6 +541,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 skips_stalled: true,
                 discards_archived_files: true,
                 announces_children: true,
+                ends_announced: true,
                 inspection: InspectionPolicy::GitOnly,
                 stop_policy: StopPolicy::ForRemoval,
                 keeps_agents_place: false,
@@ -541,6 +570,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 cause: EventCause::Manual,
                 skips_stalled: true,
                 announces_children: false,
+                ends_announced: false,
                 carried_through: true,
                 elsewhere: Some(Elsewhere {
                     confirmed: Some(samples.seen.clone()),
@@ -559,6 +589,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Decisions {
                 cause: EventCause::Idle,
                 skips_stalled: true,
+                ends_announced: false,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 worktree_ties: WorktreeTies::Programs,
                 carried_through: true,
@@ -583,11 +614,13 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 moved: Some(&samples.moved),
                 lives_on: true,
                 handovers: HandoverHold::Free,
+                announced: false,
             },
             Decisions {
                 ends_space: false,
                 refuses_holds: true,
                 announces_children: false,
+                ends_announced: false,
                 moved: true,
                 elsewhere: Some(Elsewhere {
                     confirmed: Some(samples.seen.clone()),
@@ -602,6 +635,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Decisions {
                 cause: EventCause::Repository,
                 announces_children: false,
+                ends_announced: false,
                 elsewhere: Some(Elsewhere {
                     confirmed: None,
                     cause: EventCause::Repository,
@@ -632,6 +666,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
+                ends_announced: false,
                 inspection: InspectionPolicy::GitOnly,
                 stop_policy: StopPolicy::ForRemoval,
                 keeps_agents_place: true,
@@ -662,6 +697,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
+                ends_announced: false,
                 inspection: InspectionPolicy::GitOnly,
                 stop_policy: StopPolicy::ForRemoval,
                 keeps_agents_place: true,
@@ -690,6 +726,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
+                ends_announced: false,
                 inspection: InspectionPolicy::GitOnly,
                 stop_policy: StopPolicy::ForRemoval,
                 keeps_agents_place: false,
@@ -719,7 +756,7 @@ fn each_kind_of_removal_decides_as_its_row_says() {
 }
 
 #[test]
-fn spaces_below_inherit_their_removals_holds_consent_and_move() {
+fn spaces_below_inherit_their_removals_holds_consent_move_and_announcement() {
     let samples = Samples::new();
     for (row, removal, _) in table(&samples) {
         let child = removal.of_child();
@@ -728,18 +765,21 @@ fn spaces_below_inherit_their_removals_holds_consent_and_move() {
                 child.refuses_holds(),
                 child.confirmed_children(),
                 child.moved(),
-                child.lives_on()
+                child.lives_on(),
+                child.ends_announced()
             ),
             (
                 removal.refuses_holds(),
                 removal.confirmed_children(),
                 removal.moved(),
-                removal.lives_on()
+                removal.lives_on(),
+                removal.ends_announced()
             ),
             "{row}"
         );
         if let Some(below) = removal.below_elsewhere() {
             assert_eq!(below.refuse_holds, removal.refuses_holds(), "{row}");
+            assert_eq!(below.announced, removal.ends_announced(), "{row}");
         }
     }
 }

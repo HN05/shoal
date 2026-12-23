@@ -256,7 +256,11 @@ An exit alerts with its code, or with a note to run `shoal stop` when it left
 processes behind or disconnected, and counts OOM kills. A chat's clean exit
 alerts no one, since the user saw it end.
 
-Once the space is done, no stop or exit alerts.
+Once the space is done, no stop or exit alerts. Nor does an end that
+cleanup's removal of the space, or of a space above it, asked for, whether
+the agent ended for that stop or exited before the stop reached it, since
+cleanup announces the removal itself. The end of an agent that a `shoal rm`
+or `shoal cleanup` you run stops still alerts its coordinator.
 
 ## List alerts
 

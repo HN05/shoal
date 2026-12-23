@@ -250,6 +250,7 @@ impl shoal_spaces::daemon::Relay for Manager {
             refuse_holds: below.refuse_holds,
             confirmed: below.confirmed,
             cause: below.cause,
+            announced: below.announced,
         };
         Box::pin(self.hub.remove_children_elsewhere(self, id, below))
     }

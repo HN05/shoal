@@ -89,6 +89,28 @@ fn an_agent_a_stop_ended_records_the_stops_cause_and_no_session() {
 }
 
 #[test]
+fn an_agent_ends_for_an_announced_removal_whether_it_stopped_or_exited_first() {
+    let ending = Ending {
+        stop_cause: Some(EndCause::Removal),
+        ..started()
+    };
+    let cleanup = held(stopped_for(StopRequest::restorable_removal().announced()));
+    for stopped in [true, false] {
+        let decision = finished(&ending, &ended(143), stopped, &cleanup);
+        assert!(
+            decision.end.unwrap().announced_removal,
+            "stopped: {stopped}"
+        );
+    }
+    let manual = held(stopped_for(StopRequest::restorable_removal()));
+    let decision = finished(&ending, &ended(143), true, &manual);
+    assert!(!decision.end.unwrap().announced_removal);
+    let user_stop = held(stopped_for(StopRequest::manual()));
+    let decision = finished(&started(), &ended(143), true, &user_stop);
+    assert!(!decision.end.unwrap().announced_removal);
+}
+
+#[test]
 fn a_failed_restore_with_its_record_queues_again_instead_of_ending_the_agent() {
     let exit = Exit {
         code: 127,
@@ -215,6 +237,7 @@ fn a_lost_connection_records_an_exit_without_a_code_and_acknowledges_nothing() {
         complete: false,
         oom_kills: 0,
         stop: None,
+        announced_removal: false,
     };
     assert_eq!(decision.end, Some(end));
     assert_eq!(decision.session, None);

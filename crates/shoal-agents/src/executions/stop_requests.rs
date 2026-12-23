@@ -37,6 +37,8 @@ pub(crate) struct StoredStopRequest {
     handovers_held: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     keeps_place: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    announced: bool,
 }
 
 /// What a stop saves for `shoal resume`, as [`Save`] names it.
@@ -62,6 +64,7 @@ impl StoredStopRequest {
             save,
             handovers,
             keeps_place,
+            announced,
         } = request.clone();
         let save = match save {
             Save::Nothing => StoredSave::Nothing,
@@ -75,6 +78,7 @@ impl StoredStopRequest {
             save,
             handovers_held: handovers == HandoverHold::Held,
             keeps_place,
+            announced,
         }
     }
 
@@ -93,6 +97,7 @@ impl StoredStopRequest {
                 false => HandoverHold::Free,
             },
             keeps_place: self.keeps_place,
+            announced: self.announced,
         }
     }
 }

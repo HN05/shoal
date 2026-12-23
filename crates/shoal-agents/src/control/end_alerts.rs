@@ -38,6 +38,7 @@ pub(crate) fn exit_alert(
         complete: end.complete,
         oom_kills: end.oom_kills,
         stop,
+        announced_removal: end.announced_removal,
     };
     // An exit's alert reads nothing the space waits on.
     let state = SpaceState { done, waits: false };

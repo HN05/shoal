@@ -1848,6 +1848,7 @@ fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
         moved: None,
         lives_on: false,
         handovers: crate::stops::HandoverHold::Free,
+        announced: true,
     };
     assert_eq!(cause(idle_child), EventCause::Idle);
     assert_eq!(cause(idle_child.of_child()), EventCause::Idle);

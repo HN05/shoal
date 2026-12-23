@@ -97,6 +97,8 @@ pub struct Exit<'a> {
     pub oom_kills: u64,
     /// The protection stop it ended after, if one did.
     pub stop: Option<StopEnd<'a>>,
+    /// A removal Shoal announces asked it to stop.
+    pub announced_removal: bool,
 }
 
 /// The protection stop an execution ended after.
@@ -182,10 +184,11 @@ fn stop_text(stop: &Stop<'_>) -> String {
 }
 
 /// An exit alerts, but a clean one in a space without a worktree, whose
-/// agent the user talks to and saw end.
+/// agent the user talks to and saw end, and one a removal Shoal announces
+/// asked for.
 fn exit_alert(exit: &Exit<'_>) -> Option<Alert> {
     let clean = exit.stop.is_none() && exit.complete && exit.exit_code.is_some();
-    if clean && exit.oom_kills == 0 && !exit.worktree {
+    if exit.announced_removal || (clean && exit.oom_kills == 0 && !exit.worktree) {
         return None;
     }
     Some(Alert {

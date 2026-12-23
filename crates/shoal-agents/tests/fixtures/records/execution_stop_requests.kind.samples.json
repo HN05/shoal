@@ -376,5 +376,13 @@
     },
     "execution_id": "stop-47",
     "save": "everything"
+  },
+  {
+    "announced": true,
+    "cause": {
+      "kind": "removal"
+    },
+    "execution_id": "stop-48",
+    "save": "removed_agents"
   }
 ]

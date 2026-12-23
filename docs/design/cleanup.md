@@ -138,6 +138,15 @@ then checks the files and HEAD again, after the removal hooks too. A changed
 HEAD keeps the workspace until a new `done`. A tracked agent's exit wakes the
 cleanup sweep after its exit hook, without waiting for the polling interval.
 
+A done space's completion takes the spaces below it even while something
+keeps the space itself, such as a hold or a PR watch. The end of an agent
+that cleanup's removal stopped
+[alerts no one](../reference/alerts.md#agent-stops-and-exits), since the
+removal's own notice reports it. Otherwise each agent's exit would alert the
+coordinator a second time, and wake the done space's agent for work that is
+finished. A removal someone asks for sends no notice, so the end of the agent
+it stops still alerts.
+
 ## Absorbing
 
 `shoal absorb` is how a coordinator takes a finished space's work into its own

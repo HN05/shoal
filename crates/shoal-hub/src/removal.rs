@@ -8,7 +8,7 @@ use shoal_protocol::{
         routing::{Delivery, Forwarded, Vouched},
     },
     model::{EventCause, SpaceRef},
-    protocol::{Body, Operation, RemovalMethod, Response},
+    protocol::{Above, Body, Operation, RemovalMethod, Response},
     removal::UnsavedWork,
     space_names::{SpaceName, SpaceSelector},
 };
@@ -24,6 +24,9 @@ pub struct BelowElsewhere<'a> {
     /// while its machine is offline. An unattended removal tries again on its
     /// next round instead, so its rounds pile up no removals.
     pub cause: EventCause,
+    /// Shoal announces the removal, so the ends of the agents it stops need
+    /// no alert.
+    pub announced: bool,
 }
 
 impl Hub {
@@ -136,7 +139,10 @@ impl Hub {
             space: SpaceSelector::id(id),
             unsaved,
             keep_user_holds: below.refuse_holds,
-            above: Some(below.cause),
+            above: Some(Above {
+                cause: below.cause,
+                announced: below.announced,
+            }),
         });
         let request = Forwarded {
             caller: Vouched::User,

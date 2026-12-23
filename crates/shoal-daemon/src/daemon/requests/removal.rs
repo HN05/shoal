@@ -156,12 +156,12 @@ pub(super) async fn handle(
                     .releases_user_holds(&**manager, caller, &space)
                     .await?;
             Body::RemovalResult(match (above, releases) {
-                (Some(cause), _) => {
+                (Some(above), _) => {
                     let confirmed = unsaved.children();
                     (manager.spaces.remove_as_child(
                         &**manager,
                         &space,
-                        (cause, !releases),
+                        (above, !releases),
                         confirmed,
                     ))
                     .await?
