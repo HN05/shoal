@@ -266,7 +266,12 @@ fn restore_pickers_reopen_the_picked_workspace_and_return_to_the_picked_checkpoi
     fixture.ok(&["rm", "--wait", &fixture.id("picked"), "--yes"]);
     fixture.ok(&["rm", "--wait", &fixture.id("kept"), "--yes"]);
 
-    let (output, rows) = fixture.pick(&["restore"], picked["id"].as_str().unwrap(), "");
+    // A resumed agent still running would refuse the checkpoint's restore.
+    let (output, rows) = fixture.pick(
+        &["restore", "--no-resume"],
+        picked["id"].as_str().unwrap(),
+        "",
+    );
     assert!(output.status.success(), "{}", printed(&output));
     let rows = rows.lines().collect::<Vec<_>>();
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -284,14 +289,21 @@ fn restore_pickers_reopen_the_picked_workspace_and_return_to_the_picked_checkpoi
         .collect();
     assert_eq!(names, ["kept"]);
 
-    fixture.ok(&["checkpoint", &fixture.id("picked"), "--name", "draft"]);
+    let draft = fixture.ok(&["checkpoint", &fixture.id("picked"), "--name", "draft"]);
+    let number = draft["number"].to_string();
     fs::write(path.join("notes"), "rewritten\n").unwrap();
-    // The stub agent's exit took checkpoint 1 and the removal 2.
-    let (output, rows) = fixture.pick(&["restore", &fixture.id("picked"), "--checkpoint"], "3", "");
+    let (output, rows) = fixture.pick(
+        &["restore", &fixture.id("picked"), "--checkpoint"],
+        &number,
+        "",
+    );
     assert!(output.status.success(), "{}", printed(&output));
     let rows = rows.lines().collect::<Vec<_>>();
-    assert_eq!(rows.len(), 3, "{rows:?}");
-    assert!(rows[2].starts_with("3\t"), "{rows:?}");
+    assert!(
+        rows.iter()
+            .any(|row| row.starts_with(&format!("{number}\t")) && row.ends_with("  draft")),
+        "{rows:?}"
+    );
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
 }
 
