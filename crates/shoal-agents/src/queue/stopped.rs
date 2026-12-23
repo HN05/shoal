@@ -904,5 +904,24 @@ pub fn failed_restore_message(
     )
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Agents {
+    /// Queue the restore of the agent stopped as `execution` in `space`, as
+    /// a resume does, and return its follow-ups undispatched, as a crash
+    /// right after the commit leaves them.
+    pub async fn record_stopped_restore_for_test(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceSelector,
+        execution: &ExecutionId,
+    ) -> Result<FollowUps> {
+        let space = daemon.spaces().space(space).await?;
+        let start = StoppedStart::Queued;
+        let recorded =
+            self.record_stopped_restore(daemon, &space, execution, BTreeMap::new(), start);
+        Ok(recorded.await?.1)
+    }
+}
+
 #[cfg(test)]
 mod tests;

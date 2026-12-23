@@ -740,3 +740,104 @@ async fn a_failed_withdrawal_leaves_an_unqueued_restore_unrecorded() {
     let saved = manager.agents.saved_record(&"finished-agent".into()).await;
     assert!(saved.is_some(), "{ended:?}");
 }
+
+/// The completion change that the hub learns of for `workspace`, last
+/// issued.
+async fn completion_notice(
+    manager: &Manager,
+    workspace: &Workspace,
+) -> Option<shoal_protocol::hub::notices::CompletionNotice> {
+    let id = workspace.id.clone();
+    (manager.store)
+        .read(move |db| Ok(shoal_hub::notices::sequence(db.state(), &id).completion))
+        .await
+        .unwrap()
+}
+
+/// A daemon that crashes right after `shoal done` commits, before its
+/// follow-ups run, restarts with the requested, queued and admitted
+/// restores cancelled, the notice recorded and the completion's change
+/// queued for other machines.
+#[tokio::test]
+async fn a_restart_after_done_commits_runs_no_cancelled_restore() {
+    use crate::daemon::notifications::AlertKind;
+    use crate::daemon::test_support::overload::restart;
+    use shoal_protocol::hub::notices::CompletionNotice;
+    use std::collections::BTreeMap;
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    for execution in ["requested", "queued", "admitted"] {
+        stop(&manager, &workspace, execution).await;
+    }
+    (manager.agents)
+        .seed_restore_request(&*manager, &"requested".into(), BTreeMap::new())
+        .await
+        .unwrap();
+    (manager.agents)
+        .queue_stopped_restore(&*manager, &selector, &"queued".into(), BTreeMap::new())
+        .await
+        .unwrap();
+    let admitted = (manager.agents)
+        .start_stopped_restore(&*manager, &selector, &"admitted".into(), BTreeMap::new())
+        .await
+        .unwrap();
+    assert_eq!(admitted.state, QueueState::Starting);
+
+    let committed = manager.spaces.commit_done_for_test(&*manager, &selector);
+    drop(committed.await.unwrap());
+    let reopened = restart(&manager).await;
+    reopened.agents.queue_requested_restores(&*reopened).await;
+
+    let underway = reopened.agents.restores_underway(&workspace.id);
+    assert!(underway.is_empty(), "{underway:?}");
+    for execution in ["requested", "queued", "admitted"] {
+        let cause = end_cause(&reopened, execution).await;
+        assert_eq!(cause, Some(EndCause::WorkDone), "{execution}");
+    }
+    let alerts = reopened.notifications.list(true, 100).await.unwrap();
+    assert!(
+        alerts
+            .iter()
+            .any(|alert| alert.kind == AlertKind::SpaceDone),
+        "{alerts:?}"
+    );
+    let notice = completion_notice(&reopened, &workspace).await;
+    assert!(
+        matches!(notice, Some(CompletionNotice::Completed(_))),
+        "{notice:?}"
+    );
+    reopened.store.shutdown().await;
+}
+
+/// A daemon that crashes right after a resume queued a done space's
+/// restore, before its follow-ups run, restarts with the restore queued, the
+/// completion withdrawn and the withdrawal queued for other machines.
+#[tokio::test]
+async fn a_restart_after_a_resume_commits_keeps_the_withdrawal() {
+    use crate::daemon::test_support::overload::restart;
+    use shoal_protocol::hub::notices::CompletionNotice;
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "finished").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    stop(&manager, &workspace, "finished-agent").await;
+    mark_done(&manager, &workspace).await;
+
+    let execution = ExecutionId::from("finished-agent");
+    let recorded = (manager.agents)
+        .record_stopped_restore_for_test(&*manager, &selector, &execution)
+        .await;
+    drop(recorded.unwrap());
+    let reopened = restart(&manager).await;
+
+    let underway = reopened.agents.restores_underway(&workspace.id);
+    assert!(underway.contains(&execution), "{underway:?}");
+    let completion = reopened.spaces.completion(&workspace.id).await.unwrap();
+    assert_eq!(completion, None);
+    let notice = completion_notice(&reopened, &workspace).await;
+    assert!(
+        matches!(notice, Some(CompletionNotice::Undone(_))),
+        "{notice:?}"
+    );
+    reopened.store.shutdown().await;
+}

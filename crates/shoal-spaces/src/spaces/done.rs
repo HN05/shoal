@@ -474,3 +474,25 @@ pub(crate) mod rows;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(any(test, feature = "test-support"))]
+impl Spaces {
+    /// Commit `shoal done` of `selector` without a hook, and return its
+    /// follow-ups undispatched, as a crash right after the commit leaves
+    /// them.
+    pub async fn commit_done_for_test(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<FollowUps> {
+        let (space, _claim) = self.claim_space_items(selector).await?;
+        let head = self.completion_head(daemon, &space, false).await?;
+        let completion = decide::completion(Done::default(), head, Vec::new(), false);
+        let request = Request {
+            keep_demos: false,
+            runs_hook: false,
+        };
+        let alerting = self.alerting(daemon).await;
+        (self.persist_completion(&space, &completion, request, alerting)).await
+    }
+}
