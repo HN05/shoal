@@ -1,5 +1,6 @@
 use anyhow::Result;
 
+use crate::oneshot::Step;
 use crate::run::remove_run;
 use crate::{
     Gate,
@@ -54,7 +55,7 @@ impl Gate {
                     Ok(()) => remove_run(&files),
                     Err(error) => {
                         log!("{}: {error:#}", files.display());
-                        self.runs.track(&files);
+                        self.runs.reach(&files, Step::StoppingLeftovers);
                         daemon.queue().hold_admission(&repository.id);
                     }
                 }

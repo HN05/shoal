@@ -307,6 +307,10 @@ impl StandInRequests {
         request
     }
 
+    pub(crate) fn all(&self) -> Vec<ApprovalRequest> {
+        self.requests.lock().unwrap().clone()
+    }
+
     pub(crate) fn get(&self, key: &str) -> Option<ApprovalRequest> {
         let requests = self.requests.lock().unwrap();
         requests.iter().find(|request| request.key == key).cloned()

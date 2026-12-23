@@ -13,11 +13,16 @@ use crate::{
     test_support::{git, install_test_script},
 };
 
+mod watchdog;
+
+use watchdog::{Progress, Watchdog};
+
 /// A fake gate agent: it records each run as `new` or `resume <session>`,
 /// the latest resumed run's prompt in `resumed`, its scope token and state
 /// directory in `scope`, reports session `s<run>` or the one it resumes,
 /// fails while `fail` exists, cannot resume while `stale` exists, waits
-/// while `hold` exists, and returns `verdict.json`.
+/// while `hold` exists, returns `verdict.json` and then adds a line to
+/// `ended`.
 const AGENT: &str = r#"#!/bin/sh
 dir='{dir}'
 if [ "$1" = resume ]; then echo "resume $2" >> "$dir/runs"; session=$2; printf '%s' "$3" > "$dir/resumed"
@@ -28,6 +33,7 @@ printf '%s\n%s' "$SHOAL_SCOPE_TOKEN" "$SHOAL_STATE_DIR" > "$dir/scope.tmp" && mv
 [ "$1" = resume ] && [ -e "$dir/stale" ] && exit 1
 while [ -e "$dir/hold" ]; do sleep 0.1; done
 cat "$dir/verdict.json"
+echo >> "$dir/ended"
 "#;
 
 async fn fixture() -> Fixture {
@@ -112,38 +118,48 @@ impl Fixture {
         key: &str,
         done: impl Fn(&ApprovalRequest) -> bool,
     ) -> ApprovalRequest {
-        let mut changed = self.requests.changes();
-        loop {
-            if let Some(stored) = self.requests.get(key).filter(|stored| done(stored)) {
-                return stored;
-            }
-            changed.changed().await.unwrap();
-        }
+        let awaited = format!("{key} as awaited");
+        let stored = || self.requests.get(key).filter(|stored| done(stored));
+        self.until(&awaited, stored).await
     }
 
     async fn message(&self) -> String {
+        self.until("a message", || {
+            let mut messages = self.recorded.messages.lock().unwrap();
+            (!messages.is_empty()).then(|| messages.remove(0))
+        })
+        .await
+    }
+
+    async fn announced(&self) -> Vec<String> {
+        self.until("an announcement", || {
+            let announced = self.recorded.announced.lock().unwrap().clone();
+            (!announced.is_empty()).then_some(announced)
+        })
+        .await
+    }
+
+    async fn until<T>(&self, awaited: &str, mut found: impl FnMut() -> Option<T>) -> T {
+        let _watching = self.watch(awaited);
         let mut changed = self.requests.changes();
         loop {
-            let next = {
-                let mut messages = self.recorded.messages.lock().unwrap();
-                (!messages.is_empty()).then(|| messages.remove(0))
-            };
-            if let Some(next) = next {
-                return next;
+            if let Some(found) = found() {
+                return found;
             }
             changed.changed().await.unwrap();
         }
     }
 
-    async fn announced(&self) -> Vec<String> {
-        let mut changed = self.requests.changes();
-        loop {
-            let announced = self.recorded.announced.lock().unwrap().clone();
-            if !announced.is_empty() {
-                return announced;
-            }
-            changed.changed().await.unwrap();
-        }
+    fn watch(&self, awaited: &str) -> Watchdog {
+        let progress = Progress {
+            requests: self.requests.clone(),
+            gate: self.gate.clone(),
+            runs: ShoalDir::of(&self.repository, Contents::GateRuns)
+                .root()
+                .to_owned(),
+            agent: self.root.path().to_owned(),
+        };
+        Watchdog::start(awaited.to_owned(), progress)
     }
 
     fn unavailable(&self) -> usize {
@@ -193,6 +209,7 @@ async fn a_run_holds_a_read_only_scope_of_the_space_until_it_ends() {
     fixture.mark("hold", true);
     let request = fixture.push_branch().await;
     let path = fixture.root.path().join("scope");
+    let _watching = fixture.watch("a scope");
     while !path.exists() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }

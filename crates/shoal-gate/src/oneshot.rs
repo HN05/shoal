@@ -2,7 +2,7 @@
 //! Each runs as a process group of its own, which is killed when the run
 //! times out, is cancelled or is dropped.
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
@@ -63,7 +63,7 @@ pub fn agent_command(
 }
 
 pub struct Runs {
-    unfinished: std::sync::Mutex<HashSet<PathBuf>>,
+    unfinished: std::sync::Mutex<HashMap<PathBuf, Step>>,
     inventories: process::identity::Inventories,
     #[cfg(test)]
     pub fail_inventory: std::sync::atomic::AtomicBool,
@@ -80,7 +80,7 @@ impl Runs {
     }
 
     pub async fn stop_all(&self) {
-        let unfinished: Vec<PathBuf> = self.unfinished.lock().unwrap().iter().cloned().collect();
+        let unfinished: Vec<PathBuf> = self.unfinished.lock().unwrap().keys().cloned().collect();
         for files in unfinished {
             match self.stop_leftovers(&files).await {
                 Ok(()) => self.end(&files),
@@ -92,14 +92,24 @@ impl Runs {
         }
     }
 
-    pub fn track(&self, files: &Path) {
-        self.unfinished.lock().unwrap().insert(files.to_owned());
+    /// Records that the run in `files` reached `step`, which keeps it
+    /// unfinished until [`Runs::end`].
+    pub fn reach(&self, files: &Path, step: Step) {
+        self.unfinished
+            .lock()
+            .unwrap()
+            .insert(files.to_owned(), step);
     }
 
     pub fn unfinished(&self) -> HashSet<String> {
-        (self.unfinished.lock().unwrap().iter())
+        (self.unfinished.lock().unwrap().keys())
             .map(|files| files.to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[cfg(test)]
+    pub fn steps(&self) -> HashMap<PathBuf, Step> {
+        self.unfinished.lock().unwrap().clone()
     }
 
     fn end(&self, files: &Path) {
@@ -141,6 +151,20 @@ pub struct Run<'a> {
     pub timeout: Duration,
 }
 
+/// How far an unfinished run has come, which names where a run that never
+/// finishes stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Starting,
+    Running {
+        pid: i32,
+    },
+    /// The agent exited, timed out or was cancelled; its group is being
+    /// killed and the agent reaped.
+    Ended,
+    StoppingLeftovers,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ended {
     Exited { success: bool },
@@ -151,8 +175,9 @@ pub enum Ended {
 /// A [`LeftRunning`] error means that what the run left could not be
 /// stopped, so the run stays tracked.
 pub async fn run(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<Ended> {
-    run.runs.track(run.files);
+    run.runs.reach(run.files, Step::Starting);
     let ended = run_group(run, cancel).await;
+    run.runs.reach(run.files, Step::StoppingLeftovers);
     run.runs
         .stop_leftovers(run.files)
         .await
@@ -165,6 +190,7 @@ async fn run_group(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<
     let launcher = shoal_core::service::work::launch::launcher(Tier::Agent, run.inherited).await;
     let mut child = command(run, launcher)?.spawn().context("start the agent")?;
     let group = child.id().context("agent process ID unavailable")? as i32;
+    run.runs.reach(run.files, Step::Running { pid: group });
     // Dropping the run, as a daemon stop does, kills its whole group.
     let mut guard = GroupGuard(Some(group));
     // The leader stays unreaped until its group is killed, so its ID names
@@ -176,6 +202,7 @@ async fn run_group(run: &Run<'_>, cancel: &mut watch::Receiver<bool>) -> Result<
         },
         _ = cancel.wait_for(|cancelled| *cancelled) => Ok(Some(Ended::Cancelled)),
     };
+    run.runs.reach(run.files, Step::Ended);
     kill_group(group);
     let status = child.wait().await;
     // Once reaped, the ID may name another group.

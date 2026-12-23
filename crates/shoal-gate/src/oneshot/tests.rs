@@ -79,8 +79,8 @@ async fn a_run_whose_leftovers_cannot_be_proven_stopped_stays_tracked() {
     .await
     .unwrap_err();
     assert!(error.downcast_ref::<LeftRunning>().is_some(), "{error:#}");
-    let unfinished = runs.unfinished.lock().unwrap();
-    assert!(unfinished.contains(root.path()), "{unfinished:?}");
+    let left = HashMap::from([(root.path().to_owned(), Step::StoppingLeftovers)]);
+    assert_eq!(runs.steps(), left);
 }
 
 #[tokio::test]
@@ -173,7 +173,7 @@ async fn stopping_every_unfinished_run_stops_what_an_aborted_one_left() {
         .unwrap();
     assert!(status.success());
     let runs = Runs::new(Default::default());
-    runs.track(root.path());
+    runs.reach(root.path(), Step::StoppingLeftovers);
     runs.stop_all().await;
     assert!(runs.unfinished.lock().unwrap().is_empty());
     let pid: u32 = fs::read_to_string(&pid_file)
