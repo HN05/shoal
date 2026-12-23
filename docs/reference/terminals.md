@@ -1,38 +1,38 @@
 # Terminal hosts
 
-This file says how Shoal works in each terminal host it supports besides zmx,
-the default host, which [Agents](agents.md#zmx-sessions) covers.
+Shoal uses [zmx](agents.md#zmx-sessions) by default. To open launches
+in another host, set [`terminal.default_host`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal).
+For example, to use Shoal's private Rex server, add this to your config.
+
+```toml
+[terminal]
+default_host = "rex"
+```
+
+| Host | Where to find the agent | How to leave it running |
+|---|---|---|
+| [Herdr](#herdr) | A tab in a Herdr workspace | Leave the pane open |
+| [Rex](#rex) | A block in the space's session on Shoal's server | Press Ctrl-\ in the terminal viewer |
+| [tmux](#tmux) | A window in a tmux session | Press the prefix, then `d` |
+| [Zellij](#zellij) | A tab or a separate background session | Press Ctrl-o, then `d` |
 
 ## Places
 
-Inside a pane or block a host serves, `shoal start`, chats, background resumes
-and demos open a new place beside yours, such as a Herdr tab or a tmux window.
-The host's `tab_name` or `window_name` sets each place's label, as the
-[configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#herdr)
-describes.
+When you start from a supported pane or block, Shoal normally opens
+a tab or window beside it. Use the host's `placement = "split"` to open
+a pane on the right instead. Splits leave the window label alone.
+Queued launches and demos use background places.
 
-With the host's `placement = "split"`, a start from your own place, other than
-a demo, splits that place instead. The new pane or block opens to its right and
-takes the label. Shoal renames a window or tab only while the place it opened
-is alone there, so a split leaves your window's name as it was. A queued
-start, or a start from outside the host, opens a new tab or window.
+- Use `shoal start --here` to stay in the current terminal.
+- Use `shoal start --focus` to show the launch immediately. Set
+  `terminal.focus` for a default. A mode can override it.
+- Use `shoal attach` to return to an agent. With
+  [`nested_zmx`](agents.md#nested-zmx-sessions), you can also reach a
+  personal Rex block from another terminal.
 
-Once the worker exits, the place keeps your login shell. With
-[shell integration](install.md#shell-integration), the shell enters the
-workspace at its next prompt.
-
-`--here` keeps a launch in your current place. A call without a terminal, such
-as an agent's tool call, opens no place: its agent starts detached, as
-[Agents](agents.md#detached-agents) describes.
-
-[`terminal.focus`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal)
-decides whether a new place takes the terminal. `shoal start -f`/`--focus`
-focuses one launch and starts it at once, as `--now` does. With `--json`, a
-start beside the terminal prints the planned `workspace` and its `agent` once
-the host opens the launch's place.
-
-With `nested_zmx`, agents, chats and demos run in zmx sessions attached in
-their places, as [Agents](agents.md#nested-zmx-sessions) describes.
+After the worker exits, a retained shell enters the workspace at its
+next prompt if you use [shell integration](install.md#shell-integration).
+For launches without a terminal, see [detached agents](agents.md#detached-agents).
 
 ## Launches from other terminals
 
@@ -86,14 +86,8 @@ Shoal serves a Herdr pane when `HERDR_ENV` is `1`.
 [`[terminal.herdr]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#herdr)
 configures it.
 
-Inside Herdr, interactive `shoal start` looks up the issue and makes the
-repository, branch and agent choices in your pane. It then opens a tab in the
-Herdr workspace `HERDR_WORKSPACE_ID` names, and returns once it has submitted
-the command there. Setup and the agent run in that tab, which reads the issue
-again.
-
-Herdr closes a tab with its last pane. Shoal closes only the pane it opened the
-tab with, so a pane you split off keeps the tab open.
+A start opens a tab in the workspace named by `HERDR_WORKSPACE_ID`.
+Splitting off another pane keeps the tab open when Shoal closes its pane.
 
 With `default_host = "herdr"`, launches from other terminals open their tabs
 in the `workspace_name` Herdr workspace. That workspace is on the Herdr server
@@ -122,6 +116,12 @@ or a demo. A start opens a window in that session, or beside your block
 when you start it from the same session. Shoal remembers each session's
 ID, so a session you create with the same label stays yours. Home is your session, which Shoal creates on demand.
 
+Renaming a space also renames its session. Renaming the session in Rex
+changes the space name too. If the new label is invalid for a space,
+Shoal restores the previous space name on the session.
+
+### Close or recover a block
+
 Closing an agent's block stops the agent once Rex's undo interval ends,
 and `shoal resume` brings it back. Closing a demo's block ends the demo.
 Closing a space's session stops everything in it and keeps the space.
@@ -132,9 +132,7 @@ once the queue admits it, and the block says so meanwhile. Shoal restores
 an agent in a new block when its block did not come back. An agent you
 stopped stays stopped, and its block offers to resume it there.
 
-Renaming a space renames its session, and renaming the session in Rex
-renames the space. A session label that no space can take, such as an
-empty one or one wider than 40 columns, goes back to the space's name.
+### Worktree shells in Home
 
 `shoal home [workspace]` opens a shell in a workspace's worktree from
 Home and shows it. It shows the workspace's shell that is already open
@@ -147,6 +145,8 @@ You can move windows and blocks between sessions in Rex. Shoal follows
 a block by its ID, so it still stops, closes and removes the space's
 blocks wherever they are. Removing a space closes its blocks, moves any
 other windows still in its session to Home and then closes the session.
+
+### Capacity and upgrades
 
 The server allows 64 panes per window and 1,024 blocks in total.
 Shoal disables Rex's session and window limits, since each space has a
@@ -200,15 +200,11 @@ through that block's server. This requires Rex API revision 19 or later.
 Shoal looks for `rex` in Rex's bin directory, then on `PATH`, then in the
 Mac app.
 
-A new block runs one short command. It loads the worker and its variables from
-a private file and deletes the file, so neither shows on screen or in shell
-history.
+### Attach to a block
 
-`shoal attach` shows a block of the dedicated server in your terminal:
-a plain terminal, a personal Rex block, another multiplexer or a terminal
-on another machine of the network. You see the agent's block alone, not
-the rest of its session. Ctrl-\ detaches and leaves the agent and other
-views running. Focused starts show their block the same way. From a block
+On the dedicated server, `shoal attach` shows just the chosen block.
+Press Ctrl-\ to detach and leave the agent and other views running.
+Focused starts show their block the same way. From a block
 of the same session, the block's window becomes active instead.
 
 Several terminals can show one block. The block takes the size of the

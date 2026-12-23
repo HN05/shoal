@@ -1,65 +1,38 @@
 # Terminal hosts
 
-This file covers the terminal hosts that run agents, chats and demos, the places
-they open and the status Shoal reports to them.
-[Terminal hosts](../reference/terminals.md) and
-[Where an agent runs](../reference/agents.md#where-an-agent-runs) say what each
-host does for the user; this file gives the design and its reasons.
+Commands describe the work to launch. `shoal-terminal` decides where it
+runs. A *place* is the pane, block or session that holds the work. See
+[Terminal hosts](../reference/terminals.md) for setup and
+[Agents](../reference/agents.md#where-an-agent-runs) for launch options.
 
-## The terminal layer
+## Adding a host
 
-### Commands say only what they launch
+Implement the relevant [host capabilities](../../crates/shoal-terminal/src/host.rs).
+Keep the boundary the same for agents, chats and demos.
 
-A command states what it launches, never where. One terminal layer chooses the
-placement and the host that carries it out. So focus, splits and closing behave
-alike under every host, and a new host plugs in without touching commands.
+| Shared code decides | Host callbacks supply |
+|---|---|
+| Which enabled host serves a terminal | How to recognize its environment and server |
+| Focus, split, group fallback and whether to run in place | How to open, show or attach, and which failures allow retry |
+| Label text and whether a rename is safe | How to read and apply a label |
+| Who owns a place and when to close it | Its identity, state, what else a close would end and how to close it |
 
-Generic code never names a host. Each host implements the callbacks for what it
-does differently. Shoal's generic code keeps the state, the decisions and the
-daemon calls, and a host never calls the daemon.
+Keep state and daemon requests in shared code. A host knows its terminal
+protocol and never calls the daemon. This lets a new host reuse the same
+ownership checks and recovery rules without branches in each command.
 
-The layer is the `shoal-terminal` crate: the hosts, the places and sessions
-they open, the placement of a start and the plan a new place runs. It sits
-above `shoal-core`, so a change to it rebuilds only the crates that open,
-show or read places. Core never asks the layer. A caller asks the layer what
-core's checks need, such as the session host's program an agent also starts
-and whether Shoal can type prompts to it, and passes the answer to core.
-
-### What a host does
-
-A host opens a place for a start, shows a place, closes one and reports on it.
-Generic code decides the rest:
-
-- whether a start stays in this terminal,
-- whether an agent runs in place,
-- which host takes a queued start,
-- whether a focused place needs an explicit display step. A terminal
-  already on the target server follows the focus change.
-
-Showing is the host's own. Herdr attaches the terminal to the session that holds
-the tab. Rex shows a block of Shoal's [dedicated server](#dedicated-server) in
-the terminal through Shoal's [viewer](#terminal-view), and selects another
-server's window in its app. zmx attaches the session. Across machines, a host callback decides how a place
-shows, as [Attaching to another machine's session](hub.md#attaching-to-another-machines-session)
-says.
-
-### Which host serves a terminal
-
-A host declares the environment variables that name its places. Hosts can nest,
-and inherited variables cannot tell which one is innermost. So hosts claim a
-terminal in a fixed order, the opt-in multiplexers last. A place of a host that
-claims a terminal before tmux, such as a zmx session, keeps its own behavior
-inside tmux.
-
-A zmx session drops the other hosts' variables. Shoal inside it thus never takes
-the caller's place for its own. A [nested session](#nested-zmx-sessions) is the
-exception: it keeps the variables of the place it runs in.
-
-A host's `enabled = false` turns off every call to it, so its places behave as
-plain terminals. `new_tab` and `new_window` govern only whether starts open new
-places.
+Hosts can nest. Inherited variables cannot identify the innermost one,
+so use a fixed order with opt-in multiplexers last. An ordinary zmx
+session drops outer place variables. A [nested one](#nested-zmx-sessions)
+deliberately keeps them. A disabled host gets no calls. Disabling new
+windows or tabs affects only placement.
 
 ### The default host
+
+zmx keeps an agent alive after detach and passes output through while
+attached. This preserves terminal protocols that a multiplexer drawing
+its own screen might lose. Track the wrapper inside the session because
+zmx's exit status cannot tell the caller how the agent exited.
 
 `terminal.default_host` serves a terminal no host serves. It is zmx unless set
 to another host. That host's places join the group its config names, such as
@@ -84,30 +57,10 @@ The existing host integration still accepts newer personal servers.
 
 ## Places
 
-### One origin record
-
-Shoal remembers every place as one host-neutral origin record. It holds the
-host, its group and place, host-defined data, and whether Shoal created the
-place.
-
-The place is the one ID the host names it by, for its watcher as well. A Herdr
-place is the pane, whose tab Herdr finds to close, rename or focus. Generic code
-passes the record to the host that reads it and never interprets the data. For
-Rex, the data says how to reach the server and its CLI.
-
-Servers number places alike. So a record names its place by host, by the server
-the host reads from its data, and by ID.
-
-### Where records live
-
-- A queued entry carries the origin of the terminal that queued it.
-- A recovery record carries the stopped agent's origin.
-- A demo carries its launch's origin.
-- The daemon records the place each execution and chat runs in, and the places
-  Shoal created for each workspace. These records outlive their sessions.
-
-`attach`, a space's `session` section and attach completion ask the host about
-these places, for every host.
+Keep one origin format for queue entries, saved agents, executions,
+chats and demos. It identifies the host, server, group and place, carries
+opaque host data and records whether Shoal created the place. Only the
+host interprets its data. A display label can change and is never an ID.
 
 ### IDs a host reuses
 
@@ -135,70 +88,22 @@ queued from any block joins that session.
 
 ### Focus
 
-By default, an agent that starts with input, such as an issue prompt or
-forwarded arguments, stays in the background. A place that waits for the user's
-input takes the terminal. A focus setting overrides this choice, the mode's over
-the terminal's, and `--focus` overrides both. So each mode decides whether its
-spaces take the terminal. The built-in chat modes, whose agents the user talks
-with, take it, as does `configure`, whose agent the user works with straight
-away.
+An interactive start waiting for input normally takes focus. A start
+with input normally runs in the background. Apply the terminal setting,
+then the mode override, then `--focus`. A user waiting for a focused
+launch can bypass the heavy agent limit, even on another machine.
+Explicit blockers still apply. A restore normally returns to the saved
+place or runs in the background.
 
-A launch that opens focused is one the user waits for, since they work with its
-agent and give it input. So it starts past `max_heavy_agents`, as `--now` does,
-on whichever machine it goes to. Without `--focus`, only an interactive call
-waits, and `--add-blocker` still makes the launch wait for its work.
-`focus = false` keeps a mode's launches in the queue and in the
-background.
+Keep `--here` in the caller's terminal so scripts can wait for the exit
+status. A scoped caller without a slot leaves the entry queued. Detach
+ordinary starts from tool calls so interrupting the caller cannot kill
+the new agent. Give the new execution its own scope and process group.
 
-A host that opens places focuses one or opens it in the background. A host that
-keeps agents in sessions the terminal attaches to, such as zmx, attaches the
-caller or starts a detached session.
-
-A restore takes no new input. So it restores agents where they stopped, or in
-the background. Only `--focus` restores one in the caller's terminal.
-
-### Run in place
-
-A launch in a place of an enabled host runs in place, for two reasons. A zmx
-session cannot show another session to its terminal. A host such as Herdr reads
-agent state from the place's process.
-
-`start --here` keeps the launch in place. A script uses it to wait on the
-agent's exit code. A scoped caller, such as a master session's terminal, uses it
-to run an agent there. `restore --focus` keeps it for callers outside Shoal.
-
-A scoped caller's `--here` claims its own launch's entry, as the user's does.
-Only the user's terminal starts agents beyond the limits. So without a free
-slot, a scoped `--here` leaves the agent queued and returns rather than hold
-the terminal.
-
-### Callers without a terminal
-
-A caller without a terminal, such as an orchestrating agent's tool call, starts
-the agents of `start` and `restore --now` detached through the daemon, as a
-scoped caller does. Run in place, the agent would hold the call until it exits
-and die with an interrupt of the caller.
-
-An agent Happy runs leaves the call at once anyway. Such a caller therefore
-runs it in its own process once the workspace is prepared, as a start here does.
-
-### The agent belongs to its own space
-
-An agent's execution belongs to its own space, with that space's scope. Its
-wrapper, and what it started, never count among the processes of the execution
-that started it. The wrapper leaves its starter's process group, which the
-starter's wrapper signals as it stops, and takes the terminal along when that
-group held it. So the caller's stops leave the agent running.
-
-### Splits
-
-Generic code decides a split. Only a start from the caller's own place passes
-the split to the host. Queued starts, and starts without a place of their own,
-open new windows or tabs.
-
-A block or pane beside others carries its own label. Shoal renames a window or
-tab only while the place it opened is alone there. So a split never renames the
-user's window.
+Only split beside the caller's own place. A queued launch cannot assume
+the caller is still there. Render labels in shared code and update only
+labels that still match what Shoal set. A user may have renamed the
+window or split off a pane since launch.
 
 ### Queued starts
 
@@ -222,71 +127,24 @@ Zellij keeps no configured group. Generic code then hands the host no origin,
 and the host decides between the origin's session and a new one. Only the host
 can tell whether a client shows a session.
 
-## Launching in a new place
+If disk protection returns a launch to the queue, end the attach wait
+and report the hold. Keep the saved session so the user can attach again
+after freeing space. Never present an empty shell as the queued agent.
 
-### The launch plan
+## Handing off a launch
 
-The CLI looks up the issue and makes the interactive workspace and agent choices
-before it hands a start to a new place, such as a Herdr tab. The launch plan
-travels in the new place's environment, as every place receives it. It names the
-starting launch, whose issue the place reads from the queue, rather than carry
-the issue's unbounded body. It keeps the state and config selection and the
-literal arguments without hook scripts or state files. The plan also carries the
-resolved label template, so the worker keeps the caller's naming choice.
+Finish interactive choices before opening a place. Pass the launch ID
+so the worker can read an arbitrarily large issue from the queue. Keep
+literal arguments, configuration and label choices in the launch plan.
+Strip the plan from child environments. Where a host cannot set the
+environment, use a private file that the launch step consumes and deletes
+so the values stay off screen and out of shell history.
 
-The worker drops the plan before it starts children. A retained place's shell
-keeps it, inert. A non-default state directory goes only to the worker.
-
-### The launch step
-
-Some hosts, such as Rex and tmux, cannot set a new place's environment. A new
-place of theirs runs a launch step instead. The step loads the worker and its
-variables from a private file and deletes the file, which keeps them off screen
-and out of shell history. The user's login shell runs after it, so the place
-keeps a shell, as a Herdr tab does.
-
-tmux starts a pane with a command, so a new tmux window runs the launch step
-directly, with nothing typed. The step also drops other hosts' place variables
-that the tmux server's environment may carry. A tmux demo, whose worker needs
-its pane, replaces the window's shell instead. Only a resume in an existing tmux
-pane types the launch step at its prompt.
-
-### Typing into a new shell
-
-Herdr cannot start a tab with a command, and a Rex demo needs its block before
-its command. So Shoal types those into the new shell. A line typed before the
-prompt shows twice: the terminal echoes it, and the line editor draws it again.
-Shoal therefore waits until the terminal no longer takes input a line at a time,
-or long enough for a shell without a line editor.
-
-### A place that never runs its worker
-
-A shell can discard what Shoal types, such as a login profile that flushes
-pending input. Input the shell discards is the shell's to fix, so Shoal keeps
-typing. The process that opens a queued launch's place hands the worker a file
-to remove once it runs, and holds the launch's entry until then. When the
-file outlives two minutes, the launch fails. The error adds what the host's
-`stalled_start` callback shows of the place: for zmx, the session's name, how
-to look at it, and the last lines of its screen. The place stays open for the
-user to inspect.
-
-### The shell a place keeps
-
-A place that keeps a shell, such as a Herdr tab, stays open after its tracked
-agent exits. The shell enters the workspace through its own exported navigation
-file, which it follows once at a prompt after the worker writes it.
-
-A focused start follows its queue entry before attaching on another machine
-and checks that entry when a local terminal host returns. If admission
-returns the launch to the queue, the caller receives the refusal. An attach that
-names no session also refuses a queued launch instead of selecting its empty shell.
-
-An attach that starts a queued restore or launch stops waiting once disk
-protection returns that entry to the queue under its ID. The refusal names the
-machine whose queue holds the entry, the disk problem and the command that
-shows it. The agent stays queued with its saved session, and an attach after
-the hold clears starts it again. A return for a hold that passes on its own,
-such as a wait for the hub, leaves the attach waiting for the entry's next start.
+Prefer starting a command directly. When a host requires typing, wait
+for the line editor to avoid echoing the command twice. A shell may
+discard early input. Hold a queued entry until its worker acknowledges
+startup by removing a file. After two minutes, fail with any diagnostics
+the host can collect and leave the place open for inspection.
 
 ### An agent that continues in its place
 
@@ -330,33 +188,6 @@ place's name and the hand-over to the user. Its invariants say that a rerun
 types only into the shell it waited for, at its prompt, and at most once
 into each, that a mark names the process that holds the session, and that
 no close ends a session the rerun handed to the user.
-
-## Labels
-
-### One layer renders labels
-
-A place is labelled with the space's name by default, which a template's
-`{name}` also gives. An optional template such as `terminal.herdr.tab_name`
-follows the normal configuration precedence. It substitutes the repository,
-branch and issue fields once, and updates the branch after allocation. Shoal
-renders the label in its generic terminal layer, and a host applies only the
-label it is given. So the naming rules, and their daemon and forge lookups,
-live in one place.
-
-### Renaming keeps the user's labels
-
-A rename relabels the places the space's agents run in and the places Shoal
-created for it, wherever the command runs. Each goes through the host that
-opened it, on the server its record names, as a close reaches it.
-
-A place takes a new label only while it still shows the label Shoal last
-gave it. Shoal treats any other label as the user's. If the workspace's
-template, issue or branch has changed, Shoal may leave a stale label in
-place to avoid overwriting the user's label.
-
-`shoal set --request-name` asks the agent to choose a name with a fixed alert, as
-[Edit a space](../reference/workspaces.md#edit-a-space) says. It is refused
-without a running agent, since the alert would stay unread until removal.
 
 ## Ownership
 
@@ -425,120 +256,24 @@ process and creation time still match.
 
 ## Closing places
 
-### When completion closes a place
+A kept completion can close a place after the turn or tracked work ends.
+Use agent hooks for turns, then host reports where available. Under
+nested zmx the host sees only zmx. Keep a stopped agent's place for
+resume. After a successful restore elsewhere, close abandoned places
+only when no execution or other saved agent needs them.
 
-Completion that keeps the workspace closes a place Shoal opened for it: for an
-addition, an attached agent or a background resume. It closes the place only
-once tracked executions have resolved or the agent's turn finished, since
-interactive agents stay running at their prompt.
+A watcher must establish ownership before acting. Close recorded places
+through the daemon under the same lock as the ownership check. A watcher
+can handle an unrecorded legacy place only after the daemon answers.
+Protect operations that would close their own terminal before finishing.
+A close must spare neighboring panes, even when the host would normally
+close a whole tab.
 
-It never closes a place while stopped work waits for `shoal resume`. The place
-then keeps the stop's cause, and `shoal resume --all` can restore the agent
-there.
-
-Removal closes a place at once. Completion closes it at the turn's end instead,
-so completion cleanup leaves the agent its grace period.
-
-Top-level `terminal.close_when_done` applies to every host, and a host's own
-`close_when_done` overrides it for its places, as `terminal.focus` is shared.
-Preparation failures and shell or untracked desktop handoffs keep their places
-until that lifecycle change.
-
-### Places a restore leaves
-
-A restored agent can start in another place than the saved agents it restores
-ran in, as a restore does when that place is not back at its prompt. Once it
-runs, it closes the places Shoal created that those agents left. It keeps a
-place where an execution is recorded or another saved agent waits. A place left
-otherwise serves nothing, and `attach` offers only the sessions that show the
-agent. The wrapper names the records it restores from, since a workspace may
-save several agents.
-
-### Where the turn comes from
-
-An agent's turn comes from its hooks. The host reports it only for an agent
-without hooks, as Herdr does with `idle` or `done`. zmx reads no turn, so its
-sessions of such agents close with their execution.
-
-### The place watcher
-
-A watcher closes a place once its rule holds. The rule, the watcher and its
-marker are generic. A host only closes a place and reports whether it is open,
-what its agent is doing, and whether closing it ends another place. Closing a
-Herdr pane's tab, for one, ends the tab's other panes.
-
-Generic code tells the Shoal it starts in a new place whether to watch it. A
-restore in the pane its agent stopped in leaves that place's watcher as it was.
-
-A watcher asks the daemon whose its place is, until the daemon answers:
-
-- A place the daemon records, for its workspace or another owner, or whose host
-  labels it, is the daemon's to close.
-- The watcher closes the place at removal only when the daemon knows nothing of
-  it, such as a tab opened before Shoal recorded its places.
-- It never closes before an answer, which could close what removal already
-  did.
-
-Only a watcher that closes its place through a host that closes more than the
-place keeps the marker. A batch removal or a streaming export from a place that
-would close with it then refuses to start, since the close would end it.
-
-Place watchers close recorded places through the daemon. The daemon reads the
-owner and closes under one lock. For a host whose places it cannot close, it
-forgets the record and leaves the close to the watcher.
-
-A watcher ends once its host reports the place missing, whatever the daemon
-reports. It leaves the place open once no daemon has owned its state directory
-for two minutes, which is longer than a restart takes.
-
-Each watcher records itself with the daemon: its place, the kept completion it
-ignores, its host's variables that name the place and its server, and its
-process. A watcher that stops ignoring the kept completion records that too.
-It sends its record with each poll until the daemon takes it.
-
-The daemon starts another watcher from that record for each one whose process
-is gone, so a killed watcher costs its place no close. It names the new
-process in the record at once, so a watcher that has yet to record itself
-starts no other. A watcher forgets its record when it ends, and the
-workspace's removal forgets it too.
-
-A watcher refused for a protocol mismatch restarts from the installation path
-Shoal was started through, once another binary is installed there. It never
-restarts from a resolved versioned binary. So places opened before an upgrade
-still close.
-
-### A close ends one place
-
-A close ends only that block or pane. It leaves the user's other blocks in its
-window and panes in its tab. Herdr closes a tab with its last pane.
-
-Zellij closes a tab or session with its last pane only while a client shows the
-session. So a close ends either along with the last pane there, as an attached
-client would see it, and leaves no empty tab or session. A session's last pane
-closes by ending the session, never its tab, since a `zellij action` whose
-server ends before answering never returns.
-
-## zmx, the default host
-
-Terminal launches run in zmx sessions, so agents outlive the terminal. Detaching
-or closing the terminal leaves the agent running, and `attach` reattaches.
-
-zmx passes output through unchanged while attached, and restores the screen from
-its own terminal state on attach. Terminal protocols such as images thus keep
-working. Multiplexers that re-render output through their own emulator, such as
-tmux, break them or support them only in part. So zmx stays the default host.
-
-The tracked wrapper runs inside the session's pty. Tracking, scope, stop and
-recovery are thus unchanged, and the daemon still never touches terminal I/O.
-
-zmx reports no exit status, so a session launch exits 0. The daemon still
-records the agent's exit.
-
-When zmx returns control to the caller, the CLI resets the emulator's input
-modes on the caller's terminal, as [The terminal](execution.md#the-terminal)
-says. An addition whose agent ran in the session leaves the caller's shell where
-it was. The workspace is the session's, and detaching returns to the shell the
-user left.
+Record the watcher process, origin and any completion it should ignore
+so the daemon can replace a dead watcher. After a protocol mismatch,
+restart through the installation path to pick up the upgrade. Give up
+without closing after two minutes without a daemon owning the state
+directory.
 
 ## Nested zmx sessions
 
@@ -594,60 +329,22 @@ defaults retain the existing integration inside a personal Rex block.
 [Sessions by space](#sessions-by-space) says where the server's windows
 open.
 
+Serialize startup until the server is ready. A second lock travels to
+Rex on stdin and survives launcher failure and daemon restarts. Only a
+caller holding both locks may replace a stale socket. A failed probe
+alone cannot prove the server exited. Keep the running binary until the
+last session and control connection close. The next natural start can
+use a staged update. See [the server model](../../crates/shoal-terminal/specs/rex_server.qnt).
+
 ### Lua config
 
-Rex reads one entry file, and a repeated `--config` keeps only the last.
-So the server's `rex/init.lua` is a loader that the daemon writes as it
-starts and on each config reload. After Shoal's defaults, which set
-nothing yet, it calls each layer that `shoal_core::config::RexLayer`
-lists: the personal Rex
-config when the global or shared config sets
-`terminal.rex.inherit_config`, `shared/rex.lua`, then `rex.lua`. A
-repository config cannot set the flag, so only the user's own files
-reach the server. The daemon finds the personal file through the
-environment it inherited, as Rex does: `REX_CONFIG`, else the XDG config
-directory. It writes the loader only once the default host is Rex or a
-server has run for the state directory.
-
-The loader skips a file that is missing when Rex reads it, so a new file
-needs no placeholder and no new loader. It points `package.path` at each
-layer's directory while the layer runs, ahead of the path Rex set, so a
-layer's `require` finds its own modules and anything Shoal's defaults
-add. It forgets the modules a layer loaded once the layer ends, so a later
-layer's module of the same name loads from its own directory.
-
-Rex skips a `rex` call it rejects and applies the rest, but keeps the
-previous config when the Lua itself fails. A reload therefore first runs
-`rex config check` on each layer file with the running server's binary,
-or the newest installed release while none runs, and asks the server to
-reload only when no check finds an error. A check that cannot run counts
-as an error. The loader runs each layer under `pcall` and logs a failure,
-so a server that starts with a broken layer still loads the others. Rex
-1.0.1 names no file for an error in a module a layer loads, so Shoal
-checks each layer alone and names its file with each error. A check of
-one file resolves its `require` from the file's directory, as the
-loader does. `shoal config check` checks the layers the same way with
-the newest installed release. The hub shares
-`shared/rex.lua` as it shares `shared/config.toml`. The personal file
-and `rex.lua` stay on their machine.
-
-A startup lock serializes callers through readiness. On macOS, Shoal allows
-up to three minutes for Rex to bind its socket because macOS checks new
-executables on first launch. The status probe has its own deadline.
-
-A second lock follows the server through its standard input. The launcher
-writes the selected executable's digest into that file before spawning
-Rex. If the launcher dies before the spawn, both locks release. Rex holds the
-second lock until exit, even across a daemon restart. A caller that finds
-the lock held verifies that executable and asks the server for its API
-revision and listeners. A failed probe leaves the server and socket alone.
-Only a caller holding both locks can replace a refused socket.
-
-Rex decides when to exit with `--exit-empty`. Every session keeps the
-server alive, even without a viewer. Once the last session and control
-connection close, the next natural start can pick up a staged update.
-`crates/shoal-terminal/specs/rex_server.qnt` models the lock handoff,
-lost connections, restarts and upgrade boundary.
+Rex reads one entry file. Generate a loader for the user's
+[configuration layers](../reference/terminals.md#rex-config). Only global
+or shared config may enable inheritance. A checkout must never inject Lua
+into a server shared by all workspaces. Isolate module lookup and loaded
+modules between layers so matching filenames cannot shadow later choices.
+Keep the previous configuration on reload failure. On cold start, skip
+a broken layer so the remaining configuration can still load.
 
 ### Sessions by space
 
@@ -675,36 +372,6 @@ them to Home before it destroys the session, then deletes the
 association, also when the session had already ended. A stopped server
 keeps its sessions in its snapshots, so the association stays until a
 sweep finds the server running again.
-
-### Worktrees in Home
-
-`shoal home` opens a shell in a workspace's worktree from Home, the one
-place a user opens worktrees on purpose. Agents' sessions stay their own.
-The shell's record is an owned place of the workspace, so removal closes
-it, and its data marks it a Home shell. A later `shoal home` finds the
-mark among the workspace's places and shows that block while it runs,
-wherever the user moved it, rather than open a second shell. A split
-goes beside the caller's block, in whichever session holds it.
-
-### Session names
-
-A space and its session keep one name. A rename of the space sets its
-session's label once the rename commits. A daemon task follows the
-server's session events over the [native client](#native-client) and
-renames a space whose session the user relabels. A label that is no
-space's name, such as an empty one, which Rex replaces with a name of its
-own, or one too wide, takes the space's name again. Shoal's own relabel
-comes back as an event with the name the space already has, which
-changes nothing.
-
-The follower connects only while an association exists and the server's
-socket does, and checks again every 30 seconds. It disconnects once the
-server holds no session, since its connection would otherwise keep Rex
-from exiting to take a staged update. A relabel made while nothing
-followed goes unseen, so each new connection gives every space's session
-the space's name. Only a daemon restart or a stopped server leaves such
-a gap, which a simpler rule covers better than a record of the labels
-Shoal last set.
 
 ### Closing blocks and sessions
 
@@ -819,151 +486,39 @@ the staging error. The initial pin has no predecessors.
 
 ### Native client
 
-The `shoal-rex` crate speaks Rex's protocol to the dedicated server over
-its Unix socket. It knows nothing of spaces, scope or the daemon.
-`shoal-terminal` keeps server management and placement, and terminal
-clients such as the [terminal view](#terminal-view) use the crate directly.
-Shoal's other Rex operations still run the `rex` CLI until their consumers
-move to the client.
+`shoal-rex` owns control and stream protocols. Server management and
+placement stay in `shoal-terminal`. Check the pinned API revision, then
+bootstrap from a snapshot and apply events in sequence. Gaps, dropped
+events or unread backlog invalidate the snapshot. Drain queued updates
+before reconnecting so a stalled consumer cannot cause a reconnect loop.
 
-A `Control` keeps one control connection. Its hello names the pinned API
-revision without a minimum, so any server answers with its own revision.
-The client refuses a server whose revision differs and names both
-revisions. `session.bootstrap` subscribes to an event scope and attaches
-the chosen sessions. The client delivers that snapshot first, then events
-in `seq` order, and skips events the snapshot already includes. A gap in
-`seq`, an `event_dropped` event, a malformed event, the server's close for
-lagging or a backlog the caller has not read makes the client distrust its
-state. It drops the connection and bootstraps again on a new one. After
-a backlog, the client first waits until the caller reads every queued
-update, so a caller that stops reading leaves one connection dropped
-instead of starting a new one for each event.
+A replacement client loses ownership and streams. A new server instance
+may also have lost blocks. Surface these cases separately from a refresh.
+Fail calls during reconnect and never replay input.
 
-A lost connection reconnects with the latest reconnect token and renews
-the subscription, including sessions attached since. Each new snapshot
-names its origin. `Refreshed` means the same client continues.
-`ClientReplaced` means the server forgot the client, which ended its block
-ownership and streams. `ServerRestarted` means a new `instance_id`
-answered, and blocks may have ended. Calls during a reconnect fail with
-`ControlLost` and the client never repeats them, so input is never
-replayed. The client never claims a block or resizes a terminal on its
-own.
-
-`BlockStream::open` is the stream's only operation. It yields a
-snapshot, output, metadata and the stream's end, so a later Rex
-`block stream` command that keeps these guarantees can replace the
-implementation behind it. It takes a ticket from a bootstrap or asks
-`data.connect`, and replaces a ticket that expired or was used. An
-incremental decoder finds the Ghostty snapshot's end and separates output
-from the channel's metadata at any message boundary. It counts the stream
-bytes it consumed, which a resume reports.
-
-| Failure | Recovery |
-| --- | --- |
-| Dropped connection or keepalive close | Resume from the consumed byte count on a new connection |
-| Refused resume, used ticket or close 1013 | New ticket and snapshot, marked as replacing the history |
-| Control connection lost | Wait for the control's fresh snapshot, then resume |
-| New server instance | End the stream as `ServerRestarted` |
-| Close 4000 or a block that no longer exists | End the stream as `BlockClosed` |
-| Close 1008 or 1011, a wrong subprotocol or a second stream | Fail with a typed error |
-
-Retries stop once the server's retention window, 60 seconds for the pinned
-release, has passed. Detaching closes the data connection with status
-1000, which ends this stream and leaves the block, its program and other
-viewers running. `shoal-terminal` tests the client against a disposable
-server, as [CI](../ci.md) describes.
+Resume a dropped stream from the consumed byte count within the retention
+window. If Rex refuses the resume, acquire a fresh ticket and replace
+history with the new snapshot. After control loss, wait for a new control
+snapshot first. A closed block or a new server instance ends the stream.
 
 ### Terminal view
 
-Showing a block of the dedicated server, locally or to another machine,
-runs a view in the terminal that shows it. It needs no Rex app and no nested
-zmx. A terminal that is a block of the same session makes the block's window
-active instead, so a focused start inside the server stays beside its caller
-rather than nested in it. The view connects its own control client, so Rex tells its size and
-input apart from other viewers'. Over the hub the view runs on the space's
-machine, in the terminal Shoal made there for the viewer, so the server's
-socket never leaves that machine.
+Run the viewer on the space's machine so its private socket stays there.
+Use a control client per viewer. Draw Rex's formatted escape sequences
+because only Ghostty can restore its binary snapshot. Retry if output
+races the screen read. Omit palette and working directory changes that
+would survive detachment.
 
-The stream's snapshot is in Ghostty's binary format, which only a Ghostty
-emulator can restore. The view instead draws the screen that Rex's `format`
-method writes as escape sequences, with the cursor, the modes programs turned
-on and the keyboard protocols. It leaves out the palette and the working
-directory, which would outlast the view. Rex formats the screen apart from
-the stream, so the view reads it during a pause in the output and drops the
-output it read before. Output during the read makes it read again, up to
-eight times. The format holds only the screen that shows, so a program on the
-alternate screen returns to a blank primary screen.
+A passive viewer must leave the owner's size alone. Claim on typing,
+paste or click, resize, then forward the input once. Wait briefly for a
+redraw after resize because programs may lose a key during SIGWINCH.
+Filter terminal replies since Rex already answers program queries.
+Detach resets modes and closes the view while the program continues.
 
-Each view starts by watching. The block takes the size of its owner, so a
-view that a person types, pastes or clicks in first claims the block, then
-resizes it, then types the input once. Rex delivers input from every client,
-so the first key of a view reaches the program, unlike with zmx. A program
-can still drop a key it reads as the resize's SIGWINCH arrives, as nano does.
-So when the resize changes the size, the view holds the input until the
-program redraws, or for 250 ms. Rex reports each resize in the block's stream
-ahead of the output the program writes after it. The redraw is the first output
-after the report of the view's size, so output the program wrote before the
-resize, such as the echo of another view's last key, never releases the input.
-A view takes a block nobody owns, as when it opens first or the owner's view
-closes. Rex answers a program's queries itself, so the view drops its own
-terminal's answers. Focus reports, mouse motion and releases reach the
-program only from the owner and never move ownership. A cursor position
-report looks like Shift-F3, so the view drops one only while a query it
-showed awaits an answer.
+Follow a moved block by stable ID. End the view if the block disappears
+or the server instance changes. Never recreate a block to recover a view.
 
-Ctrl-\ detaches, as in zmx, also under the Kitty keyboard protocol and
-modifyOtherKeys. Detaching closes the stream and the control client, and
-returns the terminal to the primary screen without program or input modes.
-The block, its program and other views continue.
-
-A window that Rex moves to another session ends its streams. The view finds
-the block by its stable ID, as `target.resolve` reports its session, and
-opens the stream there. A block that stays gone for a second has closed, and
-the view ends without reviving anything. A new server instance ends the view
-with an error, since the block may have ended with the old one. A dropped
-link to another machine attaches again through the hub, which starts a new
-view.
-
-## tmux and Zellij
-
-### Opt-in multiplexers
-
-tmux and Zellij are opt-in hosts for users who already work in them. Agents then
-run in their panes without a zmx session nested inside, unless `nested_zmx` asks
-for one.
-
-Each draws panes through its own emulator, so terminal protocols work only as
-far as it supports them. tmux passes images and notifications to the outer
-terminal only through its passthrough, which is off by default. Zellij handles
-images, notifications and clipboard writes itself. An attach redraws either's
-screen. Shoal documents these limits rather than work around them, and keeps
-zmx the default.
-
-`terminal.tmux.enabled` lets tmux serve its panes. Unset, it follows whether
-`terminal.default_host` names tmux. Choosing the default host thus opts in
-everywhere, and tmux users who set neither keep zmx. Zellij is enabled the same
-way and claims a terminal after tmux.
-
-### Groups and places
-
-A tmux or Zellij session is a group and a pane a place, as a Rex session and
-block are. Shoal opens a window or tab in the caller's session, or splits the
-caller's pane, and runs agents in place. Outside tmux, it opens windows in a
-configured session of the default tmux server and attaches the terminal to show
-one.
-
-A tmux server Shoal starts gets none of Shoal's own variables. A queued start
-carries the caller's `TMUX` and socket directory, empty when unset. A daemon
-started inside tmux thus never sends a start to its own server. A start queued
-from a pane reaches its origin's server through the socket its origin records.
-
-Zellij 0.45 drops tabs opened in a session no client shows, which would lose a
-background start. So a place for a session without a client, or for a terminal
-outside Zellij, opens as the first pane of a session of its own. The pane
-records nothing of how its session began, since the place records itself from
-its own environment.
-
-### Zellij under load
+## Zellij under load
 
 Zellij can answer wrongly under load, so the host checks again before it acts:
 
@@ -1001,50 +556,8 @@ coordinating agent holds does not, since `blocked` means the user must act.
 Completion and ready marks show as `done` only between the agent's turns, so a
 new turn replaces them.
 
-### When the daemon reads status
-
-Once a wrapper opts in, the daemon [watches](daemon.md#announced-changes)
-the inputs for its space and execution before reading the first report.
-A post reaches the space that shows the question. A stop reaches the space
-that queued the automatic restore. A move reaches both the former and new
-owners. Unlinking a ready item removes its [mark](progress.md#ready-marks)
-in the same commit.
-
-The first relevant change starts a 200 ms window. Later changes share
-that window without extending it. When the window ends, the daemon drains
-pending changes and reads all the current facts, even after overflow.
-Changes during a read or send stay pending for the next window. The daemon
-sends only changed reports and stops watching when the execution ends.
-
-### The wrapper writes reports
-
-The daemon decides each report from the space's records. It sends the report
-over the wrapper's existing connection whenever it changes, and the wrapper
-writes it to the terminal it holds. The daemon never opens a terminal, since
-pty device names are reused and terminal I/O stays in the wrapper. Hooks write
-nothing there.
-
-The wrapper writes each report in one write. The terminal never splits a write,
-so the report stays whole beside the agent's own output. It can still fall
-between two writes of one escape sequence the agent draws. That garbles the
-frame until the agent next redraws, a cost Shoal accepts for status a terminal
-shows outside the agent's screen.
-
-The wrapper reports the agent's exit itself, also while the daemon is away.
-
-### Only terminals that answer
-
-Reports go only to a terminal that answers the protocol's query. Before the
-wrapper hands the terminal to the agent, it sends the query followed by a
-primary device attributes request, which every terminal answers. A device
-attributes reply that arrives first thus means the terminal does not read the
-protocol. A generous time limit guards only against a terminal that answers
-neither. A terminal whose `TERM` is unset or `dumb` takes no escape
-sequences, so Shoal sends it no query and no reports.
-
-tmux, zmx and Zellij answer only the device attributes request. So Shoal sends
-nothing into a host that would drop the report. No host declares support, and
-there is no option.
-
-Each launch queries again, and a detached one sends nothing. Input typed during
-the query, before the agent starts, may be lost.
+Subscribe before reading so the initial report cannot miss a change.
+The wrapper probes for support before handing over the terminal. Skip
+detached and dumb terminals. Send reports only after a positive answer
+so multiplexers that drop them need no special cases. Input typed during
+the probe may be lost.

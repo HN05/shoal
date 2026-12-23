@@ -1,61 +1,45 @@
 # Output
 
-This file says how every command prints its results and errors.
-[Command line](../design/cli.md#output) gives the reasons.
-
 ## Format
 
-Every command prints text by default and JSON with `--json`. The format
-changes only what a command prints: it does the same work either way.
+Use `shoal status --json` in a script or `shoal status --text` for a
+human-readable result. Choose one flag. Either overrides `SHOAL_OUTPUT`,
+which accepts `json` or `text` and defaults to text when empty or unset.
+An invalid value fails the command unless you override it.
 
-`shoal shell` prints what the shell reads, such as the script
-`shoal shell init` prints, in every format, so a shell that inherits
-`SHOAL_OUTPUT=json` still loads the integration.
+JSON disables pickers and prompts. Supply targets explicitly and pass
+`--yes` only when you intend to confirm the action.
 
-`SHOAL_OUTPUT` sets the default format, `json` or `text`. An unset or empty
-value means `text`. `--json` and `--text` override it; a command refuses both
-together. Any other value fails a command that passes neither flag.
-
-JSON output turns off prompts and pickers. It confirms nothing: a command that
-would ask still needs `--yes`.
+`shoal shell` always emits shell input. Commands that pass through bytes,
+such as `shoal run -- <command>` and `shoal forge download --output -`,
+preserve those bytes in either format.
 
 ## Agents
 
-The agents Shoal starts, chats and resumed sessions included, get
-`SHOAL_OUTPUT=json`. An agent keeps a nonempty value that the command
-launching it carries instead, also when it starts later from the queue or in a
-place a host opens. Shoal sets no format for the commands and shells it runs:
-they inherit their environment's. An agent Shoal does not start, such as one an
-app opens, gets JSON only when its own environment sets it.
+Shoal defaults agents it launches to `SHOAL_OUTPUT=json`, including
+queued starts, chats and resumes. A nonempty inherited value wins.
+Ordinary commands and shells inherit their environment. Set the variable
+yourself for agents launched outside Shoal.
 
 ## Errors
 
-A command prints its errors on stderr, in the selected format. A JSON error is
-`{"error": {"code": ..., "message": ...}}`. Programs tell failures apart by
-`code`, never by the message, which may change.
+Read the exit status and both streams. A command error goes to stderr.
+In JSON, branch on `error.code` and display `error.message` to the user.
 
-A refusal carries the protocol's code for it, such as `not_found`,
-`name_taken`, `scope_denied` or `setup_failed`. A failure without a specific
-code carries `command_failed`. A code the CLI does not know is the daemon's,
-printed as the daemon sent it.
+```json
+{"error":{"code":"not_found","message":"Space not found"}}
+```
 
-A command that waits on an approval it requested does not fail. It exits 2 and
-prints `code: "approval_pending"`, or `"approval_denied"`, on stdout.
+Handle unfamiliar codes too. Shoal passes through daemon codes and uses
+`command_failed` for errors without a specific code.
 
-A command that passes through what another program prints, or a file's
-bytes, prints them as they are in every format, such as `shoal run -- <command>`
-or `shoal forge download --output -`.
+For an approval response, look on **stdout** for `approval_pending` or
+`approval_denied` and exit status 2. Other commands also use 2 for
+outcomes such as resource contention.
 
-A Rust program reads every command's JSON, errors included, with the types of
-the [`shoal-client`](apps.md) library's
-[`output`](../../crates/shoal-client/src/output.rs) module and the
-`shoal-protocol` types they name. Each implements `schemars::JsonSchema`,
-which describes the JSON the command prints.
-
-What a command prints with `--json` is the type it declares. Golden files
-under [`crates/shoal-cli/tests/pins/output`](../../crates/shoal-cli/tests/pins/output)
-pin it under the command's name, such as `approvals/withdraw`, so a change to
-it is a decision made in those files.
+Rust clients can use [output types](../../crates/shoal-client/src/output.rs)
+and the `shoal-protocol` types they reference. See [Apps](apps.md) for
+the Python package and JSON-RPC.
 
 ## Color
 

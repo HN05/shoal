@@ -1,32 +1,11 @@
 # Apps
 
-This file says how apps built on Shoal use it.
-
-## The library
-
-An app other than the CLI, such as Quay, uses Shoal's protocol through the
-`shoal-client` library and the `shoal-protocol` types it carries. It takes both
-from the git tag of a Shoal release, with no features:
-
-```toml
-shoal-client = { git = "https://git.henriknordvik.com/HN05/shoal", tag = "<release tag>" }
-shoal-protocol = { git = "https://git.henriknordvik.com/HN05/shoal", tag = "<release tag>" }
-```
-
-The library speaks only its own release's protocol. A daemon of another
-release refuses it with `protocol_mismatch`, naming both versions, so the app
-updates with Shoal.
-
-`shoal_client` holds every request the CLI makes. Each is a function of the
-module for its subject, such as `threads::post` or `leases::acquire_port`, and
-returns its reply's types. The library also holds the logic the CLI applies on
-its side, such as what `shoal view` reads in `views`. Its `output` module holds
-the types that commands only print with [`--json`](output.md).
-
-`shoal_protocol` holds the requests and replies at the same module paths, with
-the types they carry. It also holds the logic over them that needs no
-connection, such as where a space's agent sessions keep their files on this
-machine.
+| If you're building | Start with |
+|---|---|
+| A Python script | [Python](#python) for CLI commands and [generated bindings](#generated-bindings) for RPC |
+| An editor integration in Lua | [Lua](#lua) |
+| A client in another language | [JSON-RPC](#json-rpc) over a `shoal rpc` subprocess |
+| A Rust client that upgrades with Shoal | [The library](#the-library) for daemon operations and streams |
 
 ## JSON-RPC
 
@@ -60,103 +39,56 @@ Its ID is an integer or a string, unique among the requests still pending:
 
 ### Initialize
 
-Send `shoal/initialize` once, before any other request, with the protocol
-the bindings speak and their name:
+Send `shoal/initialize` first and wait for success. Use the string
+`info.version` from the OpenRPC document **your client implements**.
+Copying the server's version without checking compatibility can hide a
+mismatch. This example uses jq to build a request body from the schema
+you saved with your client.
 
-```json
-{"jsonrpc": "2.0", "id": 1, "method": "shoal/initialize",
- "params": {"protocol": "0.11", "client": "shoal.lua"}}
+```sh
+jq -c '{jsonrpc:"2.0", id:1, method:"shoal/initialize",
+        params:{protocol:.info.version, client:"my-editor"}}' openrpc.json
 ```
 
-The result gives the server's `protocol` and the Shoal release as `version`.
-The protocol must match exactly. Another value fails with
-`protocol_mismatch`, whose details name both, and the connection stays
-uninitialized. Initialize again only on a new connection.
-
-The protocol is `major.minor`, a string. Its minor number rises with every
-change to a method, parameter, result, error or notification, and stays
-through releases that change none.
+Frame the body as described [above](#messages). The reply includes
+`protocol` and the Shoal release in `version`. On `protocol_mismatch`,
+install matching bindings and start a fresh connection.
 
 ### Methods
 
-Each method is `shoal/<subject>/<operation>`:
+Inspect the installed version's methods and their parameters with jq.
 
-| Method | Does |
-| --- | --- |
-| `shoal/spaces/list` | List the spaces on this machine the caller reads, or with `question: "control"` controls |
-| `shoal/spaces/status` | Inspect a space: links, agents, leases and assignment |
-| `shoal/spaces/resolve` | Resolve one [selector](../design/cli.md#selectors), such as `s12/t3` |
-| `shoal/spaces/resolve_set` | Resolve a page of what selectors name together, such as `s:-done` |
-| `shoal/spaces/resolve_current` | Resolve what the client's directory is in, such as `.` or `pr.` |
-| `shoal/agents/list` | List the running agents with their turn state |
-| `shoal/agents/interrupt` | Cancel a space's running turn, keeping its agent running |
-| `shoal/threads/list` | List a space's threads, or those of the spaces the caller controls |
-| `shoal/threads/inbox` | Read the threads that wait for the user |
-| `shoal/threads/show` | Read a thread with its posts and edits |
-| `shoal/threads/open` | Open a thread, such as a request on code |
-| `shoal/threads/post` | Post in a thread, with code, edits, files, choices, a surface or an answer |
-| `shoal/threads/resolve` | Resolve a thread |
-| `shoal/threads/await_post` | Wait for the other side's next post |
-| `shoal/threads/reopen` | Reopen a resolved thread |
-| `shoal/threads/forward` | Hand the caller's role in a thread to another space |
-| `shoal/threads/invite` | Bring spaces into a thread as participants |
-| `shoal/threads/link` | Hear a thread's new posts in a space |
-| `shoal/threads/unlink` | Stop hearing them |
-| `shoal/threads/switch` | Choose the thread a space's edits are for |
-| `shoal/threads/current` | Read the thread a space's edits are for |
-| `shoal/threads/add_edits` | Put edits into a thread |
-| `shoal/threads/remove_edits` | Take edits out of a thread |
-| `shoal/edits/list` | List the edits Shoal attributed in a worktree |
-| `shoal/edits/diffs` | Read those edits with their lines |
-| `shoal/edits/claim` | Make edits the caller's own |
-| `shoal/edits/unclaim` | Make edits someone else's |
-| `shoal/approvals/list` | List pending approval requests |
-| `shoal/approvals/show` | Read an approval request |
-| `shoal/approvals/approve` | Approve a request, editing a proposal's title and body |
-| `shoal/approvals/deny` | Deny a request, with a reason or as a duplicate |
-| `shoal/approvals/escalate` | Pass a request to the next party above |
-| `shoal/approvals/withdraw` | Withdraw a request the caller's space made |
-| `shoal/alerts/list` | List alerts, marking those it shows read |
-| `shoal/alerts/send` | Send an alert up, to a space or to several, with files |
-| `shoal/alerts/clear` | Clear the user's alerts |
-| `shoal/alerts/withdraw` | Withdraw an alert before it is read |
-| `shoal/progress/show` | Read a space's status line, steps and blockers |
-| `shoal/progress/set_status` | Set or clear a space's status line |
-| `shoal/progress/set_steps` | Replace a space's plan |
-| `shoal/progress/add_blocker` | Record what blocks a space or a step |
-| `shoal/progress/remove_blocker` | Remove a blocker |
-| `shoal/assignments/done` | Record that a space's work is finished |
-| `shoal/assignments/undo_done` | Withdraw that record |
-| `shoal/sleep/set` | Put a space's agent to sleep, set its timer, or wake it |
-| `shoal/assignments/ready` | Mark a space's linked items, or the space, ready for review |
-| `shoal/assignments/unready` | Withdraw those marks |
-| `shoal/items/link` | Link an issue, PR or CI run to a space |
-| `shoal/items/unlink` | Unlink a space's items |
-| `shoal/items/list` | Search a repository's issues or PRs |
-| `shoal/items/close`, `reopen` | Close or reopen an issue or PR |
-| `shoal/items/edit` | Change an issue's or PR's title, description, labels, assignees and milestone, and a PR's base, reviewers and draft state |
-| `shoal/issues/open` | Open an issue |
-| `shoal/issues/edit_blockers`, `edit_sub_issues` | Change an issue's blockers and sub-issues |
-| `shoal/prs/update` | Bring a PR's branch up to date with its base |
-| `shoal/prs/review` | Submit a forge review of a PR |
-| `shoal/prs/reviewers` | List who a PR can ask for a review |
-| `shoal/ci/list` | List the newest CI runs of a branch or a PR's head |
-| `shoal/ci/start` | Start a workflow run on a branch |
-| `shoal/ci/act_on_run` | Rerun or cancel a CI run |
-| `shoal/ci/act_on_checks` | Rerun or cancel the checks on a PR's head |
-| `shoal/ci/approve` | Approve runs that wait for approval |
-| `shoal/leases/acquire_port`, `release_port`, `ports`, `port_catalog` | Reserve, release and list a space's ports |
-| `shoal/leases/acquire_resource`, `release_resource`, `resources`, `resource_catalog` | Lease, release and list resource permits |
-| `shoal/leases/acquire_simulator`, `release_simulator`, `simulators`, `simulator_devices`, `simulator_catalog`, `simulator_history` | Lease, release and list simulators |
-| `shoal/leases/acquire_containers`, `release_containers`, `containers`, `container_catalog` | Start, stop and list a space's containers |
-| `shoal/leases/acquire_secret`, `release_secret`, `secret_catalog` | Grant and release secrets |
-| `shoal/leases/acquire_hold`, `release_hold`, `holds` | Keep a space from cleanup |
-| `shoal/threads/hold`, `release` | Keep a thread whatever its holders |
-| `shoal/subscriptions/subscribe` | Follow records as they change |
-| `shoal/subscriptions/unsubscribe` | Stop following them |
+```sh
+shoal rpc --schema | jq -r '.methods[].name'
+shoal rpc --schema | jq '.methods[] | select(.name == "shoal/threads/post")'
+```
 
-The OpenRPC description gives each method's parameters, result and the
-`shoal-client` operation it calls.
+Look up references such as `#/components/schemas/Thread` under
+`components.schemas` in the same document.
+
+### Issues and pull requests
+
+Use `shoal/items/list` to search issues or PRs. Both kinds support
+`shoal/items/close`, `shoal/items/reopen` and `shoal/items/edit`.
+Edit the title, description, labels, assignees or milestone there.
+For a PR you can also change the base, reviewers or draft state.
+
+- Open an issue with `shoal/issues/open`. Change its blockers with
+  `shoal/issues/edit_blockers` and its sub-issues with
+  `shoal/issues/edit_sub_issues`.
+- Bring a PR up to date with its base using `shoal/prs/update`.
+  Find eligible reviewers with `shoal/prs/reviewers` and submit a
+  review with `shoal/prs/review`.
+
+See [Python migration examples](#moved-to-shoalrpc) for selectors,
+attachments and typed arguments.
+
+### CI runs
+
+Use `shoal/ci/list` for recent runs on a branch or PR head and
+`shoal/ci/start` to start a workflow on a branch. To rerun or cancel
+work, use `shoal/ci/act_on_run` for a run or `shoal/ci/act_on_checks`
+for checks on a PR head. Use `shoal/ci/approve` for runs awaiting approval.
 
 ### Values
 
@@ -224,6 +156,9 @@ Each record of a snapshot or change carries its `key`, the `kind` and opaque
 record gives its running agent's `turn`, as the space counts them, and the
 `thread` the agent works for.
 
+Send `shoal/subscriptions/unsubscribe` with the subscription ID to
+stop updates. None follow its reply. Subscribe again after reconnecting.
+
 ### Interrupt
 
 `shoal/agents/interrupt` cancels the turn the space's agent runs. The agent
@@ -233,53 +168,40 @@ interrupt that turn only:
 when the agent has moved to another thread or started another turn, the
 request fails with `not_found` and leaves the agent running. Stopping the
 agent and cancelling a request are separate.
-`shoal/subscriptions/unsubscribe` stops one, and no update follows its
-reply. After reconnecting, subscribe again for a fresh snapshot.
 
 ### Generated bindings
 
-Shoal generates Python and Lua bindings from the OpenRPC description. Each
-method is a function at `<subject>.<operation>`. It takes the entity it acts
-on first and its other parameters by name, and sends one request through the
-request function of the runtime it runs on. These calls send the same request,
-`shoal/threads/post` with `{"thread": "s12/t3", "text": "Looks good!"}`:
-
-```python
-shoal.rpc.threads.post("s12/t3", text="Looks good!")
-```
-
-```lua
-api.threads.post("s12/t3", { text = "Looks good!" })
-```
-
-Every enumerated value has a name that keeps its wire spelling: in Python a
-string enum such as `shoal.rpc.types.ThreadKind.REQUEST`, in Lua a constant
-such as `constants.threads.kind.REQUEST`. Failure codes are
-`FailureCode.NOT_FOUND` in Python and `constants.errors.NOT_FOUND` in Lua,
-and the events a subscription reports `Event.SPACE_CHANGED` and
-`constants.events.SPACE_CHANGED`. `PROTOCOL` is the version
-`shoal/initialize` names.
-
-In Python, a call returns frozen dataclasses and raises
-`shoal.rpc.RpcError`, whose `code` is the failure's code and whose `details`
-carry what a client acts on. A 64-bit integer is an `int`. Calls go through
-one `shoal rpc` process per working directory and scope, which the package
-starts on the first call and ends when the program exits:
+Use the subject and operation from the method name. For example,
+`shoal/threads/post` takes the target first and the text by name.
+Replace `s12/t3` with a thread you can post to.
 
 ```python
 from shoal import rpc
-from shoal.rpc import threads
-from shoal.rpc.types import Topic, UpdateChanged
 
-opened = threads.open(name="Check the retry limit", body="Is 5 enough?", to="s12")
-with rpc.follow([Topic.THREADS]) as updates:
-    for update in updates:
-        if isinstance(update, UpdateChanged) and update.record.record.id == opened.id:
-            print(update.record)
-            break
+rpc.threads.post("s12/t3", text="Looks good!")
+```
 
-waiting = rpc.start(threads.await_post, opened.selector, after=opened.posts[-1].id)
-waiting.cancel()
+```lua
+local shoal = require("shoal")
+shoal.threads.post("s12/t3", { text = "Looks good!" }, function(err)
+    if err then print(err.message) end
+end)
+```
+
+Python returns frozen dataclasses and raises `rpc.RpcError` with `code`
+and `details`. Lua callbacks receive the error first. A 64-bit integer
+is a Python `int` and a decimal string in Lua.
+
+Python starts one RPC process per working directory and scope on the
+first call. To read a snapshot and release the subscription immediately,
+use a context manager.
+
+```python
+from shoal import rpc
+from shoal.rpc.types import Topic
+
+with rpc.follow([Topic.SPACES]) as updates:
+    print(next(updates))
 ```
 
 `follow` iterates over a subscription's updates until `close`, or the end of
@@ -294,20 +216,7 @@ may have run: read what it changes before repeating it. A read goes again on
 a new process, and a subscription resumes with a snapshot marked `resynced`.
 `rpc.Session` runs another command or working directory, and
 `rpc.install(session.request)` sends every later call through it. A runtime
-of your own passes its request function to `rpc.install`. The function takes
-the method, the params as a dict and, for a subscription, the notification's
-method with a handler of its params, and the keyword `write`, true for a
-method that changes something. It returns the result or raises
-`shoal.rpc.ResponseError`.
-
-In Lua, `require("shoal.generated.methods")` returns a function that binds
-the methods to a runtime. Its `request(method, params, decode, callback,
-notification)` sends the request and passes the error and result through
-`decode`, which turns a failure into a table with `code`, `message`,
-`details` and `rpc_code`. Given a callback, `request` calls it once with
-what `decode` returns, `(err, result)`. A call returns what `request`
-returns. A 64-bit integer stays an exact decimal string. The
-[Lua library](#lua) is the runtime Shoal ships.
+of your own passes its request function to `rpc.install`.
 
 ## Python
 
@@ -330,7 +239,7 @@ last on its `PYTHONPATH`, and so does a shell that loads `shoal shell init`.
 Elsewhere, put the directory that `shoal python path` prints on `PYTHONPATH`.
 The package runs on Python 3.9 and later.
 
-Each command is a function at its path, and a group that runs on its own, such
+Each remaining CLI wrapper is a function at its path, and a group that runs on its own, such
 as `shoal.release()`, is called as one. Positional arguments stay positional,
 and each flag is a keyword argument of the flag's name: a repeatable flag takes
 a list and a switch a bool. The package omits hidden flags.
@@ -350,12 +259,10 @@ you leave the block, even if you keep a reference to the stream.
 
 ```python
 from contextlib import closing
+import shoal
 
-with closing(shoal.log("s3", follow=True)) as entries:
-    for entry in entries:
-        if entry.type == "event" and entry.kind == "completed":
-            print(entry.name)
-            break
+with closing(shoal.log(follow=True, limit=1)) as entries:
+    print(next(entries).id)
 ```
 
 | Outcome | Raises |
@@ -372,13 +279,16 @@ package's release and the binary's `shoal --version`.
 
 ### Moved to shoal.rpc
 
-The package is moving to [`shoal.rpc`](#generated-bindings), which calls
-the public API over one session. A command's function goes once a public
-method covers what it does:
+Use `shoal.rpc` for operations covered by the public API. The package
+omits their old CLI wrappers. Check [the schema](#methods) for the
+operation and import parameter types from `shoal.rpc.types`.
+
+These calls changed names, split into several operations or take typed
+arguments. Import the parameter classes from `shoal.rpc.types` and
+`time` for the timer example. Here `t` is a thread selector.
 
 | Was | Now |
 | --- | --- |
-| `shoal.thread.list(space=...)` | `shoal.rpc.threads.list(space=...)` |
 | `shoal.thread.open(name, body=...)` | `shoal.rpc.threads.open(name=name, body=...)` |
 | `shoal.thread.resolve(t, "fixed")` | `shoal.rpc.threads.resolve(t, outcome=Outcome.FIXED)` |
 | `shoal.thread.resolve(t, undo=True)` | `shoal.rpc.threads.reopen(t)` |
@@ -388,49 +298,33 @@ method covers what it does:
 | `shoal.thread.switch()` | `shoal.rpc.threads.current()` |
 | `shoal.thread.add(t, "12")` | `shoal.rpc.threads.add_edits(t, edits=["12"])` |
 | `shoal.thread.remove(t, "12")` | `shoal.rpc.threads.remove_edits(t, edits=["12"])` |
-| `shoal.edits()` | `shoal.rpc.edits.list()` |
 | `shoal.edits.claim("12", thread=t)` | `shoal.rpc.edits.claim(["12"], thread=t)` |
 | `shoal.edits.unclaim("12")` | `shoal.rpc.edits.unclaim(["12"])` |
-| `shoal.approvals()` | `shoal.rpc.approvals.list()` |
 | `shoal.approvals("ap2")` | `shoal.rpc.approvals.show("ap2")` |
 | `shoal.approvals("ap2", approve=True)` | `shoal.rpc.approvals.approve("ap2")` |
 | `shoal.approvals("ap2", deny=True, reason=r)` | `shoal.rpc.approvals.deny("ap2", reason=r)` |
 | `shoal.approvals("ap2", escalate=True)` | `shoal.rpc.approvals.escalate("ap2")` |
 | `shoal.approvals.withdraw("ap2")` | `shoal.rpc.approvals.withdraw("ap2")` |
-| `shoal.alert.clear()` | `shoal.rpc.alerts.clear()` |
-| `shoal.alert.withdraw(7)` | `shoal.rpc.alerts.withdraw(7)` |
 | `shoal.send("Done")` | `shoal.rpc.alerts.send(text="Done")` |
 | `shoal.send("s3", "Done")` | `shoal.rpc.alerts.send(text="Done", to=RecipientsSpace(space="s3"))` |
-| `shoal.send("s", "Done")` | `shoal.rpc.alerts.send(text="Done", to=RecipientsSpaces(spaces=[...]))`, the members `spaces.resolve_set(["s"])` gives |
-| `shoal.send("Done", wake=True)` | `shoal.rpc.alerts.send(text="Done", wake=True)` |
 | `shoal.send(t, "Yes", attach=[f])` | `shoal.rpc.threads.post(t, text="Yes", attach=[NewFile(path=f)])` |
 | `shoal.send(t, "Pick", choice=[a, b])` | `shoal.rpc.threads.post(t, text="Pick", offer=OfferChoices(choices=[a, b]))` |
-| `shoal.send(t, "Yes", wait=True)` | `post`, then `shoal.rpc.threads.await_post(t, after=posted.posts[-1].id)` |
+| `shoal.send(t, "Yes", wait=True)` | `posted = shoal.rpc.threads.post(t, text="Yes")`, then `shoal.rpc.threads.await_post(t, after=posted.posts[-1].id)` |
 | `shoal.progress("Testing")` | `shoal.rpc.progress.set_status(status="Testing")` |
 | `shoal.progress(steps=True, stdin=plan)` | `shoal.rpc.progress.set_steps([NewStep(name="Test", state=StepState.PENDING)])` |
 | `shoal.progress(add_blocker="i42", reason=r)` | `shoal.rpc.progress.add_blocker("i42", reason=r)` |
-| `shoal.progress()` | `shoal.rpc.progress.show()` |
-| `shoal.done(summary=s)` | `shoal.rpc.assignments.done(summary=s)` |
 | `shoal.done(undo=True)` | `shoal.rpc.assignments.undo_done()` |
 | `shoal.sleep()` | `shoal.rpc.sleep.set(SleepModeTurn())` |
 | `shoal.sleep(undo=True)` | `shoal.rpc.sleep.set(SleepModeAwake())` |
 | `shoal.sleep(for_="20m")` | `shoal.rpc.sleep.set(SleepModeTurn(timer=WakeTimer(at=int(time.time()) + 1200)))` |
-| `shoal.ready()` | `shoal.rpc.assignments.ready()` |
 | `shoal.ready("pr12")` | `shoal.rpc.assignments.ready(items=ItemsOne(item="pr12"))` |
 | `shoal.ready(undo=True)` | `shoal.rpc.assignments.unready()` |
 | `shoal.ready(undo=True, draft=True)` | `shoal.rpc.assignments.unready(draft=True)` |
 | `shoal.link("pr12", "assigned")` | `shoal.rpc.items.link("pr12", relation=Relation.ASSIGNED)` |
 | `shoal.link("i42", "assigned", yes=True)` | `shoal.rpc.items.link("i42", relation=Relation.ASSIGNED, share=True)` |
 | `shoal.unlink("pr", "related")` | `shoal.rpc.items.unlink(Relation.RELATED, items=ItemsEvery(of=LinkKind.PR))` |
-| `shoal.acquire.port("web")` | `shoal.rpc.leases.acquire_port("web")`, a `PortOutcomeReserved` or `PortOutcomeSuggested` |
-| `shoal.acquire.resource("devices", queue=True)` | `shoal.rpc.leases.acquire_resource("devices", queue=True)`, asked again while it raises `busy` |
 | `shoal.acquire.sim(clean=True, reason=r)` | `shoal.rpc.leases.acquire_simulator(clean=True, reason=r)` |
-| `shoal.acquire.containers()` | `shoal.rpc.leases.acquire_containers()` |
-| `shoal.acquire.secret("token", reason=r)` | `shoal.rpc.leases.acquire_secret("token", reason=r)` |
-| `shoal.acquire.hold(name="keep", reason=r)` | `shoal.rpc.leases.acquire_hold("keep", reason=r)` |
 | `shoal.acquire.hold(thread="s3/t2")` | `shoal.rpc.threads.hold("s3/t2")` |
-| `shoal.release.port("web")`, and the other kinds alike | `shoal.rpc.leases.release_port("web")` |
-| `shoal.release.resource("devices", name="a")` | `shoal.rpc.leases.release_resource("devices", name="a")` |
 | `shoal.release.resource("devices")` | `shoal.rpc.leases.release_resource("devices", name=lease.name)` for each lease of `devices` in `shoal.rpc.leases.resources().leases` |
 | `shoal.release.hold(thread="s3/t2")` | `shoal.rpc.threads.release("s3/t2")` |
 | `shoal.history.sim()` | `shoal.rpc.leases.simulator_history()` |
@@ -453,25 +347,22 @@ method covers what it does:
 | `shoal.ci.cancel(pr=12, check=["test"])` | `shoal.rpc.ci.act_on_checks(action=CiAction.CANCEL, pr="pr12", checks=["test"])` |
 | `shoal.ci.approve(pr=12)` | `shoal.rpc.ci.approve(pr="pr12")` |
 
-`Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer`, the
-`Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation`,
-`LinkKind`, `ItemKind`, `UpdateMethod`, `ReviewVerdict` and `CiAction`
-come from `shoal.rpc.types`. An issue, PR or CI function's number becomes
-the item's selector, such as `i42` or `ci2765`, or `pr.` for the PR of the
-working directory.
-`attach=["shot.png#Login"]` becomes
-`attachments=[AttachmentInput(path="shot.png", alt="Login")]`, and
-`repo=` becomes `repository`, which takes a registered repository's
-selector, such as `r3`, OWNER/NAME or a URL. An acquisition or issue that
-waits for an approval raises `RpcError` with
-`approval_pending` and the request in `details`; one that waits for
-capacity raises `busy`, and asking again with `queue=True` keeps its place.
-A release without a name, which freed every lease of a kind or of a
-pool, lists the leases and releases each. An agent's turn-final message,
-`send(in_chat=True)`, stays with the CLI, since a script has no turn. Where a function took `pr=` or
-`issue=` to name a space, name the space itself, such as `s12`, or `.` for
-the one the working directory is in. Read a body file in Python and pass
-its text as `body`.
+Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
+Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
+Replace `repo=` with `repository=`, which accepts a registered repository
+selector such as `r3`, an OWNER/NAME pair or a URL. For attachments,
+replace `attach=["shot.png#Login"]` with
+`attachments=[AttachmentInput(path="shot.png", alt="Login")]`.
+An issue or lease request that needs approval raises `RpcError` with
+`approval_pending` and the request in `details`.
+
+Keep `send(in_chat=True)` in the CLI. A script has no agent turn to end.
+
+Pass the space selector directly and read body files into strings.
+Check a port response before using it. A suggested port still needs
+a reservation. For queued resource requests, repeat with `queue=True`
+while the code is `busy` to keep your place. List leases and release each by name
+to free a whole pool.
 
 ## Lua
 
@@ -677,27 +568,9 @@ Give each client its own transport.
 
 ### Hosts and transports
 
-An application that hosts the library registers itself before user code
-loads it:
-
-```lua
-require("shoal.host").set({
-    transport = function() return my_transport() end,
-    schedule = vim.schedule,
-    report = function(err) vim.notify(tostring(err), vim.log.levels.ERROR) end,
-    ui = { select = ..., attach = ..., open_thread = ..., open_inbox = ... },
-    options = { editor = function(value) return type(value) == "table", "must be a table" end },
-    modules = { editor = require("my.editor") },
-})
-```
-
-`schedule` runs callbacks where they may call the host's API. `ui` holds the
-hooks the actions call: `select(items, { prompt, format }, on_choice)`,
-`attach(space, done)`, `open_thread(thread, done)` and
-`open_inbox(listing, done)`. `options` validates and applies each option of
-`shoal.setup` it names, and `modules` adds modules, such as `shoal.editor`,
-whose names may not clash with the library's. A missing capability fails
-with `unsupported`.
+A host registers its transport factory, scheduler, error reporter and
+optional UI hooks through `require("shoal.host").set` before loading
+`shoal`. Missing capabilities raise `unsupported`.
 
 A transport has three methods:
 
@@ -717,41 +590,38 @@ LSP client, skips `shoal/initialize`.
 
 `require("shoal.stream").new(adapter)` is a transport over one persistent
 `shoal rpc` session. It frames the messages, initializes each connection
-before other requests and subscribes again after a reconnect. The adapter
-keeps the I/O and the process: `connect(on_data, on_closed)` returns
-`{ write = fn(bytes), close = fn() }`, and `encode` and `decode` convert
-JSON, leaving out nulls and writing an empty table as an object. With luv,
-as in Neovim:
+before other requests and subscribes again after a reconnect.
 
-```lua
-local uv = vim.uv
-local transport = require("shoal.stream").new({
-    client = "my-plugin",
-    encode = vim.json.encode,
-    decode = function(text) return vim.json.decode(text, { luanil = { object = true } }) end,
-    connect = function(on_data, on_closed)
-        local stdin, stdout = uv.new_pipe(), uv.new_pipe()
-        local process = uv.spawn("shoal", { args = { "rpc" }, stdio = { stdin, stdout, nil } }, function()
-            on_closed("shoal rpc exited")
-        end)
-        if not process then
-            return nil, "cannot start shoal rpc"
-        end
-        stdout:read_start(function(_, bytes)
-            if bytes then on_data(bytes) end
-        end)
-        return {
-            write = function(bytes) stdin:write(bytes) end,
-            close = function() stdin:close(); process:kill() end,
-        }
-    end,
-})
-require("shoal").setup({ transport = transport })
+The adapter owns process I/O. Provide `connect(on_data, on_closed)`
+returning a table with `write(bytes)` and `close()`, plus JSON `encode`
+and `decode` functions. Encode empty parameter tables as objects.
+The host must support simultaneous reads and writes.
+
+## The library
+
+A Rust app uses Shoal through the
+`shoal-client` library and the `shoal-protocol` types it carries. It takes both
+from the git tag of a Shoal release, with no features:
+
+```toml
+shoal-client = { git = "https://git.henriknordvik.com/HN05/shoal", tag = "<release tag>" }
+shoal-protocol = { git = "https://git.henriknordvik.com/HN05/shoal", tag = "<release tag>" }
 ```
 
-A host whose child processes offer no pipes in both directions cannot drive
-a session this way. WezTerm's documented child process functions, for
-example, only run a command to its end.
+The library speaks only its own release's protocol. A daemon of another
+release refuses it with `protocol_mismatch`, naming both versions, so the app
+updates with Shoal.
+
+`shoal_client` holds every request the CLI makes. Each is a function of the
+module for its subject, such as `threads::post` or `leases::acquire_port`, and
+returns its reply's types. The library also holds the logic the CLI applies on
+its side, such as what `shoal view` reads in `views`. Its `output` module holds
+the types that commands only print with [`--json`](output.md).
+
+`shoal_protocol` holds the requests and replies at the same module paths, with
+the types they carry. It also holds the logic over them that needs no
+connection, such as where a space's agent sessions keep their files on this
+machine.
 
 ## Connect
 
@@ -807,77 +677,28 @@ result, or a typed failure such as `setup_failed` or `hook_failed`.
 
 ## Follow an agent's session
 
-`transcripts::events::follow_session_events` follows an agent's session as the
-events the daemon parses from its files, a named session or the space's current
-one. It follows it on whichever machine of the network the space runs. It
-reports:
+Use `transcripts::events::follow_session_events` for parsed
+[session events](../design/agent-sessions.md). Follow a named session
+or the space's current one, which can change tools. Start at the last
+page and fetch older pages with `read_session_page` as the user scrolls.
 
-- the session, with the tool whose format its files are in;
-- the events of each of the session's files, from where the follow starts it
-  and then as the tool appends records, each batch with the file, the file's
-  identity and the range of its records;
-- the current session again whenever the space goes on in another, of any
-  agent.
+Cache by file identity and record offset. Supply the identity and last
+read position in `from` when reconnecting. If the next batch starts
+later, fetch the intervening pages. On reset discard the old file's
+records. Fetch large tool inputs or results separately with
+`read_session_body` so the live stream can continue.
 
-Each event names its file and the offset where its record starts. An app keys
-what it caches by them. [Agent sessions](../design/agent-sessions.md) describes
-the events.
+Use `transcripts::follow_session` for raw bytes if you parse the session
+yourself.
 
-The follow starts each file at its last page, which still grows. An app that
-already read part of a file gives, in the start's `from`, the file's identity
-and where it read the file to. The follow goes on from there when that lies in
-the file's last page, and otherwise from that page. A request carries as many
-of these as fit well within a frame, those read furthest; the client passes on
-only what it had not read of the others. A batch whose start lies past where
-the app read to leaves out the records between, which earlier pages
-hold. A batch marked as a reset comes of a file its tool wrote anew, so the
-app drops what it holds of the file.
+For raw bytes, supply the offsets and lengths you have in `from`. A
+shorter file triggers a reset. A rewrite of equal length can go undetected.
+Use `transcripts::read_session_file` to fetch an earlier range.
 
-`transcripts::events::read_session_page` reads one page of a file's earlier
-events, newest first, by the file's identity and the page's number. Page k
-holds the records that start between k × 256 KiB and (k + 1) × 256 KiB. An app
-opens a session at its end and reads the pages before the follow's start as
-its user scrolls back. A page of a file its tool wrote anew is refused.
-
-A tool call's input and a tool result's output come whole when they are small.
-A larger one comes as its first lines and its byte range in the file, or as a
-file of the session that holds it. `transcripts::events::read_session_body`
-streams such a body on a connection of its own, so that it never holds up the
-follow. `agent_sessions::output_text` reads an output's text from its bytes.
-
-`transcripts::follow_session` follows the session's bytes instead, unread, for
-an app that parses them itself or a tool that debugs the parser. It reports
-the bytes of each file, each with its path in the tool's session directory, its
-offset and the file's length, from where its `FollowStart` says:
-
-- An app that already holds part of a file gives, in `from`, the offset it
-  read the file to and the file's length then. The follow sends the file from
-  that offset. These offsets hold for the session the follow names, or else
-  for the space's current one.
-- A request carries as many offsets as fit in a frame, those read furthest.
-  The follow starts each other file as if `from` left it out, and passes on
-  only the bytes past the offset the app gave.
-- With `tail`, the follow starts each other file at its last `tail` bytes,
-  from the first line start among them. When they hold none, it starts at the
-  start of the line they lie in.
-- Otherwise, the follow sends the file from offset 0.
-
-When the tool writes a file anew, the byte follow sends it again marked as a
-reset. It tells that only by the file's getting shorter, never by its content.
-`transcripts::read_session_file` reads an earlier range of a file's bytes, as
-many as fit in a frame.
-
-A daemon restart does not end a follow, nor does a restart of the space's
-machine or the hub, which the daemon reports as `machine_unreachable`. The
-follow then follows again from where it read each file to. A follow and a read
-under a scope token need a token whose space reads the space, as its
-[`read_any_space`](modes.md#permitted-actions) permission allows, and a follow
-ends once its token is revoked.
-
-Following an agent's session and messaging it count as your
-[interaction](sleep.md#interaction) with the agent. An agent you watch and talk to from an
-app stays awake as one in your terminal does. A follow that follows again on
-its own is no interaction.
+Both streams resume after a daemon, machine or hub restart. A scoped
+caller needs read access and revoking its token ends the stream.
+Starting a follow counts as [interaction](sleep.md#interaction) with
+the agent. Automatic reconnects do not keep the agent awake.
 
 ## Read attached files
 
@@ -927,7 +748,7 @@ store. `apps::write`, `read`, `list` and `delete` act on its entries. Each
 entry sits under a key of the app's own, such as `layout/main`, and holds bytes
 with a content type. An app stores its settings as `application/json`.
 
-An entry is either shared across your machines and devices, or one device's
+An entry is shared across machines and devices, or one machine or device's
 own. Shoal keeps the entries in its state directory, reached only through the
 protocol, and never reads their bytes. The
 [`[machine.app_store]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#app-store)
@@ -950,11 +771,7 @@ link to the hub breaks off.
 
 ### Entries and the hub
 
-Without a [hub](network.md), the daemon keeps every entry itself. Once it becomes
-the hub, the same entries are the hub's.
-
-A machine that joined a hub keeps its own entries, and reaches the shared ones
-on the hub through its daemon. That daemon sends the hub the requests and
-writes of shared entries and relays its answers, an entry's bytes on a byte
-stream of its link. The shared entries a machine held before it joined stay in
-its state directory, out of reach while it is a member.
+After joining a hub, your machine reads shared entries from the hub.
+Its previous shared entries stay on disk but remain inaccessible while
+joined. Machine-local entries stay accessible. Removing a device removes
+its private entries. See [storage and routing](../design/apps.md#entries-and-the-hub).

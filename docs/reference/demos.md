@@ -1,13 +1,42 @@
 # Demos
 
-This file says what the `demo` commands do.
+Use a demo to let someone try a command in your workspace. Shoal keeps
+it running after you disconnect and restarts it when it exits. Chats
+cannot run demos.
 
-A demo is a command Shoal keeps running in a workspace for the user to try. A
-workspace runs several demos, each under its own name. A repository configures
-its demos in
-[`[demos.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#demos)
-tables, and an agent can start any command as a demo.
-[Demos](../design/demos.md) in the design says why Shoal has them.
+```sh
+shoal demo ls
+shoal demo start preview -- sh
+shoal demo send preview $'pwd\r'
+shoal demo screen preview
+shoal demo stop preview
+```
+
+This starts an interactive shell and sends `pwd` followed by Enter in
+Bash or Zsh. Choose an unused name. **Starting a demo replaces any demo
+with the same name.** To try one that's already running, use
+`shoal demo open preview` before stopping it.
+
+## Start a demo
+
+Run `shoal demo start NAME` for a configured
+[demo](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#demos).
+Omit the name if there's only one. Arguments after `--` supply or
+replace the command. Use `--workspace W` to select a workspace.
+
+Override the configuration with `--preset`, `--scheme`, repeated `--port`
+flags or a shell command in `--opener`. Add `--open` to open the demo
+once the command starts. A failed start opens nothing. Check the last
+screen lines in the error if the command never ran.
+
+For example, serve the current directory on loopback. Run this only in
+a directory whose contents you intend to share.
+
+```sh
+shoal demo start site --preset web -- sh -c 'python3 -m http.server "$PORT" --bind 127.0.0.1'
+shoal demo open site
+shoal demo stop site
+```
 
 ## Presets
 
@@ -27,25 +56,6 @@ A `simulator` demo leases its device as `shoal acquire sim` does, and
 `--queue` waits for one. It takes over a lease an agent acquired, which then
 ends with the demo. A lease the user acquired keeps
 [its own rules](resources.md#who-holds-a-lease).
-
-## Start a demo
-
-```sh
-shoal demo start [NAME] [--workspace W] [--preset P] [--scheme S] [--port NAME]... [--opener COMMAND] [--open] [--queue] [-- COMMAND...]
-```
-
-`shoal demo start` starts the configured demo `NAME`, or the only configured
-one. A command after `--` replaces the configured command. With no demo
-configured under `NAME`, it defines one, named `demo` when `NAME` is left out.
-
-`--preset`, `--scheme` and `--port` replace the configured values.
-`--opener` replaces the configured `open` with a shell command.
-
-Starting a demo that runs already replaces it. The start returns once the demo
-runs and prints how to open it. With `--open`, it then opens the demo as
-[`shoal demo open`](#open-a-demo) does. A start that fails opens nothing. When the demo's command never runs, the start
-fails with the last lines its place shows. A start from an agent also tells
-its coordinator how to open the demo.
 
 ## Open a demo
 
@@ -125,20 +135,13 @@ workspaces it controls.
 
 ## Where a demo runs
 
-Each demo runs as a tracked command, in the place where queued agents start.
-That place is a background place of the host the demo was started from, such
-as a Herdr tab. Otherwise, as for a start from an app, it is one of
-`terminal.default_host`, such as a detached zmx session named
-`<workspace>-<name>`.
+Shoal uses a background place in the caller's [terminal host](terminals.md#queued-starts)
+or `terminal.default_host`. If the host is unavailable, check that its
+program is on `PATH`. A server or web demo without a custom opener prints
+its address before each run.
 
-A demo needs a [terminal host](terminals.md). Without one, such as when zmx is
-missing from `PATH`, `shoal demo start` fails, says why and starts nothing.
-
-Before each run, a `server` or `web` demo without `open` prints in its place
-where it listens, as opening prints it.
-
-When the command exits, Shoal runs it again. An exit within 10 seconds of a
-start doubles the wait before the next run, from 1 second up to 30 seconds.
+An exit within ten seconds doubles the restart delay from one second
+up to thirty seconds. Stop the demo to end the restart loop.
 
 ## When a demo ends
 

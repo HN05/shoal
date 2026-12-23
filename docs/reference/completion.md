@@ -1,7 +1,12 @@
 # Completion and ready marks
 
-This file says what `shoal done` and `shoal ready` do.
-[Completion and cleanup](../design/cleanup.md) gives the reasons.
+| When to use it | Command | How to undo it |
+|---|---|---|
+| You need review or a decision before continuing | [`shoal ready`](#ready-for-review) | `shoal ready --undo` |
+| The assignment is finished | [`shoal done`](#assignment-completion) | `shoal done --undo` while the space exists |
+
+Both tell the coordinator. Only `done` can trigger completion cleanup.
+Neither command merges work.
 
 ## Assignment completion
 
@@ -33,20 +38,15 @@ or records anything.
 
 ### Hand back results
 
-`--attach FILE` hands back a file, such as a report. It takes up to 64 files of
-at most 100 MiB each. Shoal copies each into the space's
-[attached files](files.md) as a result:
+```sh
+shoal done --summary "Verified the upgrade" --attach report.txt
+```
 
-- the completion lists their names in `results`, and the space's `file`
-  section lists them;
-- the completion notice ends with `results in shoal files <space>:`, the first
-  three names and how many more there are.
-
-`--summary TEXT` states what the work found in one line. The line holds at most
-512 bytes without control characters, as for `shoal send`. The completion
-records it as `summary`, and it becomes the space's
-[status line](progress.md). `status` shows it, and the completion notice ends
-with `; summary: TEXT`. A `done` without `--summary` records none.
+Use one line of up to 512 bytes without control characters. The summary
+becomes the [status line](progress.md) and appears in the completion
+notice. Repeat `--attach` for up to 64 files of at most 100 MiB each.
+Shoal copies them to [attached files](files.md) and lists their names
+in the completion's `results`.
 
 ### Work integrated elsewhere
 
@@ -58,15 +58,10 @@ branch. `list --json` gives the completion with `integrated`.
 
 ### Done chats
 
-A [chat](chats.md) records that its work is finished at the HEAD of where it
-works: its repository's checkout, or an empty HEAD without a repository. Its agent keeps running until completion cleanup removes
-the chat. A chat has no branch of its own, so `--integrated` is refused.
-Otherwise `done` acts on a chat as on a workspace.
-
-`list --chats` shows a done chat as `finished`, and `shoal inbox` and the menu
-list it. Its record carries the `completion` until `shoal done --undo`
-withdraws it. Its closed linked items stop being polled, as a done workspace's
-do.
+A [chat](chats.md) records its checkout's HEAD, or an empty HEAD without
+a repository. It has no branch and rejects `--integrated`. Its agent can
+continue until cleanup removes the chat. `shoal list --chats` shows it as
+`finished`.
 
 ### Cleanup after `done`
 
@@ -184,23 +179,20 @@ shoal ready --undo            # Withdraw every mark; select a kind or item as fo
 shoal ready --undo --draft    # Also return the PRs whose marks it withdraws to draft
 ```
 
-A ready mark says that the agent needs the user before it can go on. Either
-its work is ready for review, or it has a decision or answer to ask them for.
-The mark is on a linked issue or PR, or on the space itself when nothing is
-linked. It means the same in a workspace and a chat.
-
-Marks never notify, record completion or affect cleanup. To ask for attention,
-use `shoal send`.
+Mark a linked issue or PR, or the space itself when nothing is linked.
+Use `shoal send` to explain the decision you need. A ready mark leaves
+cleanup unchanged.
 
 ### Mark items
 
 `shoal ready` selects items as `shoal link` does, and each selected item must be
-linked. Selecting a kind with no linked items is an error.
+linked. Selecting a kind with no linked items fails.
 
-A linked PR takes a mark only while it is open and its head on the forge is
-HEAD. `shoal ready` skips any other PR and prints each with its reason on
-stderr. It fails when it skipped a PR that was selected, or when nothing else
-is left to mark.
+In a workspace, push HEAD before marking a PR. The PR must be open
+and its forge head must match HEAD. [Chats](#marks-in-chats) have no
+branch to check. Shoal prints skipped PRs and the reasons on stderr.
+The command fails if you selected a skipped PR explicitly or nothing
+remains to mark.
 
 Marking again refreshes a mark. Marking linked items replaces the mark made
 while nothing was linked. A mark carries no commit, so new commits leave it as
