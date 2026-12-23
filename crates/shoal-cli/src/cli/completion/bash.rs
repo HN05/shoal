@@ -6,8 +6,12 @@ use clap_complete::env::EnvCompleter;
 /// `COMP_WORDBREAKS`, by whether whitespace separates them on the line.
 /// Readline splits `push=p` into `push`, `=` and `p`, and replaces only the
 /// `p`; the script passes `push=p` as one word and drops `push=` from each
-/// reply. It passes clap's words unchanged when the line does not spell them
-/// out, such as after a quote.
+/// reply. bash 3 keeps the word whole and still replaces only the `p`. A word that opens with a quote, as a condition does, passes without
+/// it, since readline keeps the quote. The script passes clap's words
+/// unchanged when the line does not spell them out, such as after a quote.
+///
+/// Readline closes the quote after the only reply, so a condition still open
+/// gets a second one, which differs by a space that conditions ignore.
 const REGISTRATION: &str = r#"
 _clap_complete_NAME() {
     local IFS=$'\013'
@@ -49,8 +53,10 @@ _clap_complete_NAME() {
     if ((last >= 0)); then
         if ((parts > 1)); then
             broken=${joined[last]%"$2"}
-        elif [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+        elif [[ "${BASH_VERSINFO[0]}" -ge 4 || ${COMP_WORDS[COMP_CWORD]} == [\'\"]* ]]; then
             joined[last]="$2"
+        elif [[ ${joined[last]} == *"$2" ]]; then
+            broken=${joined[last]%"$2"}
         fi
         _CLAP_COMPLETE_INDEX=$last
         words=("${joined[@]}" "${COMP_WORDS[@]:COMP_CWORD+1}")
@@ -66,6 +72,9 @@ _clap_complete_NAME() {
     if [[ $? != 0 ]]; then
         unset COMPREPLY
         return
+    fi
+    if ((${#COMPREPLY[@]} == 1)) && [[ $COMPREPLY == *\[* && ${COMPREPLY##*\[} != *\]* ]]; then
+        COMPREPLY=("${COMPREPLY% }" "${COMPREPLY% } ")
     fi
     if [[ -n $broken ]]; then
         local reply replies=()

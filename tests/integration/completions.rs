@@ -70,6 +70,14 @@ COMP_WORDS=(shoal start --permission push = p); COMP_CWORD=5; COMP_LINE='shoal s
 _clap_complete_shoal shoal p =; printf '%s\n' "${COMPREPLY[@]}"
 COMP_WORDS=(shoal view --space = 3 i); COMP_CWORD=5; COMP_LINE='shoal view --space=3 i'; COMP_POINT=${#COMP_LINE}
 _clap_complete_shoal shoal i 3; printf '%s\n' "${COMPREPLY[@]}"
+COMP_WORDS=(shoal view "'m[paused | mem"); COMP_CWORD=2; COMP_LINE="shoal view 'm[paused | mem"; COMP_POINT=${#COMP_LINE}
+_clap_complete_shoal shoal 'm[paused | mem' view; printf '%s\n' "${COMPREPLY[@]}"
+COMP_WORDS=(shoal view m/name,sta); COMP_CWORD=2; COMP_LINE='shoal view m/name,sta'; COMP_POINT=${#COMP_LINE}
+_clap_complete_shoal shoal m/name,sta view; printf '%s\n' "${COMPREPLY[@]}"
+# bash 3 keeps `m:onl` whole and still passes `onl` as the word to replace.
+if ((BASH_VERSINFO[0] < 4)); then COMP_WORDS=(shoal view m:onl); COMP_CWORD=2; else COMP_WORDS=(shoal view m : onl); COMP_CWORD=4; fi
+COMP_LINE='shoal view m:onl'; COMP_POINT=${#COMP_LINE}
+_clap_complete_shoal shoal onl view; printf '%s\n' "${COMPREPLY[@]}"
 "#, "completion-test"])
         .arg(&script).output().unwrap();
     assert!(
@@ -79,8 +87,20 @@ _clap_complete_shoal shoal i 3; printf '%s\n' "${COMPREPLY[@]}"
     );
     let output = String::from_utf8(output.stdout).unwrap();
     // Readline replaces only what follows `push=`, and `--space=3` before a
-    // word is one argument.
-    for expected in ["codex", "--app", "t3", "--discard-agent", "propose", "i"] {
+    // word is one argument. It closes the quote after an only reply, which a
+    // condition still open gets two of.
+    for expected in [
+        "codex",
+        "--app",
+        "t3",
+        "--discard-agent",
+        "propose",
+        "i",
+        "m[paused | memory/free",
+        "m[paused | memory/free ",
+        "m/name,state",
+        "online",
+    ] {
         assert!(
             output.lines().any(|line| line == expected),
             "missing {expected}: {output}"
@@ -369,4 +389,83 @@ fn label_completion_and_counts_exclude_a_workspace_the_chat_cannot_read() {
     assert!(all.iter().any(|value| value == "team-private"), "{all:?}");
     fixture.end_chat_agent(&id);
     agent.wait().unwrap();
+}
+
+#[test]
+fn named_entries_complete_only_for_a_caller_who_reads_their_space() {
+    use support::fixture::{Base, home};
+    let fixture = Base::start(home(), "", "app", &[]);
+    let repo = fixture.repo.to_str().unwrap();
+    fixture.started(&[repo, "--branch", "hidden"]);
+    let file = fixture.root.path().join("plan.md");
+    fs::write(&file, "secret plan").unwrap();
+    fixture.ok(&["files", "add", file.to_str().unwrap(), "--space", "s1"]);
+    let (mut agent, id) = fixture.run_chat("planning", &["--permission", "read_any_space=deny"]);
+    let token = fixture.chat_scope(&id);
+    let words = ["shoal", "view", "s1/files/"];
+    for shell in ["bash", "zsh"] {
+        let lookup = || completion(fixture.root.path(), shell, &words);
+        assert_eq!(candidates(lookup()), ["s1/files/plan.md"], "{shell}");
+        let mut scoped = lookup();
+        scoped.env("SHOAL_SCOPE_TOKEN", &token);
+        assert_eq!(candidates(scoped), Vec::<String>::new(), "{shell}");
+    }
+    // A schema reads no entity, so an unreadable space reads as a missing one.
+    let schema = |path: &str| {
+        let mut scoped = fixture.command();
+        scoped.env("SHOAL_SCOPE_TOKEN", &token);
+        let shown = fixture.ok_from(&mut scoped, &["view", path, "--schema"]);
+        shown.to_string().replace(&format!("\"{path}\""), "PATH")
+    };
+    assert_eq!(schema("s1"), schema("s99"));
+    fixture.end_chat_agent(&id);
+    agent.wait().unwrap();
+}
+
+#[test]
+fn zsh_completes_a_quoted_condition_and_siblings() {
+    let home = tempfile::tempdir().unwrap();
+    let script = home.path().join("completion.zsh");
+    fs::write(
+        &script,
+        generate(home.path(), &["shell", "completions", "zsh"]),
+    )
+    .unwrap();
+    // zsh keeps the open quote in `words` and in QIPREFIX, not in PREFIX.
+    let output = support::isolated(home.path(), "zsh")
+        .args([
+            "-f",
+            "-c",
+            r#"
+autoload -Uz compinit; compinit -D
+source "$1"
+_describe() { print -r -- "${4-space}"; print -rl -- "${(@P)3}"; }
+words=(shoal view "'m[paused | mem"); CURRENT=3; QIPREFIX="'"; PREFIX='m[paused | mem'
+_clap_dynamic_completer_shoal
+words=(shoal view 'm\[memory/free\<10Gi'); CURRENT=3; QIPREFIX=; PREFIX=
+_clap_dynamic_completer_shoal
+words=(shoal view m/name,sta --schema); CURRENT=3
+_clap_dynamic_completer_shoal
+"#,
+            "completion-test",
+        ])
+        .arg(script)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", support::printed(&output));
+    let text = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<&str> = (text.lines())
+        .map(|line| line.split(':').next().unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "-S",
+            "m[paused | memory/free",
+            "-S",
+            "m[memory/free<10GiB",
+            "space",
+            "m/name,state"
+        ]
+    );
 }

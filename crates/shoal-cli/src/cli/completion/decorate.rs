@@ -135,8 +135,8 @@ pub(super) enum Completion {
 }
 
 /// The completer of `target`'s values, which offers `--all` first among
-/// the spaces when `offer_all`. A word with an owner or a filter names a
-/// set of spaces where the argument takes `sets`.
+/// the spaces when `offer_all`. A word with an owner, a filter or a
+/// condition names a set of spaces where the argument takes `sets`.
 fn live(target: Target, offer_all: bool, sets: bool, typed: Arc<Typed>) -> ArgValueCompleter {
     let spaces = matches!(
         target,
@@ -146,7 +146,7 @@ fn live(target: Target, offer_all: bool, sets: bool, typed: Arc<Typed>) -> ArgVa
     ArgValueCompleter::new(move |current: &OsStr| {
         let selector = current
             .to_str()
-            .is_some_and(|word| word.contains(['/', ':']));
+            .is_some_and(|word| word.contains(['/', ':', '[']));
         let target = match target {
             _ if !selector => target,
             _ if spaces && sets => Target::Selectors(SPACE_SETS),
@@ -162,15 +162,18 @@ fn live(target: Target, offer_all: bool, sets: bool, typed: Arc<Typed>) -> ArgVa
 }
 
 /// The completer of a position that `accepts` selectors, which also
-/// offers the `named` words its parser takes, such as a kind alone.
+/// offers the `named` words its parser takes that name no selector here.
 fn selectors(accepts: Accepts, named: Vec<PossibleValue>, typed: Arc<Typed>) -> ArgValueCompleter {
     ArgValueCompleter::new(move |current: &OsStr| {
         let text = current.to_string_lossy();
+        let completed = typed.complete(Target::Selectors(accepts), current);
+        let offered = |name: &str| completed.iter().any(|word| word.get_value() == name);
         let mut values: Vec<_> = (named.iter())
             .filter(|value| !value.is_hide_set() && value.get_name().starts_with(text.as_ref()))
+            .filter(|value| !offered(value.get_name()))
             .map(|value| CompletionCandidate::new(value.get_name()).help(value.get_help().cloned()))
             .collect();
-        values.extend(typed.complete(Target::Selectors(accepts), current));
+        values.extend(completed);
         values
     })
 }
@@ -270,7 +273,11 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("parent", "", "start" | "restore") | ("into", "", "absorb") | ("from", "files", "add") => {
             Some(Target::Spaces)
         }
-        ("space", _, _) | ("spaces", "cleanup", "spaces") => Some(Target::Spaces),
+        ("space", _, _)
+        | ("spaces", "cleanup", "spaces" | "outputs")
+        | ("spaces", "thread", "invite")
+        | ("target", "review", "request")
+        | ("parent", "", "reparent") => Some(Target::Spaces),
         ("name", "acquire", "port") | ("ports", "demo", "start") => Some(Target::Ports),
         ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {
             Some(Target::Pools)
@@ -311,16 +318,16 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
 const SPACE_SETS: Accepts = Accepts {
     kinds: &[Kind::Space],
     sets: true,
-    sections: false,
+    members: false,
     owned: true,
 };
 
-/// What `send` sends to: a space or a set of spaces, a thread, an issue or
-/// a PR.
+/// What `send` sends to: a space or a set of spaces, a thread, an issue, a
+/// PR or a post of one.
 const SENT_TO: Accepts = Accepts {
-    kinds: &[Kind::Space, Kind::Thread, Kind::Issue, Kind::Pr],
+    kinds: &[Kind::Space, Kind::Thread, Kind::Post, Kind::Issue, Kind::Pr],
     sets: true,
-    sections: false,
+    members: false,
     owned: true,
 };
 
@@ -332,7 +339,7 @@ pub(super) const fn one(kinds: &'static [Kind]) -> Accepts {
     Accepts {
         kinds,
         sets: false,
-        sections: false,
+        members: false,
         owned: true,
     }
 }
@@ -352,16 +359,16 @@ const fn bare(kinds: &'static [Kind]) -> Accepts {
 fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
     use Kind::*;
     Some(match (id, parent, name) {
-        ("item", "", "view") => Accepts {
+        ("item" | "more", "", "view") => Accepts {
             kinds: &Kind::ALL,
-            sets: false,
-            sections: true,
+            sets: true,
+            members: true,
             owned: true,
         },
         ("space", "", "status") => Accepts {
             kinds: &Kind::ALL,
             sets: true,
-            sections: false,
+            members: false,
             owned: true,
         },
         ("item", "", "watch") => one(&[Issue, Pr, Ci, Review]),

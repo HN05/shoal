@@ -90,6 +90,12 @@ impl Section {
         }
     }
 
+    /// Whether Shoal's own records hold its named entries, so naming them
+    /// asks neither the forge nor Git.
+    pub const fn entries_recorded(self) -> bool {
+        matches!(self, Self::Files | Self::Checkpoints | Self::Edits)
+    }
+
     pub fn of_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|section| section.word() == word)
     }

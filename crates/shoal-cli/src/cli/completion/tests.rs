@@ -1126,7 +1126,7 @@ fn send_completes_what_it_sends_to_then_no_text() {
     };
     use shoal_selectors::Kind;
     assert!(accepts.sets);
-    let kinds = [Kind::Space, Kind::Thread, Kind::Issue, Kind::Pr];
+    let kinds = [Kind::Space, Kind::Thread, Kind::Post, Kind::Issue, Kind::Pr];
     assert_eq!(accepts.kinds, kinds);
     let second = |line: &str| {
         let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
@@ -1602,7 +1602,7 @@ fn accepts(path: &[&str], flag: &str) -> shoal_selectors::Accepts {
 }
 
 /// A selector of `kind` that a position of one kind takes.
-fn sample(kind: shoal_selectors::Kind) -> &'static str {
+pub(super) fn sample(kind: shoal_selectors::Kind) -> &'static str {
     use shoal_selectors::Kind::*;
     match kind {
         Space => "s3",
@@ -1679,7 +1679,7 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
         accepts(&["unlink"], "args").kinds
     );
     assert!(accepts(&["status"], "space").sets);
-    assert!(accepts(&["view"], "item").sections);
+    assert!(accepts(&["view"], "item").members);
 }
 
 #[test]
@@ -1726,8 +1726,27 @@ fn completed(path: &[&str], flag: &str, current: &str) -> Vec<String> {
 
 #[test]
 fn an_owner_goes_on_with_its_steps_and_sections_without_a_daemon() {
-    assert_eq!(completed(&["view"], "item", "pr42/c"), ["pr42/commits"]);
+    assert_eq!(completed(&["view"], "item", "pr42/com"), ["pr42/commits"]);
+    assert_eq!(completed(&["view"], "item", "m1/mem"), ["m1/memory/free"]);
+    let alone = completed(&["view"], "item", "");
+    for kind in ["i", "pr", "ci"] {
+        let offered = alone.iter().filter(|word| *word == kind).count();
+        assert_eq!(offered, 1, "{kind}: {alone:?}");
+    }
+    assert_eq!(
+        completed(&["view"], "item", "s:blocked/name,p"),
+        [
+            "s:blocked/name,permissions",
+            "s:blocked/name,priority",
+            "s:blocked/name,progress"
+        ]
+    );
+    assert_eq!(
+        completed(&["view"], "item", "m[memory/free<10G"),
+        ["m[memory/free<10GB", "m[memory/free<10GiB"]
+    );
     assert_eq!(completed(&["status"], "space", "m1/s:wo"), ["m1/s:working"]);
+    assert_eq!(completed(&["rm"], "space", "s[pri"), ["s[priority"]);
     let steps = completed(&["view"], "space", "m1/");
     assert!(steps.contains(&"m1/s".to_owned()), "{steps:?}");
     // A parent is one space, never a set.
@@ -1748,7 +1767,7 @@ fn a_grammar_word_and_an_entity_complete_with_what_they_name() {
     let status = Accepts {
         kinds: &Kind::ALL,
         sets: true,
-        sections: false,
+        members: false,
         owned: true,
     };
     let words = shown(super::candidates::selectors::words(status, "r2/"));

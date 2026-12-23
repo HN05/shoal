@@ -411,6 +411,15 @@ picker on Tab. Take fixed choices from the argument parser so help and
 completion agree. Fetch records through scoped daemon requests, keeping
 the same access checks as the command.
 
+Selectors complete by the tables in `shoal-selectors` that parse them, so
+completion offers only words that parse. A section's entries complete where
+Shoal's records hold them, such as files, checkpoints and edits. Branches and
+jobs complete nothing, since Git or the forge lists them. The daemon answers
+as it answers `view` of the section, so a section the caller may not read
+completes nothing. The shell needs a condition quoted, so completion takes
+the word with its opening quote and leaves the quote open until the condition
+closes.
+
 ## Prompts
 
 A prompt needs a person on stdin and stderr, and no JSON output. A flow that

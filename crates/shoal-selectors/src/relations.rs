@@ -202,6 +202,28 @@ impl Kind {
             .map(|relation| relation.step().1)
             .collect()
     }
+
+    /// What may follow a `/` after its entities to step from them, each
+    /// with the kind it leads to: each step's prefix, `/k` down a
+    /// hierarchy, and `..` up its own.
+    pub fn onward(self) -> Vec<(String, Self)> {
+        let mut onward = Vec::new();
+        for step in self.steps() {
+            onward.push((step.prefix().to_owned(), step));
+            if step.children().is_some() {
+                onward.push((format!("/{}", step.prefix()), step));
+            }
+        }
+        if self.children().is_some() {
+            onward.push(("..".to_owned(), self));
+        }
+        onward
+    }
+
+    /// Whether a step leads to it, so its prefix alone names a set.
+    pub fn forms_sets(self) -> bool {
+        (Relation::ALL.into_iter()).any(|relation| relation.step().1 == self)
+    }
 }
 
 #[cfg(test)]

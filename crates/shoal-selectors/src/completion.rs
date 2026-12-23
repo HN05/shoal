@@ -1,14 +1,19 @@
-use crate::{Filter, Kind, Query, Relation, Section, Selector};
+use crate::paths::{names_member, opens_entry, segments};
+use crate::{Filter, Kind, Path, Property, Query, Section, Selector};
+
+mod conditions;
+pub use conditions::Condition;
 
 /// What a position takes, as completion offers it: selectors of its kinds,
-/// and where it takes them, sets and an entity's sections.
+/// and where it takes them, sets and an entity's members.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Accepts {
     pub kinds: &'static [Kind],
     /// Whether it takes a set, such as `pr` or `m1/s:-done`.
     pub sets: bool,
-    /// Whether it takes one section of an entity, such as `s12/progress`.
-    pub sections: bool,
+    /// Whether it takes paths to members: a section of an entity, such as
+    /// `s12/progress`, one entry of it, or properties, such as `m/name`.
+    pub members: bool,
     /// Whether it takes an item after its owner, such as `r12/pr42`, or
     /// only one of the space it acts in.
     pub owned: bool,
@@ -20,13 +25,35 @@ pub enum Typing {
     /// A selector without an owner.
     Alone,
     /// What follows `owner/`: an item the owner numbers, a step from it or
-    /// one of its sections.
+    /// one of its members.
     After(Selector),
-    /// What follows `head/`, a set of `kind`: a further step.
-    Step { kind: Kind, head: String },
+    /// What follows `head/`, sets of `kinds`: a further step or a property.
+    Step { kinds: Vec<Kind>, head: String },
+    /// What follows `s./`, the current entity of `kind`: a member of it.
+    Current { kind: Kind, head: String },
+    /// What follows the group of properties `group` of entities of
+    /// `kinds`, such as `m1/memory/`, which `head` ends in.
+    Group {
+        kinds: Vec<Kind>,
+        group: Vec<String>,
+        head: String,
+    },
+    /// A sibling of the words `taken`, after `head`, which ends in the `,`
+    /// before it.
+    Sibling {
+        kinds: Vec<Kind>,
+        group: Vec<String>,
+        taken: Vec<String>,
+        head: String,
+    },
     /// A filter of a set of `kind`, after `head`, which ends in the `:` or
     /// `,` before it, and in `-` for a negated one.
     Filter { kind: Kind, head: String },
+    /// A word of a condition on a set, after its `[`.
+    Condition(Condition),
+    /// The name of an entry of a section of `owner`, after
+    /// `owner/section/`.
+    Entry { owner: Selector, section: Section },
     /// Nothing completes, such as after a filtered entity.
     Nothing,
 }
@@ -43,15 +70,40 @@ pub enum Names {
     /// The set of a kind, alone or a step from an owner or a set.
     Set(Kind),
     Section(Section),
+    Property(Property),
+    /// Properties below one word, such as `memory`.
+    Group,
     Filter(Filter),
+    /// A literal of a condition: a size in a unit, or `true` or `false`.
+    Literal,
 }
 
 impl Typing {
     pub fn of(word: &str) -> Self {
-        let (head, last) = match word.rsplit_once('/') {
-            Some((head, last)) => (Some(head), last),
-            None => (None, word),
+        if let Some(open) = conditions::unclosed(word) {
+            return Condition::of(word, open).map_or(Self::Nothing, Self::Condition);
+        }
+        let Ok(segments) = segments(word) else {
+            return Self::Nothing;
         };
+        let Some((last, before)) = segments.split_last() else {
+            return Self::Nothing;
+        };
+        if let [owner @ .., section] = before
+            && !owner.is_empty()
+            && opens_entry(section)
+        {
+            let owner = Selector::parse(&owner.join("/")).ok();
+            return match (owner, Section::of_word(section)) {
+                (Some(owner), Some(section)) if Section::of(owner.kind()).contains(&section) => {
+                    Self::Entry { owner, section }
+                }
+                _ => Self::Nothing,
+            };
+        }
+        if last.contains('[') {
+            return Self::Nothing;
+        }
         if let Some(colon) = last.find(':') {
             let set = &word[..word.len() - last.len() + colon];
             return match Query::parse(set) {
@@ -62,21 +114,71 @@ impl Typing {
                 _ => Self::Nothing,
             };
         }
-        let Some(head) = head else {
+        if before.is_empty() {
             return Self::Alone;
-        };
+        }
         // After `//`, a step completes as after `/`, whose words name both.
-        let head = head.strip_suffix('/').unwrap_or(head);
-        if let Ok(owner) = Selector::parse(head) {
+        let head = before.join("/");
+        let head = head.strip_suffix('/').unwrap_or(&head).to_owned();
+        if let Some(comma) = last.rfind(',') {
+            let Some(Reached { kinds, group }) = Reached::by(before) else {
+                return Self::Nothing;
+            };
+            return Self::Sibling {
+                kinds,
+                group,
+                taken: last[..comma].split(',').map(str::to_owned).collect(),
+                head: word[..word.len() - last.len() + comma + 1].to_owned(),
+            };
+        }
+        if let Ok(owner) = Selector::parse(&head) {
             return Self::After(owner);
         }
-        match Query::parse(head) {
-            Ok(Query::Set(set)) => Self::Step {
-                kind: set.kind(),
-                head: head.to_owned(),
-            },
-            _ => Self::Nothing,
+        let current = crate::Current::parse(&head).and_then(Result::ok);
+        if let Some(current) = current {
+            return match current.kind() {
+                Some(kind) => Self::Current { kind, head },
+                None => Self::Nothing,
+            };
         }
+        match Reached::by(before) {
+            Some(Reached { kinds, group }) if group.is_empty() => Self::Step { kinds, head },
+            Some(Reached { kinds, group }) => Self::Group { kinds, group, head },
+            None => Self::Nothing,
+        }
+    }
+}
+
+/// What the whole segments before a word reach: the kinds of the entities
+/// they name, one per sibling, and the words of a group of properties
+/// after them.
+struct Reached {
+    kinds: Vec<Kind>,
+    group: Vec<String>,
+}
+
+impl Reached {
+    fn by(segments: &[&str]) -> Option<Self> {
+        let at = (segments.iter())
+            .position(|segment| names_member(segment))
+            .unwrap_or(segments.len());
+        let (entities, group) = segments.split_at(at);
+        if Property::under(group).is_empty() {
+            return None;
+        }
+        let entities = entities.join("/");
+        let entities = entities.strip_suffix('/').unwrap_or(&entities);
+        let mut kinds = Vec::new();
+        for path in Path::parse_all(entities).ok()? {
+            let kind = path.kind().filter(|_| path.member.is_none())?;
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        Some(Self {
+            kinds,
+            group: group.iter().map(|word| (*word).to_owned()).collect(),
+        })
     }
 }
 
@@ -90,52 +192,153 @@ fn filter_head(word: &str) -> String {
 
 impl Accepts {
     /// The words that complete `typing` here without reading any entity:
-    /// the kinds alone and the steps a set takes, an owner's sections and
-    /// a set's filters.
+    /// the kinds alone and the steps a set takes, an owner's members, a
+    /// set's filters and what its condition compares.
     pub fn words(self, typing: &Typing) -> Vec<Word> {
         match typing {
             Typing::Alone if self.sets => (self.kinds.iter())
-                .filter(|kind| reached(**kind))
+                .filter(|kind| kind.forms_sets())
                 .map(|kind| Word::set(kind.prefix().to_owned(), *kind))
                 .collect(),
             Typing::After(owner) => {
-                let steps = match self.sets {
-                    true => self.steps_from(&owner.to_string(), owner.kind()),
-                    false => Vec::new(),
-                };
-                let sections = (Section::of(owner.kind()).iter())
-                    .filter(|_| self.sections)
-                    .map(|section| Word {
-                        text: format!("{owner}/{section}"),
-                        names: Names::Section(*section),
-                    });
-                steps.into_iter().chain(sections).collect()
+                let (head, kind) = (owner.to_string(), owner.kind());
+                let mut words = self.steps_from(&head, &[kind]);
+                words.extend(self.members_of(&head, &[kind]));
+                words
             }
-            Typing::Step { kind, head } if self.sets => self.steps_from(head, *kind),
+            Typing::Step { kinds, head } => {
+                let mut words = self.steps_from(head, kinds);
+                words.extend(self.members_of(head, kinds));
+                words
+            }
+            Typing::Current { kind, head } => self.members_of(head, &[*kind]),
+            Typing::Group { kinds, group, head } => {
+                self.properties(kinds, group, &format!("{head}/"))
+            }
+            Typing::Sibling {
+                kinds,
+                group,
+                taken,
+                head,
+            } => self.siblings(kinds, group, taken, head),
             Typing::Filter { kind, head } if self.sets => (kind.filters().iter())
                 .map(|filter| Word {
                     text: format!("{head}{filter}"),
                     names: Names::Filter(*filter),
                 })
                 .collect(),
-            Typing::Alone | Typing::Step { .. } | Typing::Filter { .. } | Typing::Nothing => {
-                Vec::new()
-            }
+            Typing::Condition(condition) if self.sets => condition.words(),
+            Typing::Alone | Typing::Filter { .. } | Typing::Condition(_) => Vec::new(),
+            Typing::Entry { .. } | Typing::Nothing => Vec::new(),
         }
     }
 
-    /// The steps from `head`, of `kind`, that still lead to a kind taken
-    /// here: to each kind, down its hierarchy with `//`, and up with `..`.
-    fn steps_from(self, head: &str, kind: Kind) -> Vec<Word> {
-        let mut words = Vec::new();
-        for step in kind.steps().into_iter().filter(|step| self.leads(*step)) {
-            words.push(Word::set(format!("{head}/{}", step.prefix()), step));
-            if step.children().is_some() {
-                words.push(Word::set(format!("{head}//{}", step.prefix()), step));
+    /// The steps from `head`, of each of `kinds`, that still lead to a kind
+    /// taken here: to each kind, down its hierarchy with `//`, and up with
+    /// `..`.
+    fn steps_from(self, head: &str, kinds: &[Kind]) -> Vec<Word> {
+        let Some((first, others)) = kinds.split_first().filter(|_| self.sets) else {
+            return Vec::new();
+        };
+        (first.onward().into_iter())
+            .filter(|(_, to)| self.leads(*to))
+            .filter(|(step, _)| {
+                let takes = |kind: &Kind| kind.onward().iter().any(|(other, _)| other == step);
+                others.iter().all(takes)
+            })
+            .map(|(step, to)| Word::set(format!("{head}/{step}"), to))
+            .collect()
+    }
+
+    /// The properties and sections that each of `kinds` holds, at `head`.
+    fn members_of(self, head: &str, kinds: &[Kind]) -> Vec<Word> {
+        let mut words = self.properties(kinds, &[], &format!("{head}/"));
+        words.extend(self.sections(kinds, &format!("{head}/")));
+        words
+    }
+
+    /// The sections that each of `kinds` holds, after `head`.
+    fn sections(self, kinds: &[Kind], head: &str) -> Vec<Word> {
+        let Some((first, others)) = kinds.split_first().filter(|_| self.members) else {
+            return Vec::new();
+        };
+        (Section::of(*first).iter())
+            .filter(|section| (others.iter()).all(|kind| Section::of(*kind).contains(section)))
+            .map(|section| Word {
+                text: format!("{head}{section}"),
+                names: Names::Section(*section),
+            })
+            .collect()
+    }
+
+    /// The properties below `group` that each of `kinds` holds, with the
+    /// rest of their paths after `head`.
+    fn properties(self, kinds: &[Kind], group: &[String], head: &str) -> Vec<Word> {
+        self.held(kinds, group)
+            .into_iter()
+            .map(|property| Word {
+                text: format!("{head}{}", property.words()[group.len()..].join("/")),
+                names: Names::Property(property),
+            })
+            .collect()
+    }
+
+    fn held(self, kinds: &[Kind], group: &[String]) -> Vec<Property> {
+        let words: Vec<&str> = group.iter().map(String::as_str).collect();
+        let held = |property: &Property| {
+            property.words().len() > words.len()
+                && (kinds.iter()).all(|kind| Property::of(*kind).contains(property))
+        };
+        match self.members {
+            true => Property::under(&words).into_iter().filter(held).collect(),
+            false => Vec::new(),
+        }
+    }
+
+    /// The words beside `taken`, of the same sort as its first: paths name
+    /// sets, or properties and sections. A sibling is one word, since a `/`
+    /// after it would follow each of them. A position without members takes
+    /// one set, so no siblings.
+    fn siblings(self, kinds: &[Kind], group: &[String], taken: &[String], head: &str) -> Vec<Word> {
+        let Some(first) = taken.first().filter(|_| self.members) else {
+            return Vec::new();
+        };
+        let mut words: Vec<Word> = Vec::new();
+        if Kind::of_prefix(first).is_some() && group.is_empty() {
+            // Each sibling follows the same `/`, or the same `//` down a
+            // hierarchy, which only some kinds have.
+            let down = head.trim_end_matches(|c| c != '/').ends_with("//");
+            for mut word in self.steps_from("", kinds) {
+                let step = match down {
+                    true => word.text.strip_prefix("//"),
+                    false => word.text.strip_prefix('/'),
+                };
+                if let Some(step) = step.filter(|step| Kind::of_prefix(step).is_some()) {
+                    word.text = step.to_owned();
+                    words.push(word);
+                }
+            }
+        } else if first != ".." {
+            for property in self.held(kinds, group) {
+                let rest = &property.words()[group.len()..];
+                let names = match rest {
+                    [_] => Names::Property(property),
+                    _ => Names::Group,
+                };
+                if !words.iter().any(|word| word.text == rest[0]) {
+                    words.push(Word {
+                        text: rest[0].to_owned(),
+                        names,
+                    });
+                }
+            }
+            if group.is_empty() {
+                words.extend(self.sections(kinds, ""));
             }
         }
-        if kind.children().is_some() && self.leads(kind) {
-            words.push(Word::set(format!("{head}/.."), kind));
+        words.retain(|word| !taken.contains(&word.text));
+        for word in &mut words {
+            word.text.insert_str(0, head);
         }
         words
     }
@@ -164,17 +367,10 @@ impl Accepts {
         let owned = |kind: &Kind| match typing {
             Typing::Alone => true,
             Typing::After(owner) => self.owned && kind.owner() == Some(owner.kind()),
-            Typing::Step { .. } | Typing::Filter { .. } | Typing::Nothing => false,
+            _ => false,
         };
         self.kinds.iter().copied().filter(owned).collect()
     }
-}
-
-/// Whether a step leads to `kind`, which a set of it alone thus names.
-fn reached(kind: Kind) -> bool {
-    Relation::ALL
-        .into_iter()
-        .any(|relation| relation.step().1 == kind)
 }
 
 impl Word {

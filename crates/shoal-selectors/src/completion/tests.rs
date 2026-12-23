@@ -2,22 +2,22 @@ use super::*;
 
 const VIEW: Accepts = Accepts {
     kinds: &Kind::ALL,
-    sets: false,
-    sections: true,
+    sets: true,
+    members: true,
     owned: true,
 };
 
 const STATUS: Accepts = Accepts {
     kinds: &Kind::ALL,
     sets: true,
-    sections: false,
+    members: false,
     owned: true,
 };
 
 const SPACES: Accepts = Accepts {
     kinds: &[Kind::Space],
     sets: true,
-    sections: false,
+    members: false,
     owned: true,
 };
 
@@ -51,7 +51,7 @@ fn a_word_goes_on_after_its_last_owner_or_filter_separator() {
 #[test]
 fn a_set_goes_on_with_each_step_toward_the_positions_kinds_down_and_up() {
     let step = Typing::Step {
-        kind: Kind::Space,
+        kinds: vec![Kind::Space],
         head: "m1/s:-done".into(),
     };
     assert_eq!(Typing::of("m1/s:-done/"), step);
@@ -90,7 +90,11 @@ fn a_position_taking_sets_offers_each_kind_a_step_leads_to_alone() {
     let alone = texts(STATUS, "");
     assert!(alone.contains(&"pr".to_owned()), "{alone:?}");
     assert!(!alone.contains(&"post".to_owned()), "{alone:?}");
-    assert!(texts(VIEW, "").is_empty());
+    let one = Accepts {
+        sets: false,
+        ..STATUS
+    };
+    assert!(texts(one, "").is_empty());
 }
 
 #[test]
@@ -105,13 +109,155 @@ fn an_owner_goes_on_with_the_steps_to_kinds_the_position_takes() {
 }
 
 #[test]
-fn a_view_offers_its_owners_sections_and_no_steps() {
-    assert_eq!(texts(VIEW, "pr42/"), ["pr42/diff", "pr42/commits"]);
-    assert!(
-        texts(STATUS, "pr42/")
-            .iter()
-            .all(|text| text != "pr42/diff")
+fn only_a_position_that_takes_members_offers_properties_and_sections() {
+    let viewed = texts(VIEW, "pr42/");
+    for word in ["pr42/title", "pr42/diff", "pr42/commits", "pr42/ci"] {
+        assert!(viewed.contains(&word.to_owned()), "{word}: {viewed:?}");
+    }
+    let steps = texts(STATUS, "pr42/");
+    for word in ["pr42/title", "pr42/diff"] {
+        assert!(!steps.contains(&word.to_owned()), "{word}: {steps:?}");
+    }
+}
+
+#[test]
+fn a_slash_after_a_set_offers_its_properties_sections_and_steps() {
+    let words = texts(VIEW, "m:online/");
+    for word in [
+        "m:online/name",
+        "m:online/memory/free",
+        "m:online/usage",
+        "m:online/s",
+    ] {
+        assert!(words.contains(&word.to_owned()), "{word}: {words:?}");
+    }
+    assert_eq!(texts(VIEW, "m1/memory/f"), ["m1/memory/free"]);
+}
+
+#[test]
+fn a_step_without_records_is_not_offered() {
+    let words = texts(VIEW, "ci7/");
+    assert!(words.contains(&"ci7/pr".to_owned()), "{words:?}");
+    assert!(!words.contains(&"ci7/a".to_owned()), "{words:?}");
+}
+
+#[test]
+fn siblings_offer_only_what_each_of_them_holds() {
+    let words = texts(VIEW, "s3/pr,i/");
+    for word in ["s3/pr,i/title", "s3/pr,i/s"] {
+        assert!(words.contains(&word.to_owned()), "{word}: {words:?}");
+    }
+    assert!(!words.contains(&"s3/pr,i/checks".to_owned()), "{words:?}");
+    assert!(!words.contains(&"s3/pr,i/ci".to_owned()), "{words:?}");
+}
+
+#[test]
+fn a_comma_offers_the_siblings_not_yet_named_of_the_same_sort() {
+    let words = texts(VIEW, "s:blocked/name,state,");
+    assert_eq!(
+        words[..4],
+        [
+            "s:blocked/name,state,mode",
+            "s:blocked/name,state,chat",
+            "s:blocked/name,state,priority",
+            "s:blocked/name,state,progress",
+        ]
     );
+    assert!(
+        !words.contains(&"s:blocked/name,state,s".to_owned()),
+        "{words:?}"
+    );
+    let down = texts(VIEW, "i42//i,");
+    assert_eq!(down, ["i42//i,s"]);
+    assert!(texts(VIEW, "s3/..,").is_empty());
+    let words = texts(VIEW, "m1/name,mem");
+    assert!(words.contains(&"m1/name,memory".to_owned()), "{words:?}");
+    let steps = texts(VIEW, "s3/pr,");
+    assert!(steps.contains(&"s3/pr,i".to_owned()), "{steps:?}");
+    assert!(!steps.contains(&"s3/pr,pr".to_owned()), "{steps:?}");
+    assert!(!steps.contains(&"s3/pr,name".to_owned()), "{steps:?}");
+    let beside = texts(VIEW, "s3/progress,");
+    for word in ["s3/progress,leases", "s3/progress,name"] {
+        assert!(beside.contains(&word.to_owned()), "{word}: {beside:?}");
+    }
+    assert!(
+        !beside.contains(&"s3/progress,progress".to_owned()),
+        "{beside:?}"
+    );
+    assert_eq!(texts(VIEW, "m1/memory/free,"), Vec::<String>::new());
+    for typed in ["s3/pr,", "s3//s,", "m1/name,"] {
+        assert!(texts(STATUS, typed).is_empty(), "{typed}");
+    }
+}
+
+#[test]
+fn every_offered_word_parses() {
+    for typed in [
+        "s3/",
+        "m:online/",
+        "s3/pr,",
+        "s3//s,",
+        "i42//i,",
+        "s3/..,",
+        "m1/name,",
+        "s3/progress,",
+        "s3/pr,i/",
+        "m[",
+        "m1/s:",
+        "r12/pr[draft & ",
+        "s./",
+        "m[memory/free<10",
+        "s[chat=",
+    ] {
+        for text in texts(VIEW, typed) {
+            let whole = match conditions::unclosed(&text) {
+                Some(_) => format!("{text}]"),
+                None => text.clone(),
+            };
+            match Path::parse_all(&whole) {
+                Ok(_) => {}
+                // A property that a condition compares awaits its operator.
+                Err(crate::Refusal::Predicate { problem, .. })
+                    if problem.contains("needs a comparison") => {}
+                Err(refusal) => panic!("{typed} offers {text}: {refusal}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_condition_offers_states_and_properties_then_the_units_of_a_size() {
+    let words = texts(VIEW, "m1/s[!");
+    for word in ["m1/s[!done", "m1/s[!priority"] {
+        assert!(words.contains(&word.to_owned()), "{word}: {words:?}");
+    }
+    let words = texts(VIEW, "m[paused | mem");
+    assert!(
+        words.contains(&"m[paused | memory/free".to_owned()),
+        "{words:?}"
+    );
+    let units = texts(VIEW, "m[memory/free<10");
+    assert!(
+        units.contains(&"m[memory/free<10GiB".to_owned()),
+        "{units:?}"
+    );
+    assert_eq!(texts(VIEW, "s[chat="), ["s[chat=true", "s[chat=false"]);
+    for typed in ["s[name=\"do", "s[priority>8", "s:done[", "s3[", "s[done "] {
+        assert!(texts(VIEW, typed).is_empty(), "{typed}");
+    }
+}
+
+#[test]
+fn a_named_entry_completes_only_in_a_section_its_owner_holds() {
+    let entry = |section| Typing::Entry {
+        owner: selector("s12"),
+        section,
+    };
+    assert_eq!(Typing::of("s12/files/"), entry(Section::Files));
+    assert_eq!(Typing::of("s12/files/a[1/b"), entry(Section::Files));
+    assert_eq!(Typing::of("s12/progress/"), Typing::Nothing);
+    assert_eq!(Typing::of("m1/files/"), Typing::Nothing);
+    assert_eq!(Typing::of("s/files/"), Typing::Nothing);
 }
 
 #[test]
