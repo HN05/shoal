@@ -1,4 +1,6 @@
 use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::protocol::ErrorCode;
+use shoal_protocol::sections::UnreadSections;
 use shoal_protocol::status_lines::{Line, SpaceLine, StatusLine};
 
 use super::*;
@@ -51,6 +53,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
                 },
             },
         ],
+        unread: Vec::new(),
         partial: Vec::new(),
     };
     assert_eq!(
@@ -70,12 +73,48 @@ fn a_section_that_could_not_be_read_says_why() {
     let summary = SectionSummary {
         section: Section::Conflicts,
         summary: Summary::Unread {
+            code: ErrorCode::OperationFailed,
             error: "the worktree is missing".into(),
         },
     };
     assert_eq!(
         summary_text(&summary, Palette::stdout(true)),
-        "unread: the worktree is missing"
+        "not read: the worktree is missing"
+    );
+}
+
+#[test]
+fn a_failure_that_kept_several_sections_unread_shows_once_after_the_rest() {
+    let overview = Overview {
+        line: space_line(),
+        fields: None,
+        relations: vec![RelationSummary {
+            step: Kind::Alert,
+            total: 26,
+            noted: 26,
+        }],
+        sections: vec![SectionSummary {
+            section: Section::Log,
+            summary: Summary::Unread {
+                code: ErrorCode::OperationFailed,
+                error: "the log is locked".into(),
+            },
+        }],
+        unread: vec![UnreadSections {
+            sections: vec![Section::Progress, Section::Blockers, Section::Diff],
+            code: ErrorCode::MachineUnreachable,
+            error: "s12 runs on m1, which is offline".into(),
+        }],
+        partial: Vec::new(),
+    };
+    assert_eq!(
+        overview_lines(&overview, Palette::stdout(true), UnixTime::from_seconds(0)),
+        [
+            "s12  Store change log rollout  chat · working · m1",
+            "  /a    26 alerts, 26 unread",
+            "  /log  not read: the log is locked",
+            "  3 sections not read: s12 runs on m1, which is offline",
+        ]
     );
 }
 

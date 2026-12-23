@@ -680,7 +680,11 @@ checks and review while open. A failed CI run names failing jobs.
 Run `shoal view s12` for fields such as branch and path, followed by
 relations and sections with content. Append the displayed suffix to drill
 down. For example, `shoal status s12/s` lists children and
-`shoal view s12/leases` shows leases.
+`shoal view s12/leases` shows leases. A section that cannot be read shows
+`not read` and why. A failure that blocks several sections, such as an
+offline machine, shows once, as in
+`14 sections not read: s12 runs on m3, which is offline`, and `--json` lists
+it in `unread`.
 
 ### Sections
 
@@ -726,10 +730,12 @@ number: `shoal view s12/files/notes.md`,
 the section's first 20 entries.
 
 This machine reads the sections of its own spaces and of itself, and the forge
-of the repositories it registers. A section of another machine's space or of
-another machine, other than its usage, is refused, saying why. A section shows
-no more than the command that reads the same records alone, such as
-`shoal log` for a log, under the caller's scope.
+of the repositories it registers. It asks the machine that runs another
+machine's space for that space's sections, which that machine reads for the
+caller as it would for its own. While that machine is offline, the read fails
+at once, naming it. A section of another machine, other than its usage, is
+refused, saying why. A section shows no more than the command that reads the
+same records alone, such as `shoal log` for a log, under the caller's scope.
 
 A space picker previews the highlighted space's overview beside the list.
 

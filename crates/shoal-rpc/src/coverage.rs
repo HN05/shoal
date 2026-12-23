@@ -363,6 +363,8 @@ coverage! {
         ViewLabels => Planned,
         ViewOverview => Planned,
         ViewSection => Planned,
+        ReadSpaceSections => Excluded(DAEMONS),
+        ReadSpaceSection => Excluded(DAEMONS),
     }
     Demo(DemoMethod) {
         ListDemos => Planned,

@@ -389,6 +389,7 @@ response_bodies! {
     FieldRows(Box<crate::field_rows::FieldRows>),
     SelectorCandidates(Vec<crate::entities::Candidate>),
     Overview(Box<crate::sections::Overview>),
+    SpaceSections(Box<crate::sections::SpaceSections>),
     EntityLabels(crate::labels::Report),
     Section(Box<crate::sections::Content>),
     LocatedSpaces(Vec<crate::model::Located>),

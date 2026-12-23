@@ -136,7 +136,8 @@ pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Res
 
 /// The entity's status line, then a line per field a space records, and
 /// a line per relation and per section, each starting with the relative
-/// selector that shows more.
+/// selector that shows more, then a line per failure that kept several
+/// sections unread.
 fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<String> {
     let mut rows = (overview.fields.as_deref())
         .map(|own| fields::rows(own, palette, now))
@@ -163,6 +164,11 @@ fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<S
         format!("  {selector:<width$}  {text}")
             .trim_end()
             .to_owned()
+    }));
+    lines.extend((overview.unread.iter()).map(|unread| {
+        let sections = counted(unread.sections.len(), "section", "sections");
+        let text = format!("{sections} not read: {}", unread.error);
+        format!("  {}", palette.paint(Style::Warning, text))
     }));
     lines
 }
@@ -192,7 +198,9 @@ fn summary_text(summary: &SectionSummary, palette: Palette) -> String {
         Summary::Count { count, noted } => count_text(summary.section, *count, *noted),
         Summary::Text { text } => text.clone(),
         Summary::Latest { entry } => super::log::entry_line(entry, palette),
-        Summary::Unread { error } => palette.paint(Style::Warning, format!("unread: {error}")),
+        Summary::Unread { error, .. } => {
+            palette.paint(Style::Warning, format!("not read: {error}"))
+        }
     }
 }
 

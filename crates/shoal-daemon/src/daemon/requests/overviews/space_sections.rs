@@ -5,15 +5,26 @@ use shoal_protocol::log::LogFilter;
 use shoal_protocol::model::{Checkpoint, Execution};
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::protocol::{ConfigMethod, ConfigTarget, SpaceMethod};
-use shoal_protocol::sections::{Content, DiffPage, SpaceFields};
+use shoal_protocol::sections::{Content, DiffPage, SectionSummary, SpaceFields};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::SpaceStatus;
 use shoal_protocol::transcripts::SpaceSessions;
 use shoal_selectors::{Kind, Section};
 
 use super::super::super::{Manager, scope::Caller};
-use super::{SectionPage, config_files, confined};
+use super::{SectionPage, config_files, confined, summarized, unread};
 use crate::protocol::Operation;
+
+/// The sections a space's status holds.
+const STATUS_SECTIONS: [Section; 7] = [
+    Section::Progress,
+    Section::Blockers,
+    Section::Leases,
+    Section::Sessions,
+    Section::Usage,
+    Section::Permissions,
+    Section::Cleanup,
+];
 
 /// How many log entries a section shows unless asked for more.
 const LOG_ENTRIES: u32 = 20;
@@ -21,8 +32,9 @@ const LOG_ENTRIES: u32 = 20;
 /// How many files of a diff a page shows unless asked for more.
 pub(super) const DIFF_FILES: usize = 20;
 
-/// The reads of one space's sections. Its status holds several of them,
-/// so a read of more than one section reads it once.
+/// The reads of the sections of one space this machine runs. Its status
+/// holds several of them, so a read of more than one section reads it
+/// once.
 pub(super) struct SpaceReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
@@ -86,38 +98,46 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    /// The space's own fields and every section of the space, its status
-    /// read once.
-    pub(super) async fn every_section(
-        &self,
-    ) -> (Option<SpaceFields>, Vec<(Section, Result<Content>)>) {
-        if let Err(error) = self.readable().await {
-            let unread = |section: &Section| (*section, Err(anyhow::anyhow!("{error:#}")));
-            return (None, Section::of(Kind::Space).iter().map(unread).collect());
+    /// The space's own fields and what an overview says of each section
+    /// of the space, or why the caller reads none of them.
+    pub(super) async fn every_section(&self) -> (Option<SpaceFields>, Vec<SectionSummary>) {
+        match self.read_every().await {
+            Ok(read) => read,
+            Err(error) => (None, unread(Section::of(Kind::Space), &error)),
         }
-        let mut sections = Vec::new();
-        let mut fields = None;
-        match self.status_sections().await {
+    }
+
+    /// The space's own fields and what an overview says of each section
+    /// of the space, its status read once, refusing a space the caller may
+    /// not read.
+    pub(super) async fn read_every(&self) -> Result<(Option<SpaceFields>, Vec<SectionSummary>)> {
+        self.readable().await?;
+        let mut summaries = Vec::new();
+        let fields = match self.status_sections().await {
             Ok((own, held)) => {
-                fields = Some(own);
-                sections.extend(held);
+                summaries.extend(held.into_iter().filter_map(summarized));
+                Some(own)
             }
-            Err(error) => sections.push((Section::Progress, Err(error))),
-        }
+            Err(error) => {
+                summaries.extend(unread(&STATUS_SECTIONS, &error));
+                None
+            }
+        };
         for section in Section::of(Kind::Space) {
-            if sections.iter().any(|(read, _)| read == section) {
+            if STATUS_SECTIONS.contains(section) {
                 continue;
             }
             let page = SectionPage::default();
-            sections.push((*section, self.section(*section, &page).await));
+            let content = self.section(*section, &page).await;
+            summaries.extend(summarized((*section, content)));
         }
-        let order = |section: &Section| {
+        let order = |summary: &SectionSummary| {
             Section::of(Kind::Space)
                 .iter()
-                .position(|kind| kind == section)
+                .position(|kind| *kind == summary.section)
         };
-        sections.sort_by_key(|(section, _)| order(section));
-        (fields, sections)
+        summaries.sort_by_key(order);
+        Ok((fields, summaries))
     }
 
     /// Refuses a space whose sections the caller may not read as its
@@ -131,15 +151,13 @@ impl<'a> SpaceReads<'a> {
         Ok(())
     }
 
-    /// Refuses a space another machine runs, whose records this machine
-    /// does not keep, rather than reading its sections as empty.
+    /// Refuses a space this machine no longer runs, such as one that
+    /// moved since another machine asked for its sections, rather than
+    /// reading its sections as empty.
     async fn ensure_here(&self) -> Result<()> {
         match self.manager.spaces.find_space(&self.id).await? {
             Some(_) => Ok(()),
-            None => bail!(
-                "{} runs on another machine, whose sections this machine does not read",
-                self.space
-            ),
+            None => bail!("the space no longer runs on this machine"),
         }
     }
 

@@ -596,6 +596,17 @@ A machine log subscription carries only the log. The relay checks the
 caller's scope while the stream runs. The receiving daemon checks the
 vouch at startup, since the vouch expires with the first frame.
 
+### Views of another machine's space
+
+`shoal view` of another machine's space stays with the caller's daemon,
+which builds the status line and the relations from the hub's directory. It
+then asks the machine the directory lists the space on, by the space's ID,
+for the space's fields and sections in one call, or for the one section a
+path names. That machine checks the caller as for its own read of the
+space's status. So an offline or unreachable machine costs the view only its
+sections: the daemon knows the machine is offline from the directory and says
+so once, rather than once per section, without asking.
+
 ## Streams
 
 A request whose answer goes on, such as following an agent's session, comes

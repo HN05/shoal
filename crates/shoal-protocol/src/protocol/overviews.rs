@@ -4,6 +4,7 @@ use shoal_selectors::{Section, Selector};
 
 use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
+use shoal_ids::space_ids::SpaceId;
 
 /// Reads of what `view` shows of one entity. An issue, PR or CI run
 /// without its repository is in the registered repository `repository`
@@ -44,34 +45,65 @@ pub enum OverviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
+    /// The fields and sections of the space `space`, which this machine
+    /// runs, for another machine's overview of it. Answers with
+    /// [`super::Body::SpaceSections`], and refuses a space the caller may
+    /// not read or this machine no longer runs.
+    ReadSpaceSections { space: SpaceId },
+    /// The section `section` of the space `space`, which this machine runs,
+    /// for another machine's read of it, paged as [`Self::ViewSection`].
+    /// Answers with [`super::Body::Section`].
+    ReadSpaceSection {
+        space: SpaceId,
+        section: Section,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
 }
 
 impl OverviewMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => true,
+            Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. }
+            | Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. } => true,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => true,
+            Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. }
+            | Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. } => true,
         }
     }
 
-    /// This machine reads the sections of its own spaces only, until
-    /// another machine's records are replicated here.
+    /// The caller's machine answers a view, asking the machine that runs
+    /// a space for its sections, which go only there.
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => {
                 Forwarding::Never
             }
+            Self::ReadSpaceSections { .. } | Self::ReadSpaceSection { .. } => Forwarding::Online,
         }
     }
 
+    /// A space's section reads check the caller's access as its status
+    /// read does.
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => None,
+            Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. }
+            | Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. } => None,
         }
     }
 }

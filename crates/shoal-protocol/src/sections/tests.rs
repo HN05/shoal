@@ -279,3 +279,57 @@ fn a_session_section_with_an_agent_state_but_no_sessions_still_sums_up() {
     let summary = Content::Sessions(Box::new(queued)).summary();
     assert_eq!(text(summary).as_deref(), Some("no sessions yet"));
 }
+
+fn unread(section: Section, code: ErrorCode, error: &str) -> SectionSummary {
+    SectionSummary {
+        section,
+        summary: Summary::Unread {
+            code,
+            error: error.into(),
+        },
+    }
+}
+
+fn counted(section: Section) -> SectionSummary {
+    SectionSummary {
+        section,
+        summary: Summary::Count { count: 2, noted: 0 },
+    }
+}
+
+#[test]
+fn a_failure_several_sections_share_is_named_once_and_a_distinct_one_stays_in_place() {
+    let offline = "s12 runs on m3, which is offline";
+    let summaries = vec![
+        unread(Section::Progress, ErrorCode::MachineUnreachable, offline),
+        counted(Section::Files),
+        unread(
+            Section::Log,
+            ErrorCode::OperationFailed,
+            "the log is locked",
+        ),
+        unread(Section::Diff, ErrorCode::MachineUnreachable, offline),
+    ];
+    let (sections, unread) = SectionSummary::grouped(summaries);
+    let kept: Vec<_> = sections.iter().map(|summary| summary.section).collect();
+    assert_eq!(kept, [Section::Files, Section::Log]);
+    assert_eq!(
+        unread,
+        [UnreadSections {
+            sections: vec![Section::Progress, Section::Diff],
+            code: ErrorCode::MachineUnreachable,
+            error: offline.into(),
+        }]
+    );
+}
+
+#[test]
+fn the_same_message_under_another_code_is_another_failure() {
+    let summaries = vec![
+        unread(Section::Progress, ErrorCode::ScopeDenied, "refused"),
+        unread(Section::Log, ErrorCode::NotFound, "refused"),
+    ];
+    let (sections, unread) = SectionSummary::grouped(summaries);
+    assert_eq!(sections.len(), 2);
+    assert_eq!(unread, []);
+}

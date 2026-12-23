@@ -117,6 +117,8 @@ const REQUESTS: &[&str] = &[
     r#"{"view_labels":{"query":{"target":"r:ios/s"},"space":"3","directory":null}}"#,
     r#"{"view_overview":{"selector":"s12","space":"3"}}"#,
     r#"{"view_section":{"selector":"s12","section":"diff","entry":"src/a.rs","space":"3","limit":50,"after":"src/a.rs"}}"#,
+    r#"{"read_space_sections":{"space":"6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10"}}"#,
+    r#"{"read_space_section":{"space":"6f1c2c51-0d1e-4c42-9c55-6a4f3c1e2b10","section":"progress","limit":20,"after":"40"}}"#,
     r#"{"watch_space_events":{"since":4,"follow":true}}"#,
     r#"{"space_log":{"space":"fix","filter":"entries","limit":50}}"#,
     r#""stop_targets""#,

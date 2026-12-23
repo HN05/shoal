@@ -26,6 +26,7 @@ mod shutdowns;
 mod starts;
 use crate::support;
 mod values;
+mod views;
 
 use std::{fs, path::Path, process::Output};
 

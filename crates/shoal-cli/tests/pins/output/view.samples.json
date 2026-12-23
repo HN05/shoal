@@ -1920,6 +1920,7 @@
       {
         "section": "diff",
         "summary": {
+          "code": "operation_failed",
           "error": "timed out",
           "kind": "unread"
         }
@@ -1974,13 +1975,6 @@
         }
       },
       {
-        "section": "files",
-        "summary": {
-          "error": "timed out",
-          "kind": "unread"
-        }
-      },
-      {
         "section": "leases",
         "summary": {
           "count": 3,
@@ -2027,13 +2021,6 @@
             }
           },
           "kind": "latest"
-        }
-      },
-      {
-        "section": "permissions",
-        "summary": {
-          "error": "timed out",
-          "kind": "unread"
         }
       },
       {
@@ -2135,18 +2122,22 @@
         }
       },
       {
-        "section": "code",
-        "summary": {
-          "error": "timed out",
-          "kind": "unread"
-        }
-      },
-      {
         "section": "edits",
         "summary": {
           "count": 2,
           "kind": "count"
         }
+      }
+    ],
+    "unread": [
+      {
+        "code": "operation_failed",
+        "error": "the worktree is missing",
+        "sections": [
+          "files",
+          "permissions",
+          "code"
+        ]
       }
     ]
   },

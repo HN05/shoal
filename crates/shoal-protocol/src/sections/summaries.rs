@@ -1,7 +1,7 @@
 use crate::edits::EditAuthor;
 use crate::forge::ci::JobState;
 
-use super::{Content, Sessions, Summary};
+use super::{Content, SectionSummary, Sessions, Summary, UnreadSections};
 
 impl Content {
     /// What an overview says of the section; none when it holds nothing.
@@ -58,7 +58,10 @@ impl Content {
                     noted: usage.leftover_count,
                 })
             }
-            Self::Permissions { error, .. } => error.clone().map(|error| Summary::Unread { error }),
+            Self::Permissions { error, .. } => error.clone().map(|error| Summary::Unread {
+                code: crate::protocol::ErrorCode::OperationFailed,
+                error,
+            }),
             Self::Cleanup(cleanup) => Some(Summary::Text {
                 text: cleanup.reason.to_string(),
             }),
@@ -102,6 +105,39 @@ impl Content {
                 })
             }
         }
+    }
+}
+
+impl SectionSummary {
+    /// `summaries` without the sections that one failure kept unread
+    /// together with others, and each such failure once, naming its
+    /// sections in their order.
+    pub fn grouped(summaries: Vec<Self>) -> (Vec<Self>, Vec<UnreadSections>) {
+        let mut failures: Vec<UnreadSections> = Vec::new();
+        for summary in &summaries {
+            let Summary::Unread { code, error } = &summary.summary else {
+                continue;
+            };
+            match (failures.iter_mut())
+                .find(|failure| failure.code == *code && failure.error == *error)
+            {
+                Some(failure) => failure.sections.push(summary.section),
+                None => failures.push(UnreadSections {
+                    sections: vec![summary.section],
+                    code: code.clone(),
+                    error: error.clone(),
+                }),
+            }
+        }
+        failures.retain(|failure| failure.sections.len() > 1);
+        let shared = |summary: &Self| {
+            (failures.iter()).any(|failure| failure.sections.contains(&summary.section))
+        };
+        let kept = summaries
+            .into_iter()
+            .filter(|summary| !shared(summary))
+            .collect();
+        (kept, failures)
     }
 }
 

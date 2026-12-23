@@ -7,8 +7,11 @@ use anyhow::{Result, bail};
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
+use shoal_protocol::protocol::{ErrorCode, RemoteError};
 use shoal_protocol::refusal::{Reason, Refusal};
-use shoal_protocol::sections::{Content, Overview, SectionSummary, SpaceFields, Summary};
+use shoal_protocol::sections::{
+    Content, Overview, SectionSummary, SpaceFields, SpaceSections, Summary,
+};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{
     Conversation, Kind, PostItem, Query, RepositoryItem, ReviewItem, Reviewed, Section, Selector,
@@ -25,11 +28,13 @@ use crate::protocol::{Body, Operation, OverviewMethod};
 mod forge_sections;
 pub(super) mod labels;
 mod machine_sections;
+mod space_elsewhere;
 mod space_sections;
 mod thread_sections;
 
 use forge_sections::ForgeReads;
 use machine_sections::MachineReads;
+use space_elsewhere::SpaceElsewhere;
 use space_sections::SpaceReads;
 use thread_sections::ThreadReads;
 
@@ -85,6 +90,25 @@ pub(super) async fn handle(
                 None => content,
             };
             Body::Section(Box::new(content))
+        }
+        OverviewMethod::ReadSpaceSections { space } => {
+            let (fields, sections) = SpaceReads::new(manager, caller, &space)
+                .read_every()
+                .await?;
+            Body::SpaceSections(Box::new(SpaceSections {
+                fields: fields.map(Box::new),
+                sections,
+            }))
+        }
+        OverviewMethod::ReadSpaceSection {
+            space,
+            section,
+            limit,
+            after,
+        } => {
+            let reads = SpaceReads::new(manager, caller, &space);
+            let page = SectionPage { limit, after };
+            Body::Section(Box::new(reads.section(section, &page).await?))
         }
     }))
 }
@@ -205,12 +229,14 @@ async fn overview(
     lines.partial.sort();
     lines.partial.dedup();
     let reads = Reads::of(manager, caller, context, selector).await?;
-    let (fields, sections) = reads.summaries(selector.kind()).await;
+    let (fields, summaries) = reads.summaries(selector.kind()).await;
+    let (sections, unread) = SectionSummary::grouped(summaries);
     Ok(Overview {
         line,
         fields: fields.map(Box::new),
         relations,
         sections,
+        unread,
         partial: lines.partial,
     })
 }
@@ -219,6 +245,7 @@ async fn overview(
 /// entity resolves for it.
 enum Reads<'a> {
     Space(SpaceReads<'a>),
+    SpaceElsewhere(SpaceElsewhere<'a>),
     Machine(MachineReads<'a>),
     Forge(ForgeReads<'a>),
     Thread(ThreadReads<'a>),
@@ -241,7 +268,12 @@ impl<'a> Reads<'a> {
     ) -> Result<Self> {
         let resolved = shoal_resolver::resolve(&**manager, caller, context, selector).await?;
         Ok(match resolved.entity {
-            Entity::Space { id, .. } => Self::Space(SpaceReads::new(manager, caller, &id)),
+            Entity::Space { id, .. } => match manager.spaces.find_space(&id).await? {
+                Some(_) => Self::Space(SpaceReads::new(manager, caller, &id)),
+                None => Self::SpaceElsewhere(
+                    SpaceElsewhere::locate(manager, caller, id, resolved.selector).await,
+                ),
+            },
             Entity::Machine { id, .. } => Self::Machine(MachineReads::new(manager, caller, id)),
             Entity::Repository { id, .. } => {
                 Self::Forge(ForgeReads::repository(manager, caller, id))
@@ -264,6 +296,7 @@ impl<'a> Reads<'a> {
     async fn section(&self, section: Section, page: &SectionPage) -> Result<Content> {
         match self {
             Self::Space(reads) => reads.section(section, page).await,
+            Self::SpaceElsewhere(reads) => reads.section(section, page).await,
             Self::Machine(reads) => reads.section(section, page).await,
             Self::Forge(reads) => reads.section(section, page).await,
             Self::Thread(reads) => reads.section(section).await,
@@ -277,37 +310,64 @@ impl<'a> Reads<'a> {
         }
     }
 
-    /// A space's own fields, where the space's status reads, and each
-    /// section of an entity of `kind` with content, in the order its kind
-    /// lists them; one that cannot be read says why.
+    /// A space's own fields, where the space's status reads, and what an
+    /// overview says of each section of an entity of `kind` with content,
+    /// in the order its kind lists them; one that cannot be read says why.
     async fn summaries(&self, kind: Kind) -> (Option<SpaceFields>, Vec<SectionSummary>) {
-        let (fields, contents) = match self {
+        match self {
             Self::Space(reads) => reads.every_section().await,
+            Self::SpaceElsewhere(reads) => reads.every_section().await,
             Self::Machine(_)
             | Self::Forge(_)
             | Self::Thread(_)
             | Self::Alert { .. }
             | Self::Bare(_) => {
-                let mut contents = Vec::new();
+                let mut summaries = Vec::new();
                 for section in Section::of(kind) {
                     let page = SectionPage::default();
-                    contents.push((*section, self.section(*section, &page).await));
+                    let content = self.section(*section, &page).await;
+                    summaries.extend(summarized((*section, content)));
                 }
-                (None, contents)
+                (None, summaries)
             }
-        };
-        let summaries = (contents.into_iter())
-            .filter_map(|(section, content)| {
-                let summary = match content {
-                    Ok(content) => content.summary()?,
-                    Err(error) => Summary::Unread {
-                        error: format!("{error:#}"),
-                    },
-                };
-                Some(SectionSummary { section, summary })
-            })
-            .collect();
-        (fields, summaries)
+        }
+    }
+}
+
+/// What an overview says of a section read as `content`; none for one
+/// that holds nothing.
+fn summarized((section, content): (Section, Result<Content>)) -> Option<SectionSummary> {
+    let summary = match content {
+        Ok(content) => content.summary()?,
+        Err(error) => unread_summary(&error),
+    };
+    Some(SectionSummary { section, summary })
+}
+
+/// Each of `sections`, which `error` kept unread.
+fn unread(sections: &[Section], error: &anyhow::Error) -> Vec<SectionSummary> {
+    let summary = unread_summary(error);
+    (sections.iter())
+        .map(|section| SectionSummary {
+            section: *section,
+            summary: summary.clone(),
+        })
+        .collect()
+}
+
+/// A section that `error` kept unread, with the code its caller would get
+/// for the same read alone, or the other machine's that refused it.
+fn unread_summary(error: &anyhow::Error) -> Summary {
+    let remote = (error.chain()).find_map(|cause| cause.downcast_ref::<RemoteError>());
+    let code = match (remote, super::super::answer::failure(error)) {
+        (Some(remote), _) => remote.code.clone(),
+        (None, Body::Error { code, .. }) => code,
+        (None, Body::OutsideReach(_)) => ErrorCode::ScopeDenied,
+        (None, _) => ErrorCode::OperationFailed,
+    };
+    Summary::Unread {
+        code,
+        error: format!("{error:#}"),
     }
 }
 
@@ -350,10 +410,15 @@ async fn alert_files(manager: &Manager, caller: &Caller, number: u64) -> Result<
 }
 
 impl Checked for OverviewMethod {
-    /// The resolver checks that the caller reads the entity.
+    /// The resolver checks that the caller reads the entity, and a read of
+    /// a space's sections that it reads the space's status.
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => None,
+            Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. }
+            | Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. } => None,
         }
     }
 }

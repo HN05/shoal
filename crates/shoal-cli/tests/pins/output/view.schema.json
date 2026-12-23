@@ -7010,6 +7010,12 @@
             "$ref": "#/$defs/SectionSummary"
           },
           "type": "array"
+        },
+        "unread": {
+          "items": {
+            "$ref": "#/$defs/UnreadSections"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -11404,6 +11410,9 @@
         },
         {
           "properties": {
+            "code": {
+              "type": "string"
+            },
             "error": {
               "type": "string"
             },
@@ -11414,6 +11423,7 @@
           },
           "required": [
             "kind",
+            "code",
             "error"
           ],
           "type": "object"
@@ -12081,6 +12091,28 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "UnreadSections": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "sections",
+        "code",
+        "error"
+      ],
+      "type": "object"
     },
     "UpdateKind": {
       "enum": [

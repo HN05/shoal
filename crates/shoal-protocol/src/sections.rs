@@ -10,6 +10,7 @@ use crate::model::{
 };
 use crate::processes::Leftover;
 use crate::progress::{Progress, RecordedBlocker};
+use crate::protocol::ErrorCode;
 use crate::resources::ResourceLease;
 use crate::sim::Simulator;
 use crate::status_lines::StatusLine;
@@ -236,6 +237,10 @@ pub struct Overview {
     pub relations: Vec<RelationSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<SectionSummary>,
+    /// Each failure that kept several sections unread, which `sections`
+    /// leaves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<UnreadSections>,
     /// Each source that listed only part of what the counts and the line
     /// read, so they may be short.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -274,7 +279,30 @@ pub enum Summary {
     /// The latest entry of a log.
     Latest { entry: Box<LogEntry> },
     /// A section that could not be read, with why.
-    Unread { error: String },
+    Unread {
+        #[schemars(with = "String")]
+        code: ErrorCode,
+        error: String,
+    },
+}
+
+/// One failure that kept every section of `sections` unread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnreadSections {
+    pub sections: Vec<Section>,
+    #[schemars(with = "String")]
+    pub code: ErrorCode,
+    pub error: String,
+}
+
+/// A space's own fields and its sections, as the machine that runs the
+/// space reads them for another machine's overview.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct SpaceSections {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Box<SpaceFields>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<SectionSummary>,
 }
 
 fn is_zero(count: &usize) -> bool {
