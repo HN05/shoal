@@ -115,6 +115,11 @@ fn params(method: &str) -> Value {
             json!({"space": "s1"})
         }
         "shoal/reviews/pending" => json!({}),
+        "shoal/reviews/request" | "shoal/reviews/submit" | "shoal/reviews/cancel" => {
+            json!({"space": "s1"})
+        }
+        "shoal/reviews/publish" => json!({"space": "s1"}),
+        "shoal/reviews/vouch" => json!({"review": "s1/review2"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),

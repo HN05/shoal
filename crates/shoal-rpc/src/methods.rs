@@ -91,6 +91,11 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<reviews::Show>();
     visit.method::<reviews::Pending>();
     visit.method::<reviews::Await>();
+    visit.method::<reviews::changes::Request>();
+    visit.method::<reviews::changes::Submit>();
+    visit.method::<reviews::changes::Cancel>();
+    visit.method::<reviews::changes::Publish>();
+    visit.method::<reviews::changes::Vouch>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

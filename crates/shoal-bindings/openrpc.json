@@ -8702,6 +8702,17 @@
         ],
         "type": "object"
       },
+      "ModelChoice": {
+        "properties": {
+          "effort": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MoreFiles": {
         "properties": {
           "added": {
@@ -20186,6 +20197,289 @@
           "$ref": "#/components/schemas/Failure"
         }
       }
+    },
+    {
+      "description": "Wake the reviewer of the workspace `space` names, else of the client's\nown, for a review of its committed HEAD, or start one with `agent` and\n`model`. Its findings arrive as threads.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/request",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "model",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelChoice"
+              }
+            ],
+            "default": {}
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::request_review",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Submit the caller's pending review of the workspace `space` names with\n`summary`, approving its work when `approve`. Without `space`, it\nsubmits the review of the space the client's working directory is in\nwhere [`pending::submits_here`] decides, else the caller's only one.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/submit",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "approve",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "summary",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::submit",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Cancel the review `review` names, queued or running, or drop a pending\none with its threads; else that of the workspace `space` names, else of\nthe space the client's working directory is in, else the caller's only\npending review.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/cancel",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::cancel",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Publish the finished review `review` names, else the latest of the\nworkspace `space` names or of the client's own, to its PR with the\nother reviews of its series; with `sync`, its findings and their forge\nthreads stay in sync.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/publish",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "sync",
+          "required": false,
+          "schema": {
+            "default": true,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::publish",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Vouch for the review `review` names, whose reviewer an agent\ninfluenced, so that it attests its commit again, or withdraw that with\n`undo`. Only the user vouches.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/vouch",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The review, such as `s12/review3`.",
+          "name": "review",
+          "required": true,
+          "schema": {
+            "description": "The review, such as `s12/review3`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::vouch",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "review"
     },
     {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",

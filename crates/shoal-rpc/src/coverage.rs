@@ -500,15 +500,15 @@ coverage! {
         UnclaimEdits => Exposed(&["shoal/edits/unclaim"]),
     }
     Review(ReviewMethod) {
-        RequestReview => Planned,
+        RequestReview => Exposed(&["shoal/reviews/request"]),
         PendingReviews => Exposed(&["shoal/reviews/pending"]),
-        SubmitReview => Planned,
-        CancelReview => Planned,
-        PublishReview => Planned,
+        SubmitReview => Exposed(&["shoal/reviews/submit"]),
+        CancelReview => Exposed(&["shoal/reviews/cancel"]),
+        PublishReview => Exposed(&["shoal/reviews/publish"]),
         ListReviews => Exposed(&["shoal/reviews/list"]),
         ShowReview => Exposed(&["shoal/reviews/show"]),
         AwaitReview => Exposed(&["shoal/reviews/await"]),
-        VouchReview => Planned,
+        VouchReview => Exposed(&["shoal/reviews/vouch"]),
     }
     Approval(ApprovalMethod) {
         ListApprovals => Exposed(&["shoal/approvals/list"]),

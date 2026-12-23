@@ -11,6 +11,8 @@ use crate::{
     session::Context,
 };
 
+pub mod changes;
+
 const ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
 
 /// The workspace and number of the review `text` names, such as
