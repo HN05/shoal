@@ -1,6 +1,11 @@
 # The first release with test priorities.
 nextest-version = "0.9.91"
 
+[profile.default]
+# A hang guard for every profile: neither a local run nor a Shoal runner
+# ever stops a hung test on its own.
+slow-timeout = { period = "60s", terminate-after = 10 }
+
 [test-groups]
 overload-fixture = { max-threads = 1 }
 
@@ -22,7 +27,5 @@ priority = 50
 
 [profile.ci]
 fail-fast = false
-# A hang guard: a Shoal runner never stops a job on its own.
-slow-timeout = { period = "60s", terminate-after = 10 }
 # CI's log tail keeps the end of the output.
 failure-output = "immediate-final"
