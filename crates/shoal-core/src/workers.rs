@@ -40,6 +40,7 @@ pub(crate) const MENU_NEXT: &str = "menu-next";
 pub const APPROVAL_ROWS: &str = "approval-rows";
 pub const APPROVAL_DECIDE: &str = "approval-decide";
 pub const SPACE_OVERVIEW: &str = "space-overview";
+pub const ENTITY_DETAILS: &str = "entity-details";
 pub const PROXY_REPORT: &str = "proxy-report";
 pub const TAKE_OVER: &str = "take-over";
 pub const ATTACH: &str = "attach";
@@ -185,6 +186,9 @@ pub enum Worker<'a> {
     /// A picker's preview of the overview of the space whose ID the picker
     /// appends.
     SpaceOverview,
+    EntityDetails {
+        space: Option<&'a SpaceSelector>,
+    },
     /// This worker serves a wrapper of an older release that the upgraded
     /// daemon no longer speaks to.
     ProxyReport {
@@ -614,6 +618,12 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
             }
         }
         Worker::SpaceOverview => args.push(SPACE_OVERVIEW.into()),
+        Worker::EntityDetails { space } => {
+            args.push(ENTITY_DETAILS.into());
+            if let Some(space) = space {
+                args.extend(["--space".into(), space.to_string().into()]);
+            }
+        }
         Worker::ApprovalDecide { decision } => {
             let decision = match decision {
                 Decision::Approve => "approve",

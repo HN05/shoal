@@ -23,6 +23,8 @@ use crate::overviews::{self, SectionPart};
 /// How many entities are read at once, each of which may read its forge.
 const CONCURRENT_READS: usize = 4;
 
+const CHOICES_PER_READ: u32 = 100;
+
 #[derive(Debug, Clone, Default)]
 pub struct ViewRequest {
     pub paths: Vec<Path>,
@@ -76,6 +78,30 @@ pub async fn read(daemon: &impl Daemon, view: &ViewRequest) -> Result<Views> {
         next: rows.next,
         partial: rows.partial,
     })
+}
+
+/// Every entity `paths` reach, on one page, each with its status line, for
+/// a client to choose among.
+pub async fn choices(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
+    let mut request = ViewRequest {
+        layout: Layout::Summary,
+        page: Page {
+            limit: Some(CHOICES_PER_READ),
+            after: None,
+        },
+        ..view.clone()
+    };
+    for path in &mut request.paths {
+        path.member = None;
+    }
+    let mut choices = rows(daemon, &request).await?;
+    while let Some(after) = choices.next.take() {
+        request.page.after = Some(after);
+        let page = rows(daemon, &request).await?;
+        choices.rows.extend(page.rows);
+        choices.next = page.next;
+    }
+    Ok(choices)
 }
 
 async fn rows(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {

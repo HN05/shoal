@@ -3,7 +3,6 @@
 //! menu-rows`. A row and key become an ordinary [`Command`].
 mod execute;
 mod keys;
-mod linked;
 mod rows;
 mod views;
 

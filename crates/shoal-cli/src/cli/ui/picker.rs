@@ -24,13 +24,14 @@ pub struct Picked<T> {
 pub struct KeyBindings<'a, T>(pub &'a [(Key, &'a str, T)]);
 
 impl<T: Clone> KeyBindings<'_, T> {
-    fn keys(&self) -> String {
-        self.0
-            .iter()
+    /// The argument that has fzf report which key picked. None where only
+    /// Enter picks, since fzf refuses an empty list of keys.
+    fn expect(&self) -> Option<String> {
+        let keys: Vec<_> = (self.0.iter())
             .filter(|(key, _, _)| *key != Key::Enter)
             .map(|(key, _, _)| key.name())
-            .collect::<Vec<_>>()
-            .join(",")
+            .collect();
+        (!keys.is_empty()).then(|| format!("--expect={}", keys.join(",")))
     }
 
     fn header(&self) -> String {
@@ -84,13 +85,16 @@ pub fn pick_previewed(
     entries: Entries,
     preview: &str,
 ) -> Result<String> {
-    let args = vec![
+    Ok(run_picker(ctx, prompt, entries, preview_args(preview), false)?.id)
+}
+
+fn preview_args(preview: &str) -> Vec<String> {
+    vec![
         "--preview".into(),
         format!("{preview} {{1}}"),
         "--preview-window".into(),
         "right,50%,wrap".into(),
-    ];
-    Ok(run_picker(ctx, prompt, entries, args, false)?.id)
+    ]
 }
 
 pub fn pick_with_keys<T: Clone>(
@@ -99,12 +103,24 @@ pub fn pick_with_keys<T: Clone>(
     entries: Entries,
     bindings: KeyBindings<'_, T>,
 ) -> Result<Picked<T>> {
-    let args = vec![
-        format!("--expect={}", bindings.keys()),
-        "--header".into(),
-        bindings.header(),
-    ];
-    let picked = run_picker(ctx, prompt, entries, args, true)?;
+    pick_previewed_with_keys(ctx, prompt, entries, bindings, None)
+}
+
+/// Pick an entry with one of `bindings` while `preview` shows it, as
+/// [`pick_previewed`] does.
+pub fn pick_previewed_with_keys<T: Clone>(
+    ctx: &Context,
+    prompt: &str,
+    entries: Entries,
+    bindings: KeyBindings<'_, T>,
+    preview: Option<&str>,
+) -> Result<Picked<T>> {
+    let mut args = vec!["--header".into(), bindings.header()];
+    args.extend(preview.into_iter().flat_map(preview_args));
+    let expect = bindings.expect();
+    let keyed = expect.is_some();
+    args.extend(expect);
+    let picked = run_picker(ctx, prompt, entries, args, keyed)?;
     Ok(Picked {
         action: bindings.action(&picked.action)?,
         id: picked.id,

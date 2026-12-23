@@ -339,6 +339,10 @@ what `pr42` does when the space links only that PR. `--summary` and `--full`
 choose one of the two. A set of several never opens a picker, so a command
 prints the same on a terminal as in a script.
 
+`--pick` asks for one entity. It lists the status lines of everything the paths
+reach and shows the entity picked as if it had been named. The bare picker's
+Ctrl-V runs it for the space's linked items.
+
 JSON has the same shape for no entity, one or many. An entity whose forge or
 machine cannot be read says why, and the others stay. Where the arguments name
 one thing alone, its failure is the command's.

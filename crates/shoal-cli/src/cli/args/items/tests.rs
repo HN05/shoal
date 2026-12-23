@@ -159,14 +159,33 @@ fn pr_dot_names_the_current_pr_and_a_current_of_no_item_kind_is_refused() {
     }
 }
 
+#[derive(Parser)]
+struct View {
+    #[command(flatten)]
+    view: ViewArgs,
+}
+
+#[test]
+fn a_pick_shows_one_entity_so_it_takes_no_layout_or_page() {
+    let picks = |args: &[&str]| {
+        let args = ["view", "--pick"].iter().chain(args).copied();
+        View::try_parse_from(args).map(|parsed| parsed.view.pick)
+    };
+    assert!(picks(&[]).unwrap());
+    assert!(picks(&["m", "--no-comments"]).unwrap());
+    for refused in [
+        &["--full"][..],
+        &["--summary"],
+        &["--web"],
+        &["--limit", "3"],
+    ] {
+        assert!(picks(refused).is_err(), "{refused:?}");
+    }
+}
+
 #[test]
 fn a_view_is_summarized_or_full_but_not_both() {
     use shoal_protocol::view_rows::Layout;
-    #[derive(Parser)]
-    struct View {
-        #[command(flatten)]
-        view: ViewArgs,
-    }
     let layout = |args: &[&str]| {
         let args = ["view", "s21/pr"].iter().chain(args).copied();
         View::try_parse_from(args).map(|parsed| parsed.view.layout.layout())

@@ -12,15 +12,19 @@ use crate::forge::items::link::LinkKind;
 
 /// The paths whose status lines sum up what `items` selects: an item, a
 /// thread or a review by its selector, and a space's linked items as the
-/// sets one step from it.
-pub(super) async fn paths(ctx: &CommandContext<ViewArgs>, items: &ItemArgs) -> Result<Vec<Path>> {
+/// sets one step from it. A refusal names `flag`, which asked for them.
+pub(super) async fn paths(
+    ctx: &CommandContext<ViewArgs>,
+    items: &ItemArgs,
+    flag: &str,
+) -> Result<Vec<Path>> {
     let one = |selector| Ok(vec![whole(Query::One(selector))]);
     match &items.item {
         None => linked(ctx, items, &[LinkKind::Issue, LinkKind::Pr, LinkKind::Ci]).await,
         Some(ItemWord::Kind(kind)) => linked(ctx, items, &[*kind]).await,
-        Some(ItemWord::Item(item)) => one(item
-            .selector()
-            .context("--summary takes an item's selector, such as pr42, not its URL")?),
+        Some(ItemWord::Item(item)) => one(item.selector().with_context(|| {
+            format!("{flag} takes an item's selector, such as pr42, not its URL")
+        })?),
         Some(ItemWord::Thread(number)) => one(Selector::Thread(match *number {
             ThreadNumber::Full(number) => SpaceItem {
                 space: Some(number.space),
@@ -41,7 +45,7 @@ pub(super) async fn paths(ctx: &CommandContext<ViewArgs>, items: &ItemArgs) -> R
             member: None,
         }]),
         Some(ItemWord::Paths(paths)) => Ok(paths.clone()),
-        Some(ItemWord::Labels(_)) => bail!("labels have no summary"),
+        Some(ItemWord::Labels(_)) => bail!("view labels does not take {flag}"),
     }
 }
 

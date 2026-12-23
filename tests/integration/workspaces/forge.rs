@@ -1455,7 +1455,7 @@ case "$*" in
 *'View> '*)
   cp "$HOME/picker-input" "$HOME/view-rows"
   printf '%s\n' "$VIEW_KEY"
-  grep /pull/ "$HOME/picker-input" ;;
+  grep '^pr7' "$HOME/picker-input" ;;
 *) echo ctrl-v; head -n 1 "$HOME/picker-input" ;;
 esac
 "#,
@@ -1465,11 +1465,34 @@ esac
     let rows = fs::read_to_string(root.join("view-rows")).unwrap();
     assert_eq!(rows.lines().count(), 2, "{rows}");
     assert!(
-        rows.contains("Issue") && rows.contains("i3   Crash") && rows.contains("pr7"),
+        rows.contains("i3   Crash") && rows.contains("pr7  Fix crash"),
         "{rows}"
     );
     assert!(transcript.contains("pr7: Fix crash"), "{transcript}");
     assert!(!transcript.contains("Same here"), "{transcript}");
+
+    let set = format!("{space}/pr");
+    let mut picking = fixture.command();
+    picking.args(["view", &set, "--pick", "--space", &id]);
+    let (output, transcript) = fixture.terminal_command(&mut picking, "", true);
+    assert!(output.status.success(), "{transcript}");
+    let rows = fs::read_to_string(root.join("view-rows")).unwrap();
+    assert_eq!(rows.lines().count(), 1, "{rows}");
+    assert!(transcript.contains("pr7: Fix crash"), "{transcript}");
+    let refused = fixture.run(&["view", &set, "--pick", "--space", &id]);
+    let refusal = String::from_utf8_lossy(&refused.stderr);
+    assert!(refusal.contains("--pick needs a terminal"), "{refusal}");
+    for flag in ["--pick", "--summary"] {
+        let refused = fixture.run(&["view", "labels", flag]);
+        let refusal = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            refusal.contains(&format!("does not take {flag}")),
+            "{refusal}"
+        );
+    }
+    let previewed = fixture.run(&["internal", "entity-details", "pr7", "--space", &id]);
+    let preview = String::from_utf8_lossy(&previewed.stdout);
+    assert!(preview.contains("Fix crash"), "{preview}");
 
     // `--web` opens the selected items in the browser and prints each URL,
     // without waiting for an opener that runs the browser until it closes.

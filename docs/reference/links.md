@@ -121,6 +121,7 @@ repository through a checkout, `--repo` or the URL.
 `--summary` shows a [status line](workspaces.md#status-lines) per item.
 [Choose what a view shows](workspaces.md#choose-what-a-view-shows) describes the
 JSON, which every entity shares.
+`--pick` picks one of the linked items on a terminal.
 
 ### What a view shows
 

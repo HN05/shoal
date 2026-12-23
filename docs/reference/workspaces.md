@@ -574,9 +574,7 @@ the terminal needs. Each action returns to your shell.
 - Enter enters the selection.
 - Ctrl-T attaches.
 - Ctrl-F shows the diff.
-- Ctrl-V lists the workspace's linked issues and PRs in its repository, where
-  Enter shows one with `shoal view` and Ctrl-O opens it in the browser with
-  `shoal view --web`.
+- Ctrl-V picks one of the items the space links, as `shoal view --pick` does.
 - Ctrl-A adds a space.
 - Ctrl-E runs Claude or Codex CLI, starts a Happy session, opens the Codex or
   T3 app, or runs a shell command.
@@ -689,8 +687,17 @@ shoal view m                  # A line per machine, or details of the only one
 shoal view s21/pr             # The PR that space 21 links, or a line per PR
 shoal view s21/pr --full      # Details of every PR it links
 shoal view m2 --summary       # The status line of one machine
+shoal view m --pick           # Details of a machine picked on a terminal
 shoal view s:blocked/progress # The progress of each blocked space
 ```
+
+`--pick` opens a picker of every entity the paths reach, on a terminal with
+fzf. It shows each one's status line and previews its details. Enter shows the
+highlighted entity, with the sections and properties the paths name of its
+kind. Ctrl-O opens an issue, PR or CI run in the browser instead, except from a
+workspace process. `shoal view --pick` picks among the items the space links.
+Without `--pick`, `view` never opens a picker because a set has several
+members.
 
 `--summary` shows a line per entity and a line per section. `--full` shows the
 details of every entity. A path that names a section or a property shows only

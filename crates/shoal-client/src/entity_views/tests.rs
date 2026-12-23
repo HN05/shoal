@@ -142,3 +142,18 @@ async fn a_section_that_cannot_be_read_keeps_the_others_unless_named_alone() {
     let alone = asked(&[&format!("{lost}/diff")]);
     assert!(read(&connector, &alone).await.is_err());
 }
+
+#[tokio::test]
+async fn choices_give_each_entity_its_line_whatever_the_paths_name_of_it() {
+    let (daemon, _) = two().await;
+    let request = ViewRequest {
+        layout: Layout::Full,
+        ..asked(&["s/progress"])
+    };
+    let choices = choices(&daemon.connector(), &request).await.unwrap();
+    assert_eq!((choices.rows.len(), choices.total), (2, 2));
+    assert!(choices.next.is_none());
+    for row in &choices.rows {
+        assert!(row.line.is_some() && row.sections.is_empty());
+    }
+}

@@ -33,14 +33,18 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
-    if args.layout.summary {
-        let mut paths = summarized::paths(ctx, &args.items).await?;
+    if args.layout.summary || args.pick {
+        let flag = if args.pick { "--pick" } else { "--summary" };
+        let mut paths = summarized::paths(ctx, &args.items, flag).await?;
         ensure!(
             args.more.is_empty() || matches!(args.items.item, Some(ItemWord::Paths(_))),
             "only paths take more paths, as in view m/name m/memory/free"
         );
         paths.extend(args.more.iter().flat_map(|more| more.0.clone()));
-        return super::path_views::show(ctx, paths, asked(args)).await;
+        return match args.pick {
+            true => super::path_views::pick::show(ctx, paths, asked(args)).await,
+            false => super::path_views::show(ctx, paths, asked(args)).await,
+        };
     }
     if let Some(ItemWord::Labels(target)) = args.items.item {
         ensure!(

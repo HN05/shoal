@@ -17,6 +17,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::ApprovalRows(_)
         | InternalCommand::ApprovalDecide(_)
         | InternalCommand::SpaceOverview(_)
+        | InternalCommand::EntityDetails(_)
         | InternalCommand::ProxyReport(_)
         | InternalCommand::AgentState(_)
         | InternalCommand::TurnFailed(_)

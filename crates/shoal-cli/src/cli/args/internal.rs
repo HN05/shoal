@@ -38,6 +38,9 @@ pub enum InternalCommand {
     /// Print the overview of a space a picker previews.
     #[command(name = workers::SPACE_OVERVIEW)]
     SpaceOverview(SpaceOverviewArgs),
+    /// Print the details of an entity a picker previews.
+    #[command(name = workers::ENTITY_DETAILS)]
+    EntityDetails(EntityDetailsArgs),
     /// Relay a report or wake wait for an agent wrapper after an upgrade.
     #[command(name = workers::PROXY_REPORT)]
     ProxyReport(ProxyReportArgs),
@@ -220,6 +223,15 @@ pub struct ApprovalDecideArgs {
 pub struct SpaceOverviewArgs {
     /// The space's ID, as a picker's row names it.
     pub space: String,
+}
+
+#[derive(Debug, Args)]
+pub struct EntityDetailsArgs {
+    /// The space whose repository an item without one is in.
+    #[arg(long)]
+    pub space: Option<SpaceSelector>,
+    /// The entity's selector, as a picker's row names it.
+    pub entity: shoal_selectors::Selector,
 }
 
 #[derive(Debug, Args)]
@@ -725,6 +737,12 @@ impl LeafCommand for ApprovalDecideArgs {
 
 impl LeafCommand for SpaceOverviewArgs {
     const PATH: &'static [&'static str] = internal!(workers::SPACE_OVERVIEW);
+    const EFFECT: Effect = Effect::Read;
+    type Output = Text;
+}
+
+impl LeafCommand for EntityDetailsArgs {
+    const PATH: &'static [&'static str] = internal!(workers::ENTITY_DETAILS);
     const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }

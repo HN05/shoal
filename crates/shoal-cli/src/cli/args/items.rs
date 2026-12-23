@@ -116,6 +116,9 @@ pub struct ViewArgs {
     pub web: bool,
     #[command(flatten)]
     pub layout: LayoutArgs,
+    /// Pick one of the entities on a terminal, which previews each, and show it.
+    #[arg(long, conflicts_with_all = ["summary", "full", "check", "job", "web", "limit", "after"])]
+    pub pick: bool,
     /// Show at most this many entities, or, of one entity's section, log
     /// entries or diff files.
     #[arg(long)]

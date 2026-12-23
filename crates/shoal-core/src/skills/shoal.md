@@ -87,11 +87,12 @@ nothing and succeeds.
 
 `shoal view` shows the details of the only entity its paths reach, and a status
 line per entity for several, 20 at a time. `--full` shows the details of every
-one, and `--summary` a line per entity and per section. A set takes a section
-too, as in `shoal view s:blocked/progress`. `--json` always gives `views`, one
-per entity with its `selector`, `line` or `details`, `fields` and `sections`,
-beside `total` and `next`. What cannot be read says why, the others stay, and
-the command exits 1.
+one, and `--summary` a line per entity and per section. `--pick` needs a
+terminal, where the user picks one. A set takes a section too, as in
+`shoal view s:blocked/progress`. `--json` always gives `views`, one per entity
+with its `selector`, `line` or `details`, `fields` and `sections`, beside
+`total` and `next`. What cannot be read says why, the others stay, and the
+command exits 1.
 
 A command that acts on several spaces, such as `rm`, acts on every member,
 after listing them and asking; pass `--yes` without a terminal. Where one space

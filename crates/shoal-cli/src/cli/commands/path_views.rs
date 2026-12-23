@@ -12,6 +12,7 @@ use crate::cli::{
 use crate::client::entity_views::{self, ViewRequest};
 use crate::client::output::view::{Details, EntityView, SectionShown, Views};
 
+pub(super) mod pick;
 mod render;
 mod table;
 
@@ -33,7 +34,11 @@ pub(super) async fn show(
     asked: Asked,
 ) -> Result<i32> {
     let request = request(ctx, paths, asked).await?;
-    let mut views = (ctx.progress("Reading", entity_views::read(&ctx.paths, &request))).await?;
+    show_requested(ctx, &request).await
+}
+
+async fn show_requested(ctx: &CommandContext<ViewArgs>, request: &ViewRequest) -> Result<i32> {
+    let mut views = (ctx.progress("Reading", entity_views::read(&ctx.paths, request))).await?;
     for view in &mut views.views {
         with_own_sessions(ctx, view).await;
     }
@@ -43,7 +48,7 @@ pub(super) async fn show(
         }
     }
     let failed = views.views.iter().any(EntityView::failed);
-    ctx.show(views, |views| render::views(views, &request, ctx.json))?;
+    ctx.show(views, |views| render::views(views, request, ctx.json))?;
     Ok(i32::from(failed))
 }
 

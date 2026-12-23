@@ -470,7 +470,7 @@ awk -F '\t' -v pick="$PICK" 'index($1, pick) == 1 { print; exit }' "$HOME/picker
     let (output, transcript) = press("ctrl-v");
     assert!(!output.status.success(), "{transcript}");
     assert!(
-        transcript.contains("the chat links no issue or PR"),
+        transcript.contains("there is nothing to pick"),
         "{transcript}"
     );
     let (_, transcript) = press("");

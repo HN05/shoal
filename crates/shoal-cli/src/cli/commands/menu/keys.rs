@@ -2,7 +2,7 @@ use crate::cli::args::changes::DiffArgs;
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::reach::Question;
 
-use super::{Choice, View, execute::execute_command, linked::view_command, rows::Row};
+use super::{Choice, View, execute::execute_command, rows::Row};
 use crate::cli::commands::{approvals, service};
 use crate::cli::{
     Command,
@@ -108,9 +108,10 @@ pub(super) async fn command(ctx: &Context, action: Action, row: Row) -> Result<C
     let space = row.space();
     ensure!(space.is_some(), "select a space for this action");
     if let Some(chat) = chat_id(ctx, space.as_ref()).await? {
-        return Ok(Choice::Run(Box::new(
-            chat_command(ctx, action, SpaceSelector::Id(chat)).await?,
-        )));
+        return Ok(Choice::Run(Box::new(chat_action(
+            action,
+            SpaceSelector::Id(chat),
+        )?)));
     }
     Ok(Choice::Run(Box::new(
         workspace_command(ctx, action, space).await?,
@@ -134,18 +135,36 @@ async fn chat_id(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<
     )
 }
 
-/// What `action` does to the chat `chat`: only attaching, viewing its items,
-/// stopping and removing it act on a chat.
-async fn chat_command(ctx: &Context, action: Action, chat: SpaceSelector) -> Result<Command> {
-    match action {
-        Action::View => view_command(ctx, Some(chat)).await,
-        action => chat_action(action, chat),
-    }
+/// Picks one of the items `space` links to view.
+fn pick_item(space: Option<SpaceSelector>) -> Command {
+    view(None, space, true)
 }
 
+fn view(item: Option<ItemWord>, space: Option<SpaceSelector>, pick: bool) -> Command {
+    Command::Items(ItemsCommand::View(ViewArgs {
+        items: ItemArgs {
+            item,
+            space: space.map(SpaceArg::from),
+        },
+        repo: Default::default(),
+        no_comments: false,
+        check: None,
+        job: None,
+        web: false,
+        layout: Default::default(),
+        pick,
+        limit: None,
+        after: None,
+        more: Vec::new(),
+    }))
+}
+
+/// What `action` does to the chat `chat`: only attaching, viewing its items,
+/// stopping and removing it act on a chat.
 fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
     let chat = Some(chat);
     Ok(match action {
+        Action::View => pick_item(chat),
         Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {
             space: chat.into_iter().map(SpaceArg::from).collect(),
             by_item: ItemSpace::default(),
@@ -196,21 +215,11 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
         Row::Ready {
             space,
             url: Some(url),
-        } => Command::Items(ItemsCommand::View(ViewArgs {
-            items: ItemArgs {
-                item: Some(ItemWord::from(url)),
-                space: Some(SpaceSelector::Id(space).into()),
-            },
-            repo: Default::default(),
-            no_comments: false,
-            check: None,
-            job: None,
-            layout: Default::default(),
-            limit: None,
-            after: None,
-            more: Vec::new(),
-            web: false,
-        })),
+        } => view(
+            Some(ItemWord::from(url)),
+            Some(SpaceSelector::Id(space)),
+            false,
+        ),
         Row::Ready { space, url: None } => {
             match chat_id(ctx, Some(&SpaceSelector::id(&space))).await? {
                 // A chat marked itself, so its agent says what is ready.
@@ -320,7 +329,7 @@ async fn workspace_command(
             thread: None,
             since: None,
         })),
-        Action::View => view_command(ctx, workspace).await?,
+        Action::View => pick_item(workspace),
         Action::Execute => execute_command(ctx, workspace).await?,
         Action::Add => add(),
     })

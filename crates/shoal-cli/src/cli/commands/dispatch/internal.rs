@@ -41,6 +41,9 @@ pub(in crate::cli::commands) async fn run(
         InternalCommand::SpaceOverview(args) => {
             super::super::overview::preview(&ctx, &args.space).await
         }
+        InternalCommand::EntityDetails(args) => {
+            super::super::path_views::pick::preview(&ctx, args.entity, args.space).await
+        }
         InternalCommand::ApprovalDecide(args) => {
             approvals::decide_row(&ctx.typed(&args), &args.row, args.decision).await
         }

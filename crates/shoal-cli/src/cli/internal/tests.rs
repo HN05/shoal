@@ -293,6 +293,27 @@ fn the_space_overview_worker_takes_the_id_its_picker_appends() {
 }
 
 #[test]
+fn the_entity_details_worker_takes_the_selector_its_picker_appends() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Paths::for_test(root.path());
+    for space in [None, Some(SpaceSelector::from("3"))] {
+        let worker = Worker::EntityDetails {
+            space: space.as_ref(),
+        };
+        let mut args = internal_command(&paths, false, worker).unwrap();
+        args.push("r2/pr7".into());
+        let Some(Command::Internal {
+            command: InternalCommand::EntityDetails(parsed),
+        }) = Cli::try_parse_from(args).unwrap().command
+        else {
+            panic!("expected entity details worker");
+        };
+        assert_eq!(parsed.entity.to_string(), "r2/pr7");
+        assert_eq!(parsed.space, space);
+    }
+}
+
+#[test]
 fn approval_workers_round_trip_their_space_and_decision() {
     for space in [None, Some(SpaceSelector::from("3"))] {
         let InternalCommand::ApprovalRows(ApprovalRowsArgs { space: parsed }) = parse(

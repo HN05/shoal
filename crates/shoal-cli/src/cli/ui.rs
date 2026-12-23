@@ -11,7 +11,6 @@ mod item_spaces;
 mod keys;
 mod labels;
 mod lines;
-mod linked;
 mod machines;
 mod modes;
 mod offers;
@@ -43,7 +42,6 @@ pub use item_spaces::{
 pub use keys::Key;
 pub use labels::{label_changes, label_suggestions};
 pub use lines::typed_lines;
-pub use linked::pick_linked;
 pub use machines::{can_pick_machine, pick_machine};
 pub use modes::pick_mode;
 pub use picker::*;
