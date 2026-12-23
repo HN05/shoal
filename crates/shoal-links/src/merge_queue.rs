@@ -5,6 +5,7 @@ pub mod committed;
 mod decide;
 pub mod queued;
 pub mod rank;
+pub mod record;
 pub mod snapshot;
 pub mod step;
 mod verify;

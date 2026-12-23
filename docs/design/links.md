@@ -245,3 +245,12 @@ Every [leased push](forge.md#leased-branch-updates) must change the record.
 Git can skip checking an unchanged ref. Move the default branch and mark
 the record as landing atomically so a stale replacement cannot erase
 evidence needed to finish marking PRs merged.
+
+Keep the record at `refs/shoal/queue/<default branch>`, outside
+`refs/heads`, so no forge lists it as a branch or runs CI on it. It is a
+commit on the candidate's tip whose message names the base, the method,
+whether it is landing, and each PR's number, head and replayed last
+commit. Treat a record that does not read as none: replace or delete the
+batch, still expecting the record's commit. Leave queue branches out of
+`shoal branch ls`, `shoal branch delete` and `shoal cleanup branches`,
+since only the queue changes them.

@@ -21,7 +21,7 @@ use shoal_protocol::{
 };
 use shoal_refs::{BranchName, CommitId};
 
-use crate::{Links, daemon::Daemon, place::Access, target::ForgeTarget};
+use crate::{Links, daemon::Daemon, merge_queue, place::Access, target::ForgeTarget};
 
 const CHECKS_AT_ONCE: usize = 8;
 
@@ -68,6 +68,7 @@ impl Links {
             forge.open_pulls(&account),
             forge.default_branch(&account),
         )?;
+        let branches = without_queue_branches(branches);
         let workspaces = checkout_workspaces(daemon, checkout.as_ref()).await?;
         let context = Context {
             default: &BranchName::from(default),
@@ -84,6 +85,14 @@ impl Links {
             pulls,
         })
     }
+}
+
+/// A merge queue's branches belong to the queue alone, so no listing
+/// offers them, such as for deletion.
+fn without_queue_branches(branches: Vec<ForgeBranch>) -> Vec<ForgeBranch> {
+    (branches.into_iter())
+        .filter(|branch| !merge_queue::record::is_queue_branch(&branch.name))
+        .collect()
 }
 
 async fn checkout_workspaces(
@@ -185,3 +194,6 @@ async fn local_merged(branch: &BranchName, context: &Context<'_>) -> Result<Opti
         None => Ok(None),
     }
 }
+
+#[cfg(test)]
+mod tests;
