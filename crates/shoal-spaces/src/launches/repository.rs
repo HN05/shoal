@@ -117,7 +117,36 @@ async fn owning_workspace(
     repo: &Repository,
     name: &str,
 ) -> Result<Option<Workspace>> {
-    let remote = git::remote_branch(&repo.path, name).await?;
+    let remote = read_branches(repo, git::remote_branch(&repo.path, name)).await?;
     let workspaces = launches::workspace::repository_workspaces(workspaces, repo);
     Ok(launches::on_branch(&workspaces, name, remote.as_ref()).cloned())
 }
+
+/// A start reads its repository's branches before it asks for the workspace,
+/// and `shoal repo rm` may take the checkout meanwhile. A failed read names
+/// the repository by its ID, which a retry of the start or of the removal
+/// accepts.
+pub async fn read_branches<T>(
+    repo: &Repository,
+    read: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let error = match read.await {
+        Ok(read) => return Ok(read),
+        Err(error) => error,
+    };
+    let name = repo.display_name();
+    if !crate::fsutil::off_runtime::try_exists(&repo.path)
+        .await
+        .unwrap_or(true)
+    {
+        let message = format!("repository {name} ({}) was removed", repo.id);
+        return Err(crate::refusal::Refusal::new(crate::refusal::Reason::NotFound, message).into());
+    }
+    Err(error.context(format!(
+        "read the branches of repository {name} ({})",
+        repo.id
+    )))
+}
+
+#[cfg(test)]
+mod tests;

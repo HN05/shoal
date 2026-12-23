@@ -18,7 +18,11 @@ impl BranchExt for Branch {
 }
 
 pub async fn ensure_not_checked_out(repo: &std::path::Path, name: &BranchName) -> Result<()> {
-    if let Some(tree) = crate::checkout_of(repo, name, crate::run).await? {
+    refuse_checkout(name, crate::checkout_of(repo, name, crate::run).await?)
+}
+
+pub fn refuse_checkout(name: &BranchName, checkout: Option<crate::Worktree>) -> Result<()> {
+    if let Some(tree) = checkout {
         anyhow::bail!(
             "branch {name} is already checked out at {}; Shoal cannot create another worktree for it; use shoal worktree add --adopt for an unmanaged linked worktree",
             tree.path.display()

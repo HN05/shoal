@@ -1,5 +1,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::launches::repository::read_branches;
 use anyhow::{Result, ensure};
 use shoal_refs::BranchName;
 
@@ -71,25 +72,7 @@ pub async fn branches(
         let remote = git::remote_branch(&repo.path, name).await?;
         anyhow::Ok((remote, git::branch::names_in_use(&repo.path).await?))
     };
-    let error = match read.await {
-        Ok(read) => return Ok(read),
-        Err(error) => error,
-    };
-    let name = repo.display_name();
-    // Removed meanwhile, as `shoal repo rm` takes its checkout.
-    if !crate::fsutil::off_runtime::try_exists(&repo.path)
-        .await
-        .unwrap_or(true)
-    {
-        let message = format!("repository {name} ({}) was removed", repo.id);
-        return Err(crate::refusal::Refusal::new(crate::refusal::Reason::NotFound, message).into());
-    }
-    // As while a removal deletes its files: named by its ID, which a retry
-    // of either takes.
-    Err(error.context(format!(
-        "read the branches of repository {name} ({})",
-        repo.id
-    )))
+    read_branches(repo, read).await
 }
 
 pub(super) async fn issue_settled(
@@ -140,8 +123,9 @@ async fn issue_creation(
         workspace.repository_id() == &repo.id && workspace.branch() == Some(&local)
     }) {
         ensure_reopens(workspace)?;
-    } else if git::ref_exists(&repo.path, &git::local_ref(&local)).await? {
-        git::existing_branch::ensure_not_checked_out(&repo.path, &local).await?;
+    } else if read_branches(repo, git::ref_exists(&repo.path, &git::local_ref(&local))).await? {
+        let checkout = git::checkout_of(&repo.path, &local, git::run);
+        git::existing_branch::refuse_checkout(&local, read_branches(repo, checkout).await?)?;
     } else {
         creation.branch = Some(name);
         return Ok(creation);

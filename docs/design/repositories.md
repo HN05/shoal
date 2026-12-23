@@ -183,6 +183,10 @@ the checkout. It removes the repository directory only once that is empty. It
 removes every workspace through the shared removal path. It records its
 progress, which the daemon resumes when it starts, and a retry finishes
 too. Until the removal finishes, the repository takes no new workspace.
+A branch or issue start reads the repository's branches before it asks for
+its workspace, so a removal may take the checkout from under it. A read that
+fails then names the repository by its ID and says it was removed once its
+checkout is gone.
 
 Every worktree Shoal records for the repository is Shoal's, whether a space
 works in it or only holds it. A held worktree goes with the removal of its
