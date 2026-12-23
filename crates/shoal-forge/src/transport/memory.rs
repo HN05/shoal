@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use serde_json::Value;
+use anyhow::Result;
 use shoal_time::UnixTime;
 
 use crate::transport::{
@@ -18,8 +18,10 @@ const MAX_REMEMBERED_BYTES: usize = 1024 * 1024;
 /// long. A token may be replaced meanwhile, so the account then tries again.
 const REFUSAL_HOLD: Duration = Duration::from_secs(10 * 60);
 
+use bodies::Body;
 pub use turns::{Turn, Turns};
 
+mod bodies;
 mod turns;
 
 #[derive(Clone, Default)]
@@ -39,8 +41,21 @@ struct State {
 
 struct Read {
     conditions: Vec<String>,
-    body: Value,
+    body: Arc<Body>,
     used: u64,
+}
+
+pub(crate) struct Recalled {
+    pub conditions: Vec<String>,
+    body: Arc<Body>,
+}
+
+impl Recalled {
+    /// The response's body, which stands once the forge confirms the read
+    /// is unchanged.
+    pub fn text(&self) -> Result<String> {
+        self.body.text()
+    }
 }
 
 impl Memory {
@@ -119,13 +134,16 @@ impl Memory {
         !limited && !refused
     }
 
-    pub(crate) fn recall(&self, url: &str) -> Option<(Vec<String>, Value)> {
+    pub(crate) fn recall(&self, url: &str) -> Option<Recalled> {
         let mut state = self.lock();
         state.uses += 1;
         let used = state.uses;
         let read = state.reads.get_mut(url)?;
         read.used = used;
-        Some((read.conditions.clone(), read.body.clone()))
+        Some(Recalled {
+            conditions: read.conditions.clone(),
+            body: read.body.clone(),
+        })
     }
 
     /// `prefix` covers every page and query of an endpoint.
@@ -133,20 +151,22 @@ impl Memory {
         (self.lock().reads).retain(|url, _| !url.starts_with(prefix));
     }
 
-    pub(crate) fn remember(&self, url: &str, response: &Response, body: &Value) {
-        let mut state = self.lock();
+    pub(crate) fn remember(&self, url: &str, response: &Response) {
         let conditions = conditions(response);
-        if conditions.is_empty() || response.body.len() > MAX_REMEMBERED_BYTES {
+        let kept = !conditions.is_empty() && response.body.len() <= MAX_REMEMBERED_BYTES;
+        let body = kept.then(|| Body::compress(&response.body).ok()).flatten();
+        let mut state = self.lock();
+        let Some(body) = body else {
             state.reads.remove(url);
             return;
-        }
+        };
         state.uses += 1;
         let used = state.uses;
         state.reads.insert(
             url.to_owned(),
             Read {
                 conditions,
-                body: body.clone(),
+                body: Arc::new(body),
                 used,
             },
         );

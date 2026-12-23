@@ -5295,6 +5295,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "zstd",
 ]
 
 [[package]]

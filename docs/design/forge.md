@@ -82,10 +82,13 @@ This bounds traffic even when many watches retry together.
 
 ### Repeated reads
 
-Cache conditional responses in memory by account and URL. Respect the
-scope of a rate limit so a search quota cannot stall every watch. Retry
-transient read failures. A rate limit needs its own wait, and an ambiguous
-write may already have succeeded.
+Cache conditional responses in memory by account and URL. Keep each body
+compressed and parse it only once the forge confirms it, since a list's
+parsed JSON takes more than ten times the memory.
+
+Respect the scope of a rate limit so a search quota cannot stall every
+watch. Retry transient read failures. A rate limit needs its own wait, and
+an ambiguous write may already have succeeded.
 
 Pagination belongs to the backend. For example, Forgejo filters code
 comments after splitting a timeline into pages. Stopping at the first

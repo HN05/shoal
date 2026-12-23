@@ -1,15 +1,18 @@
 use super::*;
-use serde_json::json;
 use std::time::Duration;
 
 fn response(headers: &[(&str, &str)]) -> Response {
+    answering("{}", headers)
+}
+
+fn answering(body: &str, headers: &[(&str, &str)]) -> Response {
     Response {
         status: 200,
         headers: headers
             .iter()
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
-        body: "{}".into(),
+        body: body.into(),
         omitted: 0,
     }
 }
@@ -17,24 +20,26 @@ fn response(headers: &[(&str, &str)]) -> Response {
 #[test]
 fn reads_are_recalled_by_their_validators_until_a_response_has_none() {
     let memory = Memory::default();
-    assert_eq!(memory.recall("a"), None);
-    let validated = response(&[
-        ("etag", "W/\"1\""),
-        ("last-modified", "Thu, 08 Oct 2026 22:20:01 GMT"),
-    ]);
-    memory.remember("a", &validated, &json!({"n": 1}));
-    assert_eq!(
-        memory.recall("a"),
-        Some((
-            vec![
-                "If-None-Match: W/\"1\"".to_owned(),
-                "If-Modified-Since: Thu, 08 Oct 2026 22:20:01 GMT".to_owned()
-            ],
-            json!({"n": 1})
-        ))
+    assert!(memory.recall("a").is_none());
+    let validated = answering(
+        r#"{"title": "Ærlig"}"#,
+        &[
+            ("etag", "W/\"1\""),
+            ("last-modified", "Thu, 08 Oct 2026 22:20:01 GMT"),
+        ],
     );
-    memory.remember("a", &response(&[]), &json!({"n": 2}));
-    assert_eq!(memory.recall("a"), None);
+    memory.remember("a", &validated);
+    let recalled = memory.recall("a").unwrap();
+    assert_eq!(
+        recalled.conditions,
+        [
+            "If-None-Match: W/\"1\"",
+            "If-Modified-Since: Thu, 08 Oct 2026 22:20:01 GMT"
+        ]
+    );
+    assert_eq!(recalled.text().unwrap(), r#"{"title": "Ærlig"}"#);
+    memory.remember("a", &response(&[]));
+    assert!(memory.recall("a").is_none());
 }
 
 #[test]
@@ -121,10 +126,10 @@ fn the_least_recently_used_read_is_forgotten_first() {
     let memory = Memory::default();
     let validated = response(&[("etag", "\"1\"")]);
     for n in 0..REMEMBERED_READS {
-        memory.remember(&n.to_string(), &validated, &json!(n));
+        memory.remember(&n.to_string(), &validated);
     }
     memory.recall("0");
-    memory.remember("new", &validated, &json!("new"));
+    memory.remember("new", &validated);
     assert!(memory.recall("0").is_some());
     assert!(memory.recall("1").is_none());
     assert!(memory.recall("new").is_some());
@@ -172,11 +177,11 @@ fn forgetting_an_endpoint_forgets_each_of_its_pages() {
         "host/repos/o/r/labels?page=2",
         "host/repos/o/r/milestones",
     ] {
-        memory.remember(url, &validated, &json!([]));
+        memory.remember(url, &validated);
     }
     memory.forget_under("host/repos/o/r/labels");
-    assert_eq!(memory.recall("host/repos/o/r/labels?page=1"), None);
-    assert_eq!(memory.recall("host/repos/o/r/labels?page=2"), None);
+    assert!(memory.recall("host/repos/o/r/labels?page=1").is_none());
+    assert!(memory.recall("host/repos/o/r/labels?page=2").is_none());
     assert!(memory.recall("host/repos/o/r/milestones").is_some());
 }
 
@@ -187,4 +192,15 @@ fn a_login_is_remembered_by_host_only_in_its_accounts_memory() {
     assert_eq!(memory.login("forge.example").as_deref(), Some("queue"));
     assert_eq!(memory.login("other.example"), None);
     assert_eq!(Memory::default().login("forge.example"), None);
+}
+
+#[test]
+fn a_remembered_list_takes_a_fraction_of_its_text() {
+    let memory = Memory::default();
+    let item = r#"{"number": 1, "title": "Fix the login", "user": {"login": "octo", "id": 7}},"#;
+    let list = answering(&item.repeat(500), &[("etag", "\"1\"")]);
+    memory.remember("list", &list);
+    let recalled = memory.recall("list").unwrap();
+    assert_eq!(recalled.text().unwrap(), list.body);
+    assert!(recalled.body.kept_bytes() * 5 < list.body.len());
 }

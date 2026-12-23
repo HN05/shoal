@@ -29,6 +29,7 @@ shoal-text.workspace = true
 shoal-time.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
+zstd.workspace = true
 
 [dev-dependencies]
 shoal-http = { workspace = true, features = ["test-support"] }

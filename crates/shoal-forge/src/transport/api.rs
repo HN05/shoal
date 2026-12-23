@@ -224,14 +224,14 @@ impl ForgeRepo {
         let memory = account.memory();
         let recalled = read.then(|| memory.recall(&url)).flatten();
         let response = match &recalled {
-            Some((conditions, _)) => {
-                let conditional = request.conditional(conditions.clone());
+            Some(earlier) => {
+                let conditional = request.conditional(earlier.conditions.clone());
                 self.within_limit(account, &conditional).await?
             }
             None => self.within_limit(account, request).await?,
         };
-        if let (304, Some((_, body))) = (response.status, recalled) {
-            return Ok(Ok(body));
+        if let (304, Some(earlier)) = (response.status, recalled) {
+            return Ok(Ok(json_body(&earlier.text()?)?));
         }
         if refusals.contains(&response.status) {
             return Ok(Err(Refusal::of(&response)));
@@ -243,7 +243,7 @@ impl ForgeRepo {
             false => error.context(Unanswered),
         })?;
         if read {
-            memory.remember(&url, &response, &body);
+            memory.remember(&url, &response);
         }
         Ok(Ok(body))
     }
