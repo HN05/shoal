@@ -2,7 +2,7 @@
 //! service's global config and the local config a test gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_core::config::{Effective, repo::ConfigLayers};
+use shoal_core::config::Effective;
 use shoal_daemon_base::Absent;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::{Space, Workspace};
@@ -27,14 +27,6 @@ impl Settings for Recorded {
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>> {
         let settings = self.settings(Some(id));
         Box::pin(async { settings })
-    }
-
-    fn repository_layers<'a>(
-        &'a self,
-        id: &'a RepositoryId,
-    ) -> BoxFuture<'a, Result<ConfigLayers>> {
-        let layers = self.repository_layers.lock().unwrap().get(id).cloned();
-        Box::pin(async { Ok(layers.unwrap_or_default()) })
     }
 
     fn workspace_settings_with_templates<'a>(

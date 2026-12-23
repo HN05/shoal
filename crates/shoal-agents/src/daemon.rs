@@ -12,7 +12,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::{
     ai::SkillDirectory,
-    config::{Effective, repo::ConfigLayers},
+    config::Effective,
     hooks::HookKind,
     process::load::WorkLimit,
 };
@@ -516,9 +516,6 @@ pub trait Settings: Send + Sync {
     ) -> BoxFuture<'a, Result<Effective>>;
 
     fn repository_settings<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Effective>>;
-
-    fn repository_layers<'a>(&'a self, id: &'a RepositoryId)
-    -> BoxFuture<'a, Result<ConfigLayers>>;
 }
 
 /// The alerts that tell of agents.

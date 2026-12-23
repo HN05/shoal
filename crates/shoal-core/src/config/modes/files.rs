@@ -72,6 +72,16 @@ fn fill_with(
     Ok(files)
 }
 
+pub(crate) fn template_files(directories: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for directory in directories {
+        for subdirectory in [MODES_DIR, RULES_DIR] {
+            files.extend(markdown_in(&directory.join(subdirectory))?);
+        }
+    }
+    Ok(files)
+}
+
 fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))
 }
@@ -87,20 +97,7 @@ fn markdown_files(
         .iter()
         .map(|directory| directory.join(subdirectory))
     {
-        let entries = match std::fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                return Err(error).with_context(|| format!("read {}", directory.display()));
-            }
-        };
-        for entry in entries {
-            let path = entry
-                .with_context(|| format!("read {}", directory.display()))?
-                .path();
-            if path.extension().is_none_or(|extension| extension != "md") {
-                continue;
-            }
+        for path in markdown_in(&directory)? {
             let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {
                 continue;
             };
@@ -129,4 +126,24 @@ fn markdown_files(
         }
     }
     Ok(found)
+}
+
+fn markdown_in(directory: &Path) -> Result<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(error).with_context(|| format!("read {}", directory.display()));
+        }
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry
+            .with_context(|| format!("read {}", directory.display()))?
+            .path();
+        if path.extension().is_some_and(|extension| extension == "md") {
+            files.push(path);
+        }
+    }
+    Ok(files)
 }

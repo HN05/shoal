@@ -45,6 +45,12 @@ settings once per request, using the worktree or, before it exists, the
 registered checkout. Use one global snapshot for both definitions and
 resolved values. A reload leaves running agents and leases alone.
 
+Background passes read every repository's settings many times a minute, and
+resolving them costs far more than reading their files. Keep a registered
+checkout's layers and settings while its files hold the same text and the
+global snapshot is the same. Compare text, since modification times can miss
+an edit. Never keep layers that fail to load or resolve.
+
 The daemon decides what to launch. A client that needs settings itself,
 such as a wrapper at startup, receives repository layers over the protocol.
 Preserve dependencies in those layers so the reader can validate the

@@ -1,13 +1,14 @@
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use anyhow::{Context, Result, bail};
 use shoal_core::{
     config::{
         self, Config, Effective,
-        repo::{ConfigLayers, Rejected, RepoConfig},
+        repo::{ConfigLayers, Contents, Rejected, RepoConfig},
     },
     config_file::edits::Edits,
     fsutil::off_runtime,
@@ -26,9 +27,11 @@ use crate::{Repositories, daemon::Daemon};
 
 mod copies;
 mod diagnostics;
+mod kept;
 mod rejected;
 mod resolution;
 mod upgrade;
+pub(crate) use kept::KeptSettings;
 pub(crate) use rejected::RejectedConfigs;
 
 impl Repositories {
@@ -308,8 +311,86 @@ impl Repositories {
 
     async fn checkout_layers(&self, selector: Selector, config: &Config) -> Result<ConfigLayers> {
         let repo = self.repository(&selector).await?;
+        if let Some(kept) = self.kept_checkout(&repo, config).await? {
+            return Ok(kept.layers.parsed.clone());
+        }
+        self.read_checkout_layers(&repo, config).await
+    }
+
+    async fn read_checkout_layers(
+        &self,
+        repo: &Repository,
+        config: &Config,
+    ) -> Result<ConfigLayers> {
         let file = self.worktree_file(&repo.path).await?;
         self.config_layers(config, &repo.id, &repo.path, file).await
+    }
+
+    /// None when they cannot be kept: when `config` is no longer the
+    /// daemon's, a file cannot be read or changes meanwhile, or the layers
+    /// do not resolve.
+    async fn kept_checkout(
+        &self,
+        repo: &Repository,
+        config: &Config,
+    ) -> Result<Option<Arc<kept::Kept>>> {
+        let current = self.config();
+        if !std::ptr::eq(&*current, config) {
+            return Ok(None);
+        }
+        let local = self.local_config_directory(repo.clone()).await?;
+        let Some(contents) = self.contents(&repo.path, local.as_deref()).await? else {
+            return Ok(None);
+        };
+        let kept = match self.kept_settings.get(&repo.id, &current, &contents) {
+            Some(kept) => kept,
+            None => {
+                let file = self.worktree_file(&repo.path).await?;
+                let layers = resolution::load(config, local.clone(), &repo.path, file).await?;
+                let settings = resolution::settings(config, layers.parsed.clone()).await;
+                let after = self.contents(&repo.path, local.as_deref()).await?;
+                let (Ok(settings), true) = (settings, after.as_ref() == Some(&contents)) else {
+                    return Ok(None);
+                };
+                let kept = Arc::new(kept::Kept::new(current, contents, *layers, settings));
+                let state = self.store.state();
+                let registered =
+                    |id: &_| shoal_store::repositories::repository(&state, id).is_some();
+                (self.kept_settings).keep(repo.id.clone(), kept.clone(), registered);
+                kept
+            }
+        };
+        self.report_layers(repo, &repo.path, &kept.layers).await;
+        Ok(Some(kept))
+    }
+
+    /// None when a file cannot be read.
+    async fn contents(&self, worktree: &Path, local: Option<&Path>) -> Result<Option<Contents>> {
+        let (path, local) = (worktree.to_owned(), local.map(Path::to_owned));
+        let read = off_runtime::run(move || Ok(Contents::read(&path, local.as_deref()).ok()));
+        (self.file_access)
+            .checked(&self.notifications, worktree, read)
+            .await
+    }
+
+    async fn report_layers(
+        &self,
+        repository: &Repository,
+        worktree: &Path,
+        layers: &resolution::LoadedLayers,
+    ) {
+        let label = format!(
+            "repository {}, worktree {}",
+            repository.display_name(),
+            worktree.display()
+        );
+        self.report_config_diagnostics(
+            &label,
+            &layers.recovered,
+            worktree,
+            &layers.parsed.diagnostics,
+        )
+        .await;
     }
 
     /// Another machine reads it before it has the repository.
@@ -388,20 +469,9 @@ impl Repositories {
         file: LoadedFile,
     ) -> Result<ConfigLayers> {
         let repository = self.repository(repository_id).await?;
-        let label = format!(
-            "repository {}, worktree {}",
-            repository.display_name(),
-            worktree.display()
-        );
-        let directory = self.local_config_directory(repository).await?;
+        let directory = self.local_config_directory(repository.clone()).await?;
         let layers = resolution::load(config, directory, worktree, file).await?;
-        self.report_config_diagnostics(
-            &label,
-            &layers.recovered,
-            worktree,
-            &layers.parsed.diagnostics,
-        )
-        .await;
+        self.report_layers(&repository, worktree, &layers).await;
         Ok(layers.parsed)
     }
 
@@ -445,7 +515,11 @@ impl Repositories {
         config: &Config,
         id: &RepositoryId,
     ) -> Result<Effective> {
-        resolution::settings(config, self.checkout_layers(id.into(), config).await?).await
+        let repo = self.repository(id).await?;
+        if let Some(kept) = self.kept_checkout(&repo, config).await? {
+            return Ok(kept.settings.clone());
+        }
+        resolution::settings(config, self.read_checkout_layers(&repo, config).await?).await
     }
 }
 

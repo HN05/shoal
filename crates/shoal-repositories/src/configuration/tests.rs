@@ -409,3 +409,45 @@ async fn a_chats_broken_checkout_keeps_signing_credentials_out_of_agent_settings
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn kept_settings_follow_every_change_and_stand_without_one() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let checkout = repository(fixture.root.path(), "project");
+    let repo = repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let kept = async || {
+        let config = repositories.config();
+        let kept = repositories.kept_checkout(&repo, &config).await.unwrap();
+        kept.expect("the checkout's settings are kept")
+    };
+    let limit = async || {
+        let settings = repositories.repository_settings(&repo.id).await.unwrap();
+        settings.agents.max_heavy_running
+    };
+    let first = kept().await;
+    assert!(std::sync::Arc::ptr_eq(&first, &kept().await));
+
+    let file = repo.path.join(".shoal.toml");
+    std::fs::write(&file, "[agents]\nmax_heavy_running = 3\n").unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&first, &kept().await));
+    let three = limit().await;
+    // The same size, and within the clock's resolution of the write before.
+    std::fs::write(&file, "[agents]\nmax_heavy_running = 4\n").unwrap();
+    assert_ne!(limit().await, three);
+
+    // The local config wins over the checkout's file.
+    let local = repositories.local_config_path(&repo.id).await.unwrap();
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(&local, "[agents]\nmax_heavy_running = 3\n").unwrap();
+    assert_eq!(limit().await, three);
+    std::fs::remove_file(&local).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    let unset = limit().await;
+    fixture.configure("[agents]\nmax_heavy_running = 3\n");
+    assert_eq!(limit().await, three);
+    assert_ne!(unset, three);
+}

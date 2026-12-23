@@ -18,7 +18,7 @@ use crate::config::{
 };
 use shoal_protocol::labels::{Source, Sources};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Effective {
     #[serde(skip)]
     pub diagnostics: Vec<crate::config::recovery::Diagnostic>,

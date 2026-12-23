@@ -52,6 +52,7 @@ pub struct Repositories {
     records: Arc<dyn daemon::Records>,
     contribution_holds: contributions::holds::ContributionHolds,
     rejected_configs: configuration::RejectedConfigs,
+    kept_settings: configuration::KeptSettings,
     seeds: seed::state::Seeds,
     syncs: sync::Syncs,
 }
@@ -88,6 +89,7 @@ impl Repositories {
             records,
             contribution_holds: Default::default(),
             rejected_configs: Default::default(),
+            kept_settings: Default::default(),
             seeds: Default::default(),
             syncs: Default::default(),
         }

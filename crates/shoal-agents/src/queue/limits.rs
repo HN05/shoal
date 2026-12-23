@@ -1497,8 +1497,7 @@ impl Agents {
             if limits.repositories.contains_key(&id) {
                 continue;
             }
-            let layers = daemon.settings().repository_layers(&id).await?;
-            let resolved = config.resolve(&layers)?;
+            let resolved = daemon.settings().repository_settings(&id).await?;
             limits
                 .repositories
                 .insert(id, repository_limit(resolved.agents.max_heavy_running));

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 mod files;
 pub use files::Files;
-pub(crate) use files::{fill, fill_recovering};
+pub(crate) use files::{fill, fill_recovering, template_files};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
