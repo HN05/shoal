@@ -84,8 +84,9 @@ mod resume_here;
 mod rpc;
 
 mod review;
+mod schemas;
 mod secrets;
-mod send;
+pub(in crate::cli) mod send;
 mod service;
 pub(in crate::cli) mod sessions;
 mod settling;

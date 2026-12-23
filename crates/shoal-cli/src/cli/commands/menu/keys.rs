@@ -150,6 +150,7 @@ fn view(item: Option<ItemWord>, space: Option<SpaceSelector>, pick: bool) -> Com
         no_comments: false,
         check: None,
         job: None,
+        schema: false,
         web: false,
         layout: Default::default(),
         pick,

@@ -1,5 +1,17 @@
 use clap::{Args, Subcommand};
 use shoal_protocol::hub::pairing::PairingCode;
+use shoal_selectors::Current;
+
+/// What names a member of the network, which the hub looks up. The hub
+/// knows no caller's current machine.
+fn member(text: &str) -> Result<String, String> {
+    match Current::parse(text) {
+        Some(_) => Err(format!(
+            "`{text}` names no member: give its number, name or ID, as shoal network ls lists them"
+        )),
+        None => Ok(text.to_owned()),
+    }
+}
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -53,6 +65,7 @@ pub struct NetworkLsArgs {
 #[derive(Debug, Args)]
 pub struct NetworkRevokeArgs {
     /// A machine's number, name or ID, a device's ID, or a client's origin or app ID.
+    #[arg(value_parser = member)]
     pub target: Option<String>,
     /// Pick among the clients and devices instead of the machines.
     #[arg(long, conflicts_with = "target")]
@@ -64,6 +77,7 @@ pub struct NetworkRevokeArgs {
 
 #[derive(Debug, Args)]
 pub struct NetworkRenameArgs {
+    #[arg(value_parser = member)]
     pub member: String,
     /// The new name: at most 40 characters, neither digits alone nor lowercase letters followed
     /// by digits, and no other member's.

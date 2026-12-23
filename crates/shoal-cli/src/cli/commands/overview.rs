@@ -148,7 +148,7 @@ fn counted(count: usize, one: &str, many: &str) -> String {
     }
 }
 
-fn plural(kind: Kind) -> String {
+pub(super) fn plural(kind: Kind) -> String {
     match kind {
         Kind::Repository => "repositories".to_owned(),
         kind => format!("{}s", kind.noun()),

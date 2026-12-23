@@ -10,10 +10,16 @@ use crate::{
         AgentParser, BodyArgs, ConfirmationArgs, ItemArg, ModelArgs, issue_arg, issue_input,
         item_input, pull_input,
     },
-    forge::items::reference::ItemInput,
+    forge::{
+        IssueInput,
+        items::{
+            link::LinkKind,
+            reference::{ItemInput, ItemRef},
+        },
+    },
 };
-use shoal_protocol::protocol::NewBranch;
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_protocol::{protocol::NewBranch, space_names::SpaceSelector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -303,12 +309,39 @@ pub enum ReviewCommand {
     Vouch(ReviewVouchArgs),
 }
 
+/// What `review request` reviews: a space's work, or a PR.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToReview {
+    Space(SpaceSelector),
+    Pr(ItemArg),
+}
+
+impl ToReview {
+    fn parse(text: &str) -> anyhow::Result<Self> {
+        if matches!(Current::parse(text), Some(Ok(Current::Pr))) {
+            return Ok(Self::Pr(ItemArg::CurrentPr));
+        }
+        if IssueInput::parse(text) == IssueInput::Url {
+            return match text.parse::<ItemRef>() {
+                Ok(pull) if pull.kind() == LinkKind::Pr => {
+                    Ok(Self::Pr(ItemArg::Named(pull.into())))
+                }
+                _ => {
+                    anyhow::bail!("shoal review request takes a space or a PR, and {text} is no PR")
+                }
+            };
+        }
+        SpaceSelector::parse(text).map(Self::Space)
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct ReviewRequestArgs {
     /// Space whose work to review, a workspace or a chat with one linked
     /// PR, by number or ID, or a PR URL; defaults to the current space or a
     /// picker.
-    pub target: Option<String>,
+    #[arg(value_parser = ToReview::parse)]
+    pub target: Option<ToReview>,
     /// Review this PR, in the workspace that owns its head branch when one
     /// does.
     #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "target", value_parser = pull_input)]

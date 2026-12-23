@@ -4,11 +4,13 @@ use clap::{Command, CommandFactory};
 use clap_complete::env::{Elvish, Fish, Powershell, Shells};
 
 use crate::env;
+pub(in crate::cli) use positions::commands_taking;
 
 mod bash;
 mod candidates;
 mod config_keys;
 mod decorate;
+mod positions;
 mod settings;
 mod typed;
 mod values;

@@ -99,6 +99,11 @@ command exits 1.
 `added`, `changed`, `moved` or `removed`, and which sources are `partial`. It
 suits a script or a background command; it saves no watch and wakes no agent.
 
+`shoal view m --schema`, of any path, lists what may follow it: properties with
+their types and units, sections, steps, filters and the commands that take it,
+whether or not you may run them. It reads no entity, and `--json` gives
+`schemas` instead of `views`.
+
 A command that acts on several spaces, such as `rm`, acts on every member,
 after listing them and asking; pass `--yes` without a terminal. Where one space
 belongs, a set of several opens a picker on a terminal and is refused
