@@ -1,4 +1,4 @@
-use super::chats::start_test_chat;
+use super::chats::{journal, start_test_chat};
 use super::*;
 use support::forge::github_search;
 
@@ -251,6 +251,20 @@ fn wait_pr_error(fixture: &Fixture, name: &str, message: &str) {
             .then_some(())
     })
     .unwrap_or_else(|| panic!("expected {message}: {inspection}"));
+}
+
+/// The journal keeps each reason cleanup retained a space for, while the next
+/// pass replaces the watch's error.
+fn wait_retained(fixture: &Fixture, name: &str, reason: &str) {
+    let mut retained = Vec::new();
+    try_wait_for(|| {
+        retained = journal(fixture);
+        retained.retain(|event| event["kind"] == "retained" && event["name"] == name);
+        (retained.iter())
+            .any(|event| event["error"].as_str().is_some_and(|e| e.contains(reason)))
+            .then_some(())
+    })
+    .unwrap_or_else(|| panic!("expected {reason}: {retained:?}"));
 }
 
 #[test]
@@ -1181,7 +1195,7 @@ fn merged_rechecks_head_after_removal_hooks() {
             ]);
         }
         assert_eq!(fixture.acknowledge("hook")["type"], "ok");
-        wait_pr_error(&fixture, "hook", "HEAD changed during removal hooks");
+        wait_retained(&fixture, "hook", "HEAD changed during removal hooks");
         assert!(Path::new(workspace["path"].as_str().unwrap()).exists());
     }
 }
