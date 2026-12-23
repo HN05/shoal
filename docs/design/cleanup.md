@@ -37,6 +37,15 @@ there is a worktree. A new commit invalidates that evidence. Chats need
 no Git check. Reject redundant completion or undo requests so a misplaced
 signal is visible.
 
+Commit everything a completion changes in other subsystems in its
+transaction: the cleared blockers, the closed threads and their closing on
+other machines, the forgotten last sessions, the cancelled restores and
+restarts of the space's stopped agents, and the notice. A crash after the
+commit then loses no notice and runs no cancelled restore. Write while no
+admission holds the [queue's gate](queue.md#limits), so no restore it cancels
+starts meanwhile. An integration that `shoal absorb` records changes only the
+completion.
+
 Persist completion before stopping demos under the same item claim that
 excludes cleanup. If a demo survives, retry the stop directly. The assignment
 is still complete. Keep [result files](coordination.md#retention) available

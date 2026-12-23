@@ -135,7 +135,8 @@ with their change:
 - the end of a reader's access to a worktree that a removal or conversion
   takes;
 - the notice that the user's prompt dropped a turn's alert mark;
-- a [reparent](#reparenting)'s alerts.
+- a [reparent](#reparenting)'s alerts;
+- the [completion](cleanup.md)'s notice to the coordinator or the user.
 
 A notice of an outside result follows that result, such as a final message
 that failed to send.

@@ -2,7 +2,6 @@ use shoal_core::execution::recovery::{Carried, LastSession, SavedEntry, StoppedA
 use shoal_core::repository::ChildRepository;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_daemon_base::seed_starts::SeedStart;
-use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::agent_tiers::{AgentSettingsChange, SpaceAgentSettings};
 use shoal_store::among::Among;
 use shoal_store::{Read, State, Write};
@@ -15,6 +14,7 @@ use futures_util::future::BoxFuture;
 use shoal_coordination::Coordination;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::blockers::Readiness;
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_daemon_base::gates;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
 use shoal_forge::transport::account::Account;
@@ -416,7 +416,9 @@ pub trait Agents: Send + Sync {
         taking: LastSession,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()>;
+    /// Run the follow-ups of the agents' writer that a committed write of
+    /// the spaces called, such as [`SavedRecords::finish_agents`].
+    fn follow_up_records(&self, follow_ups: ForeignFollowUps) -> BoxFuture<'_, ()>;
 
     fn forget_reports(&self, id: &SpaceId);
 
@@ -536,12 +538,6 @@ pub trait Queue: Send + Sync {
     ) -> BoxFuture<'a, Result<()>>;
 
     fn disk_holds_back_starts(&self) -> BoxFuture<'_, Result<bool>>;
-
-    fn cancel_stopped_restores<'a>(
-        &'a self,
-        workspace_id: &'a SpaceId,
-        cause: &'a EndCause,
-    ) -> BoxFuture<'a, Result<()>>;
 
     fn end_handed_runs(&self, id: &SpaceId);
 
@@ -1254,6 +1250,12 @@ pub trait SavedRecords: Send + Sync {
     fn continued(&self, state: &State, execution: &ExecutionId) -> Carried;
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId>;
+
+    /// Leave the agents of the space `id`, whose work is finished, nothing
+    /// Shoal restores on its own: forget its last sessions and cancel the
+    /// restores of its stopped agents, which `shoal resume` still restores.
+    /// The caller's transaction runs while no one holds the queue gate.
+    fn finish_agents(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps>;
 }
 
 /// The agent tiers and switch each space has of its own, which the

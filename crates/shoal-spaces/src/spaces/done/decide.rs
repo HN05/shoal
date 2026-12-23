@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use shoal_protocol::{agent_ends::EndCause, assignments::Done};
+use shoal_protocol::assignments::Done;
 use shoal_refs::CommitId;
 use shoal_selectors::Selector;
 
@@ -59,6 +59,15 @@ pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Comple
     }
 }
 
+/// What a mark that changed something, or reruns the hook, records with
+/// its completion besides the follow-ups after the commit: the notice to
+/// the coordinator and the end of what the space's agents left.
+#[derive(Debug, PartialEq)]
+pub(super) struct Marked {
+    pub notice: Notice,
+    pub follow_ups: FollowUps,
+}
+
 /// Refuses a repeat that changed nothing, unless it reruns the hook, the one
 /// effect a repeated `done` may have left. Finished work needs no agent, so the
 /// space's agent has nothing to restore, and only naming the space in `shoal
@@ -68,7 +77,7 @@ pub(super) fn done(
     completion: &Completion,
     recorded: Recorded,
     request: Request,
-) -> Result<FollowUps> {
+) -> Result<Marked> {
     let changed = recorded.replaced || recorded.progressed || !recorded.closed.is_empty();
     ensure!(
         changed || request.runs_hook,
@@ -89,14 +98,8 @@ pub(super) fn done(
             &recorded.closed,
         ),
     };
-    Ok((demos.and(recorded.follow_ups))
-        .then(FollowUp::EndHandedRuns(id.clone()))
-        .then(FollowUp::ForgetLastSessions(id.clone()))
-        .then(FollowUp::CancelStoppedRestores(
-            id.clone(),
-            EndCause::WorkDone,
-        ))
-        .then(FollowUp::Notify(notice)))
+    let follow_ups = (demos.and(recorded.follow_ups)).then(FollowUp::EndHandedRuns(id.clone()));
+    Ok(Marked { notice, follow_ups })
 }
 
 pub(super) fn undone(

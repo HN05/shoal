@@ -1,9 +1,9 @@
 use std::collections::VecDeque;
 
 use anyhow::{Context, Result};
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 use crate::{Spaces, approvals::Released, daemon::Daemon, notifications::AlertKind};
@@ -22,8 +22,8 @@ pub enum FollowUp {
     PublishProgress(SpaceId),
     WriteSections,
     SettleAgents(SpaceId),
-    ForgetLastSessions(SpaceId),
-    CancelStoppedRestores(SpaceId, EndCause),
+    /// What follows the agents' records the change wrote.
+    Agents(ForeignFollowUps),
     EndHandedRuns(SpaceId),
     Notify(Notice),
     PassOnReleased(Released),
@@ -138,12 +138,7 @@ impl Spaces {
             FollowUp::PublishProgress(id) => self.publications.request(&id),
             FollowUp::WriteSections => self.publications.request_sections(),
             FollowUp::SettleAgents(id) => daemon.assignees().settle_agents(&id),
-            FollowUp::ForgetLastSessions(id) => daemon.agents().forget_last_sessions(&id).await,
-            FollowUp::CancelStoppedRestores(id, cause) => {
-                if let Err(error) = daemon.queue().cancel_stopped_restores(&id, &cause).await {
-                    crate::log!("agent queue: {error:#}");
-                }
-            }
+            FollowUp::Agents(follow_ups) => daemon.agents().follow_up_records(follow_ups).await,
             FollowUp::EndHandedRuns(id) => daemon.queue().end_handed_runs(&id),
             FollowUp::PassOnReleased(released) => {
                 let coordination = daemon.coordination();

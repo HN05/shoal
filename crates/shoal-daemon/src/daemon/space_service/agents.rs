@@ -10,7 +10,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
-use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::{LastSession, ProxyRetry, StoppedAgent};
 use shoal_protocol::model::{
     Execution, QueueAdmission, QueueEntry, RunningAgent, Space, StoppedSpace,
@@ -31,6 +30,7 @@ use crate::daemon::{
 };
 use shoal_daemon_base::blockers::Readiness;
 use shoal_daemon_base::callers::Requester;
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_daemon_base::stops::{StopPolicy, StopRequest};
 
 impl shoal_spaces::daemon::Agents for Manager {
@@ -107,8 +107,13 @@ impl shoal_spaces::daemon::Agents for Manager {
         )
     }
 
-    fn forget_last_sessions<'a>(&'a self, workspace_id: &'a SpaceId) -> BoxFuture<'a, ()> {
-        Box::pin(self.agents.forget_last_sessions(self, workspace_id))
+    fn follow_up_records(&self, follow_ups: ForeignFollowUps) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            match follow_ups.into_inner::<shoal_agents::follow_ups::FollowUps>() {
+                Ok(follow_ups) => self.agents.follow_up(self, follow_ups).await,
+                Err(other) => shoal_daemon_base::log!("the agents cannot follow up {other:?}"),
+            }
+        })
     }
 
     fn forget_reports(&self, id: &SpaceId) {
@@ -300,17 +305,6 @@ impl shoal_spaces::daemon::Queue for Manager {
 
     fn end_handed_runs(&self, id: &SpaceId) {
         self.agents.end_handed_runs(id);
-    }
-
-    fn cancel_stopped_restores<'a>(
-        &'a self,
-        workspace_id: &'a SpaceId,
-        cause: &'a EndCause,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(
-            self.agents
-                .cancel_stopped_restores(self, workspace_id, cause),
-        )
     }
 
     fn space_blocker_target<'a>(

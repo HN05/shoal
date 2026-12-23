@@ -2,7 +2,7 @@ use std::path::Path;
 
 use shoal_coordination::follow_ups::FollowUps as CoordinationFollowUps;
 use shoal_daemon_base::signals::Wake;
-use shoal_protocol::{agent_ends::EndCause, assignments::Done, test_support};
+use shoal_protocol::{assignments::Done, test_support};
 
 use super::{Recorded, Request, completion, done, integrated, undone};
 use crate::{
@@ -37,7 +37,9 @@ const STOPS_DEMOS: Request = Request {
 };
 
 fn decided(recorded: Recorded, request: Request) -> FollowUps {
-    done(&space(), &finished(), recorded, request).unwrap()
+    done(&space(), &finished(), recorded, request)
+        .unwrap()
+        .follow_ups
 }
 
 #[test]
@@ -78,19 +80,6 @@ fn done_runs_what_its_writers_returned() {
 }
 
 #[test]
-fn done_leaves_the_agent_nothing_to_restore() {
-    let follow_ups = decided(replaced(), STOPS_DEMOS);
-
-    let id = space().id;
-    let forget = FollowUp::ForgetLastSessions(id.clone());
-    let cancel = FollowUp::CancelStoppedRestores(id, EndCause::WorkDone);
-    assert!(
-        follow_ups.calls().contains(&forget) && follow_ups.calls().contains(&cancel),
-        "{follow_ups:#?}"
-    );
-}
-
-#[test]
 fn done_that_only_closed_threads_names_them_to_the_coordinator() {
     let recorded = Recorded {
         closed: vec![shoal_protocol::item_numbers::ItemNumber {
@@ -100,16 +89,14 @@ fn done_that_only_closed_threads_names_them_to_the_coordinator() {
         ..Recorded::default()
     };
 
-    let follow_ups = decided(recorded, STOPS_DEMOS);
+    let notice = done(&space(), &finished(), recorded, STOPS_DEMOS)
+        .unwrap()
+        .notice;
 
-    let notice = follow_ups.calls().iter().find_map(|call| match call {
-        FollowUp::Notify(notice) if notice.kind == AlertKind::SpaceDone => Some(notice),
-        _ => None,
-    });
-    let message = notice.map(|notice| notice.message.as_str());
+    assert_eq!(notice.kind, AlertKind::SpaceDone);
     assert!(
-        message.is_some_and(|message| message.contains("closed thread s4/t2")),
-        "{follow_ups:#?}"
+        notice.message.contains("closed thread s4/t2"),
+        "{notice:#?}"
     );
 }
 

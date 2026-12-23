@@ -1,14 +1,19 @@
+use crate::follow_ups::FollowUp;
 use crate::model::Completion;
 use crate::model::HandedBack;
 use crate::spaces::done::*;
 use crate::stand_in::Fixture;
+use crate::stand_in::saved_records::FinishedAgents;
 use shoal_core::test_support::{install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimMode;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::kinds::Kind as _;
 use shoal_store::space_records::SpaceKind;
+use shoal_store::test_support::refusals::{self, Changes, Refusal};
 
 use crate::model::Workspace;
 use crate::workspace_files::Attacher;
@@ -527,6 +532,7 @@ async fn completion_refuses_a_workspace_that_failed_after_dispatch() {
                 keep_demos: false,
                 runs_hook: false,
             },
+            manager.spaces.alerting(&*manager).await,
         )
         .await;
     let error = result.expect_err("stale completion succeeded").to_string();
@@ -556,4 +562,88 @@ async fn a_completion_wakes_its_spaces_watch() {
     let space = (SpaceKind::NAME, shoal_store::Key::new("finished"));
     let changes = shoal_store::watches::Changes::Keys([space].into());
     assert_eq!(watch.drain(), Some(changes));
+}
+
+const MARKS: Request = Request {
+    keep_demos: false,
+    runs_hook: false,
+};
+
+#[tokio::test]
+async fn a_mark_commits_its_notice_and_the_agents_end_before_any_dispatch() {
+    let (manager, workspace) = fixture().await;
+    let space = Space::from(workspace);
+    let completion = shoal_protocol::test_support::completion();
+
+    let follow_ups = (manager.spaces)
+        .persist_completion(
+            &space,
+            &completion,
+            MARKS,
+            manager.spaces.alerting(&*manager).await,
+        )
+        .await
+        .unwrap();
+
+    let recorded = manager.spaces.completion(&space.id).await.unwrap();
+    assert_eq!(recorded, Some(completion));
+    let notices = manager.done_notices().await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let finished = FinishedAgents(space.id.clone());
+    let finished = FollowUp::Agents(ForeignFollowUps::new(finished));
+    assert!(follow_ups.calls().contains(&finished), "{follow_ups:#?}");
+}
+
+#[tokio::test]
+async fn a_refused_notice_rolls_the_completion_back() {
+    let (manager, workspace) = fixture().await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let refusal = Refusal::of(&["alerts"], "disk full").only(Changes::Puts);
+    refusal.impose_in(&manager.store).await.unwrap();
+
+    let done = (manager.spaces)
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+        .await;
+
+    refusals::lift_in(&manager.store).await.unwrap();
+    let error = format!("{:#}", done.unwrap_err());
+    assert!(error.contains("disk full"), "{error}");
+    assert_eq!(
+        manager.spaces.completion(&workspace.id).await.unwrap(),
+        None
+    );
+    assert_eq!(manager.done_notices().await, Vec::<String>::new());
+}
+
+/// An admission that holds the queue gate, as one that starts a restore
+/// does, finishes before the completion cancels the space's restores.
+#[tokio::test]
+async fn a_mark_waits_for_an_admission_under_way() {
+    let (manager, workspace) = fixture().await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let admission = Wanted::sole(ClaimKind::QueueAdmission);
+    let gate = manager.spaces.claims.take(admission).await.unwrap();
+
+    let done =
+        (manager.spaces).mark_space_done(&*manager, &selector, Done::default(), &Attacher::User);
+    tokio::pin!(done);
+    tokio::select! {
+        marked = &mut done => panic!("marked done during an admission: {marked:?}"),
+        _ = manager.spaces.claims.refused.notified() => {}
+    }
+    assert_eq!(
+        manager.spaces.completion(&workspace.id).await.unwrap(),
+        None
+    );
+    gate.release().await.unwrap();
+
+    done.await.unwrap();
+    assert!(
+        manager
+            .spaces
+            .completion(&workspace.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

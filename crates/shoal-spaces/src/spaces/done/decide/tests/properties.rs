@@ -15,7 +15,7 @@ use shoal_protocol::{
 use shoal_refs::test_support::commit;
 
 use super::{
-    super::{Recorded, Request, done, integrated, undone},
+    super::{Marked, Recorded, Request, done, integrated, undone},
     space, written,
 };
 use crate::{
@@ -23,7 +23,7 @@ use crate::{
     model::{Completion, Space},
 };
 
-type Done = fn(&Space, &Completion, Recorded, Request) -> Result<FollowUps>;
+type Done = fn(&Space, &Completion, Recorded, Request) -> Result<Marked>;
 
 fn repeats() -> impl Strategy<Value = (Completion, Recorded, Request)> {
     let recorded = (any::<bool>(), any::<bool>(), vec(item_number(), 0..3)).prop_map(
@@ -88,7 +88,7 @@ fn done_ignoring_closed_threads(
     completion: &Completion,
     recorded: Recorded,
     request: Request,
-) -> Result<FollowUps> {
+) -> Result<Marked> {
     let recorded = Recorded {
         closed: Vec::new(),
         ..recorded

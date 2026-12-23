@@ -253,24 +253,6 @@ pub fn end_agent_session(
 }
 
 impl Agents {
-    /// A new agent or a finished assignment replaces the last sessions.
-    pub async fn forget_last_sessions(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        workspace_id: &SpaceId,
-    ) {
-        let space = workspace_id.clone();
-        let forgotten = self.write_saved(daemon, move |tx| {
-            Ok((
-                (),
-                crate::saved_agents::rows::forget_last_sessions(tx, &space)?,
-            ))
-        });
-        if let Err(error) = forgotten.await {
-            log!("last agent sessions of {workspace_id} not forgotten: {error:#}");
-        }
-    }
-
     /// What follows the exit of the agent of `space`: a workspace keeps a
     /// checkpoint of its worktree once the agent's processes are proven
     /// `complete`, the space runs its exit hook, then cleanup looks at it

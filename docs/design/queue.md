@@ -20,6 +20,10 @@ so concurrent requests cannot spend the same slot. Hold admission for sleep
 without waiting for this claim. The platform can suspend before a slow
 start releases it.
 
+Write another subsystem's cancellation of restores, such as `shoal done`'s,
+only while no one holds the claim. Retry without waiting for the claim on the
+store's thread.
+
 ### What wakes the dispatcher
 
 Subscribe before the first pass. Changes to work, dependencies, capacity

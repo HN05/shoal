@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
 use shoal_core::execution::recovery::{Carried, SavedEntry};
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_store::State;
 use shoal_store::among::Among;
+use shoal_store::{State, Write};
 
 use super::recorded::Recorded;
 use crate::daemon::SavedRecords;
@@ -45,4 +46,13 @@ impl SavedRecords for Unsaved {
             .map(|(_, session)| session.clone())
             .collect()
     }
+
+    fn finish_agents(&self, _: &Write<'_>, id: &SpaceId) -> anyhow::Result<ForeignFollowUps> {
+        Ok(ForeignFollowUps::new(FinishedAgents(id.clone())))
+    }
 }
+
+/// The agents' follow-ups of [`SavedRecords::finish_agents`], which the
+/// stand-in records nothing else for.
+#[derive(Debug, PartialEq)]
+pub(crate) struct FinishedAgents(pub(crate) SpaceId);

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use shoal_agents::queue::blockers;
 use shoal_core::execution::recovery::{Carried, SavedEntry};
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_forge_types::items::link::ItemKind;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -361,6 +362,11 @@ impl SavedRecords for SpaceRecords {
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId> {
         shoal_agents::saved_agents::sessions::of_space(state, id)
+    }
+
+    fn finish_agents(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps> {
+        let finished = shoal_agents::queue::cancelled_restores::finish_work(tx, id)?;
+        Ok(ForeignFollowUps::new(finished))
     }
 }
 

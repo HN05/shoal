@@ -1,8 +1,10 @@
 use crate::Spaces;
+use crate::alerting::Alerting;
 use crate::daemon::{Daemon, Records};
 use crate::model::EventCause;
 use anyhow::{Context, Result, ensure};
-use shoal_daemon_base::claims::{Claim, ClaimMode};
+use shoal_daemon_base::alerts::{About, NewAlert};
+use shoal_daemon_base::claims::{Claim, ClaimKind, ClaimMode, Wanted};
 use shoal_daemon_base::signals::Wake;
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::space_ids::SpaceId;
@@ -183,7 +185,8 @@ impl Spaces {
         };
         let cleanup = settings.cleanup.done.enabled;
         let completion = decide::completion(done, head, results, cleanup);
-        let follow_ups = (self.persist_completion(space, &completion, request)).await?;
+        let alerting = self.alerting(daemon).await;
+        let follow_ups = (self.persist_completion(space, &completion, request, alerting)).await?;
         let followed = self.follow_up(daemon, follow_ups).await;
         let hooked = match hook {
             Some((command, _resources)) => {
@@ -196,18 +199,23 @@ impl Spaces {
     }
 
     /// Decides inside the transaction, so a refused repeat leaves nothing.
+    /// The transaction runs while no one holds the queue gate, so no
+    /// admission starts a restore the completion cancels. `alerting` records
+    /// the notice.
     async fn persist_completion(
         &self,
         space: &Space,
         completion: &Completion,
         request: Request,
+        alerting: Alerting,
     ) -> Result<FollowUps> {
         let space = space.clone();
         let completion = completion.clone();
         let now = UnixTime::now();
         let records = self.records.clone();
-        self.store
-            .write(move |tx| {
+        let admission = Wanted::sole(ClaimKind::QueueAdmission);
+        (self.claims)
+            .write_unclaimed(admission, move |tx| {
                 check_completion(
                     tx,
                     records.as_ref(),
@@ -217,7 +225,12 @@ impl Spaces {
                     },
                 )?;
                 let recorded = apply_completion(tx, records.as_ref(), &space.id, &completion, now);
-                decide::done(&space, &completion, recorded?, request)
+                let marked = decide::done(&space, &completion, recorded?, request)?;
+                let finished = records.saved().finish_agents(tx, &space.id)?;
+                let notified = alerting.notify(tx, notice_alert(marked.notice))?;
+                Ok((marked.follow_ups)
+                    .then(FollowUp::Agents(finished))
+                    .and(notified))
             })
             .await
     }
@@ -341,6 +354,16 @@ fn apply_completion(
             .and(unblocking)
             .and(broadcast),
     })
+}
+
+/// The alert that reports `notice` to the space's coordinator, or else the
+/// user.
+fn notice_alert(notice: Notice) -> NewAlert {
+    NewAlert::shoal(
+        notice.kind,
+        About::space(&notice.name, &notice.id),
+        notice.message,
+    )
 }
 
 fn reopen_threads(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {

@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_daemon_base::stops::StopRequest;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -76,7 +77,7 @@ impl Agents for Unsaved {
         Agents::hand_over_agent(&Absent, space, taking)
     }
 
-    fn forget_last_sessions<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, ()> {
+    fn follow_up_records(&self, _: ForeignFollowUps) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
 
