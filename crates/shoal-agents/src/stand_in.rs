@@ -125,6 +125,8 @@ pub(crate) struct State {
     pub(crate) settled: Mutex<Vec<SpaceId>>,
     /// The spaces a recorded move takes.
     pub(crate) moving: Mutex<HashSet<SpaceId>>,
+    /// The spaces a removal holds.
+    pub(crate) removing: Mutex<HashSet<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,
     pub(crate) fail_release: std::sync::atomic::AtomicBool,
     /// The spaces whose agents' turns usage was asked to read.

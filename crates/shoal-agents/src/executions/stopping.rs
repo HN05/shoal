@@ -438,13 +438,17 @@ impl Agents {
                 launches: QueuedLaunches::Cancel,
                 ..
             } => {
-                // A command waiting for memory runs in no execution the
-                // stop reaches, so it is cancelled here.
-                (self.agent_queue).cancel_waiting_in(id, "its space was stopped");
+                self.cancel_waiting_commands(id);
                 self.cancel_launches_in(daemon, id).await
             }
             Keep::LastSessions { .. } | Keep::Records => Ok(Vec::new()),
         }
+    }
+
+    /// Cancel the commands waiting to run in the space `id`, which run in no
+    /// execution a stop reaches.
+    fn cancel_waiting_commands(&self, id: &SpaceId) {
+        (self.agent_queue).cancel_waiting_in(id, "its space was stopped");
     }
 
     /// Stop the workspace `id` while its preparation waits, where nothing
@@ -461,6 +465,7 @@ impl Agents {
                 launches: QueuedLaunches::Cancel,
                 ..
             } => {
+                self.cancel_waiting_commands(id);
                 self.cancel_launches_while_preparation_waits(daemon, id)
                     .await
             }

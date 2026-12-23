@@ -44,7 +44,9 @@ machine or let the hub choose. Pooled starts cannot attach this way.
 
 Cancel a waiting or failed launch to remove its entry. Cancelling a
 restore leaves the agent stopped for `shoal resume`. A cancelled command
-exits. A seed build can return on the next check. Once a machine claims a
+exits. Stopping or removing a space cancels the commands waiting there, and
+a command that asks to run once its space's removal began is cancelled at
+once. A seed build can return on the next check. Once a machine claims a
 pooled launch, manage its space there.
 
 Scoped callers can act on work below them and their own queued commands.

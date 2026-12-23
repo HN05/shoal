@@ -1,8 +1,11 @@
 use crate::daemon::scope::Caller;
+use shoal_agents::queue::state::{Measured, MeasuredKind, OneShotAdmission, Serving};
 use shoal_protocol::progress::Blocker;
+use shoal_protocol::runs::CommandKey;
 use shoal_selectors::Selector;
 use shoal_store::watches::Changes;
 use std::sync::Arc;
+use tokio::sync::watch;
 
 use crate::daemon::starts::{Opening, Preparing};
 use crate::protocol::QueuedLaunches;
@@ -987,3 +990,82 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
 }
 
 mod wakes;
+
+/// A `shoal run test` waiting to run in `workspace` of `repository`, with
+/// the reason its stop gives once something stops it.
+fn waiting_command<'a>(
+    manager: &'a Manager,
+    repository: &Repository,
+    workspace: &Workspace,
+) -> (OneShotAdmission<'a>, watch::Receiver<Option<String>>) {
+    let (stop, stopped) = watch::channel(None);
+    let serving = Serving {
+        space: workspace.id.clone(),
+        queued_after: 0,
+    };
+    let measured = Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("test".into())),
+        estimate: None,
+        per_job: None,
+    };
+    let admission = manager.agents.agent_queue().request_measured(
+        &repository.id,
+        Some(serving),
+        measured,
+        false,
+        move |reason: &str| drop(stop.send_replace(Some(reason.to_owned()))),
+    );
+    (admission, stopped)
+}
+
+#[tokio::test]
+async fn removing_a_waiting_workspace_cancels_a_command_waiting_there() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let api = create(&manager, &repo, "api").await;
+    let blocker = Blocker::Space(api.id.to_string());
+    let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
+    // A suspended queue admits nothing, so the command waits.
+    manager.agents.suspend_queue(true).await;
+    let (admission, stopped) = waiting_command(&manager, &repo, &ui);
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&ui.id),
+            UnsavedWork::All,
+            InspectionPolicy::GitOnly,
+        )
+        .await
+        .unwrap();
+    assert_eq!(stopped.borrow().as_deref(), Some("its space was removed"));
+    // Neither the capacity freed later nor a space taking its number starts
+    // it.
+    let web = create(&manager, &repo, "web").await;
+    assert_eq!(web.number, ui.number);
+    manager.agents.suspend_queue(false).await;
+    let queue = manager.agents.agent_queue();
+    assert_eq!(queue.admit_oneshot(&admission.id()), Some(false));
+}
+
+#[tokio::test]
+async fn stopping_a_waiting_workspace_cancels_a_command_waiting_there() {
+    let (temp, manager) = manager().await;
+    let repo = register(&manager, &temp, "repo").await;
+    let api = create(&manager, &repo, "api").await;
+    let blocker = Blocker::Space(api.id.to_string());
+    let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
+    manager.agents.suspend_queue(true).await;
+    let (_admission, stopped) = waiting_command(&manager, &repo, &ui);
+    manager
+        .agents
+        .stop_space_manually(
+            &*manager,
+            &SpaceSelector::id(&ui.id),
+            false,
+            QueuedLaunches::Cancel,
+        )
+        .await
+        .unwrap();
+    assert_eq!(stopped.borrow().as_deref(), Some("its space was stopped"));
+}

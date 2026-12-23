@@ -119,7 +119,9 @@ the rest and keeps the branch.
 
 ### Processes
 
-Removal stops the space's tracked commands. It then stops its
+Removal stops the space's tracked commands. It cancels the `shoal run`
+commands that wait to run there, which exit naming the removal, and refuses
+those that ask to run there once it begins. It then stops its
 [untracked processes](daemon.md#untracked-processes) as
 `shoal stop --processes` does, including those that hooks and
 `shoal internal env` exports started. Automatic cleanup leaves out leftovers

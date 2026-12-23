@@ -635,6 +635,10 @@ pub trait Stops: Send + Sync {
         id: &'a SpaceId,
         request: &'a StopRequest,
     ) -> BoxFuture<'a, Result<()>>;
+
+    /// Cancel the `shoal run` commands waiting to run in the space `id`,
+    /// whose removal began.
+    fn cancel_removed_commands(&self, id: &SpaceId);
 }
 
 #[interface]

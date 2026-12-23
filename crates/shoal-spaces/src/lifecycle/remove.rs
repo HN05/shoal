@@ -662,6 +662,8 @@ impl Spaces {
         (daemon.runner())
             .cancel_job_before_stopping(&space.id, JobStop::Removal)
             .await;
+        // Once reserved, so a command asking to run from here on is refused.
+        daemon.stops().cancel_removed_commands(&space.id);
         let request = match worktree {
             Some(worktree) => worktree.stop_request(),
             None => StopRequest::restorable_removal(),

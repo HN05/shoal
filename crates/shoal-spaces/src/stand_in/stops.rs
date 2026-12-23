@@ -34,6 +34,8 @@ impl Stops for Stopped {
     ) -> BoxFuture<'a, Result<()>> {
         Stops::stop_space_agent_executions(&Absent, id, request)
     }
+
+    fn cancel_removed_commands(&self, _: &SpaceId) {}
 }
 
 #[derive(Clone, Default)]
@@ -68,5 +70,9 @@ impl Stops for ReleasingGit {
         request: &'a StopRequest,
     ) -> BoxFuture<'a, Result<()>> {
         Stopped.stop_space_agent_executions(id, request)
+    }
+
+    fn cancel_removed_commands(&self, id: &SpaceId) {
+        Stopped.cancel_removed_commands(id);
     }
 }

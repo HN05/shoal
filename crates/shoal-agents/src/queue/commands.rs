@@ -551,10 +551,28 @@ impl Agents {
         }
         if matches!(request.admit_as, AdmitAs::Running { .. }) {
             admission.admit_running();
+            return Ok(admission);
+        }
+        // A removal cancels the commands waiting in its space once it
+        // reserved the space. Checked after the request joined the queue,
+        // so either that cancel or this check sees it.
+        if self.space_removed(&admitting.space) {
+            self.cancel_removed_commands(&admitting.space);
         } else if request.now {
             admission.admit_now();
         }
         Ok(admission)
+    }
+
+    /// Cancel the commands waiting to run in `space`, whose removal began.
+    pub fn cancel_removed_commands(&self, space: &SpaceId) {
+        (self.agent_queue).cancel_waiting_in(space, "its space was removed");
+    }
+
+    /// Whether a removal of `space` began or its record went.
+    fn space_removed(&self, space: &SpaceId) -> bool {
+        self.removals.being_removed(space)
+            || !shoal_store::spaces::exists(&self.store.state(), space)
     }
 
     /// Where the run before the command `request` names, for `admitting`,

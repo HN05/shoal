@@ -448,6 +448,10 @@ impl shoal_spaces::daemon::Stops for Manager {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.agents.stop_space_agent_executions(self, id, request))
     }
+
+    fn cancel_removed_commands(&self, id: &SpaceId) {
+        self.agents.cancel_removed_commands(id);
+    }
 }
 
 impl shoal_spaces::daemon::Places for Manager {
