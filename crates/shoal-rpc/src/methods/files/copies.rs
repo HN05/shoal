@@ -108,10 +108,9 @@ impl Method for Copy {
 /// directory, else that directory.
 fn destination(working: Option<&Path>, directory: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     match (directory, working) {
-        (Some(directory), Some(working)) => Ok(working.join(directory)),
-        (Some(directory), None) if directory.is_absolute() => Ok(directory),
+        (Some(directory), _) => crate::files::local(working, directory),
         (None, Some(working)) => Ok(working.to_path_buf()),
-        _ => Err(current::invalid(
+        (None, None) => Err(current::invalid(
             "the client has no working directory; name an absolute `directory`".to_owned(),
         )),
     }

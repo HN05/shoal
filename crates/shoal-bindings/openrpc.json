@@ -15775,6 +15775,26 @@
         ],
         "type": "object"
       },
+      "Written": {
+        "properties": {
+          "bytes": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "WrittenWorktree": {
         "description": "A worktree another names, such as the base a worktree builds on, with\nthe spaces that write it.",
         "properties": {
@@ -15819,7 +15839,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.25"
+    "version": "0.26"
   },
   "methods": [
     {
@@ -21456,6 +21476,70 @@
       },
       "x-shoal-client": "shoal_client::forge_reads::forge_api",
       "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Download an image or attached file from the repository's forge, such as\none in a PR's description, with the login Shoal uses there, and write it\nto `output` where the client runs, replacing any file there. A relative\n`output` is taken from the client's working directory. URLs on other\nhosts are refused.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/forge/download",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "output",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Written"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::forge_download",
+      "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [
           "not_found",

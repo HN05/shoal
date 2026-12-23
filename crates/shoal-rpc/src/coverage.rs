@@ -415,7 +415,7 @@ coverage! {
         Reviewers => Exposed(&["shoal/prs/reviewers"]),
         ViewItems => Planned,
         ForgeApi => Exposed(&["shoal/forge/api"]),
-        ForgeDownload => Planned,
+        ForgeDownload => Exposed(&["shoal/forge/download"]),
         Capabilities => Exposed(&["shoal/forge/capabilities"]),
         Reactions => Exposed(&["shoal/forge/reactions"]),
         ReviewThread => Planned,

@@ -121,7 +121,9 @@ wait for approval.
 
 Use `shoal/forge/capabilities` and `shoal/forge/reactions` for what a
 repository's forge supports and the reactions it allows. Send any other
-request to its API with `shoal/forge/api`.
+request to its API with `shoal/forge/api`. Download an image or attached
+file from it with `shoal/forge/download`, which writes the file where the
+client runs.
 
 ### Values
 

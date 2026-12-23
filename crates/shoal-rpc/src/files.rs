@@ -1,13 +1,26 @@
 //! Files a client names by path, which `shoal rpc` reads where the client
 //! runs.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use shoal_protocol::{
     files::NewFile,
     forge::items::attach::{self, Attachment, references},
 };
 
-use crate::session::Context;
+use crate::{current, session::Context};
+
+/// `path` where the client runs: a relative one taken from the client's
+/// `working` directory, which it requires.
+pub(crate) fn local(working: Option<&Path>, path: PathBuf) -> anyhow::Result<PathBuf> {
+    match working {
+        Some(working) => Ok(working.join(path)),
+        None if path.is_absolute() => Ok(path),
+        None => Err(current::invalid(format!(
+            "the client has no working directory; name {} by its absolute path",
+            path.display()
+        ))),
+    }
+}
 
 /// `files` by absolute path, a relative one taken from the client's
 /// working directory, each checked as one Shoal attaches.

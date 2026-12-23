@@ -133,6 +133,10 @@ fn params(method: &str) -> Value {
         "shoal/labels/edit" => json!({"label": "bug", "description": "Broken", "space": "s1"}),
         "shoal/labels/delete" => json!({"plan": deletion_plan(), "space": "s1"}),
         "shoal/forge/api" => json!({"path": "repos/team/repo", "space": "s1"}),
+        "shoal/forge/download" => {
+            let url = "https://example.com/attachments/1";
+            json!({"url": url, "output": "/tmp/shot.png", "space": "s1"})
+        }
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),

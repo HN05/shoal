@@ -112,6 +112,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<forge::Capabilities>();
     visit.method::<forge::Reactions>();
     visit.method::<forge::Api>();
+    visit.method::<forge::Download>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();
