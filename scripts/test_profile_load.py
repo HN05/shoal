@@ -5,6 +5,7 @@ import json
 import sys
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -20,6 +21,14 @@ class SizeTests(unittest.TestCase):
     def test_refuses_text_that_names_no_size(self):
         with self.assertRaises(argparse.ArgumentTypeError):
             profile_load.size("lots")
+
+
+class OptionTests(unittest.TestCase):
+    def test_a_relative_binary_is_found_from_any_directory(self):
+        options = profile_load.parser().parse_args(
+            ["--shoal", "new/shoal", "--compare-shoal", "old/shoal"])
+        self.assertEqual(options.shoal, Path.cwd() / "new/shoal")
+        self.assertEqual(options.compare_shoal, Path.cwd() / "old/shoal")
 
 
 class SummaryTests(unittest.TestCase):

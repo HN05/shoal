@@ -16,8 +16,7 @@ writers that write and fsync in the sandbox, and --memory held. Shoal load
 comes from --agents workspaces, each of whose simulated agent sends the hook
 calls of a Claude Code agent's tool call --rate times a second, and
 --subscribers live subscriptions to every record topic, as an app holds.
-Every process it starts sits in one process group, which it stops as it
-ends. Beside the latencies, it reports each daemon's CPU time over the
+It stops the process group of the processes it starts as it ends. Beside the latencies, it reports each daemon's CPU time over the
 measurement and how many changes each subscription received.
 
 --compare REF builds REF in a worktree under target/ and runs a daemon of
@@ -26,10 +25,21 @@ machine load. It alternates the timed runs of the two builds and reports each
 percentile of each, with the difference.
 
   python3 scripts/profile_load.py --compare main --cpu 8 --agents 20
+
+--places workspaces each run an idle agent in a zmx session, with the helper
+processes an open place keeps, and --queued agents wait behind a blocker.
+With neither, nor --agents, it measures an idle daemon. On Linux it reports
+the CPU time and memory of each build's processes by role, as
+profile_processes.py does.
+
+  python3 scripts/profile_load.py --compare main --places 10 --queued 20
+
+--record DIR samples each daemon with samply, which must be on PATH.
 """
 import argparse
 import collections
 import contextlib
+import itertools
 import json
 import os
 import re
@@ -45,11 +55,24 @@ import threading
 import time
 from pathlib import Path
 
+import fake_forge
+import profile_processes
 from profile_shoal import IDENTITY, fixture_repository
 from sandbox import ROOT, build
 from sandbox_hub import Machine, wait_until
 
 DEFAULT_COMMANDS = ("list --json", "status --json")
+# How often the daemon polls an item it watches.
+POLL_SECONDS = 30
+# An agent that opens its place and then only waits.
+IDLE_AGENT = """\
+[agents]
+default = "claude"
+[agents.profiles.claude]
+command = ["sh", "-c", "exec sleep 1000000", "claude"]
+"""
+PLACE_SECONDS = 45
+LINUX = sys.platform == "linux"
 COMPARED = ROOT / "target" / "profile-load"
 PERCENTILES = (50, 95, 99)
 IO_CHUNK = 1 << 20
@@ -140,14 +163,58 @@ class Daemon:
                 self.machine.run(["daemon", "stop"])
                 self.process.wait()
 
-    def prepare(self, agents):
+    def prepare(self, options):
         repo = fixture_repository(self.machine)
+        if options.repository_config:
+            shutil.copy(options.repository_config, repo / ".shoal.toml")
         self.machine.register(repo, "project")
-        for number in range(agents):
+        for number in range(options.agents):
             self.workspaces.append(self.machine.create_workspace("project", f"agent-{number}"))
         for workspace in self.workspaces:
             wait_until(f"workspace {workspace['number']} to be ready",
                        lambda: self.state(workspace["id"]) == "ready")
+        self.open_places(options.places)
+        self.queue_agents(options.queued)
+
+    def open_places(self, count):
+        """Start `count` idle agents, each in a place of its own."""
+        for number in range(count):
+            self.start("--branch", f"place-{number}", "--now")
+        if count:
+            try:
+                wait_until(f"{count} open places", lambda: self.watchers() >= count,
+                           PLACE_SECONDS)
+            except SystemExit:
+                print(self.machine.run(["queue", "--text"]).stdout, file=sys.stderr)
+                raise
+
+    def watchers(self):
+        return sum(process["role"] == "internal place-watch"
+                   for process in self.processes().values())
+
+    def queue_agents(self, count):
+        """Queue `count` agents behind a workspace that is never done."""
+        if not count:
+            return
+        blocker = self.machine.create_workspace("project", "blocker")
+        for number in range(count):
+            self.start("--branch", f"queued-{number}", "--add-blocker", f"s{blocker['number']}")
+
+    def start(self, *args):
+        self.machine.run(["start", "project", *args], check=True)
+
+    def processes(self):
+        """The processes of this daemon's state directory, as
+        profile_processes.py samples them."""
+        return profile_processes.sample(Path(self.machine.env["SHOAL_STATE_DIR"]))
+
+    def sampled(self, directory, seconds):
+        """samply sampling the daemon for `seconds` into `directory`."""
+        output = Path(directory) / f"{self.name}.json"
+        return self.group.popen(
+            ["samply", "record", "--save-only", "--unstable-presymbolicate",
+             "--duration", str(seconds), "-o", str(output), "--pid", str(self.process.pid)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
 
     def state(self, space):
         return (self.machine.listed(space) or {}).get("state")
@@ -402,11 +469,33 @@ def measure_commands(daemons, commands, until, timings):
                 timings.add(daemon, command, millis, succeeded)
 
 
-def load_daemon(daemon, options, until, timings, counts, failures):
+def forge_read(forge, number):
+    return ["forge", "api", f"repos/{{owner}}/{{repo}}/issues?page={number}",
+            "--repo", f"https://{forge.host}/demo/project"]
+
+
+def poll_forge(daemon, forge, lists, until, timings):
+    """Read each of `lists` lists of `forge` every POLL_SECONDS, spread
+    evenly, as the daemon polls the items it watches."""
+    began = time.monotonic()
+    for read in itertools.count():
+        due = began + read * POLL_SECONDS / lists
+        if due >= until:
+            return
+        time.sleep(max(0.0, due - time.monotonic()))
+        millis, succeeded = daemon.timed(forge_read(forge, read % lists), until)
+        timings.add(daemon, "forge api", millis, succeeded)
+
+
+def load_daemon(daemon, options, forge, until, timings, counts, failures):
     threads = subscribers(daemon, options.subscribers, until, counts, failures)
     threads += [threading.Thread(target=simulate_agent, daemon=True,
                                  args=(daemon, workspace, options.rate, until, timings))
                 for workspace in daemon.workspaces]
+    if forge:
+        threads.append(threading.Thread(
+            target=poll_forge, daemon=True,
+            args=(daemon, forge, options.forge_lists, until, timings)))
     for thread in threads:
         thread.start()
     return threads
@@ -470,6 +559,18 @@ def report_work(daemons, cpu, counts, options):
         print(f"{daemon.label:<12} {cpu[daemon.name]:>9.2f} {received:>26.1f}")
 
 
+def report_processes(daemons, costs):
+    """What each role of each daemon's processes cost, and with two builds
+    how they differ."""
+    if len(daemons) == 2:
+        base, head = daemons
+        print(f"\nprocesses, {base.label} → {head.label}")
+        print("\n".join(profile_processes.compared(costs[base.name], costs[head.name])))
+    else:
+        print(f"\nprocesses of {daemons[0].label}")
+        print("\n".join(profile_processes.report(costs[daemons[0].name])))
+
+
 def report_slow(daemon, record):
     if record is None:
         print(f"\n{daemon.label} keeps no slow record")
@@ -484,29 +585,53 @@ def run(options, sandbox, group, builds, daemons):
     """Load the machine and the daemon of each of `builds`, (name, label,
     shoal) triples, which go into `daemons`, then measure and report."""
     with contextlib.ExitStack() as running:
+        forge = None
+        if options.forge_lists:
+            forge, authority = running.enter_context(fake_forge.serving(sandbox / "forge"))
         for name, label, shoal in builds:
             daemon = Daemon(name, label, sandbox, shoal, group)
+            config = IDLE_AGENT
+            if forge:
+                config += f'[machine.forges."{forge.host}"]\ntype = "forgejo"\n'
+                daemon.machine.env["SSL_CERT_FILE"] = str(authority)
+            daemon.machine.configure(config)
             daemons.append(daemon)
             running.enter_context(daemon.running())
-            daemon.prepare(options.agents)
+            daemon.prepare(options)
+            for number in range(options.forge_lists):
+                daemon.machine.run(forge_read(forge, number), check=True)
         machine_load(options, group, sandbox)
         until = time.monotonic() + options.duration
         timings, counts, failures = Timings(), collections.Counter(), []
+        began = time.monotonic()
         cpu = {daemon.name: daemon.cpu_seconds() for daemon in daemons}
+        processes = {daemon.name: daemon.processes() for daemon in daemons} if LINUX else {}
+        samplers = [daemon.sampled(options.record, options.duration)
+                    for daemon in daemons if options.record]
         threads = [thread for daemon in daemons
-                   for thread in load_daemon(daemon, options, until, timings, counts, failures)]
-        measure_commands(daemons, options.command or DEFAULT_COMMANDS, until, timings)
+                   for thread in load_daemon(daemon, options, forge, until, timings, counts, failures)]
+        if options.no_commands:
+            time.sleep(max(0.0, until - time.monotonic()))
+        else:
+            measure_commands(daemons, options.command or DEFAULT_COMMANDS, until, timings)
         for thread in threads:
             thread.join()
         if failures:
             sys.exit("subscriptions failed, so the load lacked them:\n" + "\n".join(failures))
         cpu = {daemon.name: daemon.cpu_seconds() - cpu[daemon.name] for daemon in daemons}
+        costs = {daemon.name: profile_processes.usage(
+            processes[daemon.name], daemon.processes(), time.monotonic() - began)
+            for daemon in daemons if LINUX}
+        for sampler in samplers:
+            sampler.wait()
         records = [(daemon, daemon.slow_record()) for daemon in daemons]
     if len(daemons) == 2:
         report_compared(timings, *daemons)
     else:
         report(timings, daemons[0].name)
     report_work(daemons, cpu, counts, options)
+    if costs:
+        report_processes(daemons, costs)
     for daemon, record in records:
         report_slow(daemon, record)
 
@@ -566,6 +691,11 @@ def executable(output):
     sys.exit("cargo built no shoal executable")
 
 
+def absolute(text):
+    """The path `text` names here, since commands run elsewhere."""
+    return Path(text).absolute()
+
+
 def parser():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -574,6 +704,8 @@ def parser():
     parser.add_argument("--command", action="append", metavar="ARGS",
                         help="shoal arguments to time; repeatable "
                              f"(default: {', '.join(DEFAULT_COMMANDS)})")
+    parser.add_argument("--no-commands", action="store_true",
+                        help="time no commands, to measure what the daemon does on its own")
     parser.add_argument("--cpu", type=int, default=0, metavar="N", help="busy processes")
     parser.add_argument("--io", type=int, default=0, metavar="N",
                         help="processes that write and fsync in the sandbox")
@@ -585,8 +717,22 @@ def parser():
                         help="tool calls a second each agent's hooks report (default 1)")
     parser.add_argument("--subscribers", type=int, default=0, metavar="N",
                         help="live subscriptions to every record topic, as an app holds")
+    parser.add_argument("--places", type=int, default=0, metavar="N",
+                        help="workspaces whose idle agent runs in a zmx session (Linux only)")
+    parser.add_argument("--queued", type=int, default=0, metavar="N",
+                        help="agents that wait in the queue behind a blocker")
+    parser.add_argument("--forge-lists", type=int, default=0, metavar="N",
+                        help="lists each daemon polls on a fake forge")
+    parser.add_argument("--repository-config", type=Path, metavar="FILE",
+                        help="use FILE as the fixture repository's .shoal.toml")
     parser.add_argument("--compare", metavar="REF",
-                        help="also build REF and compare its latency with this tree's")
+                        help="also build REF and compare its figures with this tree's")
+    parser.add_argument("--shoal", type=absolute, metavar="FILE",
+                        help="measure this built `shoal` instead of building this tree")
+    parser.add_argument("--compare-shoal", type=absolute, metavar="FILE",
+                        help="with --compare, this built `shoal` of REF instead of building it")
+    parser.add_argument("--record", type=Path, metavar="DIR",
+                        help="sample each daemon with samply into DIR")
     parser.add_argument("--keep", action="store_true",
                         help="keep the temporary homes, states and daemon logs")
     return parser
@@ -597,11 +743,23 @@ def main():
     options = arguments.parse_args()
     if options.duration <= 0 or options.rate <= 0:
         arguments.error("--duration and --rate must be positive")
-    builds = [("head", "HEAD", build("profiling"))]
+    if options.places and not LINUX:
+        arguments.error("--places needs Linux")
+    if options.compare_shoal and not options.compare:
+        arguments.error("--compare-shoal needs --compare")
+    for built in filter(None, (options.shoal, options.compare_shoal)):
+        if built.name != "shoal":
+            arguments.error(f"{built} must be named shoal, as the process report expects")
+    if options.record:
+        options.record.mkdir(parents=True, exist_ok=True)
+    builds = [("head", "HEAD", options.shoal or build("profiling"))]
     if options.compare:
-        builds.insert(0, ("base", options.compare, build_ref(options.compare)))
+        builds.insert(0, ("base", options.compare,
+                          options.compare_shoal or build_ref(options.compare)))
     sandbox = Path(tempfile.mkdtemp(prefix="shoal-load-")).resolve()
     group, daemons = Group(), []
+    # A terminated run stops its daemons and removes its sandboxes too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
     try:
         run(options, sandbox, group, builds, daemons)
     finally:

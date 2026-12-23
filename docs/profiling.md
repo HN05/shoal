@@ -37,6 +37,55 @@ Vary one source of load at a time. Use `--rate` for simulated agent calls,
 list and status probes. Size `--cpu`, `--io` and `--memory` carefully.
 The processes use real host resources until the run ends.
 
+To measure what the daemon does on its own, pass `--no-commands` and give
+it the state of a machine in use:
+
+- `--places` opens idle agents in terminals, each with its helper processes.
+- `--queued` queues agents behind a blocker.
+- `--forge-lists` polls issue lists of a fake Forgejo on localhost.
+- `--repository-config` gives the fixture repository a config, such as this
+  repository's own.
+
+On Linux the report includes the CPU time and memory of each daemon's
+processes [by role](#by-process). `--shoal` and `--compare-shoal` name
+binaries built elsewhere. The sessions of `--places` end shortly after
+their daemon stops.
+
+## By process
+
+`python3 scripts/profile_processes.py` shows what the Shoal processes of a
+machine in use cost, by role, and the daemon's CPU time by thread name. It
+only reads `/proc`. Start here to see which process is worth profiling.
+
+- The CPU column is milliseconds per second, so 1000 is one core.
+- Memory is anonymous memory, resident or swapped out. The binary's pages,
+  which every process shares, count nowhere.
+- A command that starts and ends between the samples is missing.
+
+`--save FILE` and a later `--against FILE` compare two builds on real work.
+The load differs between the two, so prefer `profile_load.py --compare` for
+a claim about one change.
+
+## By function
+
+`python3 scripts/profile_cpu.py PID` shows which functions of a process of
+yours use its CPU time, on a machine where perf is not installed and you
+have no root access to install it. Samply needs root too where
+`kernel.perf_event_paranoid` is 2. Where perf is installed, use
+`perf record -e task-clock:u --call-graph fp -p PID` instead. The script
+samples user-space time only and warns of what it missed. Point it at a
+daemon of `profile_load.py`, whose build has symbols. `--under TEXT` counts
+only the time below functions whose name holds TEXT. Its `total` column
+needs frame pointers, which Rust keeps on aarch64.
+
+## Slow work by kind
+
+`shoal daemon slow --json | python3 scripts/profile_slow.py` sums the slow
+record by kind of work, the costliest first, and the store's time by source
+line. Its `unexplained` column is the time no step accounts for. That is
+mostly the daemon's own computing or a request to a forge, so sample a pass
+whose `unexplained` time is high.
+
 ## Memory
 
 `python3 scripts/profile_memory.py` shows where a running daemon's resident

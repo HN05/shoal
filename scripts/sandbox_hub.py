@@ -15,8 +15,18 @@ from sandbox import (isolated, outside_directory, prepare_directories, release_s
 
 DAEMON_START_SECONDS = 60
 JOIN_SECONDS = 60
-# The default threshold holds back every new worktree on a small tmpfs /tmp.
-MACHINE_CONFIG = "[machine.overload.warning]\ndisk_free_gib = 1\n"
+# The host's load, disk or absent user would hold work back or stop it, which
+# changes what is measured.
+MACHINE_CONFIG = """\
+[machine]
+keep_awake = "off"
+[machine.overload.warning]
+enabled = false
+[machine.overload.memory]
+enabled = false
+[machine.overload.disk]
+enabled = false
+"""
 HUB_CONFIG = '[machine.hub]\nenabled = true\nlisten = "127.0.0.1:0"\n'
 
 
