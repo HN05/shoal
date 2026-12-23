@@ -36,6 +36,7 @@
         "revert_prs",
         "mark_merged",
         "label_events",
+        "label_heads",
         "run_jobs",
         "meaning_search"
       ],

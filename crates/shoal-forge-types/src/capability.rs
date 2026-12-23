@@ -42,6 +42,7 @@ states!(Capability: Variants {
     RevertPrs => "revert_prs",
     MarkMerged => "mark_merged",
     LabelEvents => "label_events",
+    LabelHeads => "label_heads",
     RunJobs => "run_jobs",
     MeaningSearch => "meaning_search",
 });
@@ -85,6 +86,7 @@ impl Capability {
             Self::RevertPrs => "have the forge revert merged PRs",
             Self::MarkMerged => "mark a PR merged at a commit its base branch holds",
             Self::LabelEvents => "read who added a label to a PR and when",
+            Self::LabelHeads => "read which head of a PR a label was added at",
             Self::RunJobs => "run CI jobs on this machine",
             Self::MeaningSearch => "search issues and PRs by meaning",
         }

@@ -7,6 +7,7 @@ use crate::{
 use shoal_forge_types::{
     backends::ForgeKind, conventions::labels::history::LabelAddition, numbers::PullNumber,
 };
+use shoal_refs::CommitId;
 use shoal_time::UnixTime;
 
 fn label(name: &str, body: &str, login: &str, at: &str) -> Value {
@@ -60,4 +61,62 @@ async fn a_short_timeline_page_does_not_end_the_label_read() {
         })
     );
     assert_eq!(addition("ready").await.unwrap(), None);
+}
+
+fn push(force: bool, commits: &[&str]) -> Value {
+    let body = json!({"is_force_push": force, "commit_ids": commits}).to_string();
+    json!({"type": "pull_push", "body": body, "user": {"login": "kim"},
+        "created_at": "2026-12-20T09:00:00Z"})
+}
+
+/// The head that the timeline `events` say the queue label went on at,
+/// while the PR's head is now `c1`.
+async fn labelled_head(events: Value) -> Option<CommitId> {
+    let server = routed(vec![
+        (
+            "GET",
+            "/repos/team/app/pulls/7/reviews",
+            json_reply(json!([])),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/7/timeline?limit=50&page=1",
+            json_reply(events),
+        ),
+        (
+            "GET",
+            "/repos/team/app/issues/7/timeline?limit=50&page=2",
+            json_reply(Value::Null),
+        ),
+    ]);
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/app");
+    let account = agent_on(&server, "token");
+    let current = CommitId::from("c1");
+    let head = repo.labelled_head(&account, PullNumber::new(7), "queue", &current);
+    head.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_label_covers_the_head_of_the_push_before_it() {
+    let events = json!([
+        push(false, &["a1", "a2"]),
+        push(true, &["a2", "b1"]),
+        label("queue", "1", "kim", "2026-12-20T10:00:00Z"),
+        push(false, &["c1"]),
+    ]);
+    assert_eq!(labelled_head(events).await, Some(CommitId::from("b1")));
+}
+
+#[tokio::test]
+async fn a_push_naming_no_commit_leaves_the_label_after_it_on_no_known_head() {
+    let garbled = json!({"type": "pull_push", "body": "{", "user": {"login": "kim"},
+        "created_at": "2026-12-20T09:00:00Z"});
+    for unnamed in [garbled, push(false, &[])] {
+        let events = json!([
+            push(false, &["c1"]),
+            unnamed,
+            label("queue", "1", "kim", "2026-12-20T10:00:00Z"),
+        ]);
+        assert_eq!(labelled_head(events).await, None);
+    }
 }

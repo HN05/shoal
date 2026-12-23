@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde_json::Value;
+use shoal_refs::CommitId;
 
 use super::{Forgejo, timeline::timeline};
 use crate::{
@@ -14,7 +15,11 @@ use crate::{
 };
 use shoal_forge_types::{
     ForgeRepo,
-    conventions::labels::{LabelRefusal, history::LabelEvent, uses::LabelUses},
+    conventions::labels::{
+        LabelRefusal,
+        history::{LabelEvent, PullEvent},
+        uses::LabelUses,
+    },
     items::link::ItemKind,
     numbers::PullNumber,
 };
@@ -71,6 +76,37 @@ impl LabelHistory for Forgejo {
             .filter_map(|event| label_event(event).transpose())
             .collect()
     }
+
+    async fn pull_events(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        number: PullNumber,
+    ) -> Result<Vec<PullEvent>> {
+        let timeline =
+            (timeline(repo, account, ItemKind::Pr, number.get()).await).hint_login(self)?;
+        (timeline.iter())
+            .filter_map(|event| pull_event(event).transpose())
+            .collect()
+    }
+}
+
+fn pull_event(event: &Value) -> Result<Option<PullEvent>> {
+    if event["type"] == "pull_push" {
+        let head = pushed_head(event);
+        return Ok(Some(PullEvent::Push { head }));
+    }
+    Ok(label_event(event)?.map(PullEvent::Label))
+}
+
+/// Forgejo's timeline records a push as a `pull_push` event whose body lists
+/// the pushed commits oldest first, or for a force push the old head and the
+/// new one, so the last commit is the head the push left.
+fn pushed_head(event: &Value) -> Option<CommitId> {
+    let body = event["body"].as_str()?;
+    let push: Value = serde_json::from_str(body).ok()?;
+    let commits = push["commit_ids"].as_array()?;
+    commits.last()?.as_str().map(CommitId::from)
 }
 
 /// Forgejo's timeline records a label's addition as a `label` event with the

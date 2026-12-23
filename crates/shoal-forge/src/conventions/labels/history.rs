@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
+use shoal_refs::CommitId;
 use shoal_time::UnixTime;
 
 use crate::{
@@ -11,7 +12,9 @@ use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
     capability::{Capability, Supports},
-    conventions::labels::history::{LabelAddition, LabelEvent, latest_addition},
+    conventions::labels::history::{
+        LabelAddition, LabelEvent, PullEvent, labelled_head, latest_addition,
+    },
     numbers::PullNumber,
 };
 
@@ -25,6 +28,17 @@ pub(crate) trait LabelHistory: Supports {
         _number: PullNumber,
     ) -> Result<Vec<LabelEvent>> {
         Err(capability::unsupported(self, Capability::LabelEvents))
+    }
+
+    /// The labels added to and removed from `number` and the pushes to its
+    /// branch, oldest first.
+    async fn pull_events(
+        &self,
+        _repo: &ForgeRepo,
+        _account: &Account,
+        _number: PullNumber,
+    ) -> Result<Vec<PullEvent>> {
+        Err(capability::unsupported(self, Capability::LabelHeads))
     }
 }
 
@@ -42,6 +56,22 @@ impl ForgeRepo {
         let events = self.kind().label_events(self, account, number).await?;
         let fold_case = self.kind().label_names_fold_case();
         Ok(latest_addition(&events, name, fold_case))
+    }
+
+    /// The head of `number` when the label `name` was last added, while it
+    /// stays; none when the history does not say. `current` is the PR's head
+    /// now.
+    pub async fn labelled_head(
+        &self,
+        account: &Account,
+        number: PullNumber,
+        name: &str,
+        current: &CommitId,
+    ) -> Result<Option<CommitId>> {
+        self.require(Capability::LabelHeads)?;
+        let events = self.kind().pull_events(self, account, number).await?;
+        let fold_case = self.kind().label_names_fold_case();
+        Ok(labelled_head(&events, name, fold_case, current))
     }
 }
 

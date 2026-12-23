@@ -22,6 +22,9 @@ impl Supports for GitLab {
             Capability::ExclusiveLabels => Support::Unsupported(Some(
                 "GitLab makes a label exclusive when its name has the form key::value",
             )),
+            Capability::LabelHeads => Support::Unsupported(Some(
+                "Shoal reads which head a label was added at only from Forgejo's timeline",
+            )),
             Capability::MarkMerged => Support::Unsupported(Some(
                 "GitLab marks a merge request merged on its own once its target branch holds its commits",
             )),

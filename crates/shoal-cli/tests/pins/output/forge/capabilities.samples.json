@@ -169,6 +169,11 @@
         "supported": false
       },
       {
+        "capability": "label_heads",
+        "hint": "hint 11",
+        "supported": false
+      },
+      {
         "capability": "run_jobs",
         "hint": "hint 10",
         "supported": true
