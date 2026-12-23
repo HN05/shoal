@@ -60,7 +60,7 @@ UNITS = {"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
 # report before it, then its turn state, edit report and delivery after.
 HOOK_CALLS = (
     ("edit", ["internal", "edit", "--integration", "claude"], "PreToolUse"),
-    ("agent-state", ["internal", "agent-state", "working"], None),
+    ("agent-state", ["internal", "agent-state", "working"], "PostToolUse"),
     ("edit", ["internal", "edit", "--integration", "claude"], "PostToolUse"),
     ("deliver", ["internal", "deliver", "--integration", "claude"], "PostToolUse"),
 )
@@ -379,7 +379,7 @@ def simulate_agent(daemon, workspace, rate, until, timings):
         for name, args, event in HOOK_CALLS:
             if time.monotonic() >= until:
                 return
-            stdin = hook_event(event, workspace, f"call-{calls}") if event else None
+            stdin = hook_event(event, workspace, f"call-{calls}")
             millis, succeeded = daemon.timed(args, until, env=env, stdin=stdin,
                                              cwd=workspace["path"])
             timings.add(daemon, f"hook {name}", millis, succeeded)
