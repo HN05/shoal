@@ -209,7 +209,6 @@ fn post_done_hook_runs_for_scoped_done_and_retained_cleanup_with_config_layers()
     ]);
     assert_eq!(completion["cleanup"], false);
     let events = fixture.root.path().join("done-events");
-    wait_until("keep hook", || events.exists());
     let identity = format!(
         "post_done|hooked|{}|{}|{}|{}|",
         workspace["id"].as_str().unwrap(),
