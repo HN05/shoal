@@ -6,18 +6,45 @@ use std::{
 };
 
 use anyhow::Result;
-use shoal_daemon_base::{events::agent_time, run_usage};
+use shoal_daemon_base::{
+    events::agent_time::{self, AgentTime},
+    run_usage,
+};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     placement::snapshot::{DEMAND_WINDOW, Demand},
     time::UnixTime,
 };
+use tokio::time::Instant;
 
 use super::store::queued_rows;
 use crate::Agents;
 use crate::daemon::Daemon;
 
+/// How long a reading of how long agents ran stands. The reading goes
+/// through a week of the journal for every space, and moves by at most this
+/// much of that week.
+const AGENT_TIME_STANDS: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Default)]
+pub struct LatestAgentTime(tokio::sync::Mutex<Option<(Instant, AgentTime)>>);
+
 impl Agents {
+    async fn recent_agent_time(&self) -> Result<AgentTime> {
+        let mut latest = self.agent_time.0.lock().await;
+        if let Some((read_at, time)) = &*latest
+            && read_at.elapsed() < AGENT_TIME_STANDS
+        {
+            return Ok(time.clone());
+        }
+        let now = UnixTime::now();
+        let time = (self.store)
+            .read_log(move |db| agent_time::running_since(db, now - DEMAND_WINDOW, now))
+            .await?;
+        *latest = Some((Instant::now(), time.clone()));
+        Ok(time)
+    }
+
     /// What each repository with any asks of this machine: how long its
     /// heavy agents ran and its CI jobs and commands took over the last
     /// [`DEMAND_WINDOW`], and its heavy agents waiting in the queue now.
@@ -25,20 +52,10 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
     ) -> Result<HashMap<RepositoryId, Demand>> {
-        let now = UnixTime::now();
-        let since = now - DEMAND_WINDOW;
-        let records = self.records.clone();
-        // A week of the journal, which a reader connection reads beside the
-        // store's thread instead of holding it up.
-        let (agents, runs, queued) = (self.store)
-            .read_log(move |tx| {
-                Ok((
-                    agent_time::running_since(tx, since, now)?,
-                    run_usage::busy_since(tx.state(), since),
-                    queued_rows(tx.state(), &*records),
-                ))
-            })
-            .await?;
+        let agents = self.recent_agent_time().await?;
+        let state = self.store.state();
+        let runs = run_usage::busy_since(&state, UnixTime::now() - DEMAND_WINDOW);
+        let queued = queued_rows(&state, &*self.records);
         let repositories: HashSet<_> = (agents.keys())
             .map(|(repository, _)| Some(repository.clone()))
             .collect();
@@ -70,3 +87,6 @@ fn summed(
     }
     demand
 }
+
+#[cfg(test)]
+mod tests;

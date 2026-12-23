@@ -1929,6 +1929,10 @@ not invite more work. Include repository origins, available modes and
 tools, seed delay and demand. Spare a machine when it alone serves a busy
 repository. Offline and at-risk peers cannot share lasting work.
 
+Demand reads a week of every space's journal to tell how long heavy agents
+ran. Read it at most every ten minutes, beside the store's thread, so
+reports do not hold up other work.
+
 Compare speed only on jobs and commands both machines completed for
 the same repository. Ignore short medians dominated by startup. Average
 log ratios across peers with shared work and leave speed unknown when

@@ -133,6 +133,7 @@ pub struct Agents {
     busy_cpu: busy_cpu::BusyCpu,
     /// What the agent queue keeps in memory.
     agent_queue: queue::AgentQueue,
+    agent_time: queue::demand::LatestAgentTime,
     /// Whether the user is away, as `keep_awake` acts on it.
     presences: away::Presences,
     /// The user's caffeine, a `keep_awake` level in effect whatever the
@@ -219,6 +220,7 @@ impl Agents {
             shutdown_stopped: Default::default(),
             busy_cpu: Default::default(),
             agent_queue: Default::default(),
+            agent_time: Default::default(),
             presences: Default::default(),
             caffeine: Default::default(),
             applied: Default::default(),
