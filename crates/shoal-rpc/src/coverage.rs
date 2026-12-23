@@ -377,15 +377,15 @@ coverage! {
         OpenDemoStream => Excluded(TERMINALS),
     }
     File(FileMethod) {
-        ListFiles => Planned,
-        ReadFile => Planned,
-        FileRecord => Planned,
-        FetchedDirectory => Excluded(DAEMONS),
-        AddFiles => Planned,
-        AddFilesFrom => Planned,
+        ListFiles => Exposed(&["shoal/files/list", "shoal/files/copy"]),
+        ReadFile => Exposed(&["shoal/files/list", "shoal/files/copy"]),
+        FileRecord => Exposed(&["shoal/files/copy"]),
+        FetchedDirectory => Exposed(&["shoal/files/list"]),
+        AddFiles => Exposed(&["shoal/files/add"]),
+        AddFilesFrom => Exposed(&["shoal/files/add_from"]),
         ReceiveFile => Excluded(DAEMONS),
         UploadFile => Planned,
-        RemoveFiles => Planned,
+        RemoveFiles => Exposed(&["shoal/files/remove"]),
     }
     Item(ItemMethod) {
         LinkItem => Exposed(&["shoal/items/link"]),

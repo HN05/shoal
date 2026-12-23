@@ -20483,6 +20483,349 @@
       "x-shoal-target": "review"
     },
     {
+      "description": "The files attached to the space `space` names, else to the client's\nown; with `local_copies`, each with this machine's copy, fetched from\nthe machine that keeps it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/files/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "local_copies",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/AttachedFile"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::files::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Attach `files`, by path, to the space `space` names, else to the\nclient's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/files/add",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "files",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/NewFile"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/AttachedFile"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::files::add",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Delete the files attached to the space `space` names, else to the\nclient's own: those `names` and record `ids` select, else all of them.\nWith `every`, it deletes the files of every workspace without a running\nagent or command and of every removed space.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/files/remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "every",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "format": "int64",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "names",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/AttachedFile"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::files::remove",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Attach to the space `space` names, else to the client's own, copies of\nthe files of the space `from` names that `names` and record `ids`\nselect, else of all of them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/files/add_from",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "from",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SpaceSelector"
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "format": "int64",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "names",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/AttachedFile"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::files::add_from",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "from"
+    },
+    {
+      "description": "Copy the files of the space `space` names that `names` and record `ids`\nselect, else all of them, into `directory`, by default the client's\nworking directory; the paths it wrote. It writes none unless it may\nwrite them all, and replaces an existing file only with `overwrite`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/files/copy",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SpaceSelector"
+          }
+        },
+        {
+          "name": "directory",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "ids",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "format": "int64",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "names",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "overwrite",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::files::read",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",
       "errors": [
         {

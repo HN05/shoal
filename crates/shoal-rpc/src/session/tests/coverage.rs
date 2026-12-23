@@ -120,6 +120,10 @@ fn params(method: &str) -> Value {
         }
         "shoal/reviews/publish" => json!({"space": "s1"}),
         "shoal/reviews/vouch" => json!({"review": "s1/review2"}),
+        "shoal/files/list" | "shoal/files/remove" => json!({"space": "s1"}),
+        "shoal/files/add" => json!({"files": [], "space": "s1"}),
+        "shoal/files/add_from" => json!({"from": "s2", "space": "s1"}),
+        "shoal/files/copy" => json!({"space": "s1", "directory": "/tmp"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
