@@ -1,18 +1,6 @@
 # Agents
 
-This file says how Shoal runs AI tools as agents: where they run, how you reach
-them, what they are given, and the state they report.
-[Agents](../design/agents.md), [terminal hosts](../design/terminals.md) and
-[execution](../design/execution.md) give the reasons.
-
 ## Start an agent
-
-Every `shoal start` starts an agent. It starts the agent `-a`/`--agent` names,
-else `agents.default`. Without either, a terminal offers a picker of agents, and
-a start without a terminal is refused before anything is created.
-
-Give a workspace or chat agent a task with `--prompt TEXT`. Use `--prompt -`
-to read the task once from standard input, including line breaks.
 
 ```sh
 shoal start --issue 42 --prompt "Focus on the migration"
@@ -21,117 +9,75 @@ shoal start --fork --prompt "Check the API docs"
 shoal start --agent codex --prompt "Find the release notes" -- --search
 ```
 
-The [first message](modes.md#what-an-agent-is-told) includes your task
-after any issue, PR or CI run you name and before the mode's instructions.
-With `--prompt`, Shoal forwards every argument after `--` unchanged to the
-agent. Without a prompt, [Codex CLI](modes.md#how-each-tool-receives-it)
-and [ACP agents](#the-session) can take task text from those arguments.
+Choose a tool with `-a` or `--agent`. Otherwise Shoal uses
+[agent tiers](#agent-tiers), falling back to `agents.default`. Without
+either, choose from the terminal picker. Unattended starts need an
+explicit or configured choice. Check that the executable is on
+`PATH`. Use [model and effort](#model-and-effort) to override a profile.
 
-The agent starts once worktree creation, setup and the post-setup hook succeed.
-`--model` and `--effort` apply to
-whichever agent starts, as [model and effort](#model-and-effort) says.
+Use `--prompt -` to preserve line breaks from standard input. The
+[first message](modes.md#what-an-agent-is-told) puts your task after
+the issue, PR or CI run and before the mode's instructions. With
+`--prompt`, arguments after `--` pass through unchanged. Otherwise
+[Codex and ACP](modes.md#how-each-tool-receives-it) can take task text
+from them.
 
-Shoal refuses an agent whose executable is not on `PATH`, before it creates
-anything. The agent picker, the workspace menu and tab completion leave that
-agent and its shortcut command out.
-
-An agent runs through the tracked execution wrapper. An agent run in place
-returns its exit code. It restores the terminal's OS settings, even after an
-interruption. When `TERM` is set and is not `dumb`, it also resets the
-emulator's input modes for the shell. A failed launch keeps the workspace.
-
-With [shell integration](install.md#shell-integration), your shell enters the
-new workspace once an agent run in place exits. An agent in a zmx session
-leaves your shell where it was.
-
-`--json` prints the workspace record first, then the agent's own output
-unchanged. For an agent that starts detached, it prints the agent's queue entry
-in place of that output.
+A new workspace waits for preparation before its agent runs. If setup
+fails, retry with `shoal setup s12`, substituting your space number.
+If the agent fails to start, check `shoal queue` and retry with
+`shoal resume s12`. The workspace survives a failed launch.
 
 ## Start a workspace's own agent
 
-`shoal start --in [WORKSPACE]` in a mode that starts in a workspace starts the
-agent of an existing, ready workspace. [Modes](modes.md#start-in-a-mode) says
-which mode a start takes and what a chat mode does with `--in`. The start takes
-the workspace named by number or ID, else the current workspace, else one from
-a picker.
+```sh
+shoal start --in s12 --mode worker --agent codex
+```
 
-Nothing is created. The workspace keeps its place in the tree, its name and its
-links, and its links' activity reaches the new agent. The start reports the
-workspace's record and the agent's queue entry, as for a new workspace.
+Use a ready workspace and a [worktree mode](modes.md#start-in-a-mode).
+Omit the number to use the current workspace or a picker. The workspace
+keeps its commits, links, blockers and place in the tree. Without a prompt
+or forwarded arguments, the workspace's issue supplies the task.
+`--prompt` replaces that issue in the first message.
 
-With `--in`, `--prompt` replaces the workspace's issue in the first message.
-The [blockers](queue.md#blockers) stay the same. Without a prompt or
-forwarded arguments, the agent starts on the workspace's issue if it has one.
-The agent sees the branch's commits and continues from them.
+Leave out creation options such as `--parent`, `--name` and `--issue`.
+To assign an issue first, use `shoal link i42 assigned --space s12`.
 
-The flags that start, queue and place an agent work as for any start. A flag
-that names what a new space starts as or on is refused, such as `--parent`,
-`--name`, a repository or `--issue`. The refusal of `--issue` names
-`shoal link i<number> assigned --space <workspace>`.
-
-A workspace has one such agent, which the [agent queue](queue.md#one-agent-per-workspace) enforces. A
-workspace's agent starts this way only the agent of a workspace below its own
-space.
-
-The workspace menu's agent choice runs
-`shoal start --in <workspace> --mode worker --agent <name> --here`.
+The [queue](queue.md#one-agent-per-workspace) allows one agent per
+workspace. Use `shoal resume s12` to continue saved work. **`--replace`
+discards the stopped or asleep agent** and starts a fresh one.
+For a separate agent with read access, use `--read s12`.
 
 ## Where an agent runs
 
-On a terminal, `start --agent` and `resume` run the agent in a
-[zmx](https://github.com/neurosnap/zmx) session. The agent keeps running when
-you detach with Ctrl-\ or close the terminal. zmx passes the agent's output
-through unchanged, so images and other terminal protocols keep working. It
-restores the screen when you attach again. The tracked wrapper runs inside the
-session, so stop, resume, scope and cleanup treat the agent as any other.
-
-[`terminal.default_host`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal)
-sends these launches to another host instead, as
-[Terminal hosts](terminals.md) describes for each host. With that host turned
-off, they run in place, and a queued start or a demo that no other host takes
-fails.
+Terminal agents use [zmx](https://github.com/neurosnap/zmx) by default.
+Detach with Ctrl-\ or close the terminal. The agent keeps running.
+Change [`terminal.default_host`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal)
+to use [another host](terminals.md). Disabling the host can leave a
+queued start or demo with nowhere to run.
 
 ### Run in place
 
-A launch runs in place inside a zmx session, where `ZMX_SESSION` is set. It also
-runs in place in a pane or block of another enabled host, such as a Herdr pane
-with `terminal.herdr.enabled`.
+Inside an enabled host's pane or session, Shoal can run the agent in
+place. Use `--here` on `start` or `contribute` to keep the launch on this
+machine in this terminal. A workspace launch may still attach a zmx
+session here. A chat runs in place. Without `--here`, the hub may
+[place](network.md#placement) work elsewhere and attach you remotely.
 
-`-H`/`--here` on `shoal start` and `contribute` runs the launch in this
-terminal, whatever the host, instead of a new tab or a detached session. An agent that `start` or `contribute` then starts runs as the
-launches above do, such as in a zmx session attached here. A chat runs in
-place.
-
-A `--here` start stays on this machine, and fails when this machine cannot
-run its agent. The hub can [place](network.md#placement) another start that would
-run in place, or one that would open a tab, on another machine. This terminal
-then attaches to its agent there.
-
-`start --here` and `contribute --here` return the agent's exit code. For a
-caller outside Shoal, `resume --focus` also runs the agent in place and returns
-its exit code.
+An in-place run returns the agent's exit code and restores terminal
+settings. With [shell integration](install.md#shell-integration), your
+shell enters the new workspace on exit. A zmx launch leaves your shell
+where it was. For an unscoped caller, `resume --focus` runs in place.
 
 ### Detached agents
 
-These calls start the agent detached, through the daemon:
+Ordinary `resume` and starts from scoped callers or without a terminal
+use the [agent queue](queue.md). Interrupting the caller leaves the
+agent running. For a detached start, `--json` reports the queue entry
+instead of streaming agent output.
 
-- `resume`;
-- `start` and `contribute` from a scoped caller;
-- `start` and `contribute` from a caller without a terminal, such as another
-  agent's tool call.
-
-The call returns without running the agent, and interrupting the call leaves
-the agent running. The [agent queue](queue.md) starts it.
-
-An agent Happy runs, or one launched over [ACP](#acp-agents), leaves the call
-at once in any case. A caller outside Shoal therefore launches it directly, as
-its repository's settings decide.
-
-A scoped caller's `--here` runs the agent here once its workspace is prepared
-and a slot is free. Without a free slot, it leaves the agent queued and
-returns, rather than skip the limits. The agent belongs to its own space, with
-that space's scope, so the caller's stops leave it running.
+A scoped `--here` launch with no free slot stays queued. The child runs
+under its own scope. [Happy](#happy-sessions) and [ACP](#acp-agents)
+always run detached.
 
 ### On a terminal no host serves
 
@@ -198,7 +144,7 @@ upgrade from zmx 0.8 or earlier, stop the agents in zmx sessions with
 `shoal stop`. Resume them afterwards with `shoal resume`.
 
 Sessions an older zmx started keep running but are unreachable. A space's
-`session` section and Shoal's cleanup alerts report them until their processes end. `shoal stop`
+`sessions` section and Shoal's cleanup alerts report them until their processes end. `shoal stop`
 ends an agent's.
 
 ## Nested zmx sessions
@@ -238,25 +184,12 @@ pane, as Herdr does, sees only zmx there.
 
 ## Attach to an agent
 
-`shoal attach [target]` reattaches to the session of the workspace or
-[chat](chats.md) that `target` names. Without a target, it takes a scoped
-caller's own workspace. Otherwise it offers a picker of the workspaces and chats that have sessions or whose agent is
-[asleep](sleep.md) or stopped, each with its status.
+Run `shoal attach s12` or omit the space to choose interactively.
+Use `--session NAME` to select a session. The picker favors sessions
+showing the agent and can also find a shell left after failed setup.
 
-For a workspace with several sessions, it offers a picker, or
-`--session <name>` names one. While a session shows the agent, the picker
-offers only the sessions that do.
-
-The picker and a space's `session` section list each session with the agent the daemon
-recorded running there. They mark it `attached` while a terminal shows it:
-
-- a zmx client;
-- a Rex app with the block's session open;
-- the focused Herdr tab, since Herdr does not count its clients.
-
-Attach finds a session where the daemon recorded the workspace's agent or the
-chat running. It also finds one Shoal opened for the workspace, such as a
-detached session left at its shell after a failed setup.
+The session view marks attached zmx clients, open Rex sessions and
+the focused Herdr tab. Herdr does not count individual clients.
 
 ### When a second zmx client ignores a key
 
@@ -303,30 +236,17 @@ no session either; attaching shows its
 
 ### Wake and restore on attach
 
-Attaching wakes an agent at once, whatever the agent limits and the queue's
-rank, and attaches once the agent runs.
+Attaching requests an immediate wake regardless of rank or capacity.
+It reuses a waiting wrapper or pending launch. With no session left,
+Shoal can restore a saved terminal agent as `shoal resume --now` does.
+[Manual sleep](sleep.md#shoal-sleep) still requires `--undo`.
 
-While an asleep agent's wrapper waits, its session shows only the stop, and the
-pickers list the session as stopped. Attaching to it starts the agent's restore
-there, as `shoal queue start --attach` does.
+For a workspace without an agent, use [`--in`](#start-a-workspaces-own-agent).
+For Happy, open the app. [ACP attach](#attach-to-an-acp-agent) shows
+the conversation and leaves a stopped agent stopped.
 
-Without a session that shows an agent, attaching starts the restore an asleep
-agent waits for. Otherwise it waits for the agent a launch is starting there,
-even when the place opened for that agent already has a session. Without any
-session left, it resumes the agent as `shoal resume --now` does. Neither starts
-a second agent beside one whose wrapper waits.
-
-When no session is left to attach to, the attach is refused. A workspace
-without an agent is refused naming `shoal start --in`, which starts one. A chat
-whose agent runs in an app, such as Happy, is refused naming the app.
-
-A session whose agent stopped without a restore in the queue says why the agent
-stopped and what restores it.
-
-A session can end while its agent moves to a new place, as a
-[new worktree](chats.md#the-agent-in-the-new-place) moves it. A zmx session,
-for one, ends with its agent. You stay attached: the attach waits for the agent
-to run in its next session and attaches there.
+If a [worktree change](chats.md#the-agent-in-the-new-place) moves the
+agent, attach waits for the next session and follows it.
 
 ### Attach on another machine
 
@@ -529,77 +449,46 @@ the message arrives once the limit lifts.
 
 ## Turn retry
 
-A tool's
-[`retry`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
-makes Shoal retry a turn that an API error ended. Shoal learns of these failed
-turns from:
-
-- Claude Code, through its `StopFailure` hook;
-- any agent whose turn its [proxy](#retrying-proxy) ends, such as Codex.
+Enable [`retry`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+to continue after a failed API turn reported by Claude Code's
+`StopFailure` hook or a [proxy](#retrying-proxy) that ends the turn.
+Check `shoal view s12/sessions` for a pending retry. JSON exposes
+`turn_retry` with the failure, attempt, due time and delivery state.
 
 ### Backoff
 
-Shoal waits half a minute before the first attempt, and doubles the wait for
-each later one. The wait grows to at most an hour for rate or usage limits, and
-to at most a quarter hour for overloaded APIs and server errors. Each wait
-varies randomly by ±20%. A switch between transient failures and usage limits
-starts the wait over.
-
-Attempts follow one another, with no cap, until a turn ends normally. An outage
-of any length, or a daily or weekly usage limit, thus passes and the agent
-carries on.
+Retries start after 30 seconds. The delay doubles up to an hour for
+rate or usage limits and 15 minutes for overload or server errors.
+Each wait varies by ±20%. Switching failure categories resets the delay.
+There is no attempt limit.
 
 ### Upstream limits
 
-A turn that an upstream limit ended, through a proxy with its own `upstream`
-and `key`, takes no backoff. Its retry waits for the limit of the
-[key](queue.md#upstream-limits) the refused request belonged to: until half a
-minute past the limit's end, or until the key lifts before then, when a probe
-or any agent's request of the key gets an answer. It then fires once. A later
-limit of the key holds it past that limit's end.
+For a proxy with its own upstream and key, wait until 30 seconds after
+the [shared limit](queue.md#upstream-limits) ends. A successful probe
+or request can lift it early. Another limit can extend it.
 
 ### Known resets
 
-The agent's proxy may learn when the upstream accepts requests again, such as a
-usage limit's reset from its error or headers. The retry then waits until half a
-minute past that time, and again until the upstream answers.
-
-A rate limit's error that Claude Code's failure hook passes can state such a
-reset too:
-
-- as a duration after `reset after`, `resets in`, `try again in` or
-  `retry after`, such as `1h36m24s`;
-- as a JSON error with `resets_in_seconds`, `reset_seconds` or `resets_at`.
-
-Shoal takes a reset within eight days. Without a known reset, a usage limit is
-checked about hourly.
-
-While a retry waits for its limit's key or a known reset, the agent's alerts
-and item activity start no turn, which the limit would fail, and restore no
-agent from sleep.
-They stay unread and arrive with the retry's message. An alert from the user
-still wakes the agent, and the others arrive with it.
+A proxy or Claude Code error can supply a reset time within eight days.
+Shoal waits until 30 seconds after reset. Item updates and automated
+alerts wait with the retry. Alerts from you or another agent wake the
+agent after Shoal tries a [profile switch](#switch-when-a-profile-runs-out).
+If no profile can take your message, it waits with the retry. Messages
+from other agents still get through.
 
 ### Continue the turn
 
-When the wait ends, Shoal sends the idle agent an [alert](alerts.md) to
-continue its unfinished work. The alert reaches it in a new turn of the same
-conversation. Shoal restores an agent it put to sleep meanwhile, whose stop
-names the rate limit, usage limit or failure it waits out.
-
-A new turn before then cancels the retry. The agent's exit, its completion or
-the space's removal drops the retry, in a workspace or a chat.
-
-A pending retry outlasts a daemon restart. The space's `session` section
-shows it, and `--json` gives `turn_retry` with `failure`, `attempt`, `due_at` and `delivered`.
+When due, an alert starts a new turn in the same conversation and can
+wake a sleeping agent. Pending retries survive daemon restarts. A new
+turn cancels the retry, as do completion, removal and exit without a
+pending restore.
 
 ### Turns Shoal does not retry
 
-Shoal does not retry a turn when `retry` is off, or when a retry does not fix
-the error, such as failed authentication. The turn gets a `turn_failed` alert
-naming the failure. A child space's coordinating agent receives it instead of
-the user. Later failed turns of the same agent add no alert until one of its
-turns ends normally.
+For disabled retry or a permanent error such as failed authentication,
+Shoal sends a `turn_failed` alert to the coordinator or user. Further
+failures stay quiet until a turn ends normally.
 
 ## Retrying proxy
 
@@ -732,7 +621,7 @@ make Codex retry on its own. The wrapper reports that turn for
 [turn retry](#turn-retry), which waits out rate and usage limits.
 
 The wrapper reports a request the proxy waits to retry, and the space's
-`session` section shows it.
+`sessions` section shows it.
 After an upgrade changes the daemon's protocol, the wrapper reports it through
 the installed release. `--json` gives `proxy_retry` with `failure`, `attempt`
 and the Unix-seconds `next_at`.
@@ -902,127 +791,52 @@ activity.
 
 ## Happy sessions
 
-Happy sessions are an optional integration, off until
-[`agents.profiles.happy.enabled = true`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
-While it is off, pickers and completion leave Happy out, and launches are
-refused before any work starts.
+Enable [`agents.profiles.happy.enabled`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+and start with `--agent happy-claude` or `--agent happy-codex`.
+Open the session in [Happy](https://github.com/slopus/happy). If Shoal
+warns that the daemon state is missing, run `happy daemon start`.
+`HAPPY_HOME_DIR` overrides `~/.happy`.
 
-`start --agent happy-claude` or `--agent happy-codex` starts a
-[Happy](https://github.com/slopus/happy) session as Happy's own daemon would.
-It runs `happy <agent> --happy-starting-mode remote --started-by daemon`, then
-your arguments after `--`. The session thus registers with that daemon and
-appears in the Happy app. With `--in <workspace>`, it starts in an existing
-workspace.
-
-The session runs detached from your terminal. Its stdin is `/dev/null`. Its
-output goes to `<state>/workspaces/<id>/happy-<agent>-<time>.log`, which Shoal
-deletes with the workspace.
-
-The session runs through the tracked wrapper, in a background `shoal` process.
-It gets the scope token and port variables, and counts as activity for idle
-cleanup. `stop`, `rm`, PR cleanup and reconciliation treat it like any other
-command.
-
-Shoal returns once the daemon records the launch, printing the execution, PID
-and log. `--json` adds `happy_session_id` and `happy_daemon_recorded`.
-
-Without `~/.happy/daemon.state.json`, Shoal warns that the session will not
-appear in the app until `happy daemon start` runs, and launches anyway.
-`$HAPPY_HOME_DIR` overrides `~/.happy`.
+The detached launch reports its execution, PID and log. JSON adds
+`happy_session_id` and `happy_daemon_recorded`. The session keeps
+Shoal's scope and port variables and remains subject to stop and cleanup.
 
 ### The first prompt
 
-Claude receives the first message as an argument. `happy codex` takes no
-prompt argument. Use `--prompt` to include your task in the message Shoal
-delivers through Happy's server.
-
-1. With the login in `~/.happy/access.key`, Shoal creates the session on
-   Happy's server, encrypted as happy-cli would encrypt it. The server is
-   `$HAPPY_SERVER_URL`, else the one in Happy's settings file, else Happy's
-   default.
-2. It starts `happy codex` attached to that session, through Happy's own
-   `HAPPY_RECONNECT_*` variables.
-3. It waits up to 90 seconds for the session to report alive.
-4. It posts the prompt. The login's token stays in Shoal's memory.
-
-When Happy's server cannot create the session, such as on a machine not logged
-in to Happy, the launch fails before `happy codex` starts. When the session
-does not receive the prompt, Shoal stops it, deletes its session on Happy's
-server, and fails the launch. Either way, the workspace, queue entry or chat
-stays as any other failed launch leaves it.
+Claude accepts a prompt argument. For Happy Codex use `--prompt` and
+sign in to Happy first. Shoal uses the machine's login to create a
+session on Happy's server and waits up to 90 seconds for it to come
+online. If delivery fails, Shoal stops the agent and deletes the remote
+session. The workspace remains available for recovery.
 
 ## ACP agents
 
-A tool whose
-[`transport`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
-is `"acp"` speaks the [Agent Client Protocol](https://agentclientprotocol.com/protocol/v1/overview)
-(ACP) v1. `start --agent opencode` launches such an agent detached, as a Happy
-session launches: it has no terminal and no place. `shoal attach` shows its
-[conversation](#attach-to-an-acp-agent) instead. Its tracked wrapper runs it
-in a background `shoal` process, talks to
-it on its standard streams as its ACP client, and writes its standard error to
-`<state>/workspaces/<id>/<agent>-<time>.log`. `stop`, `rm` and cleanup treat
-it like any other agent.
-
-Shoal returns once the daemon records the launch, printing the execution, PID
-and log.
+Set [`transport = "acp"`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
+for an [Agent Client Protocol](https://agentclientprotocol.com/protocol/v1/overview)
+v1 tool. For example, `shoal start --agent opencode` launches a detached
+agent without a terminal. The launch reports the execution, PID and log.
+Use [attach](#attach-to-an-acp-agent) to read and send messages.
 
 ### The session
 
-The wrapper starts the agent's session in its workspace's worktree, or its
-chat's directory, with:
-
-- its other [working directories](#working-directories), where the agent
-  advertises `additionalDirectories`;
-- the [`[mcp]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
-  servers that are on, each program by its path on `PATH`;
-- the mode's instructions as its system prompt, where the agent advertises
-  one.
-
-The wrapper sends the same [first message](modes.md#what-an-agent-is-told)
-as a terminal launch, including `--prompt`. System text leads the message
-when the agent takes no system prompt. Without `--prompt`, the words after
-`--` up to the first argument starting with `-` are the task, which the
-first message gives as `--prompt` would. The other arguments go to the
-agent's command.
+The session starts in the worktree or chat directory with enabled
+[MCP servers](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
+and [extra directories](#working-directories) if supported. System text
+uses the agent's system prompt when available and otherwise precedes
+the [first message](modes.md#how-each-tool-receives-it).
 
 ### Updates
 
-The wrapper sends the space's updates as prompts: its alerts, such as
-messages, thread posts and review results, and the activity on its linked
-issues and PRs. Each prompt holds what a
-[delivery hook](alerts.md#delivery-hooks) would give as context.
-
-The wrapper sends them once the agent is idle with updates, as a
-[wake prompt](alerts.md#wake-prompts) would wake it. ACP v1 takes one prompt at
-a time, so updates that arrive during a turn wait for its end, and the next
-prompt holds all of them. A wake that finds nothing to send, as when a new
-alert starts the space's alerts [settling](alerts.md#settle-alerts) again, looks again after a
-second, doubling up to 30 seconds. A prompt replaces a running watch in the
-space, as a hook's delivery does. Its updates count as delivered once the agent
-answers it. A prompt the agent never answers, as when it exits, may not have
-reached it, so its updates wait for the agent's restore. A stop of the agent that came first leaves the updates
-unread for its restore. The agent's instructions say that updates arrive as
-messages, so it runs no `shoal watch pr`.
+Alerts and linked issue or PR activity arrive as prompts between turns.
+No watch command is needed. ACP accepts one prompt at a time. If the
+agent stops before answering, the updates can return on restore.
 
 ### Turns
 
-The wrapper reports the agent's [state](#agent-state):
-
-- `working` from each prompt until the agent answers it, reported before an
-  update's prompt is sent;
-- `waiting`, shown as `needs input`, while a permission request or an
-  elicitation waits for its answer;
-- `idle` once the agent answers the prompt, with the agent's message as the
-  turn's final message, or once its session starts without a first prompt.
-
-The session's ID is the agent's session. Each `plan` update sets the space's
-[progress](progress.md) steps.
-
-A turn that ends with `end_turn`, `max_tokens` or `max_turn_requests` ends
-normally. One that ends with `refusal` also alerts the space's coordinator. A
-`cancelled` turn ends as the interrupt or stop that cancelled it records. An error in answer to the prompt is a failed turn
-Shoal does not [retry](#turns-shoal-does-not-retry).
+The agent reports `working` during a prompt, `needs input` while waiting
+on a request and `waiting` between prompts. Plan updates set
+[progress](progress.md) steps. A refusal alerts the coordinator.
+A prompt error ends the turn without automatic retry.
 
 ### Permission requests
 
@@ -1063,24 +877,11 @@ a URL, or for a field the wrapper cannot check, such as a date. A cancelled turn
 
 ### The session file
 
-The wrapper writes the conversation to
-`<state>/acp-sessions/<space-id>/<session>.jsonl`, which Shoal deletes with the
-space. Each line is one message: a prompt the wrapper sends and the agent's
-answer to it, or an update, permission request or elicitation the agent sends.
-
-```json
-{"timestamp": "2026-12-10T09:00:00Z", "method": "session/update", "params": {"sessionId": "ses_1", "update": {}}}
-```
-
-`timestamp` is when the wrapper saw the message, and `method` its ACP method.
-A request or notification has its `params`; an answer to a prompt has its
-`result` or `error`. The agent streams the text of a message, its thinking or
-a replayed user message in chunks, which the wrapper writes as one line once
-the message ends.
-
-Shoal reads the file as the agent's session: apps such as Quay follow its
-messages and tool calls, and the tokens a turn used count where the agent's
-answer to the prompt reports them.
+Shoal writes the conversation under
+`<state>/acp-sessions/<space-id>/<session>.jsonl`. Apps follow messages
+and tool calls from this file. Reported token counts contribute to usage.
+The file remains available while Shoal retains the space or its
+[removal record](../design/cleanup.md#removal-records).
 
 ### Attach to an ACP agent
 
@@ -1238,32 +1039,15 @@ command when there is none. A run that cleared `SHOAL_SCOPE_TOKEN` fails too.
 
 ## Agent state
 
-```sh
-shoal internal agent-state working   # Also waiting (for the user mid-turn) or idle (turn finished)
-```
-
-An agent's hooks report its turn state with this command. Integrations read
-the state, instead of each inferring it from the terminal.
+Check `shoal list` to see whether an agent is working, needs input
+during a turn or is waiting between turns.
 
 ### State hooks
 
-Shoal's terminal Claude Code and Codex launches register the state hooks with
-the [alert hooks](alerts.md#delivery-hooks). These launches include
-`start --agent`, [chats](chats.md) and resumed sessions. Happy sessions do not
-register them, and the wrapper of an [ACP agent](#acp-agents) reports its state
-in their place.
-
-- A session that starts, resumes or clears reports `idle`, so a new agent shows
-  `waiting` until its first turn.
-- A turn that ends reports `idle` with `--ends-turn <integration>`, which also
-  reads the agent's [prompt cache lifetime](#prompt-cache).
-- A turn that an API error ends reports `idle` through
-  `shoal internal turn-failed --integration <name>`, which also reads the
-  failure the hook event names.
-- A turn that an interrupt ends, such as the user's Esc or Ctrl-C, reports
-  `idle` through `shoal internal turn-interrupted --integration <name>`. Claude
-  Code runs it from its `Interrupt` hook. A restore does not tell the agent to
-  continue that turn.
+Claude Code and Codex report through [hooks](alerts.md#delivery-hooks),
+including on resume. [ACP](#acp-agents) uses the wrapper. Happy sessions
+supply no turn reports. An interrupted turn counts as ended, so a
+restore does not prompt the agent to continue it.
 
 Shoal's Claude Code hooks need Claude Code 2.1.335 or later. An older version
 rejects the `Interrupt` hook and then runs none of Shoal's hooks. Codex has no
@@ -1271,7 +1055,8 @@ hook for an interrupted turn and shows `working` until its next turn ends.
 Codex has no hook for a permission prompt, so it reports `working` instead of
 `waiting`.
 
-Other agents can call the command from their own hooks. A JSON event on stdin
+Other tools can call `shoal internal agent-state working` from a hook,
+or pass `waiting` or `idle` as appropriate. A JSON event on stdin
 with a `session_id`, as Claude Code and Codex hooks pass, names the session to
 [resume](load.md#restore-commands). The command reads only that first event, and stops waiting
 after two seconds without input.
@@ -1317,7 +1102,7 @@ Agent state never notifies, records completion or affects cleanup.
 ### Prompt cache
 
 An idle report that ends a turn starts the agent's prompt cache lifetime. Until
-the agent works again, the space's `session` section shows `prompt cache` with
+the agent works again, the space's `sessions` section shows `prompt cache` with
 when the cache expires. Its JSON adds `prompt_cache_expires_at` in Unix seconds.
 
 The lifetime is the AI tool's

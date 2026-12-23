@@ -1,90 +1,36 @@
 # Agents
 
-This file covers `shoal-agents`' AI tools, how agents launch with their
-settings, and the turn state they report.
-[Agents](../reference/agents.md) says what each part does.
-
-## Agent follow-ups
-
-Writers return ordered calls to other subsystems alongside local wakes and
-restart answers. After [commit](daemon.md#transactions), `Agents::follow_up`
-runs each call in order. It combines local wakes and delivers restart answers
-at the first local wake or answer. Events such as a failed exit hook use the
-same dispatcher.
-
-Operations keep guards and steps that determine subsequent work. For example,
-a restore releases admission before reopening the space and settling assignees.
-Execution completion passes on approvals, settles assignees and releases ended
-leases before disconnecting the wrapper. Disconnection determines whether to
-wake the queue. Completion then dispatches wakes and restart answers, closes
-the demo session and wakes the job runner.
-
-### Alerts in the agents' writes
-
-A writer records the alert its change causes in the same transaction, through
-`Alerting`. Coordination routes it as it routes its own: up the tree for a
-kind that goes to the coordinator, and otherwise to the user. The route reads
-the agents that ran here as the write began and the conversions the write
-reads. These alerts commit with their change:
-
-- a launch's failure or expiry, about its space when it has one and by its
-  name otherwise, and an expired restore's;
-- a restore that recovery leaves to `shoal resume` while it is disabled;
-- the first of a run of turns Shoal does not retry;
-- an agent's stop or exit, or else its failed restore that is queued again.
-
-Other effects follow the commit:
-
-- A notice of a hook's, session's or process's result follows that result,
-  such as a failed exit hook, a process scan that cannot prove an end, a
-  failed restart or a stop at shutdown.
-- A protection stop's alert follows the stop's delivery to its wrapper, which
-  no write records. A daemon that stops in between loses the alert, and no
-  pass sends it later. Lists still show the agent stopped with its cause, and
-  the wrapper's pause records the stop in the space log.
-- A blocked space's notice to its restored agent goes before the restore,
-  and an identical unread one is not queued twice.
-- A released approval request commits to space 0 with the change. Passing it
-  on to a party above follows the commit. A registration that waits for
-  approval announces its request after the registration is refused.
-- Lease release checks live acquirers and cleans up resources. The cleanup
-  pass calls `release_leases_of_ended_executions` for a release a stop cut
-  off.
-- Usage readings follow an agent's turn or end. The daemon's start makes up
-  for a lost one: it reads every session that holds bytes no reading read, as
-  [usage](usage.md#when-sessions-are-read) describes.
-- A space's activity time follows an execution's registration or
-  reattachment. A lost one changes no cleanup decision, since cleanup keeps a
-  space while it has an execution and counts its agent's recorded stop as use.
-- Assignee settlement follows an agent's start or end. The link records keep
-  what it settles, but a lost request waits for the space's next one.
-- Viewers, demo sessions, the job runner and the merge records that a
-  `shoal merge` command's end updates from Git follow the commit.
+Use the [command reference](../reference/agents.md) to launch an agent.
+For changes to the launch path, keep three responsibilities separate.
 
 ## AI tools
 
-Shoal runs built-in and custom AI tools as agents. Each named profile
-under `[agents.profiles.<name>]` can configure the tool's launcher, resume
-commands, argument templates, skill directory and proxy. The
-[configuration stack](config.md#one-schema-for-every-file) resolves each
-option at each path before Shoal follows a profile's bases.
-Only a proxy's definition, its upstream and key, belongs to the machine, under
-`[machine.proxies.<name>]`.
-
 ### Configuration and integrations
 
-Configuration holds the arguments a launch passes, such as a tool's
-instruction, resume and extra directory arguments. Shoal builds them in for the
-tools it includes. An integration, keyed by the tool's name, adds only what
-configuration cannot express: hooks, trust entries, waking an idle agent, or a
-launch of its own, such as a desktop app's or a Happy session's. Commands thus
-never name a tool. A tool without an integration gets no tool-specific setup.
+1. **Describe the command in a profile.** Use templates for arguments
+   such as model, effort, instructions, extra directories and resume.
+   A custom command can run without tool-specific code.
+2. **Make launch decisions once in shared code.** Resolve the profile and
+   [mode](modes.md), check the request, build the subject and apply the
+   space's permissions. Keep the queue and the one-agent rule on this
+   path. Adding a tool should require no branch in a CLI command or in
+   admission, retry or recovery policy.
+3. **Translate at the tool boundary.** Implement only the callbacks in
+   [`Integration`](../../crates/shoal-core/src/agents.rs) that the tool
+   needs. For example, `leading_words` describes how the tool reads its
+   arguments. The shared launcher decides whether to consume those words
+   as a prompt. Similarly, `turn_failure` interprets an event. The daemon
+   decides whether and when to retry.
 
-A tool's `transport` chooses the ACP integration instead, whatever its name or
-its bases: every tool that speaks the Agent Client Protocol runs with the same
-one. A new such tool thus takes only a config table.
+An integration can describe a terminal launch, a detached app or ACP.
+Selecting ACP by transport overrides the integration inherited through
+the profile. Add another ACP tool through configuration.
 
 ### Launch profiles
+
+Resolve the [configuration layers](config.md#one-schema-for-every-file)
+at each path before following bases. This lets a repository override one
+option without copying the whole profile.
 
 For each launch option, the profile wins, followed by its bases from nearest
 to farthest, shared settings in `[agents]` and finally built-in defaults.
@@ -100,20 +46,13 @@ A profile's `env` and `env_remove` apply to its launches after `[env]`. Shoal
 reads from them where the agent keeps its config. A profile can therefore move
 that directory but not remove its variable.
 
-## Agents are not commands
-
-Every agent starts through `shoal start` or `shoal contribute`, and
-`shoal resume` and `shoal restart` bring a stopped one back. A launch thus
-always passes the agent queue, takes a mode and meets the rule of one agent per
-workspace. A command per agent would skip all three. `shoal run` runs only
-`[commands]`, as [Run](../reference/run.md#agents-are-not-commands) describes.
-
 ## Model and effort
 
-`agents.default` selects a profile when the caller omits the agent. Every
+Without an explicit agent, [tiers](#agent-tiers) select the profile. Every
 new launch, including chats, reviews and gates, resolves model and effort
 independently. Explicit launch values override the profile and its bases.
-Shoal passes the values unchanged through `model_args` and `effort_args`.
+Terminal launchers pass them through `model_args` and `effort_args`.
+[ACP agents](#acp-agents) use session options.
 
 A shared value applies only when the launcher can pass that argument. A
 missing template for an explicit or inherited profile value prevents the
@@ -124,6 +63,55 @@ The execution and its recovery records keep the values the agent started with.
 Restores, `shoal resume` and reports thus use those values, not the
 configuration of the time. A restore that cannot pass them waits, as a launch
 is refused.
+
+## The crate's boundary
+
+`shoal-agents` owns admission, tracked executions, reported turns and
+[recovery](agent-lifecycle.md). The daemon supplies space settings, the
+snapshot used for ranking and access to other subsystems. It still handles
+launches that create spaces. Core exposes turn state and retry records for
+journal and tree readers. Only the agents service writes them.
+
+Key records by the lifetime they need. A subagent belongs to an execution,
+a timer to a space. A place that still needs cleanup must survive its space.
+
+## Agent follow-ups
+
+Run ordered follow-ups after [commit](daemon.md#transactions). For example, settle
+assignees and release ended leases before disconnecting the wrapper,
+because disconnection determines whether to wake the queue.
+
+For each effect, decide what happens if the daemon dies before delivery.
+Cleanup retries lease release and [usage](usage.md#when-sessions-are-read)
+catches up at startup. A protection notice can be lost after sending the
+stop to the wrapper. Keep the cause visible in status independently.
+
+### Alerts in the agents' writes
+
+Record an alert in the same transaction as the change it reports, such
+as a launch failure or an agent exit. Route it against that snapshot so
+a crash cannot leave a committed change without its alert.
+
+## What orders agents' work
+
+The agents' service orders what spans I/O with
+[claims](daemon.md#claims), each over one space or place:
+
+- A space's state reports claim its report order, so a report found the
+  newest stays so while it and what it changes, such as a turn's final
+  message, are recorded. A late report waits for the claim as a live one
+  does.
+- An agent's admission claims its space until the daemon tracks the agent. A
+  conversion claims it while it picks the agent that carries on and records
+  itself, so no agent starts in a workspace that becomes a chat.
+- A restart's decision claims its space across the agent's stop. Carrying out
+  a recorded restart claims it until the restart ends, so the daemon begins
+  each once.
+- A place's close claims the place while it reads the owner and closes it.
+  Recording who owns a place waits for that claim.
+- A pause claims this machine's stop until its hand-over ends, and an unpause
+  is refused meanwhile. A pause and an unpause also claim the pause's change,
+  so an unpause never resumes admission under a pause that began meanwhile.
 
 ## Agent tiers
 
@@ -189,63 +177,29 @@ one message through to meet the limit.
 
 ## Turn retry
 
-Shoal retries a turn that an API error ended. No failure that a retry can fix
-has a deadline: an agent waits out an outage or a weekly quota and then carries
-on. [Turn retry](../reference/agents.md#turn-retry) gives the backoff and the
-defaults.
-
-### Integrations report, the daemon decides
-
-Retry scheduling knows no AI tool. An integration that can report why a turn
-failed maps the tool's error to Shoal's failure, and reads a reset from the
-failure event. The daemon decides what the failure means. It persists the retry
-and asks the idle agent to continue through an alert. Agents that hooks wake
-and agents that a prompt wakes thus get the retry alike.
+Persist a retry for the execution whose turn failed. A new turn cancels
+it so a user's message cannot race a second attempt. A pending restore
+can carry the retry through sleep. Deliver it through the ordinary alert
+path so agents with different wake mechanisms behave alike.
 
 ### Known resets
 
-The agent's proxy may learn a reset from its upstream, and a rate limit's error
-may state one. The retry holds until the reset has passed, by whichever of the
-two reports arrives first.
+Use a reported reset or a shared [upstream limit](queue.md#upstream-limits)
+when available. Save the limit key with the retry so it survives a restart.
+A successful probe or request can release the wait early. A new limit on
+the same key can extend it. Forwarding the agent's own login provides no
+shared key.
 
-### Waiting for a limit's key
-
-A turn that a limit of a proxy's own `upstream` and `key` ended waits for that
-limit's [key](queue.md#upstream-limits) to lift, instead of its backoff. The
-key lifts at the limit's end, or earlier once a probe or any agent's request
-of the key gets an answer. The retry then fires once, on the lift, so the
-conversation holds the original error alone. A later limit of the key, met by
-any agent or a probe, holds the retry past its new end.
-
-The retry's record names the key. Its wait thus outlasts a daemon restart,
-which forgets the limits in memory, and the agent's sleep. A failure reported
-before its proxy's limit takes the key once the limit arrives. A proxy that
-forwards each agent's own login names no account, so its turns back off as
-other failures do.
-
-### Updates wait with the retry
-
-While a retry waits for its key or a known reset, the agent's updates start no
-turn and restore no agent. That turn would fail as the last one did, and each
-failure notifies. The updates arrive with the retry's alert instead. An alert
-from the user or another agent still wakes the agent, as it wakes any asleep
-agent, after the daemon tries to [switch](#switching-a-limited-agent) it to
-another profile. A user's message that no profile can take waits with the
-retry.
-
-### A retry never competes
-
-A retry belongs to the execution that reported the failure. Any new turn
-cancels it, so it never competes with the user or with another delivery. It
-outlasts its execution only while a restore of it waits: Shoal puts an agent to
-sleep while its retry waits, and the retry's alert restores it.
+Hold ordinary updates during a known wait to avoid starting another turn
+that will fail immediately. Deliver them with the retry. Before delivering an alert
+from the user or another agent, try [switching profiles](#switching-a-limited-agent).
+If no profile can handle the user's message, hold it with the retry.
 
 ### Turns Shoal does not retry
 
-Shoal does not retry a turn when the tool's `retry` is off or no retry fixes
-the failure. Such a turn notifies once per execution, until the agent ends a
-turn normally. An idle agent whose turns fail is thus never silent, and a run
-of failures is one alert.
+For permanent failures or disabled retries, notify once per execution
+until a successful turn breaks the run of failures. See
+[turn retry](../reference/agents.md#turn-retry) for timing and controls.
 
 ## Retrying proxy
 
@@ -409,13 +363,9 @@ the agent's `push` permission travel the same way.
 
 ## Where agents run
 
-Agents always start as CLI agents. A host, such as zmx or Herdr, runs Shoal's
-tracked agents, chats and demos and shows them, as
-[Terminal hosts](terminals.md) describes. An external app, such as Quay, is a
-UI and not a host: it reads and acts on Shoal's state through `shoal-client`.
-It holds a workspace while it shows it, and queues agents. The daemon starts
-those agents detached in `terminal.default_host`, which never names an external
-app.
+A [terminal host](terminals.md) runs terminal agents. An app such as Quay
+can queue them and display their state through `shoal-client` without
+hosting them. Keep desktop handoffs separate from tracked launches.
 
 ### Desktop apps
 
@@ -429,126 +379,41 @@ opens. That command refuses a CLI signed in through an API token or a gateway.
 
 ## ACP agents
 
-ACP is the launch for tools without a terminal integration, such as opencode
-and Grok Build. It gives them what Claude Code's and Codex's hooks give those
-tools: turn state, a session to record and a plan to show. It does not replace
-those integrations: users attach to their terminals, and their hooks deliver
-updates mid-turn, which ACP v1 cannot. Shoal builds on ACP v1, since v2 is not
-frozen.
+The execution wrapper acts as the ACP v1 client over pipes. It delegates
+protocol details to `shoal-acp` and reports turns in execution scope
+through the same path as hooks. Keep the daemon independent of ACP.
+There is no terminal to type into. Deliver [updates as prompts](coordination.md#prompts-to-acp-agents)
+between turns and route interrupts over the wrapper connection.
 
-An ACP agent has no interface of its own, so its launch is detached, as a
-Happy session's is: no terminal host and no place. The tracked execution
-wrapper spawns the agent with pipes on its standard streams and is its client.
-The daemon never speaks ACP. `shoal-acp` knows the protocol and no Shoal code,
-like `shoal-proxy`, and builds on the protocol's official SDK.
+Keep the [session file](agent-sessions.md#acp-sessions) under its reporting
+space. Agents choose IDs and two spaces can report the same one. Scope
+lookups, moves and exports accordingly. Retain the file through the
+[removal record](cleanup.md#removal-records) so restore and export still
+work.
 
-The launch hands the wrapper what the session starts with in a file: the
-agent's other directories, the MCP servers, the mode's instructions and the
-first prompt. The wrapper gives the instructions as the system prompt where the
-agent advertises one, and otherwise ahead of the first prompt.
+The agent chooses which calls ask permission. Route those requests through
+[`agent_tool_calls`](permissions.md#agent-tool-calls) and elicitations
+through coordinator questions. Withdraw pending requests on cancellation
+before the wrapper exits. Killing the wrapper can leave them open.
 
-The wrapper reports the agent's turns through the path the hooks use, in its
-execution's scope, so the daemon reads them as any hook's. A failed prompt is a
-failure no integration can classify, so it takes the path of
-[turns Shoal does not retry](#turns-shoal-does-not-retry).
+On restore, prefer `session/resume`, then `session/load`. Ignore replayed
+history because the file already contains it. A moved transcript may lack
+the tool's local state. If resume fails, start fresh with a handoff.
+A fork must preserve history, so never silently substitute a fresh session.
+Check advertised support and treat conflicting capability records for a
+shared ID as unknown.
 
-The wrapper sends the space's updates to the agent as prompts, as
-[Prompts to ACP agents](coordination.md#prompts-to-acp-agents) says.
-
-The wrapper writes the conversation to a session file under Shoal's state,
-named by the session's ID in a directory per space. The directory stays while
-the space or its [removal record](cleanup.md#removal-records) does, so a
-restore or an export of the removed space finds the file where the agent
-wrote it. The cleanup sweep deletes it once neither is left.
-A lookup finds it only in the directory of the space that reported the
-session, so a space never reads another's conversation through an ID they
-share. A move or an export carries the file of each space it carries, which
-goes to that space's directory on the other machine.
-Shoal stores no conversation otherwise. The file is the session's transcript,
-which `agent-sessions` reads as it reads Claude Code's and Codex's, so apps,
-usage and other machines follow it through the same paths. The wrapper joins
-the chunks of a streamed message into one line, so each message is one event.
-
-`shoal attach` on an ACP agent follows those events and shows them as text. A
-line the user types there goes to the space as the user's message, the path
-Quay's messages take. The view needs no terminal host, so an attach from
-another machine runs it on the viewer's terminal there, as any attach does.
-
-The agent's permission requests and elicitations have no terminal to ask in,
-so Shoal decides them as it decides other actions. The tool's own config
-decides which tool calls ask. The daemon decides each call that does by the
-space's `agent_tool_calls` permission, as
-[Agent tool calls](permissions.md#agent-tool-calls) says. An elicitation
-becomes a `question` thread to the coordinator, the party that answers the
-agent's other questions. A request that waits ends with the turn: a cancel
-withdraws its approval request or thread. The wrapper waits for its
-requests to withdraw what they leave open before it exits, whether it stops
-the agent or the agent exits by itself. A wrapper that is killed leaves them
-open to the user.
-
-A stop cancels the agent's turn and closes its input before it stops the
-process, so the agent ends its turn cleanly. An interrupt reaches the wrapper
-as a control over its daemon connection, since there is no terminal to type
-into. The interrupt or stop records the cancelled turn's end, so the wrapper
-reports none for it.
-
-A restore of an ACP agent is a launch whose opening file names the session
-to resume. A restore command would need a terminal and a command line, which
-an ACP agent has neither of. The wrapper resumes the session with
-`session/resume`, else `session/load`, whichever the agent advertises. It
-drops the history `session/load` replays, since the session file holds it. An
-agent that offers neither, or answers with an error, starts a new session. A
-moved space carries only Shoal's session file, so an agent on the new machine
-may lack the session's own state. Its first prompt tells it
-where the old session's file is, as a handoff to another tool does. An agent
-that stopped before it saved a session ID starts anew, told the commands
-that stopped with it. A queued
-restore of an ACP agent needs no terminal host, since the agent runs detached.
-
-A fork works the same way through `session/fork`, which ACP v1 still marks
-unstable. Whether an agent forks depends on what it advertises, not on
-config, so the check reads the agent's advertisements before the launch. The
-wrapper records the agent's answer to `initialize` in each session file.
-Agents choose their session IDs, so files in two spaces can share one; where
-their records disagree, the check reads none. A fork of a session whose file
-records no fork support is refused, and a
-conversion starts a new agent told how the space changed instead. Without a
-record, the wrapper refuses the fork itself, so a fork never starts a new
-session in silence.
-
-The model and effort go to the session's config options of the `model` and
-`thought_level` categories. The agent advertises its options only once the
-session exists, so the wrapper checks the requested values there. It sets the
-model first and looks up the effort among the options the agent offers after
-that, since the efforts can depend on the model. A value that no option takes
-ends the agent, and the coordinator hears why.
+Validate model and effort against live session options. Apply model first
+because it can change the available effort levels. See the
+[ACP reference](../reference/agents.md#acp-agents) for user-visible behavior.
 
 ## Happy sessions
 
-Happy is an optional integration, off until `agents.profiles.happy.enabled` turns it on.
-A Happy session is an agent like any other, started with
-`--agent happy-claude` or `--agent happy-codex`. It serves the phone-driven
-flow: a console session that Happy's daemon started outside any workspace
-creates workspaces and starts sessions in them.
-
-Shoal launches `happy <agent>` with Happy's daemon's own flags, so the session
-registers with Happy and appears in its app. The session runs detached from the
-terminal but inside the tracked wrapper. It thus stays stoppable and visible to
-cleanup.
-
-Happy's Codex takes no prompt argument. Shoal therefore delivers the first
-prompt as the Happy app does, through Happy's server, with the machine's own
-Happy login. Shoal reads Happy's credentials only for this and stores none.
-
-A session that cannot receive its first message is no working launch. Shoal
-refuses a launch that Happy cannot seed, and stops one whose delivery fails.
-Nothing is left on disk for the user to send.
-
-Shoal launches each Happy session itself. It takes no request for a workspace
-from a hook that Happy runs before it spawns one.
-
-Unlike an [ACP agent](#acp-agents), a Happy session has an interface of its
-own, the Happy app, and reports no state to Shoal.
+A Happy session has its own interface but still needs a tracked wrapper
+for stop and cleanup. Happy Codex accepts no prompt argument. Deliver the
+first prompt through Happy's server with the machine's login, without
+storing credentials. Refuse a launch that cannot receive its task and
+stop it if delivery fails.
 
 ## Agent state
 
@@ -563,22 +428,6 @@ Shoal's terminal Claude Code and Codex launches, resumed ones included, add the
 state hooks to the launch option that carries their alert hooks. The agent's
 own configuration thus stays the user's.
 [State hooks](../reference/agents.md#state-hooks) says what each reports.
-
-### State in lists
-
-Lists name each state by what the user does: `working`, `needs input` for
-`waiting`, and `waiting` for `idle`. An idle agent waits for the user or for
-activity that wakes it. A done space whose work stopped shows `finished`: its
-agent has nothing left to do, and `stopped` would ask the user to resume it.
-A row's marker groups statuses by what they ask of the user, in a shape that
-reads without color. [Statuses](../reference/workspaces.md#statuses) gives
-their order.
-
-### What state affects
-
-Like a ready mark, agent state is a signal for integrations. It never notifies,
-records completion or affects idle cleanup. Overload protection reads it only
-to stop idle agents first.
 
 ### How long a report lasts
 
@@ -611,64 +460,3 @@ since they come from the environment the agent runs with. Codex's default is
 the least time its OpenAI models keep a session's cache, which a resume in a
 new process reads too, though some models keep it for hours. Other tools'
 default is a guess.
-
-## What orders agents' work
-
-The agents' service orders what spans I/O with
-[claims](daemon.md#claims), each over one space or place:
-
-- A space's state reports claim its report order, so a report found the
-  newest stays so while it and what it changes, such as a turn's final
-  message, are recorded. A late report waits for the claim as a live one
-  does.
-- An agent's admission claims its space until the daemon tracks the agent. A
-  conversion claims it while it picks the agent that carries on and records
-  itself, so no agent starts in a workspace that becomes a chat.
-- A restart's decision claims its space across the agent's stop. Carrying out
-  a recorded restart claims it until the restart ends, so the daemon begins
-  each once.
-- A place's close claims the place while it reads the owner and closes it.
-  Recording who owns a place waits for that claim.
-- A pause claims this machine's stop until its hand-over ends, and an unpause
-  is refused meanwhile. A pause and an unpause also claim the pause's change,
-  so an unpause never resumes admission under a pause that began meanwhile.
-
-## The crate's boundary
-
-The `Agents` service owns the agents' records, the executions' and the
-queue's among them. It:
-
-- tracks the executions that wrappers register and relay,
-- admits, starts and restores agents through the agent queue,
-- stops, restarts and interrupts agents, and stops them for overload, disk
-  space and shutdowns,
-- recovers what a daemon restart left,
-- keeps the agents' sessions, places and stopped work,
-- records the turn state hooks report, the reports a hook left behind and the
-  subagents agents run,
-- retries the turns an API error ended,
-- queues an agent's alerts and delivers them once a run of them settles,
-- follows the user's engagement with each agent,
-- wakes the agents idle for their mode's period, and fires the timers of
-  `shoal sleep`,
-- keeps the agents' tools' trust in a repository's paths as it moves or goes,
-- holds the machine awake while agents have work.
-
-The crate keeps its records as record kinds of the agents schema, held in the
-store's [live state](daemon.md#live-state). A record that belongs to a space
-or an execution, such as a sleep, a timer, a protection stop or a subagent,
-is keyed on it and goes with it. Core keeps each space's reported turn state
-and turn retry as kinds of its own, which the journal and the tree's walks
-read and this crate alone writes; the crate's records of the rest extend them
-and go with them. A record of the machine, such as its pause or caffeine, is
-the one of its kind. A record that must outlive its space, such
-as a place Shoal created or a reply time, refers to nothing and goes as its
-own rule says. Each change of a kind is small, so the log keeps little for
-the changes hooks report most often.
-
-The crate's interface reaches what stays with the daemon: the spaces agents run
-in, with their lifecycles and settings, and the alerts that tell of them. So do
-the leases, CI jobs, demos, merges, links and conversions that end or wait with
-an agent. The daemon builds the snapshot the queue's policy ranks, which reads
-the spaces' labels and areas. Until they move into the crate, the launches that
-create a space for an agent stay with the daemon too.

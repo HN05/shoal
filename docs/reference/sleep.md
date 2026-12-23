@@ -1,55 +1,82 @@
 # Sleep
 
-This file says when Shoal puts an agent to sleep, what wakes it, and what
-`shoal sleep` does. [Agent stops and restores](../design/agent-lifecycle.md)
-gives the reasons.
+Use `shoal sleep` to wait for work. Use `shoal stop` to leave an agent
+stopped until you resume it. To see why space 12 is waiting, run
+`shoal view s12/sessions`.
+
+## `shoal sleep`
+
+```sh
+shoal sleep
+shoal sleep --after-each-turn
+shoal sleep s12 --manual
+shoal sleep s12 --manual --interrupt
+shoal sleep s12 --undo
+```
+
+| Option | When work resumes |
+|---|---|
+| No option | After this turn, the next message, update or timer can start a turn. A permission prompt during this turn doesn't count. |
+| `--after-each-turn` | Same wake rules after every turn, even across restores and restarts, until `--undo`. |
+| `--manual` | Hold all messages and updates immediately, including yours and timer alerts. Only `--undo` releases them. |
+
+All three suppress periodic [idle wakes](#idle-wakes). A heavy agent can
+stop to save capacity. A light one can remain running.
+
+Manual sleep lets the current turn finish. Add `--interrupt` to end it.
+A scoped caller can interrupt only agents below its space. You can read
+and compose messages during manual sleep. Attaching or restarting cannot
+release the hold.
+
+Anyone controlling the space can undo sleep. After manual sleep, one
+waking update wakes the agent for the whole batch. Passive updates alone
+wait for its next activity. For other sleep modes, undo requests a wake
+through the queue.
+
+### Sleep timer
+
+```sh
+shoal sleep --for 20m -- "Check whether CI finished"
+shoal sleep --until 14:30
+```
+
+Choose a duration such as `1h30m` or the next occurrence of a local
+24-hour time. Each space has one timer. Setting another replaces it.
+When due, it sends the text after `--` as an [alert](alerts.md), or a
+notice that the timer fired.
+
+An earlier message can wake the agent without cancelling the timer.
+It survives stops and restarts. It ends on firing, `--undo`, completion
+or removal. Undo keeps alerts already sent. For a loop, set a new timer
+each turn.
 
 ## Asleep and stopped
 
-An agent is asleep when Shoal stopped it on its own and will bring it back on
-its own. It comes back through the [agent queue](queue.md#restores) once what it waits
-for arrives. These stops put an agent to sleep:
+An **asleep** agent keeps its [leases](resources.md#leases-while-asleep)
+and has a queued restore. Causes include [protection](load.md), idle
+sleep, blockers, making room, machine failure and unexpected SIGHUP,
+SIGTERM or SIGKILL, including an OOM kill.
 
-- [overload and disk protection](load.md),
-- an [idle stop](#idle-sleep),
-- a blocked space,
-- a SIGHUP, SIGTERM or SIGKILL Shoal did not send that ended the agent's
-  session or killed the agent, the OOM killer's included,
-- its machine crashing, losing power or never waking from a suspend,
-- [making room](#making-room) for queued work.
+A **stopped** agent needs `shoal resume`. This includes manual stops,
+voluntary exits, terminal SIGINT or SIGQUIT and crashes such as SIGSEGV.
 
-An agent that `shoal stop` stopped, or that quit on its own, exiting with a
-status of its own, is stopped instead. So is one that crashed, such as with
-SIGSEGV, or that the keys of its terminal ended with SIGINT or SIGQUIT. It stays down until `shoal resume`.
-
-An asleep agent [keeps its leases](resources.md#leases-while-asleep).
-
-A restore resumes the session from the agent's launch arguments. What you
-changed inside the session does not carry over, such as a permission mode
-switched with Shift-Tab, approvals given for the session or a `/model` switch.
+Restores use launch arguments. Session-only approvals, permission mode
+changes and `/model` switches can be lost.
 
 ## Asleep in lists and sessions
 
-`shoal list` shows an asleep agent's space as `asleep`, and the
-[inbox](workspaces.md#inbox) lists it. The space's `session` section adds
-two lines:
+Check `shoal list` or the [inbox](workspaces.md#inbox), then inspect the
+space's session.
 
-- `asleep` says why the agent sleeps and what wakes it. It names
-  `shoal attach` and `shoal queue start`, which wake it now.
-  Once an update arrives, `asleep` names what still holds back the
-  [restore](queue.md#restores-that-wait-for-an-update), for example
-  `An update arrived; held back: machine.max_heavy_agents`. For other
-  wakes it says `due to wake` and names the hold.
-- `keeps` lists the leases the agent keeps. Each simulator or containers lease
-  shows when Shoal stops it, such as
-  `simulator default (until 14:30), resource signing`.
+- `asleep` explains the cause and wake condition. After an update it
+  shows any remaining [queue hold](queue.md#restores-that-wait-for-an-update).
+  Check `oom_kills` in JSON for repeated kills and backoff.
+- `keeps` lists leases and any expiry times.
+- `sleep` shows an explicit sleep request. JSON uses `turn`, `permanent`
+  or `manual` and gives a timer deadline as `wake_at`.
 
-With `--json`, the section gives `asleep` with its `cause`, a value with its `kind`
-such as `idle_sleep`, `between_turns` when the agent stopped idle,
-`oom_kills` with the kills and the end of their backoff once the OOM killer
-ended it, `keeps` and, once its restore is due and held back, `held` with
-the same reason as the queue entry's `wait.held_by`. Each entry of `keeps` has its `kind`, `name` and
-`until`.
+For ordinary sleep, use `shoal attach s12` or `shoal queue start s12`
+to request a wake. For manual sleep, use `shoal sleep s12 --undo`.
 
 ## The sleep screen
 
@@ -93,25 +120,14 @@ whatever `[machine.overload.recovery]` says.
 
 ### Updates due soon
 
-An idle agent keeps running while an update its space waits for is predicted
-within 5 minutes, and sleeps once that prediction passes. Shoal predicts when:
+Shoal can defer idle sleep for a result expected within five minutes.
+It estimates the end of a space's `shoal run` or a linked PR's CI run
+from measured durations and actual or booked starts on this machine.
+The last job determines the CI estimate.
 
-- a `shoal run` command of the space ends. A running command takes its
-  expected duration less the time it has run. A queued one takes its expected
-  duration from the start admission booked for it, or from now when nothing
-  holds it.
-- a CI run of a PR the space links ends, from the run's jobs that this
-  machine's runner queued or runs. Each job takes its expected duration from
-  its start. A waiting job starts when admission booked it, and one that
-  admission let start, now. The run ends with its last job.
-
-Shoal predicts no arrival for reviews, comments and other activity. Nor does
-it for a paused command, a queued command or CI job without a booking, a
-command or job whose duration Shoal never measured, or one that ran past its
-expected duration. Such a wait keeps no agent running. An agent that ran
-`shoal sleep` sleeps as it asked. [Making room](#making-room) and
-[protection](load.md#protection-stops) still stop an agent an update keeps
-running.
+Reviews, comments, paused work, unmeasured durations and expired
+predictions give no estimate. The exception doesn't prevent explicit
+sleep, [making room](#making-room) or [protection](load.md#protection-stops).
 
 ### Interaction
 
@@ -174,79 +190,7 @@ of the Claude Code agents it launches, `ScheduleWakeup`, `CronCreate` and
 
 ## Idle wakes
 
-Updates wake an agent, and idle wakes back them up. Shoal sends an
-[alert](alerts.md) to an agent that has stayed [idle](agents.md#agent-state)
-as long as its mode's
-[`idle_wake_minutes`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules).
-[Modes](modes.md#modes) gives the value each built-in mode sets. A
-`worker` agent idle for 60 minutes gets this alert:
-
-> You have been idle for 60 minutes. Continue your work if any remains;
-> otherwise run `shoal sleep`.
-
-The period counts from the end of the agent's last turn. An agent that stays
-idle gets another wake after each further period. Waiting threads and pending
-approvals do not pause the count. Shoal never wakes the agent of a
-[done](completion.md#assignment-completion) space.
-
-## `shoal sleep`
-
-```sh
-shoal sleep                 # Asleep from the end of the turn until the next
-shoal sleep --after-each-turn  # Back to sleep after every turn until --undo
-shoal sleep s12 --manual      # Queue updates until explicit undo
-shoal sleep s12 --manual --interrupt  # Also interrupt the current turn
-shoal sleep --for 20m -- "Check whether CI finished"   # Also a timer; or --until 14:30
-shoal sleep --undo [space]  # End sleep and cancel any outstanding timer
-```
-
-An agent with nothing to do until something arrives runs `shoal sleep`. From
-the end of its turn, it sleeps and gets no idle wakes. Shoal stops a heavy one
-as it stops any [idle agent](#idle-sleep).
-
-A plain `shoal sleep` lasts until the agent's next turn starts, by an update,
-a message or you. A permission prompt in the turn that slept does not end it.
-
-`--after-each-turn` puts the agent back to sleep after every turn, through restarts
-and restores, until `shoal sleep --undo`.
-
-For either of these modes, `--undo` wakes an asleep agent. Its restore
-then waits only for its turn in the agent queue.
-
-`--manual` lets the current turn finish. Add `--interrupt` to interrupt
-that turn. A scoped caller can interrupt only agents below its own space.
-Shoal immediately queues messages and updates from every source,
-including the user and timers. You can still read the chat and compose
-messages. Neither a wake request nor a restart ends manual sleep.
-
-Only `--undo` ends manual sleep. Anyone who controls the space can run it,
-including the agent itself. Shoal cancels any outstanding timer and keeps
-messages from timers that already fired. If any pending update would wake
-the agent, Shoal wakes it once for the batch. Otherwise the agent stays
-idle and receives passive updates on its next activity.
-
-You or a coordinator can run each of these for a space below. `shoal list`
-shows a sleeping idle agent as `asleep`, and the space's `session` section adds
-a `sleep` line. With `--json`, `sleep` is `turn`, `permanent` for
-`--after-each-turn`, or `manual`. `shoal sleep --json` gives the target name
-in `space` and its selector number in `number`.
-
-### Sleep timer
-
-`--for` takes a length, such as `20m` or `1h30m`. `--until` takes a time,
-`HH:MM`, and means the next time the local clock shows it. Either sets the
-space's timer and replaces the one it had.
-
-When the timer is due, Shoal sends the agent the text after `--` as an
-[alert](alerts.md). Without text, the alert says only that the timer fired.
-Outside manual sleep, the alert reaches an awake agent through its hooks and restores an asleep one.
-An update or message that comes first wakes the agent and leaves the timer
-set.
-
-The timer lasts through agent stops, restores and daemon restarts. It ends when
-it fires, when `shoal sleep --undo` cancels it, or when the space is
-[done](completion.md#assignment-completion) or removed. A timer never repeats:
-a loop sets its next timer at the end of each turn.
-
-The `sleep` line of the `session` section says when the timer fires, and `--json`
-gives it as `wake_at`.
+A mode's [idle wake interval](modes.md#modes) sends a reminder after
+each period of inactivity since the last turn ended. A worker defaults
+to 60 minutes. Pending approvals and threads do not pause the clock.
+Explicit sleep suppresses reminders and done spaces receive none.

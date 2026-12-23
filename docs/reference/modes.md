@@ -1,17 +1,14 @@
 # Modes and permissions
 
-This file says how modes, rules and permissions shape what an agent is told and
-may do. [Modes and guidance](../design/modes.md) and
-[permissions](../design/permissions.md) give the reasons.
+Use `shoal start --mode NAME` to choose a job. The mode sets the space
+requirements, guidance and [default permissions](#mode-permissions).
+Use [`--agent`](agents.md#start-an-agent) to choose the tool.
 
 ## Modes
 
-A mode decides what an agent is told and the kind of space it starts in.
-[`[modes.<name>]` and `[rules.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-configure modes and the rules they list. A mode without a repository starts a
-[chat without a repository](chats.md#master-session).
-
-Shoal ships these modes:
+These are the built-in defaults. Only `worker` is heavy. A worker or
+coordinator takes assignment of its issue. Other modes link it as related.
+Idle wake intervals are in minutes.
 
 | Mode | Kind | Rules | Instructions | Focus | Idle wake |
 |---|---|---|---|---|---|
@@ -20,30 +17,16 @@ Shoal ships these modes:
 | `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
 | `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
-| `configure` | chat without a repository, light | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
-| `review` | workspace at a commit, light | [`review`](../../crates/shoal-core/src/config/rules/review.md) | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
-| `audit` | workspace at a commit, light | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
+| `configure` | chat without a repository | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
+| `review` | workspace at a commit | [`review`](../../crates/shoal-core/src/config/rules/review.md) | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
+| `audit` | workspace at a commit | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
 
-Each built-in mode lists a rule of its own name last, and all but `review` list
-`work` first. A repository's
-`.shoal/rules/<mode>.md` thus adds to that mode without redefining it, such as
-`.shoal/rules/plan.md` to `plan`. A rule that other modes list too adds to
-each of them: `rules/chat.md` reaches `plan`, `coordinate`, `orchestrate` and
-`configure` as well as `chat`.
-
-Shoal also ships these rules:
-
-- [`work`](../../crates/shoal-core/src/config/rules/work.md) holds the
-  practices of Shoal's workflow. A user's own modes may list it or leave it
-  out. A `rules/work.md` file or a `[rules.work]` table replaces or extends it,
-  as for any rule.
-- `review` says how a [reviewer](reviews.md#the-reviewer) reviews: what it
-  reads, when it reports each finding and how it ranks findings by what can
-  really happen.
-- `orchestrate` says what a master session does.
-- `audit` says how an audit runs and how its workers report.
-- `configure` says how an agent writes Shoal's config with you.
-- `worker`, `chat`, `plan` and `coordinate` have no text of their own.
+To extend a mode, add `.shoal/rules/<mode>.md` in the repository.
+Check the Rules column first. For example, changes to `chat.md` also
+reach planning and coordination. All modes except review share the
+[`work` rule](../../crates/shoal-core/src/config/rules/work.md).
+See [modes and rules](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
+for custom modes.
 
 ## The configure mode
 
@@ -108,95 +91,64 @@ every space below it at `deny`. Config cannot change it, and
 
 ## Start in a mode
 
-`shoal start` starts every new agent, in the mode `-m`/`--mode` names. The mode
-alone decides the kind of space the agent starts in. A flag that kind of space
-cannot use is refused. `worker` always starts in a workspace, and config that
-gives it another kind is refused.
+```sh
+shoal start --mode worker --issue 42
+shoal start --mode chat --read s12 --prompt "Explain the migration"
+shoal start --mode worker --in s12
+```
 
-With `--in`, the mode starts the existing workspace's own agent, and must
-start in a workspace. A mode that starts in a chat is refused and names
-`--read`, which starts a new space that reads the workspace.
+Use `--read` for a separate space with access to a workspace. Use
+`--in` to start [that workspace's own agent](agents.md#start-a-workspaces-own-agent).
+Chat modes cannot use `--in`.
 
-`--permission KEY=VALUE` gives the new agent a permission, as
-[giving permissions](#give-an-agent-permissions) says.
+A workspace mode that normally creates a branch can begin as a chat
+when you supply no workspace source. Use `shoal worktree add` once you
+know the branch. Branchless modes such as audit can start at a commit.
 
 ### Without `--mode`
 
-A start on an issue or PR that carries a mode's `label` takes that mode, with
-or without a terminal. It chooses among the modes that fit its other arguments.
-A [trigger](triggers.md)'s launch without a mode chooses the same way. An item
-that carries the labels of several modes offers those modes in the picker on a
-terminal, and is refused without one.
+Shoal considers modes compatible with the arguments. A branch or
+`--base` requires a worktree. A named repository or issue rules out
+repository-free modes.
 
-Otherwise a terminal offers the modes in a picker, with the kind of space each
-starts in. Without a terminal the start takes `worker`, which the picker lists
-first.
+| Matching mode labels on the issue or PR | Interactive start | Unattended start |
+|---|---|---|
+| One | Use that mode | Use that mode |
+| Several | Choose among matches | Refuse the ambiguous start |
+| None | Choose from compatible modes, with worker first when available | Default to worker |
 
-The picker opens once the start has checked the arguments it was given. It
-offers only the modes those arguments fit:
-
-- only modes of the kind of space they ask for, such as a workspace for a
-  branch, `--base` or another flag that opens or shapes a worktree;
-- only modes in a repository when they name a repository or an issue, or ask
-  for a kind of space.
-
-When only one mode fits, the start takes it without asking.
+The picker skips the question when only one mode fits. Triggers also
+use mode labels. Specify a mode explicitly for a fixed workflow.
 
 ### The recorded mode
 
-A space records the mode its agent started in. A workspace records the mode of
-its latest agent. Restores and restarts keep the mode. A new agent in an
-existing space may start in another mode, but a running agent's mode never
-changes.
-
-A space's `session` section names the mode, and `list --json` gives it as
-`mode`. Status lines and the rows of
-`shoal list`, `shoal inbox`, the queue and the menu show it in a column of its
-own when it is not the kind's usual one: `worker` for a workspace, `chat` for a
-chat.
+Restores and restarts keep the mode. A new agent in the same workspace
+can use another. Check `shoal view s12/sessions` or the `mode` field in
+`shoal list --json`.
 
 ## What an agent is told
 
-An agent receives, in this order:
+The [Shoal skill](install.md#agent-skill) documents commands. System
+text starts with [space facts](../../crates/shoal-core/src/config/templates/facts/)
+and [space rules](../../crates/shoal-core/src/config/templates/space_rules.md),
+then adds the mode's rules. Changing rules cannot suppress the built-in
+space guidance.
 
-1. the [`shoal` skill](install.md#agent-skill), which describes Shoal's
-   commands;
-2. the facts of its space;
-3. the space rules;
-4. its mode's rules;
-5. its subject, followed by its mode's instructions.
+The first message contains the named item or review brief, your literal
+[`--prompt`](agents.md#start-an-agent), then the mode's instructions.
+Without a subject, Shoal omits those instructions.
 
-The facts and the space rules make up Shoal's guidance. Every agent's system
-text starts with it, in any mode, and no layer replaces or suppresses it.
-
-- The [facts](../../crates/shoal-core/src/config/templates/facts/) describe the
-  kind of space the agent runs in, such as a workspace or a chat in the
-  checkout. They state no practices.
-- The [space rules](../../crates/shoal-core/src/config/templates/space_rules.md)
-  hold the practices Shoal's own mechanics depend on, such as loading the
-  `shoal` skill before any other action.
-
-The mode's rules follow the guidance in the system text.
-
-Shoal puts the issue, CI run or PR you name first, then the literal text of
-[`--prompt`](agents.md#start-an-agent). For a review request, the review
-brief comes before your prompt. The mode's instructions follow the subject
-once. Without an item or prompt, Shoal omits the mode's instructions.
-
-An issue or PR subject is the whole item as the launch reads it, as
-[`shoal view`](links.md#what-a-view-shows) shows it, without reactions or the
-other spaces that work it. It ends by saying that the agent needs no
-`shoal view` for it, since Shoal reports every later change. An item too long
-for one message leaves out its oldest comments, or else stops early, and says
-to read the rest with `shoal view`, as
-[the design](../design/modes.md#when-an-agent-learns-what) says.
+An issue or PR includes comments and checks where available. Shoal sends
+later changes automatically. If the launch could only read part of the
+item or it [exceeded the size limit](../design/modes.md#when-an-agent-learns-what),
+the message points to [`shoal view`](links.md#what-a-view-shows) for the rest.
 
 ### Restores
 
 A workspace agent restored with its built-in resume arguments receives its
 system text again. A configured `resume_command` is your own and receives
-none. The mode's instructions come only in the first message, never again on a
-restore.
+none. Resuming a session does not repeat the original task. A missing
+transcript can require a [fresh launch](../design/agent-lifecycle.md#which-session-restores).
 
 ### Placeholders
 
@@ -205,9 +157,10 @@ Rules and instructions take the
 of the space and its subject. `{updates}` says how the agent receives issue and
 PR activity:
 
-- its hooks deliver it, for Claude Code, and for a workspace's Codex in a place
-  of a host that types into its places, such as a zmx session;
-- otherwise the agent runs `shoal watch pr`.
+- ACP agents receive updates as prompts between turns.
+- Claude Code and Codex receive updates through hooks when Shoal can
+  wake them. Codex needs a host that can type prompts, such as zmx.
+- Otherwise the agent runs `shoal watch pr`.
 
 ### How each tool receives it
 
@@ -272,7 +225,7 @@ follows the `push` permission the agent launched with. A restart renews it.
 A check uses the permissions of the space that acts. A parent that acts on a
 space below it acts under its own.
 
-A space's `permission` section lists its permissions, each with where its
+A space's `permissions` section lists its permissions, each with where its
 value comes from: `mode`, `given` or `parent`. `--json` gives them as
 `permissions`, each key with its `value` and `from`.
 
@@ -295,7 +248,7 @@ created.
 Shoal records the given permissions with the agent's mode: on its execution,
 queue entry, workspace or chat. Restores and restarts keep them, and nothing
 changes them while the agent runs. `list --json` gives them as `narrowing`,
-and the `permission` section's effective `permissions` give a given key's
+and the `permissions` section's effective `permissions` give a given key's
 `from` as `given`.
 
 `shoal resume` and `shoal restart` take `--permission` too. It sets the keys
@@ -347,75 +300,34 @@ below its own space.
 
 ## Planning issues
 
-`shoal start --mode plan --issue [ISSUE]` starts a [chat](chats.md) that
-settles an issue's plan with you before anyone implements it. Without an issue,
-a picker offers the open issues that carry the `plan` mode's
-[`label`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules).
+`shoal start --mode plan --issue 42` opens a chat to settle the approach
+with you. Omit the number after `--issue` to pick an open issue carrying
+the configured plan label.
 
-The agent:
-
-1. checks the issue against the default branch, and against the branches of
-   done work it builds on that has not merged;
-2. sets out the approaches that could work, with what each costs, and
-   recommends one, then talks the open points through with you in the chat;
-3. rewrites the issue's body with a Plan section, since an implementing agent
-   receives only the body;
-4. swaps its mode's label for that of the mode that should carry out the plan,
-   where modes have labels;
-5. opens follow-up issues for work the plan splits off.
-
-A plan that splits the work into sub-issues opens them, and the
-[`coordinate`](#coordinating-issues) mode then carries out the issue.
-
-You start an agent on the issue when you want one. `shoal start --issue` takes
-the mode its labels call for.
+The planner checks existing work, discusses tradeoffs and records the
+agreed plan in the issue body. It opens any sub-issues and updates mode
+labels where configured. Start implementation when you're ready.
 
 ## Coordinating issues
 
-`shoal start --mode coordinate --issue ISSUE` starts a [chat](chats.md),
-linked to the issue, whose agent carries out the issue through agents for its
-sub-issues. A start on an issue with the mode's
-[`label`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-does the same, once config gives the mode one, such as
-`[modes.coordinate] label = "epic"`.
+`shoal start --mode coordinate --issue 42` assigns the parent issue to
+a chat. The coordinator checks [sub-issues](issues.md#sub-issues-of-an-issue)
+with `shoal status i42/i` and tells you which need planning. You start
+those plan chats.
 
-The agent:
-
-1. lists the sub-issues with `shoal status i<n>/i`, after recording any the
-   issue names another way, such as in its comments, with
-   [`shoal issue edit --add-sub-issue`](issues.md#sub-issues-of-an-issue);
-2. tells you which sub-issues need a plan and leaves their plan chats to you
-3. starts each sub-issue whose plan is settled with `shoal start --issue`
-4. orders work with [blockers](queue.md#blockers) and starts children from
-   the default branch unless the
-   [plan calls for stacking](../design/modes.md#the-coordinate-mode)
-5. answers its children's threads and approvals, passes on what it cannot
-   decide, and tells you when a PR waits for you;
-6. comments on the issue once every sub-issue is closed, closes it, and runs
-   `shoal done`.
-
-It does none of the code work itself.
+For settled work, the coordinator starts child agents and orders work
+with [blockers](queue.md#blockers). Children start from the default
+branch unless the [plan calls for stacking](../design/modes.md#the-coordinate-mode).
+The coordinator handles threads and approvals, flags PRs needing you
+and closes the parent after its children finish.
 
 ## Scoped workspace commands
 
-A process that carries a Shoal scope token is confined to its own worktree for
-`status`, `diff`, `setup` and resources. It may still run
-these on its own workspace: PR watches, merge acknowledgements, `send`,
-`alert list`, `thread`, `ready`, `stop --processes`, `stop --leftovers`,
-`internal agent-state`, `internal turn-failed` and `internal turn-interrupted`.
-
-A scoped process reads the effective configuration of its own workspace and
-its space's repository. It makes the daemon reread it with `config reload`, but
-cannot change it.
-
-A scoped process cannot:
-
-- `merge` without [approval](branches.md#approval-of-an-agents-merge);
-- reach spaces outside its scope;
-- create spaces other than below the spaces its scope reaches;
-- remove spaces other than those below its own without holds;
-- read alerts;
-- administer repositories or the daemon service.
+Commands run with the calling space's permissions, even when targeting
+a child. Check the [scope rules](../design/permissions.md#scope) and
+[permitted actions](#permitted-actions) when a command is refused.
+Access outside the subtree depends on `read_any_space` and
+`control_any_space`.
 
 Nested commands keep the scope. A command whose ancestor carries scope for the
 same state directory gets the CLI's scoped refusals even after the token is

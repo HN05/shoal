@@ -1,353 +1,144 @@
 # Agent stops and restores
 
-This file covers how agents stop, sleep, restore, restart and are interrupted,
-and the recovery records that carry them. [Overload protection and
-stops](../reference/load.md) and [Sleep](../reference/sleep.md) say what each
-command does; this file gives the reasons.
+Preserve the user's intent across three independent events. A turn can
+end while its agent runs, an agent can stop while its wrapper waits, and
+the daemon can restart while both survive. For commands see
+[Sleep](../reference/sleep.md) and [protection stops](../reference/load.md).
 
 ## Asleep and stopped
 
-An agent Shoal stopped on its own, and will bring back on its own, is asleep.
-An agent that waits for `shoal resume` is stopped. The two states let the user
-tell an agent that comes back from one that needs them.
-
-Only the user's choice leaves an agent stopped: `shoal stop`, or the agent
-exiting with a status of its own. The agent of a removed or converted space is
-stopped too. Every other end puts it to sleep, since the agent did not choose
-it: protection, idle and blocked stops, making room, a signal Shoal did not
-send, including the OOM killer's SIGKILL, and its machine crashing, losing
-power or never waking from a suspend.
-
-The signals from outside are SIGHUP, SIGTERM and SIGKILL. SIGINT and SIGQUIT,
-which the keys of the agent's terminal send, are the user's choice, and a
-crash signal such as SIGSEGV is the agent's own end, as an exit status is:
-restoring an agent that crashes would only crash it again.
-
-A SIGKILL counts only when it kills the agent itself. The OOM killer may kill
-one of its children, such as a compiler, and the agent keeps running; if it
-then exits, that exit is its own.
-
-Each stop records its cause on the agent's `agent_stopped` event and in the
-daemon's log, so a missed wake can be traced to the stop before it.
-
-A stop that lasts until `shoal resume` stops the spaces below first. A parent
-may sleep before its children, since their reports wake it.
-
-The asleep state belongs to the restore. The restore keeps why the agent
-sleeps, so lists, status and the inbox read it without the recovery records.
-An agent that nothing will wake sleeps too, since the user wakes it with
-`shoal attach` or Enter on its sleep screen.
+An asleep agent has a pending restore. A stopped agent needs an explicit
+resume. Stop descendants first for a manual stop. A sleeping parent can
+leave children running because their reports can wake it.
 
 ### Why an agent stopped
 
-Every stop names its cause, one value of a closed set, `EndCause`. A cause
-carries the details its text shows, such as the threshold and free space of
-a disk space stop, and no code decides on them. Lists, status, `shoal log`
-and the wrapper show a cause as text, and nothing records that text.
+Carry `EndCause` through the stop request, saved agent, restore and log.
+Render it for people at the edge. Never parse the displayed reason.
+A cancelled restore records the cancellation so the next reader knows
+why automatic recovery ended.
 
-The cause is recorded wherever the stop is: on a protection stop's row, on a
-restore Shoal queued on its own, in the recovery record or last session the
-stop saves, and with it on the space's saved-agent record, and on the
-`agent_stopped` event. The daemon sends it to the wrapper in the stop, and the
-wrapper saves it with the agent. A signal or the OOM killer's end is the
-wrapper's own cause, which it saves the same way.
-
-When a stop, `shoal done` or a hand-over to another machine cancels a restore
-the agent queue holds, the agent's recovery record names that cancellation as
-its cause from then on, since the agent stays stopped for it.
-
-What wakes an asleep agent is never recorded. It follows from the cause,
-from whether the agent stopped between turns and from whether recovery's
-healthy readings hold its restore back: a load stop mid-turn waits for
-healthy readings, a disk space stop for its threshold, and any stop between
-turns for an update. Its OOM kills add their backoff.
+Distinguish external loss from a deliberate exit or a repeatable crash.
+SIGHUP, SIGTERM and SIGKILL can trigger recovery. Respect a host's
+[confirmation of closure](terminals.md#closing-blocks-and-sessions),
+terminal interrupts, exit statuses and crash signals. A killed compiler
+alone says nothing about whether its agent should restart.
 
 ## Recovery records
 
-Before it delivers a stop, the daemon saves a minimal recovery record with the
-stop's cause. A wrapper lost after that still leaves the handoff. A record
-that fails to save warns, and protection stays on.
+Only the daemon writes saved work. Record the session ID with each hook
+report and preserve the agent, mode, permission overrides and place while
+it runs. That leaves enough information to reconcile an unreported exit
+once the processes are proven gone. Leave ambiguous exits for manual
+resume because the user may have quit.
 
-A load or disk stop that the store cannot record, as on a full disk, still
-stops the agent. It stops it as `shoal stop` does and leaves it for
-`shoal resume`.
-
-A record names the stop's stage. The daemon saves `stopping` before it
-delivers a stop, and `stopped` once the wrapper reports that the agent
-stopped. A wrapper that reattaches holding its agent paused reports that
-too, since the previous daemon may have gone before it heard the pause.
-
-A saved record stands for unfinished work until a restore uses it or the user
-discards it. Records persist across daemon restarts, so manual recovery does
-too.
-
-Stop and exit alerts carry the stop's cause and the way back. They tell an
-automatic restore from manual recovery, and both from a missing record.
+Save `stopping` before sending the stop. Advance to `stopped` when the
+wrapper confirms the pause, including on reattachment. If storage fails,
+warn and keep protection active. Even a full disk must not prevent a
+protective stop. A stop without a durable protection record can require
+manual recovery.
 
 ### Where saved agents are recorded
 
-The store keeps what each space saved for `shoal resume`: a record for each
-stopped agent, [last session](#last-sessions) and stopped command, keyed by
-its execution. A record's stage moves from `stopping` to `stopped`, or to a
-last session, as its kind's lifecycle allows. A space's records go with it,
-and the release of a restore's claim clears the claim from the record it
-held. The agent tool's own transcripts stay in its files.
-
-Only the daemon writes these records, so each decision about a saved agent
-reads one transaction. The wrapper reports its pause, the end of the session
-it waits in and a command a pause stopped over its connection. The daemon
-saves what each report says, and answers a pause with what restores the
-agent. `Control::Resume` carries the record the wrapper restores from.
-
-The daemon records the agent, its mode, narrowing, place and session as the
-agent runs. A wrapper that cannot reach the daemon therefore saves nothing:
-once its processes are proven stopped, reconciliation saves an agent whose
-wrapper ended unreported. It leaves that agent for `shoal resume`, since its
-user may have quit it.
-
-The session each running agent's hooks report is recorded in the transaction
-that records the report. A restored agent carries the session of the record
-it restores until its hooks report one.
-
-A restore's start forgets the records it takes in the transaction that
-records the start. `shoal resume` asks the daemon to claim the agent it
-restores, which [claims](daemon.md#claims) record in the store. The claim
-lasts until the restored agent starts, the restore releases it, the process
-that took it ends, or the daemon starts. A wrapper that restores in place
-holds its claim until its execution goes. A start whose caller may restore
-the space also takes what no claim holds, as once a daemon restart or its
-resume's end released the claim: the first start takes it, and another
-naming it is refused.
+Key saved agents, last sessions and stopped commands by execution in the
+space. Keep transcripts in the tool's files. A restore [claims](daemon.md#claims)
+its saved work and consumes it atomically with registration. A failed
+attempt must leave work recoverable. Release abandoned claims on caller
+exit or daemon startup and reject a second start for a consumed record.
 
 ### What restores a saved agent
 
-What brings a stopped agent back besides `shoal resume` is a decision of the
-daemon, over the stop's cause and whether the agent restores without the
-user. Its waiting wrapper restores an agent protection stopped to restore.
-The agent queue restores one a signal or a shutdown ended, which needs no
-user but has no wrapper left. A hangup counts as such a signal unless the
-host confirms that the user closed the place, as
-[Closing blocks and sessions](terminals.md#closing-blocks-and-sessions)
-describes. A Rex block that its server restored carries that restore out
-itself, as [Restored blocks](terminals.md#restored-blocks) says. Otherwise
-the user restores it. A wrapper whose session ends while it waits leaves
-the restore to the agent queue.
+Prefer the waiting wrapper when it can resume in place. If its terminal
+disappears, the queue can restore elsewhere. A restored
+[Rex block](terminals.md#restored-blocks) handles its own restore.
+The daemon decides which path owns recovery so two wrappers cannot resume
+the same agent.
 
 ## Automatic restore
 
-The queue holds restores while an update reserves their workspace, including
-a [build output reset](repositories.md#resetting-outputs). If the
-update starts after admission, the wrapper waits for the reservation to
-end before it verifies the worktree.
-
-An agent restores on its own once load and disk space have recovered. This
-holds for the built-in Codex and Claude Code resume commands, and for another
-agent once its resume command is configured. Restores wait in the
-[agent queue](queue.md), which decides what each waits for.
-
-An agent stopped between turns has nothing to do until an update arrives for
-it. That update restores it, and until then its restore holds no heavy slot.
-Once the update has come, the restore still waits for a slot or room for its
-load, as a launch does, and status names that hold instead of the update.
+Derive the wait from the cause, turn state and current conditions.
+A stop between turns normally waits for an update without occupying a
+heavy slot. A mid-turn protection stop waits for load or disk recovery.
+An update makes work due but does not guarantee [admission](queue.md).
+Hold restores during [workspace updates](repositories.md#resetting-outputs).
+If a reservation races admission, wait before verifying the worktree.
 
 ### OOM kills
 
-An agent the OOM killer ended comes back without the user, but not into the
-pressure that killed it. Its restore waits for memory to recover, as one
-memory protection stopped does, besides the update one killed between turns
-waits for. A kill again before the agent finishes a turn makes each further
-restore also wait out a delay: 5, 10, 20 and 40 minutes, doubling up to 2
-hours. A finished turn resets it. The values are built in: the backoff only
-spaces the retries of an agent that keeps running out of memory, and nothing
-gives up on it or asks the user to act. `shoal resume` restores it at once.
-
-A woken agent reports no idle turn until it has worked one. It thus never
-sleeps again before it acts on what woke it.
+Require memory recovery after an OOM kill. Repeated kills without a
+completed turn add a delay starting at five minutes and doubling to two
+hours. A completed turn resets it. This avoids a restart loop without
+abandoning work. A newly woken agent must work a turn before sleeping
+for idleness again.
 
 ### Done spaces
 
-A done assignment needs no agent, so only a resume that names a done space
-restores its agent. Such a resume says the work is not finished, so it
-[withdraws the completion](../reference/load.md#done-spaces), whichever wrapper
-restores the agent. Shoal's own restores and restarts say nothing of the work,
-so they keep it.
+An explicit resume naming a done space
+[withdraws completion](../reference/load.md#done-spaces). Automatic
+recovery and restarts preserve it. Distinguish a new idle stop after
+completion from a pending restore cancelled by completion.
 
 ## What a restored agent is told
 
-A restore of an agent stopped mid-turn, or whose turn is unknown, prompts it to
-continue its unfinished assignment. The prompt says when and why it stopped,
-and that its subagents and background commands ended. Every stop that saves an
-agent records when and why, and a last session keeps it. An agent the OOM
-killer ended is told so between turns too, so that it can use less memory.
+Prompt for continuation only after a mid-turn or unknown stop. Include
+when and why it stopped and what background work ended. Report OOM even
+between turns so the agent can adjust. Treat an interrupted turn as ended.
+For a blocked space, explain remaining blockers alongside a waking alert
+or tell the agent what cleared.
 
-An agent that stopped or exited on its own between turns is not told to
-continue. Its session opens with only the handoff it needs, with the wake
-prompt that carries the updates that wait for it, or with no prompt. It
-then waits.
-
-A turn that an interrupt ended counts as ended, since the user or a coordinator
-chose to end it. Claude Code reports the user's own interrupt through its
-`Interrupt` hook.
-
-A blocked agent that an alert restores is told, with that alert, that its
-space is still blocked and on what, so that it answers the alert and drops a
-blocker that no longer applies rather than resume its own work. One restored
-once nothing blocks it is told what cleared.
-
-A restore that resumes a session never replays the original task prompt.
-Commands the user ran with `shoal run` save their arguments. A restore reports
-them once, as the restored agent's first prompt or else to the user, and never
-reruns them: replaying an arbitrary command is not known to be safe.
+Never replay an arbitrary stopped command. Report its arguments once to
+the restored agent or user. A resumed session already has the original
+task, so deliver only the handoff and pending updates.
 
 ### Which session restores
 
-Built-in agents resume the session ID their hooks report. The workspace's
-latest session may belong to another agent.
+Use the session ID reported by that execution. A space's latest session
+may belong to another agent. Carry the ID through a restore until a new
+report replaces it so another early stop cannot lose it.
 
-A restored agent carries the session of the record it restores until its hooks
-report one, with how its space changed since, such as a conversion. A restore
-that exits or stops before its first report thus leaves that session to
-resume.
-
-A session whose transcript this machine lacks cannot resume, as when its agent
-stopped before its tool saved it. Its restore starts a new session instead, as
-the agent's first launch did: in its mode, on the first issue its space was
-assigned. A wrapper that waits to restore such an agent runs its first launch
-again, first message included. Alerts that arrived since reach it as they
-reach a first launch: through that message's prompt hook, or, at an empty
-prompt, through the wrapper's [wake prompt](coordination.md#wake-prompts).
-Where Shoal cannot find the tool's files, or finds no session directory of the
-tool, it cannot tell, and the restore resumes the session it saved.
+If a local transcript is known to be missing, launch afresh with the
+mode and initial subject. Deliver pending alerts through the prompt hook
+or [wake prompt](coordination.md#wake-prompts). If the tool's directory
+cannot be located, try the saved session. ACP has its own
+[resume protocol](agents.md#acp-agents).
 
 ## Waiting wrappers
 
-A wrapper that waits for its agent's restore stays tracked. It reattaches as a
-running command does, so a daemon restart or crash hands the wait to the next
-daemon instead of cancelling the restore.
+Keep a waiting wrapper tracked across daemon restarts. A daemon
+update waits for any outstanding stop to finish and for any admitted
+restore to start its agent. It cannot wait for queue admission itself,
+which may depend on a future message.
 
-A daemon update waits for a stop, and for a restore from its admission until
-the agent starts. The daemon reads a stop from the records: the agent's
-record, saved before the stop reached its wrapper, awaits the wrapper's pause. It does not wait while the restore waits in the agent queue,
-which may last indefinitely, such as for an update or for a heavy slot the
-machine never frees. That wrapper reattaches to the updated daemon.
-
-### The user asks for the agent
-
-Each of these is the user asking for the agent. Each uses the waiting wrapper's
-queued restore instead of refusing the agent as running or starting a second
-execution beside it.
-
-- `shoal resume` of an agent whose wrapper waits. The restore then waits only
-  for a heavy slot.
-- Enter on the sleep screen, which the waiting wrapper's session shows under
-  what the agent last showed. The wrapper asks over its own connection, which
-  only that execution's wrapper holds, so a scope token it inherited does not
-  decide it.
-- `shoal attach`, which wakes the agent whatever the limits and rank. Its
-  pickers offer the workspace and that session as stopped. With a session
-  showing the agent, it starts the restore and attaches once the agent runs,
-  under every place recorded for it. Without such a session, it starts the
-  restore the asleep agent waits for. Without any session left, it restores a
-  stopped agent as `shoal resume --now` does, through that restore. A restore
-  the daemon starts before the attach asks it to is one the attach waits for.
-
-## The daemon owns resumes
-
-A resume request names a space. That space's daemon decides the resume, carries
-it out and answers with one outcome once it acted or queued. It does one of
-these:
-
-- It continues a turn an interrupt ended with a message that wakes the agent.
-  The agent's own wrapper types the prompt in its terminal, as for any message,
-  so the daemon writes to no terminal.
-- It queues a failed launch again.
-- It queues the restores of what a stop saved, or starts them at once for
-  `--now`.
-
-The CLI keeps only what needs the caller's terminal, `--focus`. No queue entry
-or execution of another space thus crosses a resume. A discard is one request
-naming a space in the same way.
+Reuse the pending restore for resume, attach and Enter on the sleep
+screen. Accept Enter over the wrapper's own connection. The space's
+daemon also handles failed launches and interrupted turns on resume.
+Only terminal work such as focus belongs in the CLI.
 
 ## Idle sleep
 
-An idle heavy agent, a workspace's or a chat's, sleeps once it has waited for
-the user. Shoal stops it as protection stops an agent between turns. An update
-restores it even when its assignment is done, since Shoal rather than the agent
-ended it. Load plays no part, so the recovery policy does not apply.
-
-The user working with an agent keeps it running, not its prompt cache. A
-session's second request misses the cache, whichever process sends it. Every
-later one reads the whole history, the first after a resume included. Stopping
-and restoring an agent thus costs no cache that keeping it would save.
-
-A light agent uses too little of the machine to be worth a restore. It never
-sleeps for being idle, and ordinary `shoal sleep` ends its idle wakes.
-
-An idle stop alerts the coordinator, or the user, only when nothing its space
-waits on will restore the agent. Shoal undoes the others on its own, so an
-alert for each would wake the coordinator for nothing. Delivering them at its
-next turn instead would fill its unread alerts, since each names its own
-execution and none collapse. The space's log and `shoal list` show every
-sleep. [Agent stops and exits](../reference/alerts.md#agent-stops-and-exits)
-says which stops and exits alert.
-
-### Updates due soon
-
-An idle agent's sleep waits while an update its space waits for is predicted
-within five minutes, as [Updates due soon](../reference/sleep.md#updates-due-soon)
-lists. A restore costs a process start and a session resume, which a few
-minutes of an idle agent's memory do not repay. The hold is fixed, since no
-user setting would tune that trade better.
-
-The predictions read what admission already predicts: each command's and CI
-job key's expected duration, and the booking of the build that waits for
-memory. Only the CI jobs this machine's runner knows count, since only those
-carry a start and a key Shoal measures. A wait Shoal cannot predict holds
-nothing, so an agent that waits for a review sleeps as before.
-
-The hold covers only idle sleep. A blocked space's agent receives its updates
-only once the space clears, so an update would not restore it. Making room and
-protection still stop a held agent, since short memory outranks the cost of a
-restore. `shoal sleep` says the agent has nothing to do, so it sleeps.
-`shoal-agents`' `control::due_updates` makes the decision.
+Base the wait on the user's activity. A resumed session can reuse the
+same cached history, so keeping the process alive saves no prompt cache.
+Keep light agents running because restoring them saves little. Log each
+idle stop but avoid waking a coordinator for one that pending work will
+undo. See [idle sleep](../reference/sleep.md#idle-sleep) for thresholds.
 
 ### Interaction
 
-[Interaction](../reference/sleep.md#interaction) is what the user does with an
-agent. The daemon tells it by the unscoped caller, from whatever machine or
-device it came.
+Count user actions across machines. Exclude automation and keys Shoal
+types, or an agent could keep itself engaged indefinitely. A visible
+terminal alone gives no evidence of interaction.
 
-The wrapper finds a key the agent reads by its terminal's access time. Reading
-a key moves it, and the agent's output does not. The keys Shoal types itself
-do not count, and Shoal reports them before it types.
+### Updates due soon
 
-Updates, Shoal's and a coordinator's messages, idle wakes and what Shoal or a
-coordinator starts are not interaction. Nor is a terminal that shows the
-agent, since a user may attach and walk away.
-
-### How long an idle agent waits
-
-An agent the user is not [engaged](../reference/sleep.md#engagement) with
-sleeps after a floor of seconds. The floor lets hooks settle and a follow-up
-turn start. A turn whose wait passes without the user ends their engagement,
-so later turns that updates start wait only the floor.
-
-An agent the user is engaged with waits twice their
-[reply time](../reference/sleep.md#reply-time). The reply time counts to the
-user's first key after a turn, not their prompt, so that reading counts. Each
-turn counts at most the longest wait, so one return after hours does not
-decide the waits after it.
+A near-term build or CI result can make a stop and restore wasteful.
+Use measured durations and admission estimates. Ignore expired estimates
+so an overdue job cannot keep an agent awake forever.
 
 ### Making room
 
-Queued work may put an idle agent to sleep before its wait ends. It may do so
-too where `[sleep]` keeps idle agents running. Work of a higher rank puts one
-to sleep for its memory, as [the target set](queue.md#the-target-set) decides.
-Work that needs a heavy slot takes the lowest rank and priority first, never
-above the entry's priority.
-
-It never takes an agent the user is engaged with, since nothing overrides an
-engaged user. Nor does it take a light one, which frees too little.
+Treat [displacement](../reference/sleep.md#making-room) separately from
+the idle timeout. Disabling idle sleep leaves capacity protection in
+place. Check eligibility again before stopping an agent.
 
 ## Tools Shoal refuses
 
@@ -367,8 +158,9 @@ when the model reaches for it.
   `shoal ready`, and has the agent end its turn. The question then reaches the
   coordinator, the inbox and Quay as a thread.
 
-Shoal refuses neither plan mode tool. It starts no agent in plan mode, and
-`ExitPlanMode` is the only way out of a plan mode the user chose.
+Claude Code's own plan mode is separate from Shoal's planning chat.
+Keep both of Claude Code's plan tools available so a user who enters
+that mode can still leave it through `ExitPlanMode`.
 
 ## Timers and `shoal sleep`
 
@@ -397,103 +189,41 @@ timer each turn, so Shoal parses no recurring schedule.
 
 ## Turn state and stop races
 
-A space's reported turn state counts the turns its agent starts. The count
-continues for a restored agent or another execution.
-
-A protection stop is recorded by execution. The record lasts until the agent
-runs again or its restore is cancelled.
-
-A stop chosen between turns and a report that starts a turn can race. Each
-decides in one transaction, so whichever commits first wins:
-
-- The stop records itself only while the agent is still idle in the turn it
-  was chosen in.
-- A report that starts a turn records none once a stop is recorded. It leaves
-  its update for the restore.
-
-The stop reaches the wrapper only after its record commits.
-
-A workspace with several agents keeps the turn of the one that reported last.
-The others' turns are unknown, which counts as working.
+Choose an idle stop against a specific turn number. Recheck that turn
+and idleness in the transaction recording the stop. If a new turn won,
+abandon the stop. If the stop won, leave the update for the restore.
+Deliver the stop only after commit. Unknown turn state counts as working.
 
 ## Execution phases
 
-An execution's record names its phase, so a daemon restart reads how far its
-stop and its exit got:
+| Phase | What recovery can rely on |
+|---|---|
+| `running` | A wrapper reports for the execution. |
+| `stopping` | The recorded request can be sent again. |
+| `finished`, `stopping_survivors`, `verifying` | The wrapper reported exit. Cleanup and proof of process death precede completion. |
+| `unknown` | No wrapper currently reports. The record alone authorizes no signal. |
 
-- `running`: a wrapper reports for it.
-- `stopping`: the daemon asked its wrapper to stop. The stop's request, with
-  its cause and what it saves, is recorded with this phase before the
-  wrapper hears of it, and stays until the execution's record goes.
-- `finished`, `stopping_survivors` and `verifying`: the wrapper reported its
-  exit, and the daemon begins to record it, stops what the command left
-  behind and scans for survivors, in turn. A stop that times out names the
-  step it waited on.
-- `unknown`: no wrapper reports for it.
-
-A starting daemon marks every other phase unknown, since no wrapper reports
-for it yet. A wrapper that reattaches returns to `stopping` when a stop
-request is recorded, and the daemon asks it again to stop, since the
-previous daemon may have gone before its stop arrived. A wrapper that
-already reported its exit ignores that stop and reports the exit again.
-Any other wrapper returns to `running`.
-
-The daemon records a reattached wrapper's exit as a stop's when the wrapper
-saved its agent as stopped, which shows a stop reached it, such as a
-restart's, which records no request. Otherwise the exit is the agent's own,
-which keeps its session for `shoal resume`.
-
-A shutdown records no stop for a wrapper that detaches to reattach, so the
-next daemon leaves it running. A wrapper that stops with the daemon, as
-setup's and merge's do, is recorded as such when it registers, and an exit
-waits while one is connected.
+Start a new daemon with executions unknown. Reattachment restores the
+connection. Resend an outstanding stop. A wrapper already exiting ignores
+it and repeats its exit report. A saved pause proves a stop arrived.
+A wrapper detached for an upgrade can keep running without a stop request.
 
 ### One decision per event
 
-One pure decision, in `crates/shoal-agents/src/executions/decide.rs`, makes
-each move of a connected execution. Its events are the wrapper's reports,
-the daemon's stops, a reload of the overload policy, the wrapper's
-disconnect, and the result of each step it started. It decides from where
-the connection stands, what the execution's records held as the event
-arrived, read in one transaction, and the event. It returns where the
-connection stands next and the steps to run: controls to send the wrapper,
-operations, such as saving the paused agent, and a wait, such as the agent
-queue's admission.
-
-The connection only reads the next event, has the decision decide it and
-runs its steps. A step's result arrives as the next event. The wait of a
-[waiting wrapper](#waiting-wrappers) is the same loop: the proof that the
-agent's processes stopped, its place in the queue, its admission, a wake
-and a restart's settlement each arrive as an event.
-
-The connection keeps where it stands in memory. A wrapper that reattaches
-says whether it waits for its restore, and the record keeps the stop the
-previous daemon asked, so the next daemon's connection starts where the
-previous one stood.
+Keep connected transitions in [`decide`](../../crates/shoal-agents/src/executions/decide.rs).
+Read records in one transaction. Combine them with connection state and
+the event to return the next state and ordered steps. Feed each result
+back as an event, including waits for process death and admission.
+Reconstruct transient state from the wrapper's report and durable stop
+request after reconnect.
 
 ### The exit
 
-The end of a connected execution is one more decision, in
-`crates/shoal-agents/src/executions/decide/exit.rs`. Before it, the
-connection stops what the command left running, then scans for survivors,
-recording `stopping_survivors` and `verifying` before each starts. The
-scan's result and what one transaction reads decide the end: the
-execution's records, the space's completion and whether the space takes a
-queued restore. The decision says whether the agent stopped, exited or
-failed its restore, and which event, last session, requeue or new wrapper
-follows.
-
-That transaction records the decision with the execution's completion and
-its alert: a failed restore's that is queued again, or else the stop's or
-exit's. Once it commits, the connection acknowledges the wrapper, starts a
-restart's new wrapper and runs the exit hook. A restart that goes on in a new wrapper
-restores the agent itself, so its failed restore is not queued again.
-
-A daemon that stops in a completion step leaves the end unrecorded. The
-next daemon marks the execution unknown. Its wrapper, which no daemon
-acknowledged, reattaches and reports its exit again, and the new daemon
-takes the steps again, each safe to repeat. A daemon that stops after the
-commit leaves the alerts recorded.
+Record cleanup phases before stopping survivors and scanning. Commit the
+outcome, completion and alert together before acknowledging the wrapper,
+starting a replacement or running exit hooks. A crash before commit can
+repeat cleanup. A crash after commit must leave the alert intact. A
+restart launching its own replacement must not also requeue a restore.
 
 ## Unknown executions
 
@@ -537,159 +267,49 @@ of its processes survives. It rechecks a live wrapper when that wrapper exits.
 
 ## Manual stop
 
-`shoal stop` ends connected tracked executions through their wrappers. It keeps
-work and leases. It means the user wants the agents down until they resume
-them. Each stopped agent of the workspace whose execution ended thus becomes a
-last session, including one a signal or protection stopped before. To take
-agents down briefly, the user runs `shoal restart`.
-
-The daemon saves the agent's recovery record as for any stop, and converts it
-into a last session once the stop finishes. `shoal repo move` stops agents as
-`shoal stop` does but leaves them stopped work, since it starts that work
-again after the move.
-
-A launch that waits or starts in the agent queue for the workspace has no
-session to save. A manual stop cancels it before it stops anything, and reports
-it. It cancels it under the queue gate, so admission cannot start it after. An
-agent whose start the stop cancelled finds it gone when it registers, which
-also takes the gate.
+Cancel pending launches under the same gate as registration so a start
+cannot slip past the stop. Save recovery data until the wrapper confirms
+the stop, then keep a last session. Repository moves keep stopped work
+instead because the move will restart it.
 
 ## Last sessions
 
-An agent that exits on its own before its assignment is done leaves a last
-session for `shoal resume` instead of stopped work. The user may have quit it
-on purpose. A last session thus takes no heavy slot and keeps nothing from
-cleanup. It comes back only when `shoal resume` names its space or `--all`
-queues it.
-
-An exit that crosses a stop keeps a last session too. A wrapper whose command
-already exited ignores the stop and saves nothing for it. The daemon counts
-an exit as the stop's only once the wrapper saved its agent as stopped.
-
-A workspace keeps one last session per agent, so resuming several agents that
-stopped together restores each. A new agent replaces them, since the user moved
-on. A restored agent consumes only its own, which its wrapper names when it
-registers.
+A voluntary exit before completion leaves a last session. It reserves no
+heavy slot and does not prevent cleanup. If exit races a stop, require
+a saved pause to classify it as stopped work. A restore consumes its own
+last session. Starting a replacement supersedes previous sessions.
 
 ## Restart
 
-`shoal restart` starts each agent in a new wrapper. The new wrapper runs in a
-new process tree, so a restart recovers an agent whose wrapper's tree broke,
-such as one that lost access to an external volume.
-
-The daemon restarts an agent in these steps:
-
-1. It sends the stop protection sends, with the reason
-   `restarted by shoal restart`, and keeps the agent for recovery whatever the
-   overload policy.
-2. Once the agent's processes are proven stopped, it cancels the wrapper's
-   restore. Every release's wrapper finishes on that and keeps the agent's
-   record. The record becomes no last session, and its end sends no exit
-   alert.
-3. It records the record's restore as admitted. It starts it through the queue
-   start worker as `shoal resume --now` does, in the terminal host of the
-   agent's recorded place.
-
-The record keeps the agent's slot until the admitted restore takes it over. A
-restart thus neither queues behind launches nor loses the slot to them.
-
-A start that fails, or leaves the queue before the agent registers, fails the
-restart. A stop or completion that cancels the workspace's restores cancels
-the restart, under the queue gate the restart records its start under. Either
-way, the record stays for `shoal resume`.
-
-The restart follows the agent to the execution the new wrapper registers, with
-the runs that asked for it. That execution answers them once the agent starts,
-with the place it registered, so a run names where the agent runs now.
-
-`--in-place` restarts through the same wrapper, which keeps the agent in its
-terminal. The daemon resumes the agent once its processes are proven stopped,
-outside the agent queue.
-
-A chat's agent restarts through the same path.
+Default to a new wrapper so the agent gets a fresh process tree. Save the
+agent, prove its processes stopped, then cancel the old wrapper's restore.
+Transfer its slot to an admitted start through the queue. Keep recovery
+data for `shoal resume` if registration fails or cancellation wins.
+With `--in-place`, resume in the same wrapper after the same proof.
 
 ### The daemon owns restarts
 
-A restart request names a space, and the daemon picks its agent. The daemon
-answers once it restarted the agent, recorded the restart for later, or
-skipped it. A skip says why, such as a protection stop that
-`shoal queue start` ends at once.
+Persist the target, options, requester and step as a space
+[operation](daemon.md#operations-recorded-in-the-store). Check an agent
+filter on the owning machine to avoid acting on stale listings. Keep
+only waiting requests in memory. Route failures to the requester or user
+if no request remains to answer.
 
-A request may also name the agent, as `shoal restart --agent` does. The
-daemon of the space's machine applies that filter to the agent it picks. When
-the space runs another agent, or none, the daemon answers that the agent is
-absent and leaves the space's agent and its recorded restart alone. The
-command reports an absent agent only for a space the user named. Without
-names, it asks only the spaces whose listed agents, or whose machine's last
-report, may run the named agent.
+The [restart model](../../crates/shoal-agents/specs/restarts.qnt) covers
+these boundaries.
 
-Every restart is an [operation](daemon.md#operations-recorded-in-the-store)
-of the agents on its space, which records the agent it is for, how it
-restarts, its permission change and who asked. It thus outlives the request
-and the daemon. The watcher of turn ends that conversions use acts on a
-restart that waits for the agent's turn to end or for its place in the
-machine's line of sequential restarts. A failure with no request left to
-answer reaches the coordinator that asked, or else the user.
+- `waiting` can still be cancelled before work begins.
+- Record `begun` before sending the stop. Retry if a wrapper reattaches
+  still running without having received it.
+- At `settled` the wrapper has taken the restart options. Until then a
+  newer request can replace timing and method and merge permissions by
+  key. After settlement it must wait for the agent to run.
+- `renewing` identifies the replacement launch so recovery can finish
+  the handoff even if the old wrapper exited.
+- `resumed` records the options applied in place or at registration.
 
-The record names the step the restart stands at, written in the
-transaction of that step:
-
-- `waiting`: it waits for the agent's turn to end, for its place in the line
-  or for the restart under way.
-- `begun`: the daemon recorded it before it stopped the agent, at once or
-  when the watcher acts on it.
-- `settled`: the agent's wrapper took how, and with what permissions, it
-  starts the agent.
-- `renewing`: the wrapper finished, and a new wrapper starts the agent. The
-  record names the agent, and the agent queue entry that starts the new
-  wrapper once the daemon admits it.
-- `resumed`: the wrapper resumed the agent in place, or the new wrapper
-  registered it, applying the restart's options.
-
-The restart ends once the agent runs, or when it fails or a stop cancels it.
-While it waits for the stopped agent's processes, its record says what keeps
-them from being proven ended, which a request that joins it hears at once.
-
-The record outlives the daemon, which keeps in memory only the requests that
-wait for a restart. A daemon that takes over carries the restart out from its
-record. A wrapper that reattaches waiting to restore the agent continues the
-restart at its step. One that reattaches still running the agent, without the
-stop, lets the restart begin again. A restart whose wrapper finished before
-the previous daemon started the new wrapper gets one from the next.
-
-`crates/shoal-agents/specs/restarts.qnt` models these steps across daemon
-restarts, with the execution they act on and what the agent's stops save.
-
-Lists, status and `shoal restart --cancel` take only a restart not begun yet.
-
-### A newer restart
-
-A newer request supersedes the earlier one as if that ran to its end first.
-Permission changes merge key by key, the newer winning. When and how come from
-the newer.
-
-A restart under way takes the newer request into its record until its wrapper
-settles how, and with what permissions, it starts the agent. After that, the
-daemon records the newer one, and it runs once the agent does.
-
-An agent between its wrappers is listed as the execution it ran as. One a new
-wrapper runs is listed with the executions it ran as.
-
-### Restarts together or in sequence
-
-The daemon restarts agents together by default. `--sequential` spreads the
-load of starting them through the machine's line. The next starts once the
-restarted agent runs, and at least the admission stagger after the previous
-start.
-
-### Agents a restart leaves
-
-Agents without a restore command, and executions whose wrapper is gone, are
-left to `shoal stop` and `shoal resume`.
-
-A restart that cannot start the agent leaves its record for `shoal resume`. It
-names the space whose process asked for it, which may then resume the agent as
-after its own `shoal stop`.
+Sequential restarts wait for the previous agent to run and respect the
+machine's admission stagger.
 
 ## Wrapper upgrades
 
@@ -712,20 +332,11 @@ them.
 
 ## Interrupt
 
-`shoal interrupt` redirects an agent without stopping it. The agent's
-own interrupt key cancels its turn. The agent keeps its process, background
-shells and subagents, which a stop and resume would end and start again.
+End the turn while keeping the agent, shells and subagents alive. The
+owning daemon uses the integration's interrupt key through the terminal
+host or sends an [ACP control](agents.md#acp-agents).
 
-The daemon of the machine the agent runs on types the key through the
-terminal host of the place it recorded for the agent, a workspace's or a
-chat's. A client driving Shoal thus need not know each agent's key or each
-host, and the CLI interrupts a space on another machine through the hub. The
-request names only the space, and that daemon picks its running turns. The
-daemon records the turn's end. Claude Code's `Interrupt` hook reports the end
-of any interrupted turn, the user's own included.
-
-The daemon keeps the interruption with the turn state the agent reported until
-a turn starts or ends again. Only Shoal's own interrupt records it. A hook's
-report leaves it as it was, so a turn the user ended in the agent's terminal
-gets no typed wake prompt while the user may be typing there. `shoal resume` continues the interrupted turn, as
-it continues stopped work, so a client pairs one command with each.
+Remember a Shoal interrupt until the next turn starts or ends so resume
+can continue it. A hook can report a user's own interrupt without setting
+that flag. Injecting a wake prompt then could collide with what the user
+is typing.

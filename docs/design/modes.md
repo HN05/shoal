@@ -1,166 +1,57 @@
 # Modes and guidance
 
-This file covers modes, the guidance agents receive, the plan, coordinate and
-configure modes, and the skills Shoal installs.
-[Modes and permissions](../reference/modes.md) says what each mode and rule
-does, and the
-[configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-how to configure them.
+A mode binds the kind of space to the guidance and default permissions
+for a job. Keep that decision independent of the [agent tool](agents.md).
+The [mode reference](../reference/modes.md) lists built-ins and overrides.
 
 ## Modes
 
-### One command for every start
+Settle the mode in the daemon so terminals, triggers and apps agree.
+Validate supplied arguments before asking the user to choose. Filter
+modes by repository and worktree requirements, then ask for any missing
+workspace source. Asking for a branch first would rule out chat modes.
 
-Every agent starts with `shoal start`, in a mode. A mode is a named entry. It
-lists the rules the agent's system text carries and holds the instructions its
-first message ends with. It says whether a start opens a worktree for the
-agent's space, and whether that space belongs to a repository. Only a space
-without a worktree ever belongs to none. One command thus replaces a command
-per kind of start.
+Read configured labels when [settling a start](spaces.md#settling-a-start).
+Several matching labels require a choice. Refuse an ambiguous unattended
+start instead of assigning work based on label order.
 
-### The mode decides what the space has
-
-The mode alone decides whether a start opens a worktree, and no flag
-overrides it. A mode's rules and instructions thus always describe the space
-its agent is in.
-
-A mode also decides whether its new workspace is on a branch or at a commit.
-An agent that only reads the code, such as an auditor, needs neither a branch
-nor setup, so its mode starts it at `--base`, else the default branch's head,
-without them. A start in such a mode that names no branch still gets a
-workspace, where a start in a mode on a branch begins as a chat.
-
-With `--in`, the mode's `worktree` gives the agent its role in an existing
-workspace. A mode that opens a worktree starts the workspace's own agent and
-creates no space. A workspace thus keeps its place, name and links across
-agents. A mode that opens none starts a reader beside it in the worktree. No other command starts a new agent in an existing workspace.
+A branchless mode can work at a commit without setup. A branch-based
+start without a source can begin as a chat until the work is known.
+`--in` requires a worktree mode because it starts the existing workspace's
+own agent. Use `--read` for a separate space that needs access.
 
 ### Implementing an issue
 
-The mode's `implements` flag decides whether a start assigns its issue.
-Only `worker` and `coordinate` set it by default. Other starts link the issue
-as related. Each agent still gets its subject and its updates. A space's
-worktree and weight say nothing about its responsibility for the issue.
+Use `implements` for assignment. A coordinator can own an issue without
+a worktree and an auditor can have a worktree without owning the issue.
+Related links still supply the subject and updates.
 
-### The recorded mode
-
-The space records the mode its agent started in, with the agent's name and
-model. The record survives every restore and move, so the agent is told its
-own mode's rules again.
-
-### Choosing a mode
-
-Without `--mode`, a start on a terminal asks for the mode, since the mode
-decides what the agent is told. The picker lists the start's default first, so
-Enter keeps it. Without a terminal, the start takes the default, so scripts and
-agents need not name a mode.
-
-The picker follows the checks of the given arguments, as every prompt does.
-The daemon [settles](spaces.md#settling-a-start) every start, including those
-of `--in` and `contribute`. It refuses what the arguments alone refuse, finds
-the repository and settings, and checks the agent, before it asks for the
-mode.
-
-Once the mode is decided, or the arguments name what opens or shapes a
-worktree, the daemon checks the whole placement of the mode's space.
-Otherwise it checks what every space shares, such as the repository, the
-parent and the given permissions.
-
-It then asks for what the launch leaves open, whatever the space, such as the
-repository or a new workspace's source. A start that creates a workspace thus
-asks for its mode before its source.
-
-### Mode labels
-
-A mode may have a forge label, `[modes.NAME] label`. An issue that carries it
-takes that mode next. For example, the plan mode's label marks an issue that
-needs the owner's choices, and the worker's an issue whose body holds a plan
-to implement without asking.
-
-The label lives on the mode, so every mode, built in or the user's, joins the
-flow the same way. Labels are configuration: Shoal assumes no label scheme and
-ships none. Issues without a mode's label stay outside the flow.
-
-The labels decide the mode of every launch on an issue or PR that names none.
-That covers `shoal start` with or without a terminal, triggers and apps. The
-label already says which work comes next, and an agent that starts work on an
-issue means the same as the user. A script that wants a fixed mode names it.
-
-An item with the labels of several modes has no right default, so a start
-without a terminal refuses it.
-[Without `--mode`](../reference/modes.md#without---mode) says how each start
-chooses.
-
-The daemon reads the labels as it settles the start, so every caller gets the
-same mode. Where they call for several, a terminal picks among those modes.
+Record the selected mode with the agent so restores and moves keep the
+role even if the issue's labels change.
 
 ## Guidance
 
-[What an agent is told](../reference/modes.md#what-an-agent-is-told) lists the
-layers an agent receives, in order.
+Choose where to put text by how long it must hold.
 
-### Shoal's guidance
-
-The facts of the space and the space rules make up Shoal's guidance. It is
-built in and precedes every agent's rules, in any space and any mode. Adding
-rules thus never freezes or replaces it.
-
-The guidance depends on what the space has, never on the rules a mode lists.
-A custom chat mode is thus told what a built-in one is.
-
-The facts state only what is true of the space. They hold no practices.
-
-The space rules hold the practices Shoal's own mechanics depend on, such as
-loading the skill first. Every agent receives them, so they stay minimal and
-vague. What a command does and when its conditions hold belong in the skill
-and the user rules. A space rule thus has no conditions to keep in step with
-them.
-
-### Rules and instructions
-
-Practices beyond the space rules belong in user rules, which a mode lists and a
-user or repository may replace. Rules are named and shared, since several
-modes need the same guidance. Instructions say how to do one mode's job.
-
-The built-in modes list the `work` rule, one short sentence per practice of
-Shoal's workflow. Each also lists a rule of its own name, empty where Shoal
-has no text for it, so a repository extends one mode without redefining it. General work habits belong in a repository's own
-instructions, not in Shoal's rules.
-
-Shoal writes no copy of its built-in texts into the config directory. A copy
-would freeze the default for whoever had it.
+- Derive space facts and essential space rules from the actual space.
+  Custom modes must still receive them.
+- Put replaceable practices in named rules. Share a rule across modes or
+  use the mode's own rule for a local extension. Leave built-ins in the
+  binary so upgrades reach users who have no override.
+- Put a job's instructions after its subject in the first message.
 
 ### System text and first message
 
-Rules go through the agent CLI's system channel, so they hold for the whole
-session, across compaction. A restore passes them again, since a resumed CLI
-starts without the arguments that carried them.
-[Instructions](agents.md#instructions) says how each tool receives them.
-
-Instructions follow the subject once, in the first message. A restore thus
-never repeats a task the session already has.
-
-The worker builds the subject once for every mode. It reads the issue, CI
-run or PR the launch names, then appends the caller's literal prompt. With
-no item, the prompt alone is the subject. Only the mode's text expands
-template fields, so the prompt keeps its line breaks and any placeholders
-it contains. Issue fields remain available to the mode.
+Use the tool's system channel for rules where available. Built-in resume
+arguments restore that guidance without replaying the original task.
+[Tool delivery](../reference/modes.md#how-each-tool-receives-it) covers
+exceptions. Keep the issue, review brief and caller's prompt literal.
 
 ### When an agent learns what
 
-Shoal gives an agent each piece of information when it needs it:
-
-- What concerns its subject goes in the first message. An issue or PR subject
-  is the whole item, read once at launch as `shoal view` reads it, so the agent
-  never reads its own item again. Shoal reports every later change as
-  [activity](links.md#what-a-watch-reports).
-- What one action needs arrives with that action, in its output, refusal or
-  warning.
-- What keeps changing, such as other spaces, leases and permissions, stays on
-  demand, through the commands and alerts that already report it.
-
-The subject leaves out reactions and the other spaces that work the item: the
-first leads to no work, and the second changes while the agent works.
+Include the subject at launch and send [later changes](links.md#what-a-watch-reports)
+as activity. Omit reactions and volatile lists of other spaces. Explain
+action-specific requirements in command output or refusals.
 
 A launch passes its first message as one argument, which Linux caps at
 128 KiB, so an item's text takes at most 64 KiB of it. A longer item leaves
@@ -189,113 +80,29 @@ contain. It never renders the subject, which the forge or the user wrote.
 
 ## The plan mode
 
-The plan mode refines an issue before anyone implements it. It settles the
-plan in a chat, not a workspace. Planning changes no code, and it needs the
-user's attention and their authority to rewrite the issue.
-
-The plan goes into the issue body, because the body is all an implementing
-agent's prompt carries.
-
-The planning task is the plan mode's built-in instructions, which a repository
-extends like any mode's text. It keeps the discussion in the conversation.
-Threads and forge comments serve agents blocked during implementation.
-
-The agent offers only approaches it would defend, each described on its own
-merits with what it costs and gives up, and recommends one. When only one
-approach works, it gives that answer and says why the others fail. A list
-padded with weak options to flatter the recommendation leaves the user no real
-choice.
-
-The agent does not offer to start the implementation. When the user has it
-start a workspace, the chat coordinates it.
-
-A plan that splits the work into sub-issues opens them and hands the issue to
-the coordinate mode, through the label of that mode where it has one.
+Planning needs the owner's decisions and a durable handoff. Keep discussion
+in the chat and put the agreed plan in the issue body so the next launch
+receives it. A split plan hands the parent to a coordinator.
 
 ## The coordinate mode
 
-The coordinate mode carries out an issue whose plan splits it into
-sub-issues. The user starts one agent and follows one chat, not each piece.
+Coordination is a set of [instructions](../../crates/shoal-core/src/config/modes/coordinate.md)
+for an assigned chat. It uses ordinary child starts, threads and approvals.
+Repositories can change the workflow without changing daemon scheduling.
 
-It is a mode of its own, not the master session's `orchestrate`, which manages
-every space rather than one issue's work.
-
-It starts a chat linked to the issue as `assigned`, since it changes no code.
-Its agent never waits for the user to start, so its launches leave the
-terminal alone.
-
-Its agent drives the work with the commands every agent has, told how by the
-mode's instructions. Shoal adds no daemon automation for it, so a repository
-changes the coordination by changing the instructions.
-
-The agent lists the sub-issues with `shoal status i<n>/i`, which reads the
-issue hierarchy [the forge design](forge.md#sub-issues) describes: the
-forge's own sub-issues, or a `## Sub-issues` section of the issue's body. The
-agent first records sub-issues the issue names another way, such as in its
-comments, with `shoal issue edit --add-sub-issue`.
-
-It starts each sub-issue's agent with `shoal start --issue`. The agent is then
-its child and reports to it, and the sub-issue's label decides its mode, as
-for any start.
-
-The coordinator starts new branches from the default branch. Stacking on
-an open PR can leave a child behind the default branch and cause conflicts
-when the child rebases. The coordinator uses [blockers](../reference/queue.md#blockers)
-to order work. A blocker delays worktree creation without changing the base
-branch.
-
-For example, workspace s12 implements issue 41. `shoal ready` alerts the
-coordinator and clears no blockers. If the repository reserves `shoal done`
-for after merge and CI, closing issue 41 at merge clears the wait on i41.
-The wait on s12 lasts until its agent runs `shoal done` at the current HEAD.
-A workspace that links issue 41 can also [clear the issue
-blocker](../reference/progress.md#when-a-blocker-clears) by finishing
-before issue 41 closes. When issue 42 needs the merged changes, the
-coordinator waits for the merge and issue closure, then runs
-`shoal start --issue 42`.
-
-The coordinator sets an explicit [base](../reference/workspaces.md#base-branch)
-only if the plan calls for building on s12's open PR before merge. Once
-s12 has the required commits, the coordinator runs
-`shoal start --issue 42 --base s12`. Any existing blockers still hold the
-launch. Shoal reads s12's branch when it creates the child's worktree.
-
-The coordinator starts only sub-issues whose plans are settled. It tells
-the user which still need a plan. The user starts those plan chats so each
-can ask for decisions when the user is available.
-
-It does none of the code work. It answers or passes on its children's threads
-and approvals and follows their reviews, CI and merges. Once every sub-issue
-is closed, it records what was done on the issue, closes it and finishes.
+Keep ordering separate from ancestry. A blocker delays worktree creation.
+An explicit base selects the branch to build on. Read the base at creation
+so a queued child sees intervening commits. Readiness alone clears no
+blocker. When work requires merged changes, check the merge because a
+linked workspace can [clear an issue blocker](../reference/progress.md#when-a-blocker-clears)
+before the issue closes.
 
 ## The configure mode
 
-`configure` is a regular built-in mode: a light chat without a repository that
-takes the terminal and is never woken while idle, since it waits for the user.
-`shoal start -m configure` starts it, on any machine with `--machine`, and its
-task names what it configures. A mode of its own keeps the launch path free of
-special cases, and lets config change it as any other mode.
-
-The agent asks the user about each setting before it writes it, reading the
-options from the configuration reference. Only the user knows which of the
-settings a project could use they want.
-
-It writes through `config set`, never by editing the files, so every write
-keeps the file's comments and follows `admin`. Its mode holds `admin` at
-`direct`, the only key it adds to the chat modes'. Starting it grants nothing:
-below a space whose `admin` is `propose`, each write becomes an approval
-request, and a space in a repository cannot start a chat without one.
-
-For a repository, the agent asks where the config goes:
-
-- committed, so it arrives as a reviewable commit that every clone shares;
-- saved as the repository's local config, for a repository that won't take
-  the file or for one user's settings.
-
-A committed config needs a branch, so the agent creates a child workspace for
-it and opens the PR from there. A local config needs none: it applies as soon
-as it is saved, and the agent tests it in a throwaway child workspace. Neither
-answer opens a worktree the other does not use.
+Use `config set` to preserve comments and enforce `admin`. The mode's
+default cannot widen its parent's permissions. A committed change needs
+a child workspace for review. Local settings apply immediately and can
+be tested in a disposable child.
 
 ## Skills
 
