@@ -31,6 +31,7 @@ use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::model::{Relation, SpaceTask};
 use shoal_protocol::reach::Question;
 use shoal_protocol::reviews::ReviewId;
+use shoal_protocol::status_lines::QueuePlace;
 use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, ThreadSpace};
 use shoal_protocol::time::UnixTime;
 
@@ -66,6 +67,8 @@ pub(crate) struct StandIn {
     pub queued: Vec<u64>,
     /// The error a read of the merge queue fails with, when it fails.
     pub queue_error: Option<&'static str>,
+    /// The queued PRs in the queue's batch.
+    pub in_batch: Vec<u64>,
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
@@ -392,6 +395,7 @@ pub(crate) fn stand_in() -> StandIn {
         reviews_elsewhere: Vec::new(),
         queued: Vec::new(),
         queue_error: None,
+        in_batch: Vec::new(),
     }
 }
 
@@ -895,7 +899,16 @@ impl Forge for StandIn {
         std::future::ready(self.queue().map(<[u64]>::to_vec)).boxed()
     }
 
-    fn pr_queued<'a>(&'a self, _: &'a RepositoryId, item: &'a Item) -> BoxFuture<'a, Result<bool>> {
-        std::future::ready(self.queue().map(|queued| queued.contains(&item.number))).boxed()
+    fn pr_queue_place<'a>(
+        &'a self,
+        _: &'a RepositoryId,
+        item: &'a Item,
+    ) -> BoxFuture<'a, Result<Option<QueuePlace>>> {
+        let place = self.queue().map(|queued| match item.number {
+            number if self.in_batch.contains(&number) => Some(QueuePlace::InBatch),
+            number if queued.contains(&number) => Some(QueuePlace::Queued),
+            _ => None,
+        });
+        std::future::ready(place).boxed()
     }
 }

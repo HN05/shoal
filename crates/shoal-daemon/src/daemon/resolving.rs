@@ -28,6 +28,7 @@ use shoal_protocol::model::{Located, Space, Workspace};
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::status_lines::QueuePlace;
 use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
     Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
@@ -594,11 +595,11 @@ impl Forge for Manager {
         Box::pin(self.links.queued_pulls(self, id))
     }
 
-    fn pr_queued<'a>(
+    fn pr_queue_place<'a>(
         &'a self,
         id: &'a RepositoryId,
         item: &'a Item,
-    ) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(self.links.pull_queued(self, id, item))
+    ) -> BoxFuture<'a, Result<Option<QueuePlace>>> {
+        Box::pin(self.links.pull_queue_place(self, id, item))
     }
 }

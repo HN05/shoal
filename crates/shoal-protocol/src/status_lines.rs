@@ -194,9 +194,9 @@ pub struct PrState {
     pub state: Option<ItemState>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub draft: bool,
-    /// Whether the repository's merge queue holds the PR.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub queued: bool,
+    /// Where the repository's merge queue holds the PR, if it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<QueuePlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Checks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -206,6 +206,11 @@ pub struct PrState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
+
+shoal_states::states!(QueuePlace {
+    Queued => "queued",
+    InBatch => "in_batch",
+});
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", tag = "state")]
@@ -220,7 +225,7 @@ impl PrState {
         Self {
             state: status.state,
             draft,
-            queued: false,
+            queue: None,
             checks: Checks::of(status),
             review: status.review,
             conflicts: status.merge_conflicts == Some(true),

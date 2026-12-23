@@ -334,7 +334,7 @@
             "checks": {
               "state": "passed"
             },
-            "queued": true,
+            "queue": "queued",
             "review": "none",
             "state": "open"
           },
@@ -475,6 +475,7 @@
             "checks": {
               "state": "pending"
             },
+            "queue": "in_batch",
             "review": "approved",
             "state": "open"
           },

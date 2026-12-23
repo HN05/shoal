@@ -2,6 +2,7 @@
 //! queue from the forge, asks the decision for the next step and carries it
 //! out, until the decision waits. See
 //! [the driver](../../../../docs/design/links.md#the-driver).
+mod batches;
 mod candidates;
 mod observe;
 mod problems;
@@ -18,6 +19,7 @@ use shoal_git::default_branch::{self, DefaultBranchLookup};
 use shoal_protocol::model::Repository;
 use shoal_refs::{BranchName, CommitId};
 
+pub(crate) use batches::Batches;
 pub(crate) use problems::Problems;
 use steps::Taken;
 
@@ -58,6 +60,7 @@ pub(crate) enum Drive {
 /// One repository's queue, as one round reads and changes it.
 pub(crate) struct Round<'a> {
     daemon: &'a dyn Daemon,
+    batches: &'a Batches,
     repository: &'a Repository,
     repository_settings: &'a Effective,
     forge: &'a ForgeRepo,
@@ -78,6 +81,7 @@ impl Links {
         };
         for repository in repositories {
             let drive = self.drive_merge_queue(daemon, &repository).await;
+            self.merge_queue_batches.settle(&repository.id, &drive);
             self.merge_queue_problems
                 .report(daemon, &repository, drive)
                 .await;
@@ -115,6 +119,7 @@ impl Links {
             .await?;
         let round = Round {
             daemon,
+            batches: &self.merge_queue_batches,
             repository,
             repository_settings: &settings,
             forge: &forge,
@@ -165,6 +170,7 @@ impl Round<'_> {
             let queued = queued_prs(self.forge, self.account, self.label).await?;
             let mut observed = self.observe(&queued).await?;
             let step = self.next_step(&mut observed).await?;
+            (self.batches).observe(&self.repository.id, &observed.snapshot);
             if step == Step::Wait {
                 break;
             }

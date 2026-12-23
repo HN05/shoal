@@ -247,6 +247,10 @@ crash repeats the comment rather than drop it. Run no queue on a forge
 that cannot mark a PR merged or tell who added a label at which head, or
 on a machine without the user's login; tell the user once why.
 
+A queued PR's status line says `in batch` while the batch this machine's
+driver last verified, and has not landed, holds it. A machine that drives
+no queue shows every queued PR as `queued`.
+
 Until machines announce a rank, a hub and its machines drive no queue,
 and only a machine outside any network drives its own. The
 [queue model](../../crates/shoal-links/specs/merge_queue.qnt) checks the

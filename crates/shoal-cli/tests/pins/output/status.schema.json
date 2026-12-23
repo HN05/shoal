@@ -1016,8 +1016,15 @@
             "null"
           ]
         },
-        "queued": {
-          "type": "boolean"
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuePlace"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "review": {
           "anyOf": [
@@ -1041,6 +1048,13 @@
         }
       },
       "type": "object"
+    },
+    "QueuePlace": {
+      "enum": [
+        "queued",
+        "in_batch"
+      ],
+      "type": "string"
     },
     "RepositoryLine": {
       "properties": {

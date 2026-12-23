@@ -3,7 +3,12 @@ use std::{
     sync::Arc,
 };
 
-use shoal_protocol::alerts::AlertKind;
+use shoal_forge_types::items::{
+    item::{Item, ItemState},
+    link::ItemKind,
+};
+use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::{alerts::AlertKind, status_lines::QueuePlace};
 
 use super::forge::{self, AGENT, Pull, Shared, USER, label_event, push_event};
 use crate::daemon::{
@@ -23,6 +28,7 @@ struct Queue {
     manager: Arc<Manager>,
     remote: PathBuf,
     state: Shared,
+    repository: RepositoryId,
 }
 
 impl Queue {
@@ -63,16 +69,18 @@ impl Queue {
         git(root.path(), &["clone", "--quiet", remote_url, "repo"]);
         let origin = format!("http://{host}/team/repo");
         git(&checkout, &["remote", "set-url", "origin", &origin]);
-        (manager.repositories)
+        let repository = (manager.repositories)
             .register(checkout.to_str().unwrap().into(), None, None)
             .await
-            .unwrap();
+            .unwrap()
+            .id;
         let queue = Self {
             _root: root,
             _server: server,
             manager,
             remote,
             state,
+            repository,
         };
         queue.open_pull(1, "one", &work);
         queue.open_pull(2, "two", &work);
@@ -147,6 +155,29 @@ impl Queue {
             .insert(commit.to_owned(), vec![status]);
     }
 
+    /// Where PR `number`'s status line places it in the queue.
+    async fn place(&self, number: u64) -> Option<QueuePlace> {
+        let pull = self.pull(number);
+        let host = &self._server.host;
+        let item = Item {
+            kind: ItemKind::Pr,
+            number,
+            url: format!("http://{host}/team/repo/pulls/{number}")
+                .parse()
+                .unwrap(),
+            title: pull.title,
+            state: ItemState::Open,
+            labels: pull.labels,
+            assignees: Vec::new(),
+            milestone: None,
+            pr: None,
+        };
+        (self.manager.links)
+            .pull_queue_place(&*self.manager, &self.repository, &item)
+            .await
+            .unwrap()
+    }
+
     fn pull(&self, number: u64) -> Pull {
         self.state.lock().unwrap().pulls[&number].clone()
     }
@@ -157,13 +188,18 @@ async fn two_labelled_prs_land_in_one_batch() {
     let queue = Queue::new().await;
     queue.label(1, USER);
     queue.label(2, USER);
+    assert_eq!(queue.place(1).await, Some(QueuePlace::Queued));
 
     queue.drive().await;
     let tip = queue.queue_tip();
     let files = git(&queue.remote, &["ls-tree", "--name-only", &tip]);
     assert!(files.contains("one") && files.contains("two"), "{files}");
+    assert_eq!(queue.place(1).await, Some(QueuePlace::InBatch));
+    assert_eq!(queue.place(2).await, Some(QueuePlace::InBatch));
     queue.pass(&tip, "success");
     queue.drive().await;
+
+    assert_eq!(queue.place(1).await, None);
 
     assert_eq!(
         queue.remote_ref("refs/heads/main").as_deref(),

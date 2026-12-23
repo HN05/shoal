@@ -160,20 +160,25 @@ fn a_draft_pr_shows_as_draft_and_an_unreviewed_one_waits_for_review() {
 }
 
 #[test]
-fn a_pr_the_merge_queue_holds_shows_as_queued() {
-    let pr = Line::Pr(PrLine {
-        title: "Fix".into(),
-        state: PrState {
-            state: Some(ItemState::Open),
-            queued: true,
-            checks: Some(Checks::Passed),
-            ..PrState::default()
-        },
-    });
-    assert_eq!(
-        rendered(vec![status_line("pr12", pr)]),
-        ["pr12  Fix  open · queued · checks passed"]
-    );
+fn a_pr_the_merge_queue_holds_shows_its_place_in_the_queue() {
+    for (place, shown) in [
+        (QueuePlace::Queued, "queued"),
+        (QueuePlace::InBatch, "in batch"),
+    ] {
+        let pr = Line::Pr(PrLine {
+            title: "Fix".into(),
+            state: PrState {
+                state: Some(ItemState::Open),
+                queue: Some(place),
+                checks: Some(Checks::Passed),
+                ..PrState::default()
+            },
+        });
+        assert_eq!(
+            rendered(vec![status_line("pr12", pr)]),
+            [format!("pr12  Fix  open · {shown} · checks passed")]
+        );
+    }
 }
 
 #[test]

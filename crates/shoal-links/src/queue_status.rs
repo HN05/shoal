@@ -4,6 +4,7 @@ use shoal_forge_types::{
     items::{action::same_label, item::Item},
 };
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::status_lines::QueuePlace;
 
 use crate::{
     Links,
@@ -30,24 +31,35 @@ impl Links {
         Ok(queued.into_iter().map(|pr| pr.number).collect())
     }
 
-    /// Whether the merge queue of `repository` holds the PR `item`.
-    pub async fn pull_queued(
+    /// Where the merge queue of `repository` holds the PR `item`, if it
+    /// does: in the batch this machine's driver last verified, or queued.
+    pub async fn pull_queue_place(
         &self,
         daemon: &dyn Daemon,
         repository: &RepositoryId,
         item: &Item,
-    ) -> Result<bool> {
+    ) -> Result<Option<QueuePlace>> {
         let Some((forge, queue)) = self.repository_queue(daemon, repository).await? else {
-            return Ok(false);
+            return Ok(None);
         };
         // Folding case only spares a read: the label's history decides.
         let labelled = (item.labels.iter()).any(|label| same_label(label, &queue.label, true));
         if !labelled {
-            return Ok(false);
+            return Ok(None);
         }
         let user = self.forges.user_account();
-        let queued = queued_pr(&forge, &user, &queue.label, item.number).await?;
-        Ok(queued.is_some())
+        if queued_pr(&forge, &user, &queue.label, item.number)
+            .await?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            match self.in_merge_queue_batch(repository, item.number) {
+                true => QueuePlace::InBatch,
+                false => QueuePlace::Queued,
+            },
+        ))
     }
 
     async fn repository_queue(

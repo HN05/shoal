@@ -1466,8 +1466,9 @@ local merge: open a PR with `pr open` and merge that. Only an open PR that is
 not a draft and merges into the default branch is queued. A label that counts
 at the PR's current head stays; any other comes off and goes on again, at the
 end of the queue. A PR's status line says `queued` while the queue holds it,
-and `shoal status pr:queued` lists the queue in order. A PR that leaves the
-queue unmerged loses its label and gets a comment that says why.
+and `in batch` once the queue tests it in a batch. `shoal status pr:queued`
+lists the queue in order. A PR that leaves the queue unmerged loses its
+label and gets a comment that says why.
 
 Unless a workspace process's `merge` permission is `direct`, its `merge` or
 `unmerge` first exits 2 with `approval_pending` for the PR's or branch's

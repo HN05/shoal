@@ -4,8 +4,8 @@ use shoal_protocol::forge::items::item::ItemState;
 use shoal_protocol::queue::holds::size_label;
 use shoal_protocol::status_lines::{
     AlertLine, ApprovalLine, Blocking, Checks, IssueLine, Line, LinkedPr, MachineLine, Party,
-    PrState, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines, TaskLine,
-    ThreadLine,
+    PrState, QueuePlace, RepositoryLine, RunLine, RunState, SpaceLine, StatusLine, StatusLines,
+    TaskLine, ThreadLine,
 };
 
 use crate::cli::list_status::ListStatusStyle as _;
@@ -138,9 +138,10 @@ fn pr_state(pr: &PrState, separator: &str, palette: Palette) -> String {
         ItemState::Merged => palette.paint(Style::Done, "merged"),
         state => state.to_string(),
     }));
-    if pr.queued && open {
-        parts.push("queued".to_owned());
-    }
+    parts.extend(pr.queue.filter(|_| open).map(|place| match place {
+        QueuePlace::Queued => "queued".to_owned(),
+        QueuePlace::InBatch => "in batch".to_owned(),
+    }));
     parts.extend(
         pr.checks
             .as_ref()

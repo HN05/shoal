@@ -26,6 +26,7 @@ use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::reviews::Review;
 use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::SpaceState;
+use shoal_protocol::status_lines::QueuePlace;
 use shoal_protocol::threads::Thread;
 
 pub trait Daemon: Send + Sync {
@@ -326,7 +327,10 @@ pub trait Forge: Send + Sync {
     /// where its queue is off.
     fn queued_prs<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, Result<Vec<u64>>>;
 
-    /// Whether the repository's merge queue holds the PR `item`.
-    fn pr_queued<'a>(&'a self, id: &'a RepositoryId, item: &'a Item)
-    -> BoxFuture<'a, Result<bool>>;
+    /// Where the repository's merge queue holds the PR `item`, if it does.
+    fn pr_queue_place<'a>(
+        &'a self,
+        id: &'a RepositoryId,
+        item: &'a Item,
+    ) -> BoxFuture<'a, Result<Option<QueuePlace>>>;
 }

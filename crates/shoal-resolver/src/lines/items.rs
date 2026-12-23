@@ -45,8 +45,8 @@ impl Describing<'_> {
         let draft = item.pr.as_ref().is_some_and(|pr| pr.draft);
         let mut state = PrState::of(&status, draft);
         if item.state == ItemState::Open {
-            match forge.pr_queued(id, &item).await {
-                Ok(queued) => state.queued = queued,
+            match forge.pr_queue_place(id, &item).await {
+                Ok(queue) => state.queue = queue,
                 Err(error) => add_error(&mut state, format!("merge queue unread: {error:#}")),
             }
         }

@@ -83,6 +83,7 @@ pub struct Links {
     agent_settles: issue::agent_settles::AgentSettles,
     attested_statuses: head_statuses::AttestedStatuses,
     merge_queue_problems: merge_queue::driver::Problems,
+    merge_queue_batches: merge_queue::driver::Batches,
 }
 
 impl Links {
@@ -127,6 +128,7 @@ impl Links {
             agent_settles: Default::default(),
             attested_statuses: Default::default(),
             merge_queue_problems: Default::default(),
+            merge_queue_batches: Default::default(),
         }
     }
 

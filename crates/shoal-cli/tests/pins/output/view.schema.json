@@ -7920,8 +7920,15 @@
             "null"
           ]
         },
-        "queued": {
-          "type": "boolean"
+        "queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuePlace"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "review": {
           "anyOf": [
@@ -8530,6 +8537,13 @@
         "job",
         "command",
         "seed_build"
+      ],
+      "type": "string"
+    },
+    "QueuePlace": {
+      "enum": [
+        "queued",
+        "in_batch"
       ],
       "type": "string"
     },

@@ -7,7 +7,8 @@ use shoal_protocol::model::SpaceTask;
 use shoal_protocol::progress::RecordedBlocker;
 use shoal_protocol::state::BlockerKind;
 use shoal_protocol::status_lines::{
-    Blocking, Checks, IssueLine, LinkedPr, Party, PostLine, PrState, RunLine, RunState, ThreadLine,
+    Blocking, Checks, IssueLine, LinkedPr, Party, PostLine, PrState, QueuePlace, RunLine, RunState,
+    ThreadLine,
 };
 use shoal_protocol::threads::ThreadKind;
 
@@ -132,6 +133,26 @@ async fn a_pr_line_carries_its_title_and_draft_state() {
 }
 
 #[tokio::test]
+async fn a_pr_line_says_whether_its_queued_pr_is_in_the_batch() {
+    let daemon = StandIn {
+        queued: vec![42, 43],
+        in_batch: vec![43],
+        ..stand_in()
+    };
+    let places = [
+        ("r12/pr42", QueuePlace::Queued),
+        ("r12/pr43", QueuePlace::InBatch),
+    ];
+    for (selector, place) in places {
+        let mut lines = lines_of(&daemon, None, &[selector]).await;
+        let Line::Pr(pr) = lines.remove(0).line else {
+            panic!("{selector} is a PR");
+        };
+        assert_eq!(pr.state.queue, Some(place), "{selector}");
+    }
+}
+
+#[tokio::test]
 async fn a_pr_line_whose_queue_is_unread_keeps_the_rest_and_says_so() {
     let daemon = StandIn {
         queue_error: Some("the default branch is unknown"),
@@ -142,7 +163,7 @@ async fn a_pr_line_whose_queue_is_unread_keeps_the_rest_and_says_so() {
         panic!("pr43 is a PR");
     };
     assert_eq!(pr.state.checks, Some(Checks::Pending));
-    assert!(!pr.state.queued);
+    assert_eq!(pr.state.queue, None);
     let error = pr.state.error.unwrap();
     assert_eq!(error, "merge queue unread: the default branch is unknown");
 }
