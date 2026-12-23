@@ -94,6 +94,11 @@ with its `selector`, `line` or `details`, `fields` and `sections`, beside
 `total` and `next`. What cannot be read says why, the others stay, and the
 command exits 1.
 
+`shoal view <paths> --live` keeps the view current until you stop it. With
+`--json`, it prints a line per `change`: a `snapshot` first, then each entity
+`added`, `changed`, `moved` or `removed`, and which sources are `partial`. It
+suits a script or a background command; it saves no watch and wakes no agent.
+
 A command that acts on several spaces, such as `rm`, acts on every member,
 after listing them and asking; pass `--yes` without a terminal. Where one space
 belongs, a set of several opens a picker on a terminal and is refused

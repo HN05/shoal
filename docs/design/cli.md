@@ -350,6 +350,21 @@ JSON has the same shape for no entity, one or many. An entity whose forge or
 machine cannot be read says why, and the others stay. Where the arguments name
 one thing alone, its failure is the command's.
 
+`--live` keeps a view current. The client asks the daemon to wait for a commit
+other than the last one it read from, then reads the whole view again and
+compares it with what it showed. A comparison misses nothing whatever changed
+the view, across restarts too. It needs no state in the daemon, so the view ends
+with its command. Some of what a view shows changes without a commit, such as
+another machine's memory, so it also reads again after a while without one. It
+waits longer between reads that ask a forge, and at least four times as long as
+the last read took, so a slow view does not keep the machine busy.
+
+The differences are typed changes, which applied in turn give the order of the
+last read. A source or a read that fails removes none of the entities listed
+before, since they may still be there. Only a refusal that names something as
+gone ends the view, so the daemon does not call what another machine may hold
+gone while the hub cannot be asked.
+
 ## Targets
 
 An explicit target wins. A space command defaults to the scoped caller's

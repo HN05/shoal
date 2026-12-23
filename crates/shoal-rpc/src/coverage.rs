@@ -368,6 +368,7 @@ coverage! {
         ViewSection => Planned,
         ReadSpaceSections => Excluded(DAEMONS),
         ReadSpaceSection => Excluded(DAEMONS),
+        AwaitCommit => Planned,
     }
     Demo(DemoMethod) {
         ListDemos => Exposed(&["shoal/demos/list"]),

@@ -30,7 +30,7 @@ libc.workspace = true
 percent-encoding.workspace = true
 plist = "1"
 proptest = { workspace = true, optional = true }
-rustix = { workspace = true, features = ["fs", "param", "process", "pty", "stdio", "system", "termios", "time"] }
+rustix = { workspace = true, features = ["event", "fs", "param", "process", "pty", "stdio", "system", "termios", "time"] }
 salsa20 = "0.11"
 serde.workspace = true
 serde_json.workspace = true

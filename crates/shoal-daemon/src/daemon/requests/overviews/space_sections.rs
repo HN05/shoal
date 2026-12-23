@@ -164,7 +164,7 @@ impl<'a> SpaceReads<'a> {
     /// The space's own fields and the sections its status holds.
     async fn status_sections(&self) -> Result<(SpaceFields, Vec<(Section, Result<Content>)>)> {
         let mut status = (self.manager.spaces)
-            .space_status(self.manager, &self.space)
+            .recorded_status(self.manager, &self.space)
             .await?;
         status.tokens = self.manager.usage.latest_turn(status.space.id()).await?;
         let places = self.manager.agents.space_places(self.manager, &self.space);

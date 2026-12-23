@@ -209,6 +209,18 @@ class Calls(unittest.TestCase):
         self.assertEqual(self.argv(), ["alert", "list", "--follow", "--keep-unread", "--json"])
         self.assert_reaped()
 
+    def test_a_live_view_streams_its_changes(self):
+        samples = json.loads((PINS / "output/view.samples.json").read_text())
+        added = next(each for each in samples
+                     if isinstance(each, dict) and each.get("change") == "added")
+        self.waiting_child(json.dumps(added))
+        changes = shoal.view("s", live=True)
+        self.addCleanup(changes.close)
+        self.assertEqual(next(changes).view.selector, added["view"]["selector"])
+        changes.close()
+        self.assertEqual(self.argv(), ["view", "--live", "--json", "--", "s"])
+        self.assert_reaped()
+
     def test_an_alert_listing_without_follow_returns_a_list(self):
         self.prints(json.dumps(sample("output/alert/list")))
         self.assertIsInstance(shoal.alert.list(follow=False)[0], shoal.types.Alert)

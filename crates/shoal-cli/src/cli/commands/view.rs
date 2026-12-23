@@ -33,17 +33,22 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
-    if args.layout.summary || args.pick {
-        let flag = if args.pick { "--pick" } else { "--summary" };
+    let flags = [
+        (args.pick, "--pick"),
+        (args.live, "--live"),
+        (args.layout.summary, "--summary"),
+    ];
+    if let Some((_, flag)) = flags.into_iter().find(|(given, _)| *given) {
         let mut paths = summarized::paths(ctx, &args.items, flag).await?;
         ensure!(
             args.more.is_empty() || matches!(args.items.item, Some(ItemWord::Paths(_))),
             "only paths take more paths, as in view m/name m/memory/free"
         );
         paths.extend(args.more.iter().flat_map(|more| more.0.clone()));
-        return match args.pick {
-            true => super::path_views::pick::show(ctx, paths, asked(args)).await,
-            false => super::path_views::show(ctx, paths, asked(args)).await,
+        return match (args.pick, args.live) {
+            (true, _) => super::path_views::pick::show(ctx, paths, asked(args)).await,
+            (_, true) => super::path_views::live::show(ctx, paths, asked(args)).await,
+            (false, false) => super::path_views::show(ctx, paths, asked(args)).await,
         };
     }
     if let Some(ItemWord::Labels(target)) = args.items.item {

@@ -19,6 +19,7 @@ mod herdr_default;
 mod hooks;
 mod interrupt;
 mod launch;
+mod live_views;
 mod master;
 mod names;
 mod notifications;

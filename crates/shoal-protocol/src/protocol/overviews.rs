@@ -2,7 +2,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_selectors::{Section, Selector};
 
-use super::{Forwarding, Target};
+use super::{Forwarding, Lifetime, Target};
+use crate::change_log::Sequence;
 use crate::space_names::SpaceSelector;
 use shoal_ids::space_ids::SpaceId;
 
@@ -74,9 +75,28 @@ pub enum OverviewMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
+    /// Wait for a commit other than `after`, the last one the caller read
+    /// from, any of which may change what a view shows; without it, answer
+    /// at once. Answers with the last commit as [`super::Body::Commit`].
+    AwaitCommit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<Sequence>,
+    },
 }
 
 impl OverviewMethod {
+    pub fn lifetime(&self) -> Lifetime {
+        match self {
+            Self::AwaitCommit { .. } => Lifetime::Resumed,
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. }
+            | Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. } => Lifetime::Reply,
+        }
+    }
+
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::ViewRows { .. }
@@ -84,7 +104,8 @@ impl OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
-            | Self::ReadSpaceSection { .. } => true,
+            | Self::ReadSpaceSection { .. }
+            | Self::AwaitCommit { .. } => true,
         }
     }
 
@@ -95,7 +116,8 @@ impl OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
-            | Self::ReadSpaceSection { .. } => true,
+            | Self::ReadSpaceSection { .. }
+            | Self::AwaitCommit { .. } => true,
         }
     }
 
@@ -106,7 +128,8 @@ impl OverviewMethod {
             Self::ViewRows { .. }
             | Self::ViewOverview { .. }
             | Self::ViewSection { .. }
-            | Self::ViewLabels { .. } => Forwarding::Never,
+            | Self::ViewLabels { .. }
+            | Self::AwaitCommit { .. } => Forwarding::Never,
             Self::ReadSpaceSections { .. } | Self::ReadSpaceSection { .. } => Forwarding::Online,
         }
     }
@@ -120,7 +143,8 @@ impl OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
-            | Self::ReadSpaceSection { .. } => None,
+            | Self::ReadSpaceSection { .. }
+            | Self::AwaitCommit { .. } => None,
         }
     }
 }

@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::super::py::{LINE, Names};
-use super::{Function, ParamKind, STDIN};
+use super::{Function, ParamKind, STDIN, StreamOf};
 
 impl Function {
     pub(in super::super) fn names(&self, names: &mut Names) {
@@ -10,8 +10,8 @@ impl Function {
             param.py.names(names);
         }
         self.output.names(names);
-        if let Some(item) = &self.stream_item {
-            item.names(names);
+        if let Some(stream) = &self.stream {
+            stream.item.names(names);
             names.typing.extend(["Literal", "Union", "overload"]);
         }
     }
@@ -43,32 +43,33 @@ impl Function {
         if let Some(condition) = &self.passthrough {
             arguments.push(format!("passthrough={condition}"));
         }
-        if let Some(item) = &self.stream_item {
-            arguments.push(format!("stream_item={} if follow else None", item.render()));
+        if let Some(StreamOf { flag, item }) = &self.stream {
+            arguments.push(format!("stream_item={} if {flag} else None", item.render()));
         }
         wrapped("    return _runtime.call(", &arguments, ")", 1)
     }
 
     fn signatures(&self) -> String {
         let once = self.output.render();
-        let Some(item) = &self.stream_item else {
+        let Some(StreamOf { flag, item }) = &self.stream else {
             return self.signature(None, &once);
         };
         let stream = format!("_runtime.Stream[{}]", item.render());
         let either = format!("Union[{once}, {stream}]");
         let mut text = String::new();
-        for (flag, output) in [
+        for (given, output) in [
             ("Literal[False] = False", &once),
             ("Literal[True]", &stream),
             ("bool", &either),
         ] {
-            let signature = self.signature(Some(flag), output);
+            let signature = self.signature(Some((*flag, given)), output);
             text += &format!("@overload\n{signature} ...\n\n\n");
         }
         text + &self.signature(None, &either)
     }
 
-    fn signature(&self, follow: Option<&str>, output: &str) -> String {
+    /// The signature, where the flag that streams is annotated as given.
+    fn signature(&self, streaming: Option<(&str, &str)>, output: &str) -> String {
         let mut params = Vec::new();
         let mut keywords_open = false;
         for param in &self.params {
@@ -89,10 +90,10 @@ impl Function {
                         keywords_open = true;
                         params.push("*".into());
                     }
-                    if param.name == "follow"
-                        && let Some(flag) = follow
+                    if let Some((flag, given)) = streaming
+                        && param.name == flag
                     {
-                        params.push(format!("follow: {flag}"));
+                        params.push(format!("{flag}: {given}"));
                         continue;
                     }
                     params.push(match default {

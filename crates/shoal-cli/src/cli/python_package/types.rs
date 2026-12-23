@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Map, Value};
 
 use super::{
@@ -81,6 +81,19 @@ impl<'a> Types<'a> {
             }
         }
         bail!("expected a choice between a list and a single entry, got {output:?}")
+    }
+
+    /// What a command that takes `--live` prints without it, and each line it
+    /// prints with it.
+    pub(super) fn once_and_live(&self, output: &Py) -> Result<(Py, Py)> {
+        let live = Py::Named("LiveChange".into());
+        let (lines, once): (Vec<Py>, Vec<Py>) =
+            (self.union_members(output).iter().cloned()).partition(|member| *member == live);
+        ensure!(
+            !lines.is_empty() && !once.is_empty(),
+            "expected a choice between an output and a live change, got {output:?}"
+        );
+        Ok((Py::union(once), live))
     }
 
     fn union_members<'b>(&'b self, py: &'b Py) -> &'b [Py] {
