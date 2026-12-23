@@ -45,6 +45,13 @@ impl Objects {
         crate::output(command).await
     }
 
+    /// Whether `a` and `b` share any history.
+    pub(super) async fn related(&self, a: &CommitId, b: &CommitId) -> Result<bool> {
+        let mut command = self.git();
+        command.args(["merge-base", a.as_str(), b.as_str()]);
+        Ok(crate::output_unless(command, 1).await?.is_some())
+    }
+
     pub(super) async fn tree_of(&self, commit: &CommitId) -> Result<String> {
         let tree = format!("{commit}^{{tree}}");
         let args = ["rev-parse", "--verify", "--end-of-options", &tree];

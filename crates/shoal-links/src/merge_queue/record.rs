@@ -45,7 +45,8 @@ impl StoredRecord {
             if self.landing { "yes" } else { "no" }
         );
         for pr in &record.prs {
-            message += &format!("pr {} {} {}\n", pr.number, pr.head, pr.last);
+            let text = serde_json::Value::from(pr.message.as_str());
+            message += &format!("pr {} {} {} {text}\n", pr.number, pr.head, pr.last);
         }
         message
     }
@@ -124,17 +125,24 @@ fn landing(value: &str) -> Result<bool> {
     }
 }
 
+/// A PR's line holds its message as a JSON string, which keeps it on the
+/// line whatever it holds.
 fn recorded_pr(value: &str) -> Result<RecordedPr> {
-    let mut parts = value.split(' ');
+    let mut parts = value.splitn(4, ' ');
     let mut part = || {
         parts
             .next()
-            .context("a PR needs a number, a head and a last commit")
+            .context("a PR needs a number, a head, a last commit and a message")
     };
     let number = part()?.parse().context("read the PR's number")?;
     let (head, last) = (CommitId::from(part()?), CommitId::from(part()?));
-    ensure!(parts.next().is_none(), "a PR names three values");
-    Ok(RecordedPr { number, head, last })
+    let message = serde_json::from_str(part()?).context("read the PR's message")?;
+    Ok(RecordedPr {
+        number,
+        head,
+        last,
+        message,
+    })
 }
 
 #[cfg(test)]

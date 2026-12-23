@@ -11,11 +11,13 @@ fn stored(landing: bool) -> StoredRecord {
                     number: 12,
                     head: CommitId::from("c".repeat(40)),
                     last: CommitId::from("d".repeat(40)),
+                    message: "Fix the parser (#12)\n\nIt read \"a b\" as two words.".to_owned(),
                 },
                 RecordedPr {
                     number: 7,
                     head: CommitId::from("e".repeat(40)),
                     last: CommitId::from("a".repeat(40)),
+                    message: "Add a flag (#7)".to_owned(),
                 },
             ],
         },
@@ -48,6 +50,7 @@ fn a_record_without_its_title_or_with_an_unknown_field_is_refused() {
         format!("{message}author someone\n"),
         message.replacen("landing no\n", "", 1),
         format!("{message}base {}\n", "f".repeat(40)),
+        format!("{message}pr 3 {} {}\n", "c".repeat(40), "d".repeat(40)),
     ];
     for refused in refusals {
         assert!(

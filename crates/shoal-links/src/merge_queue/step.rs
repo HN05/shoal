@@ -1,3 +1,4 @@
+use shoal_git::candidate::Unreplayable;
 use shoal_refs::CommitId;
 
 use crate::merge_queue::snapshot::{CandidateInputs, TipRecord};
@@ -55,6 +56,10 @@ pub enum Removal {
     Draft,
     OtherBase,
     Conflicts,
+    /// The method cannot replay the PR.
+    Unreplayable {
+        cause: Unreplayable,
+    },
     /// A candidate of this PR alone failed a gating check.
     CandidateFailed {
         candidate: CommitId,

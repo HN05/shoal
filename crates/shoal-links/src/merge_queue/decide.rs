@@ -61,7 +61,7 @@ fn removal(pr: &QueuePr, snapshot: &Snapshot) -> Option<Removal> {
     let label = pr.label.as_ref()?;
     if pr.state == PrState::Closed {
         Some(Removal::Closed)
-    } else if label.head != pr.head {
+    } else if label.head.as_ref() != Some(&pr.head) {
         Some(Removal::HeadMoved)
     } else if pr.checks == OwnChecks::Failed {
         Some(Removal::OwnChecksFailed)
@@ -141,6 +141,7 @@ fn new_batch(snapshot: &Snapshot, settings: &Settings) -> ControlFlow<Step, Opti
         .map(|pr| PrHead {
             number: pr.number,
             head: pr.head.clone(),
+            message: pr.message.clone(),
         })
         .collect();
     if admitted.is_empty() {
@@ -178,6 +179,14 @@ fn pick_batch(
                     reason: Removal::Conflicts,
                 });
             }
+            Replay::Unreplayable { number, cause } => {
+                return Break(Step::RemoveLabel {
+                    number: *number,
+                    reason: Removal::Unreplayable {
+                        cause: cause.clone(),
+                    },
+                });
+            }
             Replay::Unavailable => return Break(Step::Wait),
         };
         if verdict(statuses, &settings.checks) != Verdict::Failed {
@@ -207,6 +216,7 @@ fn record(inputs: CandidateInputs, tip: &CommitId, lasts: &[CommitId]) -> TipRec
                 number: pr.number,
                 head: pr.head,
                 last: last.clone(),
+                message: pr.message,
             })
             .collect(),
     }

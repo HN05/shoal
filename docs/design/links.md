@@ -249,8 +249,11 @@ evidence needed to finish marking PRs merged.
 Keep the record at `refs/shoal/queue/<default branch>`, outside
 `refs/heads`, so no forge lists it as a branch or runs CI on it. It is a
 commit on the candidate's tip whose message names the base, the method,
-whether it is landing, and each PR's number, head and replayed last
-commit. Treat a record that does not read as none: replace or delete the
-batch, still expecting the record's commit. Leave queue branches out of
+whether it is landing, and each PR's number, head, replayed last commit
+and squash message. Take each squash message from the record, not the
+PR's current text, so an edit of its title or description leaves the
+batch and its landing as they were. Treat a record that does not read
+as none: replace or delete the batch, still expecting the record's commit.
+Leave queue branches out of
 `shoal branch ls`, `shoal branch delete` and `shoal cleanup branches`,
 since only the queue changes them.

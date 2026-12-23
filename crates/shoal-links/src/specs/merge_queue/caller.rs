@@ -126,7 +126,7 @@ fn snapshot(forge: &spec::Forge) -> Snapshot {
                 Label::Unlabelled => None,
                 Label::Labelled(label) => Some(QueueLabel {
                     added_at: UnixTime::from_seconds(label.at),
-                    head: pr_head(pr, label.head),
+                    head: Some(pr_head(pr, label.head)),
                 }),
             },
             checks: match forge.checks[&pr] {
@@ -134,6 +134,7 @@ fn snapshot(forge: &spec::Forge) -> Snapshot {
                 Checks::Passed => OwnChecks::Passed,
                 Checks::Failed => OwnChecks::Failed,
             },
+            message: message(pr),
             gates_hold: true,
         })
         .collect();
@@ -166,9 +167,15 @@ fn tip_record(forge: &spec::Forge, record: &spec::RecordOf) -> TipRecord {
                 number: number(pr.pr),
                 head: pr_head(pr.pr, pr.head),
                 last: commit_id(&prefix(record.base, &record.prs, index + 1)),
+                message: message(pr.pr),
             })
             .collect(),
     }
+}
+
+/// The model's PRs never change their text.
+fn message(pr: i64) -> String {
+    format!("PR {pr}")
 }
 
 fn build(forge: &spec::Forge, inputs: &CandidateInputs) -> Result<Replay> {
@@ -256,7 +263,11 @@ fn reason_of(reason: &Removal) -> Result<spec::Reason> {
         Removal::EarlierHeadLanded { commit: landed } => {
             spec::Reason::EarlierHeadLanded(commit(landed)?)
         }
-        Removal::Closed | Removal::Draft | Removal::OtherBase | Removal::Conflicts => {
+        Removal::Closed
+        | Removal::Draft
+        | Removal::OtherBase
+        | Removal::Conflicts
+        | Removal::Unreplayable { .. } => {
             bail!("the spec models no {reason:?}")
         }
     })

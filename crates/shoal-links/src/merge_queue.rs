@@ -3,6 +3,7 @@
 //! state. See [the merge queue](../../../docs/design/links.md#the-merge-queue).
 pub mod committed;
 mod decide;
+pub mod driver;
 pub mod queued;
 pub mod rank;
 pub mod record;

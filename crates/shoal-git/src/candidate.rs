@@ -3,7 +3,7 @@
 //! directory. See "Merge queue candidates" in `docs/design/git.md`.
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use shoal_refs::CommitId;
 
 use crate::{merge_methods, merge_tree::trial};
@@ -43,11 +43,23 @@ pub enum PrOutcome {
     Replayed { head: CommitId, last: CommitId },
     /// The PR conflicts with the candidate before it, which leaves it out.
     Conflicted { head: CommitId, paths: Vec<String> },
+    /// The method cannot replay the PR, which the candidate leaves out.
+    Unreplayable { head: CommitId, cause: Unreplayable },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unreplayable {
+    /// A rebase meets this commit, which has no parent, as one that
+    /// `git subtree add` brings in.
+    Parentless(CommitId),
+    /// A squash finds no history that the PR shares with the candidate.
+    Unrelated,
 }
 
 enum Replay {
     Applied(CommitId),
     Conflicted(Vec<String>),
+    Unreplayable(Unreplayable),
 }
 
 impl Replay {
@@ -56,6 +68,7 @@ impl Replay {
         match self {
             Replay::Applied(last) => PrOutcome::Replayed { head, last },
             Replay::Conflicted(paths) => PrOutcome::Conflicted { head, paths },
+            Replay::Unreplayable(cause) => PrOutcome::Unreplayable { head, cause },
         }
     }
 }
@@ -122,7 +135,7 @@ async fn rebase(
     for commit in series(objects, base, head).await? {
         let recorded = RecordedCommit::read(objects, &commit).await?;
         let Some(parent) = &recorded.parent else {
-            bail!("commit {commit} has no parent to replay it from");
+            return Ok(Replay::Unreplayable(Unreplayable::Parentless(commit)));
         };
         let merge_base = format!("--merge-base={parent}");
         let revisions = [merge_base.as_str(), last.as_str(), commit.as_str()];
@@ -172,6 +185,9 @@ async fn squash(
     head: &CommitId,
     message: &str,
 ) -> Result<Replay> {
+    if !objects.related(tip, head).await? {
+        return Ok(Replay::Unreplayable(Unreplayable::Unrelated));
+    }
     let revisions = [tip.as_str(), head.as_str()];
     let tree = match trial::merge(objects.git(), tip.as_str(), &revisions).await? {
         trial::Merged::Tree(tree) => tree,

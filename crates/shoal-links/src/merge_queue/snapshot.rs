@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use shoal_forge_types::ci::commit_status::StatusState;
 use shoal_forge_types::items::action::MergeMethod;
+use shoal_git::candidate::Unreplayable;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
@@ -40,6 +41,9 @@ pub struct QueuePr {
     /// Only a label the user's login added counts.
     pub label: Option<QueueLabel>,
     pub checks: OwnChecks,
+    /// The message a squash gives the PR's commit, from its title and
+    /// description as they read now.
+    pub message: String,
     /// Whether the gates `shoal merge` applies, such as a required review,
     /// hold at the PR's head.
     pub gates_hold: bool,
@@ -55,8 +59,9 @@ pub enum PrState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueueLabel {
     pub added_at: UnixTime,
-    /// The PR's head when the label was added.
-    pub head: CommitId,
+    /// The PR's head when the label was added, unless the forge's history
+    /// does not say, which counts as a head that moved since.
+    pub head: Option<CommitId>,
 }
 
 /// The checks on the PR's own head, as one result.
@@ -81,6 +86,9 @@ pub struct RecordedPr {
     pub head: CommitId,
     /// The candidate's commit that replays the PR's last commit.
     pub last: CommitId,
+    /// The squash message the candidate replayed the PR with, so that an
+    /// edit of the PR's text after the batch changes none of its commits.
+    pub message: String,
 }
 
 /// Replaying the same inputs gives the same commits on every machine.
@@ -95,6 +103,8 @@ pub struct CandidateInputs {
 pub struct PrHead {
     pub number: u64,
     pub head: CommitId,
+    /// The message a squash gives the PR's commit.
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +125,11 @@ pub enum Replay {
     Conflicts {
         number: u64,
     },
+    /// The method cannot replay the PR.
+    Unreplayable {
+        number: u64,
+        cause: Unreplayable,
+    },
     /// The base or a PR head is no commit the caller can fetch.
     Unavailable,
 }
@@ -128,6 +143,7 @@ impl TipRecord {
                 .map(|pr| PrHead {
                     number: pr.number,
                     head: pr.head.clone(),
+                    message: pr.message.clone(),
                 })
                 .collect(),
         }

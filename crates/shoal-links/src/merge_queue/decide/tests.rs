@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use shoal_forge_types::ci::commit_status::StatusState;
 use shoal_forge_types::items::action::MergeMethod;
+use shoal_git::candidate::Unreplayable;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
@@ -37,9 +38,10 @@ fn pr(number: u64) -> QueuePr {
         draft: false,
         label: Some(QueueLabel {
             added_at: UnixTime::from_seconds(1_800_000_000 + number as i64),
-            head: commit(&format!("h{number}")),
+            head: Some(commit(&format!("h{number}"))),
         }),
         checks: OwnChecks::Passed,
+        message: format!("PR {number} (#{number})"),
         gates_hold: true,
     }
 }
@@ -64,6 +66,7 @@ fn inputs(base: &CommitId, numbers: &[u64]) -> CandidateInputs {
             .map(|&number| PrHead {
                 number,
                 head: commit(&format!("h{number}")),
+                message: format!("PR {number} (#{number})"),
             })
             .collect(),
     }
@@ -101,11 +104,15 @@ impl Snapshot {
         self
     }
 
-    fn conflicting(mut self, numbers: &[u64], at: u64) -> Self {
+    fn conflicting(self, numbers: &[u64], at: u64) -> Self {
+        self.replayed(numbers, Replay::Conflicts { number: at })
+    }
+
+    fn replayed(mut self, numbers: &[u64], replay: Replay) -> Self {
         let base = self.default_head.clone();
         self.candidates.push(Candidate {
             inputs: inputs(&base, numbers),
-            replay: Replay::Conflicts { number: at },
+            replay,
         });
         self
     }
@@ -206,9 +213,13 @@ fn a_label_that_does_not_count_is_not_queued() {
 
 #[test]
 fn each_removal_reason_removes_the_label() {
-    let cases: [(Change, Removal); 5] = [
+    let cases: [(Change, Removal); 6] = [
         (|pr| pr.state = PrState::Closed, Removal::Closed),
         (|pr| pr.head = commit("moved"), Removal::HeadMoved),
+        (
+            |pr| pr.label.as_mut().unwrap().head = None,
+            Removal::HeadMoved,
+        ),
         (|pr| pr.checks = OwnChecks::Failed, Removal::OwnChecksFailed),
         (|pr| pr.draft = true, Removal::Draft),
         (
@@ -239,6 +250,24 @@ fn a_pr_whose_replay_conflicts_leaves_the_queue() {
         Step::RemoveLabel {
             number: 2,
             reason: Removal::Conflicts
+        }
+    );
+}
+
+#[test]
+fn a_pr_the_method_cannot_replay_leaves_the_queue() {
+    let unrelated = Replay::Unreplayable {
+        number: 2,
+        cause: Unreplayable::Unrelated,
+    };
+    let state = snapshot(vec![pr(1), pr(2)]).replayed(&[1, 2], unrelated);
+    assert_eq!(
+        decide(&state, &settings()),
+        Step::RemoveLabel {
+            number: 2,
+            reason: Removal::Unreplayable {
+                cause: Unreplayable::Unrelated
+            }
         }
     );
 }
@@ -488,4 +517,37 @@ fn an_unavailable_replay_waits_and_never_starts_a_batch() {
         replay: Replay::Unavailable,
     });
     assert_eq!(decide(&state, &settings()), Step::Wait);
+}
+
+#[test]
+fn an_edited_pr_keeps_its_batch_and_its_landing() {
+    let renamed = |pr: &mut QueuePr| pr.message = "Renamed (#1)".to_owned();
+    let running = snapshot(vec![pr(1)])
+        .in_flight(&[1])
+        .built(&[1], Some(StatusState::Pending))
+        .with_pr(1, renamed);
+    assert_eq!(decide(&running, &settings()), Step::Wait);
+    let landed = snapshot(vec![pr(1)])
+        .in_flight(&[1])
+        .landed()
+        .with_pr(1, renamed);
+    let base = commit("base");
+    let landed = Snapshot {
+        candidates: vec![Candidate {
+            inputs: inputs(&base, &[1]),
+            replay: Replay::Built {
+                tip: tip_of(&base, &[1]),
+                lasts: lasts(&base, &[1]),
+                statuses: status(Some(StatusState::Success)),
+            },
+        }],
+        ..landed
+    };
+    assert_eq!(
+        decide(&landed, &settings()),
+        Step::MarkMerged {
+            number: 1,
+            commit: tip_of(&base, &[1]),
+        }
+    );
 }

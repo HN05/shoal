@@ -90,6 +90,7 @@ fn last(outcome: &PrOutcome) -> &CommitId {
     match outcome {
         PrOutcome::Replayed { last, .. } => last,
         PrOutcome::Conflicted { head, .. } => panic!("the PR at {head} conflicted"),
+        PrOutcome::Unreplayable { head, cause } => panic!("the PR at {head} is {cause:?}"),
     }
 }
 
@@ -242,4 +243,79 @@ async fn a_rebase_keeps_empty_commits_and_leaves_out_those_the_base_took() {
         .await
         .unwrap();
     assert_eq!(subjects(&repo, &base, &candidate.tip), "Empty\nkept\n");
+}
+
+/// `main`, the orphan branch `vendored`, `subtree`, which merges it into
+/// `main`, and `topic`, which adds a file on `main`.
+struct Unrelated {
+    _root: tempfile::TempDir,
+    repo: PathBuf,
+    base: CommitId,
+    vendored: CommitId,
+    subtree: CommitId,
+    topic: CommitId,
+}
+
+fn unrelated() -> Unrelated {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let base = rev(&repo, "main");
+    git(&repo, &["switch", "-q", "--orphan", "vendored"]);
+    fs::write(repo.join("vendored"), "vendored\n").unwrap();
+    git(&repo, &["add", "vendored"]);
+    git(&repo, &["commit", "-q", "-m", "Vendored"]);
+    git(&repo, &["switch", "-q", "-c", "subtree", "main"]);
+    let merge = ["merge", "-q", "--allow-unrelated-histories"];
+    git(
+        &repo,
+        &[&merge[..], &["-m", "Add vendored", "vendored"]].concat(),
+    );
+    git(&repo, &["switch", "-q", "-c", "topic", "main"]);
+    fs::write(repo.join("topic"), "topic\n").unwrap();
+    git(&repo, &["add", "topic"]);
+    git(&repo, &["commit", "-q", "-m", "Topic"]);
+    Unrelated {
+        vendored: rev(&repo, "vendored"),
+        subtree: rev(&repo, "subtree"),
+        topic: rev(&repo, "topic"),
+        _root: root,
+        repo,
+        base,
+    }
+}
+
+/// The last commit of `candidate`'s second PR, once `cause` left out the
+/// first, at `head`.
+fn left_out_first(candidate: &Candidate, head: &CommitId, cause: Unreplayable) -> CommitId {
+    let [first, second] = &candidate.prs[..] else {
+        panic!("{candidate:?}");
+    };
+    let expected = PrOutcome::Unreplayable {
+        head: head.clone(),
+        cause,
+    };
+    assert_eq!(first, &expected);
+    last(second).clone()
+}
+
+#[tokio::test]
+async fn a_rebase_leaves_out_a_pr_with_a_parentless_commit() {
+    let prs = unrelated();
+    let batch = Batch::Rebase(vec![prs.subtree.clone(), prs.topic.clone()]);
+    let candidate = build(&prs.repo, &prs.base, &batch).await.unwrap();
+    let cause = Unreplayable::Parentless(prs.vendored.clone());
+    assert_eq!(left_out_first(&candidate, &prs.subtree, cause), prs.topic);
+}
+
+#[tokio::test]
+async fn a_squash_leaves_out_a_pr_that_shares_no_history() {
+    let prs = unrelated();
+    let squashed = |head: &CommitId| SquashedPr {
+        head: head.clone(),
+        message: "PR".to_owned(),
+    };
+    let batch = Batch::Squash(vec![squashed(&prs.vendored), squashed(&prs.topic)]);
+    let candidate = build(&prs.repo, &prs.base, &batch).await.unwrap();
+    let last = left_out_first(&candidate, &prs.vendored, Unreplayable::Unrelated);
+    assert_eq!(subjects(&prs.repo, &prs.base, &last), "PR\n");
 }
