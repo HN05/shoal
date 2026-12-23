@@ -82,6 +82,7 @@ pub struct Links {
     watch_starts: Arc<wait::starts::WatchStarts>,
     agent_settles: issue::agent_settles::AgentSettles,
     attested_statuses: head_statuses::AttestedStatuses,
+    merge_queue_problems: merge_queue::driver::Problems,
 }
 
 impl Links {
@@ -125,6 +126,7 @@ impl Links {
             watch_starts: Default::default(),
             agent_settles: Default::default(),
             attested_statuses: Default::default(),
+            merge_queue_problems: Default::default(),
         }
     }
 

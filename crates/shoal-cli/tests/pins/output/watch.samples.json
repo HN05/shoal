@@ -2065,6 +2065,15 @@
         "seq": 1020
       },
       {
+        "created_at": 1795901020,
+        "id": 20,
+        "kind": "merge_queue_stopped",
+        "message": "message 17",
+        "read": false,
+        "sender": "shoal",
+        "seq": 1020
+      },
+      {
         "created_at": 1795901080,
         "id": 21,
         "kind": "config_ignored",

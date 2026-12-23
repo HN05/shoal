@@ -4,6 +4,7 @@
 //! configuration or `.netrc`, which could send it elsewhere or as someone
 //! else. See `docs/design/forge.md`.
 use std::{
+    collections::HashMap,
     io,
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
@@ -37,6 +38,10 @@ pub enum UpdateOutcome {
     /// These refs no longer held their expected commits, and the forge
     /// changed no ref of the push.
     Moved(Vec<String>),
+    /// The forge refused these refs for reasons of its own, such as a
+    /// protected branch, each named after its ref, and changed no ref of
+    /// the push.
+    Refused(Vec<String>),
 }
 
 /// Pushes `updates` to `url` as `login` in one atomic push, sending the
@@ -67,6 +72,7 @@ pub async fn delete_at(
         UpdateOutcome::Moved(_) => {
             bail!("branch {branch} moved from {head} since it was checked; list the branches again")
         }
+        UpdateOutcome::Refused(refused) => bail!("the forge kept {}", refused.join("; ")),
     }
 }
 
@@ -89,11 +95,11 @@ async fn push(
         .map(object_format)
         .context("the push names no commit")?;
     let scratch = Scratch::create(url, format, env).await?;
-    let pushed = scratch.update(objects, login, updates).await;
+    let outcome = scratch.outcome(objects, login, updates).await;
     let closed = scratch.close().await;
-    let pushed = pushed?;
+    let outcome = outcome?;
     closed?;
-    concluded(pushed, updates)
+    Ok(outcome)
 }
 
 /// Only this user reads its directory, as the credential cache requires of
@@ -132,6 +138,46 @@ impl Scratch {
         init.args(["init", "--quiet", "--bare", &format, &repository]);
         crate::bounded(init).output().await?;
         Ok(())
+    }
+
+    /// Git reports a ref that moved while the forge updated the refs as a
+    /// rejection, so a refusal counts only while each ref still holds its
+    /// expected commit.
+    async fn outcome(
+        &self,
+        objects: Option<&Path>,
+        login: &GitLogin,
+        updates: &[RefUpdate],
+    ) -> Result<UpdateOutcome> {
+        let pushed = self.update(objects, login, updates).await?;
+        let refused = match concluded(pushed, updates)? {
+            UpdateOutcome::Refused(refused) => refused,
+            outcome => return Ok(outcome),
+        };
+        let held = self.remote_refs(updates).await?;
+        let moved: Vec<String> = (updates.iter())
+            .filter(|update| held.get(&update.reference) != update.expected.as_ref())
+            .map(|update| update.reference.clone())
+            .collect();
+        Ok(match moved.is_empty() {
+            true => UpdateOutcome::Refused(refused),
+            false => UpdateOutcome::Moved(moved),
+        })
+    }
+
+    /// The commit each ref of `updates` holds on the remote now.
+    async fn remote_refs(&self, updates: &[RefUpdate]) -> Result<HashMap<String, CommitId>> {
+        let mut list = self.git();
+        list.args(["ls-remote", "--", &self.url]);
+        list.args(updates.iter().map(|update| &update.reference));
+        let listed = crate::bounded(list).output().await?;
+        // A pattern also matches longer names that end in it.
+        let held = (listed.lines())
+            .filter_map(|line| line.split_once('\t'))
+            .filter(|(_, name)| (updates.iter()).any(|update| update.reference == *name))
+            .map(|(commit, name)| (name.to_owned(), CommitId::from(commit)))
+            .collect();
+        Ok(held)
     }
 
     async fn update(
@@ -299,11 +345,13 @@ fn concluded(pushed: io::Result<Output>, updates: &[RefUpdate]) -> Result<Update
             }
         }
     }
-    if !moved.is_empty() {
-        return Ok(UpdateOutcome::Moved(moved));
-    }
-    ensure!(refused.is_empty(), "the forge kept {}", refused.join("; "));
-    Ok(UpdateOutcome::Updated)
+    Ok(if !moved.is_empty() {
+        UpdateOutcome::Moved(moved)
+    } else if !refused.is_empty() {
+        UpdateOutcome::Refused(refused)
+    } else {
+        UpdateOutcome::Updated
+    })
 }
 
 #[derive(Debug, PartialEq)]
@@ -314,8 +362,8 @@ enum Report {
 }
 
 /// Reads the line of `git push --porcelain` for `destination`. Git reports
-/// a lease on a ref that holds another commit, or is absent, as stale, and
-/// the other refs of the atomic push as rejected for it.
+/// a lease on a ref that moved before it read the remote as stale, and the
+/// other refs of the atomic push as rejected for it.
 fn reported(porcelain: &str, destination: &str) -> Option<Report> {
     porcelain.lines().find_map(|line| {
         let mut fields = line.split('\t');

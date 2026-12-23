@@ -6,6 +6,8 @@ mod interfaces;
 pub mod issue;
 mod labels;
 mod merge_path;
+#[cfg(test)]
+mod merge_queue;
 mod merge_review;
 mod merge_warning;
 mod messages;

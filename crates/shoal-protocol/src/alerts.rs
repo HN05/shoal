@@ -104,6 +104,7 @@ states!(AlertKind: Variants {
     CommandRunsLong => "command_runs_long",
     UnmergeEnded => "unmerge_ended",
     MergeEnded => "merge_ended",
+    MergeQueueStopped => "merge_queue_stopped",
     ReviewRequested => "review_requested",
     ReviewCancelled => "review_cancelled",
     AgentSwitched => "agent_switched",

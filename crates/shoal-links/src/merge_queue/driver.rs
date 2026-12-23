@@ -4,6 +4,8 @@
 //! [the driver](../../../../docs/design/links.md#the-driver).
 mod candidates;
 mod observe;
+mod problems;
+mod steps;
 
 use std::path::Path;
 
@@ -16,14 +18,30 @@ use shoal_git::default_branch::{self, DefaultBranchLookup};
 use shoal_protocol::model::Repository;
 use shoal_refs::{BranchName, CommitId};
 
+pub(crate) use problems::Problems;
+use steps::Taken;
+
 use crate::{
     Links,
     daemon::Daemon,
-    merge_queue::{committed::fetched_settings, queued::queued_prs, snapshot::Settings},
+    merge_queue::{
+        committed::fetched_settings, queued::queued_prs, snapshot::Settings, step::Step,
+    },
     merge_review::pull_owner,
 };
 
-/// One repository's queue, as one round reads it.
+/// Steps one round takes before it reads the next round's settings.
+const STEPS_PER_ROUND: usize = 20;
+
+/// What a round did with a repository's queue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Drive {
+    Off,
+    Driven,
+    Stopped(String),
+}
+
+/// One repository's queue, as one round reads and changes it.
 pub(crate) struct Round<'a> {
     daemon: &'a dyn Daemon,
     repository: &'a Repository,
@@ -35,6 +53,7 @@ pub(crate) struct Round<'a> {
     default_branch: &'a BranchName,
     label: &'a str,
     settings: &'a Settings,
+    inherited: &'a shoal_core::env::Environment,
 }
 
 impl Links {
@@ -44,15 +63,20 @@ impl Links {
             Err(error) => return log!("merge queues: {error:#}"),
         };
         for repository in repositories {
-            if let Err(error) = self.drive_merge_queue(daemon, &repository).await {
-                log!("merge queue of {}: {error:#}", repository.display_name());
-            }
+            let drive = self.drive_merge_queue(daemon, &repository).await;
+            self.merge_queue_problems
+                .report(daemon, &repository, drive)
+                .await;
         }
     }
 
-    async fn drive_merge_queue(&self, daemon: &dyn Daemon, repository: &Repository) -> Result<()> {
+    async fn drive_merge_queue(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &Repository,
+    ) -> Result<Drive> {
         let Some(queue) = fetched_settings(&repository.path).await? else {
-            return Ok(());
+            return Ok(Drive::Off);
         };
         let forge = self.forges.checkout_forge(repository).await?;
         let account = self.forges.user_account();
@@ -75,18 +99,28 @@ impl Links {
             default_branch: &queue.default_branch,
             label: &queue.label,
             settings: &queue.settings,
+            inherited: self.config.inherited(),
         };
         round.drive().await
     }
 }
 
 impl Round<'_> {
-    async fn drive(&self) -> Result<()> {
-        let queued = queued_prs(self.forge, self.account, self.label).await?;
-        let mut observed = self.observe(&queued).await?;
-        let step = self.next_step(&mut observed).await?;
-        log!("merge queue of {}: next {step:?}", self.forge.path);
-        Ok(())
+    async fn drive(&self) -> Result<Drive> {
+        for _ in 0..STEPS_PER_ROUND {
+            let queued = queued_prs(self.forge, self.account, self.label).await?;
+            let mut observed = self.observe(&queued).await?;
+            let step = self.next_step(&mut observed).await?;
+            if step == Step::Wait {
+                break;
+            }
+            let taken = self.take(&step, &observed).await;
+            let taken = taken.with_context(|| format!("take the merge queue's step {step:?}"))?;
+            if let Taken::Refused(reason) = taken {
+                return Ok(Drive::Stopped(reason));
+            }
+        }
+        Ok(Drive::Driven)
     }
 
     /// Whether the gates `shoal merge` applies to the user hold at `head`.

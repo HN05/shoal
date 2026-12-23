@@ -3,6 +3,8 @@ pub struct Received {
     pub line: String,
     pub headers: Vec<String>,
     pub body: String,
+    /// The body as it arrived, which may not be text, such as Git's packs.
+    pub raw: Vec<u8>,
 }
 
 impl Received {
@@ -107,13 +109,37 @@ fn read_request(reader: &mut std::io::BufReader<std::net::TcpStream>) -> Option<
         line,
         headers,
         body: String::new(),
+        raw: Vec::new(),
     };
-    let length = request
-        .header("Content-Length")
-        .and_then(|length| length.parse().ok())
-        .unwrap_or(0);
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).ok()?;
+    let body = match request.header("Transfer-Encoding") {
+        Some(encoding) if encoding.eq_ignore_ascii_case("chunked") => read_chunks(reader)?,
+        _ => {
+            let length = request
+                .header("Content-Length")
+                .and_then(|length| length.parse().ok())
+                .unwrap_or(0);
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).ok()?;
+            body
+        }
+    };
     request.body = String::from_utf8_lossy(&body).into_owned();
+    request.raw = body;
     Some(request)
+}
+
+fn read_chunks(reader: &mut std::io::BufReader<std::net::TcpStream>) -> Option<Vec<u8>> {
+    use std::io::{BufRead, Read};
+    let mut body = Vec::new();
+    loop {
+        let mut size = String::new();
+        reader.read_line(&mut size).ok()?;
+        let size = usize::from_str_radix(size.trim().split(';').next()?, 16).ok()?;
+        let mut chunk = vec![0; size + 2];
+        reader.read_exact(&mut chunk).ok()?;
+        if size == 0 {
+            return Some(body);
+        }
+        body.extend(&chunk[..size]);
+    }
 }

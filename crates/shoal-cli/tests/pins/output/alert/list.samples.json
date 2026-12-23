@@ -767,6 +767,15 @@
       "seq": 1018
     },
     {
+      "created_at": 1795900900,
+      "id": 18,
+      "kind": "merge_queue_stopped",
+      "message": "message 15",
+      "read": false,
+      "sender": "shoal",
+      "seq": 1018
+    },
+    {
       "created_at": 1795900960,
       "id": 19,
       "kind": "config_ignored",

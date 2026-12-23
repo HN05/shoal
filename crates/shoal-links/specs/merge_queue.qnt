@@ -340,6 +340,22 @@ module merge_queue {
     restartOf(machine)
   }
 
+  // The forge refuses a step until someone changes something, such as a
+  // push to a protected branch or a mark where the repository disallows
+  // marking PRs merged. It changes nothing, and the queue stops until a
+  // later round finds the forge willing.
+  action refusedBy(machine: str): bool = all {
+    decided(decisions.get(machine)).step != Wait,
+    decisions' = decisions.set(machine, Idle),
+    forge' = forge,
+    pushedFailed' = pushedFailed,
+  }
+
+  action refused = {
+    nondet machine = oneOf(MACHINES)
+    refusedBy(machine)
+  }
+
   action labelAddedTo(pr: int): bool = all {
       isOpen(forge, pr),
       not(labelled(forge, pr)),
@@ -468,6 +484,7 @@ module merge_queue {
     decide,
     act,
     restart,
+    refused,
     labelAdded,
     labelRemoved,
     prPushed,
@@ -576,6 +593,18 @@ module merge_queue {
       .then(queueBranchMoved)
       .then(takes("b")).then(takes("b")).then(takes("b"))
       .expect(forge.queue == EMPTY and forge.prStates.get(1) != Open and invariants)
+
+  run aRefusedMarkKeepsTheLandingUntilAMarkSucceedsTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .then(decideBy("a"))
+      .then(refusedBy("a"))
+      .expect(isLanding(forge) and isOpen(forge, 1) and invariants)
+      .then(takes("b")).then(takes("b")).then(takes("b"))
+      .expect(forge.queue == EMPTY and not(isOpen(forge, 1)) and invariants)
 
   run aReplaceDecidedBeforeALandFailsTest =
     init

@@ -39,6 +39,9 @@ pub(crate) struct QueueRefs {
 
 pub(crate) struct Observed {
     pub snapshot: Snapshot,
+    pub refs: QueueRefs,
+    /// Each PR of the snapshot as the forge served it.
+    pub pulls: BTreeMap<u64, Current>,
 }
 
 impl Round<'_> {
@@ -89,7 +92,11 @@ impl Round<'_> {
             record_landed,
             candidates: Vec::new(),
         };
-        Ok(Observed { snapshot })
+        Ok(Observed {
+            snapshot,
+            refs,
+            pulls,
+        })
     }
 
     /// Fetches the default branch, the queue branch, the record and the

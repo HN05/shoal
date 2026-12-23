@@ -194,6 +194,7 @@
         "command_runs_long",
         "unmerge_ended",
         "merge_ended",
+        "merge_queue_stopped",
         "review_requested",
         "review_cancelled",
         "agent_switched",

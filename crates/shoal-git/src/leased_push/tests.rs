@@ -218,3 +218,55 @@ async fn a_ref_at_its_new_commit_counts_as_updated_whatever_was_expected() {
     );
     assert_eq!(remote.branch(), Some(first));
 }
+
+#[tokio::test]
+async fn a_push_the_forge_refuses_names_its_reason_and_moves_nothing() {
+    let remote = Remote::new();
+    let (first, second) = (remote.commit("a"), remote.commit("b"));
+    assert_eq!(
+        remote.update(None, Some(&first)).await,
+        UpdateOutcome::Updated
+    );
+    let hook = remote.bare.join("hooks/pre-receive");
+    std::fs::write(&hook, "#!/bin/sh\necho 'protected branch' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+    let both = [
+        queue_update(Some(&first), Some(&second)),
+        update_of(RECORD, None, Some(&second)),
+    ];
+    let UpdateOutcome::Refused(refused) = remote.push(&both).await else {
+        panic!("the forge took a push its hook declined");
+    };
+    assert!(
+        refused.iter().any(|refusal| refusal.starts_with(QUEUE)),
+        "{refused:?}"
+    );
+    assert_eq!((remote.branch(), remote.at(RECORD)), (Some(first), None));
+}
+
+#[tokio::test]
+async fn a_ref_that_moves_while_the_forge_updates_counts_as_moved() {
+    let remote = Remote::new();
+    let (first, second, third) = (remote.commit("a"), remote.commit("b"), remote.commit("c"));
+    let both = [
+        queue_update(None, Some(&first)),
+        update_of(RECORD, None, Some(&third)),
+    ];
+    assert_eq!(remote.push(&both).await, UpdateOutcome::Updated);
+    // The hook runs after Git read the remote's refs and before it updates them.
+    let hook = remote.bare.join("hooks/pre-receive");
+    let script = format!("#!/bin/sh\nenv -u GIT_QUARANTINE_PATH git update-ref {QUEUE} {third}\n");
+    std::fs::write(&hook, script).unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+    let both = [
+        queue_update(Some(&first), Some(&second)),
+        update_of(RECORD, Some(&third), Some(&second)),
+    ];
+    assert_eq!(remote.push(&both).await, moved());
+    assert_eq!(
+        (remote.branch(), remote.at(RECORD)),
+        (Some(third.clone()), Some(third))
+    );
+}

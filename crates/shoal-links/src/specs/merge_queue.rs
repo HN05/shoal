@@ -2,7 +2,7 @@
 //! the decision asks for; only the decision is the code under test.
 use std::collections::BTreeMap;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 
 use crate::merge_queue::step::Step;
@@ -17,12 +17,13 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 13] {
+pub fn actions() -> [(&'static str, Action<Code>); 14] {
     [
         ("init", init),
         ("decide", decide),
         ("act", act),
         ("restart", restart),
+        ("refused", refused),
         ("labelAdded", forge::label_added),
         ("labelRemoved", forge::label_removed),
         ("prPushed", forge::pr_pushed),
@@ -122,6 +123,16 @@ fn restart(code: &mut Code, picks: &Picks) -> Result<()> {
     code.decision(picks)?
         .take()
         .context("the machine decided nothing")?;
+    Ok(())
+}
+
+/// The forge refuses the step the machine decided, which changes nothing.
+fn refused(code: &mut Code, picks: &Picks) -> Result<()> {
+    let (step, _) = code
+        .decision(picks)?
+        .take()
+        .context("the machine decided nothing")?;
+    ensure!(step != Step::Wait, "the forge takes no step a wait names");
     Ok(())
 }
 

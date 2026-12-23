@@ -257,3 +257,13 @@ as none: replace or delete the batch, still expecting the record's commit.
 Leave queue branches out of
 `shoal branch ls`, `shoal branch delete` and `shoal cleanup branches`,
 since only the queue changes them.
+
+After marking a landed PR merged, delete its branch as the repository's
+own merges do, unless an open PR is based on it. Stop the queue on a step
+the forge refuses until someone changes something: a declined push, such
+as to a protected branch the user's login may not push to, or a mark where
+the repository disallows marking PRs merged. Forgejo's repository read
+omits that setting, so only the refusal shows it, after the default branch
+moved. Keep the record, so a landed PR stays named by it, tell the user
+once and try again each round until the forge takes the step. The model
+covers these refusals.
