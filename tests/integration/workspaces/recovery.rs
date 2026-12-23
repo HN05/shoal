@@ -868,8 +868,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         "work",
     );
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
-    let result = fixture.ok(&["rm", "--wait", &fixture.id("explicit")]);
-    assert_eq!(result["branch_deleted"], false);
+    fixture.remove_deleted("explicit");
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/explicit"]).is_empty());
 
     let missing_parent = fixture.add("missing-parent");
@@ -894,8 +893,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         &["worktree", "remove", missing_path.to_str().unwrap()],
     );
     fs::remove_dir_all(missing_path.parent().unwrap()).unwrap();
-    let result = fixture.ok(&["rm", "--wait", &fixture.id("missing-parent")]);
-    assert_eq!(result["branch_deleted"], false);
+    fixture.remove_deleted("missing-parent");
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/missing-parent"]).is_empty());
 
     assert_eq!(
@@ -1066,10 +1064,19 @@ fn reconcile_all_reports_each_workspace_independently() {
     let missing = fixture.add("missing");
     fs::remove_dir_all(missing["path"].as_str().unwrap()).unwrap();
     let reports = recovery_report(&fixture, &["--all", "--repair"]);
-    assert_eq!(reports.as_array().unwrap().len(), 2);
-    assert_eq!(reports[0]["workspace"]["name"], "healthy");
-    assert_eq!(reports[0]["workspace"]["state"], "ready");
-    assert_eq!(reports[1]["workspace"]["state"], "failed");
+    let log = fixture.run(&["--json", "log", missing["id"].as_str().unwrap()]);
+    let log = String::from_utf8_lossy(&log.stdout);
+    assert_eq!(reports.as_array().unwrap().len(), 2, "{reports}");
+    assert_eq!(reports[0]["workspace"]["name"], "healthy", "{reports}");
+    assert_eq!(reports[0]["workspace"]["state"], "ready", "{reports}");
+    // The daemon's deleted-worktree cleanup may begin removing the workspace
+    // first, which the repair then reports instead of failing it.
+    let issues = reports[1]["issues"].to_string();
+    let failed = reports[1]["workspace"]["state"] == "failed";
+    assert!(
+        failed || issues.contains("being removed"),
+        "{reports}\n{log}"
+    );
 }
 
 #[test]
