@@ -6222,6 +6222,16 @@
         ],
         "type": "object"
       },
+      "JobState": {
+        "enum": [
+          "failed",
+          "waiting",
+          "running",
+          "finished",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "JournaledSpaceEvent": {
         "oneOf": [
           {
@@ -11898,6 +11908,46 @@
         ],
         "type": "object"
       },
+      "Run": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "pull": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "result": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckState"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "url": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "state"
+        ],
+        "type": "object"
+      },
       "RunEnd": {
         "enum": [
           "finished",
@@ -13606,6 +13656,32 @@
         ],
         "type": "string"
       },
+      "StartedRun": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "linked": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch"
+        ],
+        "type": "object"
+      },
       "StartingCommit": {
         "properties": {
           "commit": {
@@ -15159,7 +15235,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.21"
+    "version": "0.22"
   },
   "methods": [
     {
@@ -19081,6 +19157,177 @@
         }
       },
       "x-shoal-target": "item"
+    },
+    {
+      "description": "The newest CI runs of a repository: on the head of the PR `pr` names,\nelse on `branch`, by default the space's branch, a chat's linked PR's\nhead, or else the repository's default branch.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "branch",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 10,
+            "format": "uint",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        {
+          "description": "The PR's URL or selector, such as `pr12`.",
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The PR's URL or selector, such as `pr12`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "description": "Only this workflow file's runs; GitLab has none.",
+          "name": "workflow",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "Only this workflow file's runs; GitLab has none.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::runs",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Start a run of `workflow` on `branch`, by default the branch a\nworkflow file's URL names, the space's, the only one a workspace's\nprocess may run on, or else the repository's default branch.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/start",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "branch",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "inputs",
+          "required": false,
+          "schema": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "type": "object"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "description": "The workflow file or ID, such as `ci.yml`, a Bitbucket custom\npipeline, or the web URL of a workflow or its file, also of another\nrepository; GitLab runs the branch's pipeline and takes none.",
+          "name": "workflow",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The workflow file or ID, such as `ci.yml`, a Bitbucket custom\npipeline, or the web URL of a workflow or its file, also of another\nrepository; GitLab runs the branch's pipeline and takes none.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StartedRun"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::start",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",

@@ -430,9 +430,9 @@ coverage! {
         ViewCiRun => Planned,
         CiRunJobs => Planned,
         CiRunJobLog => Planned,
-        ListCiRuns => Planned,
+        ListCiRuns => Exposed(&["shoal/ci/list"]),
         ApproveCiRuns => Planned,
-        StartCiRun => Planned,
+        StartCiRun => Exposed(&["shoal/ci/start"]),
     }
     Branch(BranchMethod) {
         ListForgeBranches => Planned,

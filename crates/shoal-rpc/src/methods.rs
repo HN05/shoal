@@ -6,6 +6,7 @@ pub mod agents;
 pub mod alerts;
 pub mod approvals;
 pub mod assignments;
+pub mod ci;
 pub mod edits;
 pub mod issues;
 pub mod items;
@@ -80,6 +81,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<prs::Update>();
     visit.method::<prs::Review>();
     visit.method::<prs::Reviewers>();
+    visit.method::<ci::List>();
+    visit.method::<ci::Start>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

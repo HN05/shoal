@@ -9,6 +9,8 @@ use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
 
 use super::*;
 
+mod ci;
+
 struct Fixture {
     daemon: TestDaemon,
     workspace: Workspace,
@@ -690,6 +692,12 @@ async fn issue_forge(fixture: &Fixture, settings: &str) -> Server {
         };
         (200, Vec::new(), body.to_string().into())
     });
+    serve_forge(fixture, server, settings).await
+}
+
+/// Make `server` the Forgejo of the fixture's repository, with `settings`
+/// added to its forge's config.
+async fn serve_forge(fixture: &Fixture, server: Server, settings: &str) -> Server {
     let host = &server.host;
     let forge = format!(
         "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n{settings}"

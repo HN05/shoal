@@ -108,6 +108,7 @@ fn params(method: &str) -> Value {
         | "shoal/leases/container_catalog"
         | "shoal/leases/secret_catalog"
         | "shoal/leases/holds" => json!({"space": "s1"}),
+        "shoal/ci/list" | "shoal/ci/start" => json!({"space": "s1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
