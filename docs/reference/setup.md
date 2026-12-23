@@ -1,44 +1,25 @@
 # Setup and hooks
 
-This file says what `shoal setup` does and how workspace setup, hooks, build
-tool presets, seed builds, shared caches and temporary directories work.
-[Setup and hooks](../design/setup.md) and
-[repositories](../design/repositories.md) give the reasons.
-
 ## Workspace setup
 
-Setup prepares a new worktree. It runs these steps in order:
-
-1. [`hooks.pre_setup`](#setup-hooks), when configured.
-2. The [copy of ignored files](#copy-ignored-files).
-3. [`setup.command`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup),
-   when configured.
-4. [`hooks.post_setup`](#setup-hooks), when configured.
-
-A new worktree clones its [seed](#seed-builds) before setup starts. The
-workspace stays `preparing` until setup exits 0 and leaves no process running.
-
 ```sh
-shoal setup 3          # Rerun setup and the post-setup hook
-shoal setup w12        # Run the setup of worktree 12, whoever holds it
+shoal setup 3          # Retry or rerun setup for workspace 3
+shoal setup w12        # Target a particular worktree
 shoal setup 3 --skip   # Accept a failed setup after ownership checks
-shoal rm 3 --yes       # Delete the workspace
 ```
+
+A new worktree starts with [seed outputs](#seed-builds) when available.
+Shoal runs the [pre-setup hook](#setup-hooks), copies
+[ignored files](#copy-ignored-files) and runs the configured
+[`setup.command`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup).
+The command must exit successfully and leave no processes running.
+The post-setup hook runs after readiness and before the agent starts.
 
 ### Run setup
 
-`setup.command` runs through the tracked execution wrapper, with workspace
-scope and your CLI environment.
-
-Setup and the post-setup hook run in a process the daemon starts, as the push
-of `shoal pr open` and `shoal merge` does. The command that started them shows
-their output. Interrupting that command interrupts them. When the command ends
-any other way, such as when its terminal closes, they go on.
-
-`shoal start` from a terminal, or with `--wait`, waits for setup before it
-enters the worktree or launches an agent. When that command is interrupted
-before setup starts, `shoal setup` prepares the workspace and `shoal rm`
-removes it.
+Give setup and hooks executable paths. Put arguments and shell logic in
+the script. Setup runs with workspace scope. Interrupting the command
+cancels it, but closing the terminal lets it continue.
 
 Setup belongs to the worktree, whichever space works there or holds it.
 `shoal setup w12` runs it as your space when your space writes the worktree,
@@ -54,6 +35,10 @@ daemon's environment. Each machine numbers its own worktrees, so `w12` names
 this machine's worktree 12, and `shoal setup w12 --machine desktop` names
 worktree 12 of the machine `desktop`. When setup fails in another machine's
 worktree, the error names the command with that machine's `--machine`.
+
+On a terminal or with `--wait`, `shoal start` waits for setup before
+entering the worktree. If you interrupt the start before setup begins,
+run `shoal setup 3` to prepare workspace 3 or `shoal rm 3` to remove it.
 
 ### Copy ignored files
 
@@ -86,31 +71,18 @@ What it copies:
 
 ### Failed setup
 
-A failed setup keeps the workspace. On a terminal, `shoal start` asks what to
-do:
+Inspect the workspace before deciding whether to retry. On a terminal,
+`shoal start` defaults to keeping it. You can retry, accept the failure
+or delete the new workspace and branch. If setup never started, only
+retry and keep are available. Noninteractive starts keep the workspace
+and exit nonzero with setup output on stderr.
 
-- retry setup;
-- delete the new workspace and its branch;
-- ignore the failure and continue;
-- keep the workspace for inspection, the default.
-
-A setup that never started, because the daemon refused it, offers only retry
-and keep. When another machine runs the workspace, the delete choice names
-that machine. In JSON or noninteractive mode, the command exits nonzero, keeps
-the workspace and writes setup's output to stderr.
-
-The agent that `shoal start` or an app launches in the workspace waits in the
-[agent queue](queue.md#launch-a-new-workspace) for its setup. It waits even
-when the process that prepared the workspace ended before it could queue the
-agent.
-`shoal queue cancel` removes it. Once a retried or ignored setup gets past the
-post-setup hook, from the prompt or from `shoal setup`, the queue starts the
-agent with its mode, task and permissions. It links the PR that a start from a
-PR names. A failed post-setup hook keeps the agent waiting.
-
-Otherwise, choose with `shoal setup` or `shoal rm`. `shoal setup --skip`
-accepts the failure and leaves what setup did. A scoped process skips as its
-space's [`admin` permission](modes.md#permitted-actions) allows.
+* Run `shoal setup 3` after fixing the cause. A failed post-setup hook
+  leaves the workspace ready but the agent waiting.
+* Use `shoal setup 3 --skip` to keep partial results and accept the failure.
+  Scoped callers need [admin access](modes.md#permitted-actions).
+* Use `shoal queue cancel 3` to cancel the waiting launch. Otherwise the
+  agent keeps its task and permissions and starts once preparation succeeds.
 
 ### Skip setup
 
@@ -207,34 +179,15 @@ report module paths instead of file system paths.
 The `cargo` seed runs `cargo build --all-targets`, `cargo test --no-run`,
 `cargo check --all-targets` and `cargo clippy --all-targets`.
 
-The preset keeps its two wrappers in a [shared cache](#shared-caches) named
-`preset.cargo`. It sets `RUSTC_WORKSPACE_WRAPPER` to the first, so Cargo runs
-the workspace's own crates through it. For each crate, the wrapper:
+The Cargo wrappers remap workspace paths so builds can reuse seed outputs
+across worktrees. Debug info uses `.` for the working directory. Running
+Cargo outside the preset environment can rebuild workspace crates.
 
-- adds `-Zremap-cwd-prefix=.`, so rustc's options are the same in every
-  directory;
-- passes `--out-dir` relative to the workspace root when the directory lies
-  inside it.
-
-A rustc that refuses `-Zremap-cwd-prefix`, such as a stable one, gets the
-crate added to
-`RUSTC_BOOTSTRAP`, which lets it take the flag for that crate alone. The
-wrapper then also passes `-Zallow-features=`, so the crate still uses no
-unstable feature. It leaves rustc's arguments unchanged under
-`RUSTC_BOOTSTRAP=-1` or when rustc no longer takes the flag. Debug info of the
-workspace's crates records `.` as their working directory.
-
-Cargo builds dependencies without the wrapper, and the wrapper passes Cargo's
-target queries through unchanged, so these build as the toolchain builds them.
-A `RUSTC_WORKSPACE_WRAPPER` in `[env]` replaces the wrapper.
-
-`cargo clippy` replaces `RUSTC_WORKSPACE_WRAPPER` with `clippy-driver`. So the
-preset also sets `RUSTC_WRAPPER` to the second wrapper. It applies the first
-one's mapping to clippy's builds of the workspace's crates, and passes every
-other rustc run through unchanged. The preset's `RUSTC_WRAPPER` replaces one
-set in the inherited environment or as Cargo's `build.rustc-wrapper`, such as
-sccache. One set in `[env]` replaces the preset's, and clippy then builds
-without the mapping.
+The preset uses `RUSTC_WORKSPACE_WRAPPER` for workspace crates and
+`RUSTC_WRAPPER` for Clippy. This can replace an inherited wrapper such as
+sccache. Set either variable in `[env]` to override the preset. On stable
+rustc, the wrapper allows the remapping flag for the crate while disabling
+unstable language features. `RUSTC_BOOTSTRAP=-1` disables this workaround.
 
 The seed's clippy results serve only clippy runs with the same lint arguments,
 and the seed passes none after `--`. To fail on warnings, use Cargo's
@@ -344,15 +297,11 @@ same name in its own config whole.
 
 ## Seed builds
 
-[`shoal cleanup outputs`](removal.md#build-outputs) gives existing workspaces
-fresh copies of the current seed outputs. The next build reuses the seed’s
-artifacts and rebuilds what the branch changed.
-
-A seed is a build of the repository's default branch that new workspaces start
-from. A branch then rebuilds only what it changed, and shares the rest on disk.
+Build the default branch once and reuse its outputs in new worktrees.
+Configure commands and outputs under
 [`[setup.seed]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
-and the [presets](#build-tool-presets) name its build commands and the outputs
-it keeps.
+or use a [preset](#build-tool-presets). To reset existing worktrees to the
+current seed, use [`shoal cleanup outputs`](removal.md#build-outputs).
 
 ### The seed build
 

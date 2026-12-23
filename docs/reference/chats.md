@@ -1,32 +1,22 @@
 # Chats
 
-This file says how chats work, how `shoal convert` changes a space's kind or
-agent tool, and what a master session is. [Chats](../design/chats.md) gives
-the reasons.
+Start a chat to discuss a repository or coordinate work from its registered
+checkout. Use [read access](#read-a-workspaces-worktree) to inspect live
+changes or [add a worktree](#give-a-chat-a-worktree) to start editing.
 
 ## Start a chat
 
-`shoal start [repository] [--read SPACE]... --mode NAME [--permission KEY=VALUE]... [--issue [ISSUE]] [--parent SPACE] [--agent NAME] [--name NAME] [--here] [-- ARGS]`
-starts a chat when the [mode](modes.md) sets `worktree = false`, as `chat`,
-`plan` and `coordinate` do. A chat is a conversation with an agent about a
-repository. The agent discusses the repository, its issues and plans, or
-coordinates work. It changes no code.
+```sh
+shoal start my-project --mode chat
+shoal start my-project --mode plan --issue 42
+shoal start --mode chat --read 7 --prompt "Review the changes in space 7"
+```
 
-Every call starts a new chat. Its repository is the first of these:
-
-- the repository named,
-- the issue URL's repository,
-- the repository of the current checkout or workspace,
-- one a picker offers.
-
-Its agent is `--agent`, else `agents.default`, else one a picker of the
-installed agents offers.
-
-The agent's configured launcher runs in the registered checkout, where
-`{path}` is the checkout. A launcher that uses a placeholder only a workspace
-fills is refused. Shoal trusts the checkout in the agent's config, as it
-trusts a workspace's worktree; [launchers and
-trust](agents.md#launchers-and-trust) says how.
+Modes with `worktree = false` include `chat`, `plan` and `coordinate`.
+Each start creates a conversation. Name a repository, use an issue URL,
+start in a checkout or pick a repository. Use `--agent` to override the
+default. The launcher runs in the checkout and must use placeholders
+available there.
 
 ### Instructions
 
@@ -50,180 +40,49 @@ instructions instead of waiting for you. `--issue` without a value offers the
 open issues, only those with the mode's `label` where the mode has one. A chat
 on [an issue another space works](links.md#an-issue-another-space-works) asks first, and `-y`/`--yes` starts it anyway.
 
-### Name
-
-The chat's name is `--name`, else `<repo> <mode>`, such as `shoal chat`.
-Shoal never asks for one. The agent renames the chat with `shoal set --name` once
-it knows the work.
-
-A chat's name is a label, as a workspace's is. Chats and workspaces may share
-a name, and commands select a chat by its number or ID.
-[`shoal set --name`](workspaces.md#edit-a-space) renames a chat as it renames a
-workspace. The chat's zmx session keeps the name it started with.
+Use `--name` to override the issue title or default `<repo> <mode>`.
+[Renaming](workspaces.md#edit-a-space) leaves the zmx session name alone.
 
 ### Place
 
-A chat starts focused when its [mode's](modes.md) `focus`, else
-`terminal.focus`, says so. With neither set, it starts focused when it opens
-on no task. Otherwise it starts in a background tab or a detached session.
-
-Where it runs depends on where you start it:
-
-- Inside a host that opens places beside its own, it opens one labelled with
-  its name, such as a Herdr tab. A host whose config keeps launches in the
-  current place, as `new_tab = false` does, runs it there.
-- On a terminal no host serves, it runs where `terminal.default_host` puts it.
-  A zmx session there takes an opaque name, such as `chat-0b9c3a52`, and
-  [`shoal attach <number>`](agents.md#attach-to-an-agent) returns to it.
-- In any other place of a host, such as a zmx session, it runs in place.
-- `--here` runs it in place in this terminal.
-
-Every start, of a chat or a workspace, runs its agent in one of these ways:
-here, beside your terminal, in a background place or detached.
-
-With `--json`, a chat whose agent runs outside this terminal reports its
-record as `space` and how its agent started as `start`. The `kind` of `start`
-is one of these:
-
-- `background`, with the `place` it runs in,
-- `queued`, with the `waiting` entries and the agent's queue `entry` beside it,
-- `detached`, for an app's session.
-
-### Happy chats
-
-A Happy chat, with `happy-claude` or `happy-codex` as its
-[agent](agents.md#happy-sessions), needs no terminal. It starts detached in the checkout, as
-`start --in --agent happy-codex` starts a workspace's session, and you
-continue it in the Happy app. Happy's Claude takes the instructions as
-arguments. Happy's Codex receives them as its first message, the way it
-receives prompts. Its log, and what `--json` reports in `start`, are a
-workspace session's.
+Use `--here` to stay in this terminal. Otherwise the terminal host chooses
+the place. Mode focus overrides `terminal.focus`. With neither set, a chat
+without a task opens focused. Return with `shoal attach 3`. A
+[Happy session](agents.md#happy-sessions) starts detached in the Happy app.
 
 ## Scope
 
-A chat's agent carries a scope of its own. The scope lasts as long as the
-chat, across stops and restores. Only your own terminal is unscoped.
-
-The agent acts on its chat and the spaces below it as a workspace's agent acts
-on its own, by the [scoped workspace commands](modes.md#scoped-workspace-commands)
-rules. It runs none of the commands that need a worktree. It also:
-
-- opens workspaces and chats only below its chat and in its repository,
-- decides the requests routed to it only with a grant,
-- opens issues only where its [permissions](modes.md#mode-permissions) let it
-  open them directly.
-
-Its other permissions decide merging, CI approval, your alerts and
-administration. PR verdicts stay with you.
-
-A workspace process that cleared its scope token cannot run `shoal start` or
-`shoal set --request-name`.
-
-### Where a chat goes
-
-`--parent` names the space the chat goes below, by number or ID.
-
-A workspace's or a chat's agent that starts a chat starts it below its own
-space, or below a space under it that `--parent` names. The chat starts in the
-background. The command returns once the daemon has recorded the chat and
-queued its agent, with the agent's queue entry.
-
-A start without a terminal also runs its chat in the background. The daemon
-records these chats and queues their agents as it does for an app, and the
-[agent queue](queue.md) opens their place.
-
-`--here` runs the chat in the caller's terminal with the chat's own scope. The
-caller's stops leave it running.
+The agent acts on its chat and descendants. [Permissions](modes.md#mode-permissions)
+govern wider access and forge actions. A repository chat starts children in
+that repository. Use a [master session](#master-session) across repositories.
 
 ## The chat's agent
 
-A chat's agent runs as a tracked agent of the chat, as a workspace's agent
-does. Its mode's
-[weight](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-decides whether it takes a slot of the [agent queue](queue.md) and whether
-load and idle stops stop it. A restore of one stopped between turns waits for
-an update, which `shoal attach` and `shoal queue start` skip. Only a clean
-exit of the agent differs: it sends no alert.
-
-The daemon records the chat under its name, linked to the issue it starts on,
-before its agent runs or its place opens. A detach from its zmx session
-therefore names `shoal attach <number>`. What linking warns of reaches the
-agent of the nearest space above the chat with one, else your alerts.
-
-The daemon records the agent's session as it records a workspace agent's: the
-one the agent's session-start hook last reported.
-[`shoal move`](move.md) continues that session on another machine.
-
-### Queued starts
-
-A heavy chat's start waits in the queue when no slot is free, as a new
-workspace's does. The daemon records the chat at once, below where it goes,
-and the start reports its number with its entry. The queue starts the
-agent once a slot is free.
-
-`--now` starts the chat regardless of the limits. A scoped caller's `--now`
-works as its space's [`skip_queue` permission](modes.md#permitted-actions)
-allows.
-
-A chat whose place fails to start its agent stays, as a new workspace does.
-Its [failed start](queue.md#failed-starts) is reported the same way as its link warnings.
+Starts from agents or without a terminal normally run in the background.
+Shoal returns the space number and queue entry even if a heavy chat must
+wait for capacity. See [failed starts](queue.md#failed-starts) if the place
+never opens. A clean exit sends no alert.
 
 ### Stop and resume
 
-The chat runs while its agent runs. It stops when the agent exits or
-[`shoal stop`](load.md#shoal-stop) stops it, and then waits for
-`shoal resume <chat>`. A chat the daemon stopped for a shutdown, a logout or a
-signal comes back on its own once the daemon runs again. It comes back where
-it ran, or in a background place.
+Use `shoal resume 3` after an exit or explicit stop. A chat stopped for
+daemon shutdown returns automatically. Use `shoal attach 3` or
+`shoal queue start 3` to wake a restore waiting for activity.
 
-Once a chat's agent stops, the approval requests the chat decided pass on to
-the next party above, as [Who decides](approvals.md#who-decides) says.
-
-A stopped chat keeps its links, files, alerts, threads, workspaces and
-`TMPDIR`. Its agent receives the alerts and the activity of its links once it
-next runs. `shoal list` shows it as `stopped`.
+A stopped chat keeps its links, files, alerts, threads, children and
+`TMPDIR`. Pending approval decisions pass up the tree.
 
 ## Remove a chat
 
-A chat ends only when it is removed:
-
-- `shoal rm <chat>` first removes the spaces below it, then stops its agent.
-- [Cleanup](removal.md#automatic-cleanup) removes it as it removes a
-  workspace.
+[`shoal rm`](removal.md#remove-a-space) also removes descendants.
+[Move](create.md#move-a-space-in-the-tree) any you want to keep first.
+See [automatic cleanup](removal.md#chats) for stopped chats.
 
 ## Spaces below a chat
 
-`shoal list` shows the chat by name, with the spaces below it.
-[Space events](log.md#space-events) report its start, renames, stops,
-restores and removal. Its `parent` and `children` fields name the spaces above
-and below it.
-
-A workspace the chat's agent opens with `shoal start` goes below the chat. One
-created below a workspace stays there. The workspace's `parent` field and
-its overview name the chat until the workspace is reopened outside a chat
-for its issue or a picked branch, which returns it to you. A start of its own
-agent, with `--in` or with the `--branch` it has, leaves it where it is.
-
-The chat opens workspaces only in its own repository. One in another
-repository is refused.
-
-With `--agent`, the workspace's agent queues once the workspace is set up. The
-daemon starts it with the workspace's own scope when a slot is free, as for
-any agent a workspace process starts. An agent that `--add-blocker` or the
-issue's open blockers block queues with its workspace. The workspace opens
-below the chat once they clear. `--now` and `--focus` are refused there.
-
-### Coordination
-
-While the chat's agent runs, or waits to come back on its own, the chat
-[coordinates](create.md#coordinators) the spaces below it.
-
-The chat's agent receives the activity of the spaces below it without an agent
-of their own, as it receives its own, once it next runs when stopped.
-
-While the chat is stopped otherwise, their events go on up, to you at the top.
-When it is removed before receiving their events, you receive the alerts they
-stand for.
+Use `shoal list` to see children. The chat [coordinates](create.md#coordinators)
+their work while running or waiting for automatic restore. Otherwise child
+events pass up to the next coordinator.
 
 ## Read a workspace's worktree
 
@@ -241,78 +100,22 @@ shoal worktree add --issue 42       # On the branch the issue names, which it li
 shoal worktree add                  # On the branch the chat's linked issue names
 ```
 
-[`shoal worktree add`](workspaces.md#add-a-worktree) in a chat gives the chat
-a worktree of its own, and the chat becomes a workspace. A space that already
-works in a worktree holds the new one instead.
-[`shoal worktree rm`](removal.md#remove-a-worktree) moves a workspace's agent
-to the checkout.
+In a repository chat, [adding a worktree](workspaces.md#add-a-worktree)
+turns the chat into a workspace. A master session holds the worktree and
+continues in `root_dir`. From your terminal, use `--space` to target the chat.
 
-The space stays the same. It keeps these:
-
-- its ID, number, name, parent and children,
-- its links and watched PRs, threads, attached files, progress and `TMPDIR`,
-- its agent's mode, permissions and agent tool,
-- the places Shoal opened for it, such as the tab or session its agent runs
-  in.
-
-The [journal](log.md#space-events) records a `converted` event instead of a
-new space. Unread alerts go to the agent in the new place.
-
-A space's agent adds worktrees for the spaces its scope reaches. Your terminal
-adds one for any space: the one `--space` names by number or ID, else the
-current workspace, else one a picker offers.
-
-### The chat's branch and setup
-
-`worktree add` takes the chat's branch from the first of these:
-
-- `BRANCH`: the local or remote branch of that name, which no workspace may
-  hold, or a new one from the default branch or `--base`,
-- the issue `--issue` names, which the chat links,
-- the chat's linked issue.
-
-An issue names the branch as [`shoal start --issue`](workspaces.md) derives
-it. A chat with neither a branch nor an issue is refused. Taking on
-[an issue another space works](links.md#an-issue-another-space-works) asks
-first, and `-y`/`--yes` takes it anyway.
-
-The worktree, its directory and its setup are a new workspace's. The command
-follows setup as `shoal start --wait` does. It returns once the workspace is ready,
-or with its setup failure. After a setup failure, the agent runs on in the
-chat's place until [`shoal setup`](setup.md) repairs the setup. A worktree
-that cannot be made gives the chat back.
-
-If the chat's mode is heavy and this machine sets `max_heavy_agents = 0`,
-move the chat to a machine that runs heavy agents first.
-
-These chats are refused:
-
-- a chat without a repository,
-- a stopped chat.
+Conversion keeps the space number, tree, links, threads, files, progress,
+`TMPDIR`, permissions and agent tool. The command waits for setup.
+If creation fails, Shoal tries to restore the chat. If setup fails, the
+agent stays in the checkout until [setup](setup.md#failed-setup) succeeds.
 
 ### The agent in the new place
 
-`worktree add` returns once the worktree is set up, and `shoal worktree rm`
-of the worktree an agent works in returns at once. Once the agent's current
-turn ends, as its hooks report, Shoal stops it where it ran. Shoal then
-starts it in the new place from a fork of its session, as `shoal start
---fork` starts one, so it carries on with its conversation:
-
-- A chat that got a worktree resumes there, as `shoal resume` continues a
-  last session.
-- A workspace whose worktree went restores in the checkout as a stopped chat
-  does.
-
-Either way, and when the work goes to another agent tool, the agent restarts
-in the terminal place it ran in, so a terminal attached there stays attached.
-A zmx session shows your login shell until the agent restarts in it. When the
-place is gone or runs something else, the agent starts in a background place.
-
-Its first message says what the space is now, with its path, and with its
-branch for a workspace. The mode's instructions follow.
-
-A restart that fails leaves the agent for `shoal resume` and records a
-`recovery_blocked` alert.
+After the current turn, Shoal forks the session into the new worktree.
+[Removing that worktree](removal.md#remove-a-worktree) moves the agent back
+to the checkout. Shoal reuses the terminal place when available and otherwise
+opens a background place. A restart failure raises a `recovery_blocked`
+alert. Use `shoal resume` to retry.
 
 A stop of the agent before then, such as `shoal stop`, keeps it down until it
 is resumed. The space still moves:
@@ -376,38 +179,19 @@ earlier agent was given, as `shoal resume --permission` does.
 A stop before the turn ends keeps the new tool's agent stopped for
 `shoal resume`, as it keeps a moving agent down.
 
-The [journal](log.md#space-events) records the handoff. The space's `session`
+The [journal](log.md#space-events) records the handoff. The space's `sessions`
 section lists the session the handoff started in `transcripts`, with the session it
 `continued_from`.
 
 ## Master session
 
-`shoal start --mode orchestrate [--parent SPACE] [--agent NAME] [--name NAME] [--here] [-- ARGS]`
-starts a chat without a repository: a master session, whose agent manages the
-spaces of every registered repository. Any mode with `repository = false`
-starts its chat the same way. A repository, `--repo`, `--issue` or `--in` is
-refused.
+Run `shoal start --mode orchestrate` to coordinate across repositories.
+Modes with `repository = false` use global settings and start in `root_dir`.
+Omit repository, issue and `--in` arguments. The session keeps its original
+directory and `TMPDIR` even if the configuration changes.
 
-The chat runs in `root_dir`, with its `TMPDIR` in `root_dir`'s `.tmp`. Its
-settings come from the global config alone. The agent waits for you to speak
-first, as in any chat.
-
-`shoal list` and `--json` list it with a null `repository_id` and the
-`root_dir` it started in as its `workdir`. It resumes there and keeps its
-`TMPDIR` there when `root_dir` changes later. It stops, resumes and is
-removed like any other chat. Removing it first removes every space below it,
-in every repository.
-
-### Spaces below a master session
-
-`shoal start` run from a master session starts workspaces and chats below it,
-in any registered repository. Their alerts, threads, completion, approval
-requests and activity reach it first, as they reach any parent. Spaces you
-start stay top-level and report to you. Several master sessions may run at
-once.
-
-A space without a repository is the only parent of a space in another
-repository.
+Removing a master session removes its descendants across all repositories.
+Spaces you start independently remain outside that subtree.
 
 ### What a master session reaches
 

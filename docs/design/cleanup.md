@@ -1,48 +1,27 @@
 # Completion and cleanup
 
-This file covers how a space's work ends and how Shoal keeps it: holds,
-completion, absorbing, removal, checkpoints, restores, kept branches and
-automatic cleanup. [Completion](../reference/completion.md) and
-[removal and cleanup](../reference/removal.md) say what the commands do.
-
 ## Principles
 
-Removal is reversible. A workspace's removal keeps a checkpoint and any branch
-with work no other branch has, a chat's keeps its record, and `shoal restore`
-reopens either. Spaces are
-therefore cheap to remove. The one exception is a disposable space, of either
-kind, which holds nothing worth keeping, so its removal keeps nothing.
+Decide separately whether work is finished, whether a space can go and
+which files or commits need protection. A merged PR can leave an active
+workspace. A completed assignment can leave commits no remote holds.
 
-Users should not have to decide about branches. Removal deletes a branch only
-when that loses nothing, and keeps every other.
-
-Since removal is reversible, an agent keeps a space only through an explicit
-claim on it. One that needs the user asks. A hold, a thread the space opened
-that waits, a pending PR proposal or push request, and an agent launch waiting
-in the agent queue each keep the space from every unattended removal,
-completion and PR cleanup included.
+Plan before stopping processes. Revalidate ownership and work before
+deletion. Preserve a restore record and any unique branch unless an explicit
+exception applies. [Checkpoints](#what-a-checkpoint-holds) have limits.
+Disposable spaces forgo recovery, and a missing worktree cannot be archived.
 
 ## Holds
 
-A hold is a named claim that someone uses a space. It is independent of
-completion, so a finished space stays while someone reviews it. Holds persist
-across daemon restarts. Each hold records who placed it: the user, or an app
-that hosts an external session, or an agent.
+A persistent hold protects a space from unattended removal independently
+of completion. Waiting threads, pending PR proposals or push requests and
+queued launches also protect work. A [worktree hold](spaces.md#worktree-access)
+instead keeps shared files when another space leaves.
 
-Releasing the last hold makes the space eligible for cleanup again. Release
-stays available through failed or active lifecycle operations and hooks, so a
-hold never traps a space. Explicit removal lists the holders and releases the
-holds with the space's record. A held space keeps its parent from idle and
-merged cleanup, as any space below does, but never from the parent's explicit
-removal. A hold never survives the space's removal. A deleted worktree goes
-even while held: the cleanup sweep still forgets it.
-
-Scoped callers hold and release the spaces below their own directly, so a
-coordinator keeps what its children need. Holding their own space is an
-approval request, which approval carries out, since an agent keeps its own
-space only through a claim another grants. Agents release the holds agents
-placed, and the user's as their `user_holds` permission allows
-([permissions.md](permissions.md#creating-and-removing-spaces)).
+Allow release even during a lifecycle operation so a hold cannot trap the
+space. Agents need approval to hold themselves. Respect
+[`user_holds`](permissions.md#creating-and-removing-spaces) across the entire
+subtree on explicit removal. Release holds with the space.
 
 ## Completion
 
@@ -53,39 +32,15 @@ PR does not; [merged cleanup](#merged-cleanup) removes unused merged
 workspaces from their state instead. Agent instructions make `done` the last
 step of every assignment.
 
-Shoal persists a completion apart from the space's lifecycle state. The
-completion binds to HEAD and notifies the space's coordinator, or else the
-user. It does not claim that the work merged.
+Record completion separately from lifecycle state and bind it to HEAD where
+there is a worktree. A new commit invalidates that evidence. Chats need
+no Git check. Reject redundant completion or undo requests so a misplaced
+signal is visible.
 
-A `done` that would change nothing fails, and so does an `--undo` without a
-completion. A misplaced signal is then reported instead of passing silently.
-
-`done` stops the space's demos after it records the completion, under a
-[claim](daemon.md#claims) on the space's items. Completion cleanup claims
-them too, so it cannot remove the space before the demos stop. A demo that does not stop leaves the
-completion in place, since the work is finished either way. `done` reports
-the failure and names `shoal demo stop`: running `done` again would change
-nothing, so it cannot retry the stop.
-
-Withdrawing a completion keeps links and merge requirements but never defers
-cleanup. Only the claims under [Principles](#principles) keep a space.
-
-### Results
-
-An assignment that ends with a finding rather than something to merge hands
-back files with its completion. They are the space's results among its
-attached files. Attached files outlive the space, as
-[coordination.md](coordination.md#retention) describes, so the user or the coordinator's
-agent reads them after the worktree is gone.
-
-### Chats
-
-A chat's `done` records its completion on the chat as a workspace's does, with
-cleanup by the same setting. Only a workspace's completion reads a branch,
-verifies a worktree or takes `--integrated`, since a chat has no branch another
-could integrate. A done chat's agent keeps running until completion cleanup
-removes the chat after the grace period. The chat shows as done until `--undo`
-withdraws the completion.
+Persist completion before stopping demos under the same item claim that
+excludes cleanup. If a demo survives, retry the stop directly. The assignment
+is still complete. Keep [result files](coordination.md#retention) available
+after removal.
 
 ### The completion hook
 
@@ -149,24 +104,11 @@ it stops still alerts.
 
 ## Absorbing
 
-`shoal absorb` is how a coordinator takes a finished space's work into its own
-space, instead of merging it with Git and removing the space. It needs no
-permission of its own, since it ends in removing a space below the caller,
-which scoped callers may do. It takes only done work unless forced, because
-absorbing ends the space.
-
-Code goes only where a branch of its repository can take it. Absorb uses the
-local merge `shoal merge` uses, generalized to a target branch in its own
-worktree. That worktree need not be clean: every merge method makes its commit
-without touching a checkout, then the target fast-forwards, and Git keeps the
-worktree's other changes. Uncommitted files arrive as uncommitted changes for
-the taking agent to review, never as a commit.
-
-Absorb checks everything before anything moves. It withdraws what binds to the
-absorbed branch, PR proposals and push requests, instead of rebinding it. The
-removal path takes the space last, so its checkpoint and branch keep what was
-left behind. The space's children move up one level through one operation,
-which a general reparenting command can reuse.
+[Absorb](../reference/removal.md#absorb-a-space) transfers work before
+removing the source. Check all destinations first. Merge committed code
+through the local merge path and leave uncommitted edits unstaged for review.
+Withdraw branch-specific proposals and push requests. Move children up one
+level before removal so they survive.
 
 ## Removal
 
@@ -185,16 +127,14 @@ the wait. Creating a space under the same ID clears the evidence.
 Manual and automatic cleanup share one removal path for every space. It runs
 the space's steps, and the worktree's steps where the space has one:
 
-1. Establish ownership.
-2. Stop the owned executions, saving the agent sessions but no commands. A
-   worktree whose directory is gone keeps no sessions.
-3. Remove the spaces below.
-4. For a worktree, run the removal hooks.
-5. Keep the space's [removal record](#removal-records), with a checkpoint of
-   its worktree.
-6. For a worktree, take down the owned containers, remove the owned simulators
-   and remove the worktree.
-7. Release the leases with the space's record.
+1. Establish ownership and reserve the space. For shared files, plan
+   [which worktrees can go](spaces.md#removing-a-worktree-with-a-space).
+2. Stop owned executions and save recoverable agent sessions. Remove
+   descendants deepest first.
+3. Run pre-remove hooks and repeat the ownership and policy checks.
+4. Save the removal record and checkpoint before deleting files.
+5. Tear down owned resources, delete eligible worktrees and release leases
+   with the space record. Run post-remove hooks after releasing ownership.
 
 A failure keeps what a retry needs. Each inspection covers a different
 interval, even when the caller passes `--yes`.
@@ -255,15 +195,6 @@ The removals of a parent's children, of a deleted directory, a conversion,
 parent's record covers its children, the sweep forgets a deleted directory
 on every pass, and the others keep the space or end with the operation that
 made them.
-
-### Manual removal in the background
-
-Manual removal answers its request once it has reserved the space and passed
-the checks it makes before it changes anything. The rest goes on in the
-background, unless the caller waits for it, so the caller does not wait for
-stops, hooks and the worktree's deletion. A daemon update waits for that work.
-A later failure keeps the space and reaches the agent that asked, or else the
-user as an alert, which says when Shoal [tries again](#started-removals).
 
 ### What Git leaves behind
 
@@ -404,21 +335,10 @@ until a restore gives it one.
 
 ### Reopening a space
 
-A restored space keeps its ID and takes a new number, so its checkpoints,
-events, files and proposals are its own again without rewriting. A workspace
-converted into a chat leaves the chat its ID. The conversion therefore records
-the workspace, with its checkpoints, under an ID of its own, and its restore
-opens it under that ID beside the chat.
-
-A restored space goes below its recorded parent while that parent takes it, and
-else at the top level with a warning. It restores alone: the spaces removed
-with it keep their records.
-
-A restore reopens every space on one path: its record, its links, its threads
-and its agents' recovery records. `shoal resume` restores those agents as a
-stopped space's, since reopening is a step on the way back to the work. The
-write that records the space takes its record. Once the files are back, one
-transaction deletes what keeps them from expiring.
+Reuse the space ID so events, checkpoints and proposals reconnect. Allocate
+a free space number. Reopen only the selected space. Removing a worktree
+while keeping its space uses a [separate record](spaces.md#restoring-a-removed-worktree)
+because the space ID remains live.
 
 Only the worktree step depends on what the space had. A space without a
 worktree goes back where it ran. For a space that had one, the step records
@@ -496,15 +416,9 @@ each is still at the commit removal left it on and not checked out.
 
 ## Automatic cleanup
 
-Automatic cleanup removes only clean, idle worktrees whose commits are all
-kept, with no executions, directory users, leases or permits. It checks these
-again immediately before deletion, without fetching. User requests and disk
-pressure remove at once.
-
-A space's `cleanup` section reports the first reason cleanup keeps a space, from the same checks
-the sweep runs, so the two cannot disagree. A sweep finds directory users with
-one scan of the processes' working directories, read from the kernel, which
-every workspace it checks shares. Removal scans again.
+Use the sweep's eligibility checks for the space's `cleanup` section. Share
+one kernel scan of working directories across a sweep, then scan again
+before deletion. A directory user may have arrived after planning.
 
 ### Grace period
 
@@ -562,16 +476,6 @@ It decides only from a default branch fetched in the last ten minutes, by the
 background sync or by a sync it runs itself, so a failed fetch keeps the
 workspace. It drops queued restores and keeps the agents in the removal's
 record for a restore.
-
-### Cleaning up by hand
-
-`shoal cleanup` is the one command for what Shoal left behind: the candidates
-of both rules, kept branches and shared caches. It offers the candidates
-without their idle periods, and also where their rules are disabled. It lists
-everything with nothing selected, since deleting a kept branch loses its
-commits, and removes what the user picks. Naming a kind acts on that kind
-alone. Scoped callers reset [outputs](repositories.md#resetting-outputs)
-in spaces they control. Other cleanup requires their `admin` permission.
 
 ### Cleanup on a joined machine
 

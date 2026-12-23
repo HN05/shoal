@@ -1,30 +1,22 @@
 # Workspaces
 
-This file says how `shoal start` opens workspaces from links and branches, how
-commands select a space, and what `list`, `inbox`, `status`, `set`,
-`branch rename`, `branch create`, `worktree add` and `branch base` do.
+Start a workspace for an agent to edit files in its own Git worktree.
+For discussion, [start a chat](chats.md). To use another checkout without
+starting another agent, [add a worktree](#add-a-worktree).
 
 ```sh
 shoal start my-project --branch fix-login
-shoal start my-project --branch fix-api -a codex --prompt "Fix the API timeout"
-shoal start https://forge.example/team/repo/issues/34 -- --model fast
-shoal start --ci 2765                    # Start where a CI run ran
-shoal list                               # Spaces, children below their parent
-shoal inbox                              # What needs you
-shoal status s3                          # s3's status line
-shoal view s3                            # Its overview: fields, relations, sections
-shoal view s3/sessions                    # One section: its agent, sessions and transcripts
-shoal status pr12                        # pr12's status line
-shoal status i42/s                       # The status lines of the spaces working i42
-shoal status resource devices            # The workspaces that hold a devices lease
-shoal set s3 --name "Login retries"      # Name the space in lists and tabs
-shoal set s3 --request-name              # Ask its agent to choose the name
-shoal branch rename 3 fix/login          # Rename its branch; its name stays
-shoal branch create 7 fix/pr-12          # Give a workspace at a commit a branch
-shoal branch create --head 7             # Push to its fork PR's head instead
-shoal worktree add --adopt ../existing   # Take ownership of a linked worktree
-shoal branch base set feature-a          # Record the workspace this one builds on
+shoal start my-project --issue 34 --prompt "Check the timeout first"
+shoal list
+shoal inbox
+shoal status s3
+shoal view s3
+shoal view s3/sessions
 ```
+
+Use the space number (`s3`) to manage the assignment and the worktree
+number (`w12`) to target its files. [Children and copies](create.md) explains
+how to choose a parent, fork a session or start from another workspace.
 
 ## Start from a link
 
@@ -56,27 +48,15 @@ issue before any task you give with `--prompt`.
 
 ### Pull requests
 
-A PR link, or `--pr` with a PR's number or URL, opens the PR's head branch against
-the PR's base, freshly fetched from the remote. Without a number, a
-terminal picks among the open PRs, those carrying the `label` of the mode
-`--mode` names where it has one. The start reuses a workspace that owns the
-branch, and links the PR once the workspace is ready. A refused link only warns.
+Use a PR URL or `--pr 12` to fetch the head and compare it with the PR base.
+Bare `--pr` opens a picker. Shoal reuses the PR's workspace and links the PR
+after preparation. A failed link produces a warning.
 
-A PR from a fork has no branch in the repository. It opens in a
-[workspace at a commit](create.md#workspaces-at-a-commit) at its head, below the space running
-`shoal start`, or else top-level. The workspace takes the PR's title as its
-name and `pr-<number>` as its directory. Shoal fetches the head from the ref
-the forge serves it under, `refs/pull/<number>/head`, or
-`refs/merge-requests/<number>/head` on GitLab, and refuses the PR on a forge
-without one. Setup and the diff, `{diff_base}` included, compare against the
-PR's `origin/<base>`. The workspace's agent has no branch, so it cannot push or
-open a PR. Such a start refuses `--path`, `--git-profile` and `--base`, which
-apply to a branch.
-
-A PR has at most one workspace: a start reuses the one made for it or linked to
-it. When the PR's head moved, the workspace moves to the new head; a workspace
-with commits or changes of its own refuses that. An agent reuses the PR's
-workspace only when it is below its own space.
+A fork PR opens [at a commit](create.md#workspaces-at-a-commit). Omit
+`--path`, `--git-profile` and `--base`. Shoal needs a forge that exposes
+the PR head. Reopening can follow a new head only if local commits or
+edits would survive. To contribute, [create a branch](#create-a-branch)
+or [push to the fork](#push-to-a-fork-prs-head).
 
 ### CI runs
 
@@ -329,46 +309,29 @@ shoal worktree add fix -r app       # From your terminal, in repository app
 shoal worktree add fix --path ~/src/fix --git-profile work
 ```
 
-`shoal worktree add [BRANCH]` adds a worktree for your space, on a new branch
-unless another option below says where it starts.
-The branch takes a suffix when the name is taken.
-Its setup runs before the command returns, unless `--skip-setup`, after which
-`shoal setup w12` runs it. `--space` names the space that adds it, by default
-your own: an agent's space, or space 0, which stands for you, from your
-terminal.
+Choose the space with `--space`. The default is the agent's own space or,
+from your terminal, space 0. What happens depends on that space.
 
-`--at` checks out a branch, tag or commit instead, with no branch of its
-own, for comparisons and research. `--path` makes the worktree at a new
-directory instead of the repository's default, and `--git-profile` applies
-a named [Git profile](repo.md#git-profiles) instead of the repository's.
+| Space | Result |
+| --- | --- |
+| Workspace | Holds the extra worktree with write access. The agent stays where it is. |
+| Repository chat | [Becomes a workspace](chats.md#give-a-chat-a-worktree) after preparation. |
+| Space 0 or a master session | Holds the worktree in the repository selected by `--repo` or the current directory. |
 
-`--copy` starts the new branch from a copy of a workspace's files,
-uncommitted and untracked ones included: the current workspace's without a
-value, else one picked, or with `--checkpoint` one of its checkpoints, even
-a removed workspace's. The copy's branch is the one named, else the one
-`--issue` names, else one named after the copied workspace's, and a space
-without a repository adds it in the copied workspace's repository. A value
-with a `/`, or one that starts with `.` or `~`, names a linked worktree
-Shoal does not own instead, which `--copy` copies and `--adopt` takes over
-in place; see [Adopting a worktree](#adopting-a-worktree).
+A space with a repository stays in that repository. The command normally
+waits for [setup](setup.md). Use `--skip-setup` to defer it and
+`shoal setup w12` to run it later.
 
-A space with a repository adds the worktree in that repository. One that
-works in a worktree writes and holds the new one, while its agent goes on
-working where it does. A chat works in the new worktree from then on: its
-agent restarts there once its turn ends, resuming its session in the mode and
-agent tool it has. `shoal convert agent` changes the tool.
-
-A space without a repository of its own, such as space 0 or an
-orchestrator's chat, may add a worktree in any repository: the one
-`-r`/`--repo` names, else the one the current directory is in. It holds the
-new worktree. A space with a repository refuses another `--repo`.
-
-`--issue` names the branch. It also links the issue to the space and assigns
-it, as `shoal link` does, before the worktree is made. Another space that
-works the issue refuses it until a terminal confirms or `--yes` shares it.
-A space without a repository takes the issue on in the new worktree's
-repository. Without a branch or `--issue`, the issue the space links names
-the branch.
+* Supply a branch or use `--issue 42` to derive one and assign the issue
+  before creation. Sharing an assignment needs confirmation or `--yes`.
+  With neither argument, Shoal uses the linked issue. New branch names
+  get a suffix on collision.
+* Use `--base` for a starting ref or space and `--at` for a detached checkout.
+  Use `--path` for a new directory and `--git-profile` for a
+  [Git profile](repo.md#git-profiles).
+* Use [`--copy`](create.md#copies) for current files or add `--checkpoint`
+  for a saved state. A path such as `../old` copies a linked worktree.
+  [`--adopt`](#adopting-a-worktree) takes ownership in place.
 
 ## Read another space's worktree
 
@@ -397,59 +360,34 @@ it reads as a readable directory, and its rules list them; an agent that is
 running gets a new one when it next starts. Its Shoal commands read a space
 it reads, such as `shoal diff --space`, `shoal status` and `shoal view`, and refuse any change to it.
 
-Removing a space, converting it into a chat or moving it to another machine
-ends every reading of its worktree. Each reader's agent hears of it as a
-`read_ended` alert. The reader stays. Removing or moving the reader ends what
-it reads, and `shoal restore` brings none of it back.
+Removing the worktree ends access and alerts readers. A read grant alone
+cannot keep the files from cleanup. Moving or removing the reader ends its
+grants and restoring the reader does not renew them.
 
 ## Space numbers
 
-Every space, a workspace or a [chat](chats.md), has a number that no other
-space holds on any machine of the same
-[network](network.md#space-numbers-across-machines). It is the smallest free number
-when the space is created. It stays through renames and stops, and
-a later space may take it once the space is removed. Its status line shows it
-as its selector, such as `s3`, and `list --json` gives it as `number`.
-
-A removed space has no number, and its ID selects it. While its log keeps the
-removal, a command that needs the space to exist is refused, saying it was
-removed, and naming the repository when removing the repository took it.
+The smallest free number is assigned across the [network](network.md#space-numbers-across-machines).
+It survives stops and renames. Removal frees it for reuse. Use the space ID
+to [restore](removal.md#restore-a-removed-space) a removed space.
 
 ## Select a space
 
-Every argument that takes a space selects it by its
-[selector](../design/cli.md#selectors) or ID, such as `shoal attach s3`, or
-`shoal attach 3` and `--space 3`, where the argument takes only spaces, or by
-`-` for
-[the last space](#the-last-space). An issue or PR URL selects the space whose
-own work the item is, as in
-`shoal attach https://git.example.com/owner/repo/pulls/21`. Where a PR URL
-fits, `pr.` names the [current PR](../design/cli.md#current-entities).
-The spaces `start` takes, such as `--parent` and `--in`, take no
-item URLs. In `shoal diff`, a PR's URL names [the PR's diff](branches.md#a-pr).
-Other text is
-refused with "a space is selected by its number or ID, or an issue or PR URL".
-`--add-blocker` is the one exception, where a bare number names an issue.
+| Target | Example |
+| --- | --- |
+| One space | `shoal attach s3` or `shoal attach 3` |
+| Current space or parent | `shoal status s.` or `shoal status ..` |
+| [Last space](#the-last-space) | `shoal attach -` |
+| Spaces working an issue | `shoal status i42/s` |
+| Children or all descendants | `shoal status s3/s` or `shoal status s3//s` |
 
-A [set](../design/cli.md#sets) of spaces also selects spaces, such as
-`m1/s`, `s3/s:-done` or `i42/s`, the spaces working issue 42, and a chain of
-steps such as `i42//i/s`, the spaces working a sub-issue of issue 42 at any
-depth, or `s3//s`, every space below space 3. A command that acts on
-several spaces, such as `rm` or `stop`, acts on every member, and first lists
-them and asks; `--yes` answers where the command has it, and without a
-terminal it is needed. A command that acts on one space takes the
-set's only member. None is refused, and several open a picker of them on a
-terminal and are refused without one, listing each.
+Use a [selector](../design/cli.md#selectors) or ID. Commands such as
+`attach` also accept an issue or PR URL. In `diff`, a PR URL selects the
+PR diff. Use a space for `--parent` and `--in`. Prefix issue and space
+numbers when several kinds fit.
 
-A command that acts on one space takes it as an argument, or with
-`-w`/`--workspace`, or `-s`/`--space` where it also acts on chats. Without one,
-it acts on a scoped caller's own space, else opens a picker on a terminal, and
-without a terminal it is refused. On the user's terminal,
-`.` or `s.` names the workspace whose worktree contains the current directory,
-and `..` that space's parent, as
-[Current entities](../design/cli.md#current-entities) says. A deleted current
-directory names no workspace. An invalid target or other invalid argument
-fails without a fallback, before any prompt for the omitted ones.
+Commands such as `stop` and `rm` act on a whole [set](../design/cli.md#sets)
+after confirmation. A single-target command takes a unique match or asks
+you to choose on a terminal. An empty set fails.
 
 Worktree commands use the innermost managed worktree containing the
 current directory for users and agents alike. These commands are `run`,
@@ -537,24 +475,13 @@ history. Scoped callers keep no such history.
 
 ## List
 
-Bare `shoal` on a terminal opens a picker on the [inbox](#inbox) when
-something needs you, searching for the current workspace's items when it has
-any, and otherwise on the list. `shoal inbox` and `shoal list` open it on
-their own view. Tab cycles through the inbox, the list and recent alerts. Showing the alerts marks them read, as `shoal alert list` does, and
-Enter on one enters its workspace. Workspace processes see only the list.
-Without a terminal, bare `shoal` prints the commands grouped by task and a
-starting workflow, as `shoal --help` does. Commands that only Shoal, its agent
-hooks and integrations run live under the hidden `shoal internal`.
+On a terminal, bare `shoal` opens the inbox if something needs attention
+and the list otherwise. Tab cycles through inbox, list and recent alerts.
+Viewing alerts marks them read.
 
-`shoal list` with `-p`/`--print`, a filter, `--json` or output that is not a
-terminal prints the list instead. It lists the workspaces and chats the caller
-reads on every machine, its own space and the spaces below it first, each chat
-with its agent, and each space followed by the spaces below it. `--json`
-marks each space with `controls`, whether the caller controls it. Under
-`read_any_space = "propose"`, it lists the spaces below the caller's own and
-those an approval granted its command. It also lists
-each agent waiting to start in a workspace the list has no row for, such as a
-new one, with its place in the queue and what it starts.
+Use `shoal list --print` for a snapshot or `--json` for records including
+`controls`. Children appear below their parents. The list includes visible
+spaces across machines and queued launches without a space row.
 
 - `--chats` lists only the chats.
 - `--repo <repository>` lists only that registered repository's workspaces,
@@ -578,29 +505,11 @@ queued agents, and quiet spaces last. Branches and paths are in a space's
 
 ### Space records
 
-The space records of `list --json` give their
-`repository_id`, null for a space without a repository. A space with a
-worktree adds the worktree's fields, such as `path`, `branch` and `state`.
-Their `workdir` says where the space's agent works, with its `path` and its
-own `kind`:
-
-- `worktree`, with the `workspace` that owns it, for a workspace;
-- `checkout`, for a chat in its repository's registered checkout;
-- `root_dir`, for a chat without a repository.
-
-Their `reads` list the worktrees the space reads, each with its space's
-`id`, `number` and `name` and its `path`.
-
-Their `links` hold the assigned issues in `issues`, first assigned first, the
-assigned PRs in `prs`, and the items recorded as opened or related in `opened`
-and `related`. Each item has `kind`, `url` and `title` when known. An
-acknowledgement without a PR URL leaves `links.prs` empty.
-
-Their `space_state` holds the space's [state](../design/states.md) by region:
-its `presence`, its own `agent`, its `work` and the `retention` claims that
-keep it from cleanup. Their `completion` holds what `shoal done` recorded,
-until `shoal done --undo` withdraws it. Their `started_at` says when the space
-was recorded, which a conversion keeps.
+In `shoal list --json`, inspect `workdir` for the agent's directory.
+Its kind is `worktree`, `checkout` or `root_dir`. A master session has
+a null `repository_id`. Use `space_state` for lifecycle and retention,
+`completion` for the last active completion and `links` for assignments
+and related items.
 
 ### Rows
 
@@ -728,20 +637,9 @@ failing syncs. After clearing its scope token it gets none.
 
 ## Status
 
-`shoal status [SPACE]` prints the [status line](#status-lines) of one space
-the caller reads, a workspace or a [chat](chats.md), running or stopped, on
-any machine of the hub: the one named, else the current one. A hidden task
-space, such as a waiting CI job's or a seed build's, has a status line only
-by its number: `shoal status 9` names it a task, with the state of its queue
-entry or build. No set or relation holds a hidden task space.
-Outside any space, it shows the [daemon](daemon.md#daemon-status).
-
-`shoal status <selector>` with a [set](../design/cli.md#sets) of any kind, or
-one entity of another kind than a space, prints one
-[status line](#status-lines) per entity: `shoal status m1/s:working`,
-`shoal status r12/pr:failing`, `shoal status ci2765`. It shows 20 members,
-newest first, and how many there are, with the selector to pass to `--after`
-for the next page; `--limit` sets how many it shows.
+Use `shoal status` for the current space or, outside a space, the daemon.
+Use a selector for one or more rows. A hidden task needs its number.
+For sets, use `--limit` and the printed `--after` selector to page.
 
 ### Where a space's details are
 
@@ -772,76 +670,17 @@ of a space is read in one place:
 
 ### Status lines
 
-A status line starts with the entity's selector and name, then says its state
-in a few words, and ends with what needs attention when something does:
-
-| Entity | Line |
-|---|---|
-| space | `s14  Pack old history  working · m1 · pr4652 open, checks passed · blocked by i4622` |
-| task space | `s9  ci-test  task · queued` |
-| machine | `m1  MacBook  online · 3 agents · 12 GiB free` |
-| repository | `r12  shoal  4 spaces · 7 open PRs` |
-| issue | `i4445  Make a change log  open · 3 spaces` |
-| PR | `pr4652  Pack old history  open · checks passed · review pending` |
-| CI run | `ci2765  ci.yml  failed · test, clippy` |
-| thread | `t5  Lease race  request · waiting on s14` |
-| post | `s3/t2/post1  from s6  Postgres or SQLite?` |
-| alert | `a7  from s3  unread · Network is back` |
-| approval request | `s3/ap4  push fix-login  pending` |
-| review | `s3/review2  fix-login  finished: 1 blocker` |
-
-A space's line names its mode where it is not its kind's usual one, `worker`
-for a workspace and `chat` for a chat, its machine, the PRs it links as
-assigned or opened and what its [progress](progress.md) records as blocking
-it. A machine counts the
-spaces on it whose agents run and the memory new work may use, and a
-repository counts its spaces and, where this machine reads its forge, its open
-PRs. An issue counts the spaces whose own work it is. A PR's line leaves out
-the checks and review of a PR that is no longer open. A failed CI run names
-its failed jobs.
-
-Only a machine that registers a repository reads its forge, so another
-machine's issue, PR or run says why it has no state on its line instead.
-`--json` gives each line's fields, under the entity's `kind`.
+Read left to right for selector, name, state and what needs attention.
+For example, `s14  Pack old history  working · m1 · blocked by i4622`
+identifies a working agent on machine 1 and its blocker. A PR line shows
+checks and review while open. A failed CI run names failing jobs.
 
 ### Overviews
 
-`shoal view <entity>` of a space, machine, repository, alert or approval
-request shows its overview: its status line, then a line for each relation
-that holds entities and a line for each section with content. Each line starts
-with the relative selector that shows more:
-
-```
-s12  Store change log rollout  chat · working · m1
-  /s         2 spaces, 1 blocked or waiting
-  /t         3 threads, 1 waiting
-  /progress  #4450 merged; #4451 and #4453 can start
-  /edits     14 edits, 3 mixed
-  /leases    2 leases
-  /log       2026-12-12 14:02  Agent idle
-```
-
-A relation counts its members and those that need attention: blocked or
-waiting spaces, waiting threads, unread alerts and offline machines. A step
-whose records Shoal does not keep yet is left out. An issue, a PR, a CI run
-and a thread keep their own views, which [View items](links.md#view-items)
-and [Threads](threads.md) describe.
-
-A space's overview also lists the fields it records that no relation or
-section holds, by name, under its status line: a workspace's `path`, `branch`
-or `at`, `copied from`, `base`, `stacked`, `readers`, `setup`, `job` and
-`run`, `last sync` and `error`, and any space's `parent`, `reads` and
-`disposable`. `--json` gives them in `fields`, a workspace's under `worktree`:
-
-```
-s7  fix-login  working · m1 · pr12 open, checks passed
-  path       /work/fix-login
-  branch     fix-login
-  setup      finished
-  last sync  2 minutes ago
-  /pr        1 PR
-  /diff      3 files
-```
+Run `shoal view s12` for fields such as branch and path, followed by
+relations and sections with content. Append the displayed suffix to drill
+down. For example, `shoal status s12/s` lists children and
+`shoal view s12/leases` shows leases.
 
 ### Sections
 

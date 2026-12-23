@@ -1,43 +1,33 @@
 # Child workspaces
 
-This file says how child workspaces and workspaces at a commit work, and how
-copies work. [Spaces](../design/spaces.md) gives the
-reasons.
+Use `shoal start` for a separate agent. Use
+[`shoal worktree add`](workspaces.md#add-a-worktree) for another checkout
+that the same space can use.
 
 ```sh
-shoal start --issue 43 --agent claude        # Inside a space, a child of it with an agent of its own
-shoal start --branch part-two --base fix-api # Stacked on the parent's branch
-shoal start --branch fix-typo --parent 3
-shoal start my-project --branch fix-typo     # Outside a space, a top-level workspace
-shoal start my-project --branch api-part --agent codex --prompt "Move the API client into its own crate"
-shoal start my-project --branch api-part --fork --prompt "Implement the API part of the plan"  # Forks the parent agent's session
-shoal worktree add --at v1.4.0               # A worktree at a tag that your space holds, with no branch
+shoal start --issue 43 --agent claude
+shoal start --parent 3 --branch part-two --base fix-api
+shoal start --branch api-part --fork --prompt "Move the API client into its own crate"
 ```
 
-Every space is the user or an agent, so each new workspace starts with an
-agent. A worktree without an agent of its own is one a space holds, which
-[`shoal worktree add`](workspaces.md#add-a-worktree) adds.
+Choose the options that match the work.
 
-`--base` takes a Git ref or a space. Naming the parent, or its branch, also
-[stacks](workspaces.md#stacked-workspaces) the child on it.
+| Option | What the child gets |
+| --- | --- |
+| `--parent 3` | A place in space 3's subtree |
+| `--base fix-api` | Committed work and a [stack](workspaces.md#stacked-workspaces) if a workspace owns the branch |
+| [`--copy 7`](#copies) | Space 7's files, including local changes |
+| [`--fork`](#fork-the-parents-agent) | Conversation history |
 
 ## Where a child goes
 
-Inside a space, `shoal start` creates a child of it and records the parent.
-Outside a space, it creates a top-level workspace.
+An agent starts children below its own space even after changing directory.
+From outside a space, starts are top-level. Use `--parent` to choose another
+parent you control or `--parent 0` for the top level.
 
-The parent is the space `--parent` names, such as `--parent .` for the
-workspace you are in, else the space the command runs for, a workspace or a
-chat. `--parent 0` names space 0, which makes a top-level workspace where
-your scope reaches it. The directory a command runs in never picks the
-parent, so a chat in a workspace's worktree creates below itself.
-
-A child goes in its parent's repository. A child in another repository is
-refused. A child of a chat without a repository goes in the repository it
-names, else the copied workspace's for a `--copy`, else that of the registered
-checkout or worktree the command runs in. Without any of these, it is refused.
-
-A workspace parent must be ready. Children can have children of their own.
+A workspace parent must be ready. Children stay in the parent's repository.
+From a [master session](chats.md#master-session), name the repository or
+let the copy source or current checkout supply it.
 
 `--issue` reopens the workspace that already links the issue, as
 [issues](workspaces.md#issues) says. When that workspace is the parent or a
@@ -47,17 +37,9 @@ workspace for the issue instead.
 
 ## The child's agent
 
-A chat a start creates below a space opens in a
-[background place](chats.md#place).
-
-`--agent` picks the child's agent. Give it a [task](agents.md#start-an-agent)
-with `--prompt`. It holds the child's own scope, never the
-caller's. It starts through the [agent queue](queue.md), as any launch does,
-once the child is ready. A detached Codex runs as its CLI.
-
-Shoal checks the agent, and the program of the first host that would start it,
-before it creates the child. The launch reopens only the child, and fails when
-the child was removed meanwhile.
+Use `--agent` to choose the tool and `--prompt` to assign the task.
+The [queue](queue.md) starts the agent with the child's own scope once
+preparation finishes. A child chat opens in the [background](chats.md#place).
 
 ### Fork the parent's agent
 
@@ -79,16 +61,9 @@ arguments, and for one an app such as Happy runs.
 
 ## What a scoped process may do
 
-A space's processes may:
-
-- create children of their own space;
-- act on every space below it;
-- `shoal rm` a space below it. Removing one the user holds, or one with a
-  workspace below it that the user holds, follows their space's
-  [`user_holds` permission](modes.md#permitted-actions).
-
-They queue agents only in the workspaces their scope reaches, not in their own.
-Every other creation and removal stays with the user.
+A process can coordinate its descendants. [Permissions](modes.md#permitted-actions)
+govern access outside the subtree and removal of spaces with user holds,
+including holds on descendants.
 
 ## Workspaces at a commit
 
@@ -151,19 +126,10 @@ was made for, where a branch workspace shows `branch`. `list --json` gives
 
 ## Activity of the spaces below
 
-The parent's agent, a workspace's or a chat's, receives the issue and PR
-activity of each space below it that has no agent of its own. It also receives
-the activity of the spaces below those in turn. The activity arrives through
-its hooks and through an unfiltered or kind-filtered `watch`. Each update names
-its space in `workspace`.
-
-A child with an agent of its own receives its own activity and its subtree's
-instead. Its [coordinator](#coordinators) still hears when its assigned PR
-merges or closes unmerged. An agent of its own is one that runs, is recorded, waits in the
-[agent queue](queue.md) or is saved for `shoal resume`, or one Shoal did not
-launch that reports its turn state. A stopped child thus keeps its activity
-for its agent. Once `shoal restore --discard-agent` discards that agent, the
-parent's agent receives it.
+Issue and PR updates go to the nearest agent, starting with the space itself.
+Queued and saved agents count. A stopped child keeps its updates until resume.
+Discarding its agent with `shoal restore --discard-agent` passes responsibility
+to the parent.
 
 ## Coordinators
 
@@ -235,25 +201,10 @@ its own cleanup. The parent's completion and PR cleanup follow its own state.
 
 ### Remove a parent
 
-Every removal of a parent first removes the spaces below it, deepest first,
-whatever their work, holds or threads. That covers `shoal rm`, cleanup and the
-cleanup of a deleted directory.
-
-- Each workspace stops its agents. Unless it is disposable, it keeps a
-  checkpoint of its HEAD and unsaved files, so `shoal restore` brings it back.
-  It also keeps its branch unless a remote or the default branch has its
-  commits.
-- Each chat stops its agent. Unless it is disposable, it keeps a record, so
-  `shoal restore` brings it back.
-
-A child that cannot go retains the parent. To keep a child, move it
-elsewhere first with [`shoal reparent`](#move-a-space-in-the-tree).
-
-`shoal rm` names the children before asking, and its result names them in
-`children`. Each child's journal records a `removed` event with the cause
-`parent`. Shoal notifies the user of the children an unattended removal took.
-
-[`shoal move`](move.md) takes the spaces below a space with it.
+Move children you need to keep with [`shoal reparent`](#move-a-space-in-the-tree)
+before [removing a parent](removal.md#remove-a-space). Removal takes the
+subtree deepest first. A child that cannot go keeps the parent. Restore each
+space separately. Disposable spaces have no restore record.
 
 ### A parent's completion
 
@@ -303,27 +254,15 @@ subagent which workspace it works in:
 ```sh
 shoal start --copy                       # A copy of this agent's workspace, with an agent of its own
 shoal start --copy 7 --fork --prompt "Try a queue instead of polling"
-shoal start --copy 7 --checkpoint 3      # From 7's checkpoint 3, live or removed
+shoal start --copy 7 --checkpoint 3      # From live space 7's checkpoint 3
 ```
 
-`--copy [WORKSPACE]` on `shoal start` starts a workspace from
-a copy of a workspace's current files: its HEAD with its staged, unstaged,
-untracked and ignored files. Without a value it copies the workspace the
-command runs for, else one you pick; `--copy .` names the one you are in. Use
-a copy to try another approach from where an agent is now, to debug a workspace's live state without touching it, or to hand the same
-state to a second agent.
+Use `--copy` for a writable experiment. Without a value, it copies the current
+workspace or offers a picker. For a removed source, use its ID and
+`--checkpoint NUMBER`. Find both in `shoal restore --json`.
 
-`--checkpoint <NUMBER>` starts from that checkpoint of the `--copy` workspace
-instead, a live or a removed one's. `shoal restore <workspace> --checkpoint`
-lists a workspace's checkpoints, and `shoal restore` names each removed
-workspace's removal checkpoint.
-
-Neither combines with `--base`. `--base` names a Git ref or a space's branch,
-so it brings committed work only, even for a branch a workspace has checked
-out.
-
-A copy is an ordinary, writable workspace with one editing agent of its own.
-Its parent follows the usual rules, not the source.
+Omit `--base` when copying. The copy starts at the source HEAD and follows
+the usual parent rules.
 
 ### Branch
 

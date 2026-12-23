@@ -1,8 +1,17 @@
 # Removal and cleanup
 
-This file says what `shoal rm`, `checkpoint`, `restore`, `absorb` and `cleanup`
-do, and how holds and automatic cleanup keep or remove spaces.
-[Completion and cleanup](../design/cleanup.md) gives the reasons.
+| Goal | Command | What stays |
+| --- | --- | --- |
+| End an assignment and remove its descendants | [`shoal rm 3`](#remove-a-space) | Other spaces and worktrees they still hold |
+| Remove files for every holder | [`shoal worktree rm w12`](#remove-a-worktree) | Spaces and the branch |
+| Save current work | [`shoal checkpoint`](#checkpoints) | The checkout and index stay untouched |
+| Keep a space from automatic cleanup | [`shoal acquire hold --name review`](#holds) | The space until release or explicit removal |
+| Preview cleanup | [`shoal cleanup --dry-run`](#clean-up-by-hand) | Everything |
+
+**Before removal**, move children you want to keep with
+[`shoal reparent`](create.md#move-a-space-in-the-tree). Save anything
+[checkpoints omit](#checkpoints) separately. Removing a
+[disposable space](#disposable-spaces) can destroy unique commits.
 
 ## Remove a space
 
@@ -13,34 +22,18 @@ shoal rm s3/s:done         # Remove the done spaces below space 3
 shoal rm 3 --wait          # Return once the space is removed
 ```
 
-`shoal rm` removes a workspace or a chat the same way. It takes several spaces
-and [sets](../design/cli.md#sets) of them, and asks for confirmation once for
-all of them. It asks when it removes more than it names: every member of a
-set, the spaces below a space, or unsaved work. The question lists each of
-them. `--yes` answers it, and is needed without a terminal; the list is then
-printed instead.
+Shoal asks once for unsaved work, descendants and members of a set.
+Review the list before using `--yes`, which accepts deletion without
+a prompt. Without a terminal, supply it when confirmation is required.
 
-Other spaces [waiting for this work](progress.md#when-a-blocker-clears)
-stay blocked if you remove it unfinished. A start cancelled in the hub's
-pool also leaves its dependents blocked.
+Removing unfinished work leaves dependent spaces blocked. On a terminal
+you can release direct waits in spaces you control after successful removal.
+Enter keeps them, as do `--yes` and noninteractive removal.
 
-In a terminal, `shoal rm` offers to release direct waits in spaces you
-control. Press Enter to keep them. If you accept, Shoal waits for removal
-to succeed before releasing the listed waits. Other blockers stay in place.
-With `--yes` or without a terminal, Shoal keeps waits on unfinished work.
-
-The command returns once Shoal has reserved the space and checked that it can
-go. A refusal fails the command and leaves the space as it was. Shoal refuses,
-for example, unsaved work it was not told to delete, a hold, or another
-operation under way.
-
-The rest runs in the background: Shoal stops the space's agent and commands,
-removes the spaces below it, runs its removal hooks, takes the checkpoint and
-deletes the worktree. With `--json`, `shoal rm` reports `background` with the
-spaces it removes first, instead of what it did. `--wait` returns only once the
-space is removed, and reports the branch it kept.
-
-When the worktree is gone, shell integration returns to `<root_dir>/<repo>`.
+By default the command returns after reservation and initial checks.
+Use `--wait` to wait for stops, child removal, hooks, checkpoints and deletion
+and to see which branch Shoal kept. A worktree another space holds stays
+available to that space.
 
 ### Failed removals
 
@@ -72,9 +65,8 @@ work. Removal deletes them only after `Are you sure? [y/N]`, or with `--yes`.
 The prompt first lists the changes with Git status codes. A long list says how
 many entries it leaves out; `git status` shows them all.
 
-Every removal of an existing worktree first keeps the unsaved work, with HEAD,
-in a [checkpoint](#checkpoints). A [disposable](#disposable-spaces)
-workspace's removal keeps none.
+A normal removal checkpoints eligible files before deletion. Check the
+[exclusions](#checkpoints) before confirming.
 
 ### Branches
 
@@ -135,7 +127,7 @@ that work in the worktree: they count as activity and keep the workspace.
 
 ### Deleting the worktree
 
-Removal runs its hooks, then checks ownership and removal policy again. The
+Removal runs its pre-remove hook, then checks ownership and removal policy again. The
 branch decision uses that last inspection.
 
 Removal deletes ignored files and keeps shared caches. It disables Git hooks.
@@ -166,62 +158,33 @@ shoal worktree rm       # The worktree containing this directory
 shoal worktree rm w12   # Worktree 12, by number
 ```
 
-`shoal worktree rm [WORKTREE]` removes a worktree for every space with access
-to it. Without a worktree, it removes the one containing the current
-directory, which a terminal confirms first; elsewhere a terminal offers a
-picker. A [checkpoint](#checkpoints) keeps HEAD and the unsaved files first,
-so the command asks nothing else. A worktree whose unsaved files no checkpoint
-can keep is refused. The branch stays, as a [kept branch](#kept-branches). The
-worktree's removal record keeps the checkpoint, each access and hold the
-removal ended, and the space that worked there.
+This removes the worktree for **every space with access**. With no target,
+confirm the current worktree or choose one on a terminal. Shoal keeps the
+branch and records a checkpoint, the worker and all grants and holds.
+It refuses unsaved work it cannot checkpoint.
 
-The space whose agent works in the worktree stays, without a worktree:
+You must be able to read the worktree and control every holder. A user hold
+on the worker or any holder blocks removal, as does a workspace stacked on
+its branch.
 
-- A running agent carries on in the repository's checkout once its turn ends,
-  in `chat` mode, from a fork of its session. The command returns at once.
-- A stopped or asleep agent moves to the checkout at once and stays stopped
-  until `shoal resume`.
-- A space whose agent never ran keeps none.
-
-A `worktree_removed` alert tells the coordinator of that space that the
-worktree went. Every other
-space with access to the worktree loses it and receives a `read_ended` alert.
-Demos, ports, resources, simulators and secrets of the space that worked
-there are released, as `shoal rm` releases them.
-
-These refuse it:
-
-- a hold the user placed on the space that works there, or on a space that
-  holds the worktree,
-- another workspace that builds on its branch (`shoal branch base`),
-- a space holding the worktree that the caller may not control.
-
-A space's agent removes a worktree it reads when it controls every space that
-holds it.
+The workspace becomes a chat. A running agent moves to the checkout after
+its turn. A stopped agent stays stopped. Shoal releases the worker's demos,
+ports, resources, simulators and secrets. Other spaces lose access and
+receive a `read_ended` alert.
 
 ### Restore a removed worktree
 
-```sh
-shoal restore w12   # Worktree 12, as shoal worktree rm removed it
-```
+Run `shoal restore w12` before the checkpoint expires. The worktree gets
+its ID and reserved number back. Surviving spaces regain access and holds.
+You must control at least one of them and at least one must keep the files.
 
-`shoal restore w12` opens the worktree again at its removal checkpoint, with its
-unsaved files, ID and number; no new worktree takes the number while the record
-lasts. Each space left that had access to it gets that access back with its
-hold. A space whose agent never ran works there again, in the mode it had, and
-its setup runs. A space with a saved agent gets write access with a hold and
-stays in the repository's checkout. The caller must control one of those spaces.
-A restore that would leave no space holding the worktree, nor one working there,
-is refused, and so is one of a worktree whose removal stopped partway, which
-`shoal worktree rm w12` finishes. When the worktree is recorded but its creation
-fails, `shoal restore w12` creates it again. A removed worktree is restored
-alone, without spaces or other options. The record lasts as long as its
-checkpoint.
-
-A worktree whose worker was gone, which went with the removal of the last space
-holding it, keeps such a record too. Restoring that space opens the worktree
-again; when it fails to open, `shoal restore w12` opens it once the space is
-back.
+* A former worker whose agent never ran can work there again.
+* A worker with a saved agent gets write access and a hold. Its agent
+  stays in the checkout.
+* If removal stopped partway, finish with `shoal worktree rm w12`.
+  If creation failed during restore, retry `shoal restore w12`.
+* If the last holder's removal took the worktree, restore the space first.
+  Retry the worktree separately if it failed to reopen.
 
 ## Checkpoints and restore
 
@@ -297,25 +260,11 @@ A scoped caller lists the checkpoints of any workspace it
 
 ### Removal records
 
-Removal stops agents as `shoal stop` does and keeps their recovery records in
-the removal record. It saves no interrupted commands.
-
-A workspace's removal records its branch, base, parent, links, priority,
-stopped agents, last sessions and the launch of its agent that had yet to
-start, waiting or failed, with its checkpoint. The record lasts until the
-checkpoint expires.
-
-Every removal of a chat, by cleanup too, records its name, parent, links, mode,
-priority, the permissions given to its agent, where it ran, its session, its
-stopped agent and last session, and the launch of its agent that had yet to
-start. The record lasts `retention_days` after the removal, as the chat's
-attached files do.
-
-A kept launch keeps its priority and the spaces, issues, PRs and CI runs it waits
-for, which it waits for again once restored.
-
-Links cannot change once removal starts. The record therefore holds the final
-ones.
+Ordinary removal saves the parent, links, priority, mode and agent recovery
+data. Commands cannot resume. A pending launch retains its blockers.
+Workspace records expire with the checkpoint. Chat records last
+`retention_days`. Disposable spaces and already deleted worktrees lack
+the usual recovery data.
 
 ### Restore a removed space
 
@@ -384,9 +333,9 @@ hand:
 - when the branch moved past HEAD while unsaved files would have to be applied
   to it.
 
-A workspace converted into a chat leaves the chat its ID. Its removal record
-takes an ID of its own, with the checkpoints. `shoal restore` lists it under
-that ID beside the chat and opens it under it.
+For a workspace converted to a chat by removing its worktree, use
+[worktree restore](#restore-a-removed-worktree). The chat still owns the
+space ID.
 
 ### Restore a removed chat
 
@@ -627,13 +576,9 @@ agent back with its space.
 
 ### Chats
 
-[Chats](chats.md) follow the same rules, with their repository's settings and
-none of the conditions on a worktree. A chat goes, with the spaces below it,
-once its agent has stopped. These keep it:
-
-- a restore that waits to run it,
-- a hold,
-- a waiting thread it opened.
+Chats use repository settings when available. A running agent normally
+keeps the chat. A queued restore, hold or waiting thread can keep a stopped
+chat too.
 
 These also keep it from idle cleanup:
 
