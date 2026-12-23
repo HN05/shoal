@@ -104,10 +104,8 @@ impl Base {
         let id = started["id"].as_str().unwrap().to_owned();
         let space = support::wait::wait_for("the started space's agent to end", || {
             let space = self.space(&id);
-            let agent = space["space_state"]["agent"]["state"].as_str()?;
-            let ended = matches!(agent, "stopped" | "asleep" | "failed");
             let settled = space["state"] == "ready" || space["state"] == "failed";
-            (settled && ended).then_some(space)
+            (settled && agent_ended(&space)).then_some(space)
         });
         // The stub's exit alerts its coordinator, which tests do not expect.
         self.ok(&["alert", "clear"]);
@@ -528,6 +526,13 @@ fn offline_repository(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBu
 pub fn first_json(stdout: &[u8]) -> Value {
     let mut documents = serde_json::Deserializer::from_slice(stdout).into_iter::<Value>();
     documents.next().expect("the command prints JSON").unwrap()
+}
+
+/// Whether the agent of `space`, as `shoal status` shows the space, has
+/// ended.
+pub fn agent_ended(space: &Value) -> bool {
+    let agent = space["space_state"]["agent"]["state"].as_str();
+    matches!(agent, Some("stopped" | "asleep" | "failed"))
 }
 
 /// Whether `update` is the assignment Shoal tells a space's agent when an

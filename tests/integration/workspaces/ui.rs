@@ -1713,6 +1713,14 @@ fn resume_picker_describes_what_each_space_would_resume() {
         "any",
     ]);
     assert!(!refused.status.success());
+    // Each pick above restored a stub agent, which must end before its
+    // space can be picked again.
+    for space in [&first, &second] {
+        let id = space["id"].as_str().unwrap();
+        wait_until("the restored agent to end", || {
+            support::fixture::agent_ended(&fixture.space(id))
+        });
+    }
     fixture.save_stopped_command(&first);
     fixture.save_stopped_command(&second);
     let picked = format!(
