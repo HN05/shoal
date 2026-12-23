@@ -55,6 +55,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["files", "rm"], &["shoal/files/remove"]),
     (&["forge", "api"], &["shoal/forge/api"]),
     (&["forge", "capabilities"], &["shoal/forge/capabilities"]),
+    (&["forge", "download"], &["shoal/forge/download"]),
     (&["forge", "reactions"], &["shoal/forge/reactions"]),
     (&["history", "sim"], &["shoal/leases/simulator_history"]),
     (&["issue", "close"], &["shoal/items/close"]),
@@ -94,6 +95,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/progress/remove_blocker",
         ],
     ),
+    (&["react"], &["shoal/threads/react", "shoal/items/react"]),
     (
         &["ready"],
         &["shoal/assignments/ready", "shoal/assignments/unready"],

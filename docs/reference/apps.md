@@ -407,6 +407,10 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.forge.capabilities()` | `shoal.rpc.forge.capabilities()` |
 | `shoal.forge.reactions()` | `shoal.rpc.forge.reactions()` |
 | `shoal.forge.api("repos/{owner}/{repo}/branches")` | `shoal.rpc.forge.api(path="repos/{owner}/{repo}/branches")` |
+| `shoal.forge.download(url, output="shot.png")` | `shoal.rpc.forge.download(url=url, output="shot.png")` |
+| `shoal.forge.download(url, output="-")` | `shoal.rpc.forge.download(url=url, output=path)`, then read `path`, such as a file in a `tempfile.TemporaryDirectory()` |
+| `shoal.react("s3/t2/post3", "eyes")` | `shoal.rpc.threads.react("s3/t2", post=3, reaction=ReactionName.EYES)` |
+| `shoal.react("pr42/post5", "+1", remove=True)` | `shoal.rpc.items.react("pr42", post=5, reaction="+1", remove=True)` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

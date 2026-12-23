@@ -232,12 +232,11 @@ fn prints_lines<C: LeafCommand>() -> bool {
     .contains(&C::PATH)
 }
 
-/// The arguments that make the command at `path` print what it runs or
-/// fetches instead of its output: given any value, or the value named.
+/// The arguments that make the command at `path` print what it runs
+/// instead of its output.
 fn passthrough(path: &[&str]) -> &'static [Passthrough] {
     match path {
-        ["run"] => &[("name", None), ("args", None)],
-        ["forge", "download"] => &[("output", Some("-"))],
+        ["run"] => &["name", "args"],
         _ => &[],
     }
 }

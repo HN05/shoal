@@ -162,18 +162,12 @@ impl Function {
             return Ok(());
         }
         let mut conditions = Vec::new();
-        for (id, value) in arguments {
+        for id in arguments {
             let name = self
                 .names
                 .get(*id)
                 .with_context(|| format!("no argument {id}"))?;
-            conditions.push(match value {
-                None => format!("_runtime.given({name})"),
-                Some(value) => format!(
-                    "_runtime.given({name}) and str({name}) == {}",
-                    Value::from(*value)
-                ),
-            });
+            conditions.push(format!("_runtime.given({name})"));
         }
         self.passthrough = Some(conditions.join(" or "));
         let output = std::mem::replace(&mut self.output, Py::None);

@@ -128,7 +128,7 @@ def _each(given: Any) -> List[Any]:
 
 @dataclasses.dataclass(frozen=True)
 class Passed:
-    """What a command printed in a mode that prints what it runs or fetches,
+    """What a command printed in a mode that prints what it runs,
     such as `shoal run <name>`, instead of its JSON output."""
     status: int
     stdout: bytes
@@ -148,7 +148,7 @@ def call(path: str, options: List[List[str]], positionals: Any = (),
     `missing`, the command fills its positionals from the last, so a missing
     one may come before a given one. `stdin` is what the command reads from
     standard input, which is empty without it. With `passthrough`, the
-    command prints what it runs or fetches, which returns as it is."""
+    command prints what it runs, which returns as it is."""
     words = _positionals(positionals, missing)
     argv = _argv(path, options, words, trailing, separated)
     if stream_item is not None:

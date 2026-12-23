@@ -24,9 +24,9 @@ mod superseded;
 mod tests;
 mod types;
 
-/// An argument that makes a command print what it runs or fetches instead
-/// of its output: given any value, or the value it names.
-pub(in crate::cli) type Passthrough = (&'static str, Option<&'static str>);
+/// The id of an argument that, given any value, makes a command print what
+/// it runs instead of its output.
+pub(in crate::cli) type Passthrough = &'static str;
 
 /// A pinned command: its path, the schema of what it prints, and whether it
 /// prints that as a stream of lines.
