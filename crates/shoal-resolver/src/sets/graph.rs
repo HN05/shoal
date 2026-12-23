@@ -91,11 +91,7 @@ impl Graph {
     }
 
     pub fn repository_of(&self, url: &ItemRef) -> Option<RepositoryNumber> {
-        let origin = |registered: &&RegisteredRepository| {
-            (registered.origin.as_deref()).is_some_and(|origin| url.in_remote(origin))
-        };
-        let found = self.repositories.iter().find(origin)?;
-        Some(found.repository.number)
+        repository_of(&self.repositories, url)
     }
 
     pub fn linked(&self, spaces: &[&SpaceFacts], kind: LinkKind) -> Vec<ItemRef> {
@@ -149,6 +145,18 @@ pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
         },
         holds: vec![states::of_machine(machine.online)],
     }
+}
+
+/// The one of `repositories` that holds the item at `url`.
+pub(crate) fn repository_of(
+    repositories: &[RegisteredRepository],
+    url: &ItemRef,
+) -> Option<RepositoryNumber> {
+    let holds = |registered: &&RegisteredRepository| {
+        (registered.origin.as_deref()).is_some_and(|origin| url.in_remote(origin))
+    };
+    let found = repositories.iter().find(holds)?;
+    Some(found.repository.number)
 }
 
 pub(crate) fn repository_candidate(repository: &FoundRepository) -> Candidate {

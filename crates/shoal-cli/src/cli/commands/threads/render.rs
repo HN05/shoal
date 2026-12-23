@@ -77,7 +77,7 @@ fn kind(thread: &Thread) -> String {
     }
 }
 
-pub(super) fn details(thread: &Thread, palette: Palette) -> String {
+pub(in crate::cli::commands) fn details(thread: &Thread, palette: Palette) -> String {
     let mut rows: Vec<[Cell; 2]> = Vec::new();
     let mut row = |label: &str, value: String| {
         rows.push([(label.to_owned(), Some(Style::Muted)), (value, None)]);

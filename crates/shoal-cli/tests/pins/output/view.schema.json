@@ -2588,6 +2588,90 @@
       ],
       "type": "object"
     },
+    "Details": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "overview": {
+              "$ref": "#/$defs/Overview"
+            }
+          },
+          "required": [
+            "overview"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/ShownItem"
+            }
+          },
+          "required": [
+            "item"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "run": {
+              "$ref": "#/$defs/ShownRun"
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "thread": {
+              "$ref": "#/$defs/Thread"
+            }
+          },
+          "required": [
+            "thread"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "review": {
+              "$ref": "#/$defs/Review2"
+            }
+          },
+          "required": [
+            "review"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "unread": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "unread"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "DiffPage": {
       "properties": {
         "files": {
@@ -3465,6 +3549,289 @@
       ],
       "type": "string"
     },
+    "Entity": {
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "kind": {
+              "const": "space",
+              "type": "string"
+            },
+            "name": {
+              "$ref": "#/$defs/SpaceName"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "kind": {
+              "const": "machine",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            "kind": {
+              "const": "repository",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "alert",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread",
+              "type": "string"
+            },
+            "number": {
+              "$ref": "#/$defs/ItemNumber"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            },
+            "number": {
+              "$ref": "#/$defs/ItemNumber"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "thread": {
+              "$ref": "#/$defs/ItemNumber"
+            }
+          },
+          "required": [
+            "kind",
+            "thread",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "workspace": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "pr_review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "EntityView": {
+      "properties": {
+        "details": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Details"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entity": {
+          "$ref": "#/$defs/Entity"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/Field"
+          },
+          "type": "array"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/SectionView"
+          },
+          "type": "array"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "entity"
+      ],
+      "type": "object"
+    },
     "EntryFile": {
       "properties": {
         "added": {
@@ -3825,66 +4192,6 @@
       },
       "required": [
         "property"
-      ],
-      "type": "object"
-    },
-    "FieldRow": {
-      "properties": {
-        "error": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "fields": {
-          "items": {
-            "$ref": "#/$defs/Field"
-          },
-          "type": "array"
-        },
-        "selector": {
-          "$ref": "#/$defs/Selector"
-        }
-      },
-      "required": [
-        "selector",
-        "fields"
-      ],
-      "type": "object"
-    },
-    "FieldRows": {
-      "properties": {
-        "next": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Selector"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "partial": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "rows": {
-          "items": {
-            "$ref": "#/$defs/FieldRow"
-          },
-          "type": "array"
-        },
-        "total": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "rows",
-        "total"
       ],
       "type": "object"
     },
@@ -6652,6 +6959,9 @@
           "type": "string"
         }
       ]
+    },
+    "MemberId": {
+      "type": "string"
     },
     "MemoryLevel": {
       "properties": {
@@ -9845,6 +10155,73 @@
       ],
       "type": "string"
     },
+    "SectionShown": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "$ref": "#/$defs/Content"
+            }
+          },
+          "required": [
+            "content"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "sessions": {
+              "$ref": "#/$defs/SessionView"
+            }
+          },
+          "required": [
+            "sessions"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "summary": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Summary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "unread": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "unread"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "SectionSummary": {
       "properties": {
         "section": {
@@ -9857,6 +10234,27 @@
       "required": [
         "section",
         "summary"
+      ],
+      "type": "object"
+    },
+    "SectionView": {
+      "properties": {
+        "entry": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "section": {
+          "$ref": "#/$defs/Section"
+        },
+        "shown": {
+          "$ref": "#/$defs/SectionShown"
+        }
+      },
+      "required": [
+        "section",
+        "shown"
       ],
       "type": "object"
     },
@@ -10455,19 +10853,6 @@
       ],
       "type": "string"
     },
-    "Shown": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ShownItem"
-        },
-        {
-          "$ref": "#/$defs/ShownRun"
-        },
-        {
-          "$ref": "#/$defs/ShownReview"
-        }
-      ]
-    },
     "ShownItem": {
       "properties": {
         "assignees": {
@@ -10588,152 +10973,6 @@
       "required": [
         "url",
         "kind"
-      ],
-      "type": "object"
-    },
-    "ShownReview": {
-      "properties": {
-        "author": {
-          "$ref": "#/$defs/Author"
-        },
-        "base": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CommitId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "ended_at": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UnixTime"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "head": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CommitId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "id": {
-          "format": "int64",
-          "type": "integer"
-        },
-        "influences": {
-          "items": {
-            "$ref": "#/$defs/Influence"
-          },
-          "type": "array"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "number": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "outdated": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "part": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CommitPart"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "published": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Publication"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "reopened": {
-          "items": {
-            "$ref": "#/$defs/Thread"
-          },
-          "type": "array"
-        },
-        "state": {
-          "$ref": "#/$defs/ReviewState2"
-        },
-        "summary": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "target": {
-          "$ref": "#/$defs/ReviewTarget"
-        },
-        "threads": {
-          "items": {
-            "$ref": "#/$defs/Thread"
-          },
-          "type": "array"
-        },
-        "verdict": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Verdict"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "workspace": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "workspace_id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "workspace_number": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceNumber"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "kind",
-        "id",
-        "number",
-        "workspace_id",
-        "workspace",
-        "target",
-        "author",
-        "state",
-        "created_at"
       ],
       "type": "object"
     },
@@ -11239,42 +11478,6 @@
       "required": [
         "selector",
         "line"
-      ],
-      "type": "object"
-    },
-    "StatusLines": {
-      "properties": {
-        "lines": {
-          "items": {
-            "$ref": "#/$defs/StatusLine"
-          },
-          "type": "array"
-        },
-        "next": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Selector"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "partial": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "total": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "lines",
-        "total"
       ],
       "type": "object"
     },
@@ -12151,6 +12354,42 @@
       ],
       "type": "string"
     },
+    "Views": {
+      "properties": {
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "views": {
+          "items": {
+            "$ref": "#/$defs/EntityView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "views",
+        "total"
+      ],
+      "type": "object"
+    },
     "WaitingJob": {
       "properties": {
         "handle": {
@@ -12536,12 +12775,6 @@
   "anyOf": [
     {
       "items": {
-        "$ref": "#/$defs/Shown"
-      },
-      "type": "array"
-    },
-    {
-      "items": {
         "type": "string"
       },
       "type": "array"
@@ -12553,28 +12786,7 @@
       "$ref": "#/$defs/CheckLog"
     },
     {
-      "$ref": "#/$defs/RunView"
-    },
-    {
-      "$ref": "#/$defs/Thread"
-    },
-    {
-      "$ref": "#/$defs/Review2"
-    },
-    {
-      "$ref": "#/$defs/Overview"
-    },
-    {
-      "$ref": "#/$defs/SessionView"
-    },
-    {
-      "$ref": "#/$defs/Content"
-    },
-    {
-      "$ref": "#/$defs/FieldRows"
-    },
-    {
-      "$ref": "#/$defs/StatusLines"
+      "$ref": "#/$defs/Views"
     }
   ],
   "title": "Viewed"

@@ -31,7 +31,6 @@ pub mod entities;
 pub mod env;
 pub mod events;
 pub mod executions;
-pub mod field_rows;
 pub mod files;
 pub mod gateway;
 pub mod handed_runs;
@@ -95,6 +94,7 @@ pub mod transfer;
 pub mod triggers;
 pub mod usage;
 pub mod validate;
+pub mod view_rows;
 pub mod views;
 pub mod written_schema;
 

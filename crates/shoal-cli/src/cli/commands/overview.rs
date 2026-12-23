@@ -1,117 +1,13 @@
-use anyhow::{Result, bail};
-use shoal_protocol::sections::{Content, Overview, RelationSummary, SectionSummary, Summary};
+use anyhow::Result;
+use shoal_protocol::sections::{Overview, RelationSummary, Summary};
 use shoal_protocol::time::UnixTime;
-use shoal_selectors::{Entities, Kind, Member, Path, Query, Section, Selector};
+use shoal_selectors::{Kind, Section};
 
-use crate::cli::{
-    args::items::ViewArgs,
-    args::space_arg::SpaceArg,
-    context::CommandContext,
-    output::{Palette, Style},
-    ui,
-};
+use crate::cli::output::{Palette, Style};
 
 mod fields;
-mod sections;
+pub(super) mod sections;
 pub(super) mod sessions;
-
-/// Which part of a long section to show.
-pub(super) struct Page {
-    pub limit: Option<u32>,
-    pub after: Option<String>,
-}
-
-/// The overview of the one entity `path` names, or one of its sections or
-/// a section's entry, where an item without its owner is in the
-/// repository `repository` names, else takes the one of the space `space`.
-pub(super) async fn show(
-    ctx: &CommandContext<ViewArgs>,
-    path: Path,
-    space: Option<SpaceArg>,
-    repository: Option<String>,
-    page: Page,
-) -> Result<i32> {
-    let mut selector = match path.entities {
-        Entities::Query(Query::One(selector)) => selector,
-        Entities::Current(current) => ui::current_selector(ctx, current).await?,
-        Entities::Query(Query::Set(set)) => bail!("{set} names a set, which has no overview"),
-    };
-    path.check(selector.kind())?;
-    let context = match space {
-        Some(space) => Some(ui::space_of(ctx, space).await?),
-        None => ui::space_here(ctx).await?,
-    };
-    // The user's terminal has no space, so its directory names the
-    // repository of a bare item.
-    if context.is_none() && repository.is_none() {
-        selector = ui::in_current_repository(ctx, selector).await?;
-    }
-    let repository = match repository {
-        Some(value) => Some(ui::named_repository(ctx, value).await?),
-        None => None,
-    };
-    let palette = Palette::stdout(ctx.json);
-    let (section, entry) = match path.member {
-        None => (None, None),
-        Some(Member::Section(section)) => (Some(section), None),
-        Some(Member::Entry { section, name }) => (Some(section), Some(name)),
-        Some(Member::Property(property)) => {
-            bail!("{property} is a property, which `view` shows as a field")
-        }
-    };
-    let part = crate::client::overviews::SectionPart {
-        entry,
-        limit: page.limit,
-        after: page.after,
-    };
-    match section {
-        None => {
-            let overview =
-                crate::client::overviews::overview(&ctx.paths, selector, context, repository);
-            let overview = overview.await?;
-            if !ctx.json {
-                for note in &overview.partial {
-                    eprintln!("warning: {note}");
-                }
-            }
-            ctx.show(overview, |overview| {
-                for line in overview_lines(overview, palette, UnixTime::now()) {
-                    outln!("{line}");
-                }
-            })?;
-        }
-        Some(Section::Sessions) if let Selector::Space(number) = selector => {
-            let content = crate::client::overviews::section(
-                &ctx.paths,
-                selector,
-                Section::Sessions,
-                context,
-                repository,
-                part,
-            );
-            let Content::Sessions(agent) = content.await? else {
-                bail!("the daemon answered a session section with another section");
-            };
-            let view = sessions::view(ctx, number, *agent).await?;
-            ctx.show(view, |view| {
-                for line in sessions::lines(view, number, palette, UnixTime::now()) {
-                    outln!("{line}");
-                }
-            })?;
-        }
-        Some(section) => {
-            let content = crate::client::overviews::section(
-                &ctx.paths, selector, section, context, repository, part,
-            );
-            ctx.show(content.await?, |content| {
-                for line in sections::lines(content, palette) {
-                    outln!("{line}");
-                }
-            })?;
-        }
-    }
-    Ok(0)
-}
 
 /// The overview of the space `id` names, as a picker previews it. A space
 /// another machine runs, or one gone since the picker listed it, says why.
@@ -138,7 +34,7 @@ pub(super) async fn preview(ctx: &crate::cli::context::Context, id: &str) -> Res
 /// a line per relation and per section, each starting with the relative
 /// selector that shows more, then a line per failure that kept several
 /// sections unread.
-fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<String> {
+pub(super) fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<String> {
     let mut rows = (overview.fields.as_deref())
         .map(|own| fields::rows(own, palette, now))
         .unwrap_or_default();
@@ -151,26 +47,42 @@ fn overview_lines(overview: &Overview, palette: Palette, now: UnixTime) -> Vec<S
     rows.extend((overview.sections.iter()).map(|summary| {
         (
             format!("/{}", summary.section),
-            summary_text(summary, palette),
+            summary_text(summary.section, &summary.summary, palette),
         )
     }));
-    let width = rows
-        .iter()
-        .map(|(selector, _)| selector.len())
-        .max()
-        .unwrap_or(0);
     let mut lines = vec![crate::cli::status_lines::line(&overview.line, palette)];
-    lines.extend((rows.into_iter()).map(|(selector, text)| {
-        format!("  {selector:<width$}  {text}")
-            .trim_end()
-            .to_owned()
-    }));
+    lines.extend(aligned(rows));
     lines.extend((overview.unread.iter()).map(|unread| {
         let sections = counted(unread.sections.len(), "section", "sections");
         let text = format!("{sections} not read: {}", unread.error);
         format!("  {}", palette.paint(Style::Warning, text))
     }));
     lines
+}
+
+/// The relations and sections that [`overview_lines`] lists or counts as
+/// not read.
+pub(super) fn listed_paths(overview: &Overview) -> Vec<String> {
+    let relations = overview.relations.iter().map(|held| held.step.prefix());
+    let sections = overview.sections.iter().map(|held| held.section);
+    let unread = overview.unread.iter().flat_map(|failure| &failure.sections);
+    let sections = sections.chain(unread.copied()).map(Section::word);
+    (relations.chain(sections))
+        .map(|path| format!("/{path}"))
+        .collect()
+}
+
+/// A line per row, below the line that names their entity: what a row
+/// names, then its text in a column.
+pub(super) fn aligned(rows: Vec<(String, String)>) -> Vec<String> {
+    let widths = rows.iter().map(|(name, _)| shoal_text::width(name));
+    let width = widths.max().unwrap_or(0);
+    (rows.into_iter())
+        .map(|(name, text)| {
+            let line = format!("  {}  {text}", shoal_text::pad(&name, width));
+            line.trim_end().to_owned()
+        })
+        .collect()
 }
 
 fn relation_text(relation: &RelationSummary) -> String {
@@ -193,9 +105,9 @@ fn attention(kind: Kind) -> &'static str {
     }
 }
 
-fn summary_text(summary: &SectionSummary, palette: Palette) -> String {
-    match &summary.summary {
-        Summary::Count { count, noted } => count_text(summary.section, *count, *noted),
+pub(super) fn summary_text(section: Section, summary: &Summary, palette: Palette) -> String {
+    match summary {
+        Summary::Count { count, noted } => count_text(section, *count, *noted),
         Summary::Text { text } => text.clone(),
         Summary::Latest { entry } => super::log::entry_line(entry, palette),
         Summary::Unread { error, .. } => {

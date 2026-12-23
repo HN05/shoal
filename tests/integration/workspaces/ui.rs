@@ -699,14 +699,14 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
     let number = fixture.space(&id)["number"].clone();
     let space = format!("s{number}");
 
-    let overview = fixture.ok(&["view", &space]);
+    let overview = fixture.overview(&id);
     assert_eq!(overview["line"]["line"]["kind"], "space", "{overview}");
     let sections: Vec<&str> = (overview["sections"].as_array().unwrap().iter())
         .filter_map(|section| section["section"].as_str())
         .collect();
     assert!(sections.contains(&"leases"), "{overview}");
 
-    let lease = fixture.ok(&["view", &format!("{space}/leases")]);
+    let lease = fixture.section(&id, "leases");
     assert_eq!(lease["section"], "leases", "{lease}");
     assert_eq!(lease["ports"][0]["name"], "web", "{lease}");
     let refused = fixture.run(&["view", &format!("{space}/commits")]);

@@ -6,7 +6,7 @@ use super::{Forwarding, Target};
 use crate::space_names::SpaceSelector;
 use shoal_ids::space_ids::SpaceId;
 
-/// Reads of what `view` shows of one entity. An issue, PR or CI run
+/// Reads of what `view` shows. An issue, PR or CI run
 /// without its repository is in the registered repository `repository`
 /// names, as `r12/pr42` names one. Another item without its owner takes
 /// the one of the space `space`, as `resolve` does.
@@ -17,6 +17,19 @@ pub enum OverviewMethod {
         query: crate::labels::Query,
         space: Option<SpaceSelector>,
         directory: Option<std::path::PathBuf>,
+    },
+    /// What `paths` name of each entity on the page `page` of those they
+    /// reach. Answers with [`super::Body::ViewRows`].
+    ViewRows {
+        paths: Vec<shoal_selectors::Path>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<SpaceSelector>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repository: Option<crate::repository::Selector>,
+        #[serde(default)]
+        layout: crate::view_rows::Layout,
+        #[serde(default)]
+        page: crate::entities::Page,
     },
     /// The overview of the entity `selector` names. Answers with
     /// [`super::Body::Overview`].
@@ -66,7 +79,8 @@ pub enum OverviewMethod {
 impl OverviewMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ViewOverview { .. }
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
@@ -76,7 +90,8 @@ impl OverviewMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ViewOverview { .. }
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
@@ -88,9 +103,10 @@ impl OverviewMethod {
     /// a space for its sections, which go only there.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ViewOverview { .. } | Self::ViewSection { .. } | Self::ViewLabels { .. } => {
-                Forwarding::Never
-            }
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
+            | Self::ViewSection { .. }
+            | Self::ViewLabels { .. } => Forwarding::Never,
             Self::ReadSpaceSections { .. } | Self::ReadSpaceSection { .. } => Forwarding::Online,
         }
     }
@@ -99,7 +115,8 @@ impl OverviewMethod {
     /// read does.
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ViewOverview { .. }
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }

@@ -11,6 +11,7 @@ use crate::{
     model::Relation,
 };
 use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_protocol::view_rows::Layout;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
 use shoal_selectors::{Current, Entities, Kind, Path, Position, Query, Refusal, Selector};
 
@@ -113,18 +114,42 @@ pub struct ViewArgs {
     /// Open the items in the browser instead.
     #[arg(long, conflicts_with_all = ["no_comments", "check", "job"])]
     pub web: bool,
-    /// Show at most this many entities of a set, rows of properties, or log
-    /// entries or diff files of a section.
+    #[command(flatten)]
+    pub layout: LayoutArgs,
+    /// Show at most this many entities, or, of one entity's section, log
+    /// entries or diff files.
     #[arg(long)]
     pub limit: Option<u32>,
     /// Show a section's diff from the file after this path on, or a set
     /// from the entity after this selector on.
     #[arg(long, value_name = "PATH|SELECTOR")]
     pub after: Option<String>,
-    /// More paths, whose properties join the first's on each entity, as in
+    /// More paths, which join the first on each entity, as in
     /// view m/name m/memory/free.
     #[arg(index = 2, value_name = "PATH", value_parser = more_paths)]
     pub more: Vec<MorePaths>,
+}
+
+// How much of each entity `view` shows. A doc comment here would become the
+// description of `view`.
+#[derive(Debug, Default, Args)]
+pub struct LayoutArgs {
+    /// Show a line per entity and per section.
+    #[arg(long, conflicts_with_all = ["full", "no_comments", "check", "job", "web"])]
+    pub summary: bool,
+    /// Show the details of every entity, not a line for each of several.
+    #[arg(long, conflicts_with_all = ["check", "job", "web"])]
+    pub full: bool,
+}
+
+impl LayoutArgs {
+    pub fn layout(&self) -> Layout {
+        match (self.summary, self.full) {
+            (true, _) => Layout::Summary,
+            (_, true) => Layout::Full,
+            _ => Layout::Fitting,
+        }
+    }
 }
 
 /// The paths one more argument of `view` spells.

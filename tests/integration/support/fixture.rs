@@ -56,6 +56,28 @@ impl std::ops::Deref for Snapshot {
     }
 }
 
+/// The details `shoal view` prints of each entity, in its order.
+pub fn details(views: &Value) -> Value {
+    let views = views["views"].as_array().expect("the views");
+    (views.iter())
+        .map(|view| the_only(&view["details"]).clone())
+        .collect()
+}
+
+/// The content of the one section `shoal view` prints.
+pub fn shown_section(views: &Value) -> Value {
+    the_only(&views["views"][0]["sections"][0]["shown"]).clone()
+}
+
+/// What the one variant of `tagged` holds.
+fn the_only(tagged: &Value) -> &Value {
+    let mut variants = tagged.as_object().into_iter().flatten();
+    match (variants.next(), variants.next()) {
+        (Some((_, shown)), None) => shown,
+        _ => panic!("one kind of content: {tagged}"),
+    }
+}
+
 impl Base {
     pub fn start(root: Home, config: &str, name: &str, files: &[(&str, &str)]) -> Self {
         Self::start_with_env(root, (config, &[]), name, files)
@@ -341,14 +363,14 @@ impl Base {
     /// ID or its name.
     pub fn overview(&self, space: &str) -> Value {
         let number = &self.space(space)["number"];
-        self.ok(&["view", &format!("s{number}")])
+        details(&self.ok(&["view", &format!("s{number}")]))[0].clone()
     }
 
     /// The section `section` of the space `space` names, by its ID or its
     /// name, as `shoal view` shows it.
     pub fn section(&self, space: &str, section: &str) -> Value {
         let number = &self.space(space)["number"];
-        self.ok(&["view", &format!("s{number}/{section}")])
+        shown_section(&self.ok(&["view", &format!("s{number}/{section}")]))
     }
 
     /// The section as [`Self::section`] reads it, or none while this
@@ -359,7 +381,7 @@ impl Base {
         output
             .status
             .success()
-            .then(|| serde_json::from_slice(&output.stdout).unwrap())
+            .then(|| shown_section(&serde_json::from_slice(&output.stdout).unwrap()))
     }
 
     pub fn database(&self) -> Snapshot {

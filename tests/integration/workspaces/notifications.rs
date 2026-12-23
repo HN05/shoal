@@ -1404,7 +1404,7 @@ fn a_request_about_code_shows_it_where_it_went_and_ends_done() {
     );
 
     fs::write(root.join("parse.rs"), "use x;\n\nfn parse() {\n    1\n}\n").unwrap();
-    let viewed = fixture.ok(&["view", &id]);
+    let viewed = details(&fixture.ok(&["view", &id]))[0].clone();
     let code = &viewed["posts"][0]["references"][0];
     assert_eq!(
         code["latest"]["lines"],
@@ -1448,7 +1448,7 @@ fn a_wait_prints_the_other_side_s_next_post() {
         "--wait",
     ]);
     let thread = wait_for("the post", || {
-        let thread = fixture.ok(&["view", &id]);
+        let thread = details(&fixture.ok(&["view", &id]))[0].clone();
         let posted = thread["posts"]
             .as_array()
             .is_some_and(|posts| !posts.is_empty());

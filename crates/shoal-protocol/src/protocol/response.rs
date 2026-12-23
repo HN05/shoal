@@ -386,7 +386,7 @@ response_bodies! {
     Resolved(Box<crate::entities::Resolved>),
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),
-    FieldRows(Box<crate::field_rows::FieldRows>),
+    ViewRows(Box<crate::view_rows::ViewRows>),
     SelectorCandidates(Vec<crate::entities::Candidate>),
     Overview(Box<crate::sections::Overview>),
     SpaceSections(Box<crate::sections::SpaceSections>),

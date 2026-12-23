@@ -81,20 +81,23 @@ crate::output::one_of! {
 }
 
 crate::output::one_of! {
-    #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Viewed {
-        Items(Vec<crate::output::view::Shown>),
         Urls(Vec<String>),
         Labels(shoal_protocol::labels::Report),
         Log(crate::forge::ci::checks::CheckLog),
-        Run(crate::forge::ci::run_view::RunView),
-        Thread(shoal_protocol::threads::Thread),
-        Review(shoal_protocol::reviews::Review),
-        Overview(shoal_protocol::sections::Overview),
-        Sessions(SessionView),
-        Section(shoal_protocol::sections::Content),
-        Fields(shoal_protocol::field_rows::FieldRows),
-        Lines(shoal_protocol::status_lines::StatusLines),
+        Views(crate::output::view::Views),
+    }
+}
+
+impl From<shoal_protocol::threads::Thread> for Viewed {
+    fn from(thread: shoal_protocol::threads::Thread) -> Self {
+        Self::Views(vec![thread.into()].into())
+    }
+}
+
+impl From<shoal_protocol::reviews::Review> for Viewed {
+    fn from(review: shoal_protocol::reviews::Review) -> Self {
+        Self::Views(vec![review.into()].into())
     }
 }
 

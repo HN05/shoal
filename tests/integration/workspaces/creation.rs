@@ -600,10 +600,10 @@ printf '%s' "$SHOAL_WORKSPACE" > setup-workspace
     };
     let line = &during("during-setup.json")["lines"][0]["line"];
     assert_eq!(line["status"], "preparing", "{line}");
-    let overview = during("during-setup-overview.json");
+    let overview = &details(&during("during-setup-overview.json"))[0];
     let setup = &overview["fields"]["worktree"]["setup"];
     assert_ne!(setup["state"], "finished", "{overview}");
-    let usage = during("during-setup-usage.json");
+    let usage = shown_section(&during("during-setup-usage.json"));
     assert_eq!(usage["executions"].as_array().unwrap().len(), 1, "{usage}");
 }
 

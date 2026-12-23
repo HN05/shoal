@@ -220,7 +220,7 @@ fn redirected_requests_are_inspected_without_prompting_or_deciding() {
         fixture.ok(&["approvals", pending["selector"].as_str().unwrap()])["status"],
         "pending"
     );
-    let posts = fixture.ok(&["view", &number])["posts"].clone();
+    let posts = details(&fixture.ok(&["view", &number]))[0]["posts"].clone();
     assert_eq!(posts.as_array().unwrap().len(), 1, "{posts}");
     let (output, transcript) = fixture.interactive_command(
         fixture
@@ -396,7 +396,7 @@ fn approval_list_shortcuts_find_requests_of_workspaces_below_the_caller() {
 }
 
 fn latest(fixture: &Fixture, number: &str) -> Value {
-    let posts = fixture.ok(&["view", number])["posts"].clone();
+    let posts = details(&fixture.ok(&["view", number]))[0]["posts"].clone();
     posts.as_array().unwrap().last().unwrap().clone()
 }
 

@@ -10,8 +10,14 @@ use shoal_protocol::time::UnixTime;
 use crate::cli::output::{Palette, Style};
 use crate::cli::ui;
 
-/// The lines a section shows, or a line saying it holds nothing.
-pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
+/// The lines a section shows, or a line saying it holds nothing. `own` is
+/// the path that names the section where it does not show alone, as only a
+/// view of it alone pages it.
+pub(in crate::cli::commands) fn lines(
+    content: &Content,
+    own: Option<&str>,
+    palette: Palette,
+) -> Vec<String> {
     let lines = match content {
         Content::Progress { progress } => progress_lines(progress.as_ref(), palette),
         Content::Blockers { blockers } => blockers.iter().map(blocker_line).collect(),
@@ -49,7 +55,7 @@ pub(super) fn lines(content: &Content, palette: Palette) -> Vec<String> {
             (None, None) => Vec::new(),
         },
         Content::Cleanup(cleanup) => cleanup_lines(cleanup, palette),
-        Content::Diff(page) => diff_lines(page),
+        Content::Diff(page) => diff_lines(page, own),
         Content::ThreadDiff { diffs } => super::super::edits::diff_lines(diffs, palette),
         Content::Code { references } => (references.iter())
             .flat_map(|reference| {
@@ -134,15 +140,17 @@ fn progress_lines(
         .collect()
 }
 
-fn diff_lines(page: &DiffPage) -> Vec<String> {
+fn diff_lines(page: &DiffPage, own: Option<&str>) -> Vec<String> {
     let mut lines: Vec<String> = (page.files.iter())
         .flat_map(|file| file.patch.lines().map(str::to_owned))
         .collect();
     if let Some(next) = &page.next {
+        let command = own.map(|own| format!("shoal view {} ", crate::shell::quote(&[own])));
         lines.push(format!(
-            "{} of {} files shown; more with --after {}",
+            "{} of {} files shown; more with {}--after {}",
             page.files.len(),
             page.total,
+            command.unwrap_or_default(),
             crate::shell::quote(&[next])
         ));
     }

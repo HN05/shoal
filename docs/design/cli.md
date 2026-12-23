@@ -326,6 +326,23 @@ can share a name with a state. Discovery shows both sources when present,
 and a reserved filter matches only the state. No label changes
 authority. See [label commands](../reference/workspaces.md#labels).
 
+### Views
+
+`view` asks the daemon for a page of rows, one per entity its paths reach, with
+what each path names of it. The client then reads the details and sections of
+each row, a few at a time, so any client can render the same result through
+`shoal-client`.
+
+The number of entities decides the layout, whether a selector or a set names
+them. One shows its details and several their status lines, so `s21/pr` shows
+what `pr42` does when the space links only that PR. `--summary` and `--full`
+choose one of the two. A set of several never opens a picker, so a command
+prints the same on a terminal as in a script.
+
+JSON has the same shape for no entity, one or many. An entity whose forge or
+machine cannot be read says why, and the others stay. Where the arguments name
+one thing alone, its failure is the command's.
+
 ## Targets
 
 An explicit target wins. A space command defaults to the scoped caller's

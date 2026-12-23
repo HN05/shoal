@@ -29,6 +29,7 @@ pub(super) async fn view_command(ctx: &Context, space: Option<SpaceSelector>) ->
         no_comments: false,
         check: None,
         job: None,
+        layout: Default::default(),
         limit: None,
         after: None,
         more: Vec::new(),

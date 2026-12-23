@@ -1,5 +1,4 @@
-//! The daemon's answers to [`OverviewMethod`] requests: what `view` shows
-//! of one entity.
+//! The daemon's answers to [`OverviewMethod`] requests: what `view` shows.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -14,7 +13,8 @@ use shoal_protocol::sections::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{
-    Conversation, Kind, PostItem, Query, RepositoryItem, ReviewItem, Reviewed, Section, Selector,
+    Conversation, Entities, Kind, Path, PostItem, Query, Reader, RepositoryItem, ReviewItem,
+    Reviewed, Section, Selector,
 };
 
 use super::super::{
@@ -57,6 +57,32 @@ pub(super) async fn handle(
             )
             .await?;
             Body::EntityLabels(labels::query(manager, caller, context.as_ref(), query).await?)
+        }
+        OverviewMethod::ViewRows {
+            paths,
+            space,
+            repository,
+            layout,
+            page,
+        } => {
+            let paths = match repository {
+                Some(repository) => {
+                    let number = registered_number(manager, repository).await?;
+                    (paths.into_iter())
+                        .map(|path| path_in(path, number))
+                        .collect::<Result<Vec<_>>>()?
+                }
+                None => paths,
+            };
+            let context = super::spaces::resolution_context(manager, caller, space.as_ref());
+            let context = context.await?;
+            let viewing = shoal_resolver::Viewing {
+                paths: &paths,
+                layout,
+                page: &page,
+            };
+            let rows = shoal_resolver::view_rows(&**manager, caller, context.as_ref(), viewing);
+            Body::ViewRows(Box::new(rows.await?))
         }
         OverviewMethod::ViewOverview {
             selector,
@@ -141,13 +167,44 @@ async fn in_repository(
     let Some(repository) = repository else {
         return Ok(selector);
     };
+    qualified(selector, registered_number(manager, repository).await?)
+}
+
+async fn registered_number(
+    manager: &Manager,
+    repository: shoal_protocol::repository::Selector,
+) -> Result<RepositoryNumber> {
     let named = manager.repositories.repository(repository).await?;
     let registered = shoal_resolver::daemon::Repositories::registered(manager).await?;
-    let number = (registered.members.into_iter())
+    (registered.members.into_iter())
         .find(|registered| registered.repository.id == named.id)
         .map(|registered| registered.repository.number)
-        .ok_or_else(|| anyhow::anyhow!("repository {} has no number here", named.id))?;
-    qualified(selector, number)
+        .ok_or_else(|| anyhow::anyhow!("repository {} has no number here", named.id))
+}
+
+/// `path` with the entity or the set it starts from in the repository
+/// `number`.
+fn path_in(path: Path, number: RepositoryNumber) -> Result<Path> {
+    let entities = match path.entities {
+        Entities::Query(Query::One(selector)) => {
+            Entities::Query(Query::One(qualified(selector, number)?))
+        }
+        Entities::Query(set @ Query::Set(_)) => {
+            let reader = Reader {
+                repository: Some(number),
+                space: None,
+            };
+            let whole = set.whole_for(&reader);
+            if whole == set {
+                bail!(
+                    "--repo names the repository of issues, PRs or CI runs that name none, not of {set}"
+                );
+            }
+            Entities::Query(whole)
+        }
+        current @ Entities::Current(_) => current,
+    };
+    Ok(Path { entities, ..path })
 }
 
 /// `selector` with its issue, PR or CI run in the repository `number`.
@@ -414,7 +471,8 @@ impl Checked for OverviewMethod {
     /// a space's sections that it reads the space's status.
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ViewOverview { .. }
+            Self::ViewRows { .. }
+            | Self::ViewOverview { .. }
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }

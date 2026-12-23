@@ -7,7 +7,7 @@ use super::{
     numbers::reroute,
     support::{
         daemon_client,
-        fixture::{Base, home},
+        fixture::{Base, details, home},
         git, printed, pty, shoal_binary,
         wait::{try_wait_for, wait_for},
     },
@@ -701,7 +701,7 @@ fn submitted_comment(tree: &Tree) -> String {
 }
 
 fn outcome_on(laptop: &Base, number: &str) -> Value {
-    laptop.ok(&["view", number])["resolution"]["outcome"].clone()
+    details(&laptop.ok(&["view", number]))[0]["resolution"]["outcome"].clone()
 }
 
 #[test]
@@ -795,7 +795,7 @@ fn a_space_moved_to_another_machine_keeps_holding_its_threads_there() {
     let (holder, asked) = holding_a_laptop_thread(&tree);
     let moved = tree.hub.ok(&["move", &holder, "--machine", "laptop"]);
     assert_eq!(moved["failed"], json!([]), "{moved}");
-    let thread = tree.laptop.ok(&["view", &asked]);
+    let thread = details(&tree.laptop.ok(&["view", &asked]))[0].clone();
     assert!(thread["resolution"].is_null(), "{thread}");
     assert_eq!(thread["holder"]["id"], holder.as_str(), "{thread}");
 }
@@ -876,7 +876,7 @@ fn the_user_opens_and_a_holder_forwards_threads_to_a_space_on_another_machine() 
     message_with(&laptop, &child, "Which cache?");
     ok_in(&laptop, &child, &["send", asked, "Redis"]);
     wait_for("the child's answer in the thread", || {
-        let thread = hub.ok(&["view", asked]);
+        let thread = details(&hub.ok(&["view", asked]))[0].clone();
         let last = thread["posts"].as_array()?.last()?.clone();
         (last["text"] == "Redis" && last["space"]["id"] == child.as_str()).then_some(())
     });

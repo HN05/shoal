@@ -1362,7 +1362,7 @@ fn view_shows_linked_items_with_status_and_discussion() {
     fixture.ok(&["link", "i3", "assigned", "--space", &fixture.id("view")]);
     fixture.ok(&["link", "pr7", "assigned", "--space", &fixture.id("view")]);
 
-    let views = fixture.ok(&["view", "--space", &fixture.id("view")]);
+    let views = details(&fixture.ok(&["view", "--space", &fixture.id("view")]));
     let views = views.as_array().unwrap();
     assert_eq!(views.len(), 2);
     let issue = views.iter().find(|view| view["kind"] == "issue").unwrap();
@@ -1403,13 +1403,13 @@ fn view_shows_linked_items_with_status_and_discussion() {
         "{pr}"
     );
 
-    let brief = fixture.ok(&[
+    let brief = details(&fixture.ok(&[
         "view",
         "pr",
         "--no-comments",
         "--space",
         &fixture.id("view"),
-    ]);
+    ]));
     assert_eq!(brief.as_array().unwrap().len(), 1);
     assert!(brief[0].get("reviews").is_none());
     assert_eq!(
@@ -1419,6 +1419,20 @@ fn view_shows_linked_items_with_status_and_discussion() {
             "subject": "Fix crash", "author": "Jane Doe"
         }])
     );
+
+    let id = fixture.id("view");
+    let named = fixture.ok(&["view", "pr7", "--space", &id]);
+    let space = format!("s{}", fixture.space(&id)["number"]);
+    let reached = fixture.ok(&["view", &format!("{space}/pr"), "--space", &id]);
+    assert_eq!(named, reached);
+    assert_eq!(named["views"][0]["selector"], "pr7", "{named}");
+    let several = fixture.ok(&["view", &format!("{space}/pr"), &format!("{space}/i")]);
+    let shown = several["views"].as_array().unwrap();
+    assert_eq!(shown.len(), 2, "{several}");
+    for view in shown {
+        assert!(view.get("details").is_none(), "{several}");
+        assert!(view["line"]["title"].is_string(), "{several}");
+    }
 
     let text = fixture.run(&["view", "pr7", "--space", &fixture.id("view")]);
     assert!(text.status.success());
@@ -1548,7 +1562,7 @@ cat "$HOME/release" > /dev/null
 
     let missing = fixture.run(&["--json", "view", "i9", "--space", &fixture.id("view")]);
     assert_eq!(missing.status.code(), Some(1));
-    let missing: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    let missing = details(&serde_json::from_slice(&missing.stdout).unwrap());
     assert!(
         !missing[0]["errors"].as_array().unwrap().is_empty(),
         "{missing}"

@@ -6,7 +6,7 @@ use crate::{
     agent::Agent,
     agents::HomeRecords,
     caller::Caller,
-    client::output::view::Shown,
+    client::output::view::Details,
     client::{connection::CommandPaths, queue::Hold},
     config::modes::ModeName,
     forge::items::{
@@ -157,9 +157,9 @@ async fn item_subject(
     };
     let shown = crate::client::views::read(paths, target, selection, true).await?;
     let view = (shown.into_iter())
-        .find_map(|shown| match shown {
-            Shown::Item(item) => Some(item.view),
-            Shown::Run(_) | Shown::Review(_) => None,
+        .find_map(|shown| match shown.details {
+            Some(Details::Item(item)) => Some(item.view),
+            _ => None,
         })
         .context("the view read returned no item")?;
     Subject::item(&view)

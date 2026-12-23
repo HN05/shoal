@@ -434,6 +434,7 @@ exit 7
             .unwrap();
         assert_eq!(output.status.code(), Some(7), "{}", printed(&output));
         let during: Value = serde_json::from_slice(&fs::read(&inspection).unwrap()).unwrap();
+        let during = shown_section(&during);
         assert_eq!(
             during["executions"].as_array().unwrap().len(),
             1,

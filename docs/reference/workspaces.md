@@ -677,6 +677,48 @@ checks and review while open. A failed CI run names failing jobs.
 A machine's or a repository's name comes first, with its selector in
 parentheses: `MacBook (m1)  online`.
 
+### Choose what a view shows
+
+`shoal view` takes one or more [paths](#properties-and-conditions). It shows
+the details of an entity when it is the only one they reach, and a
+[status line](#status-lines) per entity when they reach several:
+
+```sh
+shoal view m2                 # Details of one machine
+shoal view m                  # A line per machine, or details of the only one
+shoal view s21/pr             # The PR that space 21 links, or a line per PR
+shoal view s21/pr --full      # Details of every PR it links
+shoal view m2 --summary       # The status line of one machine
+shoal view s:blocked/progress # The progress of each blocked space
+```
+
+`--summary` shows a line per entity and a line per section. `--full` shows the
+details of every entity. A path that names a section or a property shows only
+that, and paths that name several things of an entity show them together under
+it. A set without members shows nothing and exits 0.
+
+A view shows 20 entities at a time and names the selector to pass to `--after`
+for the next page; `--limit` sets how many it shows. For one section of one
+entity, both page [the section](#sections) instead.
+
+`--json` prints the same shape for no entity, one or many: `views`, one per
+entity, and `total`, how many the paths reach. `next` is the selector for the
+next page. `partial` names each source that listed only part of its entities,
+such as a hub that is offline. Each view has:
+
+- `selector` and `entity`, which identify it. An item of a repository that no
+  machine registers has no selector.
+- `line`, its status line, or `details` under `overview`, `item`, `run`,
+  `thread` or `review`. One section or properties alone have neither;
+- `paths`, with details, the paths from it that show more;
+- `fields`, the properties the paths name;
+- `sections`, each with its `section`, its `entry` where a path names one, and
+  `shown`: the `content`, a space's `sessions`, or a `summary`.
+
+What cannot be read says why under `unread`, or for properties in `error`. The
+others stay, and the command exits 1. A view that names one thing alone fails
+with its error instead.
+
 ### Overviews
 
 Run `shoal view s12` for fields such as branch and path, followed by
@@ -686,14 +728,15 @@ down. For example, `shoal status s12/s` lists children and
 `not read` and why. A failure that blocks several sections, such as an
 offline machine, shows once, as in
 `14 sections not read: s12 runs on m3, which is offline`, and `--json` lists
-it in `unread`.
+it in the overview's `unread`. The command still succeeds. The last line,
+`Other paths`, lists relations and sections that hold nothing, and properties.
 
 ### Sections
 
 `shoal view <entity>/<section>` shows one section, such as
-`shoal view s12/leases`. `--json` prints the section's typed payload under
-`section`. A section an entity's kind does not hold is refused, naming those
-it holds:
+`shoal view s12/leases`. `--json` prints the section's typed payload in its
+view's `sections`. A section an entity's kind does not hold is refused, naming
+those it holds:
 
 | Entity | Sections |
 |---|---|
@@ -775,17 +818,14 @@ the entity does not record one:
 
 ```
 $ shoal view m/name m/memory/free
-    name    memory/free
-m1  desk    12.4 GiB
-m2  laptop  -
+             name    memory/free
+desk (m1)    desk    12.4 GiB
+laptop (m2)  laptop  -
 ```
 
 A `,` between slashes names siblings, so `shoal view
 s:blocked,waiting/name,priority` prints two columns. Paths that reach an
-entity by several routes print it once. `shoal view s:blocked/pr`, a set
-without a property, prints status lines, as `shoal status` does. `--limit`
-and `--after` page the rows. A path that reaches nothing prints nothing and
-exits 0.
+entity by several routes print it once.
 
 Brackets keep the members of a step a condition holds for:
 

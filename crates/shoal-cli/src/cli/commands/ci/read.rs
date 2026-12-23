@@ -1,7 +1,7 @@
 use crate::cli::args::ci::ListArgs as CiListArgs;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::{
-    context::CommandContext,
+    context::{CommandContext, Context},
     leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Context as _, Result};
@@ -17,6 +17,7 @@ use crate::{
         ci::{
             JobState,
             check_state::CheckState,
+            checks::CheckLog,
             run_action::Run,
             run_view::{JobRef, RunFilter, RunView},
         },
@@ -34,16 +35,32 @@ impl LeafCommand for CiListArgs {
     type Output = Vec<Run>;
 }
 
-pub(in crate::cli::commands) async fn view<C>(
+pub(in crate::cli::commands) async fn job_log<C: Prints<CheckLog>>(
     ctx: &CommandContext<C>,
     items: ItemArgs,
     repo: Option<String>,
-    job: Option<JobRef>,
-    web: bool,
-) -> Result<i32>
-where
-    C: Prints<crate::forge::ci::checks::CheckLog> + Prints<RunView> + Prints<Vec<String>>,
-{
+    job: JobRef,
+) -> Result<i32> {
+    let (target, run) = selected_run(ctx, items, repo).await?;
+    let log = views::job_log(&ctx.paths, &target, &run, job).await?;
+    ctx.show(log, items_view::render_log)?;
+    Ok(0)
+}
+
+pub(in crate::cli::commands) async fn open_run<C: Prints<Vec<String>>>(
+    ctx: &CommandContext<C>,
+    items: ItemArgs,
+    repo: Option<String>,
+) -> Result<i32> {
+    let (target, run) = selected_run(ctx, items, repo).await?;
+    open(ctx, target, run).await
+}
+
+async fn selected_run(
+    ctx: &Context,
+    items: ItemArgs,
+    repo: Option<String>,
+) -> Result<(RepoTarget, ItemInput)> {
     let selection = crate::cli::commands::links::selection(ctx, &items).await?;
     let run = (selection.input).context("view ci needs a run's selector or URL, such as ci2765")?;
     let reading = {
@@ -60,20 +77,7 @@ where
         &reading,
     )
     .await?;
-    if web {
-        return open(ctx, target, run).await;
-    }
-    let target = &target;
-    if let Some(job) = job {
-        let log = views::job_log(&ctx.paths, target, &run, job).await?;
-        ctx.show(log, items_view::render_log)?;
-        return Ok(0);
-    }
-    let view = ctx
-        .progress("Reading run", views::read_run(&ctx.paths, target, &run))
-        .await?;
-    ctx.show(view, |view| render_run(view, &[]))?;
-    Ok(0)
+    Ok((target, run))
 }
 
 async fn open<C: Prints<Vec<String>>>(

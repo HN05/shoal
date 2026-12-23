@@ -44,7 +44,7 @@ pub fn render(lines: &StatusLines, palette: Palette) -> Vec<String> {
 }
 
 /// How many entities a page shows of all, with where the next one starts.
-fn more(shown: usize, total: usize, next: Selector) -> String {
+pub fn more(shown: usize, total: usize, next: Selector) -> String {
     format!("{shown} of {total} shown; more with --after {next}")
 }
 
@@ -64,7 +64,7 @@ fn joined(columns: [String; 3]) -> String {
 
 /// What names an entity in text: a machine or a repository by its name,
 /// then its selector, as in `desk (m1)`, and any other by its selector.
-fn label(selector: Selector, name: Option<&str>) -> String {
+pub fn label(selector: Selector, name: Option<&str>) -> String {
     match (selector, name) {
         (Selector::Machine(_) | Selector::Repository(_), Some(name)) => {
             let name = shoal_text::cut_width(name.to_owned(), NAME_COLUMNS);

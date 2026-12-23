@@ -243,17 +243,6 @@ pub async fn status_lines(
     Ok(*lines)
 }
 
-pub async fn field_rows(
-    daemon: &impl Daemon,
-    paths: Vec<shoal_selectors::Path>,
-    space: Option<SpaceSelector>,
-    page: shoal_protocol::entities::Page,
-) -> Result<shoal_protocol::field_rows::FieldRows> {
-    let method = SpaceMethod::FieldRows { paths, space, page };
-    let rows: Box<shoal_protocol::field_rows::FieldRows> = request(daemon, method).await?;
-    Ok(*rows)
-}
-
 /// The entities of `kinds` that complete a selector after `owner`, or
 /// without one in the context of the space `space`, whose items are those
 /// of the registered repository `repository` where it names one.

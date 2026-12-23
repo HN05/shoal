@@ -137,12 +137,9 @@ pub(super) async fn handle(
             selection,
             comments,
         } => {
-            let viewed = manager
-                .links
-                .view_items(&**manager, &target, &selection, comments, caller)
-                .await
-                .and_then(|viewed| json_pieces(&viewed));
-            return Ok(Answer::pages(viewed, Body::ViewPieces));
+            let viewed = viewed(manager, &target, &selection, comments, caller).await;
+            let pieces = viewed.and_then(|viewed| json_pieces(&viewed));
+            return Ok(Answer::pages(pieces, Body::ViewPieces));
         }
         ItemMethod::ForgeApi {
             target,
@@ -645,6 +642,30 @@ pub(super) async fn read_context_space<'a>(
         return Ok(None);
     }
     context_selector(context).map(Some)
+}
+
+/// The items `selection` names, each with the selector the space it is read
+/// in gives it.
+async fn viewed(
+    manager: &Arc<Manager>,
+    target: &RepoTarget,
+    selection: &crate::forge::items::link::Selection,
+    comments: bool,
+    caller: &Caller,
+) -> Result<shoal_protocol::views::Viewed> {
+    let viewing = (manager.links).view_items(&**manager, target, selection, comments, caller);
+    let viewed = viewing.await?;
+    let space = match &target.context {
+        Some(ItemContext::Space { space, .. }) => Some(space),
+        Some(ItemContext::Checkout(_)) | None => None,
+    };
+    let context = super::spaces::resolution_context(manager, caller, space).await?;
+    let urls = viewed.items.iter().map(|item| item.url.clone());
+    let selectors = shoal_resolver::item_selectors(&**manager, context.as_ref(), urls).await?;
+    Ok(shoal_protocol::views::Viewed {
+        selectors,
+        ..viewed
+    })
 }
 
 /// `value` as pieces of its JSON, each fitting a frame: one PR's discussion,

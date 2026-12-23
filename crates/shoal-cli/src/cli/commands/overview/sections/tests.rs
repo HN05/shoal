@@ -83,10 +83,15 @@ fn a_diff_page_ends_with_where_the_next_starts() {
         total: 3,
         next: Some("src/a.rs".into()),
     };
-    let lines = diff_lines(&page);
+    let lines = diff_lines(&page, None);
     assert_eq!(
         lines.last().unwrap(),
         "1 of 3 files shown; more with --after src/a.rs"
+    );
+    let beside_others = diff_lines(&page, Some("s12/diff"));
+    assert_eq!(
+        beside_others.last().unwrap(),
+        "1 of 3 files shown; more with shoal view s12/diff --after src/a.rs"
     );
 }
 
@@ -118,7 +123,7 @@ fn a_diff_cursor_with_a_space_is_quoted_for_the_shell() {
         next: Some("src/my file.rs".into()),
     };
     assert_eq!(
-        diff_lines(&page).last().unwrap(),
+        diff_lines(&page, None).last().unwrap(),
         "0 of 2 files shown; more with --after 'src/my file.rs'"
     );
 }
@@ -138,7 +143,7 @@ fn a_thread_diff_cut_to_its_page_says_so() {
     let content = Content::ThreadDiff {
         diffs: vec![serde_json::from_value(diff).unwrap()],
     };
-    let lines = lines(&content, Palette::stdout(true));
+    let lines = lines(&content, None, Palette::stdout(true));
     assert_eq!(lines.last().map(String::as_str), Some("…"), "{lines:?}");
 }
 
@@ -151,7 +156,7 @@ fn a_log_tail_says_it_shows_the_end_of_the_log() {
     let content = Content::RunLog {
         logs: vec![serde_json::from_value(log).unwrap()],
     };
-    let lines = lines(&content, Palette::stdout(true));
+    let lines = lines(&content, None, Palette::stdout(true));
     assert!(
         lines.iter().any(|line| line.contains("end of the log")),
         "{lines:?}"
@@ -163,7 +168,7 @@ fn commits_the_forge_cut_at_its_limit_say_the_pr_may_have_more() {
     let commit = serde_json::json!({"id": "a".repeat(40), "subject": "Fix", "author": "agent"});
     let listed = serde_json::json!({"commits": [commit], "limit": 1});
     let content = Content::Commits(serde_json::from_value(listed).unwrap());
-    let lines = lines(&content, Palette::stdout(true));
+    let lines = lines(&content, None, Palette::stdout(true));
     assert!(
         lines
             .last()

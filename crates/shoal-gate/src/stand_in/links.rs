@@ -13,6 +13,7 @@ impl Links for Recorded {
                 items: Vec::new(),
                 views: Vec::new(),
                 workers: Vec::new(),
+                selectors: Vec::new(),
             })
         })
     }

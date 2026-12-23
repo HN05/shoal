@@ -1,6 +1,6 @@
 use shoal_protocol::list_status::ListStatus;
 use shoal_protocol::protocol::ErrorCode;
-use shoal_protocol::sections::UnreadSections;
+use shoal_protocol::sections::{SectionSummary, UnreadSections};
 use shoal_protocol::status_lines::{Line, SpaceLine, StatusLine};
 
 use super::*;
@@ -70,15 +70,12 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
 
 #[test]
 fn a_section_that_could_not_be_read_says_why() {
-    let summary = SectionSummary {
-        section: Section::Conflicts,
-        summary: Summary::Unread {
-            code: ErrorCode::OperationFailed,
-            error: "the worktree is missing".into(),
-        },
+    let summary = Summary::Unread {
+        code: ErrorCode::OperationFailed,
+        error: "the worktree is missing".into(),
     };
     assert_eq!(
-        summary_text(&summary, Palette::stdout(true)),
+        summary_text(Section::Conflicts, &summary, Palette::stdout(true)),
         "not read: the worktree is missing"
     );
 }
@@ -115,6 +112,11 @@ fn a_failure_that_kept_several_sections_unread_shows_once_after_the_rest() {
             "  /log  not read: the log is locked",
             "  3 sections not read: s12 runs on m1, which is offline",
         ]
+    );
+    assert_eq!(
+        listed_paths(&overview),
+        ["/a", "/log", "/progress", "/blockers", "/diff"],
+        "a section that was not read may hold something"
     );
 }
 

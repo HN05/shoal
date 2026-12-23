@@ -158,3 +158,21 @@ fn pr_dot_names_the_current_pr_and_a_current_of_no_item_kind_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_view_is_summarized_or_full_but_not_both() {
+    use shoal_protocol::view_rows::Layout;
+    #[derive(Parser)]
+    struct View {
+        #[command(flatten)]
+        view: ViewArgs,
+    }
+    let layout = |args: &[&str]| {
+        let args = ["view", "s21/pr"].iter().chain(args).copied();
+        View::try_parse_from(args).map(|parsed| parsed.view.layout.layout())
+    };
+    assert_eq!(layout(&[]).unwrap(), Layout::Fitting);
+    assert_eq!(layout(&["--summary"]).unwrap(), Layout::Summary);
+    assert_eq!(layout(&["--full"]).unwrap(), Layout::Full);
+    assert!(layout(&["--summary", "--full"]).is_err());
+}

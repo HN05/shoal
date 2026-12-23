@@ -2269,7 +2269,7 @@ fn a_chat_on_an_issue_is_assigned_the_issue() {
     let viewed: Value =
         serde_json::from_str(&fs::read_to_string(fixture.root.path().join("plan-view")).unwrap())
             .unwrap();
-    assert_eq!(viewed[0]["url"], url, "{viewed}");
+    assert_eq!(details(&viewed)[0]["url"], url, "{viewed}");
 }
 
 #[test]

@@ -3,7 +3,11 @@ use serde_json::{Value, json};
 use super::{
     directory::{join, listed, machine, workspace},
     numbers::reroute,
-    support::{fixture::Base, printed, wait::wait_for},
+    support::{
+        fixture::{Base, details, shown_section},
+        printed,
+        wait::wait_for,
+    },
 };
 
 /// The hub and a laptop joined to it, with a workspace on the laptop, by
@@ -37,11 +41,11 @@ fn has_section(overview: &Value, section: &str) -> bool {
 #[test]
 fn another_machine_s_space_shows_its_sections_in_its_overview_and_by_path() {
     let (hub, _laptop, _there, space, _) = laptop_space();
-    let overview = hub.ok(&["view", &space]);
+    let overview = details(&hub.ok(&["view", &space]))[0].clone();
     assert_eq!(overview["unread"], Value::Null, "{overview}");
     assert!(has_section(&overview, "cleanup"), "{overview}");
     assert!(has_section(&overview, "log"), "{overview}");
-    let log = hub.ok(&["view", &format!("{space}/log")]);
+    let log = shown_section(&hub.ok(&["view", &format!("{space}/log")]));
     assert!(
         log["entries"]
             .as_array()
@@ -55,7 +59,7 @@ fn an_offline_machine_s_space_keeps_its_header_and_names_the_failure_once() {
     let (hub, laptop, there, space, laptop_selector) = laptop_space();
     offline(&hub, &laptop);
     let notice = format!("{space} runs on {laptop_selector}, which is offline");
-    let overview = hub.ok(&["view", &space]);
+    let overview = details(&hub.ok(&["view", &space]))[0].clone();
     assert_eq!(overview["line"]["selector"], space.as_str(), "{overview}");
     assert_eq!(overview["sections"], Value::Null, "{overview}");
     let unread = overview["unread"].as_array().unwrap();

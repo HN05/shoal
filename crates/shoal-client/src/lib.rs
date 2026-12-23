@@ -24,6 +24,7 @@ pub mod demos;
 pub mod devices;
 pub mod diffs;
 pub mod edits;
+pub mod entity_views;
 pub mod events;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod executions;

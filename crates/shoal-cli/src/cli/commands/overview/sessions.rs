@@ -18,7 +18,7 @@ use crate::client::{output::items::SessionView, transcripts};
 
 /// The session section of the space `number` names, with the terminal
 /// sessions and transcripts this machine finds of its sessions.
-pub(super) async fn view(
+pub(in crate::cli::commands) async fn view(
     ctx: &Context,
     number: SpaceNumber,
     sessions: Sessions,
@@ -76,7 +76,7 @@ pub(in crate::cli::commands) async fn terminal_sessions(
 /// What the section shows of the agent of the space `number` names, then
 /// its terminal sessions and transcripts, or a line saying it holds
 /// nothing.
-pub(super) fn lines(
+pub(in crate::cli::commands) fn lines(
     view: &SessionView,
     number: SpaceNumber,
     palette: Palette,

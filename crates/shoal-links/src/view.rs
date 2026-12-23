@@ -48,6 +48,7 @@ impl Links {
             items,
             views,
             workers,
+            selectors: Vec::new(),
         })
     }
 

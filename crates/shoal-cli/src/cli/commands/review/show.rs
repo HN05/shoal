@@ -86,6 +86,17 @@ pub(in crate::cli::commands) async fn latest(
         .ok()
 }
 
+/// The selector of the latest review of the workspace `workspace` names,
+/// or of one picked.
+pub(in crate::cli::commands) async fn latest_selector(
+    ctx: &Context,
+    workspace: Option<SpaceSelector>,
+) -> Result<shoal_selectors::Selector> {
+    let (workspace, number) = selected(ctx, None, workspace).await?;
+    let review = reviews::show(Some(workspace), number);
+    Ok(review.send(&ctx.paths).await?.selector())
+}
+
 /// The workspace and number of `review`, else the workspace `workspace`
 /// names, or one picked, for its latest review.
 async fn selected(

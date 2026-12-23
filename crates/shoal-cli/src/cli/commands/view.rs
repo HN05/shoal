@@ -6,8 +6,8 @@ use crate::client::output::items::Viewed;
 use anyhow::{Result, ensure};
 use shoal_protocol::links::issue::Worker;
 
-use super::{ci, links};
-use crate::client::output::view::{RunRead, Shown, ShownItem, ShownReview, ShownRun};
+use super::{ci, links, overview, path_views::Asked};
+use crate::client::output::view::{Details, EntityView, RunRead, ShownItem, ShownRun, Views};
 use crate::{
     cli::{
         args::items::{ItemArgs, ItemWord, ViewArgs},
@@ -33,6 +33,15 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
+    if args.layout.summary {
+        let mut paths = summarized::paths(ctx, &args.items).await?;
+        ensure!(
+            args.more.is_empty() || matches!(args.items.item, Some(ItemWord::Paths(_))),
+            "only paths take more paths, as in view m/name m/memory/free"
+        );
+        paths.extend(args.more.iter().flat_map(|more| more.0.clone()));
+        return super::path_views::show(ctx, paths, asked(args)).await;
+    }
     if let Some(ItemWord::Labels(target)) = args.items.item {
         ensure!(
             args.check.is_none()
@@ -41,7 +50,8 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
                 && !args.no_comments
                 && args.limit.is_none()
                 && args.after.is_none()
-                && args.repo.name.is_none(),
+                && args.repo.name.is_none()
+                && !args.layout.full,
             "view labels takes only a target and --space"
         );
         let context = match args.items.space {
@@ -59,18 +69,14 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }
-    if let Some(ItemWord::Paths(mut paths)) = args.items.item {
+    if let Some(ItemWord::Paths(paths)) = &args.items.item {
+        let mut paths = paths.clone();
         ensure!(
-            args.check.is_none() && args.job.is_none() && !args.web && !args.no_comments,
-            "paths take none of --check, --job, --web and --no-comments"
+            args.check.is_none() && args.job.is_none() && !args.web,
+            "paths take none of --check, --job and --web"
         );
-        paths.extend(args.more.into_iter().flat_map(|more| more.0));
-        let page = super::overview::Page {
-            limit: args.limit,
-            after: args.after,
-        };
-        let (space, repository) = (args.items.space, args.repo.name);
-        return super::path_views::show(ctx, paths, space, repository, page).await;
+        paths.extend(args.more.iter().flat_map(|more| more.0.clone()));
+        return super::path_views::show(ctx, paths, asked(args)).await;
     }
     ensure!(
         args.more.is_empty(),
@@ -81,23 +87,39 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         "--limit and --after page a section, as in view s12/diff --after src/a.rs"
     );
     let job = args.job.map(JobRef::Name);
-    let one_run = matches!(&args.items.item, Some(ItemWord::Item(_)));
-    if args.items.selects_ci() && (one_run || job.is_some()) {
+    ensure!(
+        job.is_none() || args.items.selects_ci(),
+        "--job reads a CI run's job: view ci2765 --job NAME"
+    );
+    let one_run = matches!(&args.items.item, Some(ItemWord::Item(_))) && args.items.selects_ci();
+    if one_run || job.is_some() {
         ensure!(
             args.check.is_none(),
             "use --check for a PR check or --job for a CI job"
         );
-        return super::ci::view(ctx, args.items, args.repo.name, job, args.web).await;
+        if let Some(job) = job {
+            return ci::job_log(ctx, args.items, args.repo.name, job).await;
+        }
+        if args.web {
+            return ci::open_run(ctx, args.items, args.repo.name).await;
+        }
     }
-    ensure!(
-        job.is_none(),
-        "--job reads a CI run's job: view ci2765 --job NAME"
-    );
     let repo = args.repo.name;
     if args.web {
         open(ctx, args.items, repo).await
     } else {
         view(ctx, args.items, repo, args.no_comments, args.check).await
+    }
+}
+
+fn asked(args: ViewArgs) -> Asked {
+    Asked {
+        layout: args.layout.layout(),
+        space: args.items.space,
+        repository: args.repo.name,
+        limit: args.limit,
+        after: args.after,
+        comments: !args.no_comments,
     }
 }
 
@@ -125,58 +147,76 @@ async fn view(
         }) = &target.context
     {
         let latest = super::review::show::latest(ctx, workspace.clone()).await;
-        views.extend(latest.map(|review| {
-            Shown::Review(ShownReview {
-                kind: "review".into(),
-                review: Box::new(review),
-            })
-        }));
+        views.extend(latest.map(EntityView::from));
     }
-    let failed = views.iter().any(Shown::failed);
-    ctx.show(views, |views| render_views(views, ctx.json))?;
+    let failed = views.iter().any(EntityView::failed);
+    ctx.show(Views::from(views), |views| render_views(views, ctx.json))?;
     Ok(i32::from(failed))
 }
 
-/// Operations on the client type [`Shown`] that only the `shoal` command uses.
-trait ShownExt {
-    fn failed(&self) -> bool;
+fn render_views(views: &Views, json: bool) {
+    let palette = Palette::stdout(json);
+    let emoji = output::stdout_shows_emoji(json);
+    for (index, view) in views.views.iter().enumerate() {
+        if index > 0 {
+            outln!();
+        }
+        render_entity(view, palette, emoji);
+    }
 }
 
-impl ShownExt for Shown {
-    fn failed(&self) -> bool {
-        match self {
-            Self::Item(item) => item.view.details.is_none(),
-            Self::Run(run) => matches!(run.read, RunRead::Failed { .. }),
-            Self::Review(_) => false,
+/// The entity's details, then the paths from it that they do not list.
+pub(super) fn render_entity(view: &EntityView, palette: Palette, emoji: bool) {
+    let Some(details) = &view.details else {
+        return;
+    };
+    render_details(details, palette, emoji);
+    if let Some(paths) = other_paths(view) {
+        outln!("{}", palette.paint(Style::Muted, paths));
+    }
+}
+
+fn other_paths(view: &EntityView) -> Option<String> {
+    let listed = match &view.details {
+        Some(Details::Overview(overview)) => overview::listed_paths(overview),
+        _ => Vec::new(),
+    };
+    let others: Vec<&str> = (view.paths.iter())
+        .filter(|path| !listed.contains(path))
+        .map(String::as_str)
+        .collect();
+    (!others.is_empty()).then(|| format!("Other paths: {}", others.join(", ")))
+}
+
+fn render_details(details: &Details, palette: Palette, emoji: bool) {
+    match details {
+        Details::Overview(shown) => {
+            let now = shoal_protocol::time::UnixTime::now();
+            for line in overview::overview_lines(shown, palette, now) {
+                outln!("{line}");
+            }
+        }
+        Details::Item(item) => render(item, palette, emoji),
+        Details::Run(run) => render_run(run, palette),
+        Details::Thread(thread) => outln!("{}", super::threads::details(thread, palette)),
+        Details::Review(review) => super::review::show::render(review, palette),
+        Details::Unread { error } => {
+            outln!(
+                "{}",
+                palette.paint(Style::Warning, format!("not read: {error}"))
+            );
         }
     }
 }
 
-fn render_views(views: &[Shown], json: bool) {
-    let palette = Palette::stdout(json);
-    let emoji = output::stdout_shows_emoji(json);
-    for (index, view) in views.iter().enumerate() {
-        if index > 0 {
-            outln!();
-        }
-        match view {
-            Shown::Item(item) => render(item, palette, emoji),
-            Shown::Review(shown) => super::review::show::render(&shown.review, palette),
-            Shown::Run(ShownRun {
-                read: RunRead::Read(view),
-                relations,
-                ..
-            }) => ci::render_run(view, relations),
-            Shown::Run(ShownRun {
-                read: RunRead::Failed { url, errors },
-                relations,
-                ..
-            }) => {
-                outln!("Run:      {url}");
-                render_relations(relations);
-                for error in errors {
-                    outln!("{}", palette.paint(Style::Warning, error));
-                }
+fn render_run(shown: &ShownRun, palette: Palette) {
+    match &shown.read {
+        RunRead::Read(view) => ci::render_run(view, &shown.relations),
+        RunRead::Failed { url, errors } => {
+            outln!("Run:      {url}");
+            render_relations(&shown.relations);
+            for error in errors {
+                outln!("{}", palette.paint(Style::Warning, error));
             }
         }
     }
@@ -273,6 +313,8 @@ fn worker_lines(workers: &[Worker]) -> Vec<String> {
         .map(|worker| format!("Also worked by {worker}"))
         .collect()
 }
+
+mod summarized;
 
 #[cfg(test)]
 mod tests;

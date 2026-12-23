@@ -870,7 +870,8 @@ fn install_is_repeatable_and_service_controls_work_with_an_isolated_manager() {
             .find(|space| space["id"] == keep_running.as_str())
             .unwrap_or_else(|| panic!("no keep-running space: {listed}"));
         let section = format!("s{}/usage", space["number"]);
-        serde_json::from_slice::<Value>(&run(&["--json", "view", &section]).stdout).unwrap()
+        let views = run(&["--json", "view", &section]).stdout;
+        support::fixture::shown_section(&serde_json::from_slice(&views).unwrap())
     };
     let mut execution = HeldExecution::start(root.path(), &keep_running, "install");
     execution.wait_started();

@@ -14,9 +14,10 @@ use crate::{
         },
         items::link::{LinkKind, Selection},
     },
-    output::view::{RunRead, Shown, ShownItem, ShownRun},
+    output::view::{Details, EntityView, RunRead, ShownItem, ShownRun},
 };
 use shoal_protocol::{
+    entities::Entity,
     model::SelectedItem,
     protocol::{CiMethod, ItemMethod, RepoTarget},
 };
@@ -30,7 +31,7 @@ pub async fn read(
     target: RepoTarget,
     selection: Selection,
     comments: bool,
-) -> Result<Vec<Shown>> {
+) -> Result<Vec<EntityView>> {
     // Each run's URL names its repository.
     let runs_target = RepoTarget {
         repository: None,
@@ -84,21 +85,27 @@ async fn read_runs(
 
 /// The issues and PRs `viewed` read, with each issue's other workers, and
 /// the runs, each read in selection order, merged back into that order.
-fn in_selection_order(viewed: Viewed, runs: Vec<ShownRun>) -> Vec<Shown> {
+fn in_selection_order(viewed: Viewed, runs: Vec<ShownRun>) -> Vec<EntityView> {
     let (mut views, mut runs) = (viewed.views.into_iter(), runs.into_iter());
     let mut workers: HashMap<_, _> = (viewed.workers.into_iter())
         .map(|issue| (issue.url, issue.workers))
         .collect();
-    (viewed.items.iter())
-        .filter_map(|item| match item.kind().item() {
-            Some(_) => views.next().map(|view| {
-                Shown::Item(ShownItem {
-                    view: Box::new(view),
-                    relations: item.relations.clone(),
+    let selectors: HashMap<_, _> = (viewed.selectors.into_iter())
+        .map(|item| (item.url, item.selector))
+        .collect();
+    (viewed.items.into_iter())
+        .filter_map(|item| {
+            let details = match item.kind().item() {
+                Some(_) => Details::Item(Box::new(ShownItem {
+                    view: Box::new(views.next()?),
+                    relations: item.relations,
                     workers: workers.remove(&item.url).unwrap_or_default(),
-                })
-            }),
-            None => runs.next().map(Shown::Run),
+                })),
+                None => Details::Run(Box::new(runs.next()?)),
+            };
+            let selector = selectors.get(&item.url).copied();
+            let entity = Entity::Item { url: item.url };
+            Some(EntityView::detailed(selector, entity, details))
         })
         .collect()
 }

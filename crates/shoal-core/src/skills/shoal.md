@@ -83,10 +83,20 @@ members a condition holds for, in place of `:` filters:
 `shoal view 'm:online/s[priority>80 & !done]/pr:failing'`,
 `'m[memory/free<2GiB | paused]'`. `!` binds tightest, then `&`, then `|`;
 text is quoted, and a size takes a unit such as `GiB`. An empty set prints
-nothing and succeeds. A command that acts on several spaces, such as `rm`,
-acts on every member, after listing them and asking; pass `--yes` without a
-terminal. Where one space belongs, a set of several opens a picker on a
-terminal and is refused elsewhere, listing each.
+nothing and succeeds.
+
+`shoal view` shows the details of the only entity its paths reach, and a status
+line per entity for several, 20 at a time. `--full` shows the details of every
+one, and `--summary` a line per entity and per section. A set takes a section
+too, as in `shoal view s:blocked/progress`. `--json` always gives `views`, one
+per entity with its `selector`, `line` or `details`, `fields` and `sections`,
+beside `total` and `next`. What cannot be read says why, the others stay, and
+the command exits 1.
+
+A command that acts on several spaces, such as `rm`, acts on every member,
+after listing them and asking; pass `--yes` without a terminal. Where one space
+belongs, a set of several opens a picker on a terminal and is refused
+elsewhere, listing each.
 
 Every space has a number, which `shoal list` and `shoal status` show. Select a
 space by its selector or its ID, as in `shoal attach s3` or `--space 3`. An issue

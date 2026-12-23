@@ -118,6 +118,9 @@ shoal view --web               # open the items in the browser
 Use a selector for a single item. An issue or PR URL can show another
 repository's item without failed job logs. Outside a space, select the
 repository through a checkout, `--repo` or the URL.
+`--summary` shows a [status line](workspaces.md#status-lines) per item.
+[Choose what a view shows](workspaces.md#choose-what-a-view-shows) describes the
+JSON, which every entity shares.
 
 ### What a view shows
 
@@ -147,8 +150,9 @@ A failed lookup reports its error on that item. A review whose inline comments
 could not be read keeps its body. The command exits 1 when an item could not be
 read.
 
-`--json` returns an array of items, with failed logs in `check_logs` and runs
-with `kind` `ci`. With `--check` it returns a check log object. `reactions` on
+`--json` returns [`views`](workspaces.md#choose-what-a-view-shows). An issue or
+PR is under `details.item`, with failed logs in `check_logs`, and a run under
+`details.run`. With `--check` it returns a check log object. `reactions` on
 an item or comment lists each reaction's `content` and `count`, and whether the
 login that read it `reacted`.
 

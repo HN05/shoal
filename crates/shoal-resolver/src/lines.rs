@@ -2,7 +2,7 @@ use anyhow::{Result, bail};
 use futures_util::future::{BoxFuture, FutureExt as _};
 use futures_util::{StreamExt as _, stream};
 use shoal_daemon_base::callers::Caller;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::status_lines::{Line, StatusLine, StatusLines, TaskLine};
 use shoal_selectors::{Query, Reader, Selector};
@@ -72,28 +72,42 @@ async fn task_line(
     let [Query::One(selector @ Selector::Space(number))] = selectors else {
         return Err(refusal);
     };
-    let Some(task) = daemon.spaces().task(*number).await? else {
+    let Some((_, line)) = task(daemon, caller, *number).await? else {
         return Err(refusal);
-    };
-    let message = format!("{selector} is not a space you read");
-    daemon
-        .reach()
-        .ensure_reads(caller, &task.id, message)
-        .await?;
-    let line = TaskLine {
-        name: task.name,
-        task: task.task,
-        status: task.status,
     };
     Ok(StatusLines {
         lines: vec![StatusLine {
             selector: *selector,
-            line: Line::Task(line),
+            line,
         }],
         total: 1,
         next: None,
         partial: Vec::new(),
     })
+}
+
+/// The task's space `number` with its line, which the caller must read;
+/// none where that number names no task's space.
+pub(crate) async fn task(
+    daemon: &dyn Daemon,
+    caller: &Caller,
+    number: SpaceNumber,
+) -> Result<Option<(Entity, Line)>> {
+    let Some(task) = daemon.spaces().task(number).await? else {
+        return Ok(None);
+    };
+    let message = format!("{} is not a space you read", Selector::Space(number));
+    daemon
+        .reach()
+        .ensure_reads(caller, &task.id, message)
+        .await?;
+    let line = Line::Task(TaskLine {
+        name: task.name.clone(),
+        task: task.task,
+        status: task.status,
+    });
+    let (id, name) = (task.id, task.name);
+    Ok(Some((Entity::Space { id, name }, line)))
 }
 
 pub(crate) struct Describing<'a> {
