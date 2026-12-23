@@ -4,12 +4,12 @@ mod recovery;
 #[cfg(test)]
 mod tests;
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, time::Duration};
 
 use backon::{BackoffBuilder as _, ExponentialBuilder};
 use futures_util::{SinkExt as _, StreamExt as _};
 use tokio::{
-    sync::{Notify, mpsc},
+    sync::{mpsc, oneshot},
     task::JoinHandle,
 };
 use tokio_tungstenite::tungstenite::{
@@ -69,8 +69,11 @@ pub struct BlockStream {
     events: mpsc::Receiver<Result<StreamEvent>>,
     task: JoinHandle<()>,
     #[cfg(feature = "test-support")]
-    interrupt: Arc<Notify>,
+    interrupts: mpsc::Sender<Interrupt>,
 }
+
+/// Asks the stream's task to drop its connection and answers once it has.
+type Interrupt = oneshot::Sender<()>;
 
 impl BlockStream {
     /// Attaches the control client to the block's session and opens the stream. It uses
@@ -100,13 +103,13 @@ impl BlockStream {
             history: History::Initial,
         };
         let (sender, events) = mpsc::channel(BUFFERED_EVENTS);
-        let interrupt = Arc::new(Notify::new());
-        let task = tokio::spawn(streamer.run(sender, interrupt.clone()));
+        let interrupts = mpsc::channel(1);
+        let task = tokio::spawn(streamer.run(sender, interrupts.1));
         Ok(Self {
             events,
             task,
             #[cfg(feature = "test-support")]
-            interrupt,
+            interrupts: interrupts.0,
         })
     }
 
@@ -121,10 +124,14 @@ impl BlockStream {
         let _ = (&mut self.task).await;
     }
 
-    /// Drops the data connection without a close frame, as a lost network would.
+    /// Drops the data connection without a close frame, as a lost network would, and returns once
+    /// it is closed. Bytes the server sent that the stream has not read are lost, and then the
+    /// server refuses the resume.
     #[cfg(feature = "test-support")]
-    pub fn drop_connection(&self) {
-        self.interrupt.notify_one();
+    pub async fn drop_connection(&self) -> Result<()> {
+        let (dropped, closed) = oneshot::channel();
+        (self.interrupts.send(dropped).await).map_err(|_| Error::StreamEnded)?;
+        closed.await.map_err(|_| Error::StreamEnded)
     }
 }
 
@@ -140,6 +147,7 @@ struct Streamer {
 
 enum Wake {
     Detached,
+    Interrupted(Interrupt),
     Read(Result<Bytes, Failure>),
 }
 
@@ -154,17 +162,26 @@ fn recovery_delays(retention: Duration) -> ExponentialBuilder {
 }
 
 impl Streamer {
-    async fn run(mut self, events: mpsc::Sender<Result<StreamEvent>>, interrupt: Arc<Notify>) {
+    async fn run(
+        mut self,
+        events: mpsc::Sender<Result<StreamEvent>>,
+        mut interrupts: mpsc::Receiver<Interrupt>,
+    ) {
         let mut pieces = Vec::new();
         loop {
             let socket = self.socket.as_mut().expect("a streaming connection");
             let wake = tokio::select! {
                 () = events.closed() => Wake::Detached,
-                () = interrupt.notified() => Wake::Read(Err(Failure::Dropped)),
+                Some(dropped) = interrupts.recv() => Wake::Interrupted(dropped),
                 read = read_binary(socket) => Wake::Read(read),
             };
             let failure = match wake {
                 Wake::Detached => return self.close().await,
+                Wake::Interrupted(dropped) => {
+                    self.socket = None;
+                    let _ = dropped.send(());
+                    Failure::Dropped
+                }
                 Wake::Read(Ok(bytes)) => match self.decoder.feed(&bytes, &mut pieces) {
                     Ok(()) => {
                         for piece in pieces.drain(..) {

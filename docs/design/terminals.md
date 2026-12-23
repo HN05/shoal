@@ -497,9 +497,11 @@ may also have lost blocks. Surface these cases separately from a refresh.
 Fail calls during reconnect and never replay input.
 
 Resume a dropped stream from the consumed byte count within the retention
-window. If Rex refuses the resume, acquire a fresh ticket and replace
-history with the new snapshot. After control loss, wait for a new control
-snapshot first. A closed block or a new server instance ends the stream.
+window. Rex refuses a resume when bytes it had already sent never arrived,
+since it keeps only output it could not send. If Rex refuses the resume,
+acquire a fresh ticket and replace history with the new snapshot. After
+control loss, wait for a new control snapshot first. A closed block or a
+new server instance ends the stream.
 
 ### Terminal view
 

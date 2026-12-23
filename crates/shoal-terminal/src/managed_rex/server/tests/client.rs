@@ -141,6 +141,24 @@ fn print(first: &str, second: &str) -> String {
     format!("printf '%s%s\\n' {first} {second}\n")
 }
 
+const PAUSED: &str = "STREAM_PAUSED";
+/// Prints [`PAUSED`] as the block's last output until a line arrives.
+const PAUSE: &str = "printf '%s%s' STREAM _PAUSED; read go";
+const CONTINUE: &str = "\n";
+
+/// Reads to a [`PAUSE`], drops the connection there and lets the block continue. Rex refuses to
+/// resume a stream when any byte it sent was not read, so nothing may be in flight at the drop.
+async fn drop_while_paused(
+    control: &Control,
+    stream: &mut BlockStream,
+    block: &BlockRef,
+) -> Result<Seen> {
+    let seen = read_until(stream, |seen| seen.output.ends_with(PAUSED.as_bytes())).await?;
+    stream.drop_connection().await?;
+    control.write(block, CONTINUE).await?;
+    Ok(seen)
+}
+
 fn snapshots(seen: &Seen) -> Vec<History> {
     (seen.events.iter())
         .filter_map(|event| match event {
@@ -229,11 +247,13 @@ async fn a_dropped_stream_resumes_without_duplicate_output(
     stream: &mut BlockStream,
     block: &BlockRef,
 ) -> Result<()> {
-    let numbered = "i=1; while [ $i -le 200 ]; do printf 'RE%s_%s\\n' SUME $i; \
-                    i=$((i+1)); sleep 0.01; done; printf '%s%s\\n' RESUME _DONE\n";
-    owner.control.write(block, numbered).await?;
-    let mut seen = read_until(stream, printed("RESUME_20\r")).await?;
-    stream.drop_connection();
+    let numbered = format!(
+        "i=1; while [ $i -le 200 ]; do printf 'RE%s_%s\\n' SUME $i; \
+         if [ $i -eq 20 ]; then {PAUSE}; fi; \
+         i=$((i+1)); sleep 0.01; done; printf '%s%s\\n' RESUME _DONE\n"
+    );
+    owner.control.write(block, &numbered).await?;
+    let mut seen = drop_while_paused(&owner.control, stream, block).await?;
     let rest = read_until(stream, printed("RESUME_DONE")).await?;
     seen.output.extend(rest.output);
     seen.events.extend(rest.events);
@@ -293,12 +313,11 @@ async fn control_loss_refreshes_and_keeps_the_stream(
             matches!(update, Update::Snapshot(snapshot) if snapshot.origin == Origin::Refreshed)
         })
         .await?;
-    stream.drop_connection();
-    owner
-        .control
-        .write(block, &print("AFTER", "_REFRESH"))
-        .await?;
-    let seen = read_until(stream, printed("AFTER_REFRESH")).await?;
+    let command = format!("{PAUSE}; {}", print("AFTER", "_REFRESH"));
+    owner.control.write(block, &command).await?;
+    let mut seen = drop_while_paused(&owner.control, stream, block).await?;
+    let rest = read_until(stream, printed("AFTER_REFRESH")).await?;
+    seen.events.extend(rest.events);
     assert_eq!(snapshots(&seen), [], "the stream resumed");
     Ok(())
 }
