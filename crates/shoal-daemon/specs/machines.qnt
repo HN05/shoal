@@ -708,6 +708,15 @@ module machines {
     }
   }
 
+  // Both claims recheck the listed owner's package in the hub write
+  // (`record_takeover`, `owners_package`). A release can outlive the package.
+  def ownersPackage(owner: str): bool = and {
+    owner != NONE,
+    hub.listed == owner,
+    not(listedMovedAway),
+    hub.keptBy == owner,
+  }
+
   // The chosen machine claims the space in the write that records it
   // importing, which lists it there, and imports it, unless another
   // hand-over still takes the space elsewhere.
@@ -716,6 +725,7 @@ module machines {
     val x = at(h.to)
     all {
       h.state == H::Continuing,
+      ownersPackage(from),
       serving(x),
       receives(x),
       not(handedElsewhere(h.to)),
@@ -778,12 +788,10 @@ module machines {
     val owner = hub.listed
     val x = at(d)
     all {
-      owner != NONE,
-      not(listedMovedAway),
+      ownersPackage(owner),
       d != owner,
       receives(x),
       serving(x),
-      hub.keptBy == owner,
       hub.uploads.forall(u => u.from != owner),
       H::claimTakes(hub.handover.get(owner), d, at(owner).link),
       not(handedElsewhere(d)),
@@ -1648,6 +1656,24 @@ module machines {
       .then(retires("laptop"))
       .then(restores("laptop"))
       .expect(hub.listed == "laptop" and at("laptop").here == Live and invariants)
+
+  // #6380: the source returns and removes its copy before the desk
+  // claims it. The outstanding hand-over cannot recreate the expired space.
+  run aHandOverCannotImportAfterTheLastRecordExpiresTest =
+    init
+      .then(begins("laptop"))
+      .then(uploadBegins("laptop"))
+      .then(delivered("laptop", "desk"))
+      .then(leaves("laptop"))
+      .then(wordArrives("laptop", true))
+      .then(stays("laptop"))
+      .then(retires("laptop"))
+      .then(removes("laptop"))
+      .then(continues("laptop"))
+      .then(expires("laptop"))
+      .expect(ended and hub.keptBy == NONE and invariants)
+      .then(imports("laptop"))
+      .fail()
 
   // The laptop hands the space to the desk, which imports it, and the
   // laptop is back with the copy the hand-over left it.
