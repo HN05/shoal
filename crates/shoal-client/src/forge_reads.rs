@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::forge::items::reference::ItemInput;
 use anyhow::{Context, Result};
 use shoal_protocol::progress::Blocker;
@@ -19,6 +21,7 @@ use crate::{
         },
         raw::RawRequest,
     },
+    output::download::Written,
 };
 use shoal_protocol::{
     model::{MergeWarning, Selected},
@@ -43,6 +46,18 @@ pub async fn forge_download(
     let method = ItemMethod::ForgeDownload { target, url };
     let pieces = pages(daemon, method).await?;
     DownloadPiece::join(pieces)
+}
+
+/// Write `download` to `output`, replacing any file there.
+pub fn save_download(output: &Path, download: Download) -> Result<Written> {
+    let path =
+        std::path::absolute(output).with_context(|| format!("resolve {}", output.display()))?;
+    std::fs::write(&path, &download.bytes).with_context(|| format!("write {}", path.display()))?;
+    Ok(Written {
+        path,
+        bytes: download.bytes.len(),
+        content_type: download.content_type,
+    })
 }
 
 pub async fn capabilities(daemon: &impl Daemon, target: RepoTarget) -> Result<Capabilities> {
