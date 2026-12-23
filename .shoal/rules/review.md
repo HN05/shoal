@@ -1,74 +1,33 @@
 # Reviewing Shoal
 
-Use this brief for reviews. For repository-wide audits, follow the
-[audit instructions](audit.md).
-
-## Establish scope
-
-Read [AGENTS.md](../../AGENTS.md) in full before the diff. Read the
-[overview](../../docs/design/overview.md) and each affected subsystem's
-design. Separate decisions from proposals. Check the intent of the issue
-or PR against the design and flag unresolved choices as questions.
-
-Read the full diff on every pass. Compare with the base, follow callers
-and check tests. Focus on problems the change introduces or exposes and
-rules that apply when extending existing code.
-
-- **First review.** Complete every check before reporting. When one case
-  fails, check sibling paths, variants and platforms. Report all independent
-  defects together. Keep each finding brief.
-- **Follow-up.** Start with changes since the last review. Read prior replies,
-  verify fixes and look for regressions. Reopen settled points only with
-  new evidence. Still report missed defects in the current diff.
-
 ## Check the change
 
-1. **Abstraction.** Check that each function operates at a single level of
-   abstraction. Judge responsibilities, not function length or the number
-   of helpers.
-2. **Behavior and ownership.** Compare implementation and design. Identify
-   which needs correction. Trace errors, cancellation and restart. Block
-   unsafe deletion, unverified process signals, missing simulator checks,
-   premature lease release and risks to user work or stored state.
-3. **Boundaries.** Apply the [implementation rules](../../AGENTS.md#implementation),
-   including dependency changes that pass CI. Check daemon authorization
-   under [cooperative scope](../../docs/design/permissions.md). Check coordination
-   and communication features for chat support or a reason they cannot apply.
-4. **Compatibility.** Check wire versions and migrations. Judge upgrade
-   cases, such as an older process that survived an upgrade, by
-   [Compatibility](../../AGENTS.md#compatibility). Still flag broken
-   migrations, data loss and failures between supported peers.
-5. **Tests.** Apply [Validation](../../AGENTS.md#validation). Identify the
-   regression each test can catch. Check missing cases, isolation, timing,
-   property tests and spec replay. For external protocols, compare behavior
-   with available examples or conformance cases.
-6. **Clarity.** Check the diff and PR description against the
-   [documentation guidance](../../AGENTS.md#documentation). Flag comments
-   that repeat the code. Explain what a reader could misunderstand and
-   why it matters.
-7. **Commits.** Check that each commit builds and passes its tests, includes
-   the related docs and generated files, and explains non-obvious decisions.
-   Flag unrelated changes and fixes that belong in an earlier commit.
-8. **User guidance.** Read help, errors and docs against actual behavior.
-   Can the user identify the target, result and safe next step? Block unsafe
-   recovery advice. Check the PR template, issue links and required
-   [recordings](../../AGENTS.md#terminal-recordings).
+Apply [AGENTS.md](../../AGENTS.md) and the affected subsystem designs.
+Distinguish decisions from proposals. Raise unresolved choices as questions.
 
-## Rank and report
+- **Responsibilities.** Block [misplaced responsibilities in functions](../../AGENTS.md#code)
+  even when tests pass.
+- **Behavior and ownership.** Trace errors, cancellation and restart.
+  Check what authorizes each action and who owns each resource through
+  cleanup. Block unsafe deletion, unverified process signals, missing
+  simulator checks and premature lease release. Check migrations and
+  upgrades against [Compatibility](../../AGENTS.md#compatibility).
+- **Tests.** Identify the regression each test would catch. Check external
+  protocols against available conformance cases.
+- **Commits.** Check that each commit can build and pass its tests on
+  its own, includes docs and generated files and explains non-obvious
+  decisions. Flag unrelated changes and misplaced fixes.
+- **User guidance.** Compare help, errors and docs with actual behavior.
+  Check that users can identify the target, result and safe next step.
+  Check the PR against the template and [delivery rules](../../AGENTS.md#review-and-delivery).
 
-- **blocker** — Show a reachable bug, risk to user work or clear violation
-  of a mandatory rule. For a race, show a realistic sequence of events,
-  why existing guards fail and what goes wrong.
-- **should-fix** — Explain a coverage gap, maintenance cost or ambiguity.
-  Rate races requiring exceptional timing at most should-fix. State the
-  timing and impact. Skip speculation.
-- **nit** — Use sparingly for optional improvements. Skip personal wording
-  preferences, document length, formatting and import order.
+## Severity in Shoal
 
-Module organization, sibling test files and integration callbacks are
-advisory on their own. Assess any resulting bug separately.
+For a blocker, demonstrate a reachable bug, a risk to user work or a
+clear violation of a mandatory rule. Block unsafe recovery advice.
+A race requiring exceptional timing is at most **should-fix**. State
+the timing and impact. Skip speculation.
 
-Anchor each finding to a relevant line. Cite the rule or give the input
-and wrong result. Explain the consequence and the smallest correction.
-Group repeated instances by cause and name the affected locations.
-Identify gaps in the evidence or rules instead of guessing.
+Treat module organization, sibling test files and integration callbacks
+as advisory on their own. Use nits sparingly. Skip document length and
+import order.
