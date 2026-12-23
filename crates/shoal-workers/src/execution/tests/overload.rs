@@ -1426,6 +1426,8 @@ fn signal_agent(execution: &crate::model::Execution, signal: Signal) {
     let group = Pid::from_raw(execution.group_id.unwrap().cast_signed()).unwrap();
     match rustix::process::kill_process_group(group, signal) {
         Ok(()) | Err(Errno::SRCH) => {}
+        // macOS answers EPERM for a group of only unreaped zombies.
+        Err(Errno::PERM) if cfg!(target_os = "macos") => {}
         Err(error) => panic!("signal the agent's group: {error}"),
     }
 }
