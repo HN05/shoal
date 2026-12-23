@@ -390,9 +390,9 @@ async fn a_gateway_out_of_reach_fails_as_an_unreachable_daemon_does() {
     )
     .await
     .unwrap();
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let gone = format!("http://{}", closed.local_addr().unwrap());
-    drop(closed);
+    let reserved = tokio::net::TcpSocket::new_v4().unwrap();
+    reserved.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let gone = format!("http://{}", reserved.local_addr().unwrap());
     let kept = Kept {
         gateway: gone.parse().unwrap(),
         ..keychain.kept().unwrap()
