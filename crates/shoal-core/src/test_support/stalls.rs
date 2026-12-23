@@ -21,24 +21,24 @@ static PROBES: OnceLock<Mutex<Probes>> = OnceLock::new();
 /// A limit on the time a wait may take while the machine keeps up.
 pub struct HangGuard {
     limit: Duration,
-    started: Instant,
+    /// On Tokio's clock, so a test that pauses it runs the guard out as it
+    /// would run out a timeout. Outside a runtime it is the system's clock.
+    started: tokio::time::Instant,
     stalled_before: Duration,
 }
 
 impl HangGuard {
     pub fn start(limit: Duration) -> Self {
-        let started = Instant::now();
         Self {
             limit,
-            started,
-            stalled_before: stalled_by(started),
+            started: tokio::time::Instant::now(),
+            stalled_before: stalled_by(Instant::now()),
         }
     }
 
     pub fn remaining(&self) -> Duration {
-        let now = Instant::now();
-        let stalled = stalled_by(now).saturating_sub(self.stalled_before);
-        remaining(self.limit, now - self.started, stalled)
+        let stalled = stalled_by(Instant::now()).saturating_sub(self.stalled_before);
+        remaining(self.limit, self.started.elapsed(), stalled)
     }
 
     pub fn expired(&self) -> bool {

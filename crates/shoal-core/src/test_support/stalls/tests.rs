@@ -50,3 +50,9 @@ async fn within_returns_the_output_or_none_once_the_limit_passes() {
         None
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_paused_clock_runs_a_guard_out_as_it_runs_out_a_timeout() {
+    let pending = within(60 * SECOND, std::future::pending::<()>());
+    assert_eq!(pending.await, None);
+}

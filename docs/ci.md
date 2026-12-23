@@ -59,9 +59,13 @@ machine's local config sets `TMPDIR` in `[env]` to a tmpfs.
 
 A stalled disk or memory pressure can hold every process on a runner for
 minutes. The integration tests' and the daemon tests' shared hang guards leave
-that time out, so a stall delays them but fails no test. `shoal-core`'s
-`test_support::stalls` detects stalls with a probe under `TMPDIR`. A test that
-hangs while the machine keeps up still fails at its guard's limit.
+that time out, so a stall delays them but fails no test. So does the time limit
+of the daemon's [file access
+checks](design/repositories.md#stalled-directories) in test builds.
+`shoal-core`'s `test_support::stalls` detects stalls with a probe under
+`TMPDIR`. A test that hangs while the machine keeps up still fails at its
+guard's limit. A guard counts time on Tokio's clock, so a test that pauses the
+clock runs it out as it runs out a timeout.
 
 Each job runs in a workspace at its commit, with no checkout step. A release
 job whose release commit differs from the workspace's checks that commit out

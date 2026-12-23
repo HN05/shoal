@@ -129,15 +129,15 @@ impl FileAccess {
             Err(stall) => return (Err(TimedOut(stall).into()), None),
         };
         let running = self.start(path);
-        let outcome = tokio::time::timeout(LIMIT, check).await;
+        let outcome = within_limit(check).await;
         drop(running);
         let (error, reason) = match outcome {
-            Ok(Err(error)) if interrupted(&error) => (Some(error), "was interrupted".to_owned()),
-            Ok(result) => {
+            Some(Err(error)) if interrupted(&error) => (Some(error), "was interrupted".to_owned()),
+            Some(result) => {
                 self.recover(&directory);
                 return (result, None);
             }
-            Err(_) => (
+            None => (
                 None,
                 format!("did not finish within {}", log::elapsed(LIMIT)),
             ),
@@ -250,6 +250,18 @@ impl FileAccess {
     pub fn recover_at(&self, path: &Path) {
         self.recover(&directory(path));
     }
+}
+
+#[cfg(not(any(test, feature = "test-support")))]
+async fn within_limit<T>(check: impl Future<Output = T>) -> Option<T> {
+    tokio::time::timeout(LIMIT, check).await.ok()
+}
+
+/// Tests leave out the time the machine stalls, which holds every process on
+/// a loaded runner alike, so that no healthy check blames its directory for it.
+#[cfg(any(test, feature = "test-support"))]
+async fn within_limit<T>(check: impl Future<Output = T>) -> Option<T> {
+    shoal_core::test_support::stalls::within(LIMIT, check).await
 }
 
 /// The directory holding `path`, such as a repository's directory of

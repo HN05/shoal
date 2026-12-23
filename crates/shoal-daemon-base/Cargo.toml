@@ -13,7 +13,7 @@ workspace = true
 [features]
 # What the daemon's tests use of the types here, and the `Absent` stand-in
 # of each interface.
-test-support = []
+test-support = ["shoal-core/test-support"]
 
 [dependencies]
 anyhow.workspace = true
