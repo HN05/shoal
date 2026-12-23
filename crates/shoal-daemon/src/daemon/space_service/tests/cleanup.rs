@@ -858,7 +858,7 @@ async fn git_state_is_inspected_when_the_idle_timer_starts_and_expires() {
 
 #[tokio::test]
 async fn a_process_in_the_worktree_stops_a_running_idle_timer() {
-    use crate::daemon::test_support::{manager, repository};
+    use crate::daemon::test_support::{assert_held, held_child, manager, repository};
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -873,13 +873,9 @@ async fn a_process_in_the_worktree_stops_a_running_idle_timer() {
     let mut timers = Timers::default();
     sweep(&manager, &mut timers).await.unwrap();
     assert!(timers.idle.contains_key(&workspace.id));
-    let mut child = tokio::process::Command::new("sleep")
-        .arg("60")
-        .current_dir(&workspace.path)
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let mut child = held_child().current_dir(&workspace.path).spawn().unwrap();
     sweep(&manager, &mut timers).await.unwrap();
+    assert_held(&mut child);
     assert!(!timers.idle.contains_key(&workspace.id));
     child.kill().await.unwrap();
 }

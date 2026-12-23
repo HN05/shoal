@@ -645,6 +645,25 @@ pub fn unmarked(program: &str) -> Command {
     command
 }
 
+/// A process that runs until the test drops its `Child` or kills it, however
+/// long the test takes: `cat` reads a pipe that closes with the `Child`.
+pub fn held_child() -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("cat");
+    command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .kill_on_drop(true);
+    command
+}
+
+/// Fails with how a [`held_child`] ended, such as by a signal from outside
+/// the test, if it no longer runs.
+pub fn assert_held(child: &mut tokio::process::Child) {
+    if let Some(status) = child.try_wait().unwrap() {
+        panic!("the held child ended with {status}");
+    }
+}
+
 const IDENTITY: [&str; 3] = [
     crate::env::EXECUTION_ID,
     crate::env::SPACE,

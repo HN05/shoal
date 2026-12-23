@@ -1,7 +1,7 @@
 use crate::lifecycle::worktree::removal_options;
 use crate::lifecycle::*;
 use crate::stand_in::{CONFIG, Fixture, Supplied};
-use shoal_core::test_support::{git, install_hook_script, repository};
+use shoal_core::test_support::{assert_held, git, held_child, install_hook_script, repository};
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
 
@@ -925,12 +925,10 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
         (Removal::Merged { head: "" }, true),
     ] {
         let (manager, workspace) = fixture().await;
-        let mut child = tokio::process::Command::new("sleep")
-            .arg("60")
+        let mut child = held_child()
             .env_clear()
             .env("SHOAL_TEST_PROCESS", "1")
             .current_dir(&workspace.path)
-            .kill_on_drop(true)
             .spawn()
             .unwrap();
         let check = manager
@@ -964,7 +962,7 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
             result.is_err(),
             matches!(removal, Removal::Automatic { .. })
         );
-        assert!(child.try_wait().unwrap().is_none());
+        assert_held(&mut child);
         child.kill().await.unwrap();
         child.wait().await.unwrap();
     }
@@ -1189,8 +1187,9 @@ async fn removal_stops_detached_processes_running_from_the_worktree() {
     let root = &manager.root;
     let detached =
         crate::stand_in::Detached::start(&workspace.path, &root.path().join("pids")).await;
-    let mut attached = crate::stand_in::isolated_command("sleep", &workspace.path)
-        .arg("300")
+    let mut attached = crate::stand_in::isolated_command("cat", &workspace.path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
     let attached_identity = identity::capture(attached.id().unwrap()).unwrap().unwrap();
@@ -1208,6 +1207,7 @@ async fn removal_stops_detached_processes_running_from_the_worktree() {
 
     assert!(!identity::alive(&detached.shell).unwrap());
     assert!(!identity::alive(&detached.child).unwrap());
+    assert_held(&mut attached);
     assert!(identity::alive(&attached_identity).unwrap());
     attached.kill().await.unwrap();
 }

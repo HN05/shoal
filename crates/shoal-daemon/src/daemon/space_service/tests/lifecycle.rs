@@ -8,7 +8,7 @@ use crate::model::EventCause;
 use crate::{
     daemon::{
         cleanup::{Rule, Snapshot},
-        test_support::{git, install_hook_script, manager, repository},
+        test_support::{assert_held, git, held_child, install_hook_script, manager, repository},
     },
     model::Workspace,
     process::identity,
@@ -220,12 +220,7 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
         None
     );
     // A process using the directory blocks even an acknowledged stop.
-    let mut user = tokio::process::Command::new("sleep")
-        .arg("60")
-        .current_dir(&workspace.path)
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let mut user = held_child().current_dir(&workspace.path).spawn().unwrap();
     let blocked = manager
         .agents
         .stop_space_manually(
@@ -235,6 +230,7 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
             QueuedLaunches::Cancel,
         )
         .await;
+    assert_held(&mut user);
     assert!(blocked.is_err());
     let inspection = manager
         .spaces
@@ -267,13 +263,11 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
 async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
     for merged in [false, true] {
         let (_root, manager, workspace) = fixture().await;
-        let mut child = tokio::process::Command::new("sleep")
-            .arg("60")
+        let mut child = held_child()
             .env_clear()
             .env("SHOAL_TEST_PROCESS", "1")
             .current_dir(_root.path())
             .process_group(0)
-            .kill_on_drop(true)
             .spawn()
             .unwrap();
         let live = identity::capture(child.id().unwrap()).unwrap().unwrap();
@@ -309,6 +303,7 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
             )
             .await;
         assert!(acknowledged.is_err());
+        assert_held(&mut child);
         assert!(identity::alive(&live).unwrap());
         assert_eq!(
             manager
@@ -340,6 +335,7 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
             .await
             .unwrap();
         // Removal may discard the record, but an unverified group is never a target.
+        assert_held(&mut child);
         assert!(identity::alive(&live).unwrap());
         child.kill().await.unwrap();
         child.wait().await.unwrap();
