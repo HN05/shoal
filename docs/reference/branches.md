@@ -1,46 +1,32 @@
 # Branches and merges
 
-This file says what `shoal merge`, `unmerge`, `refresh`, `diff`, `conflicts` and
-the `branch` commands do. [Git](../design/git.md) gives the reasons.
+Use [diff](#diff) to inspect work, [refresh](#refresh) to bring an
+unchanged workspace up to date and [conflicts](#conflicts) to check a
+merge. For branch creation and renaming see [workspaces](workspaces.md#branches).
 
 ## Merge into the default branch
 
-`shoal merge [pr] [NUMBER|URL] [-s SPACE]` merges a space's work, or the PR
-you name. It reads the PR as `shoal view` reads an item:
+```sh
+shoal merge pr12
+shoal merge pr
+shoal merge --no-push
+```
 
-- a number, which `--repo` places in another repository,
-- a PR URL of any repository.
+Name a PR by selector, number or URL to [merge on the forge](issues.md#merge-a-pr).
+Use `pr` alone for the assigned PR. With no item, Shoal uses the space's
+only open assigned or opened PR. If several qualify, name one.
 
-Each may stand alone or follow `pr`. `pr` alone names the space's assigned PR.
-Issues, CI runs and reviews do not merge.
+With the [merge queue](issues.md#through-the-merge-queue) enabled, Shoal
+queues the PR and refuses local merges. Use `shoal pr open` first if
+you have no PR.
 
-Without an item, `shoal merge` decides from the space's links:
+Otherwise, without such a PR, a workspace merges locally and a chat cannot merge.
+Close an open PR first to merge locally. Only local merges accept
+`--push` or `--no-push`. Only PR merges accept `--auto`, `--cancel-auto`
+or `--delete-branch`.
 
-- A space with one open PR linked as assigned or opened merges it on the forge
-  as an [item action](issues.md#merge-a-pr), or
-  [queues it](issues.md#through-the-merge-queue) in a repository with the
-  merge queue on.
-- A space with several such PRs is refused, and the refusal names them.
-- A chat without one is refused.
-- A workspace without one merges its recorded branch into the default branch
-  locally, as [local merges](#local-merges) says. In a repository with
-  [the merge queue](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#the-merge-queue)
-  on, it is refused instead, since a local merge would put commits no batch
-  tested on the default branch. The refusal points to `shoal pr open` and
-  `shoal merge` of the PR.
-
-To merge a workspace locally while its PR is open, close the PR first.
-
-`-X` and `--message` apply to both kinds of merge. `--delete-branch`, `--auto`
-and `--cancel-auto` apply to a PR merge, and `--push` and `--no-push` to a
-local merge. A flag of the other kind is refused.
-
-A scoped caller merges the work of a space below its own with `-s`. Its own
-`merge` and `push` permissions govern that merge.
-
-A workspace that another machine of the network runs merges and unmerges on that
-machine. The merge goes into that machine's checkout of the default branch,
-under the `[merge]` settings that machine reads for the workspace.
+Use `-s SPACE` to select the space. Your permissions apply. Local merges
+and unmerges use the workspace machine's checkout and settings.
 
 ### Local merges
 
@@ -81,39 +67,15 @@ the workspace onto it (`git rebase main`). Resolve the conflicts there and run
 
 ### Approval of an agent's merge
 
-A merge that its [review gate](reviews.md#review-gates) refuses goes no
-further.
+The [review gate](reviews.md#review-gates) still applies. Unless both
+`merge` and `push` allow direct action, check `shoal approvals` after
+exit 2 with `approval_pending`. After approval, repeat the command once.
+Shoal rechecks the merge. A denial blocks that commit.
 
-An agent's scoped `shoal merge` needs your approval unless both its
-[`merge` permission](modes.md#mode-permissions) and its
-[`push` permission](approvals.md#approval-for-agent-pushes) are `"direct"`.
-The approval covers the branch at its current commit, the method, a squash's
-message and where the merge pushes.
-
-The first run records a `merge` request in `shoal approvals` and exits 2 with
-`code: "approval_pending"`. The request names:
-
-- the method and a squash's message subject,
-- the branch, the default branch it merges into and its commit count,
-- the remote branch it pushes to,
-- other local commits of the default branch that the push publishes too,
-- files [changed on both sides](#files-changed-on-both-sides).
-
-After approval, the agent runs the merge again. It merges the approved commit
-and makes every check above. The approval lets one merge run: running the
-same merge again, as after an unmerge, asks again.
-
-A new request replaces the old one when any of these changes:
-
-- the branch's commit,
-- the method or the message,
-- where the merge pushes,
-- the other local commits of the default branch that the push would publish,
-- the set of files changed on both sides.
-
-A sync of the default branch from its upstream replaces no request. Approving
-a request whose branch moved since is refused as stale. A denied commit stays
-refused with `"approval_denied"`.
+Review the branch tip, method, squash message, push destination, other
+local commits that would be published and sensitive files changed on both
+sides. A change to any of these requires fresh approval. Syncing upstream
+alone leaves the request valid.
 
 ### Push after merging
 
@@ -138,39 +100,15 @@ merge finishes, including its push.
 
 ### Confirmation
 
-A local merge asks you first in two cases:
+Shoal asks before a merge that pushes and before any merge with
+[sensitive files changed on both sides](#files-changed-on-both-sides).
+Check the same details as for [agent approval](#approval-of-an-agents-merge).
+A changed plan invalidates the confirmation.
 
-- it pushes,
-- its last check found files changed on both sides, as a
-  [PR merge](issues.md#files-changed-on-both-sides) does.
-
-It asks after Shoal has checked the merge and before anything changes. The
-question names the method and direction, a squash's message subject, the commit
-count, where the merge pushes, other local commits of the default branch that
-the push publishes too, and the files changed on both sides:
-
-```text
-Merge fix-login (3 commits) into main, then push main to origin.
-Sensitive files changed on both sides by fix-login and main: src/version.rs.
-Are you sure? [y/N]
-```
-
-The default answer is no. The merge is refused when one of these changed while
-the question was open:
-
-- the branch moved,
-- the default branch took commits other than its upstream's,
-- the method or the message,
-- where the merge pushes,
-- the files changed on both sides that a new conflict check found.
-
-`--yes` skips the question. `[merge] confirm = false` skips it for a merge that
-pushes. Without a terminal, as in scripts or with `--json`, a merge that would
-ask is refused unless something skips the question.
-
-An agent's merge asks about its push through its approval request instead. It
-still asks about files changed on both sides, so the agent passes `--yes` and
-the approver decides on them.
+`--yes` skips the prompt. Without a terminal or with `--json`, a merge
+that would prompt fails without it. Setting `merge.confirm = false`
+skips the push prompt only. Agent approval covers the push, but agents
+still need `--yes` for sensitive files.
 
 ### Turn local merges off
 
@@ -266,61 +204,32 @@ after), `up_to_date`, and `setup`, which says whether setup ran again.
 
 ### Up to date or refused
 
-A workspace is up to date when it already has its target's commits. A copy is
-up to date when its source still has the HEAD, index and unsaved files the copy
-was made with.
+If the workspace already contains the target, refresh does nothing.
+Otherwise a clean branch that is behind fast-forwards. Shoal refuses
+to overwrite uncommitted changes or commits the target lacks. The
+refusal names the paths and commits. Stash local edits before retrying.
+For a divergent branch, use the suggested rebase command.
 
-Otherwise, work of the workspace's own refuses the refresh. The refusal names
-that work, naming commits by their subjects:
-
-- commits its target lacks, and for a branch the `git rebase` that moves
-  them,
-- for a workspace at a commit, commits after its starting commit,
-- uncommitted changes, by path, to commit, stash or discard,
-- for a [copy](create.md#copies), commits since it was copied and files that
-  differ from those it started with, as cleanup compares them. The refusal
-  names `shoal start --copy` for a fresh copy.
+A detached workspace with commits since creation cannot refresh. If a
+copy has its own changes, use `shoal start --copy` for a fresh copy.
 
 ### Refresh a copy
 
-A refresh copies a copy again in place, as `--copy` copies. The source must
-pass the same checks, and a removed source is refused. The refresh runs these
-steps:
-
-1. A [checkpoint](removal.md#checkpoints) keeps the copy's HEAD and
-   unsaved files.
-2. The copy's tracked, untracked and ignored files and its index become the
-   source's. The copy's own ignored files go, as removal deletes them, since
-   they count as nobody's work.
-3. HEAD moves to the source's, and the copy's branch with it.
-4. A new starting checkpoint records what the copy now holds. The old one
-   expires as any checkpoint does.
-5. Setup and the post-setup hook run again, as `shoal setup` runs them, unless
-   the copy was created with `--skip-setup`.
-
-The diff base, links, leases, holds and agent session stay. A refresh of any
-other workspace runs no setup.
+The source must still exist and be accessible. Shoal checkpoints the
+copy, replaces its files and index from the source and moves HEAD and
+the branch to match. **This discards the copy's own ignored files.**
+Shoal records a new starting checkpoint and reruns setup and its hook
+unless the copy skipped setup. Links, leases, holds, diff base and agent
+session stay in place.
 
 ### When a refresh runs
 
-A workspace refreshes only when you ask. One exception: when the
-[queue](queue.md) admits an agent in a workspace whose branch holds nothing of
-its own, the agent starts on that branch fast-forwarded as a refresh would.
+Use a ready workspace with no Git operation or other agent or command
+running there. An agent can refresh its own workspace. A coordinator must
+first stop a running child agent. Chats have no worktree to refresh.
 
-A refresh needs a ready workspace with no Git operation under way. No command
-or agent may run there but the caller's own:
-
-- an agent refreshes its own workspace,
-- a coordinator does not refresh a workspace where a child's agent runs.
-
-The refusal names what runs and `shoal stop`. A refresh takes the workspace's
-`updating` state, so it never overlaps removal, restore or setup.
-
-A chat has no worktree to refresh. `shoal refresh` run from a chat is
-refused.
-
-Workspace processes refresh their own workspace and those below it. They
-refresh a copy only from a source their scope reaches, as they copy.
+Queue admission can also fast-forward a clean branch without independent
+work before an agent starts.
 
 ## Diff
 
@@ -335,52 +244,22 @@ shoal diff --thread s3/t4 # The edits agents made for a thread
 shows committed, staged and unstaged changes to tracked files. Untracked files
 follow Git.
 
-The diff starts at the fork point of the base branch recorded when the
-workspace was made. Shoal finds the fork point from the base branch's reflog,
-which still finds it after the base branch is rewritten. Where the merge base
-is newer, such as when the reflog lacks the base's newer commits, the diff
-starts at the merge base. Commits added to the base later stay out, even after
-a rebase. A workspace made at a commit compares with its merge base
-with that commit. A missing or unrelated base is an error.
-
-A scoped caller diffs any workspace it [reads](../design/permissions.md#reaching-any-space). It runs
-`git diff` as the workspace's command only where it controls the workspace.
-A chat, and a caller that only reads the workspace, run it as a plain process
-in the worktree, since they run nothing there.
-`--thread` prints a thread's [edits](threads.md#agents-edits) instead.
+Shoal compares against the recorded base's fork point or a newer merge
+base. A workspace created at a commit uses the merge base with that commit.
+A missing or unrelated base fails. You can diff workspaces you can read.
+Use `--thread` for [edits on a thread](threads.md#agents-edits).
 
 ### A workspace on another machine
 
-`shoal diff` of a workspace on another machine of the network, by its number or
-ID, runs `git diff` there as a plain read. That machine's Git config for the
-repository applies, such as `diff.algorithm`, `diff.external` and textconv. The
-command exits with Git's exit code.
-
-This machine's Git decides how the diff shows:
-
-- On a terminal, `color.diff` sets its colour. It goes through the pager Git
-  starts for `git diff`, as `pager.diff` and `GIT_PAGER` choose it, with Git's
-  `LESS` and `LV` defaults.
-- Otherwise, the bytes go out unchanged.
-
-An external diff tool that checks for a terminal itself sees a pipe, as under
-`git diff | less`.
+The remote machine's Git configuration controls the diff, including
+external tools. Your Git settings control terminal color and paging.
+External tools see a pipe.
 
 ### A PR
 
-`shoal diff pr12`, `r2/pr12` for a registered repository's PR, a PR's URL, or
-`pr` for the space's linked PR prints the PR's diff as its forge serves it: its head against its merge base with the base
-branch, in Git's format, which `git apply` accepts. It reads no worktree, so it
-works in a chat, for a PR no workspace has, and for a PR of another
-repository. The daemon of this machine reads the forge with the space's
-account.
-
-On a terminal the diff goes through Git's pager, as a workspace's on another
-machine does, without colour. Piped, or under `SHOAL_OUTPUT=json`, the bytes go
-out unchanged. A forge's refusal exits non-zero with its error.
-
-[The forge's design](../design/forge.md#a-prs-diff) says how an older GitLab
-instance's diff is read.
+Use `shoal diff pr12`, `shoal diff r2/pr12`, a PR URL or `shoal diff pr`
+for the linked PR. The forge supplies the patch without a local worktree.
+Pipe it to preserve the bytes. Check the exit status before applying it.
 
 ## Conflicts
 
@@ -421,37 +300,14 @@ target's.
 
 ### Conflicts between spaces
 
-With
-[`[conflicts] between_spaces = true`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#conflicts),
-Shoal checks the branches of the repository's unfinished workspaces against
-each other, so work learns of a collision before either side merges. A
-workspace is unfinished while it is not done and its branch has commits the
-default branch lacks. The check skips two branches when one builds on the
-other, by history or through [`shoal branch base`](workspaces.md#stacked-workspaces),
-however many workspaces lie between.
+Enable `conflicts.between_spaces` for early warnings about unfinished
+branches. Shoal compares local commits and, through a hub, other machines'
+pushed tips. It skips stacked branches.
 
-Each machine checks its own workspaces' committed branches within about 30
-seconds of a commit. It checks them against the other machines' unfinished
-workspaces too, as the hub lists them, at their pushed branches. Without a hub
-it checks this machine's alone.
-
-A pair that conflicts, or whose branches both changed a
-[sensitive file](#files-changed-on-both-sides), reaches the agent of each
-workspace as a `merge_conflict` update on its branch. A workspace without an
-agent passes the update up as it does its other activity. The agent of the
-nearest space above a workspace with its own agent hears of it too. The update
-names the other space, its branch, its PR and the paths, such as:
-
-```text
-Conflicts with space 37 (Pin stored JSON), branch 3814-pin-json, PR https://git.example.com/o/r/pulls/12: src/model.rs. This workspace started later: stack it on space 37 with `shoal branch base set 37` and rebase onto 3814-pin-json, or stop until space 37 merges
-```
-
-The workspace started later stacks on the other or stops until it merges, as
-its agent decides; Shoal changes no branch. When the other runs on another
-machine, the update says to rebase onto its pushed branch, since
-`shoal branch base set` names only this machine's workspaces. A commit on either side that leaves
-the pair conflicting reports it again, and one that resolves it reports
-nothing.
+Both sides receive `merge_conflict` for conflicts or shared sensitive
+files. The later workspace can wait for the other to merge or stack on
+it and rebase. For another machine, rebase on its pushed branch. Shoal
+leaves that choice to you.
 
 ## Branches on the forge
 

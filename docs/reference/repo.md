@@ -1,79 +1,47 @@
 # Repositories
 
-This file says what the `repo` commands do: registering, contributing to,
-deleting and moving repositories, and Git profiles.
-
-Other files cover the other `repo` commands: [Configuration](config.md)
-covers `repo config`, and
-[Network](network.md#shared-repositories) covers sharing repositories between
-machines.
+Use `shoal repo ls` to find a repository's number and checkout.
+On a terminal, `shoal repo` opens the repository menu. See also
+[repository config](config.md) and [sharing across machines](network.md#shared-repositories).
 
 ## Register a repository
 
 ```sh
 shoal repo add /path/to/project --name my-project   # A local checkout, in place
 shoal repo add https://github.com/owner/repo         # Clone a URL
-shoal repo add https://github.com/owner/repo --path ~/src/repo
+shoal repo add https://github.com/owner/lib --path ~/src/lib
 shoal repo ls
 shoal repo rename my-project web
 ```
 
-`repo add` registers a local checkout in place or clones a URL. A local
-checkout needs no remote. Registering never fetches.
+Register a local checkout in place, even without a remote. Shoal leaves
+its files where they are. **Deleting the registration later deletes that
+checkout**, including unpublished work. For a URL, Shoal clones into
+`.checkout` under the repository directory unless you give a new directory
+with `--path`.
 
-Registering is idempotent. A repository matches an existing registration by
-its normalized `origin` URL, where HTTPS and SSH forms and a `.git` suffix
-match, or else by its canonical path. Registering a URL again with its existing
-path succeeds, and with another path is refused. Shoal drops a clone URL's
-trailing slashes, so forge CLIs recognize the worktrees' remote.
+Shoal recognizes an existing registration by normalized origin (SSH or
+HTTPS, with or without `.git`) or canonical path. Repeating a URL with
+a different checkout path fails.
 
-`repo ls` lists the registered repositories, one entry for each across the
-[network's machines](network.md#repositories-across-machines), each with its
-number. `repo rename` renames one, and asks for the new name when you omit
-it.
-
-A repository's name, from `--name`, `repo rename` or its source, is never
-made only of digits, which select a repository by its number. Nor is it
-lowercase letters followed by digits, such as `r12`, which read as a
-selector. `--name` and `repo rename` refuse such a name. One inferred from
-the source takes the smallest suffix free instead, so `.../r12.git`
-registers as `r12-1`, or `r12-2` when that is taken.
+Names default to the source basename without `.git`. Choose a unique name
+with `--name` or `repo rename`. Avoid numbers and selector forms like
+`r12`. Shoal adds a suffix to inferred names that look like selectors.
 
 ### Repository numbers
 
-Each repository takes the smallest number no other repository of the machine
-holds. On a machine joined to a hub, the hub numbers every repository from
-one sequence across its machines, and `repo ls` shows each other machine's
-repositories with their numbers too. Repositories with the same origin have
-the same number on every machine, except a second checkout of an origin on
-one machine, which takes a number of its own. The hub frees a number once no machine
-registers its repository. A repository registered before its machine reports
-it to the hub keeps its machine's number until the hub gives it its own.
+Use the number in `repo ls`. A hub assigns numbers across machines by
+origin, with a separate number for a second checkout on the same machine.
+A local number can change when the machine reports to the hub.
 
 ### Repository directories
 
-Registering gives each repository a directory `<name>/` in
+New workspaces normally go under
 [`machine.root_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine),
-which is `~/shoal` by default. That link says what a later change of
-`root_dir` does to it. Its
-[workspaces](workspaces.md#worktree-directories) go there by default, and a
-URL clone lives there as `.checkout`.
-
-The name comes from `--name`, else from the source's basename without `.git`.
-When a file or a recorded path already has that name, the directory takes
-`-2`, `-3` and so on. A local checkout already at `~/shoal/<name>/<anything>`
-keeps that directory.
-
-`repo add <url> --path <dir>` clones the repository into an exact new
-directory instead. A relative path starts from the current directory, and `~/`
-is allowed.
-
-Shoal resolves symlinks and `..` in `root_dir` before it checks and creates the
-directory, even when components are missing.
-
-Registering, and creating a workspace, fail when the daemon cannot create a
-file in the directory within 30 seconds. This happens on a volume macOS has not
-given the daemon access to.
+in `~/shoal/<name>` by default. Collisions add `-2`, `-3` and so on.
+A checkout already one level below the repository directory can reuse it.
+If registration or creation times out after 30 seconds, check the daemon's
+write access to the volume.
 
 ### Spotlight on macOS
 
@@ -106,24 +74,15 @@ workspace, else one a terminal picks.
 
 ## Repository menu
 
-Bare `shoal repo` on a terminal opens a list of the registered repositories,
-built as [`shoal list`](workspaces.md#list) is. Its keys:
-
-- Enter: start an agent in the repository, as `shoal start <repository>` does.
-- Ctrl-A: register a path or URL.
-- Ctrl-R: rename the repository.
-- Ctrl-O: show its [local config](config.md#store-repository-config-outside-git).
-- Ctrl-S: start a [`configure`](config.md#set-up-config) chat for the
-  repository.
-- Ctrl-D: delete the repository.
-
-Without a terminal, bare `shoal repo` prints the `repo` help.
+Press Enter to start an agent, Ctrl-A to register, Ctrl-R to rename,
+Ctrl-O to show local config, Ctrl-S to start a configuration chat or
+Ctrl-D to delete.
 
 ## Default branch sync
 
 ```sh
 shoal repo sync              # The current repository
-shoal repo sync my-project
+shoal repo sync web
 ```
 
 The daemon keeps each registered checkout's default branch in sync with its
@@ -153,24 +112,18 @@ A sync never pushes and never moves a workspace's branch.
 ## Contributions
 
 ```sh
-shoal contribute https://github.com/owner/repo/issues/68  # Work on an issue
-shoal contribute https://github.com/owner/repo --branch fix-typo --agent claude
+shoal contribute https://github.com/owner/repo/issues/68
+shoal contribute https://github.com/owner/repo --branch fix-typo
 ```
 
-`shoal contribute <url>` creates a workspace in a repository you do not
-maintain. The URL names the repository, or an issue, PR or branch in it. A link
-opens as `shoal start <link>` does, and `--branch` opens or creates a branch as
-`start`'s does. Without a link or a branch, the contribution begins as a chat,
-as a [start without one](workspaces.md#branches) does. The other flags work as
-they do for `start`.
+Use `contribute` for occasional work in someone else's repository. Supply
+a repository, issue, PR or branch URL. A repository URL alone starts a chat.
+The [start options](workspaces.md#branches) also apply here.
 
-`contribute` uses a registered repository as it is. Otherwise Shoal clones it
-as a contribution, after checking whether your forge login can push to it.
-When it cannot, Shoal forks the repository into your account, or reuses an
-existing fork. The clone gets the fork as its `fork` remote, with
-`remote.pushDefault` set to it. [`pr open`](issues.md#open-a-pr)
-then pushes there and opens the PR from the fork. Forking needs GitHub,
-Forgejo or Gitea.
+Shoal reuses an existing registration. For a new clone without push
+access, Shoal creates or reuses a fork on GitHub, Forgejo or Gitea.
+The `fork` remote becomes the default push destination and
+[`pr open`](issues.md#open-a-pr) opens from it.
 
 ### Remove a contribution
 
@@ -197,7 +150,7 @@ there when you no longer need it.
 ## Git profiles
 
 ```sh
-shoal start my-project --git-profile work
+shoal start web --git-profile work
 ```
 
 [`[machine.git_profiles]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#git-profiles)
@@ -219,86 +172,47 @@ refuses a repository whose shared config sets `core.worktree` or
 
 ## Delete a repository
 
+**Back up anything you need before confirming.** `repo rm` stops managed
+work and permanently deletes the checkout, including an in-place checkout
+with uncommitted or unpushed changes. It removes workspaces, chats,
+resources, seeds, shared caches and local config.
+
 ```sh
-shoal repo rm my-project -y
-shoal repo rm my-project --machine desk   # On the joined machine desk
-shoal repo rm my-project --all            # On every machine that registers it
-shoal repo rm my-project --force          # With the worktrees outside Shoal
+shoal repo rm web
+shoal repo rm web --machine desk
+shoal repo rm web --all
 ```
-
-`repo rm` permanently deletes a repository. It first stops the managed commands
-and agents in it, then deletes:
-
-- the checkout, even an in-place local one with uncommitted or unpushed work;
-- every workspace and chat, with their ports, simulators and leases;
-- the seed, the shared caches and the local config.
-
-A workspace still being prepared goes too, once the creation of its worktree
-ends. A `shoal start --wait` that waits for its preparation then fails, naming
-the repository. A workspace whose setup runs refuses the removal until setup
-ends.
-
-Shoal tries to delete the workspaces' branches. It keeps a branch whose
-recorded worktree directory is already missing, since it cannot inspect what
-the branch holds.
-
-A removal that stops partway, as when the daemon stops, goes on when the
-daemon starts again, or when `repo rm` runs again. Until it finishes, the
-repository takes no new workspace or chat.
 
 ### Other machines
 
-`repo rm` finds a named repository wherever it is registered, as a named space
-is found:
-
-- One registered here is removed here.
-- One registered only on one other joined machine is removed there.
-- One registered on several other machines, but not here, opens a picker on a
-  terminal. Without a terminal, the command is refused and asks for
-  `--machine` or `--all`.
-
-Without a name, outside a checkout, the picker lists the other machines'
-repositories after this machine's.
-
-`--machine NAME|ID`, repeatable, removes the repository on the named machines,
-this one included. `-A`/`--all` removes it on every machine that registers it.
-Each machine removes its own registration of the name, else of the same origin.
-
-When a machine it would act on is offline, the removal is refused at once,
-naming that machine, before anything is removed. The hub never holds a removal
-for later.
+By default Shoal prefers the local registration. If only one other machine
+has it, deletion runs there. For several remote matches, choose on a
+terminal or repeat `--machine`. Use `--all` for every registration.
+Shoal checks by name then origin. An offline target blocks deletion
+before it starts.
 
 ### Confirmation
 
-On a terminal, `repo rm` lists for each machine the resolved repository, its
-source and checkout path, and the spaces it deletes there. Each workspace shows
-its uncommitted files and unpushed commits, and so does each worktree a space
-holds, listed under that space. With `--force`, the checkout's worktrees
-outside Shoal follow. Then it asks `Are you sure? [y/N]`. A removal
-that would be refused, such as for worktrees outside Shoal without `--force`,
-is refused before it asks.
-
-`-y`/`--yes` skips the prompt. Scripts and `--json` need it. `--json` prints one
-entry per machine, and names each other machine as `machine`.
+Check the machine and checkout path. The preview flags uncommitted
+files and counts unpushed commits in workspaces and held worktrees.
+It omits the checkout's own changes. Run `git status` and check for
+unpushed commits in the checkout before confirming.
+`--yes` skips confirmation and is required without a terminal or with
+`--json`.
 
 ### Refusals and failures
 
-A linked worktree of the checkout that Shoal does not record, such as one an
-agent tool made, refuses the removal. The refusal names each one. `--force`
-deletes them with the checkout, with their changes, locked ones included.
-Prunable stale records refuse nothing. A worktree a space holds without
-working in it is Shoal's and goes with that space.
+Wait for active setup to finish. Shoal refuses redirected paths, a working
+checkout marked bare and deletion that would include another registration
+or Shoal state.
 
-Shoal refuses:
+**`--force` also deletes external linked worktrees, including locked ones
+and their changes.** Without it, those worktrees block removal. Worktrees
+a space only holds already count as managed.
 
-- redirected paths;
-- a checkout whose Git config sets `core.bare` although it has a working tree;
-- a deletion that would include another registered repository or Shoal's own
-  state.
-
-When a removal fails, the steps it completed stay done and the remaining
-records stay. The repository refuses new workspaces until you run the same
-command again.
+Completed deletions stand after a failure. The repository blocks new work
+until removal finishes. Retry the command after fixing the reported cause.
+Startup resumes interrupted removal without forcing external deletion.
 
 ## Move repositories to a new root
 

@@ -1,23 +1,14 @@
 # Git
 
-This file covers how Shoal uses Git: how it runs Git and reads repositories,
-worktrees and their ownership, branch names, where pushes go, the default
-branch, Git profiles, diffs, conflicts and local merges. The
-[branches and merges reference](../reference/branches.md) says what the
-commands do.
+Use `shoal-git` for production Git access. Callers ask for an operation
+such as creating a worktree or testing ancestry. Keep the choice of Git
+command or in-process read inside the crate.
 
 ## Running Git
 
-Every Git command Shoal runs goes through an operation of `shoal-git`, but
-one: core asks Git for its system config file. The push gate's commands are
-among those operations: they run without the push rewrites, so they reach the
-real remote. The crate sits above `shoal-core`, so a change to it rebuilds
-only the crates that run Git.
-
-Core keeps what every process does with the Git variables it inherits. It
-drops those that point Git at a repository. It asks Git for its system config
-file, as [Reads in process](#reads-in-process) says, because every process
-hands that answer down to the processes it starts.
+Core strips inherited variables that could select the wrong repository
+and locates Git's system config for child processes. The push gate needs
+the real remote, so its own commands bypass the push rewrites.
 
 Shoal's own Git commands run with `--no-optional-locks`. A background status
 check therefore never holds the index lock that the user's or an agent's Git
@@ -73,50 +64,23 @@ until deletion ends even if the caller stops waiting.
 
 ## Reads in process
 
-Shoal reads a repository's location, HEAD, refs, remotes, config and
-registered worktrees in process with `gix`. A Git process for each such fact
-would dominate the daemon's background load.
+Starting Git for every HEAD, path or remote would dominate background
+work. For these frequent reads, open the repository afresh with `gix` on
+the blocking pool. A cached handle could outlive a move or replacement.
+Use the same system and user config as Git.
 
-Each read opens the repository afresh, so it catches a moved or replaced
-worktree. It reads the user's and the system config as Git does, and none of
-the repository variables Shoal's Git commands drop. It runs on the blocking
-pool.
-
-The daemon and each execution wrapper ask the Git on `PATH` once for its
-system config file. They hand the answer down to the processes they start,
-which use it while `PATH` finds the same Git. An agent's commands therefore
-start no Git process to learn it.
-
-### What Git reads
-
-Git reads a repository that `gix` would read differently:
-
-- one whose refs are in a reftable,
-- a partial clone, whose missing objects Git fetches,
-- one that enables an extension `gix` lacks,
-- one whose config includes a file on a condition `gix` evaluates otherwise,
-  such as one on the branch.
-
-Git also reads for a process whose environment points Git at another
-repository.
-
-Work stays with Git where it must match Git exactly, or where a difference
-could cost work:
-
-- writes and network access,
-- `status`, `ls-files` and `diff`, whose ignore and fsmonitor behaviour must
-  match Git's,
-- revision syntax beyond HEAD, a full ref name and a full object ID peeled at
-  most once, such as a caller's `--base HEAD~2`; only those mean the same to
-  both,
-- the ancestry, `rev-list`, `cherry` and worktree-list checks behind removal
-  and cleanup decisions.
-
-Shoal checks branch names in Rust, by Git's rules.
+Fall back to Git for partial clones, reftables, unsupported extensions,
+conditional includes with different semantics and environment overrides.
+Keep writes, network access, status, file lists, diffs and complex
+revisions in Git. Always use Git for checks that authorize cleanup.
+A small disagreement about ignored files or reachability can lose work.
 
 ## Worktrees
 
-Shoal creates and removes worktrees with plain Git, with Git's hooks disabled.
+Use plain `git worktree add` and `git worktree remove` with hooks disabled.
+Shoal already chooses the branch and path, runs setup and decides whether
+to delete the branch. Worktrunk ran about fifteen Git commands per creation
+for policies Shoal mostly overrode.
 
 ### Ownership
 
@@ -151,78 +115,22 @@ own changes.
 `git branch -D` deletes the branch only when the removal decides so, as
 [Branches](../reference/removal.md#branches) says.
 
-## Branch names
-
-A space's name is a free-text label that may repeat. It says what the work is
-and identifies nothing. A new space takes the most telling name known at its
-creation, in the order [Space names](../reference/workspaces.md#space-names)
-gives. Only `shoal set --name` changes it, so a name never shifts under the user.
-
-A workspace's directory name derives from its branch. It takes a suffix while
-another workspace of any repository has that name, so a collision after
-[normalization](../reference/workspaces.md#worktree-directories) touches no
-existing work.
-
-`start --branch` takes the name as typed, as `git switch` does. An existing
-branch opens. A new branch is created under exactly that name or refused, since
-a suffixed branch is not the one the user asked for. One flag both opens and
-creates, so the user never picks a spelling for a branch that may or may not
-exist. [Branches](../reference/workspaces.md#branches) says how a start opens
-a local or remote branch.
-
-Shoal suffixes only the branch names it derives, as
-[Suffixes](../reference/workspaces.md#suffixes) says. A suffix never changes
-the space's name.
-
 ### Branch changes
 
-`shoal branch rename` changes a ready workspace's branch in one durable
-operation. `shoal branch create` gives a workspace at a commit a new branch at
-its HEAD the same way, which makes it a branch workspace. Both record the
-branch the workspace moves to before Git runs. A retry then reads the worktree
-to finish or cancel the change, instead of running Git again.
+Record the intended creation or rename before touching Git. On recovery,
+inspect the actual branch to settle the change. Block reuse while ownership
+is uncertain. A manual switch raises `branch_changed` without transferring
+ownership.
 
-The workspace keeps its name, path, identity, resources and links. An
-interrupted change blocks reuse of the workspace until an explicit repair, or
-until cleanup verifies that its worktree is deleted.
-[Rename a branch](../reference/workspaces.md#rename-a-branch) and
-[Create a branch](../reference/workspaces.md#create-a-branch) say what each
-refuses.
+Git renames branch settings but leaves remote push refspecs behind. Add
+the new mapping first, then remove the old one. Recovery keeps the mapping
+for the surviving name. Only edit refspecs in the repository itself.
 
-A new branch takes a name no local or remote branch has, so its first push
-creates a branch of its own rather than joining another. A workspace at a fork
-PR's head records that its branch builds on that PR, which a new PR's default
-body names. Its assigned PRs become related in the same transaction, since
-their heads are not the new branch and their merges cannot complete its work.
-
-`shoal branch create --head` instead gives a fork PR's workspace a branch that
-pushes to the PR's head, where the PR lets maintainers push there. Shoal
-writes the fork's remote and the branch's upstream and push settings before
-it creates the branch, so a branch Git created never pushes elsewhere. The
-remote records the commit the workspace started at as the fork's, rather than
-fetching, since a daemon fetch from a private fork has no login. The PR stays
-assigned, since its merge completes the branch's work. Such a branch takes a
-new branch of its own, as a workspace at a commit does, once the fork stops
-taking its pushes.
-
-The stored intent names which change it is, since a creation from such a
-branch moves a workspace that has a branch already, as a rename does.
-
-Git moves a branch's own settings on rename, but not a remote's push refspec
-that maps it, so a rename maps the new name before Git runs and drops the old
-mapping after. It moves only the repository's own refspecs; one in an included
-or global file is the user's. A retry of an interrupted rename settles those refspecs on
-whichever name the worktree has, since a refspec whose branch is gone fails
-every plain `git push`.
-
-Whether a branch pushes to a fork PR's head is read from Git, not recorded: it
-does while it builds on an assigned PR and pushes through the remote Shoal
-added for that PR's fork. Recording a head the forge reports moves only that
-remote's own tracking ref.
-
-A branch switched outside Shoal, such as with `git switch` in the worktree,
-shows in the daemon's sweeps as a `branch_changed` event. It changes no
-recorded ownership.
+Creating a fresh branch from a fork PR makes that PR related. Its merge
+can no longer finish this work. With `branch create --head`, the PR stays
+assigned. Configure the fork remote, upstream and push destination before
+creating the branch so even an interrupted creation pushes to the right
+place.
 
 ## Pushes
 
@@ -264,38 +172,17 @@ and a failed fetch refuses the creation.
 
 ### Sync
 
-The daemon fetches the default branch's remotes under a fetch gate of its own,
-which moving or removing the repository also takes. Only then does it
-fast-forward the local default branch, under the repository's Git gate.
-Creation therefore never waits on a sync's fetch.
-[Default branch sync](../reference/repo.md#default-branch-sync) says when a
-sync runs and what it leaves unchanged.
+Fetch under a separate gate so workspace creation can use the last local
+tip during a slow fetch. Take the Git gate for the fast-forward, including
+the update of a clean checkout. A read of the default branch never starts
+a sync. See [sync limits](../reference/repo.md#default-branch-sync).
 
-The sync advances a clean registered checkout itself, since Git refuses
-`git fetch` into the checked-out branch. It never pushes or moves a
-workspace's branch. A workspace takes the default branch through plain Git,
-`shoal refresh`, or the fast-forward an admitted agent's start makes.
+Prune stale tracking refs on full fetches. Otherwise cleanup could mistake
+local commits for published ones. Refresh fetches into a private ref
+because concurrent fetches overwrite `FETCH_HEAD`.
 
-Commands that only read the default branch never sync. None of them waits on a
-fetch or handles a failed sync. A failing sync needs the user only once it has
-failed for the stretch of awake time the reference names, so a brief outage
-or a wake before the network does not reach them.
-
-A fetch of a whole remote also deletes the tracking refs of branches the
-remote no longer has. Cleanup counts commits on a tracking ref as pushed, so a
-stale ref would hide commits that exist only locally.
-
-A refresh fetches a branch into a private temporary ref, never the shared
-`FETCH_HEAD`, so concurrent fetches never read each other's result.
-
-## Git profiles
-
-Shoal applies a [Git profile](../reference/repo.md#git-profiles) through Git's
-per-worktree config. One workspace's profile thus leaves the other worktrees'
-settings alone. Shoal writes it before setup, so setup's Git commands use it.
-
-A profile changes no repository layout or extension. Shoal enables the shared
-`worktreeConfig` extension only where the layout supports it.
+Apply [profiles](../reference/repo.md#git-profiles) to the worktree before
+setup so its Git commands inherit the settings without changing siblings.
 
 ## Diffs
 
@@ -343,265 +230,77 @@ author, author date and subject through a rebase, and the lines it changes
 unless the rebase resolved a conflict there. The check matches a commit's
 change to the file by all of those.
 
-Ordinary changes rarely break the default branch this way, so Shoal has no
-merge queue.
-
 ### Conflicts between spaces
 
-Parallel work in one repository may collide long before either side merges,
-and each late collision costs a rebase, a push, a CI run and a review. A
-repository that pays much for that turns on `[conflicts] between_spaces`, and
-Shoal checks its unfinished workspaces' branches against each other. It is off
-by default, so a repository whose conflicts cost little pays nothing.
+The optional pair check compares unfinished local branches and the pushed
+tips of other machines' workspaces known through the hub. Skip pairs
+already stacked by history or recorded bases, including indirect bases.
 
-A workspace is unfinished while it is ready, not done and on a branch with
-commits the default branch lacks. A pair where one side builds on the other,
-by its history or by recorded bases, however many lie between, cannot
-conflict that way and is left out.
+Filter pairs by paths changed since their merge base before paying for a
+trial merge. Account for file/directory collisions and directory renames.
+With multiple merge bases, always try the merge. Cache results by heads,
+reporting branch and sensitive patterns. Keep remote results across a hub
+outage to avoid duplicate alerts.
 
-Each machine checks only its own workspaces, at their local branches, and asks
-no other machine. The other machines' workspaces come from the hub's
-[directory](hub.md#the-directory-of-spaces), whose summary of a workspace
-carries its unfinished branch, the stack below it, its PR and its start.
-Shoal checks those at their pushed branches, which the default branch's sync
-brings in. Without the hub, the check covers this machine's workspaces alone.
-
-A stack holds every workspace a branch builds on, done ones included, since a
-done workspace's stack stays until it merges.
-
-A background pass every 30 seconds checks each pair whose heads moved since
-its last check, in two stages that keep it cheap:
-
-1. Shoal lists the paths each branch changed since the pair's merge base,
-   which a merge of them compares, and keeps the list while the head stays.
-   Branches forked from the same commit share that base, so a head's list
-   serves every such pair. Two branches can conflict only where they changed
-   the same path, where a file one changed is a directory the other changed,
-   or where one changed something in a directory that holds a file the other
-   deleted, as a rename of that directory or one above it does. Two branches
-   that collide nowhere get no merge. Branches with several merge bases, as
-   criss-cross merges leave, always get one: no single base shows what their
-   merge compares.
-2. The others get the trial merge of [Conflicts](#conflicts), with the
-   [files changed on both sides](#files-changed-on-both-sides).
-
-Every Git read of the check runs in the repository's common directory, never
-in a worktree, and its merges are [trial merges](#trial-merges), so a
-background check writes nothing into a workspace.
-
-The store keeps what each pair's last check covered, by this machine's
-workspace and the other: both heads, the branch the report went under and a
-digest of the sensitive patterns. A pair is therefore checked, and reported,
-once per pair of heads. It is reported again when the repository lists other
-sensitive files, or when the branch is renamed, since its update waits under
-the branch's name.
-
-A pass forgets the pairs whose side is done, removed or merged. While the hub
-cannot be read, it keeps the pairs with other machines' workspaces, so
-reconnecting reports none of them again.
-
-A conflict goes to each side's agent as [links](links.md#merge-conflicts)
-says. The workspace started later stacks on the other, or stops until the
-other merges. Of two started in the same second, the one with the greater ID
-counts as later, so exactly one of them yields. Its agent decides: Shoal
-changes no branch.
-
-Only this machine's workspaces record a base, so a workspace whose older side
-runs elsewhere is told to rebase onto that side's pushed branch instead.
+The later workspace yields, breaking ties by ID. Both agents hear about
+the collision. Only the agents decide how to change their branches.
 
 ## Merges
 
-Git already merges and rebases a workspace onto the default branch, so Shoal
-has no command for that direction.
-
-### One merge command
-
-`shoal merge` is one command for a space's work, whichever way it merges. The
-daemon decides from the space's links. It merges the one open PR the space
-links as assigned or opened on the forge, and otherwise a workspace's branch
-locally.
-
-It reads each linked PR's state from the forge, since no poll follows an
-opened PR. It refuses several open PRs rather than guess one.
-
-No flag merges locally past an open PR, since that would bypass the PR's
-review. Closing the PR is that decision.
-
-`merge` merges a space's work either way, so it is top-level rather than under
-`pr`. It reads a PR it is given as the cross-kind verbs read items.
-
-### Method
-
-`[merge] method` sets the method of both kinds of merge, so a repository
-merges the same way with or without PRs.
-[Method](../reference/issues.md#method) says which method a PR merge takes
-without it. A squash merge's message goes to the forge only where Shoal knows
-that the method squashes.
+[Merge selection](../reference/branches.md#merge-into-the-default-branch)
+determines whether the forge or the workspace's machine performs the merge.
+A local override for an open PR would bypass its review. Closing the PR
+makes that choice explicit. Bind approval to the head being merged.
+A later push changes the decision.
 
 ### Local merges
 
-A local merge is the guarded substitute for a PR. It merges by any of a PR
-merge's methods. It leaves the workspace's branch as it was, as a forge's
-squash or rebase merge leaves a PR's.
+For a regular merge, fast-forward when possible and otherwise create a
+merge commit. A squash builds one commit from the merged tree. A rebase
+replays commits in a separate worktree. Advance the default branch and
+its checkout only after success. Leave the workspace branch intact.
 
-A squash commit is made with `git merge-tree` and `git commit-tree`, so the
-merge touches no checkout. A rebase replays the branch's commits in a worktree
-of its own. The default branch then fast-forwards to the commit either makes.
-
-A merge holds the repository's Git gate for its tracked execution. The daemon
-of the workspace's machine checks the merge and refreshes the default branch.
-It also decides, from its own settings, whether and where the merge pushes and
-whether it asks first. An operation worker there merges. A merge or unmerge of
-another machine's workspace therefore runs on that machine.
+Run on the workspace's machine under its Git gate so the same machine
+checks the refs, applies local settings and updates the checkout.
 
 ### Merge queue candidates
 
-A merge queue candidate is the commits that a batch of PRs becomes on top of
-a base commit. `shoal-git`'s `candidate::build` takes the base, the PRs' heads
-in queue order and the method:
-
-- A rebase copies each PR's commits beyond the base onto the candidate so
-  far, as `git rebase` picks them: merges are flattened, and a commit whose
-  change the base already took is left out. A commit that changes nothing
-  once copied is dropped.
-- A squash makes one commit per PR from the PR's changes since it forked,
-  with the message the caller gives.
-
-A PR that conflicts with the candidate before it is left out, with its
-conflicted paths, and the PRs after it replay onto the candidate without it.
-For each other PR, the result names the last commit that holds its changes.
-
-Candidates are deterministic: the same base and heads give the same commit
-IDs in every clone and on every machine, so any machine can rebuild a batch
-and recognize its commits. `git rebase` and `git commit-tree` would take the
-committer and the time from the machine that runs them, and could sign. A
-copy instead keeps the original commit's author, committer, both dates,
-encoding and message byte for byte, and Git writes it as an object with
-`git hash-object`. A copy carries no signature. A squash takes its author,
-committer and dates from the PR's head, and its message, cleaned as
-`git stripspace` cleans it, from the caller.
-
-Each copy and squash is a [trial merge](#trial-merges): a copied commit
-merges with its parent as the merge base, as `git cherry-pick` does. The
-candidate's Git commands run in an empty, temporary Git directory that reads
-and writes the repository's objects. They read no global, system or
-repository config, no attributes but those of the merged tree, and no replace
-refs, since any of these could change a merge on one machine. A candidate
-writes only objects, in the repository's common directory, and changes no
-worktree, index or ref.
-
-The queue moves refs with a
-[leased push](forge.md#leased-branch-updates), which updates them only
-while each holds the commit the queue read.
+The [queue design](links.md#the-merge-queue) requires any machine to
+reproduce a candidate by ID. Replay PRs in order, skipping a conflicting
+PR as a unit. Build objects in isolation from local config, replace refs,
+signing and the current checkout. Rebased commits retain original metadata
+except signatures. A squash takes identity and dates from the PR head.
+Building a candidate changes no refs.
 
 ### Recorded merges
 
-A local merge is one of the spaces' [operation records](daemon.md#operations-recorded-in-the-store),
-so it survives a restart, a reboot and the loss of its worker. The daemon
-records the merge before its worker starts, with its options and the scope of
-the space that asked. It records each step's state before the worker takes
-the step: `merging` before the merge execution, `pushing` before the push.
-The merge execution records its plan before it merges: the branch's commit,
-the default branch's commit and where the merge pushes.
+Persist scope and options before starting a worker. Under the Git gate,
+record both tips and the push destination before merging. Push the resulting
+commit separately, without force. Block unmerge from the moment a push is
+planned because publication runs outside the gate.
 
-The push is a step of its own. The worker pushes the commit that the merge
-left on the default branch, without forcing.
-
-A worker can exit before it reports a step, or a daemon can restart. The
-daemon then checks the repository before the step runs again. A default
-branch that holds the planned commit, by any method, holds the merge, so the
-merge goes on to its push. A remote branch that holds the merged commit holds
-the push, so the merge ends. Otherwise the next worker repeats the step. A
-step that reports a failure gets the same check, since a killed merge
-execution can fail after it moved the default branch, and a push can be
-rejected after a later push published the merge. The
-registry [replaces a lost worker](daemon.md#replacing-a-lost-worker) in the
-same operation. A restarted daemon resumes the merge in a new operation whose
-worker acts in the recorded scope. An alert tells the space that asked, or
-else the user, how the merge ended. A resumed merge whose worker does not
-start stays recorded for the next restart.
-
-The push runs outside the repository's Git gate, so `unmerge` refuses from
-the time a merge of the repository plans a push until that merge ends. The
-merge execution releases the gate before the merge records `pushing`, so the
-refusal starts at the plan. The push would publish the default branch the
-unmerge rewrites.
-
-The merge's point of no return is the default branch holding it. A cancel
-before then interrupts the merge execution and ends the merge, as
-[Cancellation](#cancellation) describes. From then on, the merge finishes,
-including its push.
-
-`crates/shoal-spaces/specs/merges.qnt` models the steps, lost workers,
-restarts and cancels.
-
-### Confirmation and approval
-
-A push publishes the merge where a local reset cannot reach it, so a merge
-that pushes asks the user first. It asks after the daemon's checks and before
-anything changes. The question names the direction, since `git merge main` in
-a workspace merges the other way.
-
-An agent's approval request names the method and a squash's message, so
-approving a merge commit lets no squash through. The approval is the merge's
-confirmation, as [Confirmation](../reference/branches.md#confirmation) says.
+After failure, worker loss or restart, check what actually landed before
+repeating either step. The default branch may already contain the merge
+and the remote may already contain the push. Cancellation stops the process
+group and rolls back incomplete work where safe. Once the default branch
+contains the merge, finish publication. See the
+[merge model](../../crates/shoal-spaces/specs/merges.qnt).
 
 ### Unmerge
 
-A local merge can be undone, so `unmerge` is a command of its own rather than
-a flag that flips `merge`.
+Keep evidence of unpublished merges by branch so it survives workspace
+restoration. Identify a squash by its tree and a rebase by its replayed
+chain. Once published, a merge needs a
+[revert](../reference/branches.md#when-unmerge-refuses).
 
-The daemon records each merge with its method when the merge's execution ends.
-It reads the merge from what the default branch holds, not from what the
-worker reports: a squash as the one commit whose tree merges the two, a rebase
-as the chain that replays the branch's commits. It drops the record of a merge
-the default branch no longer holds or its upstream has.
+Record the merge, its previous base and the current default tip under the
+Git gate. Replay any later commits in a separate worktree and persist the
+target before moving the ref. Recovery has three cases.
 
-Records follow the branch, not the workspace's ID, so the merge of a restored
-workspace stays undoable. An unmerge is an operation of its workspace, so a
-workspace that cleanup removed is restored first. When cleanup deleted the
-branch, `unmerge` creates it again, so its commits stay on a branch.
+- At the planned tip, the move can still run or be cancelled.
+- At the target, finish updating replayed merge records and restore a
+  missing workspace branch, even after cancellation.
+- At any other tip, stop. Someone else changed the branch.
 
-The daemon plans an unmerge under the repository's Git gate, with the same
-checks and approval as a merge. It records the plan as an
-[operation in the store](daemon.md#operations-recorded-in-the-store) on the
-workspace before anything changes. The plan names the merge, the default
-branch's commit before the merge and its tip when planned. The daemon then
-takes one step at a time, each under the Git gate, as the operation's worker
-asks for it. It records the next step before it takes it:
-
-1. When commits came after the merge, it replays them in a worktree of its
-   own and records the replay's last commit as the target. Otherwise the
-   target is the commit before the merge.
-2. It moves the default branch from the planned tip to the target in one
-   step, and rewrites the records of the merges it replayed while it still
-   holds the gate. This is the point of no return.
-3. It creates the branch again where it is gone.
-
-Each step checks again that the default branch stands at the planned tip
-before it moves it, so a repeated step never undoes another merge. A move
-that finds the branch at its target already took effect. A cancel
-before the move ends the unmerge at its next step with nothing changed. From
-the move on, the unmerge finishes.
-
-The unmerge recovers from the step it recorded when the daemon restarts or its
-worker is lost, and a lost worker is
-[replaced](daemon.md#replacing-a-lost-worker) under the same operation. A
-recovered move reads where the default branch stands. At the planned tip or at
-the target, the move step repeats, and finishes a move that took effect with
-the records' rewrite. Anywhere else, something else moved the branch, and the
-unmerge ends failed without changing it. Any other step repeats. After a
-restart, an alert tells the space that began the unmerge how it ended.
-`crates/shoal-spaces/specs/unmerges.qnt` models the steps, cancellation, worker
-loss and restarts. Its invariants allow at most one move of the default
-branch.
-
-Only a revert undoes a pushed merge, so `unmerge` refuses one. It makes no
-revert commit; [When unmerge refuses](../reference/branches.md#when-unmerge-refuses)
-gives the revert for the user to push.
-
-### Cancellation
-
-A cancelled merge stops its process group first. The wrapper then rolls back
-an incomplete merge, keeps a completed one and reports a recovery it cannot
-make safely. An unmerge's cancel is recorded, as Unmerge says.
+The [unmerge model](../../crates/shoal-spaces/specs/unmerges.qnt) checks
+that recovery moves the default branch at most once.

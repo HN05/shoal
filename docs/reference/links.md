@@ -1,8 +1,8 @@
 # Links and watches
 
-This file says what `shoal link`, `unlink`, `view` and `watch` do, and how
-linked items affect a space. [Links and watches](../design/links.md) gives the
-reasons.
+Use `link` to record an item's relationship to a space, `view` to read
+it now and `watch` to wait for changes. For Shoal discussions see
+[linking a thread](threads.md#read-and-link).
 
 ## Link an item
 
@@ -15,210 +15,80 @@ shoal link r12/pr7 related              # a PR of registered repository r12
 shoal link i42 assigned --space 5       # link to another space
 ```
 
-`shoal link` links an issue, PR or CI run to a space under a relation. The
-space is the workspace the command runs in, else the chat, or the one
-`--space` names.
-
-An item's [selector](../design/cli.md#selectors), such as `i42`, `pr12` or
-`ci2765`, or its URL names it.
-
-Without an item, a terminal offers the space's open issues or PRs in a picker,
-asking for the kind first when none is given. Without a terminal the command
-is refused, and a run always needs its number or URL.
-
 ### Select items
 
-`link`, `unlink`, `view` and `watch` select items the same way.
+Use a selector or URL. A bare number could name an issue, PR or run.
+Use `--space` to pick a different workspace or chat. You may view items
+in spaces you can read and change links in spaces you control.
 
-Each takes an item's selector or URL, or a kind's prefix alone, such as `pr`,
-for every linked item of that kind. Several kinds fit, so a bare number is
-refused, naming the selectors it could mean.
+By default numbers refer to the space's origin. Prefix a selector with a
+registered repository as in `r12/pr7`. Use a matching repository URL for
+issues and PRs. A [run URL](ci.md#another-repository) can point elsewhere.
 
-A selector without its repository resolves against the space's `origin`, and
-one with it, such as `r12/pr7`, against that registered repository's. `link`, `unlink` and `watch`
-take an issue's or PR's URL only of that repository. A run's URL may name
-another repository, where [CI](ci.md#another-repository) says who may act.
+For `view`, `watch` and `unlink`, a kind such as `pr` filters the selection.
+For `link`, it opens a terminal picker. Runs always need a selector or URL.
 
 ### Relations
 
-The relation is required:
+| Relation | When to use it | Automatic activity |
+|---|---|---|
+| `assigned` | The space owns an issue or PR | Full updates |
+| `opened` | Record what the space created | Runs only |
+| `related` | Follow work without owning it | PRs, runs and the space's starting issue |
 
-| Relation | Effect |
-|---|---|
-| `assigned` | The work the space exists for. The rules below and in [ready for review](completion.md#ready-for-review) apply. |
-| `opened` | Records that the space created the item without assigning it. |
-| `related` | Records an item the work relates to. |
+Each item has one relation. Repeating it is safe. You can switch between
+opened and related or promote either to assigned. Unlink an assignment
+before changing it to another relation. A title lookup failure leaves
+the link in place.
 
-A space links each item under one relation:
-
-- Assigning an item replaces its opened or related link.
-- Linking an opened item as related replaces that link, and the other way
-  round.
-- An assigned item refuses another relation until it is unlinked.
-
-Linking an item again under its relation changes nothing but a newly known
-title.
-
-Link a PR as `related` to receive its full [activity](#what-a-watch-reports)
-in a workspace or chat without taking responsibility for it. Shoal logs
-the changes and delivers them to the agent automatically. If the space has
-no agent, its coordinator receives the activity. Unlinking ends the watch.
-
-Opened and related issues and PRs do not count toward completion or cleanup.
-Shoal watches neither opened PRs nor opened or related issues. Only a space
-assigned a PR or one that opened it can publish its review status, cancel CI
-on conflict or automatically link its [merge runs](#merge-runs).
-
-[`shoal status`](workspaces.md#find-the-spaces-of-an-item) finds the spaces
-that link an item under any relation.
-
-### Titles
-
-Linking an issue or PR records its title. Later reads of the item on its forge
-keep the title current. Workspace lists show the first assigned issue's title.
-
-When the forge cannot be read, Shoal records the link without a title, and a
-warning names the error.
-
-### Assigned issues and PRs
-
-Assigned issues accumulate without duplicates, in the order they were
-assigned. The first names a new branch, gives a new PR its title and starts the
-agent.
-
-Assigned PRs accumulate without duplicates. Any PR of the repository can be
-assigned, whatever its head branch, such as one pushed from the worktree on
-another branch. A done workspace waits for its assigned PRs, as
-[cleanup after `done`](completion.md#cleanup-after-done) says.
-
-Assigned items keep a space from
-[idle cleanup](removal.md#automatic-cleanup).
+Assignments protect against [idle cleanup](removal.md#automatic-cleanup).
+The first assigned issue supplies the default branch name for new work
+and the default PR title. You may assign several PRs with different
+heads. A [done workspace](completion.md#cleanup-after-done) waits for
+its assigned PRs. Only assignment or creation gives a space responsibility
+for review status, conflict cancellation or merge runs.
 
 ### An issue another space works
 
-Assigning an issue that another space works is refused. Another space works
-it when it links the issue as assigned and is not done, unless it is above or
-below the space that assigns it. The refusal names each such space by number,
-name and PR:
-
-```text
-$ shoal link 42 assigned
-https://forge.example/team/repo/issues/42 is already worked by space 27 "Put agent sleep" (PR https://forge.example/team/repo/pulls/43)
-Are you sure? [y/N]
-```
-
-On a terminal, the command asks before it assigns the issue anyway.
-`-y`/`--yes` assigns it without asking, and a caller without a terminal
-fails without it. `shoal start`, `shoal worktree add` and `shoal convert
-workspace` make the same check for the issue they assign, before they
-create anything. A restore or a move never refuses.
-
-On a machine joined to a hub, other machines' spaces count too. While the hub
-cannot be reached, the command assigns the issue with a warning that it checked
-this machine's spaces only.
-
-When two spaces come to work one issue, on one machine or two, both spaces'
-agents hear of it, and so does each one's coordinator.
+Shoal lists unfinished workers outside your space's ancestor and descendant
+lines. Confirm to share the issue. Use `--yes` without a terminal. Starts
+and worktree creation check too. Restores and moves keep assignments.
+If the hub is unavailable, Shoal warns that only local workers were checked.
+Both spaces and their coordinators hear about new overlaps.
 
 ### Assignees on the forge
 
-An open issue a space links as assigned gets the accounts that
-[`[issue] assign`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
-names among its assignees on the forge. Each account needs a token of its own
-on that forge.
+[`issue.assign`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues)
+controls who appears on an open assigned issue. Each login needs a token.
 
-With the default, `"agent"`, the agent account is assigned while an agent works
-the issue. An agent works the issue while the space is not done and either:
+- `agent` (default) covers running, queued, restarting and sleeping agents.
+  An agent-made link also counts until the space's own agent ends.
+- `user` adds your login for the life of the assignment.
+- `both` applies both rules. `none` disables automatic assignment.
 
-- the space's own agent runs, waits in the queue, restarts or is asleep, or
-- an agent linked the issue, and no agent of the space's own has ended since.
-
-Shoal takes the agent account off once no space whose agent works the issue
-links it, as after `shoal done`, a stop that waits for `shoal resume`, the
-agent's exit, an unlink or a removal. It takes off only an assignment this
-Shoal made, so another Shoal acting as the same account keeps its own.
-
-Shoal puts the agent account back when:
-
-- an agent starts,
-- `shoal resume` queues one,
-- `shoal done --undo` withdraws the completion, or
-- the issue loses an assignee while an agent here works it.
-
-`"user"` adds your own login on every assigned link, whoever makes it. Shoal
-takes it off once no space links the issue, if Shoal added it. `"both"` does
-both, and `"none"` neither.
-
-A closed issue keeps its assignees.
-
-A warning on stderr and in the JSON `warnings` names the issue's other
-assignees, or why the forge did not assign it. The link stands either way.
-
-An assignee the forge refuses to change comes back as a warning, or else as an
-`unassign_failed` alert. Both name the `shoal issue edit` command that changes
-it.
-
-A restored space, or one moved to another machine, assigns its issues again as
-before. It also takes back the user's login that Shoal added there. The space's
-JSON lists these assignments under `links.assignees`.
-
-A start that waits in the hub's pool counts as a space whose agent waits in the
-queue. The hub's machine assigns its issue under its own `[issue] assign` for
-the start's repository. The machine that claims the start takes these
-assignees over, as a moved space's machine does, and its own removal or
-`shoal done` takes them off. A start cancelled or removed from the pool has
-them taken off, unless another space on the hub's machine works the issue.
+Shoal removes its own assignments when the last qualifying space stops
+using them. Closed issues keep assignees. Moves, restores and hub pool
+handoffs carry assignment responsibility. A warning or `unassign_failed`
+alert gives the corrective command. The link survives a forge failure.
 
 ### CI runs
 
-A run is linked only as opened or related. Its workflow is its title.
-[`shoal ci run`](ci.md#start-a-run) links the run it starts as opened.
-
-`shoal watch` follows a linked run until it finishes. The run stays linked
-until it is unlinked or the space is removed. A linked run has no completion or
-cleanup effect of its own; the merge runs below keep a space.
-
-A PR's checks cover its runs. Link a run separately to follow it after
-unlinking the PR.
+Use `opened` or `related`. [Starting a run](ci.md#start-a-run) records
+it as opened. A PR already reports its checks. Link a run separately to
+follow retries even after unlinking the PR.
 
 ### Merge runs
 
-Where
-[`[pr] watch_merge_runs`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#prs)
-is on, Shoal links the default branch's runs for a space's merges itself. It
-starts once it sees either:
+With [`pr.watch_merge_runs`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#prs),
+Shoal looks for default branch runs for ten minutes after an assigned
+or opened PR merges there or a local merge pushes there. It links runs
+as related. An absent merge commit prevents tracking. Check the space
+log if no run appears.
 
-- a PR linked as assigned or opened merge into the default branch, whether or
-  not its agent took the PR's earlier updates, or
-- a `shoal merge` of the workspace's branch push the default branch, for the
-  commit it pushed, as [push after merging](branches.md#push-after-merging)
-  says.
-
-The background poll reads an opened PR only for this, and for its conflicts
-where [`[ci] cancel_on_conflict`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
-is on. It stops once it sees the PR merge or close, and reports nothing else
-of it.
-
-For ten minutes, the background poll lists the default branch's runs for the
-merge commit the forge reports, or the commit pushed. It links each new run as
-related, so the space hears how the run ends, as for any linked run.
-
-Where [`[ci] cancel_superseded`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ci)
-is on, a newer head of the default branch may cancel the merge commit's runs.
-The background poll then links, of each workflow, the first run on a default
-branch commit that contains the merge, passing over a cancelled run that a
-later one follows. It goes on listing past the ten minutes until the runs it
-linked finish. A cancelled run without a later one ends its workflow's wait.
-While a listed run's commit has not been fetched, the poll asks for a sync and
-keeps listing for up to an hour after the merge.
-
-Where the forge reports no merge commit, an assigned PR's merge update says
-its runs cannot be followed. A lookup that finds no run records that in the
-space's log.
-
-Until the lookup ends and the runs it linked finish, the space stays from every
-unattended removal, with `cleanup_reason` `merge_runs`. Meanwhile its asleep
-agent counts as one an update wakes.
+With `ci.cancel_superseded`, a later run that includes the merge can
+replace a cancelled run. Discovery continues while linked runs remain
+unfinished and can wait up to an hour for missing commits. Discovery and
+unfinished merge runs block unattended removal even after `done`.
 
 ### Chats
 
@@ -245,93 +115,26 @@ shoal view --no-comments
 shoal view --web               # open the items in the browser
 ```
 
-`shoal view` shows every linked item as the forge reports it now, with the
-relation it is linked under. A kind or an item narrows it, as in
-[Select items](#select-items). An issue's or PR's URL may also name another
-repository's item, which shows without failed job logs. `shoal view ci2765` shows a
-run, as [CI](ci.md#view-a-run) says, and linked runs show the same way.
-
-Outside a workspace or chat, `view` shows the item a number or URL names. It
-reads the repository of the registered checkout it runs in, or the one `--repo`
-or the URL names, as for [another repository](issues.md#another-repository).
-
-A scoped caller views the items of any space it [reads](../design/permissions.md#reaching-any-space),
-a workspace or a chat. It links and watches items only in the spaces it
-controls.
-
-[Agent accounts](agents.md#agent-accounts) say which login the daemon reads
-with.
+Use a selector for a single item. An issue or PR URL can show another
+repository's item without failed job logs. Outside a space, select the
+repository through a checkout, `--repo` or the URL.
 
 ### What a view shows
 
-Each issue and PR shows its title, state, author, labels, assignees,
-milestone, description, comments, and reviews with their inline comments.
+Issues and PRs include the description, state, labels, assignees, milestone
+and discussion. Use `--no-comments` to omit comments and reviews. Use the
+post numbers to [reply or react](issues.md#comments-and-review-threads).
 
-A PR adds:
-
-- its branches;
-- for each review, the `commit` it covers, where the forge reports one:
-  GitHub, Forgejo and Gitea for every review, GitLab for a thread on the diff,
-  and Bitbucket never;
-- its `reviewers`, named as `pr edit --add-reviewer` takes them: on GitHub only
-  those whose review is still requested, and on Forgejo and Gitea also those
-  who approved or requested changes unasked;
-- `behind`, how many commits its base has that its head lacks, left out for a
-  closed PR and on Bitbucket;
-- its `auto_merge` while the forge is to merge it once it can, with the
-  `method` where the forge reports it, which Forgejo and Gitea do not;
-- its merge conflicts, CI checks, runs waiting for approval and review state,
-  which its status line sums up. A check that has not passed shows the
-  description its forge reports, such as the finding a failing `shoal/review`
-  waits for;
-- its commits, oldest first, with the first seven characters of each ID, the
-  subject and the Git author's name. JSON gives the full `id`, `subject` and
-  `author` in `pr.commits`. When GitHub lists 250 commits, the heading and
-  `pr.commit_limit` report that limit.
-- the log tails of failed CI jobs, as below.
-
-An issue adds the other spaces that work it, on any machine of the network, with
-their PRs: every one besides those on the viewing space's ancestor line, as
-[Workers of an issue](../design/links.md#workers-of-an-issue) says. While the
-hub cannot be reached, it shows this machine's only. Where the forge records
-dependencies, an issue also lists the issues that block it and those it blocks,
-each with its title and whether it is open.
-
-`--no-comments` leaves out comments and reviews.
-
-### Comments and reactions
-
-Each comment shows its ID. An inline comment that is a reply also shows the ID
-of the comment that starts its thread. An inline comment shows whether its
-thread is resolved.
-
-The item and each comment show their reactions where the forge has them. A
-terminal in a UTF-8 locale shows them as emoji, except the Linux console, and
-anything else by name. Reactions take GitHub's names: `+1`, `-1`, `laugh`,
-`hooray`, `confused`, `heart`, `rocket` and `eyes`. A GitLab emoji without one
-keeps its GitLab name.
+Issues show blockers and other workers. If the hub is unreachable you
+see only local workers. PRs show branches, commits, review state, checks,
+runs awaiting approval, conflicts and automatic merge settings where
+available. GitHub limits the commit list to 250 (`pr.commit_limit`).
 
 ### Failed job logs
 
-Each failed CI job shows the last whole lines of its log, up to 8 KiB, where
-the forge [reads job logs](issues.md#capabilities). A line over 1 KiB is shortened to
-its start and end. Shoal takes the tail after removing:
-
-- terminal escape sequences,
-- text a carriage return redrew,
-- GitLab's section markers,
-- the timestamps that GitHub and Forgejo start each line with.
-
-The tail comes with the job's URL, and with its failing step where the runner
-records it or Forgejo 17 and later lists it. On Forgejo, a note after the tail
-says when the runner cancelled the job, or when the log stops without the
-runner's end of the job, as a killed or disconnected runner leaves it. Then the
-failing step's own commands may not have failed. Before the tail, the view
-names up to eight tests that the log reports failed, with a count of the rest.
-It reads the failures of cargo-nextest, the Rust test harness, Python's
-`unittest` and pytest. Successful and pending checks show no log. The daemon
-fetches logs as the repository's agent account. Of a log over 8 MiB, it keeps
-the last 8 MiB and starts at its first whole line there.
+A failed job includes up to 8 KiB of log tail where available. Check the
+failing step and named tests. A cancelled or cut-off job can mean runner
+failure even when the step's commands succeeded.
 
 `--check NAME` shows only that failed check's log, on one PR: the one given, or
 else the assigned one. It takes the names `ci rerun --check` does, which
@@ -380,55 +183,17 @@ one `--repo` names.
 
 ### Polling
 
-The daemon polls the linked items of every ready workspace, and of every chat
-of a repository, about every 30 seconds, whether or not its agent runs. It
-queues what it observes for the next watch, which then returns at once.
-
-The daemon reads linked items from the forge their URLs name. Git failing in
-the worktree therefore holds back only the branch conflict check. A watch of an
-item named on the command line still reads the `origin` remote with Git.
-
-Polling continues even when PR cleanup is disabled. Shoal keeps reporting
-activity on a watched PR after it merges, including comments, reviews,
-inline comments and completed checks. Once the space is done, Shoal stops
-polling items it has seen merge, close or finish.
-
-On Forgejo, comment and review changes are grouped. A PR's CI results are the
-commit statuses of its head commit, read with the host's token when it has
-one.
+Shoal polls about every 30 seconds even when agents sleep. A queued
+update returns immediately. Merged PRs can still receive comments,
+reviews and checks. Once the space is done, polling stops for items
+already seen to merge, close or finish.
 
 ### What a watch reports
 
-A watch returns on:
-
-- comments, reviews and edits,
-- dependencies added to or removed from an issue,
-- completed CI checks,
-- new merge conflicts,
-- closing, reopening and merging,
-- a merged base workspace.
-
-Each update has its item's URL, its kind and a message. A comment update counts
-the new, edited and deleted comments and reviews by kind and author.
-
-An `edited` update names what changed of the item's title, description,
-labels, assignees and milestone, and of a PR's draft state and base branch,
-such as `Labels added: bug; title changed to "Fix"`. Shoal's own retargeting of
-a stacked PR arrives as its `base_merged` update instead.
-
-An `edited` update of an issue also names each item a "blocked by"
-dependency added or removed, such as
-`Now blocked by https://forge.example/team/repo/issues/12`. Forgejo, GitHub and
-GitLab record dependencies; on a repository that turned them off, and on
-Bitbucket, a watch reports none. [Implementing agents](progress.md#a-blocked-agent)
-wait on these dependencies automatically.
-
-A failed check's update names its failing step where the runner records it,
-a cancelled or cut-off job and up to five failed tests, as
-[failed job logs](#failed-job-logs) describes, and a command to read the log.
-A failed log lookup stays on that check's update.
-
-`shoal view` and `item_activity` events show each check as it completes.
+Watch for discussion, edits, dependency changes, completed checks,
+conflicts, state changes and a merged base workspace. A failed check
+includes a command to read its log. Use `shoal view` for the current
+state while updates wait.
 
 ### Changes a space made itself
 
@@ -449,8 +214,9 @@ one. A new head commit drops the passes held for the previous one.
 
 ### Merge conflicts
 
-A PR's conflict is reported once two polls in a row see it at the same head and
-base commits. It is reported again when it persists across new ones.
+Shoal can confirm a PR conflict locally. Otherwise it waits for two
+consecutive reports at the same head and base. New commits can trigger
+a fresh report.
 
 An unfiltered watch without an assigned PR also returns when the workspace's
 branch newly conflicts with the default target of
@@ -473,18 +239,9 @@ receives a `merge_conflict` update on its branch, as
 
 ### CI run updates
 
-A run delivers a `ci_completed` update each time it finishes, with:
-
-- its final state, `cancelled` for a failed run whose jobs stopped only by
-  being cancelled;
-- each failed job's failing step, where its log or Forgejo's step list names
-  one, whether the job was cancelled or cut off, and up to three tests its log
-  reports failed, as [failed job logs](#failed-job-logs) describes;
-- a pointer to `shoal view ci`.
-
-A finished run stays watched while it is linked, until the space is done. A
-later attempt of it, such as an automatic retry, `shoal ci rerun` or a rerun on
-the forge, reports its finish the same way.
+Each finished attempt of a linked run produces `ci_completed`, including
+retries while the space is unfinished. Check `shoal view ci` for failed
+steps, tests and signs that a runner stopped early.
 
 ### Alerts
 
