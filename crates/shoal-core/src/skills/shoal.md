@@ -1744,9 +1744,10 @@ returns typed values:
 ```python
 import shoal
 
-for run in shoal.ci.ls(pr=12):
+for branch in shoal.branch.ls(merged=True):
+    print(branch.name)
+for run in shoal.rpc.ci.list(pr="pr12"):
     print(run.url, run.state)
-shoal.send("i42", "Fixed in pr51")
 ```
 
 Each command is a function at its path. Its positional arguments stay

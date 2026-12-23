@@ -93,8 +93,8 @@ class Calls(unittest.TestCase):
 
     def test_a_command_runs_with_json_and_its_flags(self):
         self.prints(json.dumps([]))
-        self.assertEqual(shoal.ci.ls(pr=12, branch="main"), [])
-        self.assertEqual(self.argv(), ["ci", "ls", "--branch=main", "--pr=12", "--json"])
+        self.assertEqual(shoal.branch.ls(pr=12, repo="r3"), [])
+        self.assertEqual(self.argv(), ["branch", "ls", "--pr=12", "--repo=r3", "--json"])
 
     def test_positionals_follow_a_separator(self):
         self.prints(json.dumps(sample("output/forge/api")))
@@ -139,8 +139,8 @@ class Calls(unittest.TestCase):
         self.assertIsInstance(shoal.run(args=[]), list)
 
     def test_a_command_reads_the_stdin_it_is_given(self):
-        self.prints(json.dumps(sample("output/ci/ls")))
-        shoal.ci.ls(stdin="- [ ] build\n")
+        self.prints(json.dumps(sample("output/branch/ls")))
+        shoal.branch.ls(stdin="- [ ] build\n")
         self.assertEqual(self.read_stdin(), "- [ ] build\n")
 
     def test_a_positional_after_a_missing_one_is_refused(self):
@@ -158,10 +158,10 @@ class Calls(unittest.TestCase):
         self.assertEqual(self.argv(), ["release", "--json"])
 
     def test_the_output_reads_as_its_type(self):
-        run = sample("output/ci/ls")
-        self.prints(json.dumps(run))
-        runs = shoal.ci.ls()
-        self.assertEqual([each.url for each in runs], [each["url"] for each in run])
+        listed = sample("output/branch/ls")
+        self.prints(json.dumps(listed))
+        branches = shoal.branch.ls()
+        self.assertEqual([each.name for each in branches], [each["name"] for each in listed])
 
     def test_a_command_of_lines_returns_each(self):
         entries = [sample("output/log", 0), sample("output/log", 1)]
@@ -269,7 +269,7 @@ class Calls(unittest.TestCase):
     def test_the_json_error_raises_its_code(self):
         self.prints(stderr="warning: slow\n" + json.dumps(sample("error")) + "\n", status=1)
         with self.assertRaises(shoal.ShoalError) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertEqual((raised.exception.code, raised.exception.message),
                          ("command_failed", "no space 7"))
 
@@ -277,14 +277,14 @@ class Calls(unittest.TestCase):
         error = {"error": {"code": "approval_denied", "message": "denied"}}
         self.prints(stderr=json.dumps(error), status=1)
         with self.assertRaises(shoal.ApprovalDenied):
-            shoal.ci.ls()
+            shoal.branch.ls()
 
     def test_a_pending_approval_raises_with_its_request(self):
         approval = sample("approval")
         self.assertEqual(approval["code"], "approval_pending")
         self.prints(json.dumps(approval), status=2)
         with self.assertRaises(shoal.ApprovalPending) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertEqual(raised.exception.request.selector, approval["request"]["selector"])
 
     def test_a_denied_approval_raises_approval_denied(self):
@@ -292,13 +292,13 @@ class Calls(unittest.TestCase):
                       if each.get("code") == "approval_denied")
         self.prints(json.dumps(denied), status=2)
         with self.assertRaises(shoal.ApprovalDenied) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertIsNotNone(raised.exception.request)
 
     def test_a_held_request_raises_held(self):
         self.prints(json.dumps(sample("held")), status=0)
         with self.assertRaises(shoal.Held) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertEqual([each.name for each in raised.exception.held], ["desk"])
 
     def test_output_beside_a_failing_status_still_reads(self):
@@ -309,23 +309,23 @@ class Calls(unittest.TestCase):
     def test_a_failure_without_json_raises_its_stderr(self):
         self.prints(stderr="thread 'main' panicked", status=101)
         with self.assertRaises(shoal.ShoalError) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertEqual(raised.exception.code, "command_failed")
         self.assertIn("panicked", raised.exception.message)
 
     def test_another_shape_names_both_releases(self):
-        self.prints(json.dumps([{"url": 5}]))
+        self.prints(json.dumps([{"name": 5}]))
         with self.assertRaises(shoal.OutputMismatch) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         message = raised.exception.message
-        self.assertIn("$[0].url", message)
+        self.assertIn("$[0].name", message)
         self.assertIn("shoal 9.9.9", message)
 
     def test_an_unknown_field_is_another_shape(self):
-        run = dict(sample("output/ci/ls")[0], surprise=True)
-        self.prints(json.dumps([run]))
+        branch = dict(sample("output/branch/ls")[0], surprise=True)
+        self.prints(json.dumps([branch]))
         with self.assertRaises(shoal.OutputMismatch) as raised:
-            shoal.ci.ls()
+            shoal.branch.ls()
         self.assertIn("surprise", raised.exception.message)
 
 

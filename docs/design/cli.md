@@ -648,7 +648,7 @@ tree and refuses a leaf command that is neither pinned, wire nor text.
 
 The Python package `shoal` scripts Shoal with the pinned commands' arguments
 and output types. Each pinned command that is not hidden is a function at its
-path, such as `shoal.ci.ls(pr=12)`. A group that runs without a subcommand,
+path, such as `shoal.branch.ls(merged=True)`. A group that runs without a subcommand,
 such as `shoal release`, is a module that is called as a function as well.
 Positional arguments stay positional, and each flag becomes a keyword-only
 parameter of its name. An optional positional argument before a required one

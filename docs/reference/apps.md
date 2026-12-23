@@ -140,6 +140,11 @@ Each method is `shoal/<subject>/<operation>`:
 | `shoal/prs/update` | Bring a PR's branch up to date with its base |
 | `shoal/prs/review` | Submit a forge review of a PR |
 | `shoal/prs/reviewers` | List who a PR can ask for a review |
+| `shoal/ci/list` | List the newest CI runs of a branch or a PR's head |
+| `shoal/ci/start` | Start a workflow run on a branch |
+| `shoal/ci/act_on_run` | Rerun or cancel a CI run |
+| `shoal/ci/act_on_checks` | Rerun or cancel the checks on a PR's head |
+| `shoal/ci/approve` | Approve runs that wait for approval |
 | `shoal/leases/acquire_port`, `release_port`, `ports`, `port_catalog` | Reserve, release and list a space's ports |
 | `shoal/leases/acquire_resource`, `release_resource`, `resources`, `resource_catalog` | Lease, release and list resource permits |
 | `shoal/leases/acquire_simulator`, `release_simulator`, `simulators`, `simulator_devices`, `simulator_catalog`, `simulator_history` | Lease, release and list simulators |
@@ -315,7 +320,7 @@ own terminal as the user.
 ```python
 import shoal
 
-runs = shoal.ci.ls(pr=12)
+space = shoal.status("s3")
 shoal.view("ci2765")
 ```
 
@@ -441,12 +446,19 @@ method covers what it does:
 | `shoal.pr.update(method="rebase")` | `shoal.rpc.prs.update("pr.", method=UpdateMethod.REBASE)` |
 | `shoal.pr.review(approve=True, body_file=f)` | `shoal.rpc.prs.review("pr.", verdict=ReviewVerdict.APPROVE, body=text)` |
 | `shoal.pr.reviewers()` | `shoal.rpc.prs.reviewers("pr.")` |
+| `shoal.ci.ls(pr=12)` | `shoal.rpc.ci.list(pr="pr12")` |
+| `shoal.ci.ls(branch="main", workflow="ci.yml")` | `shoal.rpc.ci.list(branch="main", workflow="ci.yml")` |
+| `shoal.ci.run("ci.yml", input=["level=full"])` | `shoal.rpc.ci.start(workflow="ci.yml", inputs={"level": "full"})` |
+| `shoal.ci.rerun("2765", failed=True)` | `shoal.rpc.ci.act_on_run("ci2765", action=CiAction.RERUN, failed=True)` |
+| `shoal.ci.cancel(pr=12, check=["test"])` | `shoal.rpc.ci.act_on_checks(action=CiAction.CANCEL, pr="pr12", checks=["test"])` |
+| `shoal.ci.approve(pr=12)` | `shoal.rpc.ci.approve(pr="pr12")` |
 
 `Outcome`, `NewFile`, `NewStep`, `StepState`, `WakeTimer`, the
 `Recipients`, `Offer`, `SleepMode` and `Items` classes, `Relation`,
-`LinkKind`, `ItemKind`, `UpdateMethod` and `ReviewVerdict` come from
-`shoal.rpc.types`. An issue or PR function's number becomes the item's
-selector, such as `i42`, or `pr.` for the PR of the working directory.
+`LinkKind`, `ItemKind`, `UpdateMethod`, `ReviewVerdict` and `CiAction`
+come from `shoal.rpc.types`. An issue, PR or CI function's number becomes
+the item's selector, such as `i42` or `ci2765`, or `pr.` for the PR of the
+working directory.
 `attach=["shot.png#Login"]` becomes
 `attachments=[AttachmentInput(path="shot.png", alt="Login")]`, and
 `repo=` becomes `repository`, which takes a registered repository's

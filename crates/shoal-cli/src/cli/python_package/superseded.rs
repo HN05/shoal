@@ -28,6 +28,17 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         ],
     ),
     (&["approvals", "withdraw"], &["shoal/approvals/withdraw"]),
+    (&["ci", "approve"], &["shoal/ci/approve"]),
+    (
+        &["ci", "cancel"],
+        &["shoal/ci/act_on_run", "shoal/ci/act_on_checks"],
+    ),
+    (&["ci", "ls"], &["shoal/ci/list"]),
+    (
+        &["ci", "rerun"],
+        &["shoal/ci/act_on_run", "shoal/ci/act_on_checks"],
+    ),
+    (&["ci", "run"], &["shoal/ci/start"]),
     (
         &["done"],
         &["shoal/assignments/done", "shoal/assignments/undo_done"],
