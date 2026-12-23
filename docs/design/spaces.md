@@ -212,11 +212,17 @@ The work then passes on the requests:
   checks again that it waits and that the tree still puts its new decider
   above it.
 - Each machine of the hub passes on the requests of its own moved spaces.
-  When a space below the moved one runs on another machine, the moved
-  space's machine waits until the hub lists the space below its new parent,
-  then passes on its own requests and tells the other machines, since each
-  reads the spaces above that one from the hub. The hub holds the message
-  for a machine that is offline.
+  The moved space's machine asks the hub which other machines run a space
+  below it. It never goes by the tree it last learned, which may lack a
+  space started since or a hidden one. When another machine runs one, the
+  moved space's machine waits until the hub lists the space below its new
+  parent, since each machine reads the spaces above from the hub. Then it
+  passes on its own requests and asks each of those machines to pass on
+  theirs. The work stays until each one has answered, so a machine that is
+  offline is asked again at the next try once it is back, however long it
+  was away. Nothing wakes the work when a machine reconnects, so that try
+  comes up to ten minutes later. A message the hub held for it would
+  expire after seven days.
 
 Open threads keep their parties, which `shoal thread forward` changes.
 

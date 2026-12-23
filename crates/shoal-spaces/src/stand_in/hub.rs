@@ -33,6 +33,10 @@ impl Hub for Alone {
         Box::pin(async { Ok(false) })
     }
 
+    fn machines_below<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Member>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
@@ -158,6 +162,10 @@ impl Hub for ListedOn {
 
     fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Alone.below_elsewhere(id)
+    }
+
+    fn machines_below<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Member>>> {
+        Alone.machines_below(id)
     }
 
     fn ensure_parent_elsewhere<'a>(

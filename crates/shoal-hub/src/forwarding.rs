@@ -373,39 +373,6 @@ impl Hub {
         }
     }
 
-    /// The user hears nothing if a held operation expires or fails there,
-    /// since it only keeps that machine in step.
-    pub async fn tell_machine(
-        &self,
-        daemon: &dyn Daemon,
-        machine: &Member,
-        operation: Operation,
-    ) -> Result<()> {
-        let request = Forwarded {
-            unheard: true,
-            ..self
-                .forwarded_to(daemon, machine, operation, Caller::root())
-                .await?
-        };
-        let reply = if self.is_hub(daemon) {
-            let own = self.own_machine(daemon).await?;
-            let routed = self.route_request(daemon, &own, &machine.id, request, Delivery::Queued);
-            Some(routed.await?)
-        } else {
-            let call = Call::Forward {
-                machine: machine.id.clone(),
-                request,
-                delivery: Delivery::Queued,
-            };
-            self.call_or_hold(call).await?
-        };
-        match reply {
-            Some(Reply::Answered(answered)) => answered_body(answered.frames).map(drop),
-            Some(Reply::Queued(_)) | None => Ok(()),
-            Some(reply) => Err(anyhow!("the hub answered with an unexpected {reply:?}")),
-        }
-    }
-
     pub async fn open_duplex(
         &self,
         daemon: &dyn Daemon,

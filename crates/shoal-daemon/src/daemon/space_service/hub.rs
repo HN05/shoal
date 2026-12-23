@@ -54,6 +54,10 @@ impl shoal_spaces::daemon::Hub for Manager {
         Box::pin(self.hub.below_elsewhere(self, id))
     }
 
+    fn machines_below<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Member>>> {
+        Box::pin(self.hub.machines_below(self, id))
+    }
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
@@ -227,14 +231,6 @@ impl shoal_spaces::daemon::Relay for Manager {
 
     fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.hub.fetch_package(self, id, file))
-    }
-
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.hub.tell_machine(self, machine, operation))
     }
 
     fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {

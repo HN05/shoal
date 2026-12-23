@@ -812,6 +812,10 @@ pub trait Hub: Send + Sync {
 
     fn below_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
+    /// The other machines that run a space at or below `id`, as the hub lists
+    /// them now. Fails while the hub cannot be asked.
+    fn machines_below<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Member>>>;
+
     fn ensure_parent_elsewhere<'a>(
         &'a self,
         space: Option<&'a SpaceId>,
@@ -924,12 +928,6 @@ pub trait Relay: Send + Sync {
 
     /// `file` must not exist yet.
     fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>>;
-
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>>;
 
     fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error;
 

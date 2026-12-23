@@ -1,5 +1,8 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -38,14 +41,6 @@ impl Relay for Alone {
         Relay::fetch_package(&Absent, id, file)
     }
 
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>> {
-        Relay::tell_machine(&Absent, machine, operation)
-    }
-
     fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {
         Relay::files_stay_here(&Absent, elsewhere)
     }
@@ -74,7 +69,12 @@ impl Relay for Alone {
 
 pub(crate) type Told = Arc<Mutex<Vec<(String, Operation)>>>;
 
-pub(crate) struct Telling(pub(crate) Told);
+/// Records each operation a machine answers, and answers none while
+/// `offline`.
+pub(crate) struct Telling {
+    pub(crate) told: Told,
+    pub(crate) offline: Arc<AtomicBool>,
+}
 
 impl Relay for Telling {
     fn vouch<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vouched>> {
@@ -93,18 +93,6 @@ impl Relay for Telling {
 
     fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>> {
         Alone.fetch_package(id, file)
-    }
-
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>> {
-        self.0
-            .lock()
-            .unwrap()
-            .push((machine.name.clone(), operation));
-        Box::pin(async { Ok(()) })
     }
 
     fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {
@@ -127,9 +115,16 @@ impl Relay for Telling {
         &'a self,
         machine: &'a Member,
         operation: Operation,
-        caller: &'a Caller,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<Body>> {
-        Alone.ask_machine(machine, operation, caller)
+        let offline = self.offline.load(Ordering::SeqCst);
+        if !offline {
+            (self.told.lock().unwrap()).push((machine.name.clone(), operation));
+        }
+        Box::pin(async move {
+            anyhow::ensure!(!offline, "the machine is offline");
+            Ok(Body::Ok)
+        })
     }
 }
 
@@ -175,14 +170,6 @@ impl Relay for KeepingCheckpoints {
 
     fn fetch_package<'a>(&'a self, id: &'a SpaceId, file: &'a Path) -> BoxFuture<'a, Result<()>> {
         Alone.fetch_package(id, file)
-    }
-
-    fn tell_machine<'a>(
-        &'a self,
-        machine: &'a Member,
-        operation: Operation,
-    ) -> BoxFuture<'a, Result<()>> {
-        Alone.tell_machine(machine, operation)
     }
 
     fn files_stay_here(&self, elsewhere: &str) -> anyhow::Error {

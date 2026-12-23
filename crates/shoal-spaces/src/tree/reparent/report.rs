@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::model::Reparented;
 use crate::notifications::AlertKind;
+use crate::scope::Caller;
 use anyhow::{Context, Result, ensure};
 use backon::ExponentialBuilder;
 use futures_util::future::join_all;
@@ -125,10 +126,8 @@ impl Spaces {
     /// the spaces below that one are read from the hub, so no machine, this
     /// one included, passes on before the hub lists where `id` went.
     async fn pass_on_requests_below(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let machines = match may_reach_elsewhere(&daemon.hub().below_elsewhere(id).await) {
-            true => daemon.machines().other_machines().await,
-            false => Vec::new(),
-        };
+        let machines = (daemon.hub().machines_below(id).await)
+            .context("the hub could not list the machines below")?;
         ensure!(
             machines.is_empty() || daemon.hub().listed(id).await,
             "the hub has not listed where {id} moved"
@@ -152,15 +151,15 @@ fn retries() -> ExponentialBuilder {
         .with_jitter()
 }
 
-/// A failed read may have missed one.
-fn may_reach_elsewhere(below_elsewhere: &anyhow::Result<bool>) -> bool {
-    !matches!(below_elsewhere, Ok(false))
-}
-
+/// Asks rather than leaves the message with the hub, which drops a message
+/// that waits too long for an offline machine.
 async fn tell_moved(daemon: &dyn Daemon, machine: &Member, id: &SpaceId) -> Result<()> {
     let moved = Operation::Approval(ApprovalMethod::PassOnMoved { moved: id.clone() });
-    let told = daemon.relay().tell_machine(machine, moved).await;
-    told.with_context(|| format!("machine {} did not pass them on", machine.name))
+    let told = daemon.relay().ask_machine(machine, moved, Caller::root());
+    let passed = told.await;
+    passed
+        .map(drop)
+        .with_context(|| format!("machine {} did not pass them on", machine.name))
 }
 
 fn told_parties(parties: Vec<Receiver>, by: &SpaceId) -> Vec<Receiver> {

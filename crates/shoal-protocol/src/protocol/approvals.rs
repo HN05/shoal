@@ -109,17 +109,19 @@ impl ApprovalMethod {
 }
 
 impl ApprovalMethod {
-    /// A decision goes to the request's machine, and a move to every
-    /// other machine, waiting for it while it is offline. An action's
+    /// A decision goes to the request's machine, waiting for it while it
+    /// is offline. A move's machine asks again until the machine answers,
+    /// since the hub holds a waiting call for a limited time. An action's
     /// authorization stays with the caller.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::DecideApproval { .. } | Self::PassOnMoved { .. } => Forwarding::Queued,
+            Self::DecideApproval { .. } => Forwarding::Queued,
             Self::ListApprovals { .. }
             | Self::ShowApproval { .. }
             | Self::EscalateApproval { .. }
             | Self::WithdrawApproval { .. }
-            | Self::RequestPush { .. } => Forwarding::Online,
+            | Self::RequestPush { .. }
+            | Self::PassOnMoved { .. } => Forwarding::Online,
             Self::AuthorizeAction { .. }
             | Self::AskToolCall { .. }
             | Self::AuthorizeReach { .. } => Forwarding::Never,

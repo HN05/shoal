@@ -162,7 +162,8 @@ async fn decider_of_request(manager: &Fixture) -> Option<SpaceId> {
 
 #[tokio::test]
 async fn a_move_keeps_the_work_on_its_requests_until_a_start_passes_them_on() {
-    let (manager, [root, middle, leaf, other], told) = joined_with_desk(true, listed(true)).await;
+    let (manager, [root, middle, leaf, other], told) =
+        joined_with_desk(Below::Desk, listed(true)).await;
     held_request(&manager, &leaf.id, &root.id).await;
     let wanted = (manager.spaces.parent_link(&*manager, other.id.clone()))
         .await
@@ -192,7 +193,8 @@ async fn a_move_keeps_the_work_on_its_requests_until_a_start_passes_them_on() {
 
 #[tokio::test]
 async fn a_move_the_hub_has_not_listed_passes_nothing_on_and_keeps_its_work() {
-    let (manager, [root, middle, leaf, other], told) = joined_with_desk(true, listed(false)).await;
+    let (manager, [root, middle, leaf, other], told) =
+        joined_with_desk(Below::Desk, listed(false)).await;
     held_request(&manager, &leaf.id, &root.id).await;
 
     (manager.spaces)
@@ -204,6 +206,42 @@ async fn a_move_the_hub_has_not_listed_passes_nothing_on_and_keeps_its_work() {
     assert_eq!(moves_told(&told), []);
     assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
     assert!(manager.spaces.pass_on_recorded(&*manager).await);
+}
+
+#[tokio::test]
+async fn a_hub_that_cannot_list_the_machines_below_passes_nothing_on_and_keeps_its_work() {
+    let (manager, [root, middle, leaf, other], told) =
+        joined_with_desk(Below::Unreadable, listed(true)).await;
+    held_request(&manager, &leaf.id, &root.id).await;
+
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+
+    assert_eq!(decider_of_request(&manager).await, Some(root.id));
+    assert_eq!(moves_told(&told), []);
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+}
+
+#[tokio::test]
+async fn work_that_an_offline_machine_has_not_run_waits_until_it_answers() {
+    let offline = Arc::new(AtomicBool::new(true));
+    let (manager, [_, middle, _, other], told) =
+        joined_with(Below::Desk, listed(true), offline.clone()).await;
+    (manager.spaces)
+        .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
+        .await
+        .unwrap();
+    assert_eq!(moves_told(&told), []);
+    assert_eq!(waiting(&manager), std::slice::from_ref(&middle.id));
+
+    offline.store(false, Ordering::SeqCst);
+    let left = manager.spaces.pass_on_recorded(&*manager).await;
+
+    assert!(!left);
+    assert_eq!(moves_told(&told), [("desk".to_owned(), middle.id)]);
+    assert!(waiting(&manager).is_empty());
 }
 
 /// Wait for the moves' work to end, as the loop that `retries` paces runs
@@ -229,7 +267,8 @@ fn keep_passing_on(manager: &Fixture, retries: ExponentialBuilder) -> tokio::tas
 #[tokio::test]
 async fn kept_work_runs_again_after_a_delay_once_the_hub_lists_the_move() {
     let hub_lists = listed(false);
-    let (manager, [_, middle, _, other], told) = joined_with_desk(true, hub_lists.clone()).await;
+    let (manager, [_, middle, _, other], told) =
+        joined_with_desk(Below::Desk, hub_lists.clone()).await;
     (manager.spaces)
         .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
         .await
@@ -249,7 +288,8 @@ async fn kept_work_runs_again_after_a_delay_once_the_hub_lists_the_move() {
 #[tokio::test]
 async fn a_wake_runs_kept_work_before_its_delay_ends() {
     let hub_lists = listed(false);
-    let (manager, [_, middle, _, other], told) = joined_with_desk(true, hub_lists.clone()).await;
+    let (manager, [_, middle, _, other], told) =
+        joined_with_desk(Below::Desk, hub_lists.clone()).await;
     let hourly = ExponentialBuilder::new().with_min_delay(Duration::from_secs(60 * 60));
     let passing = keep_passing_on(&manager, hourly);
     (manager.spaces)
@@ -281,7 +321,8 @@ async fn asked(listing: &Listing, times: usize) {
 #[tokio::test]
 async fn a_wake_starts_the_delay_of_kept_work_over() {
     let hub_lists = listed(false);
-    let (manager, [_, middle, _, other], _) = joined_with_desk(true, hub_lists.clone()).await;
+    let (manager, [_, middle, _, other], _) =
+        joined_with_desk(Below::Desk, hub_lists.clone()).await;
     // A first delay of 20 ms, then one of an hour.
     let growing = ExponentialBuilder::new()
         .with_min_delay(Duration::from_millis(20))
@@ -411,8 +452,16 @@ async fn a_space_moved_out_survives_its_old_parent_s_removal() {
 struct Far {
     far: SpaceRef,
     refused: Arc<Mutex<Option<SpaceId>>>,
-    below: bool,
+    below: Below,
     listed: Arc<Listing>,
+}
+
+/// Where the hub lists the spaces below the moved one.
+#[derive(Clone, Copy)]
+enum Below {
+    Here,
+    Desk,
+    Unreadable,
 }
 
 impl Far {
@@ -442,8 +491,19 @@ impl Hub for Far {
     }
 
     fn below_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        let below = self.below;
+        let below = matches!(self.below, Below::Desk);
         Box::pin(async move { Ok(below) })
+    }
+
+    fn machines_below<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Vec<Member>>> {
+        let below = self.below;
+        Box::pin(async move {
+            match below {
+                Below::Here => Ok(Vec::new()),
+                Below::Desk => Ok(vec![Desk::member()]),
+                Below::Unreadable => anyhow::bail!("the hub link is down"),
+            }
+        })
     }
 
     fn ensure_parent_elsewhere<'a>(
@@ -576,7 +636,7 @@ async fn with_far(
         supplied.hub = Box::new(Far {
             far: Far::far(),
             refused: held.clone(),
-            below: false,
+            below: Below::Here,
             listed: listed(true),
         });
     })
@@ -660,7 +720,15 @@ fn listed(lists: bool) -> Arc<Listing> {
     })
 }
 
-async fn joined_with_desk(below: bool, listed: Arc<Listing>) -> (Fixture, [Workspace; 4], Told) {
+async fn joined_with_desk(below: Below, listed: Arc<Listing>) -> (Fixture, [Workspace; 4], Told) {
+    joined_with(below, listed, Arc::default()).await
+}
+
+async fn joined_with(
+    below: Below,
+    listed: Arc<Listing>,
+    offline: Arc<AtomicBool>,
+) -> (Fixture, [Workspace; 4], Told) {
     let told = Told::default();
     let telling = told.clone();
     let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
@@ -672,7 +740,10 @@ async fn joined_with_desk(below: bool, listed: Arc<Listing>) -> (Fixture, [Works
             listed: listed.clone(),
         });
         supplied.machines = Box::new(Desk);
-        supplied.relay = Box::new(Telling(telling.clone()));
+        supplied.relay = Box::new(Telling {
+            told: telling.clone(),
+            offline: offline.clone(),
+        });
     })
     .await;
     let spaces = tree(&manager).await;
@@ -692,7 +763,7 @@ fn moves_told(told: &Told) -> Vec<(String, SpaceId)> {
 
 #[tokio::test]
 async fn a_move_with_a_space_below_it_elsewhere_tells_the_other_machines() {
-    let (manager, [_, middle, _, other], told) = joined_with_desk(true, listed(true)).await;
+    let (manager, [_, middle, _, other], told) = joined_with_desk(Below::Desk, listed(true)).await;
 
     (manager.spaces)
         .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
@@ -704,7 +775,7 @@ async fn a_move_with_a_space_below_it_elsewhere_tells_the_other_machines() {
 
 #[tokio::test]
 async fn a_move_with_nothing_below_it_elsewhere_tells_no_machine() {
-    let (manager, [_, middle, _, other], told) = joined_with_desk(false, listed(true)).await;
+    let (manager, [_, middle, _, other], told) = joined_with_desk(Below::Here, listed(true)).await;
 
     (manager.spaces)
         .reparent(&*manager, &middle.id, &other.id, &SpaceId::root())
