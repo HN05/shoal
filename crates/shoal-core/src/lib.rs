@@ -20,6 +20,7 @@ pub mod env;
 pub mod executable_link;
 pub mod execution;
 pub mod fetched_copies;
+pub mod file_copies;
 pub mod fsutil;
 mod happy;
 pub mod hooks;

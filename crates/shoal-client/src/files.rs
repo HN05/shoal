@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{io::Write, path::PathBuf};
 
 use anyhow::Result;
 use shoal_protocol::files::{AttachedFile, FetchedDirectory, NewFile, UploadSource};
@@ -22,6 +22,28 @@ pub fn record(space: SpaceSelector, id: i64) -> PreparedPages<AttachedFile> {
 
 pub fn add(space: SpaceSelector, files: Vec<NewFile>) -> PreparedPages<AttachedFile> {
     PreparedPages::new(FileMethod::AddFiles { space, files })
+}
+
+/// The records of the files of `space` that `names` and `ids` select, or
+/// all of them. Files chosen only by record come one by one, so a caller
+/// that may read them, such as a thread's reader for its posted files,
+/// needs no listing of the space.
+pub async fn selected(
+    daemon: &impl Daemon,
+    space: SpaceSelector,
+    names: &[String],
+    ids: &[i64],
+) -> Result<Vec<AttachedFile>> {
+    if names.is_empty() && !ids.is_empty() {
+        let mut files = Vec::with_capacity(ids.len());
+        for &id in ids {
+            files.extend(record(space.clone(), id).send(daemon).await?);
+        }
+        return Ok(files);
+    }
+    let files = list(space).send(daemon).await?;
+    let selected = shoal_protocol::files::selected(&files, names, ids)?;
+    Ok(selected.into_iter().cloned().collect())
 }
 
 /// Attach to `to` copies of the files of `space` that `names` and `ids`
@@ -128,6 +150,14 @@ impl FileRead {
             Body::FileBytes(bytes) => bytes.bytes(),
             body => Err(body.unexpected("FileBytes")),
         }
+    }
+
+    /// Write every byte the read brings to `out`.
+    pub async fn write_to(mut self, out: &mut impl Write) -> Result<()> {
+        while let Some(bytes) = self.next().await? {
+            out.write_all(&bytes)?;
+        }
+        Ok(())
     }
 
     pub async fn to_end(mut self) -> Result<Vec<u8>> {

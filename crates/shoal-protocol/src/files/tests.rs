@@ -1,25 +1,5 @@
 use super::*;
-
-fn file(id: i64, name: &str) -> AttachedFile {
-    AttachedFile {
-        id,
-        space: AttachedTo {
-            id: "w".into(),
-            name: "audit".into(),
-        },
-        source: FileSource::Result,
-        name: name.into(),
-        title: None,
-        copy: KeptCopy::Elsewhere {
-            machine: "fedora".into(),
-        },
-        bytes: 1,
-        created_at: crate::time::UnixTime::from_seconds(0),
-        attached_by: Attacher::User,
-        session: None,
-        expires_at: None,
-    }
-}
+use crate::test_support::elsewhere_file as file;
 
 fn ids(selected: &[&AttachedFile]) -> Vec<i64> {
     selected.iter().map(|file| file.id).collect()

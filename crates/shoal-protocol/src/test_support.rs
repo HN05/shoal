@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::files::{AttachedFile, AttachedTo, Attacher, FileSource, KeptCopy};
 use crate::model::{Completion, Space, Workspace};
 use crate::progress::StepNumber;
 
@@ -11,6 +12,28 @@ pub mod pins;
 pub mod pressure;
 pub mod references;
 pub mod states;
+
+/// The record of the file `id`, named `name`, that another machine keeps.
+pub fn elsewhere_file(id: i64, name: &str) -> AttachedFile {
+    AttachedFile {
+        id,
+        space: AttachedTo {
+            id: "w".into(),
+            name: "audit".into(),
+        },
+        source: FileSource::Result,
+        name: name.into(),
+        title: None,
+        copy: KeptCopy::Elsewhere {
+            machine: "fedora".into(),
+        },
+        bytes: 1,
+        created_at: crate::time::UnixTime::from_seconds(0),
+        attached_by: Attacher::User,
+        session: None,
+        expires_at: None,
+    }
+}
 
 pub fn step_number(number: usize) -> StepNumber {
     number.to_string().parse().unwrap()

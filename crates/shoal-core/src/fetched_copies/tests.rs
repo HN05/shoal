@@ -1,10 +1,11 @@
 use std::{
     fs::File,
+    io::Write as _,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
 
-use super::{FETCHING, is_as_fetched, stamp};
+use super::{FETCHING, Fetching, is_as_fetched, stamp};
 
 fn fetched(temp: &Path) -> PathBuf {
     let directory = temp.join("7");
@@ -58,4 +59,19 @@ fn a_fetch_writing_again_beside_the_copy_is_unfinished() {
     let copy = fetched(temp.path());
     std::fs::write(copy.with_file_name(FETCHING), "<ht").unwrap();
     assert!(!is_as_fetched(copy.parent().unwrap()).unwrap());
+}
+
+#[test]
+fn a_fetch_reads_as_fetched_only_once_it_finishes() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = shoal_protocol::test_support::elsewhere_file(7, "reports/chart.html");
+    let mut fetching = Fetching::create(temp.path(), &file).unwrap();
+    fetching.write_all(b"<html>").unwrap();
+    let directory = temp.path().join("7");
+    assert!(!is_as_fetched(&directory).unwrap());
+
+    let copy = fetching.finish().unwrap();
+
+    assert_eq!(copy, directory.join("chart.html"));
+    assert!(is_as_fetched(&directory).unwrap());
 }
