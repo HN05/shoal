@@ -1265,6 +1265,82 @@
         ],
         "type": "object"
       },
+      "Author": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "$ref": "#/components/schemas/Agent"
+              },
+              "by": {
+                "const": "reviewer",
+                "type": "string"
+              },
+              "space": {
+                "$ref": "#/components/schemas/ThreadSpace"
+              }
+            },
+            "required": [
+              "by",
+              "space",
+              "agent"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "by": {
+                "const": "user",
+                "type": "string"
+              }
+            },
+            "required": [
+              "by"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "by": {
+                "const": "space",
+                "type": "string"
+              },
+              "space": {
+                "$ref": "#/components/schemas/ThreadSpace"
+              }
+            },
+            "required": [
+              "by",
+              "space"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Someone's review on the PR's forge, which Shoal imported; `user`\nwhen `login` is the user's own.",
+            "properties": {
+              "by": {
+                "const": "forge",
+                "type": "string"
+              },
+              "login": {
+                "type": "string"
+              },
+              "user": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "by",
+              "login"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Availability": {
         "enum": [
           "always_on",
@@ -2671,6 +2747,63 @@
       },
       "CommitId": {
         "type": "string"
+      },
+      "CommitPart": {
+        "additionalProperties": false,
+        "description": "What a review of one commit of a series records of it, beside the\ncommit and its parent, which are the review's head and base.",
+        "properties": {
+          "base": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ],
+            "description": "The commit the series starts from."
+          },
+          "count": {
+            "description": "How many commits the request sent to review.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lead": {
+            "description": "The first review of the request's series, which names the series.",
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "patch_id": {
+            "description": "The ID of the commit's changes, which a later version of the series\nkeeps where the commit is unchanged.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Where the commit is among those the request sent to review, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ],
+            "description": "The commit the series ends at, which the request asked to review."
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "series",
+          "base",
+          "lead",
+          "position",
+          "count",
+          "subject",
+          "patch_id"
+        ],
+        "type": "object"
       },
       "Completion": {
         "properties": {
@@ -5719,6 +5852,38 @@
           "birth"
         ],
         "type": "object"
+      },
+      "Influence": {
+        "description": "One influence on a reviewer: how, by which space, when, and whether the\nuser vouched for the review over it.",
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ThreadSpace"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InfluenceKind"
+          },
+          "vouched": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
+      "InfluenceKind": {
+        "enum": [
+          "message",
+          "task",
+          "conversion",
+          "permissions"
+        ],
+        "type": "string"
       },
       "InheritedRank": {
         "description": "The work an entry took part of its rank from. `from` is its space's\nnumber, or a queued launch's name.",
@@ -10475,6 +10640,62 @@
         ],
         "type": "object"
       },
+      "Publication": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Shoal began posting it on `url` and recorded no outcome yet, as\nwhen the daemon stopped meanwhile, so the forge may hold it.",
+            "properties": {
+              "publication": {
+                "const": "sending",
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publication",
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "publication": {
+                "const": "published",
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "publication",
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "publication": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "publication",
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "PublishedPort": {
         "properties": {
           "protocol": {
@@ -11793,6 +12014,127 @@
         ],
         "type": "string"
       },
+      "Review": {
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/Author"
+          },
+          "base": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "ended_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "influences": {
+            "description": "How parties other than the user steered its reviewer while it was\npending, or while its findings were open.",
+            "items": {
+              "$ref": "#/components/schemas/Influence"
+            },
+            "type": "array"
+          },
+          "number": {
+            "description": "Its number among the workspace's reviews, from 1, which\n`s3/review2` selects.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "outdated": {
+            "description": "Whether the workspace's HEAD has moved past the reviewed commit;\nabsent when HEAD was not read. Never stored.",
+            "type": "boolean"
+          },
+          "part": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitPart"
+              }
+            ],
+            "description": "The commit of a series it reviews on its own, under `[review] unit =\n\"commit\"`; none for a review of a whole change."
+          },
+          "published": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Publication"
+              }
+            ],
+            "description": "What publishing it to its PR did."
+          },
+          "reopened": {
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ReviewTarget"
+          },
+          "threads": {
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "type": "array"
+          },
+          "verdict": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              }
+            ]
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "workspace_number": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceNumber"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "workspace_id",
+          "workspace",
+          "target",
+          "author",
+          "state",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "ReviewEvent": {
         "properties": {
           "kind": {
@@ -11897,6 +12239,53 @@
           "unresolved"
         ],
         "type": "object"
+      },
+      "ReviewTarget": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "workspace",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/components/schemas/BranchName"
+              },
+              "head": {
+                "$ref": "#/components/schemas/BranchName"
+              },
+              "kind": {
+                "const": "pr",
+                "type": "string"
+              },
+              "publish": {
+                "description": "Whether the review publishes itself to the PR once finished, as\none a trigger started does.",
+                "type": "boolean"
+              },
+              "url": {
+                "$ref": "#/components/schemas/ItemRef"
+              }
+            },
+            "required": [
+              "kind",
+              "url",
+              "head",
+              "base",
+              "publish"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ReviewVerdict": {
         "enum": [
@@ -14705,6 +15094,14 @@
         ],
         "description": "A setting's value: as written, `{ env = \"<variable>\" }` or\n`{ cmd = [\"<program>\", ...] }`, which `on` runs on the machine of the hub\nit names."
       },
+      "Verdict": {
+        "enum": [
+          "approve",
+          "comment",
+          "request_changes"
+        ],
+        "type": "string"
+      },
       "WaitingJob": {
         "properties": {
           "handle": {
@@ -15288,7 +15685,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.22"
+    "version": "0.23"
   },
   "methods": [
     {
@@ -19595,6 +19992,191 @@
       },
       "x-shoal-client": "shoal_client::ci::approve",
       "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Reviews, newest first: of the workspace `space` names, of the PRs a\nchat links in workspaces the caller reads, or of the workspaces of the\nregistered repository `repository` names, such as `r3`; without either,\nof the space the client's working directory is in, else of all.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The review `review` names, such as `s12/review3`, else the latest of\nthe workspace `space` names, else of the client's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::show",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The caller's pending reviews, oldest first, of every machine that runs\na space it sees.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/pending",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::pending",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Wait until the review `review` names, else the latest of the workspace\n`space` names or of the client's own, ends; that review then.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/reviews/await",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      },
+      "x-shoal-client": "shoal_client::reviews::await_ended",
+      "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [
           "not_found",

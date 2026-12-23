@@ -98,26 +98,34 @@ async fn outside_repositories<D: Daemon>(
     Ok(space.is_some_and(|space| space.worktree().is_none() && space.repository_id().is_none()))
 }
 
-/// The registered repository `named` names, by its selector, such as `r3`,
-/// a current one, such as `r.`, its name or its path, with its origin.
+/// The registered repository `named` names, as [`repository_selector`]
+/// takes it, with its origin.
 async fn registered<D: Daemon>(
     context: &Context<D>,
     named: &str,
     origins: &Origins,
 ) -> anyhow::Result<Option<(Repository, String)>> {
-    let selector = match Current::parse(named) {
-        Some(current) => {
-            let current = current.map_err(|refusal| invalid(refusal.to_string()))?;
-            let resolved = resolved(context, current).await?;
-            let Entity::Repository { id, .. } = resolved.entity else {
-                let entity = resolved.selector;
-                let message = format!("`{named}` names {entity}, where a repository belongs");
-                return Err(invalid(message));
-            };
-            repository::Selector::Id(id)
-        }
-        None => repository::named_in(named.to_owned(), context.directory())?,
-    };
+    let selector = repository_selector(context, named).await?;
     let repos = repositories::list(&context.daemon).await?;
     item_targets::registered_origin(&repos, named, selector, origins).await
+}
+
+/// The registered repository `named` names: by its selector, such as `r3`,
+/// a current one, such as `r.`, its name or its path in the client's
+/// working directory.
+pub(crate) async fn repository_selector<D: Daemon>(
+    context: &Context<D>,
+    named: &str,
+) -> anyhow::Result<repository::Selector> {
+    let Some(current) = Current::parse(named) else {
+        return repository::named_in(named.to_owned(), context.directory());
+    };
+    let current = current.map_err(|refusal| invalid(refusal.to_string()))?;
+    let resolved = resolved(context, current).await?;
+    let Entity::Repository { id, .. } = resolved.entity else {
+        let entity = resolved.selector;
+        let message = format!("`{named}` names {entity}, where a repository belongs");
+        return Err(invalid(message));
+    };
+    Ok(repository::Selector::Id(id))
 }

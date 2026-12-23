@@ -14,6 +14,7 @@ pub mod leases;
 mod links;
 pub mod progress;
 pub mod prs;
+pub mod reviews;
 mod selectors;
 pub mod sleep;
 pub mod spaces;
@@ -86,6 +87,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<ci::acting::ActOnRun>();
     visit.method::<ci::acting::ActOnChecks>();
     visit.method::<ci::acting::Approve>();
+    visit.method::<reviews::List>();
+    visit.method::<reviews::Show>();
+    visit.method::<reviews::Pending>();
+    visit.method::<reviews::Await>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

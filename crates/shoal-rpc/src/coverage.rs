@@ -501,13 +501,13 @@ coverage! {
     }
     Review(ReviewMethod) {
         RequestReview => Planned,
-        PendingReviews => Planned,
+        PendingReviews => Exposed(&["shoal/reviews/pending"]),
         SubmitReview => Planned,
         CancelReview => Planned,
         PublishReview => Planned,
-        ListReviews => Planned,
-        ShowReview => Planned,
-        AwaitReview => Planned,
+        ListReviews => Exposed(&["shoal/reviews/list"]),
+        ShowReview => Exposed(&["shoal/reviews/show"]),
+        AwaitReview => Exposed(&["shoal/reviews/await"]),
         VouchReview => Planned,
     }
     Approval(ApprovalMethod) {

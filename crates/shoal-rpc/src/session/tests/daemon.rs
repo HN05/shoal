@@ -10,6 +10,7 @@ use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
 use super::*;
 
 mod ci;
+mod reviews;
 
 struct Fixture {
     daemon: TestDaemon,

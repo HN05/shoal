@@ -12,6 +12,7 @@ use shoal_protocol::{
         },
     },
     progress::{Blocker, NamedBlocker},
+    protocol::{ErrorCode, RemoteError},
     references::WrittenIn,
     space_names::SpaceSelector,
 };
@@ -24,7 +25,7 @@ use crate::{
 
 mod targets;
 
-pub(crate) use targets::repo_target;
+pub(crate) use targets::{repo_target, repository_selector};
 
 /// What `current` names from the client's working directory and scope.
 pub(crate) async fn resolved<D: Daemon>(
@@ -84,6 +85,24 @@ pub(crate) fn invalid(message: String) -> anyhow::Error {
         message,
     }
     .into()
+}
+
+/// The space the client's working directory is in, else its scope's, if
+/// any.
+pub(crate) async fn here<D: Daemon>(context: &Context<D>) -> anyhow::Result<Option<SpaceSelector>> {
+    match resolved(context, Current::Space).await {
+        Ok(resolved) => Ok(match resolved.entity {
+            Entity::Space { id, .. } => Some(SpaceSelector::Id(id)),
+            _ => None,
+        }),
+        Err(error) if names_nothing(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether `error` is the daemon's answer that a selector names nothing.
+fn names_nothing(error: &anyhow::Error) -> bool {
+    (error.downcast_ref::<RemoteError>()).is_some_and(|remote| remote.code == ErrorCode::NotFound)
 }
 
 /// [`space`] of `selector`, else the caller's own space: its scope's, or
