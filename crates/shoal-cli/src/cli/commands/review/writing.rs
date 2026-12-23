@@ -4,14 +4,13 @@ use crate::cli::{
     context::CommandContext,
     leaf::{Effect, LeafCommand},
 };
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 use super::super::items::content::read_body;
 use crate::cli::args::BodyArgs;
 use crate::cli::ui;
 use crate::client::reviews;
-use crate::{cli::context::Context, reviews::Review};
-use shoal_ids::space_ids::SpaceId;
+use crate::{cli::context::Context, reviews::pending};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for ReviewSubmitArgs {
@@ -44,44 +43,18 @@ pub(super) async fn submit(
     Ok(0)
 }
 
-/// The space this runs in when the caller has a pending review of it, which
-/// a submit without a space submits before the caller's only one, or when
-/// the submit `approves` and the caller has no pending review, which an
-/// approval of that space starts.
+/// The space this runs in where [`pending::submits_here`] submits its
+/// review.
 async fn pending_here(ctx: &Context, approves: bool) -> Result<Option<SpaceSelector>> {
     let Some(SpaceSelector::Id(here)) = ui::space_here(ctx).await? else {
         return Ok(None);
     };
-    let pending = reviews::pending().send(&ctx.paths).await?;
-    Ok(submits_here(&pending, &here, approves).then_some(SpaceSelector::Id(here)))
+    let reviews = reviews::pending().send(&ctx.paths).await?;
+    let submits = pending::submits_here(&reviews, &here, approves);
+    Ok(submits.then_some(SpaceSelector::Id(here)))
 }
 
-fn submits_here(pending: &[Review], here: &SpaceId, approves: bool) -> bool {
-    let reviewed = pending.iter().any(|review| review.workspace_id == *here);
-    reviewed || (approves && pending.is_empty())
-}
-
-/// The workspace of the caller's only pending review, which a cancel
-/// outside every space drops there, on the machine that keeps it; none
-/// without one.
 pub(super) async fn only_pending(ctx: &Context) -> Result<Option<SpaceSelector>> {
-    let pending = reviews::pending().send(&ctx.paths).await?;
-    match pending.as_slice() {
-        [] => Ok(None),
-        [review] => Ok(Some(SpaceSelector::Id(review.workspace_id.clone()))),
-        several => bail!(
-            "you have pending reviews of {}; name the one to cancel",
-            names(several)
-        ),
-    }
+    let reviews = reviews::pending().send(&ctx.paths).await?;
+    Ok(pending::only_pending(&reviews)?)
 }
-
-fn names(reviews: &[Review]) -> String {
-    (reviews.iter())
-        .map(|review| format!("{} ({})", review.workspace, review.selector()))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-#[cfg(test)]
-mod tests;
