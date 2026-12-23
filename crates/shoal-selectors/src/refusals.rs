@@ -75,6 +75,14 @@ pub enum Refusal {
         kind: Option<Kind>,
         word: String,
     },
+    /// A word after a property, which nothing follows, or after a group
+    /// of properties that holds none of that name.
+    Beyond {
+        text: String,
+        after: String,
+        word: String,
+        held: Vec<Property>,
+    },
     /// A word after a section that names no entry of it.
     Entry {
         text: String,
@@ -131,6 +139,25 @@ impl fmt::Display for Refusal {
                     article(kind.noun()),
                     members(*kind)
                 ),
+            },
+            Self::Beyond {
+                text,
+                after,
+                word,
+                held,
+            } => match held.as_slice() {
+                [] => write!(
+                    f,
+                    "`{text}`: `{after}` is a property, which no `{word}` follows; end the path at `{after}`"
+                ),
+                held => {
+                    let held: Vec<String> = held.iter().map(|property| property.path()).collect();
+                    write!(
+                        f,
+                        "`{text}`: `{after}` holds no `{word}`; it holds {}",
+                        alternatives(&held)
+                    )
+                }
             },
             Self::Entry {
                 text,
@@ -310,6 +337,7 @@ fn members(kind: Kind) -> String {
             .map(|section| section.word().to_owned()),
     );
     held.extend(kind.steps().iter().map(|step| step.prefix().to_owned()));
+    held.extend(kind.children().map(|_| "..".to_owned()));
     alternatives(&held)
 }
 

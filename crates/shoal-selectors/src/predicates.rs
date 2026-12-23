@@ -222,11 +222,6 @@ impl Op {
             Self::Ge => Self::Le,
         }
     }
-
-    /// Whether it orders values rather than tests them for equality.
-    const fn orders(self) -> bool {
-        !matches!(self, Self::Eq | Self::Ne)
-    }
 }
 
 /// The units a size takes, largest first.
@@ -242,6 +237,38 @@ const BYTE_UNITS: [(&str, u64); 10] = [
     ("KB", 1_000),
     ("B", 1),
 ];
+
+impl Type {
+    /// The operators that compare its values.
+    pub const fn operators(self) -> &'static [Op] {
+        match self {
+            Self::Number | Self::Bytes => &[Op::Eq, Op::Ne, Op::Lt, Op::Le, Op::Gt, Op::Ge],
+            Self::Text | Self::Bool => &[Op::Eq, Op::Ne],
+        }
+    }
+
+    /// The units its literals take, largest first; none for a type whose
+    /// literals have none.
+    pub fn units(self) -> Vec<&'static str> {
+        match self {
+            Self::Bytes => BYTE_UNITS.iter().map(|(name, _)| *name).collect(),
+            Self::Text | Self::Number | Self::Bool => Vec::new(),
+        }
+    }
+}
+
+impl Property {
+    /// A comparison it takes in a condition, such as `memory/free<10GiB`.
+    pub fn comparison(self) -> String {
+        let (op, value) = match self.value_type() {
+            Type::Text => (Op::Eq, "\"text\""),
+            Type::Number => (Op::Lt, "80"),
+            Type::Bytes => (Op::Lt, "10GiB"),
+            Type::Bool => (Op::Eq, "true"),
+        };
+        format!("{self}{}{value}", op.symbol())
+    }
+}
 
 impl Value {
     pub const fn value_type(&self) -> Type {

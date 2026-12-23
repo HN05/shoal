@@ -54,7 +54,9 @@ impl Path {
             return Err(Refusal::Memberless(text.to_owned()));
         }
         let head = segments[..at].join("/");
-        let entities = match Current::parse(&head) {
+        // Only a word alone is a current entity: `s3/..` steps up from one.
+        let current = (at == 1).then(|| Current::parse(&head)).flatten();
+        let entities = match current {
             Some(current) => Entities::Current(current?),
             None => Entities::Query(Query::parse(&head)?),
         };
@@ -143,10 +145,29 @@ impl Member {
             .filter(held)
             .map(Self::Property)
             .collect();
-        match properties.is_empty() {
-            true => Err(refused(&words.join("/"))),
-            false => Ok(properties),
+        if !properties.is_empty() {
+            return Ok(properties);
         }
+        // The longest start of the words that names something is the last
+        // valid step, and the word after it the invalid one.
+        let started = (1..words.len()).rev().find_map(|end| {
+            let named: Vec<Property> = (Property::under(&words[..end]).into_iter())
+                .filter(held)
+                .collect();
+            (!named.is_empty()).then_some((end, named))
+        });
+        Err(match started {
+            None => refused(first),
+            Some((end, named)) => Refusal::Beyond {
+                text: text.to_owned(),
+                after: words[..end].join("/"),
+                word: words[end].to_owned(),
+                held: match named.as_slice() {
+                    [only] if only.words() == &words[..end] => Vec::new(),
+                    _ => named,
+                },
+            },
+        })
     }
 
     pub fn held_by(&self, kind: Kind) -> bool {
@@ -169,7 +190,7 @@ impl Member {
 
 /// Whether `segment` starts the members of a path: a word that names no
 /// kind, such as `name` or `progress`.
-fn names_member(segment: &str) -> bool {
+pub(crate) fn names_member(segment: &str) -> bool {
     !segment.is_empty()
         && segment.bytes().all(|byte| byte.is_ascii_lowercase())
         && Kind::of_prefix(segment).is_none()
@@ -204,7 +225,7 @@ fn routes(text: &str) -> Result<Vec<Vec<&str>>, Refusal> {
 
 /// Whether `segment` names a section whose entries the rest of a path
 /// names whole, as `files` does in `s12/files/a,b.txt`.
-fn opens_entry(segment: &str) -> bool {
+pub(crate) fn opens_entry(segment: &str) -> bool {
     names_member(segment)
         && Section::of_word(segment).is_some_and(|section| section.entries().is_some())
 }

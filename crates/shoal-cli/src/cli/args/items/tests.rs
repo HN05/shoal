@@ -111,7 +111,7 @@ fn view_shows_paths_through_other_kinds_sets_sections_and_properties() {
     assert!(refused.contains("a space holds no `progres`"), "{refused}");
     let refused = view.word("r12/labels/bug").unwrap_err().to_string();
     assert!(
-        refused.contains("a repository holds no `labels/bug`"),
+        refused.contains("a repository holds no `labels`"),
         "{refused}"
     );
     let refused = view.word("s:-done[priority>80]").unwrap_err().to_string();

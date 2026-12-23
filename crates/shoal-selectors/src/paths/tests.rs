@@ -25,6 +25,9 @@ fn a_member_follows_entities_one_entity_or_the_current_one() {
     assert_eq!(path.member, Some(Member::Property(Property::MemoryFree)));
     assert_eq!(parsed("s12/progress"), ["s12/progress"]);
     assert_eq!(parsed("./name"), ["./name"]);
+    assert_eq!(parsed("s3/.."), ["s3/.."]);
+    assert_eq!(parsed("s3/../name"), ["s3/../name"]);
+    assert_eq!(parsed("../name"), ["../name"]);
     assert_eq!(
         parsed("m:online/s[priority>80 & !done]/pr:failing"),
         ["m:online/s[priority>80 & !done]/pr:failing"]
@@ -39,10 +42,7 @@ fn a_group_names_each_property_below_it() {
 #[test]
 fn a_member_its_kind_lacks_is_refused_naming_what_it_holds() {
     let message = refused("m/disk/free,total");
-    assert!(
-        message.contains("a machine holds no `disk/free`"),
-        "{message}"
-    );
+    assert!(message.contains("a machine holds no `disk`"), "{message}");
     assert!(message.contains("memory/free"), "{message}");
     assert!(message.contains("usage"), "{message}");
     let message = refused("pr42/progress");
@@ -54,6 +54,18 @@ fn a_member_its_kind_lacks_is_refused_naming_what_it_holds() {
     );
     let message = refused("s3/space");
     assert!(message.contains("say `s3/s`"), "{message}");
+}
+
+#[test]
+fn a_word_after_a_property_or_its_group_is_the_step_refused() {
+    let message = refused("m/name/s");
+    assert!(message.contains("`name` is a property"), "{message}");
+    assert!(message.contains("no `s` follows"), "{message}");
+    let message = refused("m2/memory/used");
+    assert!(
+        message.contains("`memory` holds no `used`; it holds memory/free"),
+        "{message}"
+    );
 }
 
 #[test]

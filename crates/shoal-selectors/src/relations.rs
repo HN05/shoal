@@ -156,6 +156,23 @@ impl Relation {
             .find(|relation| relation.step() == (from, to))
     }
 
+    /// Whether Shoal keeps records of the step's members, without which
+    /// the step is refused whatever the entity.
+    pub const fn recorded(self) -> bool {
+        !matches!(
+            self,
+            Self::ClosingPrs
+                | Self::ClosedIssues
+                | Self::ReviewThreads
+                | Self::RunMachines
+                | Self::RepositoryAlerts
+                | Self::IssueAlerts
+                | Self::PrAlerts
+                | Self::RunAlerts
+                | Self::ThreadAlerts
+        )
+    }
+
     pub fn default_filters(self) -> Option<Filters> {
         match self {
             Self::RepositoryPrs | Self::RepositoryIssues => Some(Filters::any(&[Filter::Open])),
@@ -177,9 +194,11 @@ impl Kind {
         }
     }
 
+    /// The kinds a step from it leads to, but those whose records Shoal
+    /// does not keep yet.
     pub fn steps(self) -> Vec<Self> {
         (Relation::ALL.into_iter())
-            .filter(|relation| relation.step().0 == self)
+            .filter(|relation| relation.step().0 == self && relation.recorded())
             .map(|relation| relation.step().1)
             .collect()
     }

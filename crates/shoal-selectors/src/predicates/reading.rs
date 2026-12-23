@@ -189,7 +189,7 @@ impl Reading<'_> {
             other => Err(self.refused(format!(
                 "`{word}` is {}, which needs a comparison, as in {}",
                 described(other),
-                example(property)
+                property.comparison()
             ))),
         }
     }
@@ -235,16 +235,16 @@ impl Reading<'_> {
             return Err(self.refused(match (wanted, given) {
                 (Type::Bytes, Type::Number) => format!(
                     "`{property}` is a size, so its value takes a unit, as in {}",
-                    example(property)
+                    property.comparison()
                 ),
                 _ => format!(
                     "`{property}` is {}, which compares with no {given}, as in {}",
                     described(wanted),
-                    example(property)
+                    property.comparison()
                 ),
             }));
         }
-        if op.orders() && matches!(wanted, Type::Text | Type::Bool) {
+        if !wanted.operators().contains(&op) {
             return Err(self.refused(format!(
                 "`{property}` is {}, which compares only with = and !=",
                 described(wanted)
@@ -295,10 +295,9 @@ impl Reading<'_> {
             };
         }
         let Some((_, size)) = BYTE_UNITS.iter().find(|(name, _)| *name == unit) else {
-            let units: Vec<&str> = BYTE_UNITS.iter().map(|(name, _)| *name).collect();
             return Err(self.refused(format!(
                 "`{quantity}` has no unit a size takes: use {}",
-                units.join(", ")
+                Type::Bytes.units().join(", ")
             )));
         };
         let bytes = whole.checked_mul(*size).ok_or_else(malformed)?;
@@ -337,19 +336,4 @@ fn described(of: Type) -> &'static str {
         Type::Bytes => "a size",
         Type::Bool => "yes or no",
     }
-}
-
-/// A comparison `property` takes, for a refusal to show.
-fn example(property: Property) -> String {
-    let value = match property.value_type() {
-        Type::Text => "\"text\"",
-        Type::Number => "80",
-        Type::Bytes => "10GiB",
-        Type::Bool => "true",
-    };
-    let op = match property.value_type() {
-        Type::Number | Type::Bytes => "<",
-        Type::Text | Type::Bool => "=",
-    };
-    format!("{property}{op}{value}")
 }
