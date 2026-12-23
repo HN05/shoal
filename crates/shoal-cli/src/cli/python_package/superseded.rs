@@ -46,6 +46,13 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["edits"], &["shoal/edits/list"]),
     (&["edits", "claim"], &["shoal/edits/claim"]),
     (&["edits", "unclaim"], &["shoal/edits/unclaim"]),
+    (&["files"], &["shoal/files/list"]),
+    (
+        &["files", "add"],
+        &["shoal/files/add", "shoal/files/add_from"],
+    ),
+    (&["files", "cp"], &["shoal/files/copy"]),
+    (&["files", "rm"], &["shoal/files/remove"]),
     (&["history", "sim"], &["shoal/leases/simulator_history"]),
     (&["issue", "close"], &["shoal/items/close"]),
     (

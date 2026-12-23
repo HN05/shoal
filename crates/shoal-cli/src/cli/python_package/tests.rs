@@ -110,8 +110,8 @@ fn each_call_runs_the_arguments_it_names() -> Result<()> {
             absent: &[],
         },
         Call {
-            call: json!(["files.rm", ["notes.md", "-old.md"], {}]),
-            given: &[("files", &["notes.md", "-old.md"])],
+            call: json!(["config.set", ["agents.default=stub", "-old=1"], {}]),
+            given: &[("assignments", &["agents.default=stub", "-old=1"])],
             absent: &[],
         },
         Call {

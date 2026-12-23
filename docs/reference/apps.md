@@ -99,6 +99,16 @@ a pending review with `shoal/reviews/submit` or `shoal/reviews/cancel`.
 Publish a finished review to its PR with `shoal/reviews/publish`, and use
 `shoal/reviews/vouch` for a review whose reviewer an agent influenced.
 
+### Files
+
+Use `shoal/files/list` to list a space's attached files; with
+`local_copies` it also fetches this machine's copy of each. Attach files
+from the client's working directory with `shoal/files/add`, or copies of
+another space's files with `shoal/files/add_from`. Copy a space's files
+into a directory where the client runs with `shoal/files/copy`. Delete them
+with `shoal/files/remove`, or with `every`, those of every workspace without
+a running agent or command and of every removed space.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
@@ -360,6 +370,11 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.review.cancel("review3")` | `shoal.rpc.reviews.cancel(review="review3")` |
 | `shoal.review.publish(no_sync=True)` | `shoal.rpc.reviews.publish(sync=False)` |
 | `shoal.review.vouch("s12/review3")` | `shoal.rpc.reviews.vouch("s12/review3")` |
+| `shoal.files(path=True)` | `shoal.rpc.files.list(local_copies=True)` |
+| `shoal.files.add("chart.png", space="s3")` | `shoal.rpc.files.add(files=[NewFile(path="chart.png")], space="s3")` |
+| `shoal.files.add(from_="s3", space="s5")` | `shoal.rpc.files.add_from("s3", space="s5")` |
+| `shoal.files.cp("s3", "chart.png", dir="out")` | `shoal.rpc.files.copy("s3", names=["chart.png"], directory="out")` |
+| `shoal.files.rm(all=True, yes=True)` | `shoal.rpc.files.remove(every=True)` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
