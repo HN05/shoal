@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::Value;
 
 use super::{
-    directory::{give_origin, hub_machine, join, workspace},
+    directory::{LIGHT_STUB_MODE, give_origin, hub_machine, join, light_workspace, workspace},
     routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
@@ -25,14 +25,6 @@ struct Machines {
     coordinator: String,
 }
 
-/// A workspace on the hub, which runs no heavy agent, so its agent starts
-/// in a light mode.
-fn hub_workspace(hub: &Base, name: &str) -> String {
-    let repo = hub.repo.to_str().unwrap().to_owned();
-    hub.started(&[&repo, "--branch", name, "--mode", "stub"]);
-    hub.id(name)
-}
-
 fn machines() -> Machines {
     machines_with(None)
 }
@@ -41,7 +33,7 @@ fn machines_with(setup: Option<&str>) -> Machines {
     let hub = Base::start(
         home(),
         &format!(
-            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = 0\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n[modes.stub]\nworktree = true\nweight = \"light\"\n"
+            "machine.availability = \"always_on\"\nmachine.max_heavy_agents = 0\n{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{LIGHT_STUB_MODE}"
         ),
         "app",
         &[],
@@ -56,7 +48,7 @@ fn machines_with(setup: Option<&str>) -> Machines {
     git_with_identity(&hub.repo, &["commit", "-q", "-m", "config"]);
     let origin = give_origin(&hub);
     let (server, server_id) = joined(&hub, &origin, ("server", 1));
-    let coordinator = hub_workspace(&hub, "coordinator");
+    let coordinator = light_workspace(&hub, "coordinator");
     ready_at(&server, &coordinator, &hub_machine(&hub));
     let machines = Machines {
         hub,
@@ -387,7 +379,7 @@ fn a_pooled_start_blocked_on_spaces_of_two_machines_is_claimed_once_both_are_don
 #[test]
 fn a_pooled_start_waits_for_explicit_release_after_unfinished_removal() {
     let machines = machines();
-    let sibling = hub_workspace(&machines.hub, "sibling");
+    let sibling = light_workspace(&machines.hub, "sibling");
     let blocker = ["--branch", "child", "--add-blocker", &sibling];
     pooled_start(&started(&machines, &blocker));
     let child = listed_pooled(&machines, "child");

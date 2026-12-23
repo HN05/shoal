@@ -17,7 +17,9 @@ use shoal_protocol::{
 use shoal_schedule::placement::fitting::Fits;
 
 use super::{
-    directory::{give_origin, hub_machine, join, registered_with_origin, workspace},
+    directory::{
+        LIGHT_STUB_MODE, give_origin, hub_machine, join, light_workspace, registered_with_origin,
+    },
     routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
@@ -56,7 +58,7 @@ fn machines_with_hub_room(hub_room: &str, hub: &str, server: &str) -> Machines {
     let hub = Base::start(
         home(),
         &format!(
-            "machine.availability = \"intermittent\"\n{hub_room}{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}"
+            "machine.availability = \"intermittent\"\n{hub_room}{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n{hub}{LIGHT_STUB_MODE}"
         ),
         "app",
         &[],
@@ -72,7 +74,8 @@ fn machines_with_hub_room(hub_room: &str, hub: &str, server: &str) -> Machines {
     git(there, &["clone", "-q", &origin, "clone"]);
     server.ok(&["repo", "add", there.join("clone").to_str().unwrap()]);
     let server_id = join(&server, &hub, "server");
-    let coordinator = workspace(&hub, "coordinator");
+    // A hub without heavy room still holds the coordinator.
+    let coordinator = light_workspace(&hub, "coordinator");
     ready_at(&server, &coordinator, &hub_machine(&hub));
     wait_for("the server's capacity", || {
         let members = hub.ok(&["network", "ls"])["members"].clone();

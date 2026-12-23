@@ -60,6 +60,18 @@ pub(super) fn hub_machine(hub: &Base) -> String {
     own.unwrap()["id"].as_str().unwrap().to_owned()
 }
 
+/// A mode whose stub agent takes no heavy slot, for a machine that runs no
+/// heavy agent.
+pub(super) const LIGHT_STUB_MODE: &str = "\n[modes.stub]\nworktree = true\nweight = \"light\"\n";
+
+/// A workspace on `machine` whose stub agent starts in the mode
+/// [`LIGHT_STUB_MODE`] adds to the machine's config.
+pub(super) fn light_workspace(machine: &Base, name: &str) -> String {
+    let repo = machine.repo.to_str().unwrap();
+    machine.started(&[repo, "--branch", name, "--mode", "stub"]);
+    machine.id(name)
+}
+
 pub(super) fn workspace(machine: &Base, name: &str) -> String {
     let repo = machine.repo.to_str().unwrap();
     machine.started(&[repo, "--branch", name]);
