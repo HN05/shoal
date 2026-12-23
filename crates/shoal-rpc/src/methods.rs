@@ -83,6 +83,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<prs::Reviewers>();
     visit.method::<ci::List>();
     visit.method::<ci::Start>();
+    visit.method::<ci::acting::ActOnRun>();
+    visit.method::<ci::acting::ActOnChecks>();
+    visit.method::<ci::acting::Approve>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();

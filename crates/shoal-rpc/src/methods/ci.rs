@@ -20,6 +20,8 @@ use crate::{
     session::Context,
 };
 
+pub mod acting;
+
 const ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
 
 /// The item `text` names, as [`current::item_input`] takes it, when it is

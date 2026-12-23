@@ -1683,6 +1683,35 @@
         "pattern": "^-?[0-9]+$",
         "type": "string"
       },
+      "CiActed": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CiAction"
+          },
+          "checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "action",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "CiAction": {
+        "enum": [
+          "rerun",
+          "cancel"
+        ],
+        "type": "string"
+      },
       "CiCancelEvent": {
         "properties": {
           "commit": {
@@ -11948,6 +11977,28 @@
         ],
         "type": "object"
       },
+      "RunActed": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CiAction"
+          },
+          "jobs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "action",
+          "jobs"
+        ],
+        "type": "object"
+      },
       "RunEnd": {
         "enum": [
           "finished",
@@ -12011,6 +12062,20 @@
           "execution",
           "space_id",
           "restorable"
+        ],
+        "type": "object"
+      },
+      "RunsApproved": {
+        "properties": {
+          "approved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "approved"
         ],
         "type": "object"
       },
@@ -19318,6 +19383,229 @@
         }
       },
       "x-shoal-client": "shoal_client::ci::start",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Rerun or cancel the CI run `run` names; `failed` reruns only its failed\njobs, and GitLab retries only those.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/act_on_run",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "action",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CiAction"
+          }
+        },
+        {
+          "description": "The run's URL or selector, such as `ci2765`.",
+          "name": "run",
+          "required": true,
+          "schema": {
+            "description": "The run's URL or selector, such as `ci2765`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "failed",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RunActed"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::act_on_run",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "run"
+    },
+    {
+      "description": "Rerun the failed or cancel the running checks of `checks`, by default\nall, on the head of the PR `pr` names, by default the space's linked PR.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/act_on_checks",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "action",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CiAction"
+          }
+        },
+        {
+          "name": "checks",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "The PR's URL or selector, such as `pr12`.",
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The PR's URL or selector, such as `pr12`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CiActed"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::act_on_checks",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Approve the run `run` names, or every run that waits for approval on\nthe head of the PR `pr` names, by default the space's linked PR; naming\nboth fails with `invalid_target`. The\nuser approves with their own login; a workspace's process approves as\nthe agent account, as its `ci_approve` permission allows.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/approve",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The PR's URL or selector, such as `pr12`.",
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The PR's URL or selector, such as `pr12`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "description": "The run's URL or selector, such as `ci2765`.",
+          "name": "run",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The run's URL or selector, such as `ci2765`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RunsApproved"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::approve",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [

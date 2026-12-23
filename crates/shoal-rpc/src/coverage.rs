@@ -425,13 +425,13 @@ coverage! {
     }
     Ci(CiMethod) {
         CheckLog => Planned,
-        CiAction => Planned,
-        CiRunAction => Planned,
+        CiAction => Exposed(&["shoal/ci/act_on_checks"]),
+        CiRunAction => Exposed(&["shoal/ci/act_on_run"]),
         ViewCiRun => Planned,
         CiRunJobs => Planned,
         CiRunJobLog => Planned,
         ListCiRuns => Exposed(&["shoal/ci/list"]),
-        ApproveCiRuns => Planned,
+        ApproveCiRuns => Exposed(&["shoal/ci/approve"]),
         StartCiRun => Exposed(&["shoal/ci/start"]),
     }
     Branch(BranchMethod) {
