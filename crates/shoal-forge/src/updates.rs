@@ -279,7 +279,7 @@ impl Snapshot {
         self.run_finished() && next.run_finished() && self.finish_changed(next)
     }
 
-    pub fn finish_changed(&self, next: &Self) -> bool {
+    fn finish_changed(&self, next: &Self) -> bool {
         self.finish.is_some() && next.finish != self.finish
     }
 

@@ -127,7 +127,6 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
                 Work::Restore {
                     holds_slot: true,
                     wake: Wake::Recovery { keeps_slot: true },
-                    by_user: false,
                 }
             } else {
                 Work::Launch { at_once: false }
@@ -372,7 +371,6 @@ fn restores_wait_for_healthy_readings_without_holding_back_later_entries() {
     queue[0].work = Work::Restore {
         holds_slot: false,
         wake: Wake::Recovery { keeps_slot: true },
-        by_user: false,
     };
     assert_eq!(admit(&full_machine, &queue, &full, true), ["rb"]);
     // It starts whatever memory is left.
@@ -404,7 +402,6 @@ fn restores_between_turns_wait_only_for_an_update_and_a_free_slot() {
     let update = |due| Work::Restore {
         holds_slot: false,
         wake: Wake::Update { due },
-        by_user: false,
     };
     queue[0].work = update(false);
     let occupied = vec!["b".into()];
@@ -1192,8 +1189,7 @@ fn an_agent_starts_and_restores_with_no_memory_left_and_a_build_waiting() {
     };
     let agents = [
         launch("launched"),
-        restore("resumed", false),
-        restore("asked-for", true),
+        restore("resumed"),
         Waiting {
             work: Work::OneShot { after_stop: false },
             ..job("oneshot", 0)
@@ -2012,13 +2008,12 @@ fn launch(id: &str) -> Waiting {
     }
 }
 
-/// A restore of a stopped agent, asked for by the user where `by_user`.
-fn restore(id: &str, by_user: bool) -> Waiting {
+/// A restore of a stopped agent.
+fn restore(id: &str) -> Waiting {
     Waiting {
         work: Work::Restore {
             holds_slot: false,
             wake: Wake::Slot,
-            by_user,
         },
         ..job(id, 0)
     }
@@ -2185,7 +2180,6 @@ fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
     let restore = Work::Restore {
         holds_slot: false,
         wake: Wake::Slot,
-        by_user: false,
     };
     // A carried launch queues again as a failed setup's does.
     for carried in [Work::Launch { at_once: false }, restore] {

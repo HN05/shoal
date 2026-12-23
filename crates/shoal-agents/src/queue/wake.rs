@@ -230,29 +230,10 @@ impl Agents {
             Stopped::MidTurn => Ok((Wake::Slot, None)),
             Stopped::Blocked | Stopped::BetweenTurns => {
                 let check = self.check_restore_update(daemon, id, stopped).await?;
-                let cause = record.and_then(|record| record.cause);
-                let wake = self
-                    .update_wake(id, cause, check == UpdateCheck::Ready)
-                    .await?;
-                Ok((wake, check.hold()))
+                let due = check == UpdateCheck::Ready;
+                Ok((Wake::Update { due }, check.hold()))
             }
         }
-    }
-
-    async fn update_wake(&self, id: &SpaceId, cause: Option<EndCause>, due: bool) -> Result<Wake> {
-        if due && cause == Some(EndCause::IdleSleep) && self.receives_merge_update(id).await? {
-            return Ok(Wake::Merge);
-        }
-        Ok(Wake::Update { due })
-    }
-
-    async fn receives_merge_update(&self, id: &SpaceId) -> Result<bool> {
-        let own = self.own_agents().await?;
-        let records = self.records.clone();
-        let id = id.to_owned();
-        self.store
-            .read(move |db| records.links().receives_merge_update(db, &id, &own))
-            .await
     }
 
     /// Whether healthy readings admit the restore of `execution` in the

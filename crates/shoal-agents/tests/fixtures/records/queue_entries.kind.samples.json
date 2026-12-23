@@ -213,7 +213,6 @@
   {
     "entry_id": "entry-7",
     "queued": {
-      "by_user": true,
       "entry": {
         "agent": "claude",
         "created_at": 1795721037,

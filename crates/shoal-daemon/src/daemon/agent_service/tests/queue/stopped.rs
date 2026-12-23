@@ -144,12 +144,9 @@ async fn queueing_a_done_chats_restore_withdraws_its_completion() {
     .unwrap();
     stop(&manager, &chat.id, "stopped-agent", STOPPED).await;
 
-    (manager.agents.queue_stopped_restore(
-        &*manager,
-        &selector,
-        &"stopped-agent".into(),
-        (herdr(), false),
-    ))
+    (manager
+        .agents
+        .queue_stopped_restore(&*manager, &selector, &"stopped-agent".into(), herdr()))
     .await
     .unwrap();
 
@@ -185,7 +182,7 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
             &*manager,
             &manager.named("resumed").await,
             &ExecutionId::from("resumed-agent"),
-            (herdr(), false),
+            herdr(),
         )
         .await
         .unwrap();
@@ -318,7 +315,7 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
             &*manager,
             &manager.named("finished").await,
             &ExecutionId::from("waiting"),
-            (herdr(), false),
+            herdr(),
         )
         .await
         .unwrap();

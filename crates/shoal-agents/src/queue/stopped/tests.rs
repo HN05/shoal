@@ -110,10 +110,7 @@ async fn new_and_kept_restores_reopen_before_settling() {
         )
         .await
         .unwrap();
-    let start = StoppedStart {
-        now: false,
-        by_user: true,
-    };
+    let start = StoppedStart::Queued;
     let expected =
         FollowUps::call(Call::Reopen(space.id.clone())).and(FollowUps::settle(&space.id));
     for _ in 0..2 {

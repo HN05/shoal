@@ -24,7 +24,7 @@ async fn restore_of_block(fixture: &Fixture) -> (ExecutionId, QueueEntry) {
             &*fixture.daemon,
             &SpaceSelector::id(&workspace.id),
             &execution,
-            (env, false),
+            env,
         )
         .await
         .unwrap();

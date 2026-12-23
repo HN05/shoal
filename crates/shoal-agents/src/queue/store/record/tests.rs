@@ -69,13 +69,11 @@ fn queued() -> Vec<StoredQueued> {
         entry: full_entry,
         env: Some([("TERM".to_owned(), "xterm".to_owned())].into()),
         automatic: true,
-        by_user: false,
     }));
     queued.push(StoredQueued::Restore(RestoreEntry {
         entry: entry(),
         env: None,
         automatic: false,
-        by_user: true,
     }));
     queued.push(StoredQueued::Job(JobEntry { entry: entry() }));
     queued.extend(
@@ -104,7 +102,6 @@ fn queued() -> Vec<StoredQueued> {
                     },
                     env: Some(BTreeMap::new()),
                     automatic: true,
-                    by_user: false,
                 })
             }),
     );

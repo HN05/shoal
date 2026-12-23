@@ -20,12 +20,6 @@ impl LinkRecords for AgentRecords {
         vec![shoal_links::wait::pending_dependents::<AwaitingRestores>()]
     }
 
-    fn receives_merge_update(&self, read: &Read, id: &SpaceId, own: &OwnAgents) -> Result<bool> {
-        Ok(received(read, id, own)?.iter().any(|space| {
-            shoal_links::wait::merge_lookups::merge_update_pending(read.state(), space)
-        }))
-    }
-
     fn receives_open_pr_activity(
         &self,
         read: &Read,

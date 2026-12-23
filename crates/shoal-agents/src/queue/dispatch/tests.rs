@@ -159,7 +159,6 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
     let update = Work::Restore {
         holds_slot: false,
         wake: Wake::Update { due: false },
-        by_user: false,
     };
     let launch = Work::Launch { at_once: false };
     let work = WaitingWork {
@@ -625,7 +624,6 @@ fn row(id: &str, kind: QueueKind, workspace: &str) -> QueuedRow {
         workspace: Some(SpaceId::from(workspace.to_owned())),
         started_here: true,
         automatic: false,
-        by_user: false,
         job: None,
         mode: None,
         agent: "claude".into(),
@@ -654,7 +652,6 @@ fn a_won_hand_over_ranks_with_its_spaces_restore() {
             Work::Restore {
                 holds_slot: false,
                 wake: Wake::Recovery { keeps_slot: false },
-                by_user: false,
             },
         )
     };

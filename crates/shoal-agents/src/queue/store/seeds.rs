@@ -82,7 +82,6 @@ fn queued(entry: &QueueEntry) -> Result<StoredQueued> {
             entry: claude(),
             env: None,
             automatic: entry.automatic,
-            by_user: false,
         }),
         QueueKind::Job => StoredQueued::Job(JobEntry {
             entry: StoredEntry {

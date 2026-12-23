@@ -44,7 +44,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 35,
+    version: 36,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -187,6 +187,15 @@ const MIGRATIONS: &[Migration] = &[
         35,
         include_str!("migrations/0035_always_awake.sql"),
         Some(Step::Records(ALWAYS_AWAKE_RECORDS)),
+    ),
+    (
+        36,
+        include_str!("migrations/0036_no_user_restores.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "queue_entries",
+            path: &["queued", "by_user"],
+            change: FieldChange::Drop,
+        }])),
     ),
 ];
 

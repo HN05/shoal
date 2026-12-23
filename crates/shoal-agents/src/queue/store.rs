@@ -98,8 +98,6 @@ pub struct QueuedRow {
     pub started_here: bool,
     /// Whether Shoal queued the restore on its own.
     pub automatic: bool,
-    /// Whether the user asked for the restore.
-    pub by_user: bool,
     /// A job's entry's job.
     pub job: Option<QueuedJob>,
     /// The mode a launch's agent starts in.
@@ -136,7 +134,6 @@ pub fn queued_rows(state: &State, records: &dyn crate::daemon::Records) -> Vec<Q
             workspace: core.space_id.clone(),
             started_here: queued.env().is_some(),
             automatic: queued.automatic(),
-            by_user: queued.by_user(),
             job: core.queued_job(),
             mode: queued.entry().mode.clone(),
             agent: queued.entry().agent.clone(),
@@ -781,7 +778,6 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
                 entry,
                 env: None,
                 automatic: true,
-                by_user: false,
             });
             record::insert(db, row, queued);
             id

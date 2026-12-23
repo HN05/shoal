@@ -4,14 +4,13 @@ use shoal_forge_types::items::{
     link::{ItemKind, LinkKind},
     reference::ItemRef,
 };
-use shoal_forge_types::updates::{SnapshotState, UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::Relation;
 use shoal_refs::CommitId;
 
 use super::{
     cursor::cursor_record,
-    records::{CursorKind, ObservedKind, PendingKind, StoredCursor, StoredObserved, key},
+    records::{ObservedKind, key},
 };
 use shoal_store::State;
 use shoal_store::watches::Interest;
@@ -136,33 +135,6 @@ pub fn conflict_reported(state: &State, pull: &ItemRef, head: &CommitId) -> bool
         .map(|observed| observed.snapshot.clone().with_state(observed.state));
     (observed.filter(|snapshot| !snapshot.concluded()))
         .any(|snapshot| snapshot.conflict_reported_at(head))
-}
-
-pub(super) fn pending_or_held(state: &State, id: &SpaceId, url: &str, kind: UpdateKind) -> bool {
-    let item = key(id, url);
-    let Some(pending) = state.get::<PendingKind>(&item) else {
-        return false;
-    };
-    if pending.updates.iter().any(|update| update.kind == kind) {
-        return true;
-    }
-    state
-        .get::<ObservedKind>(&item)
-        .is_some_and(|observed| held_result(state.get::<CursorKind>(&item), observed) == Some(kind))
-}
-
-fn held_result(cursor: Option<&StoredCursor>, observed: &StoredObserved) -> Option<UpdateKind> {
-    use SnapshotState::{Cancelled, Failed, Finished, Merged};
-    let changed = cursor.and_then(|cursor| cursor.state) != observed.state;
-    match observed.state? {
-        Merged if changed => Some(UpdateKind::Merged),
-        Failed | Finished | Cancelled => {
-            let rerun = cursor
-                .is_some_and(|cursor| cursor.record.snapshot.finish_changed(&observed.snapshot));
-            (changed || rerun).then_some(UpdateKind::CiCompleted)
-        }
-        _ => None,
-    }
 }
 
 /// The background poll's observation, which is current, else the watch

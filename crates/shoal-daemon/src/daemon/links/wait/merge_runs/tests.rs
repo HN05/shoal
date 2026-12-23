@@ -409,7 +409,7 @@ impl Following {
             .restore_wake(manager, &owner.id, &execution, true)
             .await
             .unwrap();
-        assert_eq!(wake, Wake::Merge);
+        assert_eq!(wake, Wake::Update { due: true });
         agents.dispatch_queue(manager).await.unwrap();
         assert_eq!(queue.restore_grant(&execution), Some(Grant::Update));
     }

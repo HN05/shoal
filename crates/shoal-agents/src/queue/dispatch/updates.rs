@@ -79,7 +79,7 @@ impl WaitingWork {
         if self.restores.get(id).is_some_and(|restore| {
             matches!(
                 restore.wake,
-                Wake::Update { due: true } | Wake::Merge | Wake::Recovery { keeps_slot: false }
+                Wake::Update { due: true } | Wake::Recovery { keeps_slot: false }
             )
         }) {
             return true;

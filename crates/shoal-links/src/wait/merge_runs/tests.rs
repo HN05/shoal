@@ -202,10 +202,6 @@ impl Following {
             .unwrap();
     }
 
-    fn merge_update_pending(&self) -> bool {
-        crate::wait::merge_lookups::merge_update_pending(&self.store.state(), &self.workspace.id)
-    }
-
     async fn awaits(&self) -> bool {
         self.links.awaits_merge_runs(&self.workspace.id)
     }
@@ -327,7 +323,6 @@ async fn the_background_poll_follows_a_merge_while_older_updates_wait() {
     let pr = following.pr.clone();
     hold_a_comment(&following).await;
     assert!(!following.awaits().await);
-    assert!(!following.merge_update_pending());
 
     for snapshot in [
         pull(SnapshotState::Open, None),
@@ -336,7 +331,6 @@ async fn the_background_poll_follows_a_merge_while_older_updates_wait() {
         following.record_background(&pr, snapshot).await.unwrap();
     }
     assert!(following.awaits().await);
-    assert!(following.merge_update_pending());
 }
 
 #[tokio::test]
@@ -380,13 +374,11 @@ async fn a_run_the_background_poll_saw_finish_ends_its_wait_while_its_updates_wa
     following.end_window().await;
     following.follow().await;
     assert!(following.awaits().await);
-    assert!(!following.merge_update_pending());
     for state in [SnapshotState::Running, SnapshotState::Failed] {
         let finishing = read(state, json!({}));
         following.record_background(&run, finishing).await.unwrap();
     }
     assert!(!following.awaits().await);
-    assert!(following.merge_update_pending());
 }
 
 #[tokio::test]
@@ -494,39 +486,14 @@ async fn a_merge_result_stays_pending_until_acknowledged_even_after_the_lookup_e
     following.poll().await;
     following.follow().await;
     assert!(!following.awaits().await);
-    assert!(following.merge_update_pending());
 
-    let run = run_url(&following);
-    let updates = following.links.pending_activity(id, &[run]).await.unwrap();
+    let run = [run_url(&following)];
+    let updates = following.links.pending_activity(id, &run).await.unwrap();
+    let kinds: Vec<_> = updates.iter().map(|update| update.kind).collect();
+    assert_eq!(kinds, [UpdateKind::CiCompleted]);
     following.acknowledge(updates).await;
-    assert!(!following.merge_update_pending());
-}
-
-#[tokio::test]
-async fn a_pending_lookup_error_holds_only_a_new_finish_of_the_same_run() {
-    let following = opening(true, json!([listed_run("running")])).await;
-    following.poll().await;
-    following.follow().await;
-    let run = run_url(&following);
-    let finished = |finish: &str, errors: Value| {
-        let record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": errors,
-            "finish": finish});
-        serde_json::from_value::<Snapshot>(record)
-            .unwrap()
-            .with_state(Some(SnapshotState::Finished))
-    };
-    let first = following.observe(&run, finished("1", json!({}))).await;
-    following.acknowledge(first).await;
-    let error = finished("1", json!({"CI run": "unreachable"}));
-    let pending = following.observe(&run, error).await;
-    assert_eq!(pending[0].kind, UpdateKind::LookupFailed, "{pending:?}");
-    for (finish, expected) in [("1", false), ("2", true)] {
-        following
-            .record_background(&run, finished(finish, json!({})))
-            .await
-            .unwrap();
-        assert_eq!(following.merge_update_pending(), expected, "{finish}");
-    }
+    let updates = following.links.pending_activity(id, &run).await.unwrap();
+    assert!(updates.is_empty(), "{updates:?}");
 }
 
 #[tokio::test]

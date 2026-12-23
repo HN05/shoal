@@ -14,10 +14,6 @@ impl LinkRecords for Recorded {
         Vec::new()
     }
 
-    fn receives_merge_update(&self, _: &Read, _: &SpaceId, _: &OwnAgents) -> Result<bool> {
-        Ok(false)
-    }
-
     fn receives_open_pr_activity(&self, _: &Read, id: &SpaceId, _: &OwnAgents) -> Result<bool> {
         Ok(self.open_prs.lock().unwrap().contains(id))
     }
