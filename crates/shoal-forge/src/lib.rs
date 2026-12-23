@@ -98,6 +98,11 @@ impl ForgeRepo {
         self.checkout_details(pull.clone(), details)
     }
 
+    /// The ref at which the forge keeps a PR's head, such as `refs/pull/7/head`.
+    pub fn pull_head_ref(&self, number: PullNumber) -> Option<String> {
+        self.kind().pull_head_ref(number)
+    }
+
     fn checkout_details(&self, url: ItemRef, pull: Current) -> Result<PullRequest> {
         let number = url.pull()?;
         // A deleted fork leaves no head repository.

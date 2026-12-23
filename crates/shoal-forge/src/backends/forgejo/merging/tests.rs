@@ -93,3 +93,20 @@ async fn a_pr_merged_at_another_commit_keeps_the_refusal() {
     let error = format!("{:#}", marked.unwrap_err());
     assert!(error.contains("HTTP 405"), "{error}");
 }
+
+#[tokio::test]
+async fn merge_rules_read_the_repository_settings() {
+    let server = routed(vec![(
+        "GET",
+        "/repos/team/app",
+        json_reply(
+            json!({"default_merge_style": "merge", "default_delete_branch_after_merge": false}),
+        ),
+    )]);
+    let repo = repo_on(&server, ForgeKind::Forgejo, "team/app");
+    let account = agent_on(&server, "token");
+
+    let rules = repo.merge_rules(&account).await.unwrap();
+
+    assert!(!rules.deletes_branch);
+}

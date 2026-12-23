@@ -9,7 +9,7 @@ use shoal_forge_types::{
     capability::{Capability, Supports},
     ci::{
         CiAction, JobState,
-        checks::CheckLog,
+        checks::{CheckLog, CommitCheck},
         job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES},
     },
     items::{
@@ -173,6 +173,22 @@ impl ForgeRepo {
         self.kind()
             .failed_check_log(self, account, pull, name)
             .await
+    }
+
+    pub async fn commit_checks(
+        &self,
+        account: &Account,
+        commit: &CommitId,
+    ) -> Result<Vec<CommitCheck>> {
+        let checks = self.kind().ci_checks(self, account, commit.as_str()).await;
+        let checks = checks.with_context(|| format!("read the checks on {commit}"))?;
+        Ok((checks.into_iter())
+            .map(|(name, state, target)| CommitCheck {
+                name,
+                state,
+                target,
+            })
+            .collect())
     }
 
     pub async fn read_failed_logs(&self, account: &Account, views: &mut [ItemView]) {

@@ -19,6 +19,7 @@ use shoal_forge_types::{
         action::{MergeMethod, UpdateMethod},
         item::Current,
         link::ItemKind,
+        merging::{MarkRefused, MergeRules},
     },
     numbers::PullNumber,
     raw::HttpMethod,
@@ -51,6 +52,13 @@ impl Merging for Forgejo {
         let repository = repo.read_repository(account).await?;
         current.merge_style = repository["default_merge_style"].as_str().map(Into::into);
         Ok(())
+    }
+
+    async fn merge_rules(&self, repo: &ForgeRepo, account: &Account) -> Result<MergeRules> {
+        let repository = repo.read_repository(account).await?;
+        Ok(MergeRules {
+            deletes_branch: repository["default_delete_branch_after_merge"] == true,
+        })
     }
 
     fn merge(
@@ -146,7 +154,7 @@ fn mark_merged_failure(refusal: Refusal, request: &Request) -> anyhow::Error {
         409 => "the PR's base branch does not hold the commit",
         _ => return refusal.failure(request),
     };
-    refusal.failure(request).context(reason)
+    refusal.failure(request).context(MarkRefused(reason))
 }
 
 struct Merge<'a> {

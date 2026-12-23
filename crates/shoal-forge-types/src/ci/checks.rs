@@ -1,13 +1,22 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::ci::job_failure::JobFailure;
+use crate::ci::{JobState, job_failure::JobFailure};
 
 pub const TAIL_BYTES: usize = 8192;
 
 const LINE_BYTES: usize = 1024;
 
 pub const JOB_URL_BYTES: usize = 512;
+
+/// The latest check of one name on a commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitCheck {
+    pub name: String,
+    pub state: JobState,
+    /// The check's link, such as its job's page.
+    pub target: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckLog {

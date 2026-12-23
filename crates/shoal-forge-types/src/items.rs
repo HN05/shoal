@@ -8,6 +8,7 @@ pub mod issue;
 pub mod item;
 pub mod link;
 pub mod list;
+pub mod merging;
 pub mod reaction;
 pub mod reference;
 pub mod revert;

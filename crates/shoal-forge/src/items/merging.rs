@@ -15,6 +15,7 @@ use shoal_forge_types::{
         action::{MergeMethod, UpdateMethod},
         item::{Current, ItemState},
         link::ItemKind,
+        merging::MergeRules,
     },
     numbers::PullNumber,
 };
@@ -91,6 +92,10 @@ pub(crate) trait Merging: Supports {
         Err(capability::unsupported(self, Capability::MarkMerged))
     }
 
+    async fn merge_rules(&self, _repo: &ForgeRepo, _account: &Account) -> Result<MergeRules> {
+        Err(capability::unsupported(self, Capability::MarkMerged))
+    }
+
     async fn revert(
         &self,
         _repo: &ForgeRepo,
@@ -127,6 +132,12 @@ impl ForgeRepo {
             "could not mark {} merged at {commit}",
             number.selector()
         )))
+    }
+
+    pub async fn merge_rules(&self, account: &Account) -> Result<MergeRules> {
+        self.require(Capability::MarkMerged)?;
+        let rules = self.kind().merge_rules(self, account).await;
+        rules.context("could not read the repository's merge settings")
     }
 
     async fn merged_at(
