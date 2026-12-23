@@ -30,7 +30,7 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ItemsCommand) -
         }
         ItemsCommand::View(args) => {
             let ctx = ctx.typed(&args);
-            if args.layout.summary {
+            if args.schema || args.layout.summary {
                 return view::show(&ctx, args).await;
             }
             if let Some(review) = args.items.review() {

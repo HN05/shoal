@@ -93,6 +93,11 @@ per entity with its `selector`, `line` or `details`, `fields` and `sections`,
 beside `total` and `next`. What cannot be read says why, the others stay, and
 the command exits 1.
 
+`shoal view m --schema`, of any path, lists what may follow it: properties with
+their types and units, sections, steps, filters and the commands that take it,
+whether or not you may run them. It reads no entity, and `--json` gives
+`schemas` instead of `views`.
+
 A command that acts on several spaces, such as `rm`, acts on every member,
 after listing them and asking; pass `--yes` without a terminal. Where one space
 belongs, a set of several opens a picker on a terminal and is refused

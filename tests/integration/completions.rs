@@ -469,3 +469,55 @@ _clap_dynamic_completer_shoal
         ]
     );
 }
+
+#[test]
+fn a_schema_describes_an_empty_set_without_a_daemon_and_refuses_an_invalid_step() {
+    let home = tempfile::tempdir().unwrap();
+    let shown = generate(home.path(), &["view", "m:offline", "--schema", "--json"]);
+    let shown: serde_json::Value = serde_json::from_slice(&shown).unwrap();
+    let names = &shown["schemas"][0]["names"];
+    assert_eq!(names["type"], "set", "{shown}");
+    let property = (names["properties"].as_array().unwrap().iter())
+        .find(|property| property["path"] == "/memory/free")
+        .unwrap();
+    assert_eq!(property["value"], "bytes");
+    for (path, step, choice) in [
+        ("m1/disc", "`disc`", "memory/free"),
+        ("m1/name/s", "`s`", "`name`"),
+        ("m1/memory/used", "`used`", "memory/free"),
+        ("m1/ap", "approval request", "/s"),
+        ("s:gone", "`gone`", ":done"),
+        ("m//m", "hierarchy", "spaces"),
+    ] {
+        let refused = support::cli(home.path())
+            .args(["view", path, "--schema"])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{path}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert!(message.contains(step), "{path}: {message}");
+        assert!(message.contains(choice), "{path}: {message}");
+    }
+    assert!(!home.path().join("state").exists());
+}
+
+#[test]
+fn every_kind_of_item_is_described_without_a_daemon() {
+    let home = tempfile::tempdir().unwrap();
+    for (item, kind) in [
+        ("s12", "space"),
+        ("t2", "thread"),
+        ("s3/t2", "thread"),
+        ("t2/post1", "post"),
+        ("review", "review"),
+        ("s3/review1", "review"),
+        ("ap4", "approval"),
+        ("pr42", "pr"),
+        ("ci7", "ci"),
+    ] {
+        let output = generate(home.path(), &["view", item, "--schema", "--json"]);
+        let shown: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(shown["schemas"][0]["path"], item, "{shown}");
+        assert_eq!(shown["schemas"][0]["kind"], kind, "{shown}");
+    }
+}

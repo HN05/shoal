@@ -283,6 +283,34 @@ a set resolves it once and lists the members by selector. After
 confirmation it acts on exactly those, by their IDs, so an entity that
 joins the set meanwhile is never acted on.
 
+### Schemas
+
+`shoal view <path> --schema` describes what a path names and what may follow
+it, so nobody guesses a word. `shoal-selectors` builds the description from
+the tables that parse, refuse and complete paths, so a property added there
+appears in all of them. It holds:
+
+- for an entity or a set, each property with its type, units, operators and
+  a condition that compares it, and the relative path of each section and
+  step; for one entity, also the items it numbers;
+- for a set, the filters and the condition its last step still takes, and
+  the filters it has by default;
+- for a property, its type, units, operators and condition; for a section,
+  how a path names one of its entries.
+
+A step whose records Shoal does not keep yet is left out. The description
+reads no entity. It is the same for an empty set, and does not say
+whether an entity exists or the caller reads it. Only `.` asks the daemon,
+for the kind of the current entity.
+
+The CLI adds the commands that take the path, with whether each only reads.
+It finds them by the table that completes their arguments and the parser
+that reads each argument, so a command is listed once its argument accepts
+the path. An option that takes it, such as `--space`, is not listed, nor is
+the branch of `branch base set`, which a space also names. A listed
+command is supported, not permitted: it checks the caller's permission when
+it runs.
+
 ### Current entities
 
 `.` names the innermost current entity: the current space, else the

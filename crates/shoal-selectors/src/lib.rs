@@ -18,6 +18,7 @@ mod readers;
 mod references;
 mod refusals;
 mod relations;
+mod schema;
 mod sections;
 mod selectors;
 mod sets;
@@ -34,6 +35,9 @@ pub use readers::Reader;
 pub use references::{Bracketed, Referent, Written, bracketed_spans, reference_spans, references};
 pub use refusals::Refusal;
 pub use relations::Relation;
+pub use schema::{
+    Described, Members, Narrowing, PropertySchema, Schema, SectionSchema, StepSchema,
+};
 pub use sections::Section;
 pub use selectors::{
     Conversation, PostItem, RepositoryItem, ReviewItem, Reviewed, Selector, SpaceItem,

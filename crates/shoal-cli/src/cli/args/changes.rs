@@ -10,10 +10,10 @@ use crate::{
         AgentParser, BodyArgs, ConfirmationArgs, ItemArg, ModelArgs, issue_arg, issue_input,
         item_input, pull_input,
     },
-    forge::items::reference::ItemInput,
+    forge::{IssueInput, items::reference::ItemInput},
 };
-use shoal_protocol::protocol::NewBranch;
-use shoal_selectors::{Kind, Position, Selector};
+use shoal_protocol::{protocol::NewBranch, space_names::SpaceSelector};
+use shoal_selectors::{Current, Kind, Position, Selector};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -297,11 +297,22 @@ pub enum ReviewCommand {
     Vouch(ReviewVouchArgs),
 }
 
+/// What `review request` takes to review: a space, the current PR or a
+/// URL, whose kind the request checks.
+fn reviewed(text: &str) -> anyhow::Result<String> {
+    let url = IssueInput::parse(text) == IssueInput::Url;
+    if !url && !matches!(Current::parse(text), Some(Ok(Current::Pr))) {
+        SpaceSelector::parse(text)?;
+    }
+    Ok(text.to_owned())
+}
+
 #[derive(Debug, Args)]
 pub struct ReviewRequestArgs {
     /// Space whose work to review, a workspace or a chat with one linked
     /// PR, by number or ID, or a PR URL; defaults to the current space or a
     /// picker.
+    #[arg(value_parser = reviewed)]
     pub target: Option<String>,
     /// Review this PR, in the workspace that owns its head branch when one
     /// does.

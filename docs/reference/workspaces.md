@@ -838,6 +838,31 @@ shoal view 'm[memory/free<2GiB | paused]/name'
 literals. A step takes `:` filters or a condition, not both:
 `s:-done[priority>80]` is refused, suggesting `'s[!done & priority>80]'`.
 
+### Schemas
+
+`shoal view <path> --schema` describes what may follow a path: its properties
+with their types and units, its sections, steps, items and filters, and the
+commands that take it:
+
+```
+$ shoal view m1/memory/free --schema
+m1/memory/free  machine property, size
+Comparison
+  operators  = != < <= > >=
+  units      TiB, GiB, MiB, KiB, TB, GB, MB, kB, KB, B
+  condition  'm[memory/free<10GiB]'
+Supported commands (permission is checked when one runs)
+  shoal view  read
+```
+
+Append a listed path to go on, as in `shoal view m1/memory/free`, or use the
+condition to keep a set's members, as in
+`shoal view 'm[memory/free<10GiB]/name'`. Several paths, or siblings such as
+`m/name,state`, are described one after the other. The description reads no
+entity, so it is the same for an empty set and does not say whether an entity
+exists. `--json` gives the same under `schemas`, each command with its
+`effect`, `read` or `action`.
+
 ### Tokens of a turn
 
 A turn's tokens come from the [usage records](../design/usage.md#a-turns-figures)

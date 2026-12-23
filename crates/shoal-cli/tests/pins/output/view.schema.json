@@ -2588,6 +2588,148 @@
       ],
       "type": "object"
     },
+    "Described": {
+      "oneOf": [
+        {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/StepSchema"
+              },
+              "type": "array"
+            },
+            "properties": {
+              "items": {
+                "$ref": "#/$defs/PropertySchema"
+              },
+              "type": "array"
+            },
+            "sections": {
+              "items": {
+                "$ref": "#/$defs/SectionSchema"
+              },
+              "type": "array"
+            },
+            "steps": {
+              "items": {
+                "$ref": "#/$defs/StepSchema"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "entity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "properties",
+            "sections",
+            "steps",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "condition": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "default": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "filters": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "properties": {
+              "items": {
+                "$ref": "#/$defs/PropertySchema"
+              },
+              "type": "array"
+            },
+            "sections": {
+              "items": {
+                "$ref": "#/$defs/SectionSchema"
+              },
+              "type": "array"
+            },
+            "steps": {
+              "items": {
+                "$ref": "#/$defs/StepSchema"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "set",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "properties",
+            "sections",
+            "steps",
+            "filters"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/PropertySchema",
+          "properties": {
+            "type": {
+              "const": "property",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SectionSchema",
+          "properties": {
+            "type": {
+              "const": "section",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "section": {
+              "$ref": "#/$defs/Section"
+            },
+            "type": {
+              "const": "entry",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "section",
+            "name"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Details": {
       "oneOf": [
         {
@@ -3021,6 +3163,13 @@
         "generated",
         "binary",
         "large"
+      ],
+      "type": "string"
+    },
+    "Effect": {
+      "enum": [
+        "read",
+        "action"
       ],
       "type": "string"
     },
@@ -7179,6 +7328,17 @@
       ],
       "type": "object"
     },
+    "Op": {
+      "enum": [
+        "=",
+        "!=",
+        "<",
+        "<=",
+        ">",
+        ">="
+      ],
+      "type": "string"
+    },
     "OpenLevels": {
       "properties": {
         "full_stall_percent": {
@@ -7431,6 +7591,61 @@
         "space_number",
         "item",
         "selector"
+      ],
+      "type": "object"
+    },
+    "PathCommand": {
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "effect": {
+          "$ref": "#/$defs/Effect"
+        }
+      },
+      "required": [
+        "command",
+        "effect"
+      ],
+      "type": "object"
+    },
+    "PathSchema": {
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/PathCommand"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "names": {
+          "$ref": "#/$defs/Described"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "names",
+        "commands"
+      ],
+      "type": "object"
+    },
+    "PathSchemas": {
+      "properties": {
+        "schemas": {
+          "items": {
+            "$ref": "#/$defs/PathSchema"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemas"
       ],
       "type": "object"
     },
@@ -8504,6 +8719,49 @@
         "workflow",
         "message",
         "text"
+      ],
+      "type": "string"
+    },
+    "PropertySchema": {
+      "properties": {
+        "condition": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operators": {
+          "items": {
+            "$ref": "#/$defs/Op"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "units": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "$ref": "#/$defs/PropertyType"
+        }
+      },
+      "required": [
+        "path",
+        "value",
+        "operators"
+      ],
+      "type": "object"
+    },
+    "PropertyType": {
+      "enum": [
+        "text",
+        "number",
+        "bytes",
+        "bool"
       ],
       "type": "string"
     },
@@ -10155,6 +10413,23 @@
       ],
       "type": "string"
     },
+    "SectionSchema": {
+      "properties": {
+        "entry": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
     "SectionShown": {
       "oneOf": [
         {
@@ -11542,6 +11817,21 @@
       "minimum": 1,
       "type": "integer"
     },
+    "StepSchema": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind"
+      ],
+      "type": "object"
+    },
     "StoppedProcess": {
       "properties": {
         "command": {
@@ -12778,6 +13068,9 @@
         "type": "string"
       },
       "type": "array"
+    },
+    {
+      "$ref": "#/$defs/PathSchemas"
     },
     {
       "$ref": "#/$defs/Report"

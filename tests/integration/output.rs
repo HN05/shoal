@@ -174,7 +174,7 @@ fn subcommands(help: &str) -> Vec<String> {
     let mut commands = false;
     for line in help.lines() {
         if !line.starts_with(' ') && line.ends_with(':') {
-            commands = !matches!(line, "Arguments:" | "Options:");
+            commands = !matches!(line, "Arguments:" | "Options:" | "Properties:");
         } else if commands
             && let Some(entry) = line.strip_prefix("  ")
             && entry.starts_with(|c: char| c.is_ascii_lowercase())

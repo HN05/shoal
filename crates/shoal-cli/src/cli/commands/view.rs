@@ -33,6 +33,9 @@ impl LeafCommand for ViewArgs {
 }
 
 pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Result<i32> {
+    if args.schema {
+        return super::schemas::show(ctx, args.items.item, args.more).await;
+    }
     if args.layout.summary {
         let mut paths = summarized::paths(ctx, &args.items).await?;
         ensure!(

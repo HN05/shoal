@@ -1,6 +1,6 @@
 //! The commands whose JSON output a pin holds, and what the Python
 //! package's generator reads of each.
-use super::LeafCommand;
+use super::{Effect, LeafCommand};
 use crate::cli::{
     args::{
         approvals, changes, ci, conversations, coordination, create, integration, internal, items,
@@ -212,6 +212,25 @@ macro_rules! outputs {
 }
 
 with_pinned_commands!(outputs);
+
+macro_rules! effects {
+    ($($test:ident: $command:ty $(=> $samples:expr)?,)*) => {
+        /// The effect of the command at `path`; none for one that no user
+        /// or agent runs by hand.
+        pub(in crate::cli) fn effect_of(path: &[String]) -> Option<Effect> {
+            let effects = [
+                $((<$command>::PATH, <$command>::EFFECT),)*
+                (space::OpenArgs::PATH, space::OpenArgs::EFFECT),
+                (workspace::EditArgs::PATH, workspace::EditArgs::EFFECT),
+                (workspace::HomeArgs::PATH, workspace::HomeArgs::EFFECT),
+            ];
+            let of = |(named, _): &(&[&str], Effect)| *named == path;
+            effects.into_iter().find(of).map(|(_, effect)| effect)
+        }
+    };
+}
+
+with_pinned_commands!(effects);
 
 fn output_of<C: LeafCommand>() -> Output {
     Output {

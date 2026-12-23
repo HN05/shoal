@@ -135,6 +135,11 @@ fn sending_of(args: Vec<String>, post: &PostArgs, given: &Given) -> Result<Sendi
     })
 }
 
+/// Whether a send goes to what `text` names.
+pub(in crate::cli) fn sends_to(text: &str) -> bool {
+    to_of(text).and_then(|to| sending_to(to, None)).is_ok()
+}
+
 /// What `text` names to send to: a thread, issue, PR or one of their posts,
 /// else a space or a set of spaces.
 fn to_of(text: &str) -> Result<To> {

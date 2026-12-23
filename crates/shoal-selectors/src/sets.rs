@@ -93,6 +93,12 @@ impl Set {
         self.takes_filters() && (self.steps.last()).is_some_and(|step| step.filters.is_none())
     }
 
+    /// The filters its last step takes without naming any.
+    pub(crate) fn default_filters(&self) -> Option<Filters> {
+        let unnamed = (self.steps.last()).is_some_and(|step| step.filters.is_none());
+        self.walk().pop().filter(|_| unnamed)?.filters
+    }
+
     /// Each step in order, with the kind it leads to and its relation.
     pub fn walk(&self) -> Vec<Walk> {
         let mut from = self.from.map(|from| from.kind());

@@ -13,7 +13,9 @@ use crate::{
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::view_rows::Layout;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
-use shoal_selectors::{Current, Entities, Kind, Path, Position, Query, Refusal, Selector};
+use shoal_selectors::{
+    Current, Entities, Kind, Path, Position, Property, Query, Refusal, Selector,
+};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -97,6 +99,7 @@ pub struct ReadyArgs {
 #[derive(Debug, Args)]
 #[command(group(clap::ArgGroup::new("viewed_in").args(["space", "repo"])))]
 #[command(mut_arg("item", |arg| arg.value_parser(ItemWords::viewed())))]
+#[command(after_long_help = properties_help())]
 pub struct ViewArgs {
     #[command(flatten)]
     pub items: ItemArgs,
@@ -111,6 +114,13 @@ pub struct ViewArgs {
     /// Show only the whole log of the CI run's job with this name or ID, in any state.
     #[arg(long, value_name = "NAME|ID")]
     pub job: Option<String>,
+    /// Describe what each path names instead: its properties with their
+    /// types and units, sections, steps, filters and the commands that
+    /// take it. It reads no entity.
+    #[arg(long, conflicts_with_all = [
+        "no_comments", "check", "job", "web", "summary", "full", "limit", "after",
+    ])]
+    pub schema: bool,
     /// Open the items in the browser instead.
     #[arg(long, conflicts_with_all = ["no_comments", "check", "job"])]
     pub web: bool,
@@ -150,6 +160,19 @@ impl LayoutArgs {
             _ => Layout::Fitting,
         }
     }
+}
+
+/// The properties a path names of each kind, as the table that parses
+/// paths holds them.
+fn properties_help() -> String {
+    let mut help = String::from("Properties:");
+    for kind in Kind::ALL {
+        let paths: Vec<String> = (Property::of(kind).iter())
+            .map(|property| property.path())
+            .collect();
+        help.push_str(&format!("\n  {:<7} {}", kind.prefix(), paths.join(", ")));
+    }
+    help
 }
 
 /// The paths one more argument of `view` spells.

@@ -33,6 +33,7 @@ pub(super) async fn view_command(ctx: &Context, space: Option<SpaceSelector>) ->
         limit: None,
         after: None,
         more: Vec::new(),
+        schema: false,
         web,
     })))
 }

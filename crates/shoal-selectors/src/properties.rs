@@ -31,7 +31,9 @@ pub enum Property {
 
 /// The type of a property's values, which decides the literals and the
 /// comparisons a predicate takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "PropertyType")]
 pub enum Type {
     Text,
     Number,

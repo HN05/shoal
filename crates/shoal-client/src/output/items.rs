@@ -83,6 +83,7 @@ crate::output::one_of! {
 crate::output::one_of! {
     pub enum Viewed {
         Urls(Vec<String>),
+        Schemas(crate::output::schemas::PathSchemas),
         Labels(shoal_protocol::labels::Report),
         Log(crate::forge::ci::checks::CheckLog),
         Views(crate::output::view::Views),

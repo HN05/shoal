@@ -40186,5 +40186,2045 @@
         "selector": "i42/post2"
       }
     ]
+  },
+  {
+    "schemas": [
+      {
+        "commands": [
+          {
+            "command": "absorb",
+            "effect": "action"
+          },
+          {
+            "command": "attach",
+            "effect": "read"
+          },
+          {
+            "command": "branch base",
+            "effect": "read"
+          },
+          {
+            "command": "branch create",
+            "effect": "action"
+          },
+          {
+            "command": "branch rename",
+            "effect": "action"
+          },
+          {
+            "command": "cd",
+            "effect": "read"
+          },
+          {
+            "command": "checkpoint",
+            "effect": "action"
+          },
+          {
+            "command": "cleanup outputs",
+            "effect": "action"
+          },
+          {
+            "command": "cleanup spaces",
+            "effect": "action"
+          },
+          {
+            "command": "config show",
+            "effect": "read"
+          },
+          {
+            "command": "diff",
+            "effect": "read"
+          },
+          {
+            "command": "done",
+            "effect": "action"
+          },
+          {
+            "command": "edit",
+            "effect": "read"
+          },
+          {
+            "command": "files",
+            "effect": "read"
+          },
+          {
+            "command": "files cp",
+            "effect": "read"
+          },
+          {
+            "command": "home",
+            "effect": "read"
+          },
+          {
+            "command": "interrupt",
+            "effect": "action"
+          },
+          {
+            "command": "log",
+            "effect": "read"
+          },
+          {
+            "command": "move",
+            "effect": "action"
+          },
+          {
+            "command": "open",
+            "effect": "read"
+          },
+          {
+            "command": "read",
+            "effect": "action"
+          },
+          {
+            "command": "refresh",
+            "effect": "action"
+          },
+          {
+            "command": "reparent",
+            "effect": "action"
+          },
+          {
+            "command": "restart",
+            "effect": "action"
+          },
+          {
+            "command": "restore",
+            "effect": "action"
+          },
+          {
+            "command": "resume",
+            "effect": "action"
+          },
+          {
+            "command": "review ls",
+            "effect": "read"
+          },
+          {
+            "command": "review request",
+            "effect": "action"
+          },
+          {
+            "command": "rm",
+            "effect": "action"
+          },
+          {
+            "command": "send",
+            "effect": "action"
+          },
+          {
+            "command": "set",
+            "effect": "action"
+          },
+          {
+            "command": "setup",
+            "effect": "action"
+          },
+          {
+            "command": "sleep",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "stop",
+            "effect": "action"
+          },
+          {
+            "command": "thread invite",
+            "effect": "action"
+          },
+          {
+            "command": "unread",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "items": [
+            {
+              "kind": "thread",
+              "path": "/t<number>"
+            },
+            {
+              "kind": "approval",
+              "path": "/ap<number>"
+            },
+            {
+              "kind": "review",
+              "path": "/review<number>"
+            }
+          ],
+          "properties": [
+            {
+              "condition": "s[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "s[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "s[mode=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/mode",
+              "value": "text"
+            },
+            {
+              "condition": "s[chat=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/chat",
+              "value": "bool"
+            },
+            {
+              "condition": "s[priority<80]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/priority",
+              "value": "number"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/progress"
+            },
+            {
+              "path": "/blockers"
+            },
+            {
+              "path": "/conflicts"
+            },
+            {
+              "entry": "/<number>",
+              "path": "/edits"
+            },
+            {
+              "path": "/diff"
+            },
+            {
+              "entry": "/<number>",
+              "path": "/checkpoints"
+            },
+            {
+              "entry": "/<name>",
+              "path": "/files"
+            },
+            {
+              "path": "/leases"
+            },
+            {
+              "path": "/sessions"
+            },
+            {
+              "path": "/usage"
+            },
+            {
+              "path": "/permissions"
+            },
+            {
+              "path": "/cleanup"
+            },
+            {
+              "path": "/config"
+            },
+            {
+              "path": "/log"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "thread",
+              "path": "/t"
+            },
+            {
+              "kind": "approval",
+              "path": "/ap"
+            },
+            {
+              "kind": "alert",
+              "path": "/a"
+            },
+            {
+              "kind": "space",
+              "path": "/.."
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "s12"
+      },
+      {
+        "commands": [
+          {
+            "command": "network rename",
+            "effect": "action"
+          },
+          {
+            "command": "network revoke",
+            "effect": "action"
+          },
+          {
+            "command": "set",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "machine",
+        "names": {
+          "items": [],
+          "properties": [
+            {
+              "condition": "m[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "m[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "m[agents<80]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/agents",
+              "value": "number"
+            },
+            {
+              "condition": "m[memory/free<10GiB]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/memory/free",
+              "units": [
+                "TiB",
+                "GiB",
+                "MiB",
+                "KiB",
+                "TB",
+                "GB",
+                "MB",
+                "kB",
+                "KB",
+                "B"
+              ],
+              "value": "bytes"
+            },
+            {
+              "condition": "m[paused=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/paused",
+              "value": "bool"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/usage"
+            },
+            {
+              "path": "/queue"
+            },
+            {
+              "path": "/leases"
+            },
+            {
+              "path": "/config"
+            },
+            {
+              "path": "/log"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "thread",
+              "path": "/t"
+            },
+            {
+              "kind": "alert",
+              "path": "/a"
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "m1"
+      },
+      {
+        "commands": [
+          {
+            "command": "repo config",
+            "effect": "action"
+          },
+          {
+            "command": "repo rename",
+            "effect": "action"
+          },
+          {
+            "command": "repo rm",
+            "effect": "action"
+          },
+          {
+            "command": "repo share",
+            "effect": "action"
+          },
+          {
+            "command": "repo sync",
+            "effect": "action"
+          },
+          {
+            "command": "repo unshare",
+            "effect": "action"
+          },
+          {
+            "command": "set",
+            "effect": "action"
+          },
+          {
+            "command": "start",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "repository",
+        "names": {
+          "items": [
+            {
+              "kind": "issue",
+              "path": "/i<number>"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr<number>"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci<number>"
+            }
+          ],
+          "properties": [
+            {
+              "condition": "r[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/config"
+            },
+            {
+              "entry": "/<name>",
+              "path": "/branches"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "thread",
+              "path": "/t"
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "r12"
+      },
+      {
+        "commands": [
+          {
+            "command": "alert withdraw",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "alert",
+        "names": {
+          "items": [],
+          "properties": [
+            {
+              "condition": "a[message=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/message",
+              "value": "text"
+            },
+            {
+              "condition": "a[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            }
+          ],
+          "sections": [
+            {
+              "entry": "/<name>",
+              "path": "/files"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "a7"
+      },
+      {
+        "commands": [
+          {
+            "command": "amend",
+            "effect": "action"
+          },
+          {
+            "command": "issue close",
+            "effect": "action"
+          },
+          {
+            "command": "issue edit",
+            "effect": "action"
+          },
+          {
+            "command": "issue reopen",
+            "effect": "action"
+          },
+          {
+            "command": "link",
+            "effect": "action"
+          },
+          {
+            "command": "react",
+            "effect": "action"
+          },
+          {
+            "command": "ready",
+            "effect": "action"
+          },
+          {
+            "command": "resolve",
+            "effect": "action"
+          },
+          {
+            "command": "send",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "unlink",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          },
+          {
+            "command": "watch",
+            "effect": "read"
+          }
+        ],
+        "kind": "issue",
+        "names": {
+          "items": [
+            {
+              "kind": "post",
+              "path": "/post<number>"
+            }
+          ],
+          "properties": [
+            {
+              "condition": "i[title=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/title",
+              "value": "text"
+            },
+            {
+              "condition": "i[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            }
+          ],
+          "sections": [],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "issue",
+              "path": "/.."
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "i42"
+      },
+      {
+        "commands": [
+          {
+            "command": "amend",
+            "effect": "action"
+          },
+          {
+            "command": "diff",
+            "effect": "read"
+          },
+          {
+            "command": "link",
+            "effect": "action"
+          },
+          {
+            "command": "merge",
+            "effect": "action"
+          },
+          {
+            "command": "pr close",
+            "effect": "action"
+          },
+          {
+            "command": "pr edit",
+            "effect": "action"
+          },
+          {
+            "command": "pr reopen",
+            "effect": "action"
+          },
+          {
+            "command": "pr revert",
+            "effect": "action"
+          },
+          {
+            "command": "pr review",
+            "effect": "action"
+          },
+          {
+            "command": "pr reviewers",
+            "effect": "read"
+          },
+          {
+            "command": "pr update",
+            "effect": "action"
+          },
+          {
+            "command": "react",
+            "effect": "action"
+          },
+          {
+            "command": "ready",
+            "effect": "action"
+          },
+          {
+            "command": "resolve",
+            "effect": "action"
+          },
+          {
+            "command": "send",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "unlink",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          },
+          {
+            "command": "watch",
+            "effect": "read"
+          }
+        ],
+        "kind": "pr",
+        "names": {
+          "items": [
+            {
+              "kind": "post",
+              "path": "/post<number>"
+            },
+            {
+              "kind": "review",
+              "path": "/review<number>"
+            }
+          ],
+          "properties": [
+            {
+              "condition": "pr[title=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/title",
+              "value": "text"
+            },
+            {
+              "condition": "pr[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "pr[checks=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/checks",
+              "value": "text"
+            },
+            {
+              "condition": "pr[decision=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/decision",
+              "value": "text"
+            },
+            {
+              "condition": "pr[conflicted=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/conflicted",
+              "value": "bool"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/diff"
+            },
+            {
+              "path": "/commits"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "pr",
+              "path": "/.."
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "pr42"
+      },
+      {
+        "commands": [
+          {
+            "command": "ci approve",
+            "effect": "action"
+          },
+          {
+            "command": "ci cancel",
+            "effect": "action"
+          },
+          {
+            "command": "ci rerun",
+            "effect": "action"
+          },
+          {
+            "command": "link",
+            "effect": "action"
+          },
+          {
+            "command": "ready",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "unlink",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          },
+          {
+            "command": "watch",
+            "effect": "read"
+          }
+        ],
+        "kind": "ci",
+        "names": {
+          "items": [],
+          "properties": [
+            {
+              "condition": "ci[workflow=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/workflow",
+              "value": "text"
+            },
+            {
+              "condition": "ci[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            }
+          ],
+          "sections": [
+            {
+              "entry": "/<name>",
+              "path": "/jobs"
+            },
+            {
+              "path": "/log"
+            },
+            {
+              "path": "/usage"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "ci7"
+      },
+      {
+        "commands": [
+          {
+            "command": "acquire hold",
+            "effect": "action"
+          },
+          {
+            "command": "amend",
+            "effect": "action"
+          },
+          {
+            "command": "link",
+            "effect": "action"
+          },
+          {
+            "command": "react",
+            "effect": "action"
+          },
+          {
+            "command": "release hold",
+            "effect": "action"
+          },
+          {
+            "command": "resolve",
+            "effect": "action"
+          },
+          {
+            "command": "send",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "thread add",
+            "effect": "action"
+          },
+          {
+            "command": "thread forward",
+            "effect": "action"
+          },
+          {
+            "command": "thread invite",
+            "effect": "action"
+          },
+          {
+            "command": "thread remove",
+            "effect": "action"
+          },
+          {
+            "command": "thread switch",
+            "effect": "action"
+          },
+          {
+            "command": "unlink",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "thread",
+        "names": {
+          "items": [
+            {
+              "kind": "post",
+              "path": "/post<number>"
+            }
+          ],
+          "properties": [
+            {
+              "condition": "t[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "t[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/diff"
+            },
+            {
+              "path": "/code"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            }
+          ],
+          "type": "entity"
+        },
+        "path": "t2"
+      },
+      {
+        "commands": [
+          {
+            "command": "approvals",
+            "effect": "action"
+          },
+          {
+            "command": "approvals withdraw",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "approval",
+        "names": {
+          "items": [],
+          "properties": [
+            {
+              "condition": "ap[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "ap[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            }
+          ],
+          "sections": [],
+          "steps": [],
+          "type": "entity"
+        },
+        "path": "ap4"
+      },
+      {
+        "commands": [
+          {
+            "command": "amend",
+            "effect": "action"
+          },
+          {
+            "command": "react",
+            "effect": "action"
+          },
+          {
+            "command": "resolve",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "post",
+        "names": {
+          "items": [],
+          "properties": [
+            {
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/text",
+              "value": "text"
+            }
+          ],
+          "sections": [],
+          "steps": [],
+          "type": "entity"
+        },
+        "path": "t2/post1"
+      },
+      {
+        "commands": [
+          {
+            "command": "review cancel",
+            "effect": "action"
+          },
+          {
+            "command": "review publish",
+            "effect": "action"
+          },
+          {
+            "command": "review vouch",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          },
+          {
+            "command": "watch",
+            "effect": "read"
+          }
+        ],
+        "kind": "review",
+        "names": {
+          "items": [],
+          "properties": [],
+          "sections": [],
+          "steps": [],
+          "type": "entity"
+        },
+        "path": "review"
+      },
+      {
+        "commands": [
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "machine",
+        "names": {
+          "condition": "m[name=\"text\"]",
+          "filters": [
+            ":online",
+            ":offline"
+          ],
+          "properties": [
+            {
+              "condition": "m[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "m[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "m[agents<80]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/agents",
+              "value": "number"
+            },
+            {
+              "condition": "m[memory/free<10GiB]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/memory/free",
+              "units": [
+                "TiB",
+                "GiB",
+                "MiB",
+                "KiB",
+                "TB",
+                "GB",
+                "MB",
+                "kB",
+                "KB",
+                "B"
+              ],
+              "value": "bytes"
+            },
+            {
+              "condition": "m[paused=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/paused",
+              "value": "bool"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/usage"
+            },
+            {
+              "path": "/queue"
+            },
+            {
+              "path": "/leases"
+            },
+            {
+              "path": "/config"
+            },
+            {
+              "path": "/log"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "thread",
+              "path": "/t"
+            },
+            {
+              "kind": "alert",
+              "path": "/a"
+            }
+          ],
+          "type": "set"
+        },
+        "path": "m"
+      },
+      {
+        "commands": [
+          {
+            "command": "absorb",
+            "effect": "action"
+          },
+          {
+            "command": "attach",
+            "effect": "read"
+          },
+          {
+            "command": "branch base",
+            "effect": "read"
+          },
+          {
+            "command": "branch create",
+            "effect": "action"
+          },
+          {
+            "command": "branch rename",
+            "effect": "action"
+          },
+          {
+            "command": "cd",
+            "effect": "read"
+          },
+          {
+            "command": "checkpoint",
+            "effect": "action"
+          },
+          {
+            "command": "cleanup outputs",
+            "effect": "action"
+          },
+          {
+            "command": "cleanup spaces",
+            "effect": "action"
+          },
+          {
+            "command": "config show",
+            "effect": "read"
+          },
+          {
+            "command": "done",
+            "effect": "action"
+          },
+          {
+            "command": "edit",
+            "effect": "read"
+          },
+          {
+            "command": "files",
+            "effect": "read"
+          },
+          {
+            "command": "files cp",
+            "effect": "read"
+          },
+          {
+            "command": "home",
+            "effect": "read"
+          },
+          {
+            "command": "interrupt",
+            "effect": "action"
+          },
+          {
+            "command": "log",
+            "effect": "read"
+          },
+          {
+            "command": "move",
+            "effect": "action"
+          },
+          {
+            "command": "open",
+            "effect": "read"
+          },
+          {
+            "command": "refresh",
+            "effect": "action"
+          },
+          {
+            "command": "restart",
+            "effect": "action"
+          },
+          {
+            "command": "restore",
+            "effect": "action"
+          },
+          {
+            "command": "resume",
+            "effect": "action"
+          },
+          {
+            "command": "review ls",
+            "effect": "read"
+          },
+          {
+            "command": "rm",
+            "effect": "action"
+          },
+          {
+            "command": "send",
+            "effect": "action"
+          },
+          {
+            "command": "set",
+            "effect": "action"
+          },
+          {
+            "command": "setup",
+            "effect": "action"
+          },
+          {
+            "command": "sleep",
+            "effect": "action"
+          },
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "stop",
+            "effect": "action"
+          },
+          {
+            "command": "thread invite",
+            "effect": "action"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "filters": [
+            ":working",
+            ":waiting",
+            ":idle",
+            ":stopped",
+            ":queued",
+            ":blocked",
+            ":ready",
+            ":done"
+          ],
+          "properties": [
+            {
+              "condition": "s[name=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/name",
+              "value": "text"
+            },
+            {
+              "condition": "s[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "s[mode=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/mode",
+              "value": "text"
+            },
+            {
+              "condition": "s[chat=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/chat",
+              "value": "bool"
+            },
+            {
+              "condition": "s[priority<80]",
+              "operators": [
+                "=",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">="
+              ],
+              "path": "/priority",
+              "value": "number"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/progress"
+            },
+            {
+              "path": "/blockers"
+            },
+            {
+              "path": "/conflicts"
+            },
+            {
+              "entry": "/<number>",
+              "path": "/edits"
+            },
+            {
+              "path": "/diff"
+            },
+            {
+              "entry": "/<number>",
+              "path": "/checkpoints"
+            },
+            {
+              "entry": "/<name>",
+              "path": "/files"
+            },
+            {
+              "path": "/leases"
+            },
+            {
+              "path": "/sessions"
+            },
+            {
+              "path": "/usage"
+            },
+            {
+              "path": "/permissions"
+            },
+            {
+              "path": "/cleanup"
+            },
+            {
+              "path": "/config"
+            },
+            {
+              "path": "/log"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "issue",
+              "path": "/i"
+            },
+            {
+              "kind": "issue",
+              "path": "//i"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "thread",
+              "path": "/t"
+            },
+            {
+              "kind": "approval",
+              "path": "/ap"
+            },
+            {
+              "kind": "alert",
+              "path": "/a"
+            },
+            {
+              "kind": "space",
+              "path": "/.."
+            }
+          ],
+          "type": "set"
+        },
+        "path": "s:done"
+      },
+      {
+        "commands": [
+          {
+            "command": "status",
+            "effect": "read"
+          },
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "pr",
+        "names": {
+          "condition": "r12/pr[title=\"text\"]",
+          "default": ":open",
+          "filters": [
+            ":open",
+            ":draft",
+            ":merged",
+            ":closed",
+            ":passing",
+            ":failing",
+            ":pending",
+            ":queued"
+          ],
+          "properties": [
+            {
+              "condition": "pr[title=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/title",
+              "value": "text"
+            },
+            {
+              "condition": "pr[state=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/state",
+              "value": "text"
+            },
+            {
+              "condition": "pr[checks=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/checks",
+              "value": "text"
+            },
+            {
+              "condition": "pr[decision=\"text\"]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/decision",
+              "value": "text"
+            },
+            {
+              "condition": "pr[conflicted=true]",
+              "operators": [
+                "=",
+                "!="
+              ],
+              "path": "/conflicted",
+              "value": "bool"
+            }
+          ],
+          "sections": [
+            {
+              "path": "/diff"
+            },
+            {
+              "path": "/commits"
+            }
+          ],
+          "steps": [
+            {
+              "kind": "space",
+              "path": "/s"
+            },
+            {
+              "kind": "space",
+              "path": "//s"
+            },
+            {
+              "kind": "machine",
+              "path": "/m"
+            },
+            {
+              "kind": "repository",
+              "path": "/r"
+            },
+            {
+              "kind": "pr",
+              "path": "/pr"
+            },
+            {
+              "kind": "pr",
+              "path": "//pr"
+            },
+            {
+              "kind": "ci",
+              "path": "/ci"
+            },
+            {
+              "kind": "pr",
+              "path": "/.."
+            }
+          ],
+          "type": "set"
+        },
+        "path": "r12/pr"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "machine",
+        "names": {
+          "condition": "m[name=\"text\"]",
+          "operators": [
+            "=",
+            "!="
+          ],
+          "path": "/name",
+          "type": "property",
+          "value": "text"
+        },
+        "path": "m1/name"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "machine",
+        "names": {
+          "condition": "m[memory/free<10GiB]",
+          "operators": [
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "path": "/memory/free",
+          "type": "property",
+          "units": [
+            "TiB",
+            "GiB",
+            "MiB",
+            "KiB",
+            "TB",
+            "GB",
+            "MB",
+            "kB",
+            "KB",
+            "B"
+          ],
+          "value": "bytes"
+        },
+        "path": "m1/memory/free"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "condition": "s[priority<80]",
+          "operators": [
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "path": "/priority",
+          "type": "property",
+          "value": "number"
+        },
+        "path": "s12/priority"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "condition": "s[chat=true]",
+          "operators": [
+            "=",
+            "!="
+          ],
+          "path": "/chat",
+          "type": "property",
+          "value": "bool"
+        },
+        "path": "s12/chat"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "path": "/progress",
+          "type": "section"
+        },
+        "path": "s12/progress"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "entry": "/<name>",
+          "path": "/files",
+          "type": "section"
+        },
+        "path": "s12/files"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "name": "notes.md",
+          "section": "files",
+          "type": "entry"
+        },
+        "path": "s12/files/notes.md"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "post",
+        "names": {
+          "operators": [
+            "=",
+            "!="
+          ],
+          "path": "/text",
+          "type": "property",
+          "value": "text"
+        },
+        "path": "t2/post1/text"
+      }
+    ]
   }
 ]

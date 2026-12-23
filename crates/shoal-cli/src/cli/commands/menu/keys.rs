@@ -209,6 +209,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             limit: None,
             after: None,
             more: Vec::new(),
+            schema: false,
             web: false,
         })),
         Row::Ready { space, url: None } => {
