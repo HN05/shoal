@@ -180,7 +180,7 @@ def prepare(options, machines):
     caller.join(hub)
     owner.join(hub)
     repo = fixture_repository(owner)
-    space = owner.create_workspace(owner.register(repo, "project"), "profiled")
+    space = owner.create_workspace(owner.register(repo, "project"), "profiled")["id"]
     values = {"repo": repo, "space": visible_across(owner, caller, space)}
     run_setups(owner, options.setup, values)
     return caller, values

@@ -144,8 +144,7 @@ class Daemon:
         repo = fixture_repository(self.machine)
         self.machine.register(repo, "project")
         for number in range(agents):
-            created = self.machine.json(["create", "project", "--branch", f"agent-{number}"])
-            self.workspaces.append(created)
+            self.workspaces.append(self.machine.create_workspace("project", f"agent-{number}"))
         for workspace in self.workspaces:
             wait_until(f"workspace {workspace['number']} to be ready",
                        lambda: self.state(workspace["id"]) == "ready")
