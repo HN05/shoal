@@ -67,8 +67,8 @@ independently of releases, use [JSON-RPC](apps.md#the-public-api) through
 
 ### Each machine schedules its own work
 
-[Agents](queue.md) and [CI jobs](runner.md) share a queue so they cannot
-independently claim the same free memory. Separate state directories
+[Agents](queue.md) and [CI jobs](runner.md) share a queue so that jobs and
+the builds agents run cannot independently claim the same free memory. Separate state directories
 account for capacity independently.
 
 ## Planned work

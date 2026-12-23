@@ -34,15 +34,19 @@ Count limits cap concurrency but say little about how much memory a build
 needs. Apply measured limits even under a fixed count. Distinguish missing
 readings from disabled protection. See [admission rules](../reference/queue.md#memory-admission).
 
-Reserve for new agents until usage settles. Exclude their admitted commands
-from the baseline to avoid charging them twice. For running builds reserve
-only growth beyond current use. Leave room for prediction errors and growth
+Reserve nothing for agents. An agent uses little memory itself, and the
+builds that use much of it queue on their own. Holding agents for an estimate
+left them waiting for hours behind builds while memory was free. The
+machine's reading counts what an agent holds. Critical memory still holds
+every start, since any process would make it worse.
+
+For running builds reserve only growth beyond current use. Leave room for prediction errors and growth
 outside Shoal. Count disk-backed swap against the error reserve only where
 it can actually absorb pages.
 
 ## The target set
 
-Walk running and waiting work together. The budget includes room below the
+Walk running work and waiting builds together. The budget includes room below the
 warning threshold and memory recoverable from eligible running work. Winning
 a place in this set does **not** make those bytes free. Wait for measured
 room before starting. Work held by another limit cannot displace anything.
@@ -72,12 +76,15 @@ Let lower builds pass if they finish with margin before the booking or fit
 beside it then. With unknown duration only the latter is safe. If the head
 already claimed its memory and awaits displacement, use the remaining
 budget beside it. Subtracting its claim twice would leave usable memory idle.
-Heavy agents have no predictable end and can themselves launch builds, so
-[their exceptions are narrow](../reference/queue.md#memory-and-rank).
+
+An agent passes a booking. Its memory can delay the booked build, but waiting
+work ranked by priority would otherwise starve agents that need no room. The
+builds it starts wait their own turn.
 
 ## CI jobs
 
-Jobs share memory admission with agents but have a separate count limit.
+Jobs share memory admission with commands and seed builds but have a
+separate count limit.
 Rank them with the work they serve. A temporary task space would give the
 job an unrelated priority. See [job admission](../reference/ci.md#job-admission).
 
@@ -200,8 +207,9 @@ independently over snapshots. The model deliberately leaves order open.
 ## Pooled starts
 
 Rank hub offers alongside local entries in one pass. A separate bidder
-could promise memory that local admission just spent. Reserve capacity
-while bidding but displace nothing until the hub grants the work. Release
+could promise a slot or memory that local admission just spent. Reserve a
+slot for a start and memory for a CI job while bidding, but displace nothing
+until the hub grants the work. Release
 a losing bid. If a dependency blocks assigned work, keep the assignment
 and release capacity until it clears.
 

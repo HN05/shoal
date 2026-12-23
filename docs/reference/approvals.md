@@ -428,7 +428,8 @@ gate, through the
 tool's `gate` [template](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools).
 It runs read-only in the repository's registered checkout, and reads the
 `[gate]` rules there, never the requesting workspace's. A run lasts at most 10
-minutes. It holds no heavy slot and waits only for memory and disk room.
+minutes. It holds no heavy slot, but otherwise follows the
+[admission](queue.md#memory-admission) of a heavy agent.
 
 ### Gate sessions
 

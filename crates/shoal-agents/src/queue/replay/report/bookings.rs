@@ -20,8 +20,6 @@ pub enum Behind {
     Now,
     /// A build behind a booking that starts later.
     Later,
-    /// An agent behind a build that waits for memory.
-    Build,
 }
 
 impl Behind {
@@ -33,7 +31,6 @@ impl Behind {
             HeldBy::BehindBooking {
                 booked: Some(at), ..
             } => Some(if *at <= now { Self::Now } else { Self::Later }),
-            HeldBy::BehindBuild => Some(Self::Build),
             _ => None,
         }
     }

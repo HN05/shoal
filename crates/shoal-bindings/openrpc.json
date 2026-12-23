@@ -4431,7 +4431,7 @@
             "type": "object"
           },
           {
-            "description": "`machine` is the hold of every heavy start on its machine, such as\nmemory past a level, where that holds it.",
+            "description": "`machine` is the hold of its machine, such as memory past a level,\nwhere that holds it.",
             "properties": {
               "held_by": {
                 "$ref": "#/components/schemas/HeldBy"
@@ -5177,18 +5177,6 @@
             "type": "object"
           },
           {
-            "properties": {
-              "reason": {
-                "const": "behind_build",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "type": "object"
-          },
-          {
             "description": "A build that neither ends before the booking of one ranked above it\nnor fits beside it: it would end by `ends`, none while how long it\ntakes is unknown, and `booked` is none while that booking is.",
             "properties": {
               "booked": {
@@ -5519,7 +5507,7 @@
         ]
       },
       "HoldCause": {
-        "description": "What held every heavy start on a machine at its last admission pass.",
+        "description": "What held every build's start on a machine at its last admission pass, and\nfor disk, a missing reading or critical memory, every agent's too.",
         "oneOf": [
           {
             "description": "Memory reads past a level, or not yet back below the levels\nadmission `opens` below: `used_percent` of the machine's memory, or\nof Shoal's work's under its limit, in use, and where the kernel\nreports stall, some task stalled on memory `stall_percent` of the\nlast minute and every task `full_stall_percent` of the last ten\nseconds. Work stops at the `stop` levels.",

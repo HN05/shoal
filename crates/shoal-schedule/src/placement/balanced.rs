@@ -281,8 +281,8 @@ fn heavy_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     (capacity.heavy_free > 0).then_some(((0, Reverse(memory_free), waiting), reason))
 }
 
-/// By how little heavy capacity it costs, since memory admission gives heavy
-/// agents the same memory. None where admission holds light agents back.
+/// By how little it takes from heavy agents, which share the machine's
+/// memory. None where admission holds light agents back.
 fn light_room(capacity: &Capacity) -> Option<(RoomKey, Reason)> {
     if !capacity.light_free {
         return None;

@@ -1319,18 +1319,6 @@
         },
         {
           "properties": {
-            "reason": {
-              "const": "behind_build",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
             "booked": {
               "anyOf": [
                 {

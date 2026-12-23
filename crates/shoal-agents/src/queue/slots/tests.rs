@@ -36,9 +36,9 @@ fn only_won_claims_name_the_space_that_admission_makes_room_for() {
     assert_eq!(
         held,
         [
-            (Activity::Bidding, None),
-            (Activity::Granted, Some("claimed".to_owned())),
-            (Activity::Granted, Some("recorded".to_owned())),
+            (Activity::Pooled, None),
+            (Activity::Pooled, Some("claimed".to_owned())),
+            (Activity::Pooled, Some("recorded".to_owned())),
         ]
     );
 }

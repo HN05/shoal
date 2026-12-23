@@ -1,6 +1,5 @@
 use super::*;
-use crate::capacity::Activity;
-use std::time::Duration;
+use crate::capacity::AgentRoom;
 
 /// A queued entry of `kind`.
 fn entry(id: &str, kind: QueueKind) -> QueuedRow {
@@ -78,74 +77,50 @@ fn a_restore_waits_for_room_unless_its_update_has_not_come() {
     assert!(!waits_for_room(Wake::Update { due: false }));
 }
 
+/// Limits whose readings let an agent start, with `count` heavy slots.
+fn open(count: Option<u32>) -> Limits {
+    Limits {
+        global: count,
+        ..Limits::new(AgentRoom::Open, Room::Idle { beside: None })
+    }
+}
+
+/// Placement sends new work to a machine whose memory reads healthy, though
+/// admission starts an agent here too.
 #[test]
-fn a_machine_held_by_memory_stall_reports_no_room() {
-    // Memory in use leaves room, but stall has yet to settle.
-    let stalled = HostSample {
-        memory: MemoryState::Unhealthy,
-        memory_room: Some(32 << 30),
-        disk: None,
-        outside_room: None,
-        reserve_short: 0,
-        lent: crate::capacity::Lent::default(),
-    };
-    let running = Activity::Running {
-        age: Duration::from_secs(3600),
-        memory: Some(4 << 30),
-    };
-    let agents = crate::capacity::Agents::count([running]);
-    let room = crate::capacity::room(&stalled, agents, &Default::default());
-    let dynamic = Limits::new(room.clone(), room);
-    assert_eq!(free(stalled.memory, &[None], &dynamic), (0, false));
-    // A count with slots to spare starts one heavy agent a pass, where
-    // memory leaves room.
-    let fixed = |room| Limits {
-        global: Some(4),
-        ..Limits::new(room, Room::Idle { beside: None })
-    };
-    let ample = Room::Free {
-        memory: 32 << 30,
-        deficit: 0,
-        agent: 2 << 30,
-    };
+fn a_machine_past_a_memory_warning_reports_no_room() {
     assert_eq!(
-        free(stalled.memory, &[None], &fixed(ample.clone())),
+        free(MemoryState::Unhealthy, &[None], &open(None)),
         (0, false)
     );
-    assert_eq!(
-        free(MemoryState::Healthy, &[None], &fixed(ample)),
-        (1, true)
-    );
-    let no_memory = Room::Free {
-        memory: 0,
-        deficit: 0,
-        agent: 2 << 30,
+}
+
+#[test]
+fn a_machine_reports_the_start_a_pass_makes_whatever_memory_is_left() {
+    let no_memory = Limits {
+        measured: Room::Free {
+            memory: 0,
+            deficit: 0,
+            unestimated: 2 << 30,
+        },
+        ..open(Some(4))
     };
-    assert_eq!(
-        free(MemoryState::Healthy, &[None], &fixed(no_memory)),
-        (0, true)
-    );
+    assert_eq!(free(MemoryState::Healthy, &[None], &no_memory), (1, true));
+    let full = [None, None, None, None];
+    assert_eq!(free(MemoryState::Healthy, &full, &no_memory), (0, true));
 }
 
 #[test]
 fn a_machine_without_memory_readings_reports_each_start_its_count_leaves() {
     // A pass without memory readings starts every launch the count allows.
     let unpaced = Limits {
-        global: Some(4),
         paced: false,
-        ..Limits::new(
-            Room::Free {
-                memory: u64::MAX,
-                deficit: 0,
-                agent: 2 << 30,
-            },
-            Room::Idle { beside: None },
-        )
+        ..open(Some(4))
     };
     assert_eq!(free(MemoryState::Healthy, &[None], &unpaced), (3, true));
     // Low disk on an idle machine lets one start through.
     let low_disk = Limits {
-        room: Room::Idle { beside: None },
+        room: AgentRoom::OneOnly,
         ..unpaced
     };
     assert_eq!(free(MemoryState::Healthy, &[], &low_disk), (1, true));

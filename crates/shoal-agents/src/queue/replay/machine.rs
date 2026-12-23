@@ -437,9 +437,9 @@ impl Work {
     }
 
     /// What its `claim` holds of measured memory, as the daemon counts a
-    /// pooled claim: a bid reserves a start's slot or a job that just
-    /// started, and a won task's memory is the target set's to make room
-    /// for. An offer holds nothing.
+    /// pooled claim: a start's slot, or a job that just started while it
+    /// bids, whose memory is the target set's to make room for once won. An
+    /// offer holds nothing.
     fn claimed(&self, claim: Claim) -> Option<Activity> {
         let job = self.arrival.kind == WaitKind::Job;
         Some(match (claim, job) {
@@ -450,9 +450,8 @@ impl Work {
                 memory: None,
                 outlasting: None,
             },
-            (Claim::Bidding { .. }, false) => Activity::Bidding,
             (Claim::Won, true) => Activity::GrantedJob,
-            (Claim::Won, false) => Activity::Granted,
+            (Claim::Bidding { .. } | Claim::Won, false) => Activity::Pooled,
         })
     }
 
@@ -911,7 +910,7 @@ impl Machine {
         let sample = self.sample();
         let overload = &self.settings.overload;
         let counted = || capacity::Agents::count(activities.iter().copied());
-        let room = capacity::room(&sample, counted(), overload);
+        let room = capacity::agent_room(&sample, counted(), overload);
         let running = |kind: fn(&Work) -> bool| {
             (self.work.iter())
                 .filter(|work| kind(work) && work.running_for(self.now).is_some())

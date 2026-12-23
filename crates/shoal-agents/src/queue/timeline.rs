@@ -100,10 +100,10 @@ impl Running {
     }
 
     /// The running CI job of `activity`, none for other work, where a job
-    /// without an estimate counts at an agent's start, `agent`. A job that
+    /// without an estimate counts at `unestimated`. A job that
     /// nothing reads in its scopes frees only what it has yet to use: what
     /// it holds may be out of RAM, or cache that outlasts it.
-    pub fn job(activity: &Activity, agent: u64) -> Option<Self> {
+    pub fn job(activity: &Activity, unestimated: u64) -> Option<Self> {
         let Activity::Job {
             age,
             cost,
@@ -113,7 +113,7 @@ impl Running {
         else {
             return None;
         };
-        let expected = cost.memory().unwrap_or(agent);
+        let expected = cost.memory().unwrap_or(unestimated);
         let using = memory.unwrap_or(0);
         let holds = frees(expected, using, outlasting.unwrap_or(using));
         let runs_for = cost.estimate.and_then(|estimate| estimate.runs_for());

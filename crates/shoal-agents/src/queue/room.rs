@@ -42,7 +42,7 @@ impl Agents {
             max_heavy_agents: config.machine.max_heavy_agents.fixed(),
             heavy_free,
             light_free,
-            memory_free: memory_free(&sample, &limits.room),
+            memory_free: memory_free(&sample, &limits.measured),
             heavy_waiting: self.heavy_waiting(daemon, &light).await?,
             away: self.agent_queue.held_away(),
             paused: self.agent_queue.paused_since(),
@@ -117,8 +117,7 @@ fn waits_for_room(wake: Wake) -> bool {
 
 /// The heavy launches and whether a light one `limits` would admit beside
 /// the `occupied` slots, none while `memory` reads anything but healthy:
-/// admission may still start a light agent then, but placement sends new
-/// work to a machine whose memory does.
+/// admission may still start an agent then, but placement sends new work to a machine whose memory does.
 pub(super) fn free(
     memory: MemoryState,
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
@@ -166,10 +165,9 @@ fn probe(index: u32, light: bool) -> Waiting {
     }
 }
 
-/// The bytes of memory new work may use under `room`, read from `sample`:
-/// none where memory is critical or unread or disk holds new work back,
-/// all the reading leaves while nothing runs, and unknown while a start is
-/// too recent to count.
+/// The bytes of memory a new build may use under `room`, read from
+/// `sample`: none where memory is critical or unread or disk holds new work
+/// back, and all the reading leaves while no build runs.
 pub(super) fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
     match *room {
         Room::Free { memory, .. } => Some(memory),

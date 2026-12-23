@@ -3,7 +3,7 @@ use crate::config::overload::Overload;
 use crate::model::{HoldCause, MemoryLevel, MissingReading, OpenLevels};
 use crate::process::load;
 
-/// What holds every heavy start on the machine whose memory and disk
+/// What holds every build's start on the machine whose memory and disk
 /// `sample` reads, from the `memory` it read under `settings`: memory that
 /// reads anything but healthy, low disk, or a memory reading that is
 /// missing.

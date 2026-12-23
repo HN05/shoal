@@ -86,11 +86,11 @@ fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_room: u64) -> Run 
 }
 
 /// When the running CI job of `activity` is predicted to end, counted at
-/// `agent` without an estimate, and the RAM its end frees: what it holds
+/// `unestimated` without an estimate, and the RAM its end frees: what it holds
 /// beyond its swap and active page cache. A bid holds none yet, and a job
 /// frees none where its memory, or how much of it outlasts the job, cannot
 /// be read, as for a job outside a scope.
-pub fn job_ending(activity: &Activity, agent: u64) -> Option<Ending> {
+pub fn job_ending(activity: &Activity, unestimated: u64) -> Option<Ending> {
     let Activity::Job {
         memory: Some(using),
         outlasting: Some(outlasting),
@@ -100,7 +100,7 @@ pub fn job_ending(activity: &Activity, agent: u64) -> Option<Ending> {
         return None;
     };
     let frees = using.saturating_sub(outlasting);
-    let ends_in = Running::job(activity, agent)?.ends_in()?;
+    let ends_in = Running::job(activity, unestimated)?.ends_in()?;
     (frees > 0).then_some(Ending { ends_in, frees })
 }
 

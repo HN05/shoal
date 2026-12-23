@@ -13,6 +13,5 @@ fn behind_names_the_booking_a_hold_waits_for() {
         behind(Some(now + Duration::from_secs(60))),
         Some(Behind::Later)
     );
-    assert_eq!(Behind::of(&HeldBy::BehindBuild, now), Some(Behind::Build));
     assert_eq!(Behind::of(&HeldBy::MaxJobs, now), None);
 }

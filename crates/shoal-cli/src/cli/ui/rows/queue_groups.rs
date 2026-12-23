@@ -43,8 +43,8 @@ pub fn group_queue(queues: &mut Queues) {
 }
 
 /// The lines of `shoal queue` for the grouped `queues`, whose `rows` give
-/// each entry's row and then each pooled start's: each machine's hold of
-/// every heavy start once, then each group of entries under its heading,
+/// each entry's row and then each pooled start's: each machine's hold
+/// once, then each group of entries under its heading,
 /// then the pooled starts under theirs.
 pub fn queue_lines(queues: &Queues, rows: Vec<String>) -> Vec<String> {
     let mut lines = machine_hold_lines(&queues.entries);
@@ -68,7 +68,7 @@ pub fn queue_lines(queues: &Queues, rows: Vec<String>) -> Vec<String> {
     lines
 }
 
-/// A line for each machine whose hold of every heavy start holds any of
+/// A line for each machine whose hold holds any of
 /// `entries`, naming the machine where another one's entries are listed.
 fn machine_hold_lines(entries: &[MachineEntry]) -> Vec<String> {
     let named = entries.iter().any(|listed| listed.elsewhere().is_some());

@@ -233,9 +233,8 @@ impl Agents {
 /// `waiting_at_once` have a launch that waits to start at once. A start
 /// counts once: through its claim until its agent or starting entry, whose
 /// spaces `busy` holds, takes the slot over. A claim whose space is `open`
-/// here counts toward that space's repository. A bid's slot reserves an
-/// agent's start, while a won start's is granted, which admission makes
-/// room for.
+/// here counts toward that space's repository. A won start's slot names its
+/// space as granted.
 fn claimed_slots(
     claims: Vec<PoolClaim>,
     waiting_at_once: &HashSet<SpaceId>,
@@ -249,10 +248,7 @@ fn claimed_slots(
             Slot {
                 repository: (claim.repository)
                     .or_else(|| open.get(&claim.space).cloned().flatten()),
-                activity: match won {
-                    true => Activity::Granted,
-                    false => Activity::Bidding,
-                },
+                activity: Activity::Pooled,
                 granted: won.then_some(claim.space),
             }
         })

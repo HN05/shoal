@@ -162,7 +162,7 @@ turn takes your average over every space.
 
 Shoal puts an idle agent to sleep to make room for queued work:
 
-- for memory, when work of a higher priority or tier takes its memory, as
+- for memory, when a build of a higher priority or tier takes its memory, as
   [Memory and rank](queue.md#memory-and-rank) says, and
 - for a heavy slot.
 

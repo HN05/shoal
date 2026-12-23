@@ -20,20 +20,24 @@ fn unread() -> HeldBy {
     }
 }
 
-/// Room for `memory` bytes beside the warming starts, where an agent counts
-/// at 2 GiB.
+/// Room for `memory` bytes, where a build without an estimate counts at
+/// 2 GiB.
 fn free(memory: u64) -> capacity::Room {
     capacity::Room::Free {
         memory,
         deficit: 0,
-        agent: 2 * GIB,
+        unestimated: 2 * GIB,
     }
 }
 
-/// Limits where measured memory leaves `room` for agents, jobs and commands
-/// alike.
-fn dynamic(room: capacity::Room) -> Limits {
-    Limits::new(room.clone(), room)
+/// Limits where the readings leave `measured` for jobs and commands, and
+/// let an agent start unless they hold every start.
+fn dynamic(measured: capacity::Room) -> Limits {
+    let agent = match &measured {
+        capacity::Room::Held(held) => capacity::AgentRoom::Held(held.clone()),
+        _ => capacity::AgentRoom::Open,
+    };
+    Limits::new(agent, measured)
 }
 
 fn command(id: &str, expected: u64) -> Waiting {
@@ -135,15 +139,14 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
 }
 
 #[test]
-fn a_count_passes_over_full_repositories_and_memory_starts_one_agent_a_pass() {
+fn a_count_passes_over_full_repositories_and_a_pass_starts_one_agent() {
     let queue = waiting(&[("a1", "a"), ("a2", "a"), ("b1", "b"), ("b2", "b")]);
     // Repository a may run one agent and already does; b has no limit of its own.
     let limits = limits(Some(3), &[("a", Some(1)), ("b", None)]);
     assert_eq!(admit(&["a".into()], &queue, &limits, false), ["b1"]);
     // A full machine admits nothing, whatever the repositories allow.
     assert!(admit(&vec![RepositoryId::from("b"); 3], &queue, &limits, false).is_empty());
-    // Without a count, measured memory starts one a pass where it fits,
-    // whatever the slots in use.
+    // Without a count, a pass starts one, whatever the slots in use.
     assert_eq!(
         admit(
             &vec![RepositoryId::from("b"); 9],
@@ -201,13 +204,12 @@ fn a_launch_that_starts_at_once_is_never_unadmittable() {
 #[test]
 fn a_launch_that_waits_for_room_is_never_unadmittable() {
     let queue = waiting(&[("a1", "a"), ("a2", "a")]);
-    // A full machine, a full repository, low disk and memory all free up.
+    // A full machine, a full repository and low disk all free up.
     let full = limits(Some(1), &[("a", Some(1))]);
     let held = super::admit(&[Some("a".into())], &queue, &full, false);
     assert!(held.unadmittable.is_empty(), "{:?}", held.unadmittable);
     let low_disk = dynamic(capacity::Room::Held(HeldBy::Disk));
     assert!(unadmittable(&queue, &low_disk).is_empty());
-    assert!(unadmittable(&queue, &dynamic(free(0))).is_empty());
 }
 
 #[test]
@@ -229,15 +231,8 @@ fn jobs_count_only_against_their_own_limits_and_share_the_pass_start() {
     // fits.
     assert_eq!(admit(&[], &queue, &dynamic(free(5 * GIB)), false), ["j1"]);
     // A job too big for the room keeps its place, and the agent behind it
-    // waits for it.
-    assert!(admit(&[], &queue, &dynamic(free(3 * GIB)), false).is_empty());
-    // Room too small for an agent's memory still starts a smaller job.
-    let big_agents = capacity::Room::Free {
-        memory: 5 * GIB,
-        deficit: 0,
-        agent: 6 * GIB,
-    };
-    assert_eq!(admit(&[], &queue, &dynamic(big_agents), false), ["j1"]);
+    // starts.
+    assert_eq!(admit(&[], &queue, &dynamic(free(3 * GIB)), false), ["a1"]);
     // An agent that started takes the pass's start from the job behind it.
     let agent_first = [queue[1].clone(), queue[0].clone()];
     assert_eq!(
@@ -264,7 +259,7 @@ fn counts_start_one_entry_a_pass_as_memory_does() {
 }
 
 #[test]
-fn an_unpaced_pass_starts_each_entry_whose_memory_is_left() {
+fn an_unpaced_pass_starts_each_agent_and_each_build_whose_memory_is_left() {
     let unpaced = |room| Limits {
         global: Some(5),
         paced: false,
@@ -276,11 +271,11 @@ fn an_unpaced_pass_starts_each_entry_whose_memory_is_left() {
         command("build", 2 * GIB),
         waiting(&[("a2", "a")]).remove(0),
     ];
-    // Each start takes its memory from what is left: 2 + 4 + 2 of 9 GiB
-    // leaves too little for the second agent.
+    // Each build takes its memory from what is left: 4 of 6 GiB leaves too
+    // little for the command. The agents take none.
     assert_eq!(
-        admit(&[], &queue, &unpaced(free(9 * GIB)), false),
-        ["a1", "j1", "build"]
+        admit(&[], &queue, &unpaced(free(6 * GIB)), false),
+        ["a1", "j1", "a2"]
     );
     assert_eq!(
         admit(&[], &queue, &unpaced(free(20 * GIB)), false),
@@ -311,8 +306,8 @@ fn an_unpaced_pass_starts_one_job_while_the_cpu_decides_the_next() {
 #[test]
 fn the_forge_is_read_while_any_room_is_left_for_a_job() {
     // Agents have no room; a job's room is that of commands.
-    let room = |room| Limits::new(capacity::Room::Staggered, room);
-    // Less room than an agent needs still fits a job whose runs used less.
+    let room = |room| Limits::new(capacity::AgentRoom::Staggered, room);
+    // Any room fits a job whose runs used less.
     assert!(room_for_a_job(&[], &room(free(1))));
     assert!(!room_for_a_job(&[], &room(free(0))));
     assert!(!room_for_a_job(
@@ -380,12 +375,11 @@ fn restores_wait_for_healthy_readings_without_holding_back_later_entries() {
         by_user: false,
     };
     assert_eq!(admit(&full_machine, &queue, &full, true), ["rb"]);
-    // Measured memory holds a restored agent's start too.
+    // It starts whatever memory is left.
     assert_eq!(
-        admit(&occupied, &queue[1..], &dynamic(free(10 * GIB)), true),
+        admit(&occupied, &queue[1..], &dynamic(free(0)), true),
         ["rb"]
     );
-    assert!(admit(&occupied, &queue[1..2], &dynamic(free(GIB)), true).is_empty());
 }
 
 #[test]
@@ -471,7 +465,7 @@ fn each_entry_passed_over_names_what_holds_it() {
         held_by(&[("a1", HeldBy::Disk), ("j1", HeldBy::Disk)])
     );
     // Measured memory names what the job needs and what is left, and the
-    // agent behind it waits for it.
+    // agent behind it starts.
     let booked = HeldBy::Booked {
         needed: 4 * GIB,
         left: GIB,
@@ -480,7 +474,7 @@ fn each_entry_passed_over_names_what_holds_it() {
     };
     assert_eq!(
         held(&[], &queue, &dynamic(free(GIB))),
-        held_by(&[("a1", HeldBy::BehindBuild), ("j1", booked)])
+        held_by(&[("j1", booked)])
     );
     // An entry behind the pass's one start is held by nothing to report.
     assert!(held(&[], &queue, &dynamic(free(10 * GIB))).is_empty());
@@ -530,51 +524,25 @@ fn a_light_agent_starts_beside_full_limits_and_takes_no_slot() {
 }
 
 #[test]
-fn a_light_agent_needs_no_memory_room_but_waits_out_critical_readings_and_low_disk() {
+fn a_light_agent_waits_out_critical_readings_and_low_disk_but_no_stagger() {
     let queue = waiting(&[("light", "a")]);
-    let room = |room| Limits {
-        room,
-        ..limits(None, &[])
-    };
-    let admitted = |limits: &Limits| !admit(&["a".into()], &queue, limits, false).is_empty();
-    assert!(admitted(&room(capacity::Room::Free {
-        memory: 0,
-        deficit: 0,
-        agent: 2 * GIB,
-    })));
-    assert!(admitted(&room(capacity::Room::Staggered)));
-    // Memory past its warning holds back heavy work, not a light agent;
-    // stall past its stop level holds back both.
-    let measured = |memory| {
-        let sample = capacity::HostSample {
-            memory,
-            memory_room: Some(20 * GIB),
-            disk: None,
-            outside_room: None,
-            reserve_short: 0,
-            lent: capacity::Lent::default(),
+    let admitted = |room| {
+        let limits = Limits {
+            room,
+            ..limits(None, &[])
         };
-        let agents = capacity::Agents::count([capacity::Activity::Running {
-            age: capacity::WARM_UP,
-            memory: Some(GIB),
-        }]);
-        room(capacity::room(&sample, agents, &Default::default()))
+        !admit(&["a".into()], &queue, &limits, false).is_empty()
     };
-    let heavy = waiting(&[("a1", "a")]);
-    let unhealthy = measured(capacity::MemoryState::Unhealthy);
-    assert!(admitted(&unhealthy));
-    assert!(admit(&["a".into()], &heavy, &unhealthy, false).is_empty());
-    assert!(!admitted(&measured(capacity::MemoryState::Critical)));
+    assert!(admitted(capacity::AgentRoom::Staggered));
+    assert!(admitted(capacity::AgentRoom::OneOnly));
     for held in [unread(), HeldBy::Pressure, HeldBy::Disk] {
-        assert!(
-            !admitted(&room(capacity::Room::Held(held.clone()))),
-            "{held:?}"
-        );
+        let room = capacity::AgentRoom::Held(held.clone());
+        assert!(!admitted(room), "{held:?}");
     }
 }
 
 #[test]
-fn a_oneshot_run_holds_no_slot_but_waits_for_memory_room_and_low_disk() {
+fn a_oneshot_run_holds_no_slot_and_waits_for_low_disk_but_no_memory() {
     let review = [Waiting {
         id: "review".into(),
         repository: Some("a".into()),
@@ -585,22 +553,17 @@ fn a_oneshot_run_holds_no_slot_but_waits_for_memory_room_and_low_disk() {
     let admitted = |limits: &Limits| !admit(&["a".into()], &review, limits, false).is_empty();
     // The machine's and the repository's one slot is taken.
     assert!(admitted(&limits(Some(1), &[("a", Some(1))])));
-    let room = |room| Limits {
-        room,
-        ..limits(Some(1), &[("a", Some(1))])
-    };
-    assert!(!admitted(&room(free(GIB))));
-    assert!(admitted(&room(free(3 * GIB))));
-    assert!(!admitted(&room(capacity::Room::Held(HeldBy::Disk))));
+    assert!(admitted(&dynamic(free(0))));
+    assert!(!admitted(&dynamic(capacity::Room::Held(HeldBy::Disk))));
 }
 
-/// Limits where measured memory leaves 1 GiB for agents, jobs and commands
+/// Limits where measured memory leaves 1 GiB for jobs and commands
 /// alike.
 fn one_gib_left() -> Limits {
     dynamic(free(GIB))
 }
 
-/// Limits where measured memory leaves 1 GiB for agents, jobs and commands
+/// Limits where measured memory leaves 1 GiB for jobs and commands
 /// alike, beside `givers`, which the target set's budget counts.
 fn one_gib_beside(givers: Vec<Giver>) -> Limits {
     Limits {
@@ -608,7 +571,7 @@ fn one_gib_beside(givers: Vec<Giver>) -> Limits {
         budget: Some(capacity::Budget {
             free: GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..one_gib_left()
@@ -693,7 +656,7 @@ fn lower_ranked_work_takes_what_a_claim_leaves_beside_it() {
         budget: Some(capacity::Budget {
             free: 3 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..dynamic(free(3 * GIB))
@@ -731,7 +694,7 @@ fn work_beside_a_claim_counts_the_bytes_only_builds_may_claim() {
         budget: Some(capacity::Budget {
             free: 0,
             deficit: 3 * GIB,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 7 * GIB,
         }),
         givers: vec![command_giver("build", finishing, 4 * GIB)],
@@ -769,15 +732,16 @@ fn work_of_one_band_never_takes_memory_from_running_work() {
 fn an_entry_a_count_holds_takes_no_memory_from_running_work() {
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
-        repositories: [("a".into(), Some(1))].into(),
+        jobs: JobLimits {
+            running: 1,
+            fixed: Some(1),
+            cpu: None,
+        },
         ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
-    let queue = [ranked(
-        waiting(&[("agent", "a")]).remove(0),
-        Priority::URGENT,
-        Tier::New,
-    )];
-    let pass = super::admit(&[Some("a".into())], &queue, &limits, false);
+    let queue = [ranked(job("ci", 4 * GIB), Priority::URGENT, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
+    assert_eq!(pass.held.get("ci"), Some(&HeldBy::MaxJobs));
     assert!(pass.displaced.is_empty());
 }
 
@@ -1066,7 +1030,7 @@ fn the_first_command_takes_the_exception_even_where_it_fits() {
         budget: Some(capacity::Budget {
             free: 4 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         givers: vec![idle],
@@ -1102,7 +1066,7 @@ fn a_job_its_count_holds_leaves_the_exception_to_the_first_command() {
 }
 
 #[test]
-fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
+fn a_count_with_room_left_holds_a_build_memory_does_not_fit() {
     let counts = Limits {
         global: Some(4),
         jobs: JobLimits {
@@ -1116,7 +1080,7 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
         waiting(&[("agent", "a")]).remove(0),
         command("build", 2 * GIB),
     ];
-    // The job books, and the agent and the build behind it wait for it.
+    // The job books and the build behind it waits for it. The agent starts.
     let booked = HeldBy::Booked {
         needed: 2 * GIB,
         left: GIB,
@@ -1129,11 +1093,7 @@ fn a_count_with_room_left_holds_an_entry_memory_does_not_fit() {
     };
     assert_eq!(
         held(&[], &queue, &counts),
-        [
-            ("agent".to_owned(), HeldBy::BehindBuild),
-            ("build".to_owned(), behind),
-            ("ci".to_owned(), booked)
-        ]
+        [("build".to_owned(), behind), ("ci".to_owned(), booked)]
     );
 }
 
@@ -1144,7 +1104,7 @@ fn the_first_command_starts_where_reservations_leave_no_budget() {
         budget: Some(capacity::Budget {
             free: 0,
             deficit: 2 * GIB,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..one_gib_left()
@@ -1190,7 +1150,7 @@ fn a_claim_leaves_the_room_its_admission_needs() {
         budget: Some(capacity::Budget {
             free: 4 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         givers: vec![idle],
@@ -1208,15 +1168,64 @@ fn a_claim_leaves_the_room_its_admission_needs() {
     assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
 }
 
+/// Less than 1 GiB is left, and a build that ranks above waits for memory
+/// that lower-ranked work and an idle agent hold.
 #[test]
-fn an_idle_machine_starts_its_first_agent_whatever_the_budget() {
-    let limits = Limits {
-        room: capacity::Room::Idle { beside: None },
-        ..one_gib_beside(Vec::new())
+fn an_agent_starts_and_restores_with_no_memory_left_and_a_build_waiting() {
+    let low = band(Priority::LOW, Tier::New);
+    let new = band(Priority::NORMAL, Tier::New);
+    let givers = || {
+        vec![
+            command_giver("running", low, 4 * GIB),
+            Giver::new(Giving::Agent("idle".into()), low, 4 * GIB),
+        ]
     };
-    let queue = waiting(&[("agent", "a")]);
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["agent"]);
+    let short = |givers| Limits {
+        budget: Some(capacity::Budget {
+            free: GIB / 2,
+            deficit: 0,
+            unestimated: 2 * GIB,
+            builds_only: 0,
+        }),
+        givers,
+        ..dynamic(free(GIB / 2))
+    };
+    let agents = [
+        launch("launched"),
+        restore("resumed", false),
+        restore("asked-for", true),
+        Waiting {
+            work: Work::OneShot { after_stop: false },
+            ..job("oneshot", 0)
+        },
+    ];
+    for agent in agents {
+        let id = agent.id.clone();
+        // Alone, it takes memory from no running work and no idle agent.
+        let alone = [ranked(agent.clone(), Priority::URGENT, Tier::New)];
+        let pass = super::admit(&[], &alone, &short(givers()), false);
+        assert_eq!(pass.admitted, std::slice::from_ref(&id));
+        assert!(pass.displaced.is_empty(), "{id}: {:?}", pass.displaced);
+        // Behind a build that waits for memory, it starts all the same.
+        let running = command_giver("running", new, 4 * GIB);
+        let behind = [command("big", 10 * GIB), agent];
+        let pass = super::admit(&[], &behind, &short(vec![running]), false);
+        assert_eq!(pass.admitted, [id]);
+        assert!(
+            matches!(pass.held.get("big"), Some(HeldBy::Booked { .. })),
+            "{:?}",
+            pass.held
+        );
+    }
+}
+
+/// An agent's start takes nothing from what builds may claim, so a build
+/// that fits starts in the same pass.
+#[test]
+fn an_agent_s_start_leaves_builds_their_memory() {
+    let queue = [launch("agent"), command("build", GIB)];
+    let pass = super::admit(&[], &queue, &dynamic(free(3 * GIB / 2)), false);
+    assert_eq!(pass.admitted, ["agent", "build"]);
 }
 
 #[test]
@@ -1236,10 +1245,10 @@ fn a_seed_build_nothing_needs_takes_memory_from_no_running_work() {
 }
 
 #[test]
-fn a_full_slot_limit_names_its_hold_where_memory_holds_the_entry_too() {
-    // Too little memory for an agent, and repository a's one slot taken.
+fn a_full_slot_limit_names_its_hold_where_the_readings_hold_the_entry_too() {
+    // Low disk, and repository a's one slot taken.
     let limits = Limits {
-        room: free(GIB),
+        room: capacity::AgentRoom::Held(HeldBy::Disk),
         ..limits(Some(2), &[("a", Some(1))])
     };
     let queue = waiting(&[("a1", "a")]);
@@ -1282,11 +1291,7 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
 
 #[test]
 fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
-    let limits = Limits {
-        room: free(10 * GIB),
-        measured: free(10 * GIB),
-        ..limits(Some(0), &[])
-    };
+    let limits = dynamic(free(10 * GIB));
     let waiting = [command("build", 6 * GIB), command("test", 6 * GIB)];
     assert_eq!(admit(&[], &waiting, &limits, false), ["build"]);
     assert_eq!(
@@ -1301,8 +1306,7 @@ fn commands_start_while_their_memory_fits_and_take_it_from_those_after_them() {
             }
         )]
     );
-    // A slot limit holds no command, and an agent after one waits for the
-    // next pass, which measures it.
+    // An agent after one waits for the next pass, which measures it.
     let launch = Waiting {
         work: Work::Launch { at_once: false },
         ..job("launch", 0)
@@ -1384,45 +1388,34 @@ fn pooled(id: &str) -> Waiting {
 }
 
 #[test]
-fn a_pooled_start_waits_out_a_critical_reading_and_the_limits_as_a_launch_does() {
-    let sample = |memory| capacity::HostSample {
-        memory,
-        memory_room: Some(20 * GIB),
-        disk: None,
-        outside_room: None,
-        reserve_short: 0,
-        lent: capacity::Lent::default(),
+fn a_pooled_start_bids_whatever_memory_is_left_and_waits_for_readings_and_limits() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let queue = [ranked(pooled("pooled"), Priority::URGENT, Tier::New)];
+    let limits = |room| Limits {
+        room,
+        budget: Some(capacity::Budget {
+            free: 0,
+            deficit: 0,
+            unestimated: 2 * GIB,
+            builds_only: 0,
+        }),
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
-    let measured = |memory| Limits {
-        room: capacity::room(
-            &sample(memory),
-            capacity::Agents::count([]),
-            &Default::default(),
-        ),
-        ..limits(None, &[])
-    };
-    let queue = [pooled("pooled")];
-    assert!(
-        admit(
-            &[],
-            &queue,
-            &measured(capacity::MemoryState::Critical),
-            false
-        )
-        .is_empty()
-    );
-    assert_eq!(
-        admit(
-            &[],
-            &queue,
-            &measured(capacity::MemoryState::Healthy),
-            false
-        ),
-        [QueueEntryId::from("pooled")]
-    );
-    let full = limits(Some(1), &[("a", None)]);
+    let pass = super::admit(&[], &queue, &limits(capacity::AgentRoom::Open), false);
+    assert_eq!(pass.admitted, ["pooled"]);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    assert!(pass.displacing.is_empty(), "{:?}", pass.displacing);
+    assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
+
+    let held = limits(capacity::AgentRoom::Held(unread()));
+    let pass = super::admit(&[], &queue, &held, false);
+    assert_eq!(pass.held.get("pooled"), Some(&unread()));
+    let staggered = limits(capacity::AgentRoom::Staggered);
+    assert!(admit(&[], &queue, &staggered, false).is_empty());
+
+    let full = self::limits(Some(1), &[("a", None)]);
     assert!(admit(&["a".into()], &queue, &full, false).is_empty());
-    let repository_full = limits(Some(3), &[("a", Some(1))]);
+    let repository_full = self::limits(Some(3), &[("a", Some(1))]);
     assert!(admit(&["a".into()], &queue, &repository_full, false).is_empty());
 }
 
@@ -1454,75 +1447,13 @@ fn pooled_job(id: &str, memory: u64) -> Waiting {
     }
 }
 
-/// Limits whose target set has 1 GiB free beside `givers`, where an agent
-/// counts at 2 GiB, and whose readings leave room for an agent.
-fn room_beside(givers: Vec<Giver>) -> Limits {
-    Limits {
-        room: free(4 * GIB),
-        ..one_gib_beside(givers)
-    }
-}
-
 #[test]
-fn a_pooled_bid_that_must_displace_displaces_nothing_and_says_so() {
-    let new = band(Priority::NORMAL, Tier::New);
-    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
-    let queue = [ranked(pooled("pooled"), Priority::URGENT, Tier::New)];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["pooled"]);
-    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
-    assert!(pass.claimants.is_empty(), "{:?}", pass.claimants);
-    assert_eq!(pass.displacing, ["pooled".into()].into());
-}
-
-#[test]
-fn a_pooled_start_bids_for_memory_only_its_win_frees() {
-    // Readings and the target set agree: 1 GiB is free beside the build.
+fn a_job_s_bid_keeps_its_room_from_local_work_after_it() {
+    // The local job would fit beside the build, which it may not displace.
     let new = band(Priority::NORMAL, Tier::New);
     let limits = one_gib_beside(vec![command_giver("build", new, 4 * GIB)]);
-    let queue = [ranked(pooled("pooled"), Priority::URGENT, Tier::New)];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert_eq!(pass.admitted, ["pooled"]);
-    assert_eq!(pass.displacing, ["pooled".into()].into());
-    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
-    // A critical reading and the stagger hold the bid back all the same.
-    let held = Limits {
-        room: capacity::Room::Held(unread()),
-        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
-    };
-    let pass = super::admit(&[], &queue, &held, false);
-    assert_eq!(pass.held.get("pooled"), Some(&unread()));
-    let staggered = Limits {
-        room: capacity::Room::Staggered,
-        ..limits
-    };
-    let pass = super::admit(&[], &queue, &staggered, false);
-    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-}
-
-#[test]
-fn a_pooled_bid_in_free_room_says_it_displaces_nothing() {
-    let limits = Limits {
-        budget: Some(capacity::Budget {
-            free: 4 * GIB,
-            deficit: 0,
-            agent: 2 * GIB,
-            builds_only: 0,
-        }),
-        ..room_beside(Vec::new())
-    };
-    let pass = super::admit(&[], &[pooled("pooled")], &limits, false);
-    assert_eq!(pass.admitted, ["pooled"]);
-    assert!(pass.displacing.is_empty());
-}
-
-#[test]
-fn a_bid_keeps_its_room_from_local_work_after_it() {
-    // The job would fit beside the build, which it may not displace.
-    let new = band(Priority::NORMAL, Tier::New);
-    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
     let queue = [
-        ranked(pooled("pooled"), Priority::URGENT, Tier::New),
+        ranked(pooled_job("pooled", 2 * GIB), Priority::URGENT, Tier::New),
         ranked(job("small", GIB / 4), Priority::NORMAL, Tier::New),
     ];
     let pass = super::admit(&[], &queue, &limits, false);
@@ -1537,37 +1468,23 @@ fn a_bid_keeps_its_room_from_local_work_after_it() {
 }
 
 #[test]
-fn no_bid_is_made_for_a_start_that_displacing_would_not_fit() {
-    // Running work of its own band never makes room for it.
-    let new = band(Priority::NORMAL, Tier::New);
-    let limits = room_beside(vec![command_giver("build", new, 4 * GIB)]);
-    let queue = [ranked(pooled("pooled"), Priority::NORMAL, Tier::New)];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert!(pass.admitted.is_empty());
-    let memory = HeldBy::Memory {
-        needed: 2 * GIB,
-        left: GIB,
-        whole_machine: false,
-    };
-    assert_eq!(pass.held.get("pooled"), Some(&memory));
-}
-
-#[test]
-fn a_won_start_displaces_lower_ranked_running_work() {
+fn a_won_start_displaces_nothing_and_keeps_no_memory_from_waiting_builds() {
     let new = band(Priority::NORMAL, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
         won: vec![won_start("pooled-won", urgent)],
-        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
-    let pass = super::admit(&[], &[], &limits, false);
-    assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
-    assert_eq!(pass.claimants, [("pooled-won".into(), urgent)]);
+    let queue = [ranked(job("small", GIB / 2), Priority::NORMAL, Tier::New)];
+    let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.won, ["pooled-won"]);
+    assert_eq!(pass.admitted, ["small"]);
+    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
+    assert_eq!(pass.claimants, [("small".into(), new)]);
 }
 
 #[test]
-fn only_builds_draw_on_the_bytes_only_builds_may_claim() {
+fn a_won_job_draws_on_the_bytes_only_builds_may_claim() {
     let new = band(Priority::NORMAL, Tier::New);
     let urgent = band(Priority::URGENT, Tier::New);
     let beside = |won, builds_only| Limits {
@@ -1575,15 +1492,13 @@ fn only_builds_draw_on_the_bytes_only_builds_may_claim() {
         budget: Some(capacity::Budget {
             free: GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only,
         }),
-        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
     let running = [Giving::Run("build".into())];
 
-    let agent = |pool| super::admit(&[], &[], &beside(won_start("agent", urgent), pool), false);
-    assert_eq!(displaced(&agent(3 * GIB)), running);
     let job = |pool| {
         super::admit(
             &[],
@@ -1597,37 +1512,12 @@ fn only_builds_draw_on_the_bytes_only_builds_may_claim() {
 }
 
 #[test]
-fn a_won_start_whose_launch_waits_claims_its_memory_once() {
-    let new = band(Priority::NORMAL, Tier::New);
-    let urgent = band(Priority::URGENT, Tier::New);
-    let limits = Limits {
-        won: vec![won_start("won", urgent)],
-        ..room_beside(vec![
-            command_giver("build", new, 3 * GIB / 2),
-            command_giver("test", new, 3 * GIB / 2),
-        ])
-    };
-    let launch = Waiting {
-        work: Work::Launch { at_once: true },
-        ..waiting(&[("won", "a")]).remove(0)
-    };
-    let pass = super::admit(
-        &[],
-        &[ranked(launch, Priority::URGENT, Tier::New)],
-        &limits,
-        false,
-    );
-    assert_eq!(displaced(&pass).len(), 1, "{:?}", displaced(&pass));
-    assert_eq!(pass.claimants, [("won".into(), urgent)]);
-}
-
-#[test]
 fn a_won_starts_launch_takes_the_slot_its_claim_holds() {
     let urgent = band(Priority::URGENT, Tier::New);
     let limits = Limits {
         global: Some(1),
         won: vec![won_start("won", urgent)],
-        ..room_beside(Vec::new())
+        ..one_gib_beside(Vec::new())
     };
     let launch = ranked(
         waiting(&[("won", "a")]).remove(0),
@@ -1640,73 +1530,21 @@ fn a_won_starts_launch_takes_the_slot_its_claim_holds() {
 }
 
 #[test]
-fn a_reserved_launch_goes_first_without_charging_its_memory_again() {
+fn a_reserved_launch_goes_first_and_waits_for_the_readings() {
     let mut queue = waiting(&[("other", "a"), ("won", "a")]);
     queue[1].work = Work::Launch { at_once: true };
     let mut limits = dynamic(free(10 * GIB));
     limits.won.push(won_start("won", queue[1].band));
     let occupied = [RepositoryId::from("a")];
     assert_eq!(admit(&occupied, &queue, &limits, false), ["won"]);
-    limits.room = free(0);
-    assert_eq!(admit(&occupied, &queue, &limits, false), ["won"]);
     for room in [
-        capacity::Room::Staggered,
-        capacity::Room::Held(HeldBy::Pressure),
+        capacity::AgentRoom::Staggered,
+        capacity::AgentRoom::Held(HeldBy::Pressure),
     ] {
         limits.room = room;
         let started = admit(&occupied, &queue, &limits, false);
         assert!(started.is_empty(), "{started:?}");
     }
-}
-
-#[test]
-fn a_reserved_launch_waits_for_memory_to_recover_even_with_free_bytes() {
-    let mut queue = waiting(&[("won", "a")]);
-    queue[0].work = Work::Launch { at_once: true };
-    let sample = capacity::HostSample {
-        memory: capacity::MemoryState::Unhealthy,
-        memory_room: Some(20 * GIB),
-        disk: None,
-        outside_room: None,
-        reserve_short: 0,
-        lent: capacity::Lent::default(),
-    };
-    let agents = capacity::Agents::count([capacity::Activity::Granted]);
-    let mut limits = dynamic(capacity::room(&sample, agents, &Default::default()));
-    limits.won.push(won_start("won", queue[0].band));
-    let pass = super::admit(&[Some("a".into())], &queue, &limits, false);
-    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-    assert_eq!(
-        pass.held.get(&queue[0].id),
-        Some(&HeldBy::Memory {
-            needed: agents.agent_memory(),
-            left: 0,
-            whole_machine: false,
-        })
-    );
-}
-
-#[test]
-fn a_won_start_keeps_its_room_from_the_waiting_entries() {
-    let urgent = band(Priority::URGENT, Tier::New);
-    let limits = Limits {
-        won: vec![won_start("pooled-won", urgent)],
-        ..room_beside(Vec::new())
-    };
-    let queue = [ranked(job("small", GIB / 4), Priority::URGENT, Tier::New)];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-}
-
-#[test]
-fn a_won_start_of_the_running_works_band_displaces_nothing() {
-    let new = band(Priority::NORMAL, Tier::New);
-    let limits = Limits {
-        won: vec![won_start("pooled-won", new)],
-        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
-    };
-    let pass = super::admit(&[], &[], &limits, false);
-    assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
 }
 
 #[test]
@@ -1726,7 +1564,7 @@ fn a_build_without_an_estimate_starts_as_the_first_whatever_it_needs() {
 }
 
 #[test]
-fn a_build_without_an_estimate_counts_at_an_agent_s_start_beside_others() {
+fn a_build_without_an_estimate_counts_at_its_assumed_memory_beside_others() {
     let roomy = Limits {
         measured: free(30 * GIB),
         ..limits(None, &[])
@@ -1821,7 +1659,7 @@ fn jobs_beside(givers: Vec<Giver>, (running, max_jobs): (u32, Option<u32>)) -> L
         budget: Some(capacity::Budget {
             free: 2 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..dynamic(free(6 * GIB))
@@ -1994,7 +1832,7 @@ fn a_pooled_job_bid_on_an_idle_machine_says_it_displaces_idle_agents() {
         budget: Some(capacity::Budget {
             free: 2 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..dynamic(free(2 * GIB))
@@ -2186,69 +2024,6 @@ fn restore(id: &str, by_user: bool) -> Waiting {
     }
 }
 
-#[test]
-fn an_agent_start_waits_behind_a_build_that_waits_for_memory() {
-    let limits = Limits {
-        room: free(8 * GIB),
-        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
-    };
-    let waiting = [
-        command("big", 10 * GIB),
-        launch("agent"),
-        restore("asleep", false),
-    ];
-
-    let pass = super::admit(&[], &waiting, &limits, false);
-
-    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-    assert_eq!(pass.held.get("agent"), Some(&HeldBy::BehindBuild));
-    assert_eq!(pass.held.get("asleep"), Some(&HeldBy::BehindBuild));
-}
-
-#[test]
-fn a_merge_update_passes_a_waiting_build_only_when_the_agent_fits() {
-    let restore_on = |id, wake| Waiting {
-        work: Work::Restore {
-            holds_slot: false,
-            wake,
-            by_user: false,
-        },
-        ..job(id, 0)
-    };
-    let waiting = [
-        command("big", 10 * GIB),
-        restore_on("comment", Wake::Update { due: true }),
-        restore_on("merge", Wake::Merge),
-    ];
-    let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
-    assert_eq!(admit(&[], &waiting, &limits, false), ["merge"]);
-    let full = dynamic(free(GIB));
-    let admitted = admit(&[], &waiting, &full, false);
-    assert!(admitted.is_empty(), "{admitted:?}");
-}
-
-#[test]
-fn a_restore_the_user_asked_for_starts_ahead_of_a_waiting_build() {
-    let limits = Limits {
-        room: free(8 * GIB),
-        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
-    };
-    let waiting = [command("big", 10 * GIB), restore("resumed", true)];
-
-    assert_eq!(admit(&[], &waiting, &limits, false), ["resumed"]);
-}
-
-#[test]
-fn an_agent_ranked_above_a_waiting_build_starts_ahead_of_it() {
-    let limits = Limits {
-        room: free(8 * GIB),
-        ..beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))])
-    };
-    let waiting = [launch("agent"), command("big", 10 * GIB)];
-
-    assert_eq!(admit(&[], &waiting, &limits, false), ["agent"]);
-}
-
 /// A CI job expected to use `memory` and to take `runs_for`.
 fn timed_job(id: &str, memory: u64, runs_for: Duration) -> Waiting {
     let mut cost = capacity::JobCost::counted_at(memory);
@@ -2358,7 +2133,7 @@ fn a_build_above_the_machine_claims_only_the_machine() {
         budget: Some(capacity::Budget {
             free: 20 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         cap: MachineCap::at(16 * GIB),
@@ -2403,8 +2178,8 @@ fn a_won_job_above_the_machine_claims_what_its_work_may_use() {
 }
 
 /// The launch or restore that a won hand-over's import queues takes the
-/// slot its claim holds without charging its memory again, and waits as a
-/// won start does while memory is under pressure.
+/// slot its claim holds, and waits as a won start does while memory is
+/// critical.
 #[test]
 fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
     let restore = Work::Restore {
@@ -2424,14 +2199,7 @@ fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
             ["won"],
             "{carried:?}"
         );
-        // The claim reserved the only agent's memory the machine had.
-        limits.room = free(0);
-        assert_eq!(
-            admit(&occupied, &queue, &limits, false),
-            ["won"],
-            "{carried:?}"
-        );
-        limits.room = capacity::Room::Held(HeldBy::Pressure);
+        limits.room = capacity::AgentRoom::Held(HeldBy::Pressure);
         let started = admit(&occupied, &queue, &limits, false);
         assert!(started.is_empty(), "{carried:?}: {started:?}");
     }
@@ -2465,7 +2233,7 @@ fn grants_beside_a_waiting_job(band: Band) -> Vec<(concurrency::Build, u32)> {
         budget: Some(capacity::Budget {
             free: 8 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         jobs_of_builds,
@@ -2507,7 +2275,7 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
         budget: Some(capacity::Budget {
             free: 6 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         margin_pool: capacity::pooled_margin([4 * GIB, 3 * GIB]),
@@ -2549,7 +2317,7 @@ fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
         budget: Some(capacity::Budget {
             free: 9 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         ..dynamic(free(9 * GIB))
@@ -2578,7 +2346,7 @@ fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
         budget: Some(capacity::Budget {
             free: 6 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         margin_pool: 3 * GIB,
@@ -2622,7 +2390,7 @@ fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
         budget: Some(capacity::Budget {
             free: 4 * GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only: 0,
         }),
         givers: vec![giver],
@@ -2668,7 +2436,7 @@ fn running_work_frees_nothing_ahead_its_reservations_pass_free_memory_by() {
         ..dynamic(capacity::Room::Free {
             memory: 0,
             deficit: 9 * GIB,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
         })
     };
     let queue = [command("next", 4 * GIB)];
@@ -2751,11 +2519,11 @@ fn a_pooled_job_bids_on_the_bytes_only_builds_may_claim() {
         budget: Some(capacity::Budget {
             free: GIB,
             deficit: 0,
-            agent: 2 * GIB,
+            unestimated: 2 * GIB,
             builds_only,
         }),
         measured: free(GIB + builds_only),
-        ..room_beside(vec![command_giver("build", new, 4 * GIB)])
+        ..one_gib_beside(vec![command_giver("build", new, 4 * GIB)])
     };
     let queue = [ranked(
         pooled_job("pooled", 3 * GIB),

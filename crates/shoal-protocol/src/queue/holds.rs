@@ -30,7 +30,6 @@ pub fn held_by_label(held: &HeldBy) -> String {
             }
         ),
         HeldBy::BehindBooking { booked, ends } => behind_booking_label(booked, ends),
-        HeldBy::BehindBuild => "a build waiting for memory ranked above it".into(),
         HeldBy::Unestimated => {
             "a waiting build ranked above it, since it has no estimate yet".into()
         }

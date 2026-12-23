@@ -47,8 +47,8 @@ pub enum WaitReason {
     /// A build ranked above it, booked to start before this one would
     /// end.
     Booking,
-    /// A build ranked above it that waited for memory, which an agent's
-    /// start waits behind.
+    /// A build ranked above it that waited for memory, which held agents
+    /// back in the waits earlier releases recorded.
     Build,
     /// Its blockers.
     Blocked,
@@ -65,7 +65,6 @@ impl WaitReason {
         match held {
             HeldBy::Memory { .. } | HeldBy::Booked { .. } => Self::Memory,
             HeldBy::BehindBooking { .. } => Self::Booking,
-            HeldBy::BehindBuild => Self::Build,
             HeldBy::Unestimated | HeldBy::BehindUnestimated => Self::Unestimated,
             HeldBy::Disk | HeldBy::DiskRecovery => Self::Disk,
             HeldBy::ItemsClaimed | HeldBy::NoWaitingWrapper | HeldBy::RestoringPlace => Self::Other,
@@ -219,8 +218,10 @@ pub struct QueueWait {
     /// None for an entry that arrived after the pass read the rank.
     pub rank: Option<WaitRank>,
     pub light: bool,
-    /// The bytes of memory admission counted it at, none for a light agent
-    /// and where admission measured no memory.
+    /// The bytes of memory admission counted it at, none where it measured
+    /// no memory. For a heavy agent, which it counts at none, what the
+    /// settled agents used on average, which a replay has it hold; none for
+    /// a light one.
     pub memory: Option<u64>,
     pub queued_at: UnixTime,
     /// How long each reason held it back, from the first pass this daemon

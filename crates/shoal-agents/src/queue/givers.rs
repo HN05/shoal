@@ -34,13 +34,13 @@ pub struct Ranked {
 
 impl Agents {
     /// The running work that gives its memory back, each with what it holds
-    /// and has yet to use, at `now`, where an agent's start counts at
-    /// `agent` and a build at no more than `cap`.
+    /// and has yet to use, at `now`, where a build counts at no more than
+    /// `cap`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
         now: UnixTime,
-        (agent, cap): (u64, MachineCap),
+        cap: MachineCap,
     ) -> Result<Ranked> {
         // An agent with work in flight outside its process group counts as
         // working, as its sleep would find it.
@@ -82,7 +82,7 @@ impl Agents {
                         Some(idle) => {
                             let sleeper = (&order, stop, idle);
                             let owns = owned.get(&idle.execution).copied();
-                            self.sleeper(daemon, sleeper, (now, owns), agent).await?
+                            self.sleeper(sleeper, (now, owns)).await?
                         }
                         None => None,
                     };
@@ -103,13 +103,11 @@ impl Agents {
     /// What the idle `candidate`, which `stop` of `order` stops, gives
     /// back by sleeping for higher-ranked work at `now`, where its own
     /// processes hold `owns`, as [`sleep_gives`] decides from what this
-    /// reads, an agent's start counting at `agent`.
+    /// reads.
     async fn sleeper(
         &self,
-        daemon: &dyn Daemon,
         (order, stop, candidate): (&StopOrder, &Stop, &Candidate),
         (now, owns): (UnixTime, Option<u64>),
-        agent: u64,
     ) -> Result<Option<(Giving, u64)>> {
         let space = &candidate.workspace_id;
         let facts = SleepFacts {
@@ -118,13 +116,10 @@ impl Agents {
             below: order.with_agents_below(stop).len() > 1,
             beside: self.agents_running_in(space).await > 1,
             engaged: self.engaged(space),
-            holds_slot: !daemon.spaces().space_by_id(space).await?.done(),
-            warming: (self.agent_age(&candidate.execution).await)
-                .is_some_and(|age| age < crate::capacity::WARM_UP),
             freed: owns,
         };
         let giving = Giving::Agent(candidate.execution.clone());
-        Ok(sleep_gives(&facts, agent).map(|cost| (giving, cost)))
+        Ok(sleep_gives(&facts).map(|cost| (giving, cost)))
     }
 
     /// What the processes of each of `executions` hold, which its stop
@@ -162,13 +157,6 @@ impl Agents {
             })
             .await
     }
-
-    /// How long the agent of `execution` has run, while it does.
-    async fn agent_age(&self, execution: &ExecutionId) -> Option<std::time::Duration> {
-        (self.executions)
-            .with_agents(|agents| agents.get(execution).map(|agent| agent.running_for()))
-            .await
-    }
 }
 
 /// What decides whether an idle agent's sleep gives memory back, and how
@@ -185,10 +173,6 @@ pub(crate) struct SleepFacts {
     pub(crate) beside: bool,
     /// The user is engaged with it.
     pub(crate) engaged: bool,
-    /// Its space holds a slot, as a done one does not.
-    pub(crate) holds_slot: bool,
-    /// It started within the warm-up.
-    pub(crate) warming: bool,
     /// What its own processes hold, which its sleep frees; none where none
     /// were found.
     pub(crate) freed: Option<u64>,
@@ -276,21 +260,13 @@ pub(crate) fn command_gives(run: &RunningMeasured) -> Option<Gives> {
 }
 
 /// What an idle agent's sleep gives back, if it may sleep for higher-ranked
-/// work, where an agent's start counts at `agent`: what its own processes
-/// hold, and for a warming agent that holds a slot the start admission
-/// reserves for it.
-pub(crate) fn sleep_gives(facts: &SleepFacts, agent: u64) -> Option<u64> {
+/// work: what its own processes hold.
+pub(crate) fn sleep_gives(facts: &SleepFacts) -> Option<u64> {
     let kept = facts.light || facts.settling || facts.below || facts.beside || facts.engaged;
     if kept {
         return None;
     }
-    let freed = facts.freed?;
-    let released = if facts.warming && facts.holds_slot {
-        agent
-    } else {
-        0
-    };
-    Some(freed + released)
+    facts.freed
 }
 
 #[cfg(test)]

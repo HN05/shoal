@@ -1,13 +1,13 @@
 use shoal_curves::Profile;
 
-use crate::capacity::{self, JobCost, Room, Unfit};
+use crate::capacity::{self, AgentRoom, JobCost, Room, Unfit};
 use crate::model::HeldBy;
 use crate::queue::target::{Left, Overrun};
 
 /// What measured memory and disk leave for the starts of one admission
 /// pass, as each start it admits takes its share.
 pub(super) struct Rooms {
-    agent: Room,
+    agent: AgentRoom,
     /// What is left for a job's, a command's or a seed build's start.
     measured: Room,
     /// What `measured` leaves in each step ahead, with what the running
@@ -22,9 +22,9 @@ pub(super) struct Rooms {
     /// Whether the pass admitted a start. Paced, no agent or job starts
     /// beside it, since the reading predates it.
     started: bool,
-    /// Whether the pass admitted an agent or a job. Paced, no command starts
-    /// beside it, since commands' room counts its memory only once the next
-    /// pass reads it.
+    /// Whether the pass admitted a job. Paced, no command starts beside it,
+    /// since commands' room counts its memory only once the next pass reads
+    /// it.
     unmeasured: bool,
 }
 
@@ -34,7 +34,7 @@ impl Rooms {
     /// their reservations and a start may run past what is left by
     /// `allowance`.
     pub(super) fn new(
-        (agent, measured): (Room, Room),
+        (agent, measured): (AgentRoom, Room),
         (relief, allowance): (&Profile, Overrun),
         paced: bool,
     ) -> Self {
@@ -61,7 +61,7 @@ impl Rooms {
 
     pub(super) fn fits_agent(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
-        self.agent.fits_agent()
+        self.agent.fits()
     }
 
     pub(super) fn fits_job(&self, cost: JobCost) -> Result<(), Unfit> {
@@ -69,23 +69,16 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
-    /// A grant already claimed its memory. A bid that displaces work
-    /// can use the memory only a win frees.
-    pub(super) fn fits_agent_without_more_memory(&self) -> Result<(), Unfit> {
-        self.beside_starts()?;
-        self.agent.fits_without_more_memory()
-    }
-
     /// What holds back the bid for a job that fits only by displacing
-    /// running work, as for an agent's start.
+    /// running work, which waits for no memory that only its win frees.
     pub(super) fn fits_displacing_job_bid(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
         self.measured.fits_without_more_memory()
     }
 
     /// Whether a command or seed build expected to use `expected`, and to
-    /// hold `profile` in each step from its start, fits, or an agent's
-    /// start while its estimate is unknown.
+    /// hold `profile` in each step from its start, fits; `expected` is none
+    /// while its estimate is unknown.
     pub(super) fn fits_command(
         &self,
         expected: Option<u64>,
@@ -128,27 +121,32 @@ impl Rooms {
         self.measured.fits_beside_outside(footprint)
     }
 
-    /// Take a start expected to use `memory`, or an agent's start without
-    /// it, from both rooms, where it holds `profile` in each step from its
-    /// start, else what it is expected to use throughout. `slotted` says it
-    /// is an agent or a job.
-    pub(super) fn start(
+    /// Take an agent's start, whose memory counts once a reading holds it.
+    pub(super) fn start_agent(&mut self) {
+        self.agent = self.agent.clone().after_start();
+        self.started = true;
+    }
+
+    /// Take the start of a build expected to use `memory`, none while its
+    /// estimate is unknown, which holds `profile` in each step from its
+    /// start, else what it counts at throughout. `job` says it is a CI job.
+    pub(super) fn start_build(
         &mut self,
         (memory, profile): (Option<u64>, Option<&Profile>),
-        slotted: bool,
+        job: bool,
     ) {
-        self.agent = self.agent.clone().after_start(memory);
+        self.agent = self.agent.clone().after_start();
         self.measured = self.measured.clone().after_start(memory);
         self.ahead = match (self.ahead.take(), &self.measured) {
-            (Some(mut ahead), Room::Free { agent, .. }) => {
-                let flat = Profile::flat(memory.unwrap_or(*agent));
+            (Some(mut ahead), Room::Free { unestimated, .. }) => {
+                let flat = Profile::flat(memory.unwrap_or(*unestimated));
                 ahead.sub(profile.unwrap_or(&flat));
                 Some(ahead)
             }
             _ => None,
         };
         self.started = true;
-        self.unmeasured |= slotted;
+        self.unmeasured |= job;
     }
 
     /// What holds back an agent or a job beside the pass's starts.
@@ -162,9 +160,9 @@ impl Rooms {
 
 /// What holds back a light agent in `room`: only a critical or missing
 /// reading, or low disk beside running work.
-pub(super) fn light_hold(room: &Room) -> Unfit {
+pub(super) fn light_hold(room: &AgentRoom) -> Unfit {
     match room {
-        capacity::Room::Held(held) => Some(held.clone()),
-        _ => None,
+        AgentRoom::Held(held) => Some(held.clone()),
+        AgentRoom::Staggered | AgentRoom::OneOnly | AgentRoom::Open => None,
     }
 }

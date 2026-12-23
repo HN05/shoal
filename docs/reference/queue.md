@@ -134,22 +134,29 @@ spaces, last sessions and restores waiting for an update hold none.
 
 A machine reserves a slot for a pooled heavy launch from bid through setup.
 It releases the slot if it loses the bid or a dependency blocks the assigned
-launch. Only a winning bid can displace running work.
+launch. For a CI job, only a winning bid can displace running work.
 
-Light agents, including reviewers, skip heavy slots and memory warnings.
-They still wait for critical or missing readings and low disk.
+Light agents, including reviewers, skip heavy slots and the time between
+agent starts. They still wait for critical or missing readings and low disk.
 
 ## Memory admission
 
-With memory protection enabled, heavy starts normally need healthy
-readings and at least ten seconds between agent starts. After a warning,
-memory use and stall must fall below recovery levels. CPU can delay
-additional CI jobs. It does not gate agent launches.
+Agents and builds wait for different readings.
 
-New agents count at expected settled usage for three minutes. Running
-builds reserve their expected remaining growth. With healthy readings
-an otherwise idle machine can start one agent even if its estimate exceeds
-the room left.
+An agent, launched or restored, starts however little memory is left. It
+waits for no estimate, no memory warning and no build that waits for memory.
+Critical or missing readings and low disk still hold it. An agent that load,
+low disk or the OOM killer stopped first waits for
+[healthy readings](#what-a-restore-waits-for). Heavy agents start at least
+ten seconds apart. An agent's memory counts once the machine's reading shows
+it. For memory, its start makes no idle agent sleep and pauses no command.
+
+A build, whether a command, CI job or seed build, needs healthy readings and
+room for its [estimate](run.md#waiting-for-memory). After a warning, memory
+use and stall must fall below recovery levels. Running builds reserve their
+expected remaining growth. A build without an estimate counts at what
+settled agents use on average, at least 1 GiB, or at 2 GiB before any agent
+has run for three minutes. CPU can delay additional CI jobs.
 
 ### Readings and disk
 
@@ -160,16 +167,15 @@ starts. Disabling a protection removes its reading from admission.
 
 ### Memory and rank
 
-A higher priority or tier can put idle agents to sleep or
+A build of a higher priority or tier can put idle agents to sleep or
 [pause or restart commands](run.md#paused-commands). A working agent or
 running CI job keeps its memory. A command started with `--now` or
 `queue start` keeps it too, unless [protection](load.md) intervenes.
 
 A large waiting build can reserve a future start (`booked`). Smaller
 builds may pass if they should finish before then or fit alongside it.
-Otherwise they wait `behind_booking`. Heavy agents at or below the build's
-rank normally wait `behind_build`. Direct wake requests and some updates
-after a merge can still pass.
+Otherwise they wait `behind_booking`. Agents start past a waiting build. The
+builds they start still queue by rank.
 
 ### Upstream limits
 
@@ -204,7 +210,7 @@ The reason for the stop determines when the agent can return.
 | Idle | an update for the agent |
 | Load or disk space, mid-turn | the recovery interval's healthy readings |
 | The OOM killer | its backoff, then what its stop calls for and healthy readings |
-| Any other stop mid-turn, such as a signal | a free slot, or room for its load |
+| Any other stop mid-turn, such as a signal | a free slot |
 
 ### Restores that wait for an update
 

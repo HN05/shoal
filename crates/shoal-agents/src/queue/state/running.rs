@@ -22,7 +22,7 @@ pub struct RunningOneShot {
 pub struct Counting {
     /// What the machine's work may use in all.
     pub cap: MachineCap,
-    /// What a build without an estimate counts at: an agent's start.
+    /// What a build without an estimate counts at.
     pub unestimated: u64,
 }
 

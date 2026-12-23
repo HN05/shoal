@@ -28,7 +28,7 @@ pub fn wait_label(wait: &EntryWait, hold_shown: bool) -> Option<String> {
     }
 }
 
-/// The line that names the hold of every heavy start on a machine once,
+/// The line that names the hold of a machine once,
 /// above the `entries` it holds, such as `admission held: memory 95% in use
 /// (opens below 80%, stops work at 98%), 18 entries waiting`.
 pub fn machine_hold_label(cause: &HoldCause, entries: usize) -> String {

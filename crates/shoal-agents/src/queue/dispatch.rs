@@ -21,7 +21,7 @@ use super::{
     entry_waits::seen_waits,
     expiry,
     held_jobs::HeldJob,
-    limits::{Admission, Waiting, Wake, Won, Work, admit},
+    limits::{Admission, Assumed, Waiting, Wake, Won, Work, admit},
     pooled::{ClaimedWork, PooledOffer},
     slots::Slot,
     state::{OneShotWork, Passed, WaitingOneShot, job_ending},
@@ -310,13 +310,13 @@ impl WaitingWork {
     }
 
     /// The record of the entry `id` as it leaves for its start after
-    /// `holds`, an agent's start counted at `agent_memory`; none for a
+    /// `holds`, with the memory `assumed` where it has no estimate; none for a
     /// paused command's resume, or an entry the pass did not read.
     fn leaving(
         &self,
         id: &QueueEntryId,
         holds: Vec<super::waits::Hold>,
-        agent_memory: Option<u64>,
+        assumed: Assumed,
     ) -> Option<QueueWait> {
         if self.resumes.contains(id) {
             return None;
@@ -325,9 +325,9 @@ impl WaitingWork {
         let entry = self.entries.iter().find(|entry| entry.id == *id)?;
         let memory = match entry.work {
             Work::Measured { expected, .. } => expected,
-            Work::Job { cost } | Work::PooledJob { cost } => cost.memory().or(agent_memory),
+            Work::Job { cost } | Work::PooledJob { cost } => cost.memory().or(assumed.build),
             Work::Launch { .. } | Work::Restore { .. } | Work::OneShot { .. } | Work::Pooled => {
-                agent_memory
+                assumed.agent
             }
         };
         let rank = self.ranks.get(id).copied();
@@ -430,7 +430,7 @@ impl Agents {
             return Ok(false);
         }
         self.tell_alerted_restores(daemon, &work, &admitted).await?;
-        let agent_memory = admission.agent_memory;
+        let assumed = admission.assumed;
         let at_start = &admission.grants.at_start;
         let Some(granted) = self
             .grant_admission(daemon, &work, (admitted, at_start), published)
@@ -442,7 +442,7 @@ impl Agents {
         self.admit_granted_jobs(&work, &granted, &admission.margin_given_way);
         self.limit_to_room(&granted, &admission.margin_given_way);
         let now = clock();
-        let waits = self.leaving_waits(&work, &granted, agent_memory, now);
+        let waits = self.leaving_waits(&work, &granted, assumed, now);
         let placed = work.placed_restores();
         let starts = self.mark_starting(granted.entries, waits, now).await?;
         let starts = starts
@@ -533,17 +533,18 @@ impl Agents {
     }
 
     /// The records of the `granted` entries of `work`, which leave the queue
-    /// for their start at `now`, an agent's start counted at `agent_memory`.
+    /// for their start at `now`, with the memory `assumed` where they have no
+    /// estimate.
     fn leaving_waits(
         &self,
         work: &WaitingWork,
         granted: &Granted,
-        agent_memory: Option<u64>,
+        assumed: Assumed,
         now: UnixTime,
     ) -> Leaving {
         let leave = |id: &QueueEntryId| {
             let holds = self.agent_queue.holds(id, now);
-            work.leaving(id, holds, agent_memory)
+            work.leaving(id, holds, assumed)
         };
         Leaving {
             entries: (granted.entries.iter())
@@ -707,18 +708,17 @@ impl Agents {
         limits.won = work.won(&slots, &held);
         limits.profiles = work.profiles.clone();
         let mut ranked = Ranked::default();
-        if let Some(budget) = limits.budget {
-            let counted = (budget.agent, limits.cap);
-            ranked = self.memory_givers(daemon, now, counted).await?;
+        if limits.budget.is_some() {
+            ranked = self.memory_givers(daemon, now, limits.cap).await?;
         }
         let shedding = (self.agent_queue.controlled_runs().iter())
             .chain(&jobs.controlled)
             .any(|(_, build)| build.sheds());
         limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked, (jobs.controlled, jobs.bands));
         limits.givers = ranked.givers_in_stop_order;
-        let agent = limits.budget.map_or(0, |budget| budget.agent);
-        limits.timeline = self.timeline(daemon, &jobs.activities, (agent, limits.cap), now);
-        self.keep_passed(&jobs.activities, (agent, limits.cap), shedding);
+        let unestimated = limits.budget.map_or(0, |budget| budget.unestimated);
+        limits.timeline = self.timeline(daemon, &jobs.activities, (unestimated, limits.cap), now);
+        self.keep_passed(&jobs.activities, (unestimated, limits.cap), shedding);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(Admission {
             held_machine: limits.held_machine.clone(),
@@ -747,19 +747,19 @@ impl Agents {
     }
 
     /// The running builds at `now`: the admitted commands and seed builds,
-    /// and the `jobs`, where a job without an estimate counts at an agent's
-    /// start, `agent`, and each at no more than `cap`; with the swap on disk
+    /// and the `jobs`, where a job without an estimate counts at
+    /// `unestimated`, and each at no more than `cap`; with the swap on disk
     /// that holds their margins.
     fn timeline(
         &self,
         daemon: &dyn Daemon,
         jobs: &[crate::capacity::Activity],
-        (agent, cap): (u64, MachineCap),
+        (unestimated, cap): (u64, MachineCap),
         now: UnixTime,
     ) -> Timeline {
         let commands = self.agent_queue.running_measured().into_iter();
         let commands = commands.filter_map(|run| Running::command(&run.capped(cap)));
-        let jobs = (jobs.iter()).filter_map(|job| Running::job(&cap.activity(*job), agent));
+        let jobs = (jobs.iter()).filter_map(|job| Running::job(&cap.activity(*job), unestimated));
         Timeline {
             now,
             running: commands.chain(jobs).collect(),
@@ -773,10 +773,10 @@ impl Agents {
     fn keep_passed(
         &self,
         jobs: &[crate::capacity::Activity],
-        (agent, cap): (u64, MachineCap),
+        (unestimated, cap): (u64, MachineCap),
         shedding: bool,
     ) {
-        let ends = (jobs.iter()).filter_map(|job| job_ending(&cap.activity(*job), agent));
+        let ends = (jobs.iter()).filter_map(|job| job_ending(&cap.activity(*job), unestimated));
         self.agent_queue.keep_passed(Passed {
             at: Some(std::time::Instant::now()),
             jobs: ends.collect(),

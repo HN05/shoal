@@ -12,7 +12,7 @@ fn at(seconds: i64) -> UnixTime {
 }
 
 /// A horizon past every limit that time moves in the queue: pauses end and
-/// agents warm up. A replay of work that cannot all fit runs that long, so
+/// agents settle. A replay of work that cannot all fit runs that long, so
 /// one of the full [`HORIZON`] makes a property slow.
 const PAST_LIMITS: Duration = Duration::from_secs(3 * 60 * 60);
 
@@ -87,15 +87,14 @@ fn build(space: &str, seconds: i64, gib: u64, runs_for: Duration) -> Arrival {
     }
 }
 
-/// What 2026-12-08 showed on `fedora`: a build of a space with an open PR
-/// that does not fit waits. It books the end of the build running beside
-/// it, and the new agents ranked below it wait behind it rather than take
-/// the memory it waits for.
+/// A finishing build that does not fit books the end of the build running
+/// beside it. The agents ranked below it start past it: none waits for
+/// memory or for the build.
 #[test]
-fn a_build_that_does_not_fit_books_its_start_and_no_agent_starts_past_it() {
+fn agents_start_past_a_build_that_books_its_start() {
     let mut arrivals = vec![build("lint", 0, 2, minutes(240))];
     arrivals.extend((0..8).map(|n| launch(&format!("early {n}"), 0)));
-    arrivals.push(build("finishing", 60, 15, minutes(20)));
+    arrivals.push(build("finishing", 60, 17, minutes(20)));
     arrivals.extend((1..=6).map(|n| launch(&format!("late {n}"), n * 600)));
     let recording = recording(20, arrivals);
 
@@ -104,38 +103,33 @@ fn a_build_that_does_not_fit_books_its_start_and_no_agent_starts_past_it() {
     let commands = report.waits.by_kind[&WaitKind::Command];
     let launches = report.waits.by_kind[&WaitKind::Launch];
     assert_eq!(launches.count, 14);
-    // Booked for the end of the lint build, 240 minutes in.
+    // The time between starts alone holds the eight that arrive at once.
     assert!(
-        commands.max <= minutes(240).as_secs() && launches.p50 >= minutes(180).as_secs(),
-        "{}",
-        report.render()
-    );
-    assert!(
-        report.waits.held[&WaitReason::Build] > 0,
+        launches.max <= minutes(2).as_secs() && commands.max >= minutes(180).as_secs(),
         "{}",
         report.render()
     );
 }
 
-/// Launches keep their tier however long they wait, so a finishing build
-/// that arrives later takes the memory first.
+/// Waiting builds keep their tier however long they wait, so a finishing
+/// build that arrives later takes the memory first.
 #[test]
-fn launches_that_waited_for_hours_start_after_a_later_finishing_build() {
-    let running = Arrival {
+fn builds_that_waited_for_hours_start_after_a_later_finishing_build() {
+    let new = |name: &str, gib, runs_for| Arrival {
         tier: Tier::New,
-        ..build("running", 0, 20, minutes(120))
+        ..build(name, 0, gib, runs_for)
     };
-    let mut arrivals = vec![running];
-    arrivals.extend((0..4).map(|n| launch(&format!("launch {n}"), 0)));
+    let mut arrivals = vec![new("running", 20, minutes(120))];
+    arrivals.extend((0..4).map(|n| new(&format!("new {n}"), 5, minutes(10))));
     arrivals.push(build("finishing", 90 * 60, 18, minutes(10)));
     let recording = recording(20, arrivals);
 
     let report = replay(&recording, HORIZON, Estimates::Recorded);
 
     let finishing = report.waits.by_tier[&Tier::Finishing];
-    let launches = report.waits.by_kind[&WaitKind::Launch];
+    let new = report.waits.by_tier[&Tier::New];
     assert!(
-        finishing.max <= minutes(31).as_secs() && launches.p50 >= minutes(120).as_secs(),
+        finishing.max <= minutes(31).as_secs() && new.p50 >= minutes(100).as_secs(),
         "{}",
         report.render()
     );
@@ -646,11 +640,16 @@ fn protection_stops_a_new_agent_before_a_finishing_build() {
         ..build("finishing", 60, 9, minutes(30))
     };
 
-    let report = replay(
-        &recording(10, vec![agent, finishing]),
-        HORIZON,
-        Estimates::Recorded,
-    );
+    // Past the warning at 8 GiB, the stopped agent waits for the build's end.
+    let recording = Recording {
+        memory: Memory {
+            work: 8 * GIB,
+            ..memory(10)
+        },
+        ..recording(10, vec![agent, finishing])
+    };
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
 
     assert_eq!(report.protection.agents, 1, "{}", report.render());
     assert!(report.protection.runs.is_empty(), "{}", report.render());
@@ -949,19 +948,18 @@ fn idle_cores_of_a_full_machine_lend_a_running_build_s_unused_reservation_to_bui
 }
 
 #[test]
-fn idle_cores_lend_no_memory_to_an_agent_nor_let_it_hold_a_build_s_share() {
-    let beside = |next| beside_an_unused_reservation(Load::Full, (4, 13), next);
-    let next = || using(1, build("next", 61, 9, minutes(5)));
+fn an_agent_starts_at_once_and_holds_no_build_s_share_of_idle_cores() {
+    let next = using(1, build("next", 61, 9, minutes(5)));
     let urgent = Arrival {
         priority: Priority::URGENT,
         ..launch("agent", 60)
     };
-    let both = beside(vec![urgent, next()]);
+    let both = beside_an_unused_reservation(Load::Full, (4, 13), vec![urgent, next]);
 
-    let (agent_waited, report) = longest_wait(&both, WaitKind::Launch);
-    assert!(agent_waited >= minutes(18).as_secs(), "{}", report.render());
-    let (build_waited, report) = longest_wait(&both, WaitKind::Command);
-    assert!(build_waited <= minutes(1).as_secs(), "{}", report.render());
+    for kind in [WaitKind::Launch, WaitKind::Command] {
+        let (waited, report) = longest_wait(&both, kind);
+        assert!(waited <= minutes(1).as_secs(), "{}", report.render());
+    }
 }
 
 /// A build of 8 GiB for ten minutes beside one counted at 4 GiB that holds

@@ -74,8 +74,8 @@ pub enum EntryWait {
     /// Nothing held it at the last pass: only the next pass or the stagger
     /// stands before its start.
     Next,
-    /// `machine` is the hold of every heavy start on its machine, such as
-    /// memory past a level, where that holds it.
+    /// `machine` is the hold of its machine, such as memory past a level,
+    /// where that holds it.
     Held {
         held_by: HeldBy,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,7 +88,8 @@ pub enum EntryWait {
     Blocked,
 }
 
-/// What held every heavy start on a machine at its last admission pass.
+/// What held every build's start on a machine at its last admission pass, and
+/// for disk, a missing reading or critical memory, every agent's too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "cause", rename_all = "snake_case")]
 pub enum HoldCause {
@@ -170,7 +171,6 @@ pub enum HeldBy {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         whole_machine: bool,
     },
-    BehindBuild,
     /// A build that neither ends before the booking of one ranked above it
     /// nor fits beside it: it would end by `ends`, none while how long it
     /// takes is unknown, and `booked` is none while that booking is.

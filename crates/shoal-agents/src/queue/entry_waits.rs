@@ -9,7 +9,7 @@ use crate::model::{EntryWait, HeldBy, HoldCause};
 
 /// What each entry a pass saw wait waited for, from the `reasons` the pass
 /// names, what held back the entries it `held` and what `held_machine`, if
-/// anything, held every heavy start.
+/// anything, held the machine.
 pub fn seen_waits(
     reasons: &HashMap<QueueEntryId, WaitReason>,
     held: &HashMap<QueueEntryId, HeldBy>,
@@ -45,8 +45,7 @@ fn seen_wait(
 }
 
 /// Whether the machine's hold `cause` is what `held` an entry back: memory
-/// holds what waits for memory, for memory pressure or for builds that wait
-/// for memory, disk what waits for disk, a missing memory reading what waits
+/// holds what waits for memory or for memory pressure, disk what waits for disk, a missing memory reading what waits
 /// for memory or for that reading, and each what waits for healthy readings
 /// after a stop.
 fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
@@ -55,7 +54,6 @@ fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
         HeldBy::Memory { .. }
             | HeldBy::Booked { .. }
             | HeldBy::BehindBooking { .. }
-            | HeldBy::BehindBuild
             | HeldBy::Unestimated
             | HeldBy::BehindUnestimated
     );

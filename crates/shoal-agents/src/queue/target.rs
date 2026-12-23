@@ -51,8 +51,7 @@ impl Giver {
     }
 
     /// Whether giving its memory back would not pay for a claim of work
-    /// expected to take `runs_for`, none where that work holds its memory
-    /// without end, as an agent does: it started too recently to have
+    /// expected to take `runs_for`, none while that is unknown: it started too recently to have
     /// shown its size, or it is predicted to end before that work would.
     fn guarded(&self, runs_for: Option<Duration>) -> bool {
         let ends_first = (self.ends_in)
@@ -179,8 +178,7 @@ impl Budget {
 
     /// Take `cost` for a waiting entry of `band` as [`Self::claim`] does,
     /// beside every giver whose pause or stop would not pay for work
-    /// expected to take `runs_for`, none while that is unknown or the work
-    /// holds its memory without end. A claim that takes its memory keeps
+    /// expected to take `runs_for`, none while that is unknown. A claim that takes its memory keeps
     /// those givers for the rest of the pass, since it fit beside them; one
     /// that does not fit leaves them to later claims.
     pub fn claim_guarded(
@@ -200,8 +198,7 @@ impl Budget {
 
     /// Keep the memory of every giver whose pause or stop would not pay
     /// for a claim of work expected to take `runs_for`, none while that is
-    /// unknown or the work holds its memory without end, for the rest of
-    /// the pass.
+    /// unknown, for the rest of the pass.
     pub fn guard(&mut self, runs_for: Option<Duration>) {
         let (kept, givers): (Vec<_>, Vec<_>) = (std::mem::take(&mut self.givers).into_iter())
             .partition(|giver| giver.guarded(runs_for));
@@ -317,7 +314,7 @@ impl Budget {
         placed.needs(&cost).highest()
     }
 
-    /// Take `cost` for a pooled start's bid from what is left once every
+    /// Take `cost` for a pooled build's bid from what is left once every
     /// giver keeps its memory, so the bid displaces nothing. One that does
     /// not fit there takes all that is left, which keeps that room from the
     /// entries after it. Returns whether it fit.

@@ -150,10 +150,12 @@ instead. Off, the installed release stays until
 `max_heavy_agents` limits how many agents of
 [`heavy` modes](#modes-and-rules) run at once on the machine. `max_jobs`
 limits the [CI jobs](../../../../../../docs/reference/ci.md#runner). For both,
-every value starts work while memory is healthy, past no warning and below its
-[recovery thresholds](#overload), where the memory left fits it and disk stays
-above its warning. A number also caps the count, and 0 starts none. `dynamic`
-sets no cap. Under a `max_heavy_agents` of 0,
+a number caps the count, 0 starts none and `dynamic` sets no cap. Under every
+value, an agent starts whatever memory is left, unless memory is critical or
+unread or disk is past its warning. A job starts only while memory is healthy,
+past no warning and below its [recovery thresholds](#overload), where the
+memory left fits it and disk stays above its warning. Under a
+`max_heavy_agents` of 0,
 `shoal start` refuses a heavy agent unless `--now` starts it, and a heavy
 launch already waiting fails.
 See the [agent queue](../../../../../../docs/reference/queue.md).
@@ -264,9 +266,10 @@ Stall does not grow laxer with the load. A thrashing machine finishes less
 work, so `full` stops admitting where throughput starts to fall; what it gives
 Shoal is more memory and CPU.
 
-Admission starts heavy agents, CI jobs and commands only while memory
-reads healthy: past no memory warning, and below both memory recovery levels. Past a memory warning, it
-starts none until then.
+Admission starts CI jobs, commands and seed builds only while memory reads
+healthy: past no memory warning, and below both memory recovery levels. Past
+a memory warning, it starts none until then. Agents start until memory
+passes a stop level.
 
 Admission keeps the margins of the running builds' estimates free below the
 memory warning, as a reserve for mispredictions. Under `balanced` and `full`,

@@ -158,13 +158,13 @@ fn memory_hold(used_percent: u8) -> HoldCause {
 fn a_machine_hold_marks_the_entries_it_explains() {
     let memory = memory_hold(95);
     let reasons = HashMap::from([
-        (id("agent"), WaitReason::Memory),
+        (id("build"), WaitReason::Memory),
         (id("restore"), WaitReason::Recovery),
         (id("job"), WaitReason::MaxJobs),
         (id("asleep"), WaitReason::Update),
     ]);
     let named = HashMap::from([
-        (id("agent"), HeldBy::BehindBuild),
+        (id("build"), HeldBy::BehindUnestimated),
         (id("job"), HeldBy::MaxJobs),
     ]);
     let waits = seen_waits(&reasons, &named, Some(&memory));
@@ -172,7 +172,7 @@ fn a_machine_hold_marks_the_entries_it_explains() {
         held_by,
         machine: Some(memory.clone()),
     };
-    assert_eq!(waits[&id("agent")], machine(HeldBy::BehindBuild));
+    assert_eq!(waits[&id("build")], machine(HeldBy::BehindUnestimated));
     assert_eq!(waits[&id("restore")], machine(HeldBy::Recovery));
     assert_eq!(waits[&id("job")], held(HeldBy::MaxJobs));
     assert_eq!(waits[&id("asleep")], EntryWait::WaitsForUpdate);
@@ -192,7 +192,7 @@ fn disk_hold() -> HoldCause {
 fn a_disk_hold_explains_no_wait_for_memory() {
     let disk = disk_hold();
     assert!(explains(&disk, &HeldBy::Disk));
-    assert!(!explains(&disk, &HeldBy::BehindBuild));
+    assert!(!explains(&disk, &HeldBy::BehindUnestimated));
     assert!(!explains(&disk, &HeldBy::Pressure));
 }
 
@@ -202,7 +202,7 @@ fn a_disk_hold_explains_no_wait_for_memory() {
 fn a_missing_reading_explains_the_hold_that_names_it() {
     let reading = MissingReading::WorkMemory;
     let missing = HoldCause::Reading { reading };
-    assert!(explains(&missing, &HeldBy::BehindBuild));
+    assert!(explains(&missing, &HeldBy::BehindUnestimated));
     assert!(explains(&missing, &HeldBy::Reading { reading }));
     let cpu = MissingReading::Cpu;
     assert!(!explains(&missing, &HeldBy::Reading { reading: cpu }));

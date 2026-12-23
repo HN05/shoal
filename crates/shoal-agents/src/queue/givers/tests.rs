@@ -58,7 +58,6 @@ const GIB: u64 = 1 << 30;
 /// An idle agent free to sleep, whose sleep frees `freed`.
 fn free_to_sleep(freed: u64) -> SleepFacts {
     SleepFacts {
-        holds_slot: true,
         freed: Some(freed),
         ..SleepFacts::default()
     }
@@ -66,22 +65,8 @@ fn free_to_sleep(freed: u64) -> SleepFacts {
 
 #[test]
 fn an_agent_gives_what_its_own_processes_hold() {
-    assert_eq!(sleep_gives(&free_to_sleep(9 * GIB), 2 * GIB), Some(9 * GIB));
-    assert_eq!(sleep_gives(&free_to_sleep(GIB), 2 * GIB), Some(GIB));
-}
-
-#[test]
-fn a_warming_agent_also_releases_its_start_where_it_holds_a_slot() {
-    let warming = SleepFacts {
-        warming: true,
-        ..free_to_sleep(GIB)
-    };
-    assert_eq!(sleep_gives(&warming, 2 * GIB), Some(3 * GIB));
-    let done = SleepFacts {
-        holds_slot: false,
-        ..warming
-    };
-    assert_eq!(sleep_gives(&done, 2 * GIB), Some(GIB));
+    assert_eq!(sleep_gives(&free_to_sleep(9 * GIB)), Some(9 * GIB));
+    assert_eq!(sleep_gives(&free_to_sleep(GIB)), Some(GIB));
 }
 
 #[test]
@@ -113,7 +98,7 @@ fn an_agent_that_keeps_running_gives_nothing() {
         },
     ];
     for facts in kept {
-        assert_eq!(sleep_gives(&facts, 2 * GIB), None, "{facts:?}");
+        assert_eq!(sleep_gives(&facts), None, "{facts:?}");
     }
 }
 

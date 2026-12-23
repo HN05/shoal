@@ -220,7 +220,7 @@ fn work_that_waits_for_its_seed_build_is_held_out_of_admission() {
 }
 
 #[test]
-fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_nothing() {
+fn a_leaving_entry_records_its_estimate_or_what_its_kind_counts_at_and_a_resume_nothing() {
     let waiter = |kind| Waiter {
         kind,
         repository: None,
@@ -239,27 +239,37 @@ fn a_leaving_entry_counts_at_its_estimate_or_an_agents_and_a_resume_records_noth
         runs_for: None,
         after_stop: false,
     };
+    let unestimated = Work::Job {
+        cost: crate::capacity::JobCost::default(),
+    };
     let work = WaitingWork {
         entries: vec![
             waiting("command", measured),
             waiting("launch", Work::Launch { at_once: false }),
+            waiting("unestimated", unestimated),
             waiting("resume", measured),
         ],
         waiters: HashMap::from([
             ("command".into(), waiter(WaitKind::Command)),
             ("launch".into(), waiter(WaitKind::Launch)),
+            ("unestimated".into(), waiter(WaitKind::Job)),
             ("resume".into(), waiter(WaitKind::Command)),
         ]),
         resumes: HashSet::from(["resume".into()]),
         ..WaitingWork::default()
     };
+    let assumed = Assumed {
+        build: Some(4),
+        agent: Some(3),
+    };
     let memory = |id: &str| {
-        let wait = work.leaving(&id.into(), Vec::new(), Some(4));
+        let wait = work.leaving(&id.into(), Vec::new(), assumed);
         wait.map(|wait| wait.memory)
     };
 
     assert_eq!(memory("command"), Some(Some(9)));
-    assert_eq!(memory("launch"), Some(Some(4)));
+    assert_eq!(memory("launch"), Some(Some(3)));
+    assert_eq!(memory("unestimated"), Some(Some(4)));
     assert_eq!(memory("resume"), None);
 }
 
@@ -332,7 +342,7 @@ fn a_launch_a_move_keeps_waiting_records_no_wait() {
 fn claim_slot(granted: Option<&str>) -> Slot {
     Slot {
         repository: None,
-        activity: crate::capacity::Activity::Granted,
+        activity: crate::capacity::Activity::Pooled,
         granted: granted.map(|space| space.to_owned().into()),
     }
 }
@@ -693,9 +703,9 @@ fn a_command_whose_estimate_fits_starts_whatever_job_cost_its_repository_recorde
     let room = capacity::Room::Free {
         memory: 9 * GIB + GIB / 10,
         deficit: 0,
-        agent: 2 * GIB,
+        unestimated: 2 * GIB,
     };
-    let limits = Limits::new(room.clone(), room);
+    let limits = Limits::new(capacity::AgentRoom::Open, room);
 
     let entry = waiting("check", oneshot_work(&oneshot));
     let pass = admit(&[], &[entry], &limits, false);
