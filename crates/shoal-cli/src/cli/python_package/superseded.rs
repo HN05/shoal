@@ -93,6 +93,14 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["release", "resource"], &["shoal/leases/release_resource"]),
     (&["release", "secret"], &["shoal/leases/release_secret"]),
     (&["release", "sim"], &["shoal/leases/release_simulator"]),
+    (&["review", "cancel"], &["shoal/reviews/cancel"]),
+    (
+        &["review", "ls"],
+        &["shoal/reviews/list", "shoal/reviews/pending"],
+    ),
+    (&["review", "publish"], &["shoal/reviews/publish"]),
+    (&["review", "submit"], &["shoal/reviews/submit"]),
+    (&["review", "vouch"], &["shoal/reviews/vouch"]),
     (
         &["send"],
         &[

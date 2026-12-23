@@ -90,6 +90,15 @@ Use `shoal/ci/list` for recent runs on a branch or PR head and
 work, use `shoal/ci/act_on_run` for a run or `shoal/ci/act_on_checks`
 for checks on a PR head. Use `shoal/ci/approve` for runs awaiting approval.
 
+### Reviews
+
+Use `shoal/reviews/list`, `shoal/reviews/show` and `shoal/reviews/pending`
+to read local reviews, and `shoal/reviews/await` to wait for one to finish.
+Ask for a review of a space with `shoal/reviews/request`. Submit or cancel
+a pending review with `shoal/reviews/submit` or `shoal/reviews/cancel`.
+Publish a finished review to its PR with `shoal/reviews/publish`, and use
+`shoal/reviews/vouch` for a review whose reviewer an agent influenced.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
@@ -346,6 +355,11 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.ci.rerun("2765", failed=True)` | `shoal.rpc.ci.act_on_run("ci2765", action=CiAction.RERUN, failed=True)` |
 | `shoal.ci.cancel(pr=12, check=["test"])` | `shoal.rpc.ci.act_on_checks(action=CiAction.CANCEL, pr="pr12", checks=["test"])` |
 | `shoal.ci.approve(pr=12)` | `shoal.rpc.ci.approve(pr="pr12")` |
+| `shoal.review.ls()` | `shoal.rpc.reviews.list()` |
+| `shoal.review.submit(approve=True, body=b)` | `shoal.rpc.reviews.submit(approve=True, summary=b)` |
+| `shoal.review.cancel("review3")` | `shoal.rpc.reviews.cancel(review="review3")` |
+| `shoal.review.publish(no_sync=True)` | `shoal.rpc.reviews.publish(sync=False)` |
+| `shoal.review.vouch("s12/review3")` | `shoal.rpc.reviews.vouch("s12/review3")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
