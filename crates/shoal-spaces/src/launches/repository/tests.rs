@@ -15,6 +15,7 @@ async fn a_start_on_a_branch_of_a_repository_removed_meanwhile_says_so() {
         name: Some("repo".into()),
         contribution: false,
         shared_url: None,
+        origin: None,
     };
     let launch = Launch {
         branch: Some("racing".into()),

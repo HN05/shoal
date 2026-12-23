@@ -240,3 +240,37 @@ async fn workspace_creation_never_waits_on_a_sync_fetching() {
     sync.await.unwrap().unwrap();
     assert_eq!(git(&f.repo, &["rev-parse", "main"]), pushed);
 }
+
+#[tokio::test]
+async fn a_sync_whose_fetch_fails_still_records_a_new_origin() {
+    let f = Fixture::new().await;
+    f.break_remote();
+    f.manager
+        .repositories
+        .sync_repository(&*f.manager, &f.repo_id.clone().into())
+        .await
+        .unwrap_err();
+    let recorded = f.manager.repositories.repository(&f.repo_id).await.unwrap();
+    let missing = f.root.path().join("missing.git");
+    assert_eq!(recorded.origin.as_deref(), missing.to_str());
+}
+
+#[tokio::test]
+async fn a_sync_that_finds_the_origin_unchanged_commits_nothing() {
+    use crate::daemon::claims::{ClaimKind, REGISTRY};
+
+    let f = Fixture::new().await;
+    // The registration's claim goes after it returns.
+    f.manager
+        .claims
+        .released(ClaimKind::Registry, REGISTRY)
+        .await
+        .unwrap();
+    let before = f.manager.store.state().sequence();
+    f.manager
+        .repositories
+        .sync_repository(&*f.manager, &f.repo_id.clone().into())
+        .await
+        .unwrap();
+    assert_eq!(f.manager.store.state().sequence(), before);
+}

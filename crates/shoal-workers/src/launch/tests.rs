@@ -12,6 +12,7 @@ fn chat_in_checkout() -> (crate::model::Space, crate::model::Repository) {
         workspaces_dir: "/tmp/shoal/repo".into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     };
     let chat = crate::model::Space {
         narrowing: Default::default(),

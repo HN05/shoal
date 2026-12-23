@@ -19,6 +19,7 @@ fn registered(id: &str, url: &str, local: Option<&str>) -> Registered {
             workspaces_dir: format!("/repositories/{id}").into(),
             contribution: false,
             shared_url: None,
+            origin: Some(url.into()),
         },
         local_config: local.map(Into::into),
     }

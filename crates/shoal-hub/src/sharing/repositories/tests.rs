@@ -17,6 +17,7 @@ fn repository(id: &str, source: &str, shared_url: Option<&str>) -> Repository {
         workspaces_dir: format!("/repositories/{id}").into(),
         contribution: false,
         shared_url: shared_url.map(Into::into),
+        origin: None,
     }
 }
 

@@ -45,5 +45,6 @@ pub(super) fn repository(id: &str) -> Repository {
         workspaces_dir: "/tmp/shoal/repo".into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }

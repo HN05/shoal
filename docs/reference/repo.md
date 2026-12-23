@@ -90,6 +90,10 @@ remote. It syncs when it starts, every minute, and right after `shoal merge`
 merges a PR or a watch sees a linked PR merge. `repo sync [repository]` syncs
 at once and reports the result or the error.
 
+A sync first records the URL of the checkout's `origin` remote, which other
+machines of the network match the repository by. A failed fetch still records
+it, so after adding a remote, `repo sync` makes it show at once.
+
 A sync fetches the default branch's upstream remote and the default remote.
 It then fast-forwards the local default branch. When the checkout has another
 branch checked out, the sync moves only the ref.

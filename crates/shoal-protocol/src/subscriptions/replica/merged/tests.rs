@@ -89,22 +89,15 @@ fn a_thread_without_its_spaces_machine_shows_the_lowest_machines_copy() {
     assert_eq!(names(&replica.threads()), ["a's copy"]);
 }
 
-fn repository(id: &str) -> Record {
-    Record::Repository(crate::test_support::repository(id, Path::new("/src")))
+fn repository(id: &str, origin: Option<&str>) -> Record {
+    let mut repository = crate::test_support::repository(id, Path::new("/src"));
+    repository.origin = origin.map(str::to_owned);
+    Record::Repository(repository)
 }
 
 /// Each entry's repository here and the IDs of its copies elsewhere.
-fn entries(
-    replica: &Replica,
-    here: &MemberId,
-    origins: &[(&str, &str)],
-) -> Vec<(Option<String>, Vec<String>)> {
-    let origin = |(_, repository): super::MachineCopy<'_, crate::model::Repository>| {
-        (origins.iter())
-            .find(|(id, _)| repository.id.as_str() == *id)
-            .map(|(_, origin)| *origin)
-    };
-    let grouped = replica.repositories_by_origin(Some(here), origin);
+fn entries(replica: &Replica, here: &MemberId) -> Vec<(Option<String>, Vec<String>)> {
+    let grouped = replica.repositories_by_origin(Some(here));
     (grouped.into_iter())
         .map(|entry| {
             let elsewhere = entry.elsewhere.iter();
@@ -120,16 +113,22 @@ fn entries(
 fn repositories_of_one_origin_show_as_one_entry() {
     let (here, other, third) = (machine("a"), machine("b"), machine("c"));
     let mut replica = Replica::default();
-    hold(&mut replica, &here, vec![repository("r-here")]);
-    hold(&mut replica, &other, vec![repository("r-other")]);
-    hold(&mut replica, &third, vec![repository("r-third")]);
-    let origins = [
-        ("r-here", "forge/shoal"),
-        ("r-other", "forge/shoal"),
-        ("r-third", "forge/quay"),
-    ];
+    let shoal = "https://forge.example/team/shoal.git";
+    hold(&mut replica, &here, vec![repository("r-here", Some(shoal))]);
+    let other_url = "git@forge.example:team/shoal.git";
+    hold(
+        &mut replica,
+        &other,
+        vec![repository("r-other", Some(other_url))],
+    );
+    let quay = "https://forge.example/team/quay.git";
+    hold(
+        &mut replica,
+        &third,
+        vec![repository("r-third", Some(quay))],
+    );
     assert_eq!(
-        entries(&replica, &here, &origins),
+        entries(&replica, &here),
         [
             (Some("r-here".to_owned()), vec!["r-other".to_owned()]),
             (None, vec!["r-third".to_owned()]),
@@ -141,10 +140,10 @@ fn repositories_of_one_origin_show_as_one_entry() {
 fn a_repository_without_an_origin_matches_no_other_machines() {
     let (here, other) = (machine("a"), machine("b"));
     let mut replica = Replica::default();
-    hold(&mut replica, &here, vec![repository("r-here")]);
-    hold(&mut replica, &other, vec![repository("r-other")]);
+    hold(&mut replica, &here, vec![repository("r-here", None)]);
+    hold(&mut replica, &other, vec![repository("r-other", None)]);
     assert_eq!(
-        entries(&replica, &here, &[]),
+        entries(&replica, &here),
         [
             (Some("r-here".to_owned()), Vec::new()),
             (None, vec!["r-other".to_owned()]),

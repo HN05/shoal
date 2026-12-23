@@ -24,6 +24,7 @@ fn repository(id: &str, path: &str, name: Option<&str>) -> Repository {
         workspaces_dir: format!("/tmp/shoal/{id}").into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }
 

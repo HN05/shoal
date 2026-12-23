@@ -175,6 +175,7 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
         workspaces_dir: root.path().join("lone-workspaces"),
         contribution: false,
         shared_url: None,
+        origin: None,
     };
     daemon.register(Registered {
         repository: repository.clone(),

@@ -24,6 +24,7 @@ mod migrations;
 pub mod moves;
 mod numbers;
 mod operations;
+pub mod origins;
 pub mod records;
 pub mod registration;
 pub(crate) mod removal;

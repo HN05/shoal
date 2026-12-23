@@ -11,6 +11,7 @@ fn repository(id: &str) -> Repository {
         workspaces_dir: format!("/work/{id}").into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }
 

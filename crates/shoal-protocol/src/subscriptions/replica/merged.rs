@@ -36,22 +36,22 @@ impl Replica {
         merged.into_values().map(|(_, thread)| thread).collect()
     }
 
-    /// Each repository once, as `by_origin` matches them: the copies of
-    /// `here`, each with the other machines' copies of its origin, then
-    /// those other machines' copies that match none of `here`'s.
-    /// `origin` gives a copy's origin key; a copy without one matches no
-    /// other.
-    pub fn repositories_by_origin<'a, K: PartialEq>(
-        &'a self,
+    /// Each repository once, as `by_origin` matches them by the origin
+    /// each copy's machine recorded: the copies of `here`, each with the
+    /// other machines' copies of its origin, then those other machines'
+    /// copies that match none of `here`'s. A copy without an origin
+    /// matches no other.
+    pub fn repositories_by_origin(
+        &self,
         here: Option<&MemberId>,
-        origin: impl Fn(MachineCopy<'a, Repository>) -> Option<K>,
-    ) -> Vec<Grouped<&'a Repository, MachineCopy<'a, Repository>>> {
+    ) -> Vec<Grouped<&Repository, MachineCopy<'_, Repository>>> {
         let copies = self.copies_of_kind(RecordKind::Repository, repository_of);
         let (local, elsewhere): (Vec<_>, Vec<_>) = copies
             .map(|(key, repository)| (key.machine.as_ref(), repository))
             .partition(|(machine, _)| *machine == here);
-        let local = (local.into_iter()).map(|copy| (copy.1, origin(copy)));
-        let elsewhere = (elsewhere.into_iter()).map(|copy| (copy, origin(copy)));
+        let local =
+            (local.into_iter()).map(|(_, repository)| (repository, repository.origin_key()));
+        let elsewhere = (elsewhere.into_iter()).map(|copy| (copy, copy.1.origin_key()));
         by_origin(local, elsewhere)
     }
 

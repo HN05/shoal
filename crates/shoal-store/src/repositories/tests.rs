@@ -26,7 +26,7 @@ pub(super) fn repositories() -> Vec<StoredRepository> {
     let mut gone = test_support::repository("gone", "/checkouts/gone".as_ref());
     gone.number = RepositoryNumber::new(3);
     vec![
-        StoredRepository::registered(&app),
+        StoredRepository::registered(&app).with_origin(Some("forge.example/team/app".into())),
         StoredRepository::registered(&tool).standing(RepositoryState::Moving),
         StoredRepository::registered(&gone).standing(RepositoryState::Removing),
     ]

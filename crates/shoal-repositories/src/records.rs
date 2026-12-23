@@ -157,6 +157,21 @@ pub(crate) fn write(tx: &Write<'_>, repository: &Repository) -> Result<()> {
     Ok(())
 }
 
+/// Record the origin a read of the repository `id`'s checkout found,
+/// unless the repository went meanwhile or records that origin already.
+pub(crate) fn record_origin(tx: &Write<'_>, id: &RepositoryId, origin: Option<String>) {
+    let state = tx.state();
+    let Some(stored) = state.get::<RepositoryKind>(&Key::new(id.as_str())) else {
+        return;
+    };
+    if stored.origin() != origin.as_deref() {
+        tx.put(
+            &RegisteredRepositoryWriter::new(),
+            stored.with_origin(origin),
+        );
+    }
+}
+
 pub(crate) fn stand(tx: &Write<'_>, id: &RepositoryId, state: RepositoryState) -> Result<()> {
     let stored = stored(&tx.state(), id)?;
     tx.put(&RegisteredRepositoryWriter::new(), stored.standing(state));

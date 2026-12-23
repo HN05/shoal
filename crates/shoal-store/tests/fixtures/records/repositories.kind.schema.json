@@ -46,6 +46,12 @@
     "number": {
       "$ref": "#/$defs/RepositoryNumber"
     },
+    "origin": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "path": {
       "type": "string"
     },

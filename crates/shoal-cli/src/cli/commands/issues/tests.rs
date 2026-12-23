@@ -56,6 +56,7 @@ async fn issue_urls_select_exactly_one_registered_repository() {
         workspaces_dir: "/tmp/shoal/repo".into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     };
     let repos = [
         repo("a", "https://github.com/team/repo.git"),

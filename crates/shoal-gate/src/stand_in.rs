@@ -149,6 +149,7 @@ fn repository(path: PathBuf, workspaces_dir: PathBuf) -> Repository {
         workspaces_dir,
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }
 

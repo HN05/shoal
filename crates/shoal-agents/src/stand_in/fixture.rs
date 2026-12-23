@@ -128,6 +128,7 @@ impl Fixture {
             workspaces_dir: path.with_extension("workspaces"),
             contribution: false,
             shared_url: None,
+            origin: None,
         };
         let recorded = repository.clone();
         (self.agents.store)

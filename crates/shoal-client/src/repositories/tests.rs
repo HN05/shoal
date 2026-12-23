@@ -33,6 +33,7 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
         workspaces_dir: "/work/b".into(),
         contribution: true,
         shared_url: None,
+        origin: None,
     };
     let body = Body::Contribution(Contribution {
         repository: repo,

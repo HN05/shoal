@@ -82,6 +82,7 @@ impl Recorded {
                 .join(name),
             contribution: false,
             shared_url: None,
+            origin: None,
         };
         std::fs::create_dir_all(&repository.workspaces_dir)?;
         let recorded = repository.clone();

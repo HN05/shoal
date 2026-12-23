@@ -94,6 +94,8 @@ pub struct StoredRepository {
     shared_url: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     separate_settings: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
     state: RepositoryState,
 }
 
@@ -116,7 +118,19 @@ impl StoredRepository {
         if self.needs_config_split() {
             updated.separate_settings = false;
         }
+        updated.origin = self.origin.clone();
         updated
+    }
+
+    pub fn with_origin(&self, origin: Option<String>) -> Self {
+        Self {
+            origin,
+            ..self.clone()
+        }
+    }
+
+    pub fn origin(&self) -> Option<&str> {
+        self.origin.as_deref()
     }
 
     pub fn standing(&self, state: RepositoryState) -> Self {
@@ -151,6 +165,7 @@ impl StoredRepository {
             contribution: repository.contribution,
             shared_url: repository.shared_url.clone(),
             separate_settings: repository.shared_url.is_some(),
+            origin: repository.origin.clone(),
             state,
         }
     }
@@ -168,6 +183,7 @@ impl From<&StoredRepository> for Repository {
             workspaces_dir: stored.workspaces_dir.clone(),
             contribution: stored.contribution,
             shared_url: stored.shared_url.clone(),
+            origin: stored.origin.clone(),
         }
     }
 }

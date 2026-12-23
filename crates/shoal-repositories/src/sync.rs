@@ -183,7 +183,10 @@ impl Repositories {
         self.syncs.request(repository_id);
     }
 
+    /// Records the origin first, so a fetch that fails or hangs never keeps
+    /// a new one from the records.
     async fn sync(&self, daemon: &dyn Daemon, repository_id: &RepositoryId) -> Synced {
+        self.record_origin(repository_id).await;
         let synced = self.fetch_and_fast_forward(daemon, repository_id).await;
         self.syncs.record(repository_id, synced.error());
         synced

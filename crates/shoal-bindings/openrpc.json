@@ -5412,6 +5412,10 @@
           "number": {
             "$ref": "#/components/schemas/RepositoryNumber"
           },
+          "origin": {
+            "description": "The URL its origin remote is fetched from, as its machine last read\nit; none for a checkout without one, and until a read finds it.",
+            "type": "string"
+          },
           "path": {
             "type": "string"
           },
@@ -11906,6 +11910,10 @@
           "number": {
             "$ref": "#/components/schemas/RepositoryNumber"
           },
+          "origin": {
+            "description": "The URL its origin remote is fetched from, as its machine last read\nit; none for a checkout without one, and until a read finds it.",
+            "type": "string"
+          },
           "path": {
             "type": "string"
           },
@@ -16792,7 +16800,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.30"
+    "version": "0.31"
   },
   "methods": [
     {

@@ -11,6 +11,17 @@ Match a [registration](../reference/repo.md#register-a-repository) by
 normalized origin or canonical path. Use its stable ID for ownership.
 Users can rename repositories and the hub can renumber them.
 
+Record each repository's origin URL, so other machines' replicas match it
+with their registrations of the same origin. The checkout's Git config stays
+the source of truth for code that acts on the checkout. Read the origin at
+registration and at the start of each
+[sync](../reference/repo.md#default-branch-sync), before the fetch, so a
+repository without a reachable remote still records it. Hold no transaction
+while Git reads. Write the origin only when a read finds it changed. A read
+that fails, times out or finds the checkout gone keeps it, and a failed read
+never fails the sync. Until a read finds the origin, the repository matches
+no other machine's.
+
 Resolve existing symlinks and parent components before reserving a new
 directory atomically. Workspace cleanup owns the worktree alone. An
 explicit checkout or workspace path can sit outside the repository

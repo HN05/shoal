@@ -14,6 +14,7 @@ fn repository(id: &str, path: &str, name: Option<&str>) -> crate::model::Reposit
         workspaces_dir: format!("/tmp/shoal/{id}").into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }
 

@@ -4,6 +4,7 @@
     "last_used": 3,
     "name": "app",
     "number": 1,
+    "origin": "forge.example/team/app",
     "path": "/checkouts/app",
     "separate_settings": true,
     "shared_url": "https://forge.example/team/app",

@@ -14,6 +14,7 @@ fn repository(path: std::path::PathBuf) -> Repository {
         name: Some("repo".into()),
         contribution: false,
         shared_url: None,
+        origin: None,
     }
 }
 

@@ -18,6 +18,7 @@
       "last_used": 3,
       "name": "repo",
       "number": 1,
+      "origin": "git.example.com/owner/repo",
       "path": "/home/user/src/repo-0/path",
       "shared_url": "https://git.example.com/owner/repo",
       "source": "https://git.example.com/owner/repo",

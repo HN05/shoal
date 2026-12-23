@@ -25,6 +25,7 @@ fn rows_name_where_each_trigger_is_and_what_its_last_run_did() {
         workspaces_dir: "/tmp/shoal/repo".into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     }];
     let queued = TriggerRun {
         at: UnixTime::now(),

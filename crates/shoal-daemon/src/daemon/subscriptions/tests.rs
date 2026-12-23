@@ -20,6 +20,7 @@ fn repository(id: &str, name: &str) -> (RecordKey, (Record, serde_json::Value)) 
         workspaces_dir: "/tmp/shoal/repo".into(),
         contribution: false,
         shared_url: None,
+        origin: None,
     });
     let value = serde_json::to_value(&record).unwrap();
     (record.key(), (record, value))

@@ -85,6 +85,7 @@ impl Fixture {
             workspaces_dir: root.path().join("workspaces"),
             contribution: false,
             shared_url: None,
+            origin: None,
         };
         let config = shoal_core::test_support::global_config("");
         let recorded = Recorded(Arc::new(State {

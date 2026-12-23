@@ -22,9 +22,19 @@ pub struct Repository {
     pub contribution: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_url: Option<String>,
+    /// The URL its origin remote is fetched from, as its machine last read
+    /// it; none for a checkout without one, and until a read finds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 impl Repository {
+    /// What matches it with other machines' registrations of the same
+    /// origin; none matches no other.
+    pub fn origin_key(&self) -> Option<String> {
+        self.origin.as_deref().map(crate::repository::url_key)
+    }
+
     pub fn display_name(&self) -> &str {
         self.name
             .as_deref()

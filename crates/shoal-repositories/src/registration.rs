@@ -149,9 +149,10 @@ impl Repositories {
         let repo = self
             .insert(path, source, workspaces_dir, contribution)
             .await?;
+        self.record_origin(&repo.id).await;
         match name {
             Some(name) => self.rename(&repo.id, name).await,
-            None => Ok(repo),
+            None => self.repository(&repo.id).await,
         }
     }
 
@@ -190,6 +191,7 @@ impl Repositories {
                     workspaces_dir,
                     contribution,
                     shared_url: None,
+                    origin: None,
                 };
                 crate::records::register(tx, &repository);
                 Ok(repository)

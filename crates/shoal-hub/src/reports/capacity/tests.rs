@@ -121,6 +121,7 @@ fn cloned(id: &str, url: &str) -> stand_in::Registered {
             workspaces_dir: format!("/repositories/{id}").into(),
             contribution: false,
             shared_url: None,
+            origin: Some(url.into()),
         },
         local_config: None,
     }

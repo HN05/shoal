@@ -90,6 +90,8 @@ a view of protocol records. Keep those records separate from private
 storage types. [`Replica`](../../crates/shoal-protocol/src/subscriptions/replica.rs) applies updates by source machine
 and key. A snapshot replaces only the selected records from its source.
 Leaving a selection says nothing about deletion at the source.
+Repositories merge by the origin each copy's machine recorded, and one
+without an origin matches no other machine's.
 
 #### The view
 

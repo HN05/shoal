@@ -8,6 +8,7 @@
         "last_used": 3,
         "name": "fix-login",
         "number": 1,
+        "origin": "git.example.com/owner/repo",
         "path": "/home/user/src/repo-0/path",
         "shared_url": "https://git.example.com/owner/repo/pulls/14",
         "source": "source 0",
