@@ -868,8 +868,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         "work",
     );
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
-    let result = fixture.ok(&["rm", "--wait", &fixture.id("explicit")]);
-    assert_eq!(result["branch_deleted"], false);
+    fixture.remove_deleted("explicit");
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/explicit"]).is_empty());
 
     let missing_parent = fixture.add("missing-parent");
@@ -894,8 +893,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         &["worktree", "remove", missing_path.to_str().unwrap()],
     );
     fs::remove_dir_all(missing_path.parent().unwrap()).unwrap();
-    let result = fixture.ok(&["rm", "--wait", &fixture.id("missing-parent")]);
-    assert_eq!(result["branch_deleted"], false);
+    fixture.remove_deleted("missing-parent");
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/missing-parent"]).is_empty());
 
     assert_eq!(
