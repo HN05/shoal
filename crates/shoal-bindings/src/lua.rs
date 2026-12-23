@@ -138,8 +138,9 @@ fn types(model: &Model) -> String {
 }
 
 /// The table below the bindings' root that holds each enum's constants:
-/// the subject whose singular begins the enum's name, else the first
-/// subject whose methods reach it, as `threads.kind` for `ThreadKind`.
+/// the subject whose singular begins the enum's name, as `threads.kind`
+/// for `ThreadKind`, when that subject's methods reach it, else the first
+/// subject whose methods reach it.
 fn namespaces(model: &Model) -> Result<BTreeMap<String, (String, String)>, Error> {
     let subjects: Vec<&str> = (model.methods.iter())
         .filter_map(|method| method.subject.as_deref())
@@ -147,6 +148,7 @@ fn namespaces(model: &Model) -> Result<BTreeMap<String, (String, String)>, Error
         .into_iter()
         .collect();
     let mut reached: BTreeMap<String, String> = BTreeMap::new();
+    let mut reaching: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for method in &model.methods {
         let Some(subject) = &method.subject else {
             continue;
@@ -163,6 +165,10 @@ fn namespaces(model: &Model) -> Result<BTreeMap<String, (String, String)>, Error
             reach(model, root, &mut names);
         }
         for name in names {
+            reaching
+                .entry(name.clone())
+                .or_default()
+                .insert(subject.clone());
             reached.entry(name).or_insert_with(|| subject.clone());
         }
     }
@@ -175,7 +181,10 @@ fn namespaces(model: &Model) -> Result<BTreeMap<String, (String, String)>, Error
         let prefixed = subjects.iter().find_map(|subject| {
             let singular = crate::names::pascal(subject.strip_suffix('s').unwrap_or(subject));
             let rest = name.strip_prefix(&singular)?;
-            (!rest.is_empty()).then(|| (subject.to_string(), snake(rest)))
+            let reaches = reaching
+                .get(name)
+                .is_some_and(|reaching| reaching.contains(*subject));
+            (!rest.is_empty() && reaches).then(|| (subject.to_string(), snake(rest)))
         });
         let namespace = prefixed.or_else(|| {
             let subject = reached.get(name)?;

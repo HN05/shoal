@@ -38,6 +38,25 @@ fn an_enum_takes_the_namespace_of_the_first_subject_that_reaches_it() {
 }
 
 #[test]
+fn an_enum_named_after_a_subject_that_does_not_reach_it_takes_one_that_does() {
+    let mut params = post_params();
+    let verdict = json!({"$ref": "#/components/schemas/SubscriptionVerdict"});
+    params
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "verdict", "schema": verdict}));
+    let schemas = json!({"SubscriptionVerdict": {"type": "string", "enum": ["approve"]}});
+    let document = Document::parse(&document(params, schemas)).unwrap();
+
+    let files = files(&Model::build(&document).unwrap()).unwrap();
+
+    let constants = &files[&format!("{DIRECTORY}/constants.lua")];
+    let expected =
+        "    threads = {\n        subscription_verdict = {\n            APPROVE = \"approve\",\n";
+    assert!(constants.contains(expected), "{constants}");
+}
+
+#[test]
 fn a_subject_that_takes_a_root_key_is_refused() {
     let mut document: Value = serde_json::from_str(&document(post_params(), json!({}))).unwrap();
     document["methods"][0]["name"] = "shoal/events/post".into();
