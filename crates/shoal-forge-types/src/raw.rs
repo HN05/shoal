@@ -21,6 +21,19 @@ pub struct RawRequest {
 }
 
 impl RawRequest {
+    /// The request of `path` with `body`, sent with `method`, by default
+    /// POST with a body and GET without one as with curl, once
+    /// [`RawRequest::check`] passes.
+    pub fn new(method: Option<HttpMethod>, path: String, body: Option<Value>) -> Result<Self> {
+        let method = method.unwrap_or(match body {
+            Some(_) => HttpMethod::Post,
+            None => HttpMethod::Get,
+        });
+        let request = Self { method, path, body };
+        request.check()?;
+        Ok(request)
+    }
+
     pub fn check(&self) -> Result<()> {
         let path = self.path.trim_start_matches('/');
         let route = path.split(['?', '#']).next().unwrap_or_default();
@@ -70,3 +83,6 @@ fn decoded(text: &str) -> String {
         text = next;
     }
 }
+
+#[cfg(test)]
+mod tests;

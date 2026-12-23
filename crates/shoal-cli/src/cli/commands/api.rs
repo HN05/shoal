@@ -12,7 +12,7 @@ use crate::{
         context::CommandContext,
         leaf::{Effect, LeafCommand},
     },
-    forge::raw::{HttpMethod, RawRequest},
+    forge::raw::RawRequest,
 };
 
 impl LeafCommand for ApiArgs {
@@ -23,18 +23,8 @@ impl LeafCommand for ApiArgs {
 
 pub(super) async fn api(ctx: &CommandContext<ApiArgs>, args: ApiArgs) -> Result<i32> {
     let body = args.input.as_deref().map(read_json).transpose()?;
-    // As with curl, a body makes the request a POST unless it names a method.
-    let method = args.method.unwrap_or(match body {
-        Some(_) => HttpMethod::Post,
-        None => HttpMethod::Get,
-    });
-    let request = RawRequest {
-        method,
-        path: args.path,
-        body,
-    };
     // Refuse a bad path before the picker asks for anything.
-    request.check()?;
+    let request = RawRequest::new(args.method, args.path, body)?;
     let target = select_repo_context(ctx, args.repo).await?;
     let response = ctx
         .progress("Requesting", client::forge_api(&ctx.paths, target, request))
