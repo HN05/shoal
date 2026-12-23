@@ -1,5 +1,5 @@
 use crate::cli::args::space_arg::SpaceArg;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_protocol::reach::Question;
 
 use crate::{
@@ -9,9 +9,10 @@ use crate::{
     },
     client::connection::Sendable,
     forge::{ForgeRepo, items::reference::ItemInput},
+    item_targets::{self, Caller, ItemPlace},
     model::Repository,
     protocol::{ItemContext, RepoTarget},
-    repository::{self, NotRegistered},
+    repository,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -58,30 +59,23 @@ pub(in crate::cli::commands) async fn select_item_target(
     })
 }
 
-/// Where a command about the space's items runs without asking: in a chat
-/// without a repository the registered repository of the issue or PR URL
-/// `item`, else the space `space` names or the chat this runs in, else the
-/// current workspace or checkout, else the registered repository of `item`.
+/// Where a command about the space's items runs without asking, as
+/// [`Caller::item_place`] decides: in the space `space` names, else where
+/// the caller runs, with the registered repository of the issue or PR URL
+/// `item` before a chat without a repository and after anywhere else.
 async fn known_item_context(
     ctx: &Context,
     space: Option<SpaceSelector>,
     item: Option<&ItemInput>,
 ) -> Result<Option<ItemContext>> {
-    if space.is_none()
-        && in_chat_outside_repositories(ctx).await?
-        && let Some(checkout) = item_checkout(ctx, item).await?
-    {
-        return Ok(Some(checkout));
-    }
-    // A named space, or the chat this runs in, needs no picker.
-    if space.is_some() || ui::current_chat(ctx, &space).is_some() {
-        let space = ui::select_space(ctx, space, ui::Fallback::OwnSpace).await?;
+    if let Some(space) = space {
+        let space = ui::select_space(ctx, Some(space), ui::Fallback::OwnSpace).await?;
         return Ok(Some(ItemContext::space(space)));
     }
-    if let Some(context) = current_context(ctx).await? {
-        return Ok(Some(context));
+    match caller(ctx).await?.item_place() {
+        ItemPlace::Known(context) => Ok(Some(context)),
+        ItemPlace::ItemCheckout { otherwise } => Ok(item_checkout(ctx, item).await?.or(otherwise)),
     }
-    item_checkout(ctx, item).await
 }
 
 async fn picked_space(ctx: &Context, acting: &Acting) -> Result<ItemContext> {
@@ -177,34 +171,38 @@ async fn item_checkout(ctx: &Context, item: Option<&ItemInput>) -> Result<Option
         return Ok(None);
     };
     let repos = crate::client::repositories::list(&ctx.paths).await?;
-    let registered =
-        crate::repository::registered_for_item(&repos, item, &crate::cli::checkouts::origins())
-            .await?;
-    Ok(registered.map(|repo| ItemContext::Checkout(repo.id.clone())))
+    item_targets::item_checkout(&repos, item, &crate::cli::checkouts::origins()).await
 }
 
-/// Whether this runs in a chat without a repository, which acts in the
+/// Who runs this command, and where it acts without naming a space.
+async fn caller(ctx: &Context) -> Result<Caller> {
+    if let Some(chat) = chat_outside_repositories(ctx).await? {
+        return Ok(Caller::ChatOutsideRepositories { chat });
+    }
+    let current = current_context(ctx).await?;
+    Ok(match ctx.inherits_scope() {
+        true => Caller::Scoped { current },
+        false => Caller::User { current },
+    })
+}
+
+/// The chat this runs in, when it has no repository and so acts in the
 /// checkout of every registered repository as its own.
-async fn in_chat_outside_repositories(ctx: &Context) -> Result<bool> {
+async fn chat_outside_repositories(ctx: &Context) -> Result<Option<SpaceSelector>> {
     let Some(chat) = ui::current_chat(ctx, &None) else {
-        return Ok(false);
+        return Ok(None);
     };
-    let space = crate::client::spaces::present_space(
-        &ctx.paths,
-        &SpaceSelector::id(&chat),
-        Question::Control,
-    )
-    .await?;
-    Ok(space.is_some_and(|space| space.worktree().is_none() && space.repository_id().is_none()))
+    let chat = SpaceSelector::id(&chat);
+    let space = crate::client::spaces::present_space(&ctx.paths, &chat, Question::Control).await?;
+    let outside =
+        space.is_some_and(|space| space.worktree().is_none() && space.repository_id().is_none());
+    Ok(outside.then_some(chat))
 }
 
 /// The registered repository `repo` names, by its number, name or path,
 /// which the target names by its `origin`, so an item's, run's or
-/// workflow's URL of another one is refused rather than followed; without
-/// an `origin` it has no forge to act on. The user's command, or a chat's
-/// without a repository, acts in its checkout without a workspace; a
-/// workspace process acts only through its own space and reaches the
-/// repository from there, as the daemon permits.
+/// workflow's URL of another one is refused rather than followed, acting
+/// where [`Caller::registered_context`] decides.
 async fn registered_target(ctx: &Context, repo: Option<&str>) -> Result<Option<RepoTarget>> {
     let Some(named) = repo else {
         return Ok(None);
@@ -212,13 +210,9 @@ async fn registered_target(ctx: &Context, repo: Option<&str>) -> Result<Option<R
     let Some((checkout, origin)) = registered_origin(ctx, named).await? else {
         return Ok(None);
     };
-    let context = match acts_in_checkouts(ctx).await? {
-        true => Some(ItemContext::Checkout(checkout.id)),
-        false => current_context(ctx).await?,
-    };
     Ok(Some(RepoTarget {
         repository: Some(origin),
-        context,
+        context: caller(ctx).await?.registered_context(checkout.id),
     }))
 }
 
@@ -233,20 +227,10 @@ async fn forge_repository(ctx: &Context, repo: Option<String>) -> Result<Option<
 }
 
 async fn registered_origin(ctx: &Context, named: &str) -> Result<Option<(Repository, String)>> {
-    let Some(checkout) = registered(ctx, named).await? else {
-        return Ok(None);
-    };
-    let origin = crate::cli::checkouts::origin_url(&checkout.path).await?;
-    let origin = origin
-        .with_context(|| format!("{named} has no origin remote, so it has no forge to act on"))?;
-    Ok(Some((checkout, origin)))
-}
-
-/// Whether this command acts in a registered repository's checkout without
-/// a workspace, which only the user's command, or a chat's without a
-/// repository, does.
-async fn acts_in_checkouts(ctx: &Context) -> Result<bool> {
-    Ok(!ctx.inherits_scope() || in_chat_outside_repositories(ctx).await?)
+    let selector = ui::named_repository(ctx, named.to_owned()).await?;
+    let repos = crate::client::repositories::list(&ctx.paths).await?;
+    let origins = crate::cli::checkouts::origins();
+    item_targets::registered_origin(&repos, named, selector, &origins).await
 }
 
 /// The chat this runs in, else a scoped caller's own workspace, else the
@@ -281,12 +265,4 @@ pub(in crate::cli::commands) async fn named_repository(
             .await?
             .clone(),
     )
-}
-
-async fn registered(ctx: &Context, repo: &str) -> Result<Option<Repository>> {
-    match named_repository(ctx, repo).await {
-        Ok(repo) => Ok(Some(repo)),
-        Err(error) if NotRegistered::refused(&error) => Ok(None),
-        Err(error) => Err(error),
-    }
 }

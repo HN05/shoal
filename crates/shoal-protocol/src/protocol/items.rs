@@ -280,7 +280,7 @@ impl DownloadPiece {
 #[serde(transparent)]
 pub struct ViewPiece(pub String);
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemContext {
     /// The space acting in its own repository. A chat without one acts in

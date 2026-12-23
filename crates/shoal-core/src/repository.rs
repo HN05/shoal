@@ -79,6 +79,10 @@ impl Origins {
         }
     }
 
+    pub async fn checkout_url(&self, checkout: &Path) -> Result<Option<String>> {
+        self.of(checkout).await
+    }
+
     pub async fn source_url(&self, source: &str) -> Result<Option<String>> {
         let path = Path::new(source);
         // On the blocking pool, so a checkout on a stalled volume holds no

@@ -7,9 +7,9 @@ mod cli;
 
 use shoal_core::{
     agents, ai, build, config, config_file, daemon_handoff, daemon_owner, env, execution,
-    fetched_copies, fsutil, installed, item_text, named_commands, paths, process, profile, refusal,
-    releases, removal, repository, reviews, scoping, service, shell, stdout, subject, tools,
-    transfer, update, workers, workspace_context,
+    fetched_copies, fsutil, installed, item_targets, item_text, named_commands, paths, process,
+    profile, refusal, releases, removal, repository, reviews, scoping, service, shell, stdout,
+    subject, tools, transfer, update, workers, workspace_context,
 };
 use shoal_terminal as terminal;
 use shoal_terminal::sessions;

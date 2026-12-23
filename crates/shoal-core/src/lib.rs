@@ -25,6 +25,7 @@ mod happy;
 pub mod hooks;
 pub mod installed;
 pub mod instructions;
+pub mod item_targets;
 pub mod item_text;
 pub mod jobserver;
 pub mod launches;
