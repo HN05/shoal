@@ -4,7 +4,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
-        catch_up::{CatchUp, Delivery},
+        catch_up::{CatchUp, Delivery, Reach},
         changes::Changes,
         cursors::Cursor,
         records::RecordKind,
@@ -26,13 +26,6 @@ pub use deliveries::{Judgement, judge};
 pub struct Session {
     open: bool,
     sources: BTreeMap<Option<MemberId>, Source>,
-}
-
-/// Whether the peer reaches a source machine, as its listing says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reach {
-    Online,
-    Away { since: UnixTime },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

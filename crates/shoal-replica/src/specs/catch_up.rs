@@ -9,7 +9,7 @@ use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
-        catch_up::{CatchUp, Delivery},
+        catch_up::{CatchUp, Delivery, Reach},
         changes::{Change, Member},
         cursors::{Cursor, LogId},
         records::{Record, ReportedSessions},
@@ -21,7 +21,7 @@ use shoal_time::UnixTime;
 
 use crate::{
     catch_up::{Answer, Served, answer},
-    session::{Freshness, Reach, Session},
+    session::{Freshness, Session},
 };
 
 mod spec;
