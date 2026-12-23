@@ -12,6 +12,7 @@ use super::*;
 mod ci;
 mod files;
 mod forge;
+mod labels;
 mod reviews;
 
 struct Fixture {

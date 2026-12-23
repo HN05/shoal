@@ -124,12 +124,28 @@ fn params(method: &str) -> Value {
         "shoal/files/add" => json!({"files": [], "space": "s1"}),
         "shoal/files/add_from" => json!({"from": "s2", "space": "s1"}),
         "shoal/files/copy" => json!({"space": "s1", "directory": "/tmp"}),
-        "shoal/forge/capabilities" | "shoal/forge/reactions" => json!({"space": "s1"}),
+        "shoal/labels/list" | "shoal/forge/capabilities" | "shoal/forge/reactions" => {
+            json!({"space": "s1"})
+        }
+        "shoal/labels/create" | "shoal/labels/plan_deletion" => {
+            json!({"name": "bug", "space": "s1"})
+        }
+        "shoal/labels/edit" => json!({"label": "bug", "description": "Broken", "space": "s1"}),
+        "shoal/labels/delete" => json!({"plan": deletion_plan(), "space": "s1"}),
         "shoal/forge/api" => json!({"path": "repos/team/repo", "space": "s1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),
     }
+}
+
+/// The plan of the deletion of a label no open issue or PR carries.
+fn deletion_plan() -> Value {
+    let label = json!({
+        "name": "bug", "description": "", "color": "#d73a4a",
+        "exclusive": false, "source": "repository",
+    });
+    json!({"label": {"id": 7, "label": label}, "uses": {"open_issues": 0, "open_prs": 0}})
 }
 
 #[derive(Default)]
