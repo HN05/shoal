@@ -137,3 +137,66 @@ fn batches_before_a_copy_wants_a_snapshot_are_not_kept() {
         Some(vec![(2, 3)])
     );
 }
+
+#[test]
+fn a_first_delivery_to_a_copy_that_holds_every_kept_batch_is_an_empty_batch_at_its_cursor() {
+    let log = LogId::generate();
+    let mut kept = following(&log);
+    kept.received(&batch(3, true));
+    assert_eq!(
+        resumed(kept.first(Some(&cursor(&log, 3)))),
+        Some(vec![(3, 3)])
+    );
+    assert_eq!(resumed(kept.resume(Some(&cursor(&log, 3)))), Some(vec![]));
+    assert!(resumed(kept.first(None)).is_none());
+}
+
+/// The repository `id` under `name`.
+fn named(id: &str, name: &str) -> Change {
+    let mut repository = shoal_protocol::test_support::repository(id, "/checkouts".as_ref());
+    repository.name = Some(name.to_owned());
+    Change::Put(Box::new(Member {
+        record: Record::Repository(repository),
+        spaces: Vec::new(),
+    }))
+}
+
+fn removed(id: &str) -> Change {
+    let Change::Put(member) = named(id, id) else {
+        unreachable!("a repository is put")
+    };
+    Change::Remove(member.record.key())
+}
+
+fn changing(sequence: i64, changes: Vec<Change>) -> Arc<Changes> {
+    Arc::new(Changes {
+        machine: laptop(),
+        sequence: Sequence::new(sequence),
+        changes,
+    })
+}
+
+#[test]
+fn a_first_delivery_brings_each_record_s_latest_change_through_the_last_kept_batch() {
+    let log = LogId::generate();
+    let mut kept = following(&log);
+    kept.received(&changing(
+        3,
+        vec![named("app", "app"), named("tool", "tool")],
+    ));
+    kept.received(&changing(4, vec![named("app", "renamed"), removed("tool")]));
+    kept.received(&changing(5, vec![named("app", "app")]));
+    kept.received(&batch(6, false));
+
+    let Resume::Batches(first) = kept.first(Some(&cursor(&log, 2))) else {
+        panic!("the kept batches continue the copy");
+    };
+
+    let expected = Delivery::Batch {
+        after: Sequence::new(2),
+        cursor: cursor(&log, 5),
+        changes: vec![removed("tool"), named("app", "app")],
+    };
+    let json = |deliveries: &[Delivery]| serde_json::to_value(deliveries).unwrap();
+    assert_eq!(json(&first), json(&[expected]));
+}

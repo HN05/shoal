@@ -414,6 +414,16 @@ pub enum Call {
     /// batch. The hub ends the stream with an error at a delivery that does
     /// not continue what it holds. Answered with [`Reply::Streaming`].
     PushRecords,
+    /// Follow the state records of the machines the hub serves, other than
+    /// the caller's. The caller writes
+    /// [`CatchUp`](crate::subscriptions::catch_up::CatchUp) messages,
+    /// framed as [`Call::FollowAlerts`]'s messages are. The hub writes
+    /// [`RecordNews`](crate::subscriptions::catch_up::RecordNews): a listing
+    /// of the machines first and whenever they or their reach change, a
+    /// delivery answering each catch-up of a listed machine, and later
+    /// batches of that machine's changes. Answered with
+    /// [`Reply::Streaming`].
+    FollowRecords,
     /// What the caller did to the alerts to the user that the machine
     /// `machine` keeps, which the hub's copies take at once and the hub
     /// passes on to that machine, now or once its next report carries it.
@@ -847,6 +857,7 @@ impl Call {
             | Self::ReportLimits { .. }
             | Self::FollowLimits
             | Self::PushRecords
+            | Self::FollowRecords
             | Self::MarkAlerts { .. }
             | Self::AlertsMarked { .. }
             | Self::Describe { .. }

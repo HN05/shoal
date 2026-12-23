@@ -11,20 +11,27 @@ fn the_corpus_replays_against_the_decisions() {
 }
 
 /// Resumes from any cursor of the hub's log, even below its expiry point.
+fn ignoring_expiry(catch_up: &CatchUp, served: &Served) -> Answer {
+    let unexpired = Served {
+        expired_through: Sequence::START,
+        ..served.clone()
+    };
+    answer(catch_up, &unexpired)
+}
+
 fn answer_ignoring_expiry(code: &mut Code, _: &Picks) -> Result<()> {
-    answer_with(code, |catch_up, served| {
-        let unexpired = Served {
-            expired_through: Sequence::START,
-            ..served.clone()
-        };
-        answer(catch_up, &unexpired)
-    })
+    answer_with(code, ignoring_expiry)
+}
+
+fn forward_ignoring_expiry(code: &mut Code, _: &Picks) -> Result<()> {
+    forward_with(code, ignoring_expiry)
 }
 
 #[test]
 fn a_decision_that_disagrees_with_the_spec_fails_the_replay() {
     let actions = actions().map(|(name, action)| match name {
         "answer" => (name, answer_ignoring_expiry as Action<Code>),
+        "forward" => (name, forward_ignoring_expiry as Action<Code>),
         _ => (name, action),
     });
     let replay = Replay::new(Code::new, observe, actions);
@@ -32,7 +39,11 @@ fn a_decision_that_disagrees_with_the_spec_fails_the_replay() {
     let error = replay.dir(&corpus("catch_up").unwrap()).unwrap_err();
 
     let message = format!("{error:#}");
-    assert!(message.contains("action `answer`"), "{message}");
+    let named = ["action `answer`", "action `forward`"];
+    assert!(
+        named.iter().any(|action| message.contains(action)),
+        "{message}"
+    );
 }
 
 /// Replays the traces of random seeds that CI's fresh-trace job writes

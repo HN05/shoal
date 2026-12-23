@@ -1,10 +1,11 @@
 // One member's catch-up with the hub, as docs/design/hub.md (Replicas of
 // other machines) says. The hub numbers every machine's changes in its
-// store's log and forwards them over a link that closes and opens. It lists
-// its members on a stream of its own, so the latest listing reaches the
-// member in any order with the deliveries. The member's session asks for
-// each listed machine's changes after its cursor, or for a snapshot, and
-// applies what arrives.
+// store's log and forwards them, a short wait after they change, over a
+// link that closes and opens. It lists its members on the same stream, in
+// order with the deliveries, and forwards the changed rows before a new
+// listing, so no listing runs ahead of the rows. The member's session asks
+// for each listed machine's changes after its cursor, or for a snapshot,
+// and applies what arrives.
 //
 // Each machine has one record. A value of 0 is no record, and a hub row
 // that keeps 0 is the record's removal marker.
@@ -58,6 +59,15 @@ module catch_up {
     freshness: Unknown,
   }
 
+  // The hub's members and how it reaches each, as a listing names them.
+  type Listing = { members: Set[str], reach: str -> Reach }
+
+  // A listing as the hub sent it, with its log and the number of each
+  // machine's row then.
+  type Sent = { listing: Listing, log: int, through: str -> int }
+
+  type News = Delivered(Delivery) | Listed(Sent)
+
   type Judgement = Applies | Outdated | Resyncs(CatchUp)
 
   // The hub.
@@ -73,17 +83,23 @@ module catch_up {
   // How far the hub sent each machine's changes on the open link; -1
   // before it answered the member's catch-up of the machine.
   var sent: str -> int
+  // Whether the rows changed since the hub last forwarded them on the open
+  // link.
+  var pending: bool
   var now: int
   // The link, and how often it closed.
   var open: bool
   var losses: int
   var requests: List[CatchUp]
-  var deliveries: List[Delivery]
-  // Whether a listing waits to reach the member.
-  var listing: bool
+  var news: List[News]
+  // The listing the hub last sent on the open link.
+  var listed: Listing
   // The member's session and replica.
   var sources: str -> Source
   var replica: str -> int
+  // How far the hub held each machine when the member last took a listing
+  // that names it online after it was not.
+  var returned: str -> Cursor
 
   pure def resumes(request: CatchUp, log: int, expiredThrough: int): bool =
     not(request.snapshot) and request.cursor.log == log
@@ -97,6 +113,27 @@ module catch_up {
     else if (not(d.snapshot) and d.after > held.sequence)
       Resyncs({ machine: d.machine, snapshot: false, cursor: held })
     else Applies
+
+  // The hub's answer to `request` from the row of its machine, through the
+  // log's last number.
+  pure def answered(request: CatchUp, log: int, sequence: int, row: Row, expiredThrough: int): Delivery =
+    val through = { log: log, sequence: sequence }
+    val changed = row.kept and row.sequence > request.cursor.sequence
+    if (resumes(request, log, expiredThrough)) {
+      machine: request.machine,
+      snapshot: false,
+      after: request.cursor.sequence,
+      cursor: through,
+      changed: changed,
+      value: if (changed) row.value else 0,
+    } else {
+      machine: request.machine,
+      snapshot: true,
+      after: 0,
+      cursor: through,
+      changed: true,
+      value: row.value,
+    }
 
   pure def catchUpOf(m: str, s: Source): CatchUp =
     if (s.cursor.log == 0) { machine: m, snapshot: true, cursor: NO_CURSOR }
@@ -119,6 +156,49 @@ module catch_up {
   pure def appended(requests: List[CatchUp], asked: List[CatchUp]): List[CatchUp] =
     requests.concat(asked)
 
+  pure val NO_LISTING: Listing = { members: Set(), reach: MACHINES.mapBy(_ => Online) }
+
+  pure val NO_DELIVERY: Delivery = {
+    machine: "", snapshot: false, after: 0, cursor: NO_CURSOR, changed: false, value: 0,
+  }
+
+  pure def isDelivery(n: News): bool = match n { | Delivered(_) => true | Listed(_) => false }
+
+  pure def deliveryOf(n: News): Delivery = match n { | Delivered(d) => d | Listed(_) => NO_DELIVERY }
+
+  pure val NO_SENT: Sent = { listing: NO_LISTING, log: 0, through: MACHINES.mapBy(_ => 0) }
+
+  pure def sentOf(n: News): Sent = match n { | Listed(l) => l | Delivered(_) => NO_SENT }
+
+  // The listing the hub sends now.
+  def listing: Listing = {
+    members: members,
+    reach: MACHINES.mapBy(m => if (m.in(members)) reach.get(m) else Online),
+  }
+
+  // What the hub forwards now: each machine whose catch-up it answered on
+  // the open link and whose row changed since it last sent it, as it
+  // answers a catch-up from where it sent it.
+  def forwarded: List[str] = ORDER.select(m =>
+    m.in(members) and sent.get(m) >= 0 and (forwardOf(m).snapshot or forwardOf(m).changed))
+
+  def forwardOf(m: str): Delivery = answered(
+    { machine: m, snapshot: false, cursor: { log: log, sequence: sent.get(m) } },
+    log, sequence, rows.get(m), expired.get(m))
+
+  def newsForwarded: List[News] =
+    forwarded.foldl(news, (ns, m) => ns.append(Delivered(forwardOf(m))))
+
+  def sentListing: News = Listed({
+    listing: listing,
+    log: log,
+    through: MACHINES.mapBy(m => rows.get(m).sequence),
+  })
+
+  def sentForwarded: str -> int =
+    MACHINES.mapBy(m =>
+      if (forwarded.indices().exists(i => forwarded[i] == m)) sequence else sent.get(m))
+
   action unchangedHub = all {
     log' = log,
     sequence' = sequence,
@@ -131,7 +211,7 @@ module catch_up {
     losses' = losses,
   }
 
-  action unchangedMember = all { sources' = sources, replica' = replica }
+  action unchangedMember = all { sources' = sources, replica' = replica, returned' = returned }
 
   action init = all {
     log' = 1,
@@ -142,42 +222,62 @@ module catch_up {
     departed' = Set(),
     reach' = MACHINES.mapBy(_ => Online),
     sent' = MACHINES.mapBy(_ => -1),
+    pending' = false,
     now' = 0,
     open' = false,
     losses' = 0,
     requests' = [],
-    deliveries' = [],
-    listing' = false,
+    news' = [],
+    listed' = NO_LISTING,
     sources' = MACHINES.mapBy(_ => UNLISTED),
     replica' = MACHINES.mapBy(_ => 0),
+    returned' = MACHINES.mapBy(_ => NO_CURSOR),
   }
 
-  // A member changes its record, and the hub forwards the change on a link
-  // where it answered the member's catch-up of it.
+  // A member changes its record, which the hub forwards on the open link
+  // a short wait later.
   action change(m: str, v: int): bool = all {
     m.in(members),
     reach.get(m) == Online,
     sequence < MAX_SEQUENCE,
     v != rows.get(m).value,
     val s = sequence + 1
-    val forwards = open and sent.get(m) >= 0
-    val batch = {
-      machine: m,
-      snapshot: false,
-      after: sent.get(m),
-      cursor: { log: log, sequence: s },
-      changed: true,
-      value: v,
-    }
     all {
       sequence' = s,
       rows' = rows.set(m, { kept: true, value: v, sequence: s }),
-      deliveries' = if (forwards) deliveries.append(batch) else deliveries,
-      sent' = if (forwards) sent.set(m, s) else sent,
+      pending' = (pending or open),
     },
     log' = log, expired' = expired, members' = members, departed' = departed,
     reach' = reach, now' = now, losses' = losses,
-    open' = open, requests' = requests, listing' = listing,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    listed' = listed,
+    unchangedMember,
+  }
+
+  // The hub's wait ends: it sends what it forwards.
+  action forward = all {
+    open,
+    pending,
+    pending' = false,
+    news' = newsForwarded,
+    sent' = sentForwarded,
+    open' = open, requests' = requests, listed' = listed,
+    unchangedHub,
+    unchangedMember,
+  }
+
+  // The listing changed since the hub last sent one: it forwards the rows
+  // that changed, then sends the listing.
+  action list = all {
+    open,
+    listing != listed,
+    pending' = false,
+    news' = newsForwarded.append(sentListing),
+    sent' = sentForwarded,
+    listed' = listing,
+    open' = open, requests' = requests,
+    log' = log, sequence' = sequence, rows' = rows, expired' = expired,
+    members' = members, departed' = departed, reach' = reach, now' = now, losses' = losses,
     unchangedMember,
   }
 
@@ -189,8 +289,9 @@ module catch_up {
     expired' = expired.set(m, rows.get(m).sequence),
     log' = log, sequence' = sequence, members' = members, departed' = departed,
     reach' = reach, now' = now, losses' = losses,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
-    listing' = listing,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -199,10 +300,11 @@ module catch_up {
     not(m.in(departed)),
     members' = members.union(Set(m)),
     reach' = reach.set(m, Online),
-    listing' = (listing or open),
     log' = log, sequence' = sequence, rows' = rows, expired' = expired,
     departed' = departed, now' = now, losses' = losses,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -214,9 +316,11 @@ module catch_up {
     departed' = departed.union(Set(m)),
     rows' = rows.set(m, NO_ROW),
     sent' = sent.set(m, -1),
-    listing' = (listing or open),
-    log' = log, sequence' = sequence, expired' = expired, reach' = reach, now' = now, losses' = losses,
-    open' = open, requests' = requests, deliveries' = deliveries,
+    pending' = pending,
+    log' = log, sequence' = sequence, expired' = expired, reach' = reach,
+    now' = now, losses' = losses,
+    open' = open, requests' = requests, news' = news,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -224,21 +328,34 @@ module catch_up {
     m.in(members),
     reach.get(m) == Online,
     reach' = reach.set(m, Away(now)),
-    listing' = (listing or open),
     log' = log, sequence' = sequence, rows' = rows, expired' = expired,
-    members' = members, departed' = departed, now' = now, losses' = losses,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
+    members' = members, departed' = departed,
+    now' = now, losses' = losses,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
     unchangedMember,
   }
 
-  action comeBack(m: str): bool = all {
+  // The machine pushes again, and the hub lists it online once it took the
+  // first delivery, which holds `v`.
+  action comeBack(m: str, v: int): bool = all {
     m.in(members),
     reach.get(m) != Online,
+    val changed = v != rows.get(m).value
+    val s = if (changed) sequence + 1 else sequence
+    val row = if (changed) { kept: true, value: v, sequence: s } else rows.get(m)
+    all {
+      s <= MAX_SEQUENCE,
+      sequence' = s,
+      rows' = rows.set(m, row),
+      pending' = (pending or (changed and open)),
+    },
     reach' = reach.set(m, Online),
-    listing' = (listing or open),
-    log' = log, sequence' = sequence, rows' = rows, expired' = expired,
+    log' = log, expired' = expired,
     members' = members, departed' = departed, now' = now, losses' = losses,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -248,8 +365,9 @@ module catch_up {
     losses' = losses,
     log' = log, sequence' = sequence, rows' = rows, expired' = expired,
     members' = members, departed' = departed, reach' = reach,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
-    listing' = listing,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -260,18 +378,21 @@ module catch_up {
     open' = false,
     losses' = losses + 1,
     requests' = [],
-    deliveries' = [],
-    listing' = false,
+    news' = [],
+    listed' = NO_LISTING,
     sent' = MACHINES.mapBy(_ => -1),
+    pending' = false,
     sources' = MACHINES.mapBy(m =>
       if (sources.get(m).listed) lose(sources.get(m), now) else sources.get(m)),
     replica' = replica,
+    returned' = returned,
     log' = log, sequence' = sequence, rows' = rows, expired' = expired,
-    members' = members, departed' = departed, reach' = reach, now' = now,
+    members' = members, departed' = departed, reach' = reach,
+    now' = now,
   }
 
   // The link opens: the session asks for every listed machine, and the hub
-  // sends its listing.
+  // sends its listing first.
   action openLink = all {
     not(open),
     open' = true,
@@ -280,10 +401,13 @@ module catch_up {
     sources' = MACHINES.mapBy(m =>
       if (sources.get(m).listed) { ...sources.get(m), awaiting: true } else sources.get(m)),
     replica' = replica,
-    deliveries' = deliveries,
-    listing' = true,
+    returned' = returned,
+    news' = [sentListing],
+    listed' = listing,
     sent' = sent,
-    unchangedHub,
+    pending' = pending,
+    log' = log, sequence' = sequence, rows' = rows, expired' = expired,
+    members' = members, departed' = departed, reach' = reach, now' = now, losses' = losses,
   }
 
   // The hub starts on a new store, under a new log, with the records its
@@ -299,8 +423,9 @@ module catch_up {
       else NO_ROW),
     expired' = MACHINES.mapBy(_ => 0),
     members' = members, departed' = departed, reach' = reach, now' = now, losses' = losses,
-    sent' = sent, open' = open, requests' = requests, deliveries' = deliveries,
-    listing' = listing,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
     unchangedMember,
   }
 
@@ -310,46 +435,30 @@ module catch_up {
     requests.length() > 0,
     val request = requests.head()
     val m = request.machine
-    val row = rows.get(m)
-    val through = { log: log, sequence: sequence }
-    val changed = row.kept and row.sequence > request.cursor.sequence
-    val delivery =
-      if (resumes(request, log, expired.get(m))) {
-        machine: m,
-        snapshot: false,
-        after: request.cursor.sequence,
-        cursor: through,
-        changed: changed,
-        value: if (changed) row.value else 0,
-      } else {
-        machine: m,
-        snapshot: true,
-        after: 0,
-        cursor: through,
-        changed: true,
-        value: row.value,
-      }
+    val delivery = answered(request, log, sequence, rows.get(m), expired.get(m))
     all {
       requests' = requests.tail(),
-      deliveries' = if (m.in(members)) deliveries.append(delivery) else deliveries,
+      news' = if (m.in(members)) news.append(Delivered(delivery)) else news,
       sent' = if (m.in(members)) sent.set(m, sequence) else sent,
     },
-    open' = open, listing' = listing,
+    open' = open, listed' = listed, pending' = pending,
     unchangedHub,
     unchangedMember,
   }
 
-  // The member's session takes the oldest delivery.
+  // The member's session takes the oldest news, a delivery.
   action receive = all {
     open,
-    deliveries.length() > 0,
-    val d = deliveries.head()
+    news.length() > 0,
+    isDelivery(news.head()),
+    val d = deliveryOf(news.head())
     val s = sources.get(d.machine)
     val judged = if (s.listed) judge(s.cursor, d) else Outdated
     val held = if (d.snapshot or d.changed) d.value else replica.get(d.machine)
     val applied = settle({ ...s, cursor: d.cursor, caughtUp: true, awaiting: false })
     all {
-      deliveries' = deliveries.tail(),
+      news' = news.tail(),
+      returned' = returned,
       match judged {
         | Applies => all {
           replica' = replica.set(d.machine, held),
@@ -364,25 +473,38 @@ module catch_up {
         }
       },
     },
-    open' = open, listing' = listing, sent' = sent,
+    open' = open, listed' = listed, sent' = sent,
+    pending' = pending,
     unchangedHub,
   }
 
-  // The member's session takes the hub's listing: it drops each machine
-  // the hub no longer lists and asks for a snapshot of each it newly lists.
+  // The member's session takes the oldest news, a listing: it drops each
+  // machine the listing leaves out and asks for a snapshot of each it newly
+  // lists.
   action receiveListing = all {
     open,
-    listing,
-    listing' = false,
-    sources' = MACHINES.mapBy(m =>
-      if (not(m.in(members))) UNLISTED
-      else if (sources.get(m).listed) settle({ ...sources.get(m), reach: reach.get(m) })
-      else { ...UNLISTED, listed: true, reach: reach.get(m), awaiting: true }),
-    replica' = MACHINES.mapBy(m => if (m.in(members)) replica.get(m) else 0),
-    val asking = ORDER.select(m => m.in(members) and not(sources.get(m).listed))
-    requests' = requests.concat(asking.foldl([], (asked, m) =>
-      asked.append({ machine: m, snapshot: true, cursor: NO_CURSOR }))),
-    open' = open, deliveries' = deliveries, sent' = sent,
+    news.length() > 0,
+    not(isDelivery(news.head())),
+    val sent = sentOf(news.head())
+    val l = sent.listing
+    all {
+      news' = news.tail(),
+      returned' = MACHINES.mapBy(m =>
+        val was = sources.get(m).listed and sources.get(m).reach == Online
+        val now = m.in(l.members) and l.reach.get(m) == Online
+        if (now and not(was)) { log: sent.log, sequence: sent.through.get(m) }
+        else returned.get(m)),
+      sources' = MACHINES.mapBy(m =>
+        if (not(m.in(l.members))) UNLISTED
+        else if (sources.get(m).listed) settle({ ...sources.get(m), reach: l.reach.get(m) })
+        else { ...UNLISTED, listed: true, reach: l.reach.get(m), awaiting: true }),
+      replica' = MACHINES.mapBy(m => if (m.in(l.members)) replica.get(m) else 0),
+      val asking = ORDER.select(m => m.in(l.members) and not(sources.get(m).listed))
+      requests' = requests.concat(asking.foldl([], (asked, m) =>
+        asked.append({ machine: m, snapshot: true, cursor: NO_CURSOR }))),
+    },
+    open' = open, listed' = listed, sent' = sent,
+    pending' = pending,
     unchangedHub,
   }
 
@@ -395,7 +517,7 @@ module catch_up {
       join(m),
       leave(m),
       goAway(m),
-      comeBack(m),
+      comeBack(m, v),
       tick,
       loseLink,
       openLink,
@@ -403,11 +525,13 @@ module catch_up {
       answer,
       receive,
       receiveListing,
+      forward,
+      list,
     }
   }
 
   // Nothing waits on the link.
-  val quiet = open and requests == [] and deliveries == [] and not(listing)
+  val quiet = open and requests == [] and news == [] and listed == listing and not(pending)
 
   // The replica holds records only of the machines the session lists.
   val heldListed = MACHINES.forall(m => replica.get(m) != 0 implies sources.get(m).listed)
@@ -433,25 +557,85 @@ module catch_up {
       | Away(since) => Stale(since)
     }))
 
-  val invariants = all { heldListed, quietAgrees, currentReached, quietFreshness }
+  // A member counts a machine current only once it holds the machine's
+  // records from when the hub last listed it online after it was not, so a
+  // machine back from an outage is not current with the records from
+  // before it.
+  val currentSinceOnline = MACHINES.forall(m => sources.get(m).freshness == Current implies
+    val s = sources.get(m)
+    s.cursor.log != returned.get(m).log or s.cursor.sequence >= returned.get(m).sequence)
+
+  val invariants = all {
+    heldListed, quietAgrees, currentReached, quietFreshness, currentSinceOnline
+  }
 
   // A cursor below the hub's expiry point takes a snapshot, so the member
   // drops a record whose removal marker the hub forgot.
   run forgottenRemovalTakesSnapshotTest =
     init
       .then(openLink)
+      .then(receiveListing)
       .then(join("m1"))
+      .then(list)
       .then(receiveListing)
       .then(answer)
       .then(receive)
       .then(change("m1", 1))
+      .then(forward)
       .then(receive)
       .then(loseLink)
       .then(change("m1", 0))
       .then(expire("m1"))
       .then(openLink)
-      .then(answer)
-      .then(all { assert(deliveries.head().snapshot), receive })
       .then(receiveListing)
+      .then(answer)
+      .then(all { assert(deliveryOf(news.head()).snapshot), receive })
       .then(all { assert(quiet and replica.get("m1") == 0), tick })
+
+  // A removal marker the hub forgets before it forwards the removal makes
+  // the forward a snapshot, so the member drops the record.
+  run forwardAfterExpiryTakesSnapshotTest =
+    init
+      .then(openLink)
+      .then(receiveListing)
+      .then(join("m1"))
+      .then(list)
+      .then(receiveListing)
+      .then(answer)
+      .then(receive)
+      .then(change("m1", 1))
+      .then(forward)
+      .then(receive)
+      .then(change("m1", 0))
+      .then(expire("m1"))
+      .then(forward)
+      .then(all { assert(deliveryOf(news.head()).snapshot), receive })
+      .then(all { assert(quiet and replica.get("m1") == 0), tick })
+
+  // A machine back from an outage is listed online only after the hub
+  // forwarded the records it brought back, so the member never counts it
+  // current with the records from before.
+  run aReturnIsForwardedBeforeItsListingTest =
+    init
+      .then(openLink)
+      .then(receiveListing)
+      .then(join("m1"))
+      .then(list)
+      .then(receiveListing)
+      .then(answer)
+      .then(receive)
+      .then(change("m1", 1))
+      .then(forward)
+      .then(receive)
+      .then(goAway("m1"))
+      .then(list)
+      .then(receiveListing)
+      .then(comeBack("m1", 2))
+      .then(all { assert(pending), list })
+      .then(all { assert(isDelivery(news.head())), receive })
+      .then(receiveListing)
+      .then(all {
+        assert(quiet and replica.get("m1") == 2 and sources.get("m1").freshness == Current),
+        tick,
+      })
 }

@@ -87,6 +87,7 @@ impl Hub {
             self.links.stop(&revoked.member.id);
         }
         self.alerts_dropped(&revoked.member.id);
+        self.replica_changed();
         self.limit_relay.forget(&revoked.member.id);
         self.delete_ended_packages().await;
         Ok(revoked)
@@ -110,6 +111,7 @@ impl Hub {
             .await?;
         self.follow_up(follow_ups);
         self.alerts_dropped(id);
+        self.replica_changed();
         self.limit_relay.forget(id);
         self.delete_ended_packages().await;
         Ok(())

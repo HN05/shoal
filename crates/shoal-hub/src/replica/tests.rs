@@ -1,20 +1,20 @@
 use serde_json::json;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::subscriptions::{
     changes::{Change, Changes, Member},
     cursors::{Cursor, LogId},
     records::Record,
 };
-use shoal_core::test_support::stalls::guard;
 use shoal_store::State;
 
 use super::*;
 use crate::test_support::{with_machines, write};
 
-fn laptop() -> MemberId {
+pub(super) fn laptop() -> MemberId {
     MemberId::from("laptop".to_owned())
 }
 
-fn repository(id: &str, name: &str) -> Member {
+pub(super) fn repository(id: &str, name: &str) -> Member {
     let mut repository = shoal_protocol::test_support::repository(id, "/checkouts".as_ref());
     repository.name = Some(name.to_owned());
     Member {
@@ -23,7 +23,7 @@ fn repository(id: &str, name: &str) -> Member {
     }
 }
 
-fn snapshot(log: &LogId, sequence: i64, members: Vec<Member>) -> Delivery {
+pub(super) fn snapshot(log: &LogId, sequence: i64, members: Vec<Member>) -> Delivery {
     Delivery::Snapshot {
         cursor: Cursor {
             machine: Some(laptop()),
@@ -42,7 +42,22 @@ fn rows_of(state: &State, machine: &MemberId) -> Vec<(String, i64, bool)> {
         .collect()
 }
 
-const NOW: UnixTime = UnixTime::from_seconds(100);
+pub(super) const NOW: UnixTime = UnixTime::from_seconds(100);
+
+#[test]
+fn an_outdated_delivery_records_that_the_rows_still_hold_the_machine_s_view() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = write(&mut db).unwrap();
+    let view = LogId::generate();
+    take_delivery(&tx, snapshot(&view, 3, vec![repository("app", "app")]), NOW).unwrap();
+    let later = UnixTime::from_seconds(150);
+    let taken = take_delivery(&tx, snapshot(&view, 2, Vec::new()), later).unwrap();
+    assert!(matches!(taken, Taken::Held), "{taken:?}");
+    let state = tx.state();
+    let source = rows::source(&state, &laptop()).unwrap();
+    assert_eq!(source.current_at, Some(later));
+    assert_eq!(rows_of(&state, &laptop()), [("app".to_owned(), 1, false)]);
+}
 
 #[test]
 fn deliveries_number_their_changes_in_the_hub_s_log_and_keep_the_machine_s_cursor() {
@@ -155,7 +170,11 @@ async fn rows_become(hub: &Hub, machine: &MemberId, expected: &[(&str, bool)]) {
     guard(format!("the rows to hold {expected:?}"), settled).await;
 }
 
-fn send(view: &crate::stand_in::own_records::OwnView, sequence: i64, changes: Vec<Change>) {
+pub(super) fn send(
+    view: &crate::stand_in::own_records::OwnView,
+    sequence: i64,
+    changes: Vec<Change>,
+) {
     let batch = Changes {
         machine: None,
         sequence: Sequence::new(sequence),
@@ -239,7 +258,7 @@ async fn admit(hub: &Hub, ids: &[&'static str]) {
 }
 
 /// Open a push of `member`'s records, as `laptop`, to `hub`.
-fn push_to(
+pub(super) fn push_to(
     hub: &std::sync::Arc<Hub>,
     member: &std::sync::Arc<Hub>,
     daemon: &std::sync::Arc<crate::stand_in::StandIn>,
@@ -293,7 +312,26 @@ async fn a_push_sends_a_snapshot_then_batches_and_resumes_on_a_new_stream_withou
     )
     .await;
     second.abort();
+    counts(&hub, &laptop(), false).await;
+
+    let third = push_to(&hub, &member, &daemon);
+    counts(&hub, &laptop(), true).await;
+    third.abort();
     keeping.abort();
+}
+
+/// Wait until `hub` counts `machine` among those it takes a push of, or
+/// no longer does.
+pub(super) async fn counts(hub: &Hub, machine: &MemberId, expected: bool) {
+    let mut changes = hub.replica_changes.subscribe();
+    let counted = || hub.pushers.current().contains(machine);
+    let settled = async {
+        while counted() != expected {
+            changes.changed().await.unwrap();
+        }
+    };
+    let counted = if expected { "counts" } else { "stops counting" };
+    guard(format!("the hub {counted} {machine}"), settled).await;
 }
 
 #[tokio::test]

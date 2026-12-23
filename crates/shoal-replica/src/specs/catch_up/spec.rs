@@ -18,10 +18,12 @@ pub struct Spec {
     pub open: bool,
     pub losses: i64,
     pub requests: Vec<CatchUp>,
-    pub deliveries: Vec<Delivery>,
-    pub listing: bool,
+    pub news: Vec<News>,
+    pub pending: bool,
+    pub listed: Listing,
     pub sources: BTreeMap<String, Source>,
     pub replica: BTreeMap<String, i64>,
+    pub returned: BTreeMap<String, Cursor>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +69,28 @@ pub struct Delivery {
     pub cursor: Cursor,
     pub changed: bool,
     pub value: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+    pub members: BTreeSet<String>,
+    pub reach: BTreeMap<String, Reach>,
+}
+
+/// A listing as the hub sent it, with its log and the number of each
+/// machine's row then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    pub listing: Listing,
+    pub log: i64,
+    pub through: BTreeMap<String, i64>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tag", content = "value")]
+pub enum News {
+    Delivered(Delivery),
+    Listed(Sent),
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

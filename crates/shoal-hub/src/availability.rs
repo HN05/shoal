@@ -122,6 +122,11 @@ impl Hub {
                 if let Err(error) = self.mark_presence().await {
                     log!("hub: could not record which machines are there: {error:#}");
                 }
+                if let Err(error) = self.mark_pushers_current().await {
+                    log!(
+                        "hub: could not record until when the replica held each machine: {error:#}"
+                    );
+                }
                 self.tell_changed_availability().await;
             };
             self.slow_record.pass("hub presence", marked).await;

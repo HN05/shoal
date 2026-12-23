@@ -1,10 +1,13 @@
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 
 use shoal_protocol::{
     change_log::Sequence,
     subscriptions::{
         catch_up::Delivery,
-        changes::Changes,
+        changes::{Change, Changes},
         cursors::{Cursor, LogId},
     },
 };
@@ -110,36 +113,49 @@ impl ViewBatches {
     /// What brings a copy that holds this machine's records through
     /// `held` up to date.
     pub(crate) fn resume(&self, held: Option<&Cursor>) -> Resume {
-        let Some(held) = held.filter(|held| self.continue_from(held)) else {
+        let Some((held, batches)) = self.after(held) else {
             return Resume::Snapshot;
         };
         let mut after = held.sequence;
-        let batches = (self.batches.iter())
-            .filter(|batch| batch.sequence > held.sequence)
-            .map(|batch| {
-                let cursor = Cursor {
-                    sequence: batch.sequence,
-                    ..held.clone()
-                };
-                let after = std::mem::replace(&mut after, batch.sequence);
-                Delivery::Batch {
-                    after,
-                    cursor,
-                    changes: deliveries::state_changes(&batch.changes),
-                }
-            });
+        let batches = batches.map(|batch| {
+            let cursor = Cursor {
+                sequence: batch.sequence,
+                ..held.clone()
+            };
+            let after = std::mem::replace(&mut after, batch.sequence);
+            Delivery::Batch {
+                after,
+                cursor,
+                changes: deliveries::state_changes(&batch.changes),
+            }
+        });
         Resume::Batches(batches.collect())
     }
 
+    /// What a stream's first delivery to a copy through `held` brings: one
+    /// batch through the last kept one, with each record's latest change,
+    /// so the copy holds the view once the hub takes it. A copy that holds
+    /// every kept batch gets an empty batch at its cursor, so the hub
+    /// learns that its rows are current.
+    pub(crate) fn first(&self, held: Option<&Cursor>) -> Resume {
+        let Some((held, batches)) = self.after(held) else {
+            return Resume::Snapshot;
+        };
+        let mut cursor = held.clone();
+        let mut changes = Vec::new();
+        for batch in batches {
+            cursor.sequence = batch.sequence;
+            changes.extend(deliveries::state_changes(&batch.changes));
+        }
+        Resume::Batches(vec![Delivery::Batch {
+            after: held.sequence,
+            cursor,
+            changes: latest(changes),
+        }])
+    }
+
     #[cfg(test)]
-    pub(crate) fn kept(
-        &self,
-    ) -> impl Iterator<
-        Item = (
-            Sequence,
-            Vec<shoal_protocol::subscriptions::changes::Change>,
-        ),
-    > {
+    pub(crate) fn kept(&self) -> impl Iterator<Item = (Sequence, Vec<Change>)> {
         (self.batches.iter())
             .map(|batch| (batch.sequence, deliveries::state_changes(&batch.changes)))
     }
@@ -154,9 +170,30 @@ impl ViewBatches {
         self.from
     }
 
+    /// The kept batches after `held`, when they continue it.
+    fn after<'a>(
+        &'a self,
+        held: Option<&'a Cursor>,
+    ) -> Option<(&'a Cursor, impl Iterator<Item = &'a Arc<Changes>>)> {
+        let held = held.filter(|held| self.continue_from(held))?;
+        let batches = (self.batches.iter()).filter(|batch| batch.sequence > held.sequence);
+        Some((held, batches))
+    }
+
     fn continue_from(&self, held: &Cursor) -> bool {
         self.log.as_ref() == Some(&held.log) && self.from.is_some_and(|from| from <= held.sequence)
     }
+}
+
+/// Each record's last change among `changes`, in the order of those last
+/// changes.
+fn latest(changes: Vec<Change>) -> Vec<Change> {
+    let mut seen = HashSet::new();
+    let mut latest: Vec<Change> = (changes.into_iter().rev())
+        .filter(|change| seen.insert(change.key()))
+        .collect();
+    latest.reverse();
+    latest
 }
 
 #[cfg(test)]

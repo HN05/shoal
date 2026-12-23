@@ -95,7 +95,8 @@ impl Hub {
     }
 
     /// Bring `destination`, which holds this machine's state records, as
-    /// `machine`, through `held`, up to date, then keep it so.
+    /// `machine`, through `held`, up to date, then keep it so. Its first
+    /// delivery comes at once, even when it holds every batch.
     pub(super) async fn push_view(
         &self,
         daemon: &dyn Daemon,
@@ -105,8 +106,15 @@ impl Hub {
     ) -> Result<Infallible> {
         let mut kept = self.view_batches.subscribe();
         let mut sent = held;
+        let mut delivered = false;
         loop {
-            let resume = kept.borrow_and_update().resume(sent.as_ref());
+            let resume = {
+                let batches = kept.borrow_and_update();
+                match delivered {
+                    true => batches.resume(sent.as_ref()),
+                    false => batches.first(sent.as_ref()),
+                }
+            };
             match resume {
                 Resume::Snapshot => {
                     let mut forgotten = 0;
@@ -122,12 +130,14 @@ impl Hub {
                         .take(deliveries::snapshot(cursor.clone(), snapshot.members))
                         .await?;
                     sent = Some(cursor);
+                    delivered = true;
                 }
                 Resume::Batches(batches) => {
                     for batch in batches {
                         let cursor = batch.cursor().clone();
                         destination.take(batch).await?;
                         sent = Some(cursor);
+                        delivered = true;
                     }
                     kept.changed().await?;
                 }
@@ -144,6 +154,7 @@ impl Hub {
     ) {
         let hub = self.clone();
         tokio::spawn(async move {
+            let mut pushing = hub.pushing(machine.clone());
             let taken = async {
                 let incoming = incoming.context("a push of records comes on a duplex stream")?;
                 let held = rows::source(&hub.store.state(), &machine);
@@ -154,11 +165,12 @@ impl Hub {
                         delivery.cursor().machine.as_ref() == Some(&machine),
                         "{machine} pushed another machine's records"
                     );
-                    hub.take_pushed(delivery).await?;
+                    pushing.take(delivery).await?;
                 }
                 Ok(())
             };
             let taken: Result<()> = taken.await;
+            pushing.end().await;
             out.end(taken.err().map(|error| format!("{error:#}"))).await;
         });
     }

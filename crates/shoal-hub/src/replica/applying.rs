@@ -35,6 +35,14 @@ pub(crate) enum Taken {
     Refused,
 }
 
+impl Taken {
+    /// Whether the push it came on goes on, so the rows hold the machine
+    /// as far as the push brought them.
+    pub(crate) fn continues(&self) -> bool {
+        matches!(self, Self::Applied { .. } | Self::Held)
+    }
+}
+
 /// Take `delivery` of the machine whose rows `held` and cursor `pushed`
 /// are into rows numbered `sequence`. A record that a row holds as sent
 /// gets no new number, so a snapshot after a restart changes only the

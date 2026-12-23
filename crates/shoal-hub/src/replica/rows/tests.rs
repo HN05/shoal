@@ -37,16 +37,19 @@ pub(super) fn sources() -> Vec<StoredSource> {
             machine: laptop(),
             pushed: Some(kept_by(Some("1.0.0"), &cursor)),
             expired_through: Sequence::new(2),
+            current_at: Some(UnixTime::from_seconds(5)),
         },
         StoredSource {
             machine: MemberId::from("desk".to_owned()),
             pushed: None,
             expired_through: Sequence::START,
+            current_at: None,
         },
         StoredSource {
             machine: MemberId::from("phone".to_owned()),
             pushed: Some(kept_by(None, &cursor)),
             expired_through: Sequence::START,
+            current_at: None,
         },
     ]
 }

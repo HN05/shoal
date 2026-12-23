@@ -18,10 +18,24 @@
     },
     "MemberId": {
       "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "current_at": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UnixTime"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "expired_through": {
       "format": "int64",
       "type": "integer"

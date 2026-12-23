@@ -24,7 +24,7 @@ shoal_store::stored_record! {
             |row| Some(Key::new(row.machine.as_str())),
             OnRemove::Cascade,
         )];
-        const INDEXES: &'static [Index<StoredRow>] = &[ROWS_OF];
+        const INDEXES: &'static [Index<StoredRow>] = &[ROWS_OF, ROWS_NUMBERED];
 
         fn key(row: &StoredRow) -> Key {
             row_key(&row.machine, &row.kind, &row.id)
@@ -72,6 +72,15 @@ pub(crate) const ROWS_OF: Index<StoredRow> = Index {
     key: |row| Some(Key::new(row.machine.as_str())),
 };
 
+const ROWS_NUMBERED: Index<StoredRow> = Index {
+    name: "by_sequence",
+    key: |row| Some(number_key(row.sequence)),
+};
+
+fn number_key(sequence: Sequence) -> Key {
+    Key::new(sequence.get().to_string())
+}
+
 fn row_key(machine: &MemberId, kind: &str, id: &str) -> Key {
     Key::of(&[machine.as_str(), kind, id])
 }
@@ -102,6 +111,10 @@ pub(crate) struct StoredSource {
     pub(crate) pushed: Option<Kept>,
     /// The hub forgot the machine's removals numbered up to here.
     pub(crate) expired_through: Sequence,
+    /// When the rows last held the machine's view, as far as a push the hub
+    /// took then shows: none until the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) current_at: Option<UnixTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -158,6 +171,17 @@ impl StoredSource {
 /// The rows of `machine`.
 pub(crate) fn of<'a>(state: &'a State, machine: &MemberId) -> impl Iterator<Item = &'a StoredRow> {
     state.find::<ReplicaRowKind>(&ROWS_OF, &Key::new(machine.as_str()))
+}
+
+/// The rows numbered after `after` through `through`, by number.
+pub(crate) fn numbered(
+    state: &State,
+    after: Sequence,
+    through: Sequence,
+) -> impl Iterator<Item = &StoredRow> {
+    (after.get() + 1..=through.get()).flat_map(|number| {
+        state.find::<ReplicaRowKind>(&ROWS_NUMBERED, &number_key(Sequence::new(number)))
+    })
 }
 
 /// The row of `machine` that holds the record `kind` `id`.
@@ -218,6 +242,21 @@ pub(crate) fn remove_row(tx: &Write<'_>, row: &StoredRow) {
 
 pub(crate) fn put_source(tx: &Write<'_>, source: StoredSource) {
     tx.put(&SourceWriter::new(), source);
+}
+
+/// Record that the rows of `machine` held its view at `now`, where the hub
+/// keeps a source for it.
+pub(crate) fn mark_current(tx: &Write<'_>, machine: &MemberId, now: UnixTime) {
+    if let Some(source) = source(&tx.state(), machine) {
+        let current_at = Some(now);
+        put_source(
+            tx,
+            StoredSource {
+                current_at,
+                ..source
+            },
+        );
+    }
 }
 
 pub(crate) fn remove_source(tx: &Write<'_>, machine: &MemberId) {

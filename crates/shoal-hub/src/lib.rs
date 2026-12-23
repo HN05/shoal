@@ -170,6 +170,8 @@ pub struct Hub {
     rollouts: rollouts::Rollouts,
     runner_labels: pool::RunnerLabels,
     view_batches: tokio::sync::watch::Sender<replica::view_batches::ViewBatches>,
+    replica_changes: tokio::sync::watch::Sender<()>,
+    pushers: replica::pushers::Pushers,
 }
 
 impl Hub {
@@ -244,6 +246,8 @@ impl Hub {
             rollouts: Default::default(),
             runner_labels: Default::default(),
             view_batches: Default::default(),
+            replica_changes: Default::default(),
+            pushers: Default::default(),
         }
     }
 }

@@ -18,11 +18,15 @@ pub struct Spec {
     pub held: Vec<Cursor>,
     pub started: bool,
     pub sent: Cursor,
+    pub owed: bool,
+    pub as_of: AsOf,
     pub pushes: Vec<Delivery>,
     pub row: i64,
     pub row_sequence: i64,
     pub pushed: Cursor,
     pub hub_sequence: i64,
+    pub online: bool,
+    pub caught: Caught,
     pub changes: i64,
     pub row_changes: i64,
 }
@@ -51,5 +55,33 @@ pub struct Delivery {
     pub snapshot: bool,
     pub after: i64,
     pub cursor: Cursor,
+    pub changed: bool,
     pub value: i64,
+    pub first: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsOf {
+    pub whole: bool,
+    pub value: i64,
+}
+
+impl AsOf {
+    pub const NONE: Self = Self {
+        whole: false,
+        value: 0,
+    };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Caught {
+    pub taken: bool,
+    pub row: i64,
+}
+
+impl Caught {
+    pub const NOT: Self = Self {
+        taken: false,
+        row: 0,
+    };
 }

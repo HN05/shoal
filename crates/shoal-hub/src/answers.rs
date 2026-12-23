@@ -197,6 +197,11 @@ impl Hub {
                 self.take_pushed_records(member.id.clone(), streams);
                 Reply::Streaming
             }
+            Call::FollowRecords => {
+                let streams = answering.streams(true);
+                self.serve_records(member.id.clone(), streams);
+                Reply::Streaming
+            }
             Call::FollowOpenItems { origin } => {
                 let (out, _) = answering.streams(false);
                 Self::serve_open_items(daemon.clone(), origin, out);

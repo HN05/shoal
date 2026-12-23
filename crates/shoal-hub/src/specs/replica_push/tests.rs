@@ -12,7 +12,7 @@ fn the_corpus_replays_against_the_decisions() {
 
 /// Snapshots a copy every time, as if the machine kept no batches.
 fn send_snapshots(code: &mut Code, _: &Picks) -> Result<()> {
-    send_with(code, |_, _| Resume::Snapshot)
+    send_with(code, |_, _, _| Resume::Snapshot)
 }
 
 #[test]

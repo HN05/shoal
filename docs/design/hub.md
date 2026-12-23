@@ -218,7 +218,8 @@ schema migrations.
 
 ## Replicas of other machines
 
-**Not in use by the daemon.** `shoal-replica` models catch-up. The
+The hub keeps every machine's state records and serves them to members,
+but no member follows them yet. The
 [directory](#the-directory-of-spaces) still serves remote spaces.
 
 A cursor records how far a replica has read from one source machine.
@@ -273,13 +274,30 @@ Each member pushes its state records to the hub on a stream of its link,
 calls never wait behind it.
 
 - When the stream opens, the hub writes the cursor through which its rows
-  hold the member. The member sends what follows that cursor.
+  hold the member. The member's first delivery comes at once and brings
+  its view as of the moment it sends it: a snapshot, or one batch through
+  the last kept batch with each record's latest change. That batch is
+  empty when nothing follows the cursor, so the hub learns that its rows
+  are current. The hub lists the member [online](#serving-members) from
+  the first delivery it takes on the stream until the member's last such
+  stream ends, so a member listed online again is current with what it
+  brought back. Until the member's view task notices batches it missed,
+  the first batch lacks them, and the snapshot that notice brings follows
+  on the same stream.
+- The hub records with the member's rows when they last held its view: at
+  each delivery it takes, at each presence mark while it lists the member
+  online, and when a stream that delivered ends, before it lists the
+  member again. These writes take no number and wake no follower. A hub
+  that stops meanwhile keeps the last mark's time.
 - Once its first push took a snapshot, the member keeps the last 1,024
   batches of its view that change a state record, sharing their records
-  with the view. A machine that never pushed keeps none. A cursor of the view's current log within them resumes with the
-  kept batches after it. Any other cursor, of an earlier run of the view or
-  behind the kept batches, gets a snapshot, which the hub compares with its
-  rows. The window covers a link that drops briefly; a longer outage costs
+  with the view. A machine that never pushed keeps none. A cursor of the
+  view's current log within them resumes with the kept batches after it,
+  merged into the stream's first batch. The hub compares each change with
+  its row, so a record that changed and changed back while the link was
+  down takes no new number. Any other cursor, of an earlier run of the view
+  or behind the kept batches, gets a snapshot, which the hub compares with
+  its rows. The window covers a link that drops briefly; a longer outage costs
   one snapshot, whose unchanged records take no new number.
 - A member that missed a batch of its view, because the view's broadcast
   outran it, forgets the kept batches, so its next resume takes a snapshot.
@@ -294,9 +312,50 @@ calls never wait behind it.
 `crates/shoal-hub/specs/replica_push.qnt` models one machine pushing one
 record to the hub through daemon restarts, lost links and missed batches.
 Its invariants keep the hub's row equal to the machine's record once nothing
-waits on the link, number a record anew only when it changed, and keep no
-batches before a push took a snapshot. Its traces
-replay against the kept batches and the hub's decision to take a delivery.
+waits on the link, number a record anew only when it changed, keep no
+batches before a push took a snapshot, and list the machine online once
+nothing waits and only while the hub's row continues the machine's current
+view. Once the hub takes a stream's first delivery, its row holds the record
+as of that delivery's sending, unless the machine had missed batches it had
+yet to notice. The model has one push stream at a time. A stream left over
+from before a daemon restart keeps the machine online until it ends, even
+before the new stream delivers, so `onlineFollowsView` holds only for a
+single stream. Its traces replay against the kept batches and the hub's
+decision to take a delivery.
+
+### Serving members
+
+A member follows the other machines' state records on a stream of its link,
+`Call::FollowRecords`. The member writes its session's catch-ups, and the
+hub writes `RecordNews`.
+
+- The hub first lists the machines it serves the member: every admitted
+  machine but the member itself. It lists a machine online while it takes
+  the machine's push on a stream that delivered, its own machine's too.
+  It lists any other as away since its rows last held its view, else since
+  it joined, whatever its link does. The hub lists the machines again
+  whenever a machine's first push starts to deliver or its last one ends,
+  or a machine joins or leaves, if the listing changed.
+- The hub answers each catch-up of a listed machine from the rows with
+  `catch_up::answer`, numbered in its log through its last number, also
+  while that machine is offline. A snapshot holds the rows that hold a
+  record. A batch holds the changes of the rows numbered after the cursor,
+  even none. The hub skips rows that another release wrote.
+- Once the rows change, the hub waits 500 milliseconds, then sends each
+  machine it answered whose rows changed since it last sent them, as
+  `catch_up::answer` decides for a cursor at that number. A record that
+  changes more than once in that window costs the member one change. The
+  hub finds those rows by their numbers since its last forward, so a
+  forward reads only what changed.
+- Before it sends a new listing, the hub forwards the rows that changed,
+  on the same stream. So a member counts a machine that comes back online
+  current only once it holds the records the machine brought back.
+- [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt) models the
+  wait, so an answer, a departure or an expiry may come between a change
+  and its forward. It also models the listing's order with the
+  deliveries, and its invariants include that a member counts a machine
+  current only with the rows the hub held when it listed the machine
+  online again.
 
 ## The directory of spaces
 

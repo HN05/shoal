@@ -3,7 +3,7 @@
 //! and keeps the hub's state in the spec's terms.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use shoal_core::test_support::replay::{Action, Picks, Replay};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -34,7 +34,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::new, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 14] {
+pub fn actions() -> [(&'static str, Action<Code>); 16] {
     [
         ("init", init),
         ("change", change),
@@ -50,6 +50,8 @@ pub fn actions() -> [(&'static str, Action<Code>); 14] {
         ("answer", answer_oldest),
         ("receive", receive),
         ("receiveListing", receive_listing),
+        ("forward", forward),
+        ("list", list),
     ]
 }
 
@@ -58,10 +60,23 @@ pub struct Code {
     open: bool,
     losses: i64,
     requests: VecDeque<CatchUp>,
-    deliveries: VecDeque<Delivery>,
-    listing: bool,
+    news: VecDeque<News>,
+    /// Whether the rows changed since the hub last forwarded them.
+    pending: bool,
+    /// The listing the hub last sent on the open link.
+    listed: spec::Listing,
     session: Session,
     replica: Replica,
+    /// How far the hub held each machine when the session last took a
+    /// listing that names it online after it was not.
+    returned: BTreeMap<String, spec::Cursor>,
+}
+
+/// What the hub writes on the stream: a delivery, or a listing in the
+/// spec's terms.
+enum News {
+    Delivered(Delivery),
+    Listed(spec::Sent),
 }
 
 /// The hub as the spec models it, with the log each of its log numbers
@@ -85,10 +100,12 @@ impl Code {
             open: false,
             losses: 0,
             requests: VecDeque::new(),
-            deliveries: VecDeque::new(),
-            listing: false,
+            news: VecDeque::new(),
+            pending: false,
+            listed: no_listing(),
             session: Session::default(),
             replica: Replica::default(),
+            returned: by_machine(|_| spec::Cursor::NONE),
         }
     }
 }
@@ -117,12 +134,39 @@ impl Hub {
         index.map_or(0, |index| index as i64 + 1)
     }
 
+    /// The listing the hub sends now.
+    fn listing(&self) -> spec::Listing {
+        let reach = by_machine(|m| match self.members.contains(m) {
+            true => self.reach[m],
+            false => spec::Reach::Online,
+        });
+        spec::Listing {
+            members: self.members.clone(),
+            reach,
+        }
+    }
+
+    fn sent_listing(&self) -> News {
+        News::Listed(spec::Sent {
+            listing: self.listing(),
+            log: self.logs.len() as i64,
+            through: by_machine(|m| self.rows[m].sequence),
+        })
+    }
+
     fn cursor(&self, machine: &str, sequence: i64) -> Cursor {
         Cursor {
             machine: Some(MemberId::from(machine)),
             log: self.log().clone(),
             sequence: Sequence::new(sequence),
         }
+    }
+}
+
+fn no_listing() -> spec::Listing {
+    spec::Listing {
+        members: BTreeSet::new(),
+        reach: by_machine(|_| spec::Reach::Online),
     }
 }
 
@@ -203,16 +247,8 @@ fn change(code: &mut Code, picks: &Picks) -> Result<()> {
         value,
         sequence: hub.sequence,
     };
-    hub.rows.insert(m.clone(), row);
-    let sent = of(&hub.sent, &m)?;
-    if code.open && sent >= 0 {
-        code.deliveries.push_back(Delivery::Batch {
-            after: Sequence::new(sent),
-            cursor: hub.cursor(&m, hub.sequence),
-            changes: vec![change_to(&m, value)],
-        });
-        hub.sent.insert(m, hub.sequence);
-    }
+    hub.rows.insert(m, row);
+    code.pending |= code.open;
     Ok(())
 }
 
@@ -228,7 +264,6 @@ fn join(code: &mut Code, picks: &Picks) -> Result<()> {
     let m = machine(picks)?;
     code.hub.members.insert(m.clone());
     code.hub.reach.insert(m, spec::Reach::Online);
-    code.listing |= code.open;
     Ok(())
 }
 
@@ -239,20 +274,31 @@ fn leave(code: &mut Code, picks: &Picks) -> Result<()> {
     hub.departed.insert(m.clone());
     hub.rows.insert(m.clone(), spec::Row::NONE);
     hub.sent.insert(m, -1);
-    code.listing |= code.open;
     Ok(())
 }
 
 fn go_away(code: &mut Code, picks: &Picks) -> Result<()> {
     let away = spec::Reach::Away(code.hub.now);
     code.hub.reach.insert(machine(picks)?, away);
-    code.listing |= code.open;
     Ok(())
 }
 
+/// The machine pushes again, and the hub lists it online once it took the
+/// first delivery, which holds `v`.
 fn come_back(code: &mut Code, picks: &Picks) -> Result<()> {
-    code.hub.reach.insert(machine(picks)?, spec::Reach::Online);
-    code.listing |= code.open;
+    let (m, value): (String, i64) = (machine(picks)?, picks.get("v")?);
+    let hub = &mut code.hub;
+    if of(&hub.rows, &m)?.value != value {
+        hub.sequence += 1;
+        let row = spec::Row {
+            kept: true,
+            value,
+            sequence: hub.sequence,
+        };
+        hub.rows.insert(m.clone(), row);
+        code.pending |= code.open;
+    }
+    hub.reach.insert(m, spec::Reach::Online);
     Ok(())
 }
 
@@ -265,8 +311,9 @@ fn lose_link(code: &mut Code, _: &Picks) -> Result<()> {
     code.open = false;
     code.losses += 1;
     code.requests.clear();
-    code.deliveries.clear();
-    code.listing = false;
+    code.news.clear();
+    code.pending = false;
+    code.listed = no_listing();
     code.hub.sent.values_mut().for_each(|sent| *sent = -1);
     code.session.lost(UnixTime::from_seconds(code.hub.now));
     Ok(())
@@ -275,7 +322,8 @@ fn lose_link(code: &mut Code, _: &Picks) -> Result<()> {
 fn open_link(code: &mut Code, _: &Picks) -> Result<()> {
     code.open = true;
     code.requests = code.session.opened().into();
-    code.listing = true;
+    code.news = [code.hub.sent_listing()].into();
+    code.listed = code.hub.listing();
     Ok(())
 }
 
@@ -309,48 +357,114 @@ fn answer_with(code: &mut Code, decide: fn(&CatchUp, &Served) -> Answer) -> Resu
     if !hub.members.contains(m) {
         return Ok(());
     }
-    let served = Served {
-        log: hub.log().clone(),
-        expired_through: Sequence::new(of(&hub.expired, m)?),
-    };
-    let row = of(&hub.rows, m)?;
-    let cursor = hub.cursor(m, hub.sequence);
-    let delivery = match decide(&request, &served) {
-        Answer::After(after) => Delivery::Batch {
-            after,
-            cursor,
-            changes: (row.kept && row.sequence > after.get())
-                .then(|| change_to(m, row.value))
-                .into_iter()
-                .collect(),
-        },
-        Answer::Snapshot => Delivery::Snapshot {
-            cursor,
-            members: (row.value != 0)
-                .then(|| record(m, row.value))
-                .into_iter()
-                .collect(),
-        },
-    };
-    code.deliveries.push_back(delivery);
+    let delivery = hub.answered(m, &request, decide)?;
+    code.news.push_back(News::Delivered(delivery));
     hub.sent.insert(m.to_owned(), hub.sequence);
     Ok(())
 }
 
+/// The hub's forward of the rows that changed since it last sent each
+/// machine whose catch-up it answered, as it answers a catch-up from there.
+fn forward(code: &mut Code, _: &Picks) -> Result<()> {
+    forward_with(code, answer)
+}
+
+fn forward_with(code: &mut Code, decide: fn(&CatchUp, &Served) -> Answer) -> Result<()> {
+    code.pending = false;
+    let hub = &mut code.hub;
+    for m in MACHINES {
+        let sent = of(&hub.sent, m)?;
+        if !hub.members.contains(m) || sent < 0 {
+            continue;
+        }
+        let request = CatchUp::After(hub.cursor(m, sent));
+        let delivery = hub.answered(m, &request, decide)?;
+        if let Delivery::Batch { changes, .. } = &delivery
+            && changes.is_empty()
+        {
+            continue;
+        }
+        code.news.push_back(News::Delivered(delivery));
+        hub.sent.insert(m.to_owned(), hub.sequence);
+    }
+    Ok(())
+}
+
+/// The listing changed since the hub last sent one: it forwards the rows
+/// that changed, then sends the listing.
+fn list(code: &mut Code, _: &Picks) -> Result<()> {
+    forward_with(code, answer)?;
+    code.news.push_back(code.hub.sent_listing());
+    code.listed = code.hub.listing();
+    Ok(())
+}
+
+impl Hub {
+    /// What answers `request` of `m` from its row, through the log's last
+    /// number, as `decide` decides it.
+    fn answered(
+        &self,
+        m: &str,
+        request: &CatchUp,
+        decide: fn(&CatchUp, &Served) -> Answer,
+    ) -> Result<Delivery> {
+        let served = Served {
+            log: self.log().clone(),
+            expired_through: Sequence::new(of(&self.expired, m)?),
+        };
+        let row = of(&self.rows, m)?;
+        let cursor = self.cursor(m, self.sequence);
+        Ok(match decide(request, &served) {
+            Answer::After(after) => Delivery::Batch {
+                after,
+                cursor,
+                changes: (row.kept && row.sequence > after.get())
+                    .then(|| change_to(m, row.value))
+                    .into_iter()
+                    .collect(),
+            },
+            Answer::Snapshot => Delivery::Snapshot {
+                cursor,
+                members: (row.value != 0)
+                    .then(|| record(m, row.value))
+                    .into_iter()
+                    .collect(),
+            },
+        })
+    }
+}
+
 fn receive(code: &mut Code, _: &Picks) -> Result<()> {
-    let delivery = code.deliveries.pop_front().context("nothing to receive")?;
+    let Some(News::Delivered(delivery)) = code.news.pop_front() else {
+        bail!("no delivery comes first");
+    };
     let outcome = code.session.delivered(delivery, &mut code.replica);
     code.requests.extend(outcome.catch_up);
     Ok(())
 }
 
 fn receive_listing(code: &mut Code, _: &Picks) -> Result<()> {
-    code.listing = false;
-    let listing = (code.hub.members.iter())
+    let Some(News::Listed(sent)) = code.news.pop_front() else {
+        bail!("no listing comes first");
+    };
+    let listed = &sent.listing;
+    for m in MACHINES {
+        let online = |reach: Option<spec::Reach>| reach == Some(spec::Reach::Online);
+        let was = online(observe_reach(code, m));
+        let now = listed.members.contains(m) && online(listed.reach.get(m).copied());
+        if now && !was {
+            let through = spec::Cursor {
+                log: sent.log,
+                sequence: of(&sent.through, m)?,
+            };
+            code.returned.insert(m.to_owned(), through);
+        }
+    }
+    let listing = (listed.members.iter())
         .map(|m| {
             Ok((
                 Some(MemberId::from(m.as_str())),
-                reach_of(of(&code.hub.reach, m)?),
+                reach_of(of(&listed.reach, m)?),
             ))
         })
         .collect::<Result<_>>()?;
@@ -376,12 +490,17 @@ fn observe(code: &Code) -> Spec {
         requests: (code.requests.iter())
             .map(|request| observe_catch_up(hub, request))
             .collect(),
-        deliveries: (code.deliveries.iter())
-            .map(|delivery| observe_delivery(hub, delivery))
+        news: (code.news.iter())
+            .map(|news| match news {
+                News::Delivered(delivery) => spec::News::Delivered(observe_delivery(hub, delivery)),
+                News::Listed(sent) => spec::News::Listed(sent.clone()),
+            })
             .collect(),
-        listing: code.listing,
+        pending: code.pending,
+        listed: code.listed.clone(),
         sources: by_machine(|m| observe_source(code, m)),
         replica: by_machine(|m| code.replica.get(&key(m)).map_or(0, value_of)),
+        returned: code.returned.clone(),
     }
 }
 
@@ -428,6 +547,12 @@ fn observe_delivery(hub: &Hub, delivery: &Delivery) -> spec::Delivery {
         changed,
         value,
     }
+}
+
+/// How the session reaches `m`; none while it lists no such machine.
+fn observe_reach(code: &Code, m: &str) -> Option<spec::Reach> {
+    let source = observe_source(code, m);
+    source.listed.then_some(source.reach)
 }
 
 fn observe_source(code: &Code, m: &str) -> spec::Source {

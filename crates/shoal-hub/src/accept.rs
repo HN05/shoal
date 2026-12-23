@@ -314,17 +314,19 @@ impl Hub {
         self.join_member(joining).await.map(Ok)
     }
 
-    async fn join_member(&self, joining: &Joining) -> Result<Member> {
+    pub(crate) async fn join_member(&self, joining: &Joining) -> Result<Member> {
         let own = self.hub_identity().await?.public.clone();
         let Joining { name, key } = joining.clone();
         let name = shown(&name);
-        self.store
+        let joined = (self.store)
             .write(move |tx| {
                 let id = members::join(tx, &name, &key)?;
                 let recorded = members::find(&tx.state(), &id, &own);
                 Ok(recorded.context("a member just recorded")?.member)
             })
-            .await
+            .await?;
+        self.replica_changed();
+        Ok(joined)
     }
 
     async fn serve_member(

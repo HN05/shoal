@@ -5,7 +5,18 @@
 // had yet to receive, so a link that reopens resumes from the cursor the
 // hub holds. Otherwise the machine sends a snapshot, and the hub numbers
 // only a record that differs from its row. It keeps batches only once a
-// push sent a snapshot, so a machine that never pushes keeps none.
+// push sent a snapshot, so a machine that never pushes keeps none. Its
+// first delivery on each link comes at once: a snapshot, or one batch
+// through the last kept one with the record's latest change, which is
+// empty if it has nothing to send. The hub lists the machine online from
+// the first delivery it takes until the link closes, so its row then holds
+// the record as of that delivery's sending, unless the machine had missed
+// batches it had yet to notice.
+//
+// The model has one push stream at a time. The hub lists a machine online
+// until the last of its streams ends, so a stream left over from before a
+// restart keeps it online until that stream ends, and onlineFollowsView
+// holds only once a machine has a single stream.
 //
 // The machine has one record. A value of 0 is no record, and a hub row
 // that keeps 0 is the record's removal marker.
@@ -25,8 +36,20 @@ module replica_push {
   type Batch = { sequence: int, value: int }
 
   // A snapshot carries the record. A batch carries the record's value as
-  // of its cursor.
-  type Delivery = { snapshot: bool, after: int, cursor: Cursor, value: int }
+  // of its cursor where `changed`. The first delivery on a link is
+  // `first`.
+  type Delivery = {
+    snapshot: bool, after: int, cursor: Cursor, changed: bool, value: int, first: bool,
+  }
+
+  // The record as of the link's first delivery, and whether the machine
+  // then held every batch it published.
+  type AsOf = { whole: bool, value: int }
+  pure val NO_AS_OF: AsOf = { whole: false, value: 0 }
+
+  // Whether the hub took the link's first delivery, and its row then.
+  type Caught = { taken: bool, row: int }
+  pure val NOT_CAUGHT: Caught = { taken: false, row: 0 }
 
   type Judgement = Applies | Outdated | Refused
 
@@ -52,8 +75,11 @@ module replica_push {
   // it.
   var held: List[Cursor]
   var started: bool
-  // How far the machine sent its records on the open link.
+  // How far the machine sent its records on the open link, and whether it
+  // owes the hub its first delivery there.
   var sent: Cursor
+  var owed: bool
+  var asOf: AsOf
   var pushes: List[Delivery]
   // The hub's row of the record, its cursor of the machine, and its log's
   // last number.
@@ -61,6 +87,10 @@ module replica_push {
   var rowSequence: int
   var pushed: Cursor
   var hubSequence: int
+  // Whether the hub took a delivery on the open link, which lists the
+  // machine online.
+  var online: bool
+  var caught: Caught
   // How often the record and the row changed.
   var changes: int
   var rowChanges: int
@@ -87,7 +117,11 @@ module replica_push {
     held' = held,
     started' = started,
     sent' = sent,
+    owed' = owed,
+    asOf' = asOf,
     pushes' = pushes,
+    online' = online,
+    caught' = caught,
   }
 
   action unchangedHub = all {
@@ -113,7 +147,11 @@ module replica_push {
     held' = [],
     started' = false,
     sent' = NO_CURSOR,
+    owed' = false,
+    asOf' = NO_AS_OF,
     pushes' = [],
+    online' = false,
+    caught' = NOT_CAUGHT,
     row' = 0,
     rowSequence' = 0,
     pushed' = NO_CURSOR,
@@ -186,7 +224,11 @@ module replica_push {
     held' = [],
     started' = false,
     sent' = NO_CURSOR,
+    owed' = false,
+    asOf' = NO_AS_OF,
     pushes' = [],
+    online' = false,
+    caught' = NOT_CAUGHT,
     value' = value, lags' = lags, losses' = losses, changes' = changes,
     unchangedHub,
   }
@@ -199,7 +241,11 @@ module replica_push {
     held' = [],
     started' = false,
     sent' = NO_CURSOR,
+    owed' = false,
+    asOf' = NO_AS_OF,
     pushes' = [],
+    online' = false,
+    caught' = NOT_CAUGHT,
     value' = value, log' = log, sequence' = sequence, restarts' = restarts,
     kept' = kept, from' = from, wanted' = wanted, missing' = missing, lags' = lags, changes' = changes,
     unchangedHub,
@@ -212,7 +258,11 @@ module replica_push {
     held' = [pushed],
     started' = false,
     sent' = NO_CURSOR,
+    owed' = false,
+    asOf' = NO_AS_OF,
     pushes' = [],
+    online' = false,
+    caught' = NOT_CAUGHT,
     losses' = losses,
     value' = value, log' = log, sequence' = sequence, restarts' = restarts,
     kept' = kept, from' = from, wanted' = wanted, missing' = missing, lags' = lags, changes' = changes,
@@ -226,7 +276,9 @@ module replica_push {
     held' = [],
     started' = true,
     sent' = held.head(),
-    open' = open, losses' = losses, pushes' = pushes,
+    owed' = true,
+    open' = open, losses' = losses, pushes' = pushes, online' = online,
+    asOf' = asOf, caught' = caught,
     value' = value, log' = log, sequence' = sequence, restarts' = restarts,
     kept' = kept, from' = from, wanted' = wanted, missing' = missing, lags' = lags, changes' = changes,
     unchangedHub,
@@ -242,15 +294,51 @@ module replica_push {
     not(covers(sent, log, from)),
     val at = { log: log, sequence: sequence }
     all {
-      pushes' = pushes.append({ snapshot: true, after: 0, cursor: at, value: value }),
+      pushes' = pushes.append({
+        snapshot: true, after: 0, cursor: at, changed: true, value: value, first: owed,
+      }),
       sent' = at,
+      owed' = false,
+      asOf' = if (owed) { whole: true, value: value } else asOf,
       from' = if (from < 0) sequence else from,
       kept' = if (from < 0) kept.select(b => b.sequence > sequence) else kept,
       wanted' = true,
     },
-    open' = open, losses' = losses, held' = held, started' = started,
+    open' = open, losses' = losses, held' = held, started' = started, online' = online,
+    caught' = caught,
     value' = value, log' = log, sequence' = sequence, restarts' = restarts,
     missing' = missing, lags' = lags, changes' = changes,
+    unchangedHub,
+  }
+
+  // The machine's first delivery on the link brings the kept batches
+  // after what the hub holds as one batch, with the record's value as of
+  // the last of them. With none, it is an empty batch at the hub's cursor.
+  action sendFirst = all {
+    open,
+    started,
+    owed,
+    covers(sent, log, from),
+    val after = kept.select(b => b.sequence > sent.sequence)
+    val changed = after.length() > 0
+    val cursor = if (changed) { log: log, sequence: after[after.length() - 1].sequence } else sent
+    all {
+      pushes' = pushes.append({
+        snapshot: false,
+        after: sent.sequence,
+        cursor: cursor,
+        changed: changed,
+        value: if (changed) after[after.length() - 1].value else 0,
+        first: true,
+      }),
+      sent' = cursor,
+    },
+    owed' = false,
+    asOf' = { whole: not(missing), value: value },
+    open' = open, losses' = losses, held' = held, started' = started, online' = online,
+    caught' = caught,
+    value' = value, log' = log, sequence' = sequence, restarts' = restarts,
+    kept' = kept, from' = from, wanted' = wanted, missing' = missing, lags' = lags, changes' = changes,
     unchangedHub,
   }
 
@@ -258,6 +346,7 @@ module replica_push {
   action sendBatch = all {
     open,
     started,
+    not(owed),
     covers(sent, log, from),
     val after = kept.select(b => b.sequence > sent.sequence)
     all {
@@ -265,38 +354,54 @@ module replica_push {
       val b = after.head()
       val cursor = { log: log, sequence: b.sequence }
       all {
-        pushes' = pushes.append({ snapshot: false, after: sent.sequence, cursor: cursor, value: b.value }),
+        pushes' = pushes.append({
+          snapshot: false,
+          after: sent.sequence,
+          cursor: cursor,
+          changed: true,
+          value: b.value,
+          first: false,
+        }),
         sent' = cursor,
       },
     },
-    open' = open, losses' = losses, held' = held, started' = started,
+    owed' = owed,
+    asOf' = asOf,
+    open' = open, losses' = losses, held' = held, started' = started, online' = online,
+    caught' = caught,
     value' = value, log' = log, sequence' = sequence, restarts' = restarts,
     kept' = kept, from' = from, wanted' = wanted, missing' = missing, lags' = lags, changes' = changes,
     unchangedHub,
   }
 
   // The hub takes the oldest delivery, numbering the row only when its
-  // value differs, or ends the stream at one it refuses.
+  // value differs, or ends the stream at one it refuses. Taking one lists
+  // the machine online. Taking the first records the row it leaves.
   action receive = all {
     open,
     pushes.length() > 0,
     val d = pushes.head()
     match judge(pushed, d) {
       | Applies => all {
-        val renumbers = d.value != row
+        val renumbers = d.changed and d.value != row
+        val taken = if (d.changed) d.value else row
         all {
           pushes' = pushes.tail(),
           pushed' = d.cursor,
-          row' = d.value,
+          row' = taken,
+          caught' = if (d.first) { taken: true, row: taken } else caught,
           hubSequence' = if (renumbers) hubSequence + 1 else hubSequence,
           rowSequence' = if (renumbers) hubSequence + 1 else rowSequence,
           rowChanges' = if (renumbers) rowChanges + 1 else rowChanges,
         },
         open' = open, losses' = losses, held' = held, started' = started, sent' = sent,
+        owed' = owed, asOf' = asOf, online' = true,
       }
       | Outdated => all {
         pushes' = pushes.tail(),
+        caught' = if (d.first) { taken: true, row: row } else caught,
         open' = open, losses' = losses, held' = held, started' = started, sent' = sent,
+        owed' = owed, asOf' = asOf, online' = true,
         unchangedHub,
       }
       | Refused => all {
@@ -305,7 +410,11 @@ module replica_push {
         held' = [],
         started' = false,
         sent' = NO_CURSOR,
+        owed' = false,
+        asOf' = NO_AS_OF,
         pushes' = [],
+        online' = false,
+        caught' = NOT_CAUGHT,
         unchangedHub,
       }
     },
@@ -325,6 +434,7 @@ module replica_push {
       openLink,
       start,
       sendSnapshot,
+      sendFirst,
       sendBatch,
       receive,
     }
@@ -334,6 +444,7 @@ module replica_push {
   val quiet = all {
     open,
     started,
+    not(owed),
     pushes == [],
     not(missing),
     covers(sent, log, from),
@@ -356,7 +467,27 @@ module replica_push {
   // A machine keeps no batches until a push sent a snapshot.
   val keptOnlyOnceWanted = not(wanted) implies kept == []
 
-  val invariants = all { quietAgrees, renumbersOnlyChanges, keptFollow, keptOnlyOnceWanted }
+  // Once the push is quiet, the hub lists the machine online.
+  val quietOnline = quiet implies online
+
+  // The hub lists the machine online only while its row continues the
+  // machine's current view.
+  val onlineFollowsView = online implies pushed.log == log
+
+  // Once the hub takes the link's first delivery, which lists the machine
+  // online, its row holds the record as of that delivery's sending, unless
+  // the machine had missed batches it had yet to notice.
+  val firstBringsTheRecord = (caught.taken and asOf.whole) implies caught.row == asOf.value
+
+  val invariants = all {
+    quietAgrees,
+    renumbersOnlyChanges,
+    keptFollow,
+    keptOnlyOnceWanted,
+    quietOnline,
+    onlineFollowsView,
+    firstBringsTheRecord,
+  }
 
   // A link that reopens under the same log resumes from the hub's cursor,
   // without a snapshot.
@@ -370,9 +501,42 @@ module replica_push {
       .then(publish(1, true))
       .then(openLink)
       .then(start)
-      .then(all { assert(covers(sent, log, from)), sendBatch })
+      .then(all { assert(covers(sent, log, from)), sendFirst })
       .then(all { assert(not(pushes.head().snapshot)), receive })
       .then(all { assert(quiet and row == 1), loseLink })
+
+  // A machine that reopens the link with several kept batches brings them
+  // in its first delivery, so the hub lists it online with the record as
+  // the last of them left it.
+  run aFirstDeliveryBringsEveryKeptBatchTest =
+    init
+      .then(openLink)
+      .then(start)
+      .then(sendSnapshot)
+      .then(receive)
+      .then(loseLink)
+      .then(publish(1, true))
+      .then(publish(2, true))
+      .then(openLink)
+      .then(start)
+      .then(sendFirst)
+      .then(all { assert(pushes.length() == 1), receive })
+      .then(all { assert(online and row == 2 and caught == { taken: true, row: 2 }), loseLink })
+
+  // A link that reopens with nothing new sends an empty batch first, which
+  // lists the machine online.
+  run reopenedLinkConfirmsTest =
+    init
+      .then(openLink)
+      .then(start)
+      .then(sendSnapshot)
+      .then(receive)
+      .then(loseLink)
+      .then(openLink)
+      .then(start)
+      .then(all { assert(not(online)), sendFirst })
+      .then(receive)
+      .then(all { assert(quiet and online and rowChanges == 0), loseLink })
 
   // A restart takes a new log, so the machine sends a snapshot, which
   // leaves an unchanged row's number as it was.
