@@ -22,7 +22,7 @@ mod sections;
 mod selectors;
 mod sets;
 
-pub use completion::{Accepts, Names, Typing, Word};
+pub use completion::{Accepts, Condition, Names, Typing, Word};
 pub use current::Current;
 pub use filters::{Filter, Filters, Term};
 pub use kinds::Kind;

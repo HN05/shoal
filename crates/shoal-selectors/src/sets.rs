@@ -83,6 +83,16 @@ impl Set {
         first.expect("a set takes at least one step").kind
     }
 
+    /// Whether `:` filters may still follow its last step.
+    pub(crate) fn takes_filters(&self) -> bool {
+        (self.steps.last()).is_some_and(|step| step.predicate.is_none())
+    }
+
+    /// Whether a condition may still follow its last step.
+    pub(crate) fn takes_condition(&self) -> bool {
+        self.takes_filters() && (self.steps.last()).is_some_and(|step| step.filters.is_none())
+    }
+
     /// Each step in order, with the kind it leads to and its relation.
     pub fn walk(&self) -> Vec<Walk> {
         let mut from = self.from.map(|from| from.kind());

@@ -3,7 +3,7 @@ use clap_complete::engine::CompletionCandidate;
 use shoal_protocol::entities::Candidate;
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Accepts, Kind, Names, Selector, Typing, Word};
+use shoal_selectors::{Accepts, Kind, Names, Section, Selector, Typing, Word};
 
 use super::super::typed::Typed;
 use crate::client::connection::CommandPaths;
@@ -35,7 +35,7 @@ pub(in crate::cli::completion) fn words(
 const BLOCKERS: Accepts = Accepts {
     kinds: shoal_protocol::progress::NamedBlocker::POSITION.kinds(),
     sets: false,
-    sections: false,
+    members: false,
     owned: true,
 };
 
@@ -62,6 +62,12 @@ impl Typed {
         current: &str,
     ) -> Result<Vec<CompletionCandidate>> {
         let typing = Typing::of(current);
+        if let Typing::Entry { owner, section } = typing {
+            return match accepts.members {
+                true => section_entries(paths, owner, section).await,
+                false => Ok(Vec::new()),
+            };
+        }
         let kinds = accepts.numbered(&typing);
         if kinds.is_empty() {
             return Ok(Vec::new());
@@ -142,6 +148,22 @@ impl Typed {
     }
 }
 
+/// The entries of `section` of `owner` that the caller reads. A section
+/// the forge or Git lists completes none, since completion asks neither.
+async fn section_entries(
+    paths: &CommandPaths,
+    owner: Selector,
+    section: Section,
+) -> Result<Vec<CompletionCandidate>> {
+    if !section.entries_recorded() {
+        return Ok(Vec::new());
+    }
+    let part = crate::client::overviews::SectionPart::default();
+    let content = crate::client::overviews::section(paths, owner, section, None, None, part);
+    let entry = |name: &String| CompletionCandidate::new(format!("{owner}/{section}/{name}"));
+    Ok(content.await?.entry_names().iter().map(entry).collect())
+}
+
 /// `candidates` without the space `blocked`, which cannot block itself.
 pub(in crate::cli::completion) fn without_space(
     candidates: Vec<CompletionCandidate>,
@@ -172,7 +194,9 @@ pub(in crate::cli::completion) fn known_without_context(
 pub(in crate::cli::completion) fn word_candidate(word: &Word) -> CompletionCandidate {
     let help = match word.names {
         Names::Set(kind) => Some(plural(kind)),
-        Names::Section(_) | Names::Filter(_) => None,
+        Names::Property(property) => Some(property.value_type().noun().to_owned()),
+        Names::Group => Some("properties".to_owned()),
+        Names::Section(_) | Names::Filter(_) | Names::Literal => None,
     };
     CompletionCandidate::new(word.text.clone()).help(help.map(Into::into))
 }
