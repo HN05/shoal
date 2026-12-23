@@ -1,91 +1,61 @@
 # Triggers
 
-This file says what the `trigger` commands do and how triggers start agents.
+Configure a [trigger](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#triggers)
+to start work as you. Review webhook inputs and launch permissions before
+enabling one. Commands change runtime state and leave configuration intact.
 
 ## Commands
 
 ```sh
-shoal trigger ls                 # This repository's triggers and the global config's
-shoal trigger ls --repo docs     # Another registered repository's
-shoal trigger pause triage       # It fires and launches its queued run no more, through config edits and restarts
-shoal trigger resume triage      # It counts its times from now
-shoal trigger run triage         # Fire it now and print each run's outcome
+shoal trigger ls
+shoal trigger ls --repo docs
+shoal trigger pause triage
+shoal trigger resume triage
+shoal trigger run triage
 shoal trigger run labelled --payload issue.json --header X-Forgejo-Event=issues
 ```
 
-`shoal trigger ls` lists the global config's triggers, then those of the
-repository the command acts in, or of the one `--repo` names. Each row shows
-the trigger's source, whether it is paused, its next firing and its last run.
-Below an `unowned_issue` trigger's row, a line names each issue it waits to
-fire for, with when it does. `--json` prints the same.
+List global and repository triggers to see the next firing, last run and
+issues waiting for their delay. If both define the same name, both remain active.
+Only `pause`, `resume` and `run` favor the repository trigger by name.
+Every space can list triggers. Changes and manual runs
+require the [triggers permission](modes.md#permitted-actions).
 
-`pause`, `resume` and `run` name one trigger. When the repository and the
-global config both define the name, they act on the repository's. A paused
-trigger's source does not fire it, and its queued run does not launch. A
-resumed trigger counts its times from the resume, so it never catches up on
-the times it missed. `run` fires the trigger at once, paused or not, and prints
-the run's outcome. An `unowned_issue` trigger fires once for each issue it
-matches while unowned, whatever its delay, and a `pull_request` trigger once
-for each PR it matches, whatever its keys. `run` prints each run.
+Pause blocks automatic firings and queued launches across restarts and
+config edits. Resume counts from now without replaying missed times.
 
-Every space may list triggers. A space's `pause`, `resume` and `run` follow
-its `triggers` [permission](modes.md#permitted-actions).
+**Run starts real work even while paused.** It evaluates matching unowned
+issues without waiting for their delay and matching PRs regardless of
+recent keys. It prints each outcome or the filter condition that failed.
 
 ## Runs
 
-A trigger,
-[`[triggers.<name>]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#triggers),
-pairs a source with a launch. A source fires the trigger with an input
-document. The trigger's filter, templates and key read that document the same
-way for every source. `shoal start` is the manual source of the same launch.
+Filters, templates and keys read the source's input document. Filtered
+events leave no run. A repeated key within its window marks a duplicate.
+Missing template values, invalid flag values and launch errors fail the
+run. Use `overlap` to decide what happens if earlier work is busy.
 
-A firing that the filter drops does nothing and leaves no trace.
-`shoal trigger run` names the condition that did not hold. Every other firing
-is a run.
-
-A run renders its launch's templates. Each value other than `task` must read
-as its flag's value would. The launch then goes through the operation that
-`shoal start` uses, as you, so the [agent queue](queue.md) and
-`max_heavy_agents` apply. It starts a top-level space with its mode's
-permissions and the usual cleanup. A launch with `in` instead gives the task to
-that workspace's agent. [`shoal log`](log.md) shows the trigger as the source
-of the agent's start.
-
-A run fails, recording why, when a template's path has no value, when a value
-is one its flag refuses, or when the launch fails. A run whose
-[`key`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#triggers)
-repeats a recent run's is a duplicate. The trigger's `overlap` decides a run
-that would start a space while an earlier one is busy.
+Launches use the [agent queue](queue.md) and mode permissions of
+`shoal start`. They create top-level spaces unless `in` targets an existing
+workspace. [The log](log.md) identifies the trigger.
 
 ## Continuing a subject's agent
 
-A trigger with `continue = true` keeps one space for each subject: the PR or
-issue its launch starts on. Its first firing for a subject starts a space as
-any run does. A later firing for that subject, while the space is live, sends
-the run's task to the space's agent as a message from you, as
-[`shoal send --wake`](alerts.md#wake-the-recipient) does. The message wakes an idle or asleep agent,
-which keeps its session, and waits for a stopped one. The run is `continued`,
-and names the space.
+Set `continue = true` to reuse one space per issue or PR. Later tasks
+arrive like [shoal send --wake](alerts.md#wake-the-recipient). An idle or
+sleeping agent resumes its session. A stopped agent receives the task
+when it returns. Once the space leaves this machine, finishes or starts
+removal, the next firing creates another. The default overlap is parallel.
 
-A `review`-mode trigger's later firing instead makes the request
-[`shoal review request`](reviews.md#request-a-review) makes of the PR, for a
-review of its current head. The run's task, if any, follows as a message. When
-the request picks another reviewer, the trigger keeps that one for the PR. The
-review publishes itself to the PR, as the first one does. A request refused
-while the reviewer still writes a review fails the run.
-
-A space is live while this machine has it and it is neither done nor being
-removed. Once the space is gone, the next firing for the subject starts
-another. A `continue` trigger's runs default to `overlap = "parallel"`, since
-each subject has its own space.
+In review mode each continuation [requests a review](reviews.md#request-a-review)
+of the current head and sends any task afterward. The trigger remembers
+the selected reviewer even if that changes. A refused request while a
+review is underway fails the run.
 
 ## Timers
 
-The `timer` source fires at the times its
-[config](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#triggers)
-sets. Triggers fire one at a time, within
-about 30 seconds of their time. A firing waits until the launch of an earlier
-firing finishes, such as a chat that waits for its place to start it.
+A `timer` normally fires within about 30 seconds of its scheduled time.
+Firings run serially, so a slow launch can delay the next one.
 
 ## Webhook requests
 
@@ -106,27 +76,21 @@ The other launch keys must still read as their flags' values.
 
 ## Unowned issues
 
-The `unowned_issue` source fires for the open issues of its repository that no
-space works on. With `label`, it matches an issue that carries the label. With
-`blocking = true`, it matches an issue that a blocker of some space names, as
-`shoal progress --add-blocker` records it. With both, an issue must meet both.
+Use `unowned_issue` to watch open issues with a `label`, issues listed
+as space blockers (`blocking = true`), or their intersection. Global
+triggers specify a `repository`. None ship enabled.
 
-An unfinished space owns each assigned issue. A plan chat also owns the
-issue it started on. A discussion chat leaves ownership unchanged. Queued
-work counts before the agent starts. About
-once a minute, Shoal reads which issues each such trigger matches while
-unowned. An issue fires the trigger once it has been unowned for the trigger's
-`delay`. Its delay starts again when it gains an owner or stops matching, and
-when the trigger resumes. When it became unowned outlives restarts.
+An unfinished space owns its assigned issues. A planning chat also owns
+its starting issue. Queued work counts. A discussion chat
+does not own its starting issue.
 
-A run for an issue holds the next firing for it for the trigger's
-`key_window`. By default, an agent that leaves the issue open is followed by
-at most one more a day. A firing that the filter drops holds the next for the
-delay. So does a firing for an issue the forge cannot read, which fails for that
-issue alone.
+Shoal checks about once a minute. The issue must stay unowned and match
+for the entire `delay`. Restarts preserve elapsed time. Gaining an owner,
+losing the match or resuming the trigger resets it.
 
-A repository's trigger matches that repository's issues, and a global one
-those of the repository its `repository` names. Shoal ships no such trigger.
+After a run, `key_window` suppresses another firing for that issue
+(default one day). A filtered event or failed forge read waits only
+for the delay. A read error affects that issue alone.
 
 ## Pull requests
 
@@ -143,20 +107,14 @@ the trigger's `key_window`, 30 days unless it sets one, fires nothing and
 leaves no trace. Forgejo keeps a reviewer requested after the review, so a
 `requested_reviewer` trigger there reviews each new head.
 
-With `consume = true`, each addition of the label is one request, so the
-trigger takes no default key. It removes the label from the PR, acting as the
-agent account, once a run takes the request: it starts, continues or queues,
-or is a duplicate of one that did. The run is recorded and its launch queued
-before the label goes. A run that fails or is skipped, and a firing the filter
-drops, leave the label, and the next pass fires again. A label left behind
-after a firing took its request, as after a crash, goes at the next pass
-without another run, so a request never launches twice. A crash in the
-middle of a launch leaves its run `launching`, and the next pass finds the
-launch or gives the request back, as
-[A firing's launch is found again](../design/runner.md#a-firings-launch-is-found-again)
-says, with its limits. Once Shoal sees the label gone, adding it
-again starts a new run. A label added again while Shoal cannot tell whether
-its removal went through counts as the request it already took.
+Use `consume = true` for one request per label addition, even on the same
+head. This removes the default key. The agent account removes the label
+after a start, continuation, queued launch or duplicate of accepted work.
+Failures, skips and filtered requests leave it for the next pass.
+
+Wait for removal before adding the label again. If removal times out, a
+new addition can count as the previous request. See [restart recovery and
+its limits](../design/runner.md#a-firings-launch-is-found-again).
 
 ```toml
 [triggers.review]
@@ -187,30 +145,22 @@ the global file, that is after `shoal config reload`.
 
 ## Webhook responses
 
-The daemon answers `202` to a request the trigger takes, before the trigger
-fires. It answers `202` whether the request then starts a run, its filter
-drops it or its key repeats a recent one, so a caller cannot probe the filter.
+| Status | Meaning |
+| --- | --- |
+| 202 | Accepted for processing. Filtered requests leave no run. Repeated keys record a duplicate. |
+| 404 | Unknown or paused trigger, wrong method or invalid signature. No run recorded. |
+| 413 | Body exceeds 5 MiB. |
+| 503 | All 16 request slots are busy. |
+| 500 | For example, the secret command exceeded 15 seconds. |
 
-The daemon answers `404` and records nothing for a request to a route that
-names no webhook trigger, to a paused trigger, with a method other than `POST`,
-or with a wrong signature. It answers `413` to a body over 5 MiB. It answers
-`503` while 16 other requests are being read, checked or wait to fire.
-
-For a trigger with
-[`secret`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#triggers),
-the daemon runs the secret's command for each request to check its signature.
-It keeps the value nowhere. A command that takes over 15 seconds fails the
-request with `500`.
+For a configured `secret`, Shoal runs the command per request and keeps
+no copy of the value.
 
 ## Trigger state
 
-The daemon keeps each trigger's state by its name and its repository, or the
-global config. The state outlives reloads, restarts and config edits. It holds
-whether the trigger is paused, its last firing, its live keys, its newest runs,
-the issues it waits to fire for and the space it started for each subject.
-
-Each run records its time, whether the source or `shoal trigger run` fired it,
-the space it started or continued and the issue or PR it fired for. Its
-outcome is `started`, `continued`, `queued`, `launching`, `skipped`,
-`duplicate` or `failed`, with the reason. A run is `launching` from its
-firing until its launch ends, which a restart settles.
+State belongs to the trigger name and repository or global config.
+Changing settings or restarting preserves pause state, timing, recent runs,
+keys and subject spaces. Look for `started`, `continued`, `queued`,
+`skipped`, `duplicate` or `failed` in the output of `trigger ls` and
+`trigger run`. A run still marked `launching` after a restart
+must settle before the trigger fires again.

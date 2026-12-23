@@ -1,140 +1,57 @@
 # CI
 
-This file covers the machines and images Shoal's CI runs on and the workflows
-in `.forgejo/workflows/`. AGENTS.md says what to do when a check fails.
+For a failing run, follow [the contributor guide](../AGENTS.md#ci).
+For commands and runner setup, see [CI reference](reference/ci.md).
 
 ## Required checks
 
-`ci.yml` runs on pull requests and pushes to `main`. Its required checks are
-these jobs:
+[ci.yml](../.forgejo/workflows/ci.yml) checks ready PRs and pushes to main.
+Drafts wait until ready. [Release bumps](design/distribution.md#checks)
+follow a separate validation path.
 
-- `rust` runs `cargo fmt --check`, Clippy, `cargo nextest run` with the `ci`
-  profile and `cargo test --doc`. Its tests reject a stale
-  [OpenRPC document](design/apps.md#the-committed-contract), and install the
-  Python package to run its Python tests.
-- `scripts` runs the Python scripts' tests and the checks below that read only
-  the manifests and sources, whatever the change affects.
-- `musl-tests` runs the ownership module's tests and each binary's allocator
-  tests on musl. It asks for `[shoal, linux]`, since only Linux runs the musl
-  binaries the tests build.
+| Job | What to check when changing it |
+| --- | --- |
+| rust | Format, lint, nextest and doctests. PRs select affected packages. Main runs the full suite. |
+| scripts | Python tests and source checks run even for changes outside Rust packages. |
+| musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, on main, workspace dependencies. |
+| macos | Main and manual dispatch only. [Selection](../scripts/macos_checks.py) covers platform builds, linking, tests and Python compatibility. Releases wait for this job too. |
 
-`musl-tests` runs only the tests a change needs, which
-`scripts/crates_checks.py` decides. A musl test runs when a change touches the
-code it tests, and on `main` also when it changes the workspace dependencies.
-A change to `Cargo.lock` counts only when its external packages change, since
-an edit that only records a member's path dependencies comes with that
-member's manifest. A change to the job itself runs every test.
+Run `shoal run test-affected` to reproduce PR selection. Keep inputs in
+the package that uses them or its dependencies so
+[affected_packages.py](../scripts/affected_packages.py) finds consumers.
+The root depends on every crate. Update
+[integration_tests.toml](../scripts/integration_tests.toml) when a listed
+crate needs another integration module. A missing comparison base forces
+full checks.
 
-The nightly [`crates.yml`](#other-workflows) checks each package alone, outside
-the required checks.
+For offline Rex tests, point `SHOAL_TEST_REX_ARCHIVE` at the pinned Linux
+archive or macOS disk image. CI sets it to `download`. Without a value,
+tests can use a local installation and skip incompatible clients.
 
-`ci.yml`'s `macos` job checks macOS code on a [Shoal runner](#shoal-runners)
-on a Mac, through its `shoal-macos-arm64` label. It runs on pushes to `main`
-and on dispatches, never on PRs, so a PR never waits for a Mac. The release waits for its status on
-`main`, so a macOS build or link failure shows before a release does.
+### Source checks and exceptions
 
-A push runs only what its changes need, which `scripts/macos_checks.py`
-decides. A change that can affect a package with macOS code gets `cargo
-check`, which compiles the code only macOS builds. One that changes the
-dependencies or macOS code also links the binary, and runs the tests of the
-packages whose macOS code it changes. A change to the Python package or what
-generates it runs its tests, on the Python 3.9 that macOS ships, the oldest it
-supports. A dispatch runs everything.
+Use the failing step in the workflow to find its check. Keep exceptions
+narrow and remove them with the last matching use. The checks reject
+stale entries.
 
-The `rust` and macOS jobs set `SHOAL_TEST_REX_ARCHIVE=download`, so the
-`shoal-terminal` tests of the dedicated Rex server and its native client run
-against the pinned release on Linux and macOS. Each test installs the pinned
-archive or disk image in a temporary directory and launches the server. The
-disposable server test also checks the macOS bundle with `codesign --verify
---strict`. For an offline run, set the variable to the path of the pinned disk
-image or Linux archive. With the variable unset, the tests copy a local Rex
-installation if available, and the client test skips a release that speaks
-another API revision.
+| Boundary | File under [scripts](../scripts) |
+| --- | --- |
+| Crate dependencies and record ownership | `crate_dependencies.toml`, `record_writers.toml` |
+| CLI access to config resolution, storage or Git | `cli_decisions.toml` |
+| Mutable globals and environment access outside startup | `process_globals.toml` |
+| Direct libc use, including tests | `libc_uses.toml` |
 
-`ci.yml`'s `spec (quint)` job is not required. It checks the Quint specs, as
-[space states](design/states.md#the-spec) describes, on a
-[Docker runner](#docker-runner), whose image carries Bun and Quint. A PR
-checks the specs it changes, those whose corpus of traces it changes, and
-those that import them, in parallel; pushes to `main` and dispatches check
-every spec. The `spec (fresh traces)` job, also not required, replays traces
-of new random seeds on pushes to `main`, as [replay](design/states.md#replay)
-describes. It runs on a [Shoal runner](#shoal-runners), with the image's
-version of Quint.
-
-The `scripts` job runs `scripts/check_record_writers.py`. It refuses the
-public writer of a core record kind made outside the crate that
-`scripts/record_writers.toml` names as its owner and `shoal-store`'s
-test-support seeds, a public writer the listing does not name, and an entry
-that no kind declares or whose owner is no crate, as
-[record kinds](design/daemon.md#record-kinds) say.
-
-It also runs `scripts/check_assert_messages.py`. It refuses an `assert!` over
-`.contains(` that passes no message, in every package's `src/` and `tests/`,
-and names each one's file and line.
-
-It also runs `scripts/check_cli_decisions.py`. It refuses `shoal-cli`
-production code that names config resolution, the store or `shoal-git`, as
-AGENTS.md's [Crates](../AGENTS.md#crates) rules say, and names each file and
-line. It skips the files `scripts/cli_decisions.toml` lists, and refuses an
-entry there whose file names none of these.
-
-It also runs `scripts/check_process_globals.py`. It refuses production code
-that keeps process-global state, as AGENTS.md's [Code](../AGENTS.md#code) rules
-say: a static that holds what can change, a read of the environment outside a
-startup module, and a change to the environment. It names each one's file and
-line. It skips what `scripts/process_globals.toml` lists, and refuses an entry
-there that matches nothing.
-
-It also runs `scripts/check_libc.py`. It refuses each `libc` item, a call,
-type or constant, that a Rust file of the repository names, tests included, as
-AGENTS.md's [Code](../AGENTS.md#code) rules say. It names each one's file, line
-and item. It also refuses a glob import of `libc` and another name for it,
-which would hide those items. It skips what `scripts/libc_uses.toml` lists, and
-refuses an entry there that matches nothing.
-
-It also runs `scripts/check_rpc_contract.py` on a PR. It refuses a change to
-the public API's contract since the merge base that does not raise the
-protocol above the base branch's, as the
-[committed contract](design/apps.md#the-committed-contract) says, and names
-each changed method, notification or schema.
-
-It also runs `scripts/check_spec_imports.py`. It refuses a Quint file or an
-import that [space states](design/states.md#the-spec) rules out, and names each
-file.
-
-A PR's `rust` job builds, lints and tests only when it changes a package or a
-file every package's build reads. It runs the tests of the packages
-`scripts/affected_packages.py` names: those the PR changes and the packages
-that depend on them. It runs the doc tests only when one of those packages
-holds a doc test, since rustdoc takes seconds over each package even
-without one.
-
-The root package depends on every crate, so its integration tests would run on
-every PR. A PR that changes only crates `scripts/integration_tests.toml` lists
-runs only the modules it names for them, with those of the integration test
-files the PR changes.
-
-`shoal run test-affected` runs the same selection of tests locally.
-
-On `main`, `rust` runs everything. `musl-tests` compares a push
-with the previous `main` head to choose its tests. A dispatch, a new or
-force-pushed branch, and a base a job cannot fetch run everything.
-
-A draft PR runs no checks. Taking it out of draft starts one run: `shoal ready`
-does this by removing the `WIP:` title prefix.
-
-The release workflow's PR and version commit skip the checks, as
-[distribution](design/distribution.md#checks) explains.
-[releases.md](releases.md) says how to make a release.
+For API changes, check the [protocol version and generated contract](design/apps.md#the-committed-contract).
+The optional [Quint jobs](design/states.md#the-spec) check changed specs,
+corpora and importers on PRs, all specs on main and dispatch, and fresh
+random traces on main.
 
 ## Shoal runners
 
-Every job that builds the workspace runs on Shoal runners, except the
-release's macOS jobs on [the Mac runner](#the-mac-runner). A Shoal runner is
-any Linux or macOS machine whose Shoal has `runner.enabled` for this
-repository, such as `desktop`, `devmini` or `laptop`. No such job asks for
-Docker or a particular machine. Only `musl-tests` asks for Linux, and the
-`macos` job for macOS.
+Enable [the runner](reference/ci.md#runner) on trusted Linux or macOS hosts.
+Use `shoal` for host builds, `[shoal, linux]` to execute musl binaries and
+`[shoal, macos]` for macOS CI. Release signing also needs the
+[Mac runner](#the-mac-runner).
 
 The test fixtures' daemons commit SQLite with fsync under `TMPDIR`, which Shoal
 puts in the repository directory. Where that disk stalls on fsync, the
@@ -152,78 +69,41 @@ in the workspace.
 
 ### Jobs that start from the seed
 
-The `rust` job and `flaky.yml`'s job run with `runs-on: shoal`, and the `macos`
-job with `runs-on: [shoal, macos]`, because they gain from the `cargo`
-preset's seed build of `main`. Their workspace starts from it and rebuilds
-only what its commit changed. Keep settings that change Cargo's fingerprints
-out of these workflows. The runner sets `CI`, under which Cargo turns
-incremental compilation off, so these jobs set `CARGO_INCREMENTAL=1` to build
-as the seed did.
-
-They build with the machine's own Rust, which needs:
-
-- Rust at `rust-version`, with Clippy, rustfmt and cargo-nextest. The jobs
-  check each of these.
-- The tools the tests spawn, installed on the host. They are the tools
-  `.forgejo/ci-image/Containerfile` installs for the tests.
+Rust, macOS and flaky-test jobs reuse main's Cargo outputs. Preserve
+`CARGO_INCREMENTAL=1` under CI and avoid changing fingerprint inputs or
+the whole seed rebuilds. On the host, install Rust at the workspace's
+`rust-version`, Clippy, rustfmt, cargo-nextest and the test tools listed
+in the [Containerfile](../.forgejo/ci-image/Containerfile).
 
 ### Jobs that build in target directory slots
 
-`crates.yml`'s job, `ci.yml`'s `musl-tests` and `spec (fresh traces)` jobs,
-`release.yml`'s `linux-binaries` job and `release-build.yml`'s `linux` job
-build with feature sets, targets or profiles the seed lacks. They
-build with the toolchain that `.forgejo/scripts/ci-toolchain.sh` installs in
-`~/ci/shoal` on a job's first use, apart from the machine's own Rust:
-
-- Rust at `rust-version`, with Clippy, rustfmt, the Linux musl targets of
-  `.forgejo/scripts/release-targets.txt`, `wasm32-unknown-unknown` and, on a
-  Mac, the macOS targets;
-- Zig and cargo-zigbuild;
-- for `spec (fresh traces)`, Bun, Quint and Quint's evaluator at the
-  Containerfile's versions;
-- on a Mac, rcodesign.
-
-The machine needs Python 3, curl and Git, and on Linux a C toolchain. Cargo's
-registry and Git caches are in `~/ci/shoal/cargo`, which every such job on the
-machine shares.
+For other targets, profiles or feature sets (releases, isolated crates,
+musl tests and fresh traces), use [ci-toolchain.sh](../.forgejo/scripts/ci-toolchain.sh).
+It installs tools and shares Cargo downloads under `~/ci/shoal`. Provide
+Python 3, curl, Git and a Linux C toolchain or Xcode.
 
 #### Target directory slots
 
-These jobs build in the shared cache `ci-target`, which `.shoal.toml` passes
-to every job as `CI_TARGET_DIR` through `[env]`.
-`.forgejo/scripts/lock-target-dir.sh` takes the first free slot there and
-holds it until the step's shell exits, so the step that builds also takes the
-slot. Cargo fingerprints a slot's units by their files' contents, so a job
-rebuilds only the units its change alters, whichever branch or workspace
-built the slot last. Every job that builds in a slot fingerprints that way,
-since switching between mtime and content fingerprints rebuilds every unit.
-Content fingerprints are unstable: the lock script runs cargo as nightly, and
-lets rustc take only the checksum flag, so the code still builds as on stable.
-A build script's `rerun-if-changed` still goes by mtime, so the workspace's
-packages have no build scripts. These jobs also turn incremental compilation
-and debuginfo off alike, so their units match.
+Take a `CI_TARGET_DIR` slot with [lock-target-dir.sh](../.forgejo/scripts/lock-target-dir.sh)
+in the **same shell** that builds. The lock ends when that shell exits.
+Keep incremental compilation and debug info off across users of the slot.
+Use content fingerprints throughout so switching worktrees reuses units.
+Switching back to mtimes invalidates them.
+
+Checksum freshness is unstable. The lock script sets Cargo's channel to
+nightly to enable it. The [rustc wrapper](../.forgejo/scripts/rustc-checksums.sh)
+allows the checksum flag while blocking nightly language features, so the
+code still builds on stable. Build scripts still use mtimes
+for `rerun-if-changed`, one reason to avoid them here.
 
 ## Docker runner
 
-Light jobs that build nothing of the workspace run with `runs-on: docker`:
-`gate`, `undraft`, `scripts`, `spec (quint)`, `deps.yml`'s job and
-`release.yml`'s `publish`, `update-tap`, `checksums` and `github-release`.
-`publish` pushes the release, which the steps of a `runs-on: shoal` job may
-not do. Any Docker
-runner takes them, the standalone Forgejo runner on Proxmox or a
-[Shoal runner with a container runtime](reference/ci.md#container-jobs).
-None of them needs a host mount.
-
-Docker jobs use the image built from
-`.forgejo/ci-image/Containerfile`,
-`git.henriknordvik.com/hn05/ci-shoal:<rust version>`, so a run installs
-nothing. New tooling for them goes into the Containerfile. Keep the workspace's
-`rust-version` in `Cargo.toml`, the Containerfile's `ARG RUST` and all workflow
-image tags in sync.
-
-`[shoal, docker]` jobs do not fit the building jobs: Shoal runs them only on
-Linux with a rootless container runtime, as
-[workspace container jobs](reference/ci.md#workspace-container-jobs) says.
+Use `runs-on: docker` for checks and publication steps that need no host
+workspace. In particular the release publisher pushes to the forge, which
+a Shoal workspace job cannot do through Shoal. Keep tools in the
+[image](../.forgejo/ci-image/Containerfile) and avoid host mounts so both
+standalone and [Shoal container runners](reference/ci.md#container-jobs)
+can take the job.
 
 ### Publish the CI image
 
@@ -256,55 +136,20 @@ already has newer image inputs. Run it again on current `main` if needed.
 
 ### Publish from another repository
 
-[Forgejo 17](https://forgejo.org/docs/v17.0/user/actions/reference/#jobsjob_iduses)
-supports calls to workflows in public repositories. Register a Shoal runner
-with the same host tools and labels, and set the caller's repository secret
-for its owner. Save this example as `.forgejo/workflows/ci-image.yml`,
-replace `COMMIT` with the full reviewed Shoal commit ID and include all
-build inputs in the push filter.
+On Forgejo 17 or later, adapt [the caller workflow](../.forgejo/workflows/ci-image.yml).
+Replace the local [publisher](../.forgejo/workflows/publish-ci-image.yml)
+path with the following line, substituting a reviewed full Shoal commit ID.
 
 ```yaml
-on:
-  push:
-    branches: [main]
-    paths:
-      - .forgejo/ci-image/**
-      - .forgejo/workflows/ci-image.yml
-      - '**/package.json'
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - patches/**
-  workflow_dispatch:
-
-concurrency:
-  group: publish-ci-quay
-  cancel-in-progress: false
-
-jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
-    uses: HN05/shoal/.forgejo/workflows/publish-ci-image.yml@COMMIT
-    with:
-      image: ci-quay
-      tag: node26.12.1-rust1.99
-      build_args: PNPM=12.14.0
-    secrets:
-      CI_IMAGE_TOKEN: ${{ secrets.CI_IMAGE_TOKEN }}
+uses: HN05/shoal/.forgejo/workflows/publish-ci-image.yml@COMMIT
 ```
 
-The [publisher](../.forgejo/workflows/publish-ci-image.yml) pushes under
-the caller's owner on `git.henriknordvik.com`. It defaults to
-`.forgejo/ci-image/Containerfile` and its `ARG RUST` tag. Set `containerfile`
-to override the path. List one nonsecret `KEY=value` per line in `build_args`.
-Keep Quay's PNPM version in sync with `package.json`. Quay copies the entire
-workspace, so the example omits `with.paths` to archive the full commit.
-For a smaller context, pass one tracked path per line as Shoal does.
-
-### Rust version
-
-Rust follows current stable, so the code can use its newest features. CI
-builds with the locked dependencies. The Shoal runners' machines install the
-same Rust as the image and `ci-toolchain.sh`.
+Configure the same host tools and labels
+and a package token for the caller's owner. Include every build input in
+the push filter. Set `image` and, if needed, `containerfile` and `tag`
+(defaults to `ARG RUST`). Give one nonsecret `KEY=value` per line in
+`build_args`. Omit `paths` for a full archive or list tracked paths one
+per line.
 
 ## Where each platform builds
 
@@ -331,32 +176,14 @@ the tools the tests spawn.
 
 ## Other workflows
 
-None of these is a required check.
+Dispatch with `shoal ci run release-build.yml --branch main`, substituting
+the workflow and branch you need.
 
-- `deps.yml` runs weekly, and on `shoal ci run deps.yml --branch main`. It
-  rewrites one evergreen `tracking` issue, found by the marker comment in its
-  body, with `cargo audit` findings and the outdated direct dependencies of
-  every workspace member. Findings do not fail it; a tool that could not run
-  does.
-- `release-build.yml` runs only on `shoal ci run release-build.yml --branch
-  <branch>`, and builds every release target there, as [where each platform
-  builds](#where-each-platform-builds) says.
-- `flaky.yml` runs `cargo nextest run` repeatedly on `main` every night, and on
-  `shoal ci run flaky.yml --branch main`. It rewrites the evergreen `Flaky test
-  report` issue with every test that failed, and a failure fails the run. The
-  run log keeps each failed test's output for the issue that fixes it.
-- `crates.yml` runs on `main` every night, and on `shoal ci run crates.yml
-  --branch main`. It checks every package alone with cargo-zigbuild for the
-  musl target of the runner's architecture, on Linux or macOS. It runs `cargo
-  check` and `cargo check --tests` separately so a package's dev-dependencies
-  cannot mask missing production features and other packages cannot supply
-  features its tests need. It also checks that each crate whose manifest sets
-  `wasm32 = true` under `[package.metadata.shoal]` builds for
-  `wasm32-unknown-unknown`, as a browser runs it. A failure comments on the
-  open `Nightly crates check failed` issue, or opens it with the `area/infra`,
-  `type/bug` and `ready` labels. The comment or body names the failed check
-  and quotes the end of its output with a link to the run. The issue is an
-  ordinary bug: a nightly failure never marks `main` broken.
-
-`.forgejo/scripts/labels.py` creates the repository's label scheme, which
-`shoal label ls` lists.
+- `release-build.yml` checks all release targets without publishing.
+- Weekly `deps.yml` updates the tracking issue. Tool failures fail the job.
+  Audit findings go in the report.
+- Nightly `flaky.yml` repeats nextest and updates the flaky test report.
+  Look in the run log for individual failures.
+- Nightly `crates.yml` checks packages alone on musl, with and without tests,
+  so feature unification cannot mask a missing dependency. It also checks
+  opted-in Wasm crates. Treat a nightly failure as an ordinary bug.

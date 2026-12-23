@@ -1,70 +1,41 @@
 # Profiling
 
-This file covers the contributor tools that measure where Shoal and its tests
-spend time, alone and under load, and where the daemon's memory goes. The user
-documentation leaves the tools out.
+Start with `shoal daemon slow` for an incident on a running machine.
+The [slow record](design/daemon.md#slow-record) works without profiling.
+For repeatable measurements use the scripts below. The command and load
+scripts build optimized code with symbols and run foreground daemons in
+temporary homes.
 
 ## Commands
 
-`python3 scripts/profile_shoal.py [--setup ARGS]... -- <shoal args>` times a
-command against a foreground daemon in a temporary home and lists where the
-time went. `--help` shows its options. It builds the `profiling` Cargo
-profile: release code with symbols, for samplers such as samply.
+```sh
+shoal run -- python3 scripts/profile_shoal.py -- list
+shoal run -- python3 scripts/profile_shoal.py --across-machines -- log {space}
+```
 
-`--across-machines` times a command on a machine joined to a dev hub, for a
-space that another joined machine owns. The hub and both machines run in homes
-and state directories of their own. The report lists each machine's timing
-lines apart.
+Use repeated `--setup` arguments to prepare state. Across machines,
+compare the caller, hub and owner reports before attributing network
+latency to one daemon.
 
-`SHOAL_PROFILE=1` makes a Shoal process print a `profile` line to stderr for
-each daemon call, daemon request, daemon startup step and subprocess run. A
-daemon also prints one for each call it makes on its hub link (`link`) and
-each it answers there (`answer`), so the caller, the hub and the owning
-machine each time their part of a forwarded request. A call that forwards a
-request names the call, then the request, such as `serve space_log`.
-
-A line for work a daemon does as part of a request or an answer names that
-line's kind and subject after `within`, such as `directory within request
-list_spaces`. The daemon's own work, such as its reports, names none.
-
-A daemon writes its `profile` lines to stderr itself, beside its
-[log](design/daemon.md#log)'s events, so `[machine.log]` levels never drop
-them.
+`SHOAL_PROFILE=1` prints timing lines directly to stderr regardless of log
+level. Follow `within` to group subprocesses and other work by request.
+Pair outgoing `link` calls with incoming `answer` lines on the next machine.
 
 ## Under load
 
-`python3 scripts/profile_load.py` measures latency under load, which one timed
-run cannot show. It builds the `profiling` profile and starts a foreground
-daemon in a temporary home, as `profile_shoal.py` does, so it never touches
-your own daemon. `--help` shows its options.
+```sh
+shoal run -- python3 scripts/profile_load.py --compare origin/main --agents 2 --duration 30
+```
 
-It loads the machine with processes of its own: `--cpu N` busy loops, `--io N`
-writers that write and fsync in the sandbox, and `--memory SIZE` held. It loads
-the daemon too: `--agents N` workspaces, each with a simulated agent that sends
-the hook calls of a Claude Code tool call `--rate` times a second, and
-`--subscribers N` live subscriptions. Every process it starts sits in one
-process group, which it stops as it ends, and `--duration` bounds the run.
+The script alternates builds under the same load. Compare median, tail
+percentiles and maximum latency, then use the slow record breakdown to
+locate regressions. The comparison reuses build outputs under
+`target/profile-load`.
 
-Meanwhile it times the commands `--command` names, `list` and `status` by
-default, and each hook call. It reports the p50, p95, p99 and max of each.
-It then reads the daemon's slow record and sums where the slow units' time
-went per kind.
-
-`--compare REF` measures REF too, to show a slowdown or a speedup. It builds
-REF in a worktree under `target/profile-load`, with a target directory of its
-own that later comparisons reuse. A daemon of each build runs with the same
-Shoal load, under the same machine load, and the timed runs alternate between
-them. The report shows each percentile of each build, with the difference.
-
-CI does not run the tool.
-
-## The slow record
-
-Every daemon keeps its last slow units of work in memory, whether or not
-`SHOAL_PROFILE` is set, and logs each. `shoal daemon slow` lists them with
-where their time went, which shows what made a slow moment in real use slow.
-[The slow record](design/daemon.md#slow-record) says what a unit is and what
-it tallies.
+Vary one source of load at a time. Use `--rate` for simulated agent calls,
+`--subscribers` for live subscriptions and `--command` to replace the default
+list and status probes. Size `--cpu`, `--io` and `--memory` carefully.
+The processes use real host resources until the run ends.
 
 ## Memory
 
@@ -114,20 +85,6 @@ bitmap and page metadata. Count resident OS pages with Linux
 These bounds include block rounding. Concurrent updates can skew a sample.
 Compare several samples with the store's record counts and JSON sizes.
 
-### Baseline
-
-Shoal 0.26.1, whose C code still allocated through Zig's libc `malloc`:
-
-| Daemon | Up | Resident | Arenas | Slabs | Other |
-|---|---|---|---|---|---|
-| The hub, on 8 GB | 3 h | 947 MiB | 64 MiB | 849 MiB | 34 MiB |
-| A workstation | 25 min | 241 MiB | 109 MiB | 70 MiB | 62 MiB |
-
-The slabs held SQLite's freed page buffers, which that `malloc` kept, as
-[the Linux allocator](design/distribution.md#the-linux-allocator) says. In
-the arenas, no kind of record took more than a few MiB. The most frequent
-objects there were the run estimates' command lines and spaces' permissions.
-
 ### Target for records in memory
 
 Records the store holds in memory may add to the arenas at most three times
@@ -138,12 +95,11 @@ second is the total length of the moved tables' records.
 
 ## Tests
 
-`python3 scripts/profile_tests.py suite` runs each test binary whole, one after
-another, and prints its wall, user and system time.
+```sh
+shoal run -- python3 scripts/profile_tests.py suite
+shoal run -- python3 scripts/profile_tests.py tests --binary 'shoal (bin)'
+```
 
-`python3 scripts/profile_tests.py tests --binary NAME` runs every test of a
-binary alone, as nextest does, and lists the costliest.
-
-Both count a test's daemons and commands, but not processes that outlive it.
-`--git` counts their Git processes, keeping production code's apart from the
-fixtures'.
+Start with whole binaries, then isolate tests in a costly binary. Times
+include child processes that finish with the test. Use `--git` to separate
+production Git calls from fixture setup.

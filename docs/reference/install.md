@@ -1,14 +1,13 @@
 # Installation
 
-This file says how to install and update Shoal, its shell integration, its
-skill and the user instructions it writes.
+Choose [a prebuilt download](../../README.md#prebuilt-binaries) or Homebrew.
+Both need the [runtime dependencies](../../README.md#runtime-dependencies).
+Before upgrading an old database, check the [migration steps](#after-an-update).
 
 ## Homebrew
 
-The [HN05 tap](https://github.com/HN05/homebrew-tap) installs prebuilt releases
-on macOS and Linux, for arm64 and x86_64. A Homebrew installation needs the
-same [runtime dependencies](../../README.md#runtime-dependencies) as a
-downloaded binary.
+The [HN05 tap](https://github.com/HN05/homebrew-tap) supports macOS and Linux
+on arm64 and x86_64.
 
 ```sh
 brew tap hn05/tap
@@ -26,8 +25,13 @@ brew update && brew upgrade hn05/tap/shoal
 
 ```sh
 shoal update                  # The latest release, when it is newer
-shoal update --version 0.21.0 # Exactly that release, older or newer
 ```
+
+Use `--version MAJOR.MINOR.PATCH` to request an exact release. This can
+downgrade the binary. An older daemon refuses a database migrated to a
+newer schema. If it reports that a newer Shoal version wrote the database,
+restore that release with `shoal update --version` and its version number.
+Leave the database intact.
 
 `shoal update` installs a GitHub release's binary for this platform. It checks
 the download against the release's `SHA256SUMS` and the version the binary
@@ -61,27 +65,18 @@ their own.
 
 ## After an update
 
-A managed daemon notices the new binary and restarts on it once the daemon
-operations, setups and merges already running end. Meanwhile it starts no new
-ones: their commands wait, as during a
-[restart](daemon.md#work-the-daemon-runs-itself), and run on the updated
-daemon. Commands of the new release wait for it too. Either waits up to ten
-minutes. When running work keeps the daemon on the old binary that long, an
-alert names the work and `shoal daemon restart --force`, which cuts it off.
+A managed daemon waits for active operations, setups and merges to finish
+before [restarting](daemon.md#work-the-daemon-runs-itself). New work and
+commands from the new release wait up to ten minutes. If an alert names
+work still blocking the restart, let it finish or use
+`shoal daemon restart --force` **only if you can interrupt that work**.
 
-A daemon that does not restart on its own, such as a foreground one, tells the
-user once a command of the new release reaches it. The alert names the command
-that brings it to the update. The new release's commands fail at once until
-then, instead of waiting.
+With a foreground daemon, new commands fail immediately. Follow the alert
+to restart on the installed version.
 
-Tracked agents and commands keep running while the daemon restarts, and
-reattach to the next one. Followed event and alert streams and item waits
-reconnect too, and continue in the new release when its protocol differs.
-
-The state directory and installed skills live outside the package and survive
-an update. The daemon that restarts on the new release
-[updates the installed skills](#skill-updates). Open terminals need the
-[shell integration](#shell-integration) loaded again.
+Tracked agents and commands reattach. Streams and item waits reconnect.
+State survives and the new daemon [refreshes skills](#skill-updates).
+Reload [shell integration](#shell-integration) in open terminals.
 
 The daemon leaves databases from releases before v0.27.4 unchanged and
 refuses to open them. To upgrade, start v0.27.4 once before starting the
@@ -124,26 +119,12 @@ shell where it is. On a terminal, it also says how to load the integration.
 A scoped process's shell, such as an agent's, never moves. `shoal shell init`
 prints nothing there, so the shell runs `shoal` without the function.
 
-After a move, the function redraws the Zsh prompt. Bash redraws its prompt
-through `PROMPT_COMMAND`.
-
 ## Tab completion
 
-The shell integration turns on Bash and Zsh completion, and initializes Zsh's
-completion system when it is not. Each Tab asks the installed binary, which
-offers subcommands, flags, fixed values, the current repository's branches and
-paths without a daemon. The global config's commands are among the
-subcommands.
-
-When a daemon runs, completion also offers what it knows: the repository's
-configured commands, repositories, workspaces, resource pools and members,
-lease names, ports and simulator leases. It reads them for the current or
-named workspace, under `--state-dir` and the caller's scope. Each query has a
-500 ms limit, and completion never starts a daemon or a picker.
-
-Completion leaves out a space without what the command acts on. It describes
-a space the command would refuse with the command's reason. Targets sort
-before flags, in fzf-tab too.
+Bash and Zsh ask the installed binary for suggestions. Commands, flags,
+branches and paths work offline. A running daemon adds live choices such
+as spaces and leases within your scope. Completion never starts a daemon
+or opens a picker.
 
 `shoal shell completions <shell>` prints the completion script for Bash, Zsh,
 Fish, PowerShell or Elvish.
@@ -155,19 +136,13 @@ shoal skill          # Print the skill
 shoal skill --json   # The skill in its `skill` field
 shoal skill ls       # Sources, and the skills in the tools' directories
 shoal skill ls --machine desk  # Another machine of the hub, by number, name or ID
-shoal skill add ./review-checklist.md  # Add a skill to a source
-shoal skill rm review-checklist        # Remove it from its source
 ```
 
-The daemon installs the `shoal` skill, which says what Shoal's commands do,
-and the skills of the configured [sources](#skill-sources). It installs them
-at user scope, as `<name>/SKILL.md` in the skill directory of every AI tool
-Shoal can launch: the built-in tools, `[agents.profiles.<name>]` tables and
-launch profiles. It leaves out a tool whose `[agents.profiles.<name>]` entry sets
-`enabled = false`.
+Shoal installs its own command guide and [source skills](#skill-sources)
+as `<name>/SKILL.md` for enabled tools and launch profiles. Use
+[skill add and rm](#adding-and-removing-skills) to change a source.
 
-Each tool has a default skill directory. Shoal creates it once the tool's
-config home exists, and writes nothing for a tool without one:
+Default directories require an existing config home.
 
 | Tool | Skill directory | Config home |
 | --- | --- | --- |
@@ -178,13 +153,9 @@ config home exists, and writes nothing for a tool without one:
 [`[agents.profiles.<name>] skill_dir`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#ai-tools)
 sets a tool's directory, which Shoal creates whatever else exists.
 
-Shoal resolves each directory to its real path, so directories linked
-together, such as `~/.claude/skills` linked to `~/.agents/skills`, receive one
-copy. Each skill is a folder of regular copies, as
-[skill files](../design/modes.md#skill-files) explains.
-
-A development build leaves the user's skill directories to the installed
-Shoal.
+Linked directories that resolve to the same path share one
+[copy](../design/modes.md#skill-files). Development builds leave user
+skills alone.
 
 ## Skill sources
 
@@ -232,17 +203,13 @@ instructions/
   claude-direct.md     # @claude-shared.md, then lines for that profile
 ```
 
-Each tool gets `all.md`, then the first of these files along its chain of
-bases: `claude-direct` takes `claude-direct.md`, else `claude.md`. A file
-takes the name of a tool configured on the machine: a built-in tool or an
-`[agents.profiles.<name>]` table, launch profiles included. The nearest file
-replaces its bases' files, and an empty one leaves only `all.md`.
+Each tool gets `all.md` followed by the closest matching profile file.
+For example, `claude-direct.md` replaces the inherited `claude.md`.
+An empty profile file leaves only `all.md`.
 
-A line that is exactly `@<file>.md`, naming a file in the same directory,
-becomes that file's text before Shoal writes, so includes work in every tool.
-Any other `@` line stays as written, for the tool's own imports. When files
-include each other in a cycle, the tools they reach keep the section Shoal
-last wrote, and Shoal alerts once, naming the files.
+Put `@claude-shared.md` alone on a line to include that file from the
+same directory. Other import syntax passes through to the tool. A cycle
+raises an alert and leaves the last written section intact.
 
 Each tool has a default instruction file, which Shoal creates once the tool's
 config home exists:
@@ -300,30 +267,20 @@ Without it, Shoal takes the only one, else
 With several sources and no default, a terminal picks one, and elsewhere the
 command is refused with their names.
 
-The skill's name comes from its frontmatter's `name`, else `--name`, else the
-file or folder name. Agents need a `description`, so a skill without one in
-its frontmatter needs `--description`. Shoal writes the name and description
-it supplies into the frontmatter.
+Supply a frontmatter `name`, pass `--name` or let Shoal use the file or
+folder name, in that order. Include a frontmatter description or pass
+`--description`.
 
-Shoal writes the skill to `<path>/<name>/` of the source. A Git source gets a
-commit, `Add skill <name>` or `Update skill <name>`, pushed to its branch.
-When the branch moved on, Shoal rebases once and pushes again. Another failure
-reports the error and leaves the source as its remote has it. A directory
-source changes in place. This machine installs the skill at once, and every
-other machine at its next fetch.
+Review the diff before replacing or removing a skill. `--yes` skips the
+prompt. Links and hidden files outside the diff stay in place. Adding a
+local skill transfers its management to Shoal. A name from another source
+is refused.
 
-A replacement or removal changes only the files the diff shows, so a dotfile
-or link in the skill's folder stays. Adding a name another source supplies is
-refused, since the clash would install neither on any machine. Adding a name
-the source holds replaces that skill. A terminal shows the diff and asks
-first, and `--yes` skips the question. A folder that is a local skill
-in a tool's skill directory becomes a skill Shoal manages there, so the
-source's copy takes its place without a clash.
-
-`shoal skill rm` deletes the skill from the source that supplies it, with a
-`Remove skill <name>` commit for a Git source, and every machine removes its
-copy. A source you cannot push to reports the push's error: leave the skill
-out with its `skills` list instead.
+Directory edits apply in place. For Git, Shoal commits and pushes to the
+source branch, retrying once after a rebase if the branch moved. Other
+machines pick up changes on fetch. Removing a skill affects every machine
+using that source. To exclude one without push access, filter the source's
+`skills` list.
 
 Both commands follow the `skills`
 [permission](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#permissions).
@@ -351,9 +308,16 @@ changes, replaces or removes. A local skill that has a managed skill's name
 takes its place: Shoal leaves its own copy out of that directory and alerts
 once, naming it. Once the local skill goes, Shoal installs its copy there.
 
-If `shoal skill ls` reports that it cannot parse `.shoal-skills.json`, the
-daemon skips updates in that directory. This includes records with a
-`skills` map from `shoal skill install`. To start over, move the folders of
-skills you want Shoal to reinstall outside the skill directory. Then remove
-only the named `.shoal-skills.json` file and run `shoal config reload`.
-Shoal treats any skills you leave in place as local.
+### Recover a stale skill directory
+
+If `shoal skill ls` cannot parse a directory's `.shoal-skills.json`,
+updates there stop. This can happen with a legacy `skills` map from
+`shoal skill install`. Use `shoal skill --text` for the running version's
+guide while you recover.
+
+1. Move the folders you want Shoal to **reinstall** outside that skill
+   directory. Keep any local edits you need.
+2. Leave folders you want to **manage locally** in place. They take
+   precedence over managed copies, even for the `shoal` skill.
+3. Remove only the named `.shoal-skills.json` file. Run
+   `shoal config reload`, then check the origins with `shoal skill ls`.
