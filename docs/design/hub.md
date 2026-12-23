@@ -1,28 +1,23 @@
 # Hub
 
-This file covers `shoal-hub`: the hub role and its membership, what crosses
-machines, shutdowns, sleeps and pauses, and where new spaces go.
-[Network](../reference/network.md) says what each command does and how joined machines
-behave; this file gives the reasons.
+The hub decides **where** a space runs. Its machine decides **what**
+happens there. A disconnected machine can keep working, so a missing
+reply proves neither that a request failed nor that a space stopped.
+
+- For routing, start with [ownership](#one-machine-per-space) and
+  [caller identity](#vouching-for-callers).
+- For recovery, distinguish [moves](moves.md), [hand-over](#hand-over)
+  and [takeover after going dark](#takeover-after-going-dark).
+- For scheduling, see [placement](#placement) and [the pool](#the-pool).
+- For setup and troubleshooting, see [Network](../reference/network.md).
 
 ## The hub role
 
-The hub is a role of the ordinary daemon, which `[machine.hub] enabled` turns
-on. The user's other machines join it. So the hub needs no server of its own,
-and it stays the machine of its own spaces.
-
-The hub and the machines that joined it form the user's network.
-The `shoal network` commands act on that set, and "hub" names only the role
-of the machine that decides for it.
-
-A user has one hub. It has no failover, and hubs never chain. The hub still
-gives each machine an ID at pairing, and every request addresses a machine by
-that ID. So nothing assumes that a machine is one hop away.
-
-Every machine connects out to the hub and keeps one link open. It opens the
-link again with a backoff spread at random, so the machines a restarted hub
-dropped do not all come back at once. The hub never dials a machine, so only
-the hub needs an address the others reach.
+One ordinary daemon acts as hub and still owns its local spaces. There
+is no failover or chaining. Members open persistent outbound links and
+spread reconnect attempts with random backoff. Only the hub needs a
+reachable address. Pairing assigns stable IDs so a rename cannot redirect
+work.
 
 ## The link
 
@@ -34,8 +29,8 @@ first request within 30 seconds or ends, whichever protocol it speaks.
 The link is a WebSocket upgrade over HTTP/1.1. It is one long connection, so
 HTTP/2's streams gain it nothing.
 
-Shoal secures the link itself, so whoever ends TLS learns nothing and changes
-nothing:
+TLS can end at a proxy. Authenticate peers and protect record contents
+independently of that proxy.
 
 - The hub and each member hold Ed25519 keys of their own, which pairing
   exchanges.
@@ -62,85 +57,35 @@ sealed, as the rest of the handshake does.
 
 ### Layers
 
-From the bottom up, the link has four layers:
+WebSocket or [command transport](#joining-through-a-command) carries the
+handshake and then sealed records. Run yamux inside the sealed stream
+to protect stream IDs and control frames too. Drive it independently of
+request handling. Waiting for a slow consumer in the link task would
+stall every stream.
 
-1. **The carrier**: a WebSocket, or the byte stream of
-   [`shoal daemon connect`](#joining-through-a-command) with each frame its
-   length, then its bytes. The handshake runs on it as frames of its own.
-2. **Sealed records.** After the handshake, the carrier carries a sealed byte
-   stream: records of at most 64 KiB, each a binary WebSocket message or a
-   length-prefixed frame, encrypted with its tag after it. Each record's nonce
-   holds a channel number beside its sequence number, counted per channel.
-   Every record uses channel 0.
-3. **yamux**, the multiplexer libp2p uses, over the sealed byte stream. Its
-   headers, such as stream IDs, resets and window updates, are sealed too, so
-   whoever ends TLS can neither read nor change them.
-4. **Shoal's frames inside each yamux stream.**
-
-A change to the handshake or the record cipher, such as Noise, works beneath
-yamux and leaves the layers above it alone. A QUIC carrier would have no
-yamux: it would seal each QUIC stream itself, with the stream in the nonce's
-channel, and offer the same streams.
-
-One task per link drives yamux. It never waits on the rest of Shoal, since
-every stream stalls while it does, so the streams it accepts wait in a queue
-of their own. The rest of Shoal opens and accepts streams through a handle
-that names nothing of yamux, which another carrier can serve too. The hub
-runs yamux as its server, a member as its client.
-
-Each side opens at most 1,024 streams at once. A call past that waits for a
-slot within its timeout, and does not fail. yamux keeps at most 4,096 streams
-on each side, and ends the connection when the other side opens past that.
-The two sides' counts lag each other while closes cross, so it is twice what
-both sides open together. The connection's receive window is 1 GiB, the
-least yamux allows for that many streams. A stream's window starts at 256
-KiB and grows as its reader keeps up. yamux sends at most 16 KiB of a stream
-at once, so a terminal's frames interleave with a large transfer.
+Bound concurrent opens and let callers wait within their deadlines.
+Allow headroom at the receiver because closes can cross in flight.
+Per-stream windows and small writes let interactive traffic interleave
+with package transfers. All streams still share one TCP connection on
+a WebSocket link.
 
 ### Calls and streams
 
-Each call opens a yamux stream of its own, which its caller opens. The
-caller writes the call, and the answerer the reply. A streaming call's bytes
-follow its reply on the same stream, and a duplex call's bytes from the
-caller follow the call. So the side that reads a stream opens it, and the
-hub and members both open streams.
+Either side can open a stream for a call. The reply and any subsequent
+data share that stream. Duplex callers can upload after the call. The
+hub relays chunks without decoding them and lets each reader's window
+limit the writer.
 
-Inside a stream, each frame is its length, a byte that says what it is and
-whether it is compressed, then its bytes. A frame is a message, a call or a
-reply in MessagePack; a chunk of a stream's bytes; or the end of what one
-side writes, with the error when it failed partway.
-
-- A message holds at most 256 MiB. A reader checks a frame's length before it
-  reads the frame, and bounds decompression by the same limit. A sender
-  refuses a larger message before it opens the stream.
-- A chunk holds at most 64 KiB, before and after decompression.
-- A reader takes a stream that ends without its end frame, as a yamux reset
-  ends it, as failed. A reader that stops reading drops its stream. On a
-  duplex stream, while its own side's writer keeps the stream open, it reads
-  on and drops what comes until the end, so the other writer never waits on
-  it.
-- A writer that stops before its end ends what it writes as failed, so the
-  other direction of a duplex stream, which keeps the stream open, never
-  leaves its reader waiting. When that end, or a reply, cannot go within 90
-  seconds, or a frame or the end went only partway, the writer resets the
-  stream.
-- A connection error ends every open stream with that error, and fails a
-  call that waits for a slot.
-
-An answer that holds a daemon operation keeps it until its reply, or the end
-of the stream that answers the call, went and the caller dropped the stream,
-for at most 90 seconds in all. So an update never exits between a change and
-the reply that reports it.
-
-The hub relays a stream by reading the call from one member's stream,
-opening a stream to the other member and writing the call there. It then
-copies the reply and every later frame between them without decoding the
-chunks. The two streams' windows hold each writer to what its reader takes.
-A relay ends once the caller leaves, a duplex caller as soon as it ended what
-it sends and dropped the stream.
-
-The link runs yamux over one TCP connection. A dropped link still ends every
-stream, and a lost packet still stalls them all.
+- Check lengths before allocation and bound decompression too. Messages
+  can hold 256 MiB and chunks 64 KiB.
+- Require an explicit end frame in each streaming direction. A reset
+  or truncated frame must never look like a complete package. Drain
+  abandoned reads while the opposite writer still needs the stream.
+- Report an interrupted write as failed. Reset on a partial frame or
+  a stalled reply or end frame. A link failure also fails pending opens.
+- Hold daemon operations through reply delivery and stream closure,
+  bounded by 90 seconds, so an update cannot normally interrupt the
+  reply after committing a change.
 
 ### Silence
 
@@ -151,40 +96,19 @@ lost, which ends every open stream.
 
 ### Compression
 
-The link compresses before it seals, since sealed bytes do not compress: a
-tunnel or WebSocket compression would shrink nothing. Each message and each
-chunk goes alone through zstd, against a dictionary built into the binary,
-never as one zstd stream across a yamux stream. Both sides run the
-same release, so their dictionaries match. The tests' own link messages train
-the dictionary; a stale one only compresses less.
+Compress messages and chunks separately with zstd before sealing.
+A proxy cannot compress ciphertext. Independent frames let the hub relay
+compressed chunks and prevent shared compression history across requests.
+The dictionary ships with the release.
 
-- A message goes at level 3.
-- A stream's chunk goes at level 1, so that a stream keeps its pace. Its
-  frame says whether the chunk is compressed, so the hub relays the chunk as
-  it came and only seals it again.
-- Fewer than 256 bytes, or bytes that compress to no fewer, go as they are.
-
-The local socket compresses nothing.
-
-Compression before encryption can leak a secret through the length of what it
-produces, to someone who adds text beside the secret and watches the lengths.
-The link compresses every message type and excludes none, which is safe
-because each message and chunk compresses alone against a public dictionary.
-Its length can leak a secret only to text in the same message or chunk. A message that
-carries a secret, such as a fetched setting value, carries nothing an outsider
-wrote.
+Lengths remain observable. Keep attacker-controlled text out of any
+frame that also contains a secret, including fetched settings.
 
 ### Why MessagePack
 
-The link's messages are the protocol's serde types, and there are many.
-MessagePack encodes them as they are, with structs as maps of their named
-fields, so every serde attribute keeps working and any language decodes a
-message without a schema.
-
-- Protobuf, ASN.1 and SBE need a second schema for every type, and proto3's
-  open enums break the rule that a closed set rejects unknown values.
-- gRPC and HTTP/2 fit neither one long connection nor a hub that calls its
-  members as they call it.
+Named maps preserve the protocol's serde attributes and closed enums.
+This lets the link reuse the protocol types without maintaining another
+schema.
 
 ### Joining through a command
 
@@ -234,237 +158,77 @@ settings other machines fetched from the machine.
 
 ## Versions
 
-The hub and its members run exactly the same release, since the protocol
-keeps [no compatibility promise](overview.md#protocol). The hub refuses a
-member of another release. It reads only the protocol and version of the member's first
-request. Its refusal carries its own version, signed over the member's nonce.
-The hub records an alert naming the update, and the refused member keeps
-working on its own.
+Only matching releases exchange ordinary messages. A refused member
+continues local work. The handshake has two distinct proofs.
 
-The refused member's opening is unsigned, so it proves nothing of which
-machine sent it. The refusal of a member the hub recorded, and has not
-revoked, therefore also carries a challenge: a nonce of the hub's. A member
-whose check of the hub's version passes answers with its signature, with the
-key it paired with, over the challenge, its own nonce and the member and
-version its hello claims. The hub waits for that answer, at most 30 seconds,
-before it closes the link. A proof that checks counts as hearing back from
-the member, as a link that opens does: the hub forgets that it went dark and
-ends its planned restart's window. It records the version the member runs,
-which `shoal hub ls` shows. A refusal without a proof that checks changes nothing,
-so nobody who reaches the listener holds off a takeover by claiming to be a
-machine.
+- The hub signs its release and state version against the member's
+  nonce. Check that signature with the paired key before following a
+  release. A proxy must never choose the binary. Reject downgrades
+  that cannot read migrated state.
+- An unsigned hello proves no presence. The member signs the hub's
+  challenge, its nonce, identity and version. Only verified proof lets
+  the hub count a refused member as back and end its restart window.
+  Keep answering challenges during downloads so a slow update cannot
+  trigger takeover.
 
-The challenge rides on the refusal instead of a round trip before the version
-check, so a link of the hub's own release costs no extra step, and a member of
-an earlier release reads the refusal as before and never answers. The refused
-member still counts as offline for alerts and escalations, since it can take
-nothing they deliver: the time the hub last saw its link stays.
+Stage outside the membership lock. Check that the same membership still
+holds and exclude joins and leaves during installation. A daemon with
+a replaced binary must restart before joining, or the hub would admit
+a version about to disappear.
+Before installing after a refusal, check that the latest refusal still
+names that release and no link has opened since. Otherwise a slow
+download could install a version the hub has already left.
 
-A member follows the hub's version once that signature checks with the key it
-paired with. So nothing between them chooses the member's release. A
-downloaded installation installs exactly the hub's release, older or newer,
-through `shoal update`'s checks: the copy a [rollout](#rollouts) staged, or
-else a download. The daemon's restart on the replaced binary carries its
-agents through. The signature also covers the version of the state the hub's
-release writes, the sum of its schemas' versions, which any migration raises.
-So a member never installs a release too old to read its state.
-`[machine] auto_update` turns following off, as it turns off
-[automatic updates](distribution.md#automatic-updates).
-
-A daemon whose binary an update replaced refuses to join a hub until it
-runs the update, since the hub would take it at the release it is about to
-leave. An automatic update holds joins off while it replaces the binary, so
-a join waiting on it ends with that refusal.
-
-A member that follows the hub stages its release first, then holds joins
-and leaves off while it installs it. It installs the release only while it is
-still the member the hub refused. So a machine that left meanwhile, or joined
-again at another release, never takes it.
-
-A member follows in the background of its link, which goes on proving its key
-to the hub while a download runs, so the hub counts it neither silent nor
-[dark](#takeover-after-going-dark). Its follows run one at a time. A follow
-installs its release only while no later refusal named another and no link
-opened since. So a member that the hub went back to, or moved past, never
-installs a release the hub no longer runs.
-
-A Homebrew installation is only told to upgrade, since one package manager
-owns each installation.
-
-`shoal update` is the one update command. On the hub or a member, it has the
-hub roll the latest release out, or the one `--version` names. A member
-installing a release on its own would only be refused, so `shoal update`
-never does that while the member reaches the hub. A member the hub refuses
-cannot reach it, so there `shoal update` installs the release on the member:
-the hub's, which the refusal signed, as following does, or the one
-`--version` names. That lets a member that does not follow on its own, such
-as one with `auto_update` off, take the hub's release. It refuses the hub's
-release when that release cannot read the member's state.
-
-A member that the hub has not refused, but cannot reach now, such as a laptop
-away from home, refuses `shoal update`. There the command updates the hub,
-which cannot be done until the link opens again. Installing a release on the
-member instead would leave it on one the hub refuses, unless the user names
-the hub's release, which the member does not know. So it waits for the link,
-and `shoal update` tells the user why.
+A connected member sends updates to the hub. An unreachable hub gives
+no authority to choose a new local version. A signed version refusal
+lets the member [recover locally](../reference/network.md#follow-the-hubs-version).
 
 ### Rollouts
 
-The hub starts every rollout of a new release: its hourly automatic update,
-`shoal update` on any machine, or the binary `brew upgrade` put in place of a
-Homebrew hub's. Members never start one. A rollout has two phases. In the
-stage, every machine that follows readies the release without switching to
-it. The switch then brings them to it. So a member is cut off for its own
-restart, not for a download that only starts once the hub refuses it.
+Persist the target and member stages across the hub's own restart.
+[Stage before switching](../reference/network.md#update-the-hub) to avoid
+disconnecting members for the duration of a download.
 
-The hub records the rollout with its target and each machine's stage, so its
-restart keeps it. The record outlasts the hub's own switch, so `shoal update`
-and `shoal network ls` show which machines run the release. A request for the release the hub runs ends a stage under
-way. A request for another release before the switch replaces the target,
-and the stage starts again.
+1. Stage the hub first. The binary tells the hub which state version
+   it writes. Sign the staging notice for each member, including those
+   that connect during staging. Keep Homebrew restarts pending.
+2. A reported state incompatibility cancels the switch for everyone.
+   Suppress automatic retries of that target until explicitly requested.
+   Otherwise the deadline bounds waiting for slow or absent members.
+3. Install on the hub and drain operations. Tell staged members to switch
+   just before exit. Record their [planned restarts](#planned-restarts)
+   with their last risk reports because the hub may disconnect before
+   receiving their own notices.
+4. During exit refuse mismatched links without signing the old release.
+   An early switch must never send a member back to the release it left.
+   Members that missed the switch follow the signed refusal on reconnect.
 
-The hub stages the release first, as its members do, since only the release
-itself tells the version of the state it writes. A Homebrew hub's replaced
-binary is staged already. The hub then sends each connected machine a stage
-notice that names the release and that state version, signed for that machine
-as its refusals are. A machine whose link opens during the stage receives it
-then.
-
-A machine that follows downloads and checks the release into its state
-directory, without replacing its binary, and reports its stage: staged,
-failed with the error, or won't follow, for `auto_update` off or a
-development build. A Homebrew machine tells its user to run `brew upgrade`,
-and counts as staged once its binary runs the release. It holds its restart
-onto that binary while it holds the notice, so it switches with the hub
-rather than ahead of it. A machine whose state the release is too old to read
-reports so, which cancels the rollout before the switch. The hub then tells
-the user which machine refused and why, and each notified machine lets the
-notice go.
-After a machine cancels a release it cannot read, the hub's hourly check,
-and `shoal update` without `--version`, leave that release alone, so the
-same machine does not cancel it, and alert the user, every hour. Naming the
-release rolls it out again. A rollout that ended for a failure, such as the
-hub's download, is tried again.
-
-The stage ends once every connected machine that follows has reported, or
-after a fixed 30 minutes. A Homebrew machine still waiting for its upgrade has
-not reported yet. A machine that misses the stage, being offline or slow,
-follows once the hub refuses it, as before.
-
-The switch has the hub install its staged release, then hold new
-operations and wait for those running, as any restart onto a replaced
-binary does. Just before its daemon exits, the hub sends each connected
-machine that staged the release the switch, then its notice of a
-[planned restart](#planned-restarts). A machine that receives the switch
-lets its notice go and installs the copy it staged, and its daemon restarts
-onto it the same way, announcing its restart; a Homebrew machine's restart
-onto the binary in place goes ahead. So each machine is cut off only for its
-own wait, and nothing cuts its work off.
-
-The hub's restart ends every link before the hub hears of it. So the hub
-records the planned restart of each machine it sent the switch, with the
-risk its last report gave, from the moment it sent it. The window counts
-the machine as connected, and the machine's return, or its proof to a
-refusal, ends it.
-
-A hub that exits refuses a machine of another release as restarting,
-without signing its own release. A machine that switched before the hub's
-daemon exited thus never installs the release the hub leaves.
-
-A machine that missed the switch, being offline, slow to stage or one that
-does not follow, follows once the hub refuses it, as before: one that
-staged installs the copy at once. Following takes over no machine's spaces:
-the refused machine's proof of its key counts as back.
-
-The record ends once every machine it counts that follows runs the
-release, as its link opening shows, or 30 minutes after the hub's restart,
-as long as the hub refuses a machine that follows before it alerts the
-user. A machine that has not followed by then is left to that alert.
-
-`crates/shoal-hub/specs/rollouts.qnt` models the rollout: requests, the
-hub's own stage, notices, reports, Homebrew upgrades, link drops, the time
-limits, the switch, the machines' installs and the refusals they follow.
-Its invariants keep the hub from switching to a release it has not staged
-or that a machine it counts cannot read, and a machine from switching to
-one it has not staged. They also hold that every connected machine runs
-the hub's release, that no machine whose absence is the switch's restart
-counts as gone dark, and that the record ends once every machine it waits
-for runs the release.
+[rollouts.qnt](../../crates/shoal-hub/specs/rollouts.qnt) covers the
+transition across restarts.
 
 ### What the hub keeps as sent
 
-The hub and its machines keep some link messages as they were sent, as JSON
-of the release's message types, and encode them for the wire when they send
-them:
-
-- the calls a machine's outbox and the hub's queue hold;
-- the hub's copies of each machine's spaces, repositories and alerts to the
-  user;
-- the start kept with a package.
-
-Each record keeps the release that wrote it beside the message. A reader
-takes only its own release's messages, and leaves out and logs another's. A
-changed shape can still decode with defaults, so the release decides, not
-whether the message decodes. A wire
-change thus drops what an earlier release kept, as the link refuses another
-release's messages. A machine's next report replaces its copies, and a call
-it kept is lost. The store pins such a message only as JSON, so the wire
-changes freely without a migration; [the daemon](daemon.md#record-kinds) says
-how the store pins its other records.
+Some records embed release-specific JSON, including queued calls,
+directory summaries and launches stored with packages. Check the writer's
+release even if defaults would let another release decode the data.
+Skip and log mismatches. Reports rebuild summaries, but queued calls
+can be lost. Ordinary [record kinds](daemon.md#record-kinds) still need
+schema migrations.
 
 ## Replicas of other machines
 
-`shoal-replica` holds the catch-up session that keeps a replica of other
-machines' protocol records current. The session has no I/O. No daemon runs it
-yet, so [the directory of spaces](#the-directory-of-spaces) still serves
-other machines' spaces.
+**Not in use by the daemon.** `shoal-replica` models catch-up. The
+[directory](#the-directory-of-spaces) still serves remote spaces.
 
-A cursor says how far a replica holds a source machine's changes: the
-machine, a log ID and a sequence number. The log ID names whoever numbered
-the changes, one run of a daemon's view or a hub's store. A sequence number
-of another log says nothing of what the replica holds.
+A cursor records how far a replica has read from one source machine.
+Its sequence number belongs to the log that assigned it. Each run of
+the daemon's view numbers its own batches from scratch. A hub store
+has its own log ID too.
 
-The session looks up a cursor by source machine and record kind. The state
-kinds hold a machine's current state: repositories, spaces, links, reported
-sessions, threads, approval requests and alerts. One stream numbers a
-machine's changes to all of them, so they share one cursor per machine. A
-kind kept as history, such as usage summaries, can later keep a cursor per
-machine of its own.
-
-- When the link opens, the session asks for each listed machine's changes
-  after its cursor, or for a snapshot of a machine without one.
-- The peer resumes a cursor of its own log at or above the sequence number
-  through which it expired the machine's removal markers. Any other cursor
-  gets a snapshot, since the replica may hold a record whose removal the
-  peer forgot. `catch_up::answer` makes this decision for the peer.
-- The peer answers every catch-up with a delivery, an empty batch when
-  nothing changed, since only a delivery that applies ends the session's wait
-  and makes the machine current. It forwards a machine's later changes only
-  after that answer, each batch after the sequence number through which it
-  last sent the machine.
-- A batch applies when it continues the held cursor in the same log. It may
-  overlap what the replica holds, since a peer sends each record's latest
-  value. The session drops a batch older than the cursor. After a gap it
-  asks again from the cursor, and for a batch of another log it asks for a
-  snapshot. A snapshot replaces the machine's records unless it is older
-  than the cursor. The session asks once until an answer applies or the
-  link closes.
-- The peer's listing names the source machines. The session drops a
-  machine's records and cursors once the listing leaves the machine out, and
-  asks for a snapshot of each machine the listing adds. It ignores
-  deliveries of unlisted machines and deliveries while the link is closed.
-- A machine is current while the link is open, a delivery of it applied
-  since the link opened, and the peer reaches it. Otherwise its records are
-  stale, with the time they were last current: when the link closed, or when
-  the peer last reached the machine.
-
-`crates/shoal-replica/specs/catch_up.qnt` models one member's session with
-the hub: changes, expired removal markers, machines that join, leave and go
-away, a link that closes, and a hub that starts on a new store. The listing
-reaches the member in any order with the deliveries. Its invariants keep
-records only of listed machines, and once nothing waits on the link, every
-member's record as the hub keeps it, current while the hub reaches the
-member. Its traces replay against the session and `catch_up::answer`.
+Request a snapshot if the log ID changes or the cursor predates the
+retained removal markers. Otherwise deleted records could reappear.
+Even an empty catch-up needs an applied answer before a replica counts
+as current. See [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt).
 
 ## The directory of spaces
 
@@ -479,98 +243,47 @@ repository IDs are its own.
 
 ### Space reports
 
-A machine watches [committed records](daemon.md#announced-changes) before
-it reads its spaces for the first report on a link, which carries every
-summary. Later reports carry only the summaries that changed and the spaces
-removed. The machine keeps the summaries it sent and derives again only
-those a change affects, so a change costs work in proportion to its effects
-rather than to the number of spaces.
+Subscribe to [committed changes](daemon.md#announced-changes) before
+reading the initial snapshot. Send a full report on connection and
+after failure. Keep changes made in flight pending for the next report.
+A caller waiting for publication needs a report covering every commit
+before its request.
 
-- One watch follows every kind through the subjects it declares for
-  [subscriptions](daemon.md#the-view). The daemon maps them to spaces: a
-  space's own records, the workspaces of a repository, the spaces of a
-  worktree, every party of a thread and the space that made an approval
-  request. A repository's record also notes when it was last used, which
-  each new workspace writes and no summary reads, so that change alone
-  reaches no space. The daemon then reads each
-  affected space's facts on its own, such as its listing, threads, pending
-  requests, saved work, agent and unfinished branch. Each read still takes
-  the machine's executions, agent queue and saved agents whole, which grow
-  with its agents and queue rather than with its spaces.
-- The machine indexes the summaries it sent by what they read of each other.
-  A change to a space's parent, name, mode, state, agent, turn, permissions
-  or chat modes derives the spaces below it again, since their permissions,
-  modes, coordinator and states read it. A rename derives again the
-  summaries that name the space, and a change to an unfinished branch those
-  whose stack holds it.
-- Holds and registrations have watches of their own, so a change to one
-  reads nothing else. Of the spaces themselves, the holds follow only
-  which exist and their numbers. A changed registration derives the spaces
-  of its repository again. Measured capacity reports on its own signal.
-- Agents and commands the daemon tracks in memory change without a commit.
-  On the daemon's agent signal, and on the agent queue's signal as a command
-  starts or stops waiting, the machine compares the spaces those cover with
-  the last pass and derives the spaces that joined or left. A config
-  reload and a change of the machine's availability or name derive every
-  summary.
-- A watch overflow, and a pass every five minutes, read every input again.
-  The five-minute pass picks up what no commit or signal announces, such as a
-  changed origin or an expired record, and reports even without changes, so
-  the hub's answer reaches the machine.
-
-Changes within half a second share one report. A wait that needs a report,
-such as one for the hub to list a new space, asks for one at once, and that
-report includes every write committed before the request. Changes made while
-a report is sent stay pending for the next. A failed report starts over on
-the link with every summary.
+Invalidate summaries by dependency. For example, changing a parent can
+change every descendant's permissions and coordinator. Track in-memory
+agent and queue signals too. Rescan after watch overflow and periodically
+for changes without a signal, such as an expired record or changed origin.
 
 ### One machine per space
 
-The directory lists a space ID under the first machine that reported it.
-Another machine's copy, as from a copied state directory, is left out and
-routed nothing. Its machine alerts the user. The copy takes the ID once the
-first machine's space ends.
+The first reporter of a space ID gets its traffic. A duplicate, for
+example from a copied state directory, triggers a conflict and receives
+nothing. An ordinary duplicate can become visible when the first space
+ends. A retired source must never reclaim a transferred space that way.
 
-An import claims the ID, so a [move](moves.md) hands it over without a
-conflict. The copy the move leaves behind, which its machine retires, never
-takes the ID back.
+Imports and pool grants **claim the ID before the next report**. List
+the claim with its reserved number so copies can follow it and blockers
+keep waiting. A report listing the space confirms ownership. Releasing
+a claim on absence requires two safeguards.
 
-A pooled start's grant claims the ID too. A claim lasts until a report of
-the claiming machine lists the space. When the machine has neither the space
-nor its removal record, and holds no grant of it, a report releases the
-claim with the number the hub keeps for the space. The report names the
-spaces the machine has and the removal records it keeps from one read, so
-a space removed, opened or restored while the machine reads its spaces'
-summaries is in one or the other.
+1. Read live IDs and removal records together. A removal or restore
+   between separate reads could make a space disappear from both.
+   Keep the reservation while a removal record or grant still holds it.
+2. A report may predate the claim. Echo the last hub answer seen on
+   this link and release only claims older than that answer. The first
+   report releases none. Allocate revisions transactionally for claims,
+   confirmations and answers because clocks can move backwards.
 
-The hub's directory lists each claim of a space that no report lists yet,
-with the number it keeps for the space. So a copy follows its source, and a
-blocker waits for it, while the claiming machine has yet to report it.
+Restore checks the listing, claims and hand-overs in the transaction
+that grants ownership. A source reporting delivery has stopped running
+the space even if a late report still lists it. A competing live owner
+blocks restore. An offline owner's package can allow
+[takeover](#taking-over-a-space).
 
-A machine may record a claimed space after it wrote a report that the hub
-has yet to take. So each report sends back which answer of the hub the
-machine heard last on the link, and the hub releases only the claims it took
-before that answer. The first report on a link releases none.
-
-The hub orders its claims and answers by revision, not by its clock, which
-may step back. Each claim, each confirmation that keeps one and each answer
-takes the next revision in the transaction that records it.
-
-A restore asks the hub first and refuses a space another machine runs, or
-one the hub [hands over](#hand-over) to another machine. It goes on while the
-hub cannot be asked, since a lost hub must not keep the user from their work.
-When the machine that runs the space is offline and the hub keeps a package of
-it, the restore [takes the space over](#taking-over-a-space) instead.
-
-A machine that moved a space away reports it as delivered until the space
-ends there. Its report can reach the hub after the destination listed the
-space, and even after the destination removed it, so the hub may list the
-space on the machine that ends it. A restore does not count a space that its
-machine last reported delivered as running there. It claims the ID instead,
-as an import does, so its machine's report takes the ID over. The hub grants
-that claim in the transaction that reads the listing and the other claims,
-and refuses it while another machine claims the space, so two machines never
-restore it at once.
+A hub outage must not lock users out of local work. If the hub cannot
+be asked, restore can proceed and reconciliation may reveal a conflict.
+A [move with an unanswered claim](moves.md#recovery) needs settlement
+because the destination may already have committed.
 
 ### Issues across machines
 
@@ -634,69 +347,23 @@ the number. A package imported after its source is gone takes a new one.
 
 ### Repository numbers
 
-Repository numbers form a third sequence the hub holds. One number stands for
-an origin, since machines match repositories by it, so a repository selects
-the same way on every machine. A repository without an origin has a number
-of its own registration. So does a machine's second checkout of an origin,
-since a machine holds each number once. Of an origin's checkouts on one
-machine, the one holding the origin's number keeps standing for it.
-
-A machine never waits for the hub to register a repository. It gives the
-repository the smallest number free among its own, and reports it with that
-number. The hub keeps the number of an origin it numbers already. Otherwise
-it takes the machine's number while that is free, so a machine that knew the
-hub's numbers keeps the one it gave, and else gives the smallest free. It
-numbers a report's new repositories in the order of their machine's numbers,
-which is the order they were registered. Its answer to each report gives the
-machine its repositories' numbers, and the machine takes them. A repository
-whose number another takes then moves to its machine's smallest free one,
-until the hub numbers it too.
-
-The hub frees a number once no machine registers its origin, as when the
-last one removes it or leaves. Each machine's repository record names the
-number it holds, so a number stays held while an offline machine's record
-does, even when another release wrote that record's summary.
-
-A number the hub gave never changes while what it stands for stays the
-same, so only a number the hub has not confirmed moves. A checkout's
-number changes only when the checkout comes to stand for an origin: when
-it gains an origin, or when its machine's checkout that stood for its
-origin goes. It then takes the origin's number, since one number stands
-for an origin. It keeps its own when no other machine registers the
-origin, since the origin's number is then free to give up.
-
-A machine may report its own numbers again after it lost the hub's answer.
-The hub then keeps the numbers it gave, which it reads from its records
-before it replaces them, and the checkout it gave an origin's number keeps
-standing for the origin.
-
-`crates/shoal-hub/specs/repositories.qnt` models each machine's numbers,
-the hub's numbers and records, and reports whose answers are lost, as
-[the spec](states.md#the-spec) describes for specs.
+Match repositories by origin. Give separate numbers to registrations
+without an origin and additional checkouts on the same machine.
+Registration works offline with provisional numbers. Resolve collisions
+in favor of existing assignments, reading them before replacing a report
+so a lost answer cannot change which checkout represents the origin.
+Offline registrations still reserve their numbers. Free an origin's
+number only after the last registration goes. See
+[repositories.qnt](../../crates/shoal-hub/specs/repositories.qnt).
 
 ### Alert numbers
 
-Alert numbers, to the user and to spaces alike, form another sequence the hub
-holds. An unread alert holds its number, since its sender may still withdraw
-it by that number. Once the alert is read or withdrawn, its number is free.
-The hub holds a free number back for the same quiet period as a member's, and
-then gives the smallest number neither held nor held back. So numbers stay
-short, and a number someone saw lately does not soon name another alert.
-
-Each machine reports the spares it has left, the numbers its unread alerts
-hold, and the numbers its alerts took on their own. Those are numbers above
-the highest it knew, taken once its spares ran out or before it joined. The
-hub's answer tops up the spares. It confirms each number a machine took on
-its own that is free. It gives a new number to one that another machine holds
-or a quiet period holds back, and the sending space's agent hears of it while
-the alert is unread. A machine takes a spare once, so a withdrawal before its
-next report frees nothing early.
-
-A machine keeps read alerts after their numbers are free. When the hub gives
-such a number again, the machine deletes the read alert that held it, which
-is at least a quiet period old. Lists and follows go by the order each
-machine recorded its alerts in, never by number, since a number can be
-smaller than the one before it.
+Unread alerts reserve numbers so senders can withdraw them. Machines
+consume spare numbers once and allocate provisional ones when offline.
+The hub reconciles conflicts on report and the sender learns of changes
+while an alert is unread. Delay reuse after read or withdrawal so a
+recent number cannot immediately name another alert. Drop old read
+copies on reuse and order listings by recording order.
 
 ### Open items
 
@@ -841,10 +508,11 @@ the space. No command is special on the hub.
 A request that needs the caller's machine is refused for another machine's
 space, naming that machine.
 
-When a link closes before the request leaves, Shoal reports that the
-destination never received it. A disconnect after sending or a timeout
-leaves the result unknown. Both the hub and the caller report this
-distinction so the user can check the destination before trying again.
+At both hops, distinguish a request that never left the sender from
+one that timed out or lost its reply. Only the first is safe to retry
+on that evidence alone. A mutation may have committed before disconnect.
+Check the destination before repeating it. See the daemon's
+[request limits and retries](daemon.md#request-limits).
 
 ### Vouching for callers
 
@@ -1575,206 +1243,72 @@ had something to do.
 
 ## Hand-over
 
-A machine hands its spaces with something to do over at once as its user
-walks away under `keep_awake = "handover"`, as it sleeps once they did, or as
-they pause it. The
-[save-first stop](power.md#the-save-first-stop) runs first. Once it ends, the
-machine sends the final package of each space at once, one stream each, with
-the start its agent would make. A space whose package did not arrive keeps
-its place.
+A hand-over separates **placement**, **release** and **ownership**.
+Choosing a destination cannot give it permission to start. The source
+might have timed out before hearing the choice.
 
-A space has something to do while its agent works on a turn, registered
-and has yet to start or report its state, or waits to be restored. The machine
-holds its agent queue, then reads these in one read of the store, so an
-agent that moves from one stage to the next meanwhile shows in one of them.
-Once the stop ended, it adds the spaces whose agent the stop saved mid-turn,
-as a shutdown's notice does.
+1. [Save sessions first](power.md#the-save-first-stop). Send final
+   packages concurrently. Only complete packages qualify. Keep work
+   tied to local inputs on the source. See [eligibility and recovery](../reference/network.md#hand-over).
+2. Place each space on another connected machine by its own profile.
+   Under a non-local policy, repository work with an origin that is
+   heavy everywhere it fits can enter [the pool](#the-pool). Keep the
+   package and reconsider on capacity changes if no machine fits.
+   Never substitute another agent tool.
+3. Require release for the specific placement the source saw. Calls
+   can arrive out of order. An old release must never authorize a new
+   transfer. After release, exclude other claims by space ID even if
+   the directory no longer lists the source.
+4. On a lost release reply, suppress local restore. On reconnect hold
+   the release claim through recording the hub's answer. If the source
+   returns before a destination wins, end the pending transfer so late
+   releases fail. Otherwise retire the source copy. [Readers](spaces.md#readers)
+   lose access when either side leaves.
 
-A space whose agent has yet to start goes too when the destination can
-queue its launch. The package carries the launch with the IDs of the
-spaces and the URLs of the forge items it waits for. The restore keeps
-the launch as the space's failed launch until preparation finishes. The
-resume then queues the launch in place of any older sessions. The receiving
-queue applies the same [blocker checks](queue.md#blockers) as for a local
-start.
-
-A launch that needs its caller's terminal, a local session to fork or a
-queue entry without a space ID keeps its space here.
-
-A workspace whose preparation has yet to finish goes with its launch. Its
-package carries the inputs of the preparation in place of its files: the
-branch, the base and whether the repository's remote has the branch. The
-links, such as its issue, go as any space's do. The destination records
-the workspace from them, so its preparation creates the worktree and runs
-setup there as for a new start, then queues the launch. A preparation
-built from what only this machine has keeps its workspace here: another
-space's branch, as a stacked start waits for, a copy of a workspace,
-carried files, a checkpoint, a local branch, a Git profile or a chat's
-conversion. So does a base other than the default branch or a remote's
-branch, such as a local branch that may hold unpushed commits.
-
-A package also carries each `shoal run` command of the space that runs apart
-from its caller and waits or runs, which starts over on the destination.
-[The queue design](queue.md#who-owns-a-command) says what the package keeps of
-it and when it starts.
-
-A package also carries the [progress](progress.md#what-a-blocker-is) of a
-space with blockers, including the steps and their keys. The destination
-restores the plan before it restores the agents, so the same blockers hold
-the same work.
-
-The hub keeps each package that arrives whole, as it keeps any. It places the
-space by its own profile, as it places a start, among the other connected
-machines, its own standing in for the caller's. A space in a repository
-with an origin goes to the [pool](#the-pool) under a non-local policy when
-its agent's next mode is heavy on every machine that fits.
-This includes spaces without a worktree.
-The hub keeps the package while machines bid. The placement policy sends
-other spaces directly to a machine. So under `balanced` the hub
-takes what no other machine has room for, when it can launch the space's
-agent and, for a heavy agent, runs heavy agents. It writes the placement
-back: a machine, or that it keeps the space.
-
-When no machine can launch the space's agent, or none that runs heavy agents
-can take a heavy one, the hub keeps the space too. A space never runs another
-agent tool than its own, and Shoal installs none. Once its machine released
-it, the hub places the space again as each machine reports its capacity,
-until the space goes to the pool or a machine. A space in the pool continues
-on the machine that wins it, and any other on the first machine placement
-chooses. When the machine the space came from registers a link again before
-the hub chose one, the space stays there, without a restore, and the user
-hears of it, and its task leaves the pool. A choice made first goes ahead, as
-any hand-over does, and that machine retires its copy.
-
-A space that leaves its machine waits in the pool as one row, which points
-at the package the hub keeps. The row carries the rank the space's work had
-on the machine it left: its priority, its own tier and when it was created,
-which orders it within its tier. Each machine's admission weighs the row
-beside its own entries, with that rank, as it weighs a pooled start, and the
-machine it left is offered none. A machine whose admission picks the row
-claims an agent's slot for it and bids, as for any pooled task. The grant
-records, in the same write, that the hub continues the space on the winner,
-which then imports it as the steps below say. Once imported, its agents
-start in the slot the claim held, after admission made room for it, without
-waiting in that machine's queue again. The row stays until the hand-over
-ends, whether the winner has the space or not. The winner's claim holds its
-slot until its import ended and the space's agents started in it, though
-its report that lists the space may end the hand-over first. A restart of
-the winner's daemon keeps the slot while the imported workspace is still
-set up, since the import goes on and queues its agents after that.
-
-The machine that hands over reads the placement and says it leaves the space
-there. Only then does the chosen machine import the package and queue its
-agents' restores. Its word names the hand-over whose placement it read, and
-the hub takes it only for the hand-over that waits for it. The hub handles
-each call of a link in a task of its own, so a word can arrive after the
-machine's later calls, and one from an earlier placement leaves a later one
-alone. So a machine that gave up waiting keeps its space. One whose
-word went unanswered keeps no restore, since the space may have gone. Once its
-link opens again, it asks the hub about each such space whose answer it no
-longer waits for. A claim on the release carries it from the question to the
-record of the answer, so no other question or hand-over of the space acts
-between them. A space the hub chose no other machine for is still its own
-and resumes, as `shoal resume` brings it back, and the user hears of it. The
-hub's answer ends that space's hand-over, so a word still on its way is
-refused once it arrives. A space that went elsewhere retires, as after any
-takeover.
-
-A space that leaves a machine ends what its readers there read, and a reader
-that leaves ends its own reading, as [Readers](spaces.md#readers) says. No
-space follows another to a machine.
-
-From the release until the chosen machine has the space, the hub refuses
-every other machine's claim of it, a move's or a restore's. It finds the
-hand-over by the space's ID, whichever machine the space leaves, since the
-directory may list no machine once that machine removed its copy.
-
-The chosen machine's claim stands though the machine the space came from may
-still be connected. That machine forgets the space's restores, so the space
-does not come back at boot. It retires its copy once its user is back or its
-link opens, as after any takeover.
+A pooled hand-over references the package and retains the original
+priority, tier and creation time. Exclude the source from bidding.
+Record the winner and continuation together. Hold its slot through
+import, setup and agent start, even if reporting ends the hand-over
+earlier or setup spans a daemon restart.
 
 ### The hub's record of a hand-over
 
-The hub records each space that leaves a machine, handed over or taken over,
-as one state, an operation of its operations kind of machines whose subject
-is the machine the space leaves:
+| State | What can happen next |
+| --- | --- |
+| `placed` or `kept` | Wait for source release with or without a destination. |
+| `released` | Place again, wait for a bid or continue on the chosen machine. |
+| `continuing` | Ask that machine to import. |
+| `importing` | The claim stands. Reconcile with the destination. |
+| `claimed` | Retire the former owner's copy. |
 
-- **placed**: the hub placed it on a machine, wrote that back, and waits for
-  the release;
-- **kept**: the hub keeps it for want of a machine, wrote that back, and
-  waits for the release;
-- **released**: its machine released it, and the hub continues it on the
-  machine it placed it on, or places it again as each machine reports its
-  capacity, or keeps its row in the pool until a machine wins it;
-- **continuing**: the hub asked the chosen machine to continue it;
-- **importing**: that machine claimed it, in the write that records this
-  state, and imports it;
-- **claimed**: another machine has it, so the machine it left retires its
-  copy.
+Persist transitions before remote effects. Restart from the recorded
+state. A failed continuation before claim can leave the space at its
+source. Once claimed, a successful reply or a report listing the space
+can finish the transfer. Accept the report in the write that drops
+the package.
 
-The record says why the space left: handed over, or taken over while its
-machine stayed dark. A pure decision moves the state on each placement,
-release, grant, return, claim, answer and retirement, and each step is recorded before the effect it starts
-on another machine. The machine the hub asks to continue a space answers once
-its import ended. Its answer moves the hand-over from importing to claimed. So
-does its report that lists the space, in the write that drops the hub's
-package, since the machine may remove the space before a lost answer is asked
-again. When the answer is lost, an importing hand-over has the hub ask that
-machine again, saying it claimed the space already. The machine answers once
-the space is there and prepared. During preparation it watches the space
-and its worktree for changes. It answers at once when the space is absent.
-The import recorded the space before claiming it, so the machine has since
-removed the space or the import left it for `shoal restore` to open.
-It never imports the package again, which would bring back a removed
-space. A continuing hand-over, which no claim reached, ends, and the space
-stays where it was. However it reached claimed, the hub then has the machine
-it left retire its copy. A restart of the hub resumes each released,
-continuing or importing space from its state, since no claim of the new daemon
-run carries its step.
-
-A takeover without a hand-over, by `shoal restore` or
-[after going dark](#takeover-after-going-dark), starts in claimed. A placement
-its machine never released holds no takeover back once that machine is away.
-The operation ends once the machine the space left retires its copy, once that
-machine is back before the hub chose another, or once the chosen machine does
-not continue it. It outlives the space's listing, so a machine retires its
-copy though the space ended elsewhere meanwhile. Whether a machine is leaving
-is a field of its member record.
+If the import reply disappears, ask the claimant about preparation.
+**Never import again.** The destination recorded the space before
+claiming it. Its absence now can mean removal or an import left for
+restore. Replaying the package could resurrect a removed space.
+Keep retirement pending even if the destination listing disappears.
 
 ### The machine's record of a hand-over
 
-The machine records each space's hand-over as one state, an operation of its
-operations kind, before each step that reaches the hub:
+Record `packaging` before opening the stream and `placing` after delivery.
+Persist `unconfirmed` **before** sending release or suppressing restores.
+Keep that record until the space resumes or the hub confirms transfer.
+Otherwise a crash can leave stopped work with no route back.
 
-- **packaging**: its final package is on its way, recorded before its stream
-  starts;
-- **placing**: the package reached the hub, which places the space;
-- **unconfirmed**: the machine says it leaves the space, recorded before the
-  word goes, and the hub has not confirmed it;
-- **released**: the hub confirmed the release;
-- **stayed**: the space stays here.
+Hold a claim while clearing restores and setting the waiting launch
+aside as failed. Reconciliation must wait for that claim or it could
+resume work just before the cleanup clears it. On refusal resume before
+recording `stayed`. The hub machine reconciles its own releases on unpause.
 
-The machine forgets a space's restores, and sets its waiting launch aside as
-its failed launch, only after it recorded the release as unconfirmed, and keeps that record until the space either resumes or is known
-to have gone. So every space whose restores it forgot has a record that brings
-them back. A claim carries the step from the record to the forgetting, and
-asking the hub about an unconfirmed release waits until no claim carries it,
-so a resume never precedes the forgetting. A release the hub refuses resumes
-its space before the machine records that it stayed. The hub's own machine
-settles its unconfirmed releases as it unpauses.
-
-A later hand-over leaves out a space that is released or unconfirmed, and
-tries one that stayed or that a restart cut off before its release. A
-shutdown's packages leave out every space but those that stayed. Once the
-user is back, the machine forgets each hand-over but an unconfirmed one.
-
-`crates/shoal-hub/specs/handovers.qnt` models both sides' states with the
-links the hub records, and the takeovers that wait in the pool, as
-[the spec](states.md#the-spec) describes for specs. Its invariants say that
-the space is never lost, that a copy on a machine it left retires, that no
-copy outlives its machine's retirement, and that a heavy space goes only to
-a machine that runs heavy agents.
+A later hand-over skips `released` and `unconfirmed` spaces but can retry
+one interrupted before release. Shutdown packaging skips transfers
+unless the space stayed. On return keep unresolved records. See
+[handovers.qnt](../../crates/shoal-hub/specs/handovers.qnt).
 
 ## Shutdown
 
@@ -1862,7 +1396,6 @@ sends every space with work instead.
 The machine then keeps its link closed and admits no queued work until it
 fully wakes. So a dark wake neither cancels the wait nor races a takeover.
 
-
 ## Takeover after going dark
 
 A machine goes dark once it announced a sleep or a shutdown, once its link
@@ -1925,36 +1458,16 @@ dark, so a restart of the hub changes neither.
 
 ## Walking away
 
-`[machine] keep_awake` decides what a machine does once its user walks away,
-as [machine](../reference/machine.md#walking-away) says. Under `handover`, the
-machine starts its hand-over at the walk-away or the sleep's announcement,
-whichever comes first. It holds the machine awake until the hub confirms the
-packages, for at most 10 minutes. It retires its copies once the user is back
-or the machine wakes. A shutdown meanwhile tells the hub of every space that
-did not go, as any [shutdown](#shutdown) does.
-
-A machine that admits nothing new says so in its capacity, which placement
-skips. The daemon reads the lid and idle state every few seconds, and only
-while the `keep_awake` in effect is `finish` or `handover`, the values that
-act on it, or on an `intermittent` machine, which walking away puts
-[at risk](#at-risk). A
-[caffeine](../reference/machine.md#caffeinating-a-machine) puts another
-level in effect.
+The machine decides presence locally and reports whether it admits work.
+Apply that decision to local admission and remote placement together.
+See [power settings](../reference/machine.md#walking-away) for platform
+differences.
 
 ## Pauses
 
-`shoal pause` frees a machine on demand, whatever its `keep_awake`, the hub's
-own machine included. [Pausing a machine](../reference/machine.md#pausing-a-machine)
-says what it stops. Its spaces with something to do hand over as a
-walk-away's do.
-
-The store keeps the pause until `shoal unpause`, so it holds through restarts.
-Only the user pauses, since a pause acts on every space of a machine.
-`--machine` reaches another machine through the hub.
-
-The hub's own machine keeps running its daemon while paused. So it builds each
-package itself and keeps it as the hub, placing the space among the other
-machines. Unpausing retires the copies that went there too.
+Persist the pause across restarts. Refuse unpause until transfers finish
+so a local restore cannot race a remote start. The hub must still route
+requests and follow the forge while its own work is paused.
 
 ## Placement
 
@@ -2049,20 +1562,10 @@ machine and settles it again there, in the same dialogue: a terminal is
 asked again for any choice the new machine leaves open. A start that rules 1
 to 5 fixed is refused instead, naming the machine that dropped out.
 
-Placement is a policy in `shoal-schedule`, beside the queue's scheduler, under
-the same rule. It reads only a snapshot of the start and of each connected
-machine, never the hub's or a daemon's state. It ranks the machines with a
-reason each, so a start and an app can say why a space went where it did.
-The snapshot and the placement are protocol types in `shoal-protocol`: the
-hub sends the snapshot to an `external` placer, and a start's answer carries
-the reason. Only the policies live in `shoal-schedule`. The hub's log records every placement, under every policy: the machine it
-chose and why, and each machine it skipped and why. A machine skipped as
-`no_agent` names the agent the start asked for: that machine's daemon cannot
-find the agent's tool on its `PATH`, or its config turns the agent off. The
-capacity report does not say which. The start's report says the same, and
-the daemon that placed the start logs it. Shoal reports a missing agent tool only
-for a start that needs it, never as a standing list: a config shared across
-machines defines tools that some machines are not meant to have.
+Keep placement in `shoal-schedule` as a pure decision over the same
+snapshot an external placer sees. Return reasons for both selection and
+exclusion. Report missing tools only for starts that require them because
+shared configuration can name tools intentionally absent on a machine.
 
 ### The pool
 
@@ -2281,90 +1784,34 @@ runners poll for its labels.
 
 #### Waiting for a warmer seed
 
-Work that starts from its repository's seed waits a while for a machine
-whose seed is warmer: a CI job, and a start whose mode makes a new worktree
-without copying one. While a machine yet to bid fits the task and has room
-for it by its last report, with a seed delay a step shorter than every
-bidder's, the window stays open until the shortest seed delay among the
-bidders has passed since it opened. Waiting at most what going without the
-warmer seed costs, then going without it, never loses more than twice the
-best choice in hindsight, and needs no guess of when the warmer machine
-frees. A bidder that cannot tell its seed delay extends nothing, and a warm
-machine that is full is not waited for. The bidders hold their room while
-the window stays open.
+CI jobs and starts that create a worktree from a seed can wait for a
+better bid. Extend the window only for a compatible machine with room
+and a seed at least one step ahead of every bidder. Bound the wait by
+the shortest reported delay among bidders. Waiting longer would cost
+more than using the best available seed. Unknown delays cannot extend
+the window. [Queue replay](queue.md#pooled-work-across-machines) measures
+the trade-off.
 
-A [replay of several machines](queue.md#pooled-work-across-machines) measures
-this window and the seed delay stage against the work the machines recorded.
+A pending answer lets the call end while the bidder holds capacity and
+renews its bid on the next pass. Withdraw bids on link loss and reject
+late calls from that link. A reconnect needs a fresh bid. Stopping a
+pooled start releases the bidders' reservations.
 
-A bid's call waits at most two seconds for its answer. While the window
-stays open past that, the hub keeps the bid and answers that it is pending.
-The bidder keeps its claim and bids again on its next look at the pool, which
-replaces its bid in the window, and learns there whether the window granted
-the task.
+**Keep room for a possible grant.** A repeat bid returns an existing win.
+A lost reply, pending bid or claim from before restart can hide a grant.
+Even a new call that never left the machine permits release only if no
+earlier bid for that claim could still stand. Settle outstanding bids
+before taking fresh offers. Drop stale offers on a failed pool read so
+local work can proceed.
 
-A kept bid counts only while its claim holds room for the task. The hub
-judges only the bids of connected machines that take the task, and a kept
-bid whose machine no longer takes it loses. Once a machine's link ends, the
-bids that came on it are withdrawn, and a bid whose call outlived its link
-joins no window, so neither counts once the machine reconnects; a claim it
-keeps bids again on its new link. A machine may find its link gone before
-the hub does, so a bid call that never left it drops its claim only where
-no earlier bid of the claim may stand in a window: none the hub answered
-pending or left unanswered, counting each claim made before the daemon
-started as one that may. A claim that ends takes that knowledge with it, so
-a later claim of the same task starts with none. A machine that gives a job's claim back withdraws
-its bid for the job, and a hub whose role ends withdraws its own bids before
-it drops their claims. A start that `shoal stop` stops takes no bids: each of
-its bids loses, and its bidders free the room they hold.
+Only a won job raises seed priority. A [jobserver](queue.md#concurrency)
+reserves one job's room and grows locally after launch. Reserving the
+full estimate could strand work that can start now.
 
-A pooled offer raises no machine's seed build; only a won job does, as
-[Waiting commands](queue.md#waiting-commands) says. An idle machine still
-builds its seed when the default branch moves, last in its queue, so its
-seed delay stays near nothing.
-
-A job that runs under a [jobserver](queue.md#concurrency) bids at one job,
-as its machine's admission counts it, and its claim holds one job's room.
-Each machine's admission grows it locally once it runs. Bidding at its
-whole estimate would keep it in the pool while a machine could start it
-now, and the later stages of `balanced` already send it where the most
-memory is spare, which is where it grows most.
-
-A grant writes the record's grant as before, and every other bid of the window
-loses. A bid for a task the hub already granted the bidder wins again, so a
-bidder that lost the answer, or restarted with its claim at the bid, asks
-again to learn how its bid stands. A losing bid drops its claim and frees the
-room, and so does one that never reached the hub. Any other failed bid keeps
-its claim and asks again, since the hub may have granted it: room freed
-then could go to local work before the grant's task takes it.
-
-A machine settles its bids first in each look at the pool, so a bid the hub
-cannot hear frees its room while the hub stays out of reach. A look that
-fails drops the machine's offers, so admission bids for no task it could
-not read again, and local work goes on as with no hub. A machine in no network
-drops its bids, since no hub grants them. It drops its CI job claims too,
-since no hub takes them back: a job queued here stays in the queue as a job
-of its own, and one a crash left unqueued holds no room.
-
-`shoal queue start` on a pooled start or CI job grants it to the machine
-`--machine` names, or else to the one `balanced` ranks first, as a won bid,
-under the caller's `skip_queue` permission. Only a machine that takes the
-task counts: one that fits a start, or whose runner's reported labels cover
-a job's. A named machine that does not take it is refused, with the reason.
-The hub then has that machine record its grants at once, and start a job's
-entry at once too, whatever its limits. The machine gives a job back to the
-pool, saying why, where its runner no longer runs it, as when it turned the
-runner off or passed the job over since its last report. Where that machine is offline, the
-hub grants nothing, so the command fails and the task stays in the pool. A
-grant the machine does not confirm stands, since the machine may have
-recorded it: the machine records it as it next reads its grants, and the
-command says so.
-
-A job's command succeeds once the job starts on that machine, whichever of
-admission and the command starts it, so a runner that took its entry over
-meanwhile fails nothing. It answers with the job's space and number, which
-the job keeps while it runs. The caller's own daemon first checks that the
-caller's scope reaches a space the job's run is for, as its machine links
-them, and the hub checks it again through the spaces its tree holds.
+Forced grants require `skip_queue` and a compatible connected machine.
+Check job scope on the caller and hub. A missing confirmation leaves
+the grant intact because the winner may already have recorded it.
+A runner that can no longer take a job returns it to the pool.
 
 #### Recording a grant
 
@@ -2447,89 +1894,20 @@ machine, as it would without a pool.
 
 ### Capacity reports
 
-Each machine reports its capacity with its spaces, as
-[placement](../reference/network.md#placement) lists it. The daemon measures it
-every 15 seconds, and at once as a pause starts or ends or its registered
-repositories change. It also measures a second after an agent starts or ends, so
-a burst of starts and ends makes one measurement, and the hub places and
-offers pooled starts without waiting for the next 15 seconds. It sends a report when
-the capacity changes enough to place by. The hub places from the latest report,
-never a live query, and keeps it in memory alone.
+Capacity belongs to a live link. A connected machine without a report
+is undescribed. Allow time for its first report and surface measurement
+errors separately so missing data never looks like a missing agent.
+A previous measurement can survive a failed refresh.
 
-The report lists, for each of the machine's repositories, what a launch
-there starts under that repository's settings: the agents it can launch,
-its default agent, and its modes, each with its label, weight and the kind
-of space it starts. It lists the same for a launch outside a repository,
-under the global config. The machine works them out at each measurement, so
-an agent tool installed on the daemon's `PATH` or a mode added to a config
-shows in the next report. The report reads the settings as a launch does,
-with the mode and rule files beside the global config. The hub matches
-agents and modes by name alone:
-the machine that runs a start launches that name under its own definition.
+Report what local admission could start now. Unhealthy memory should
+not invite more work. Include repository origins, available modes and
+tools, seed delay and demand. Spare a machine when it alone serves a busy
+repository. Offline and at-risk peers cannot share lasting work.
 
-A machine's room is what its admission would start now: the heavy agents,
-and whether a light one. It follows the readings admission reads, so memory
-counts its working set, active page cache included.
-
-While its memory does not read [healthy](queue.md#memory-admission), a
-machine reports no room, even where its admission would still start a light
-agent. New work there would slow what already runs, so
-the hard rules send lasting work to another machine with room.
-
-A change in room sends a report at once. Spare memory sends one only once it
-moves by a gibibyte.
-
-A connected machine that has not reported yet is `undescribed`. Placement
-skips it as such, never as lacking the repository or the agent. A placement
-that meets one first waits 2 seconds for its report, as such a machine sends
-one soon after its link opens, then places without it.
-
-A machine that cannot measure its capacity, or cannot build or send the
-report that carries it, tells the hub why in a call of its own. Building a
-report reads the machine's whole state, so one broken record would otherwise
-keep the machine undescribed with nothing on the hub to say so. The hub keeps
-the reason in memory, beside the capacity, until a report with a capacity
-arrives on the same link, and `network ls` shows it. A machine that measured its
-capacity before keeps reporting that one, so a later failed measurement
-leaves it described and says nothing.
-
-The report also carries each repository's seed delay: how long until the
-machine's [seed](repositories.md#seed-builds) holds the default branch's tip
-under the current settings. It is nothing for a current seed, the rest of a
-seed build that runs, and a whole seed build for a seed behind, each build
-taking the median of the seed build's recent runs. A build that outlasts
-that median counts as finishing now. The delay is unknown for a repository
-without a seed, without a run of its seed build to estimate one, or whose
-tip's build failed, since no build comes until the branch or the settings
-change. A machine with two checkouts of one origin reports the shorter delay
-it can tell. A seed delay sends a report only once it moves by a minute, so a
-running build's countdown does not send one at each measurement, and a bid
-carries the delay as the machine measures it then.
-
-A machine also reports how long its runs take: per repository and run key,
-the median duration of its whole runs over the last 7 days. It leaves out
-runs the OOM killer hit, which ran short of memory rather than at the
-machine's speed. It sends the medians with a report when they changed.
-
-The hub derives each machine's speed per repository from these medians. It
-compares two machines only on the keys both ran, since machines run
-different jobs and commands. A machine's speed is the mean of its log ratios
-against each machine it shares keys with, so it stays relative to the
-machines that ran the same work. A machine that shares no key with another
-has no speed there. The hub compares only the connected machines, and leaves
-out medians under 10 seconds, whose startup outweighs their work.
-
-The capacity includes each repository's demand on the machine. Its busy time
-is how long its heavy agents ran and its CI jobs and commands took over the
-last week. Its agents' time comes from the journal's agent starts and ends,
-whose events name the mode that tells a heavy agent from a light one. Its
-waiting work is its heavy agents waiting in the queue now.
-
-From the reports, the hub reckons which repositories each machine alone
-serves: those no other connected machine that is not at risk has registered.
-The other machines then cannot take that work, so placement spares the
-machine for it. An offline machine takes no work, and a machine at risk takes
-no lasting work, so neither shares any.
+Compare speed only on jobs and commands both machines completed for
+the same repository. Ignore short medians dominated by startup. Average
+log ratios across peers with shared work and leave speed unknown when
+there is no comparison.
 
 ### Policies
 
@@ -2537,117 +1915,41 @@ no lasting work, so neither shares any.
 [configuration reference](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
 says.
 
-`balanced` places by the task's profile. Its lifetime is `lasting` or
-`disposable`: a `--disposable` start is disposable, and any other start is
-lasting. Its requirements are its repository, by origin, its mode and its
-agent tool. A hand-over, takeover or pause places a space by its own
-profile, and only on a machine whose mode of that name starts a space in its
-repository or without one as it is. Its kind may differ from its mode's, as
-for a chat a start without a branch began in `worker`.
+Resolve the requested mode, labels and agent against each machine's
+own report. A mode can have different weights on different machines.
+A mode without a repository uses global settings. Unresolved choices
+between several label matches count as heavy, as do CI jobs. During
+takeover or hand-over respect the existing space's repository context
+even when its kind differs from the mode's default.
 
-The start carries only what holds on every machine: its repository's
-origin, the mode and agent it names, the labels of its issue or PR as the
-forge gives them, and the kind of space its arguments call for. Each machine
-then resolves the rest from its report, as a launch there would: the named
-mode, else the one its labels select among the modes that start a fitting
-space, else the default mode; and the named agent, else its default agent.
-A machine where that mode or agent is missing fits the start no more than
-one without its repository, and placement skips it as `no_mode` or
-`no_agent`. A start made in a repository with an origin goes only to a
-machine that has the repository, whatever its mode: a launch sent to a
-machine without it carries the repository's tracked config, which may define
-the mode otherwise, and placement never clones. A mode without a repository
-starts under the global config alone, as [chats](chats.md) says, so that
-config's definition decides its weight and agent on every machine. Its
-repository's work is then not its own, so the stages below that read the
-start's repository read it only on the machines where it starts in it.
+`balanced` uses ordered stages. Each breaks ties left by earlier stages.
+Report the first decisive preference. Use the same ranking for
+[bidders](#bids).
 
-The start's weight is its mode's on each machine, so it can be light on one
-machine and heavy on another. Placement weighs the mode the start runs in, so
-a caller that picks the mode picks it before placement, among the mode names
-the fitting machines report, as
-[Settling a start](spaces.md#settling-a-start) says; the hub matches modes
-by name. Where the mode is still open, because the caller does not pick and
-its labels select several modes on a machine, placement takes the start as
-heavy there. A CI job is always heavy.
+1. Require a machine accepting work with the repository, mode, agent
+   and capacity for the task. Automatic placement never clones.
+   Lasting work avoids [risk](#at-risk). A healthy intermittent machine
+   can take it because packages and hand-over protect it.
+   If no eligible machine has room, a directly placed start stays on
+   the caller’s machine.
+2. Protect waiting work that only one machine can run.
+3. Prefer intermittent machines for disposable work to leave always-on
+   machines available.
+4. Prefer the caller for local inputs such as forks and checkpoints.
+5. Put light work where it interferes least with heavy work. Prefer
+   machines that run no heavy agents, then those without heavy waits
+   and with spare memory, then those with the shortest heavy queue.
+6. Account for recent demand from repositories only this machine serves.
+   Use ten-percent steps over a week so rare use has little effect.
+7. Prefer immediate heavy admission. A queue delay can erase a speed gain.
+8. Prefer shorter seed delays in minute steps. Unknown comes last.
+9. Favor faster machines for heavy work and save them on light work.
+   Treat unknown speed as average and use factors of 1.25 to damp noise.
+10. Break remaining heavy ties by spare memory and then fewer waiting
+    heavy agents.
 
-`balanced` ranks the machines by stages, each a function that yields a key
-and a reason. A later stage only orders the machines an earlier one ranks
-equal, so adding a preference adds a stage in its place. Each machine's reason
-names the first stage that prefers it, so a start can say why it went there.
-A stage that only ranks a machine later gives no reason; `network ls --json`
-shows what it read. The stages, in order:
-
-1. The hard rules. The machine must fit the start: not paused or away, with
-   its repository, its mode and its agent tool, and for a heavy start, heavy
-   agents to run, which a machine with `max_heavy_agents = 0` never runs.
-   Lasting work goes to a machine with room that is not
-   [at risk](#at-risk), since one at risk may go dark. Disposable work goes
-   to any connected machine with room, since nothing keeps it. Otherwise the
-   start stays on the caller's machine.
-
-   An `intermittent` machine that is not at risk takes lasting work on the
-   same terms as an `always_on` one. Its spaces' [packages](#packages-on-the-hub)
-   and the [hand-over](#hand-over) carry its work on when it goes, so keeping
-   lasting work off it would only leave it idle while other machines' queues
-   grow. Placement sets no condition on `keep_awake`: the machine stays awake
-   for its work only as its [power policy](power.md) keeps it awake for any
-   work. While the machine is there, Shoal never moves its work off on its
-   own.
-2. Work of another repository avoids a machine where heavy work of a
-   repository it alone serves waits now, while another machine fits. No other
-   machine can take the waiting work, so the start would only delay it.
-3. Disposable work prefers an `intermittent` machine, so the `always_on`
-   machines keep their room for lasting work. Lasting work ranks every
-   machine alike here.
-4. The caller's machine comes first for a start that uses something that
-   exists only there: a checkpoint it copies, a session it forks, a
-   `--base` that may hold unpushed work, or worktrees it reads.
-   Any other start skips this stage, since nothing ties it to the caller,
-   and rules 1 to 6 of [Placement](#placement) already fix the starts that
-   need one machine. It follows the lifetime stage, so disposable work
-   leaves an `always_on` caller for an `intermittent` machine.
-5. A light start goes where it takes the least from heavy agents, since
-   memory admission gives them the same memory: first to a machine that
-   runs no heavy agents, then to one where no heavy work waits, by spare
-   memory, then to the one where the least heavy work waits. A light agent
-   mostly waits on its model, so what it takes from heavy work matters more
-   than any later stage. A heavy start ranks every machine alike here.
-6. Work of another repository ranks a machine later the more the
-   repositories it alone serves kept it busy over the last week, by steps of
-   10% of the week. A share below the first step costs nothing, so a rarely
-   used repository leaves its machine ranked as usual. The window and the
-   step are fixed values, not settings.
-7. A heavy start avoids a machine where it would wait: one where at least as
-   many heavy agents wait as its admission would start now, since they take
-   the free slots ahead of it. Starting now on a slower machine beats
-   waiting on a faster one: the wait can outlast what the speed saves. A
-   light start needs no slot, so this stage ranks every machine alike for
-   it.
-8. Work that starts from its repository's seed, a CI job or a start whose
-   mode makes a new worktree without copying one, goes first where its
-   [seed delay](#capacity-reports) is shortest, in steps of a minute, and
-   last where the machine cannot tell it. A machine where the work starts
-   from no seed ranks as one whose seed is current. A seed build costs more
-   than speed or spare memory save, so this stage comes before them.
-9. A heavy start prefers the machine fastest at its repository, and a light
-   start, among machines with as much room, the slowest, which keeps the
-   fast machines free. A machine without a speed there ranks as an average
-   one, not a slow one. Speeds rank in steps of a factor of 1.25 from the
-   average, so a machine less than 1.25 times faster or slower ranks as
-   average, and the noise of medians leaves a heavy start's choice to room.
-10. A heavy start goes where the most memory is spare, then where the least
-    heavy work waits.
-
-`balanced` never clones a repository onto a machine; that stays with
-`--machine`.
-
-`balanced`'s stages also rank the bidders for a pooled start or CI job, as
-[Bids](#bids) says.
-
-`external` lets an app on the hub's machine take the decision over, registered
-as the placer. A start waits for it only briefly, and otherwise places by
-`balanced`, so a slow or absent app never holds starts up.
+An [external placer](../reference/network.md#external-placement) gets a
+bounded wait. Fall back to `balanced` if it cannot supply a valid choice.
 
 ## Claims
 

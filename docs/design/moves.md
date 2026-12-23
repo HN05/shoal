@@ -1,50 +1,32 @@
 # Moves
 
-This file covers moving spaces to another machine, or through a file, as
-packages. [Moving spaces](../reference/move.md) says what `shoal move` and
-`shoal restore --from` do; this file gives the reasons.
+A move transfers a space's identity. The source stops its agents so two
+workspaces cannot push the same branch and two chat sessions cannot
+continue independently under one ID. A [copy](#copies) gets a new ID.
+See [Moving spaces](../reference/move.md) for commands and recovery steps.
 
 ## A removal there, a restore here
 
-A move ends a space on one machine and continues it on another. The package
-holds the space's removal record, its agents' sessions and the sessions'
-files. The import records the space as removed, then restores it as
-`shoal restore` does. So importing is a form of `shoal restore`, which
-`--from` names.
+Package the removal record and session files so the destination can use
+the normal restore path. Keep a recovery record when delivery fails.
+The point at which the source can finish removal depends on the evidence
+available to it.
 
-The restore keeps the space's ID. By default it opens the space below its
-recorded parent when the importing machine or its hub knows that parent.
+| Destination | Evidence | Uncertain outcome |
+| --- | --- | --- |
+| File or stream | Package written | A reader may already have imported it |
+| SSH | Remote import succeeded | Keep agents stopped until the user checks |
+| Joined machine | Hub accepted the destination's claim | Settle the move ticket with the hub |
 
-When the caller [chooses a parent](spaces.md#restoring-a-space), the import
-checks that parent against the destination repository before recording any
-space. It records the chosen parent for the package's top space so a retry
-keeps that choice. The other spaces keep their links within the package.
+Record parent IDs so a tree survives renumbering. Validate an explicit
+[parent](spaces.md#restoring-a-space) against the destination repository
+before recording anything. Persist the choice for retries. Otherwise
+keep the top space's parent if available and fall back to space 0.
+Children keep their links within the package.
 
-A package names each space's parent by ID, as it was when the space left.
-Space IDs are unique across Shoal networks, and space 0 has one ID
-everywhere, so the spaces below the top space find their parents in the
-package. When the recorded parent is unknown on another network or while
-the hub is offline, the default import opens the top space below space 0.
-
-Workspaces and chats move through one path. Export, copy, move and restore
-differ by kind only in a workspace's worktree step: its checkpoint and its
-branch.
-
-### Why a move ends the space
-
-A move ends the space where it was, rather than copying it. That keeps one
-workspace per branch, so two agents never push the branch or watch its PRs.
-The source keeps the removal record, so the space stays restorable there when
-the transfer fails.
-
-Moving a chat ends it too, stopping its agent. A session that kept growing here
-would fork from the one that continues there.
-
-A space already removed exports from its removal record, a chat's as a
-workspace's. The record stays, so the space stays restorable here.
-A move between joined machines carries verified completion with the record.
-Once the destination claims the record, the source forgets its completion.
-Restoring the space on the destination clears that evidence.
+An already removed space travels from its record. Between joined machines
+the source gives up verified completion only after the destination claims
+the record. Restoring clears that evidence.
 
 ## What a package carries
 
@@ -61,20 +43,14 @@ A copy gets new space IDs and needs no such ordering.
 
 ### The spaces below
 
-Removing a space takes the spaces below it, whatever their kind. So its
-package carries them. One walk down the parent links gives them parents
-first.
-Each then opens below its parent again.
+Package descendants in parent order so each parent exists when its
+children open. File and SSH exports reparent children left behind and
+preserve any branch they build on.
 
-`--no-recursive` leaves the spaces below here instead, so they keep running as
-they were. With `-o` or `--ssh`, each moves up one level through the tree's
-parent link. The removal keeps the branch a staying workspace builds on.
-
-`--machine` leaves the spaces below by default. The moved space keeps its ID on
-the other machine, so the hub routes their events there. They need no new
-parent. The removal here would take them along, so they are detached while it
-runs. Its record holds them until they are linked again. A daemon restart
-during the removal finishes linking them.
+Joined machines can keep parent links across a move because the hub
+routes events by ID. Detach children left behind during removal so they
+survive it. Record which links to restore so a restart can finish the
+job.
 
 ### A workspace
 
@@ -87,9 +63,9 @@ The bundle leaves out the commits of the default remote's default branch. That
 branch only advances, so the importer fetches it when it lacks the commit the
 bundle builds on.
 
-An import finds the repository by its origin. It registers an origin no
-registered repository has as a clone, as `shoal start --machine` does. So a
-package needs nothing set up before it arrives.
+Match repositories by origin. A user import or a move between joined
+machines can clone a missing repository. A [scoped import](../reference/move.md#who-moves-spaces)
+can use only the caller's own repository and cannot clone.
 
 ### The format
 
@@ -112,35 +88,13 @@ machine.
 A copy of an earlier checkpoint carries sessions newer than its files. The
 export, the import and the forked agents are each told so.
 
-## One command for every destination
-
-`shoal move` is one command whose destination is a flag: `-o`, `--ssh` or
-`--machine`. The space selection, `--keep`, `--checkpoint` and `--recursive`
-mean the same for every destination. A new destination is one more flag.
-
-Each destination sets whether the spaces below go by default. Every
-destination accepts both `--recursive` and `--no-recursive`.
-
-Without a destination, a terminal asks for one. A joined machine comes first
-while another one is online, since the hub needs nothing set up between the
-machines. Without a terminal, the move is refused. So an archive reaches
-standard output only through `-o -`.
-
-A move always names its machine. A placement policy chooses where a new space
-starts, never a move's destination. Deciding when and where to move work
-belongs to a caller outside the core.
-
 ## The move operation
 
-A move runs in the daemon as an operation the command follows, as creation,
-`pr open` and merge do. So a move finishes even after the terminal that
-started it closes. Every destination takes this one path, and only the
-delivery differs.
-
-The move's worker checks the spaces as a batch does. For each space, the
-daemon stops its agents, saving their sessions, and writes the package. The
-worker delivers the package. The daemon ends the spaces here once their
-destination has it.
+The caller chooses the destination for an explicit move. A daemon
+[operation](daemon.md#operations) owns the transfer so
+closing the terminal does not abandon stopped agents. The daemon checks
+the batch, saves sessions, packs the spaces and finishes removal when
+[delivery](#delivery) commits.
 
 ### Consent
 
@@ -169,217 +123,108 @@ hears why.
 
 ### Agents during a move
 
-The record names every space the move takes: its own and those it carries.
-While it stands, no agent of those spaces starts here. The agent queue keeps
-their waiting entries, held back by the move, and an agent's registration is
-refused. The move's stop
-leaves their queued launches in the queue, so a move that fails starts them
-here as before. The package carries the launch of each space's agent that
-had yet to start, as a [removal record](../reference/removal.md#removal-records)
-keeps it, and the destination's restore keeps it as the record says. A copy
-carries none, since the original still starts it.
+Block registration and queue admission for every included space while
+the move record exists. Keep pending launches so a definite failure can
+restore them locally. A copy leaves launches with the original.
 
-The launch keeps its priority, forge blockers and blocking space IDs.
-A move can leave the network, so a launch waiting on a space stays failed
-for `shoal resume`. A [hand-over](hub.md#hand-over) stays on the same network
-and resumes that wait automatically. Only the original queue can follow a
-queue entry that has no space ID.
+A packaged launch keeps priority, forge blockers and blocking space IDs.
+Moves can cross networks, so a launch waiting on a space arrives failed
+for `shoal resume` to check. A [hand-over](hub.md#hand-over) stays in the
+network and can restore that wait automatically. Only the original
+queue can follow an entry without a space ID.
 
-A launch that stays here and waits for a space a move takes, or for the
-agent queued there, would see its wait clear as if the space were removed.
-A move other than a copy refuses that before anything stops, naming each
-wait, since a queue cannot yet wait for a space on another machine
-([#4344](https://git.henriknordvik.com/HN05/shoal/issues/4344)). A move that
-waits for its caller's turn to end checks again when it starts, and a
-refusal then reaches the caller's agent. The move checks again in the write
-that records the spaces it takes, after which the queue refuses a new wait
-for them, so no wait queued meanwhile slips through.
+A local launch waiting on work that moves could mistake departure for
+completion. Check for these waits before stopping agents, again after
+waiting for the caller's turn and in the transaction recording the move.
+Then reject new waits until the move ends. Copies leave the dependency
+intact.
 
 ### Attaches during a move
 
-A move stops the agents of the spaces it takes, which ends the sessions an
-attach shows. The attach asks the daemon what takes the agent elsewhere, as
-after a conversion. A new attach to a space a move takes asks the same before
-it wakes the agent, and waits the same way. While a move record takes the space, the attach waits
-without starting the agent's restore, which the queue holds back. Once the
-hub lists the space on another machine, the attach follows it there through
-the hub, as an attach to another machine's session does. A move that fails
-leaves the space here with its agents' restores queued. An attach that saw
-the move starts one of them at once. The hub lists a space only once its
-machine reports it, so an attach that finds the space neither here nor at the
-hub waits briefly before it ends with the command to run where the space went.
+Both existing and new attaches wait while the move holds back local
+restore. Follow the space by ID if the hub lists a new owner. If the
+source queues a restore after failure, an attach can start it immediately.
+Allow time for a new owner to report before giving the user the command
+to run on the destination.
 
 ### Recovery
 
-Each side of a move records its part as one state, before the effect that its
-step starts on another machine. A failure then leaves each side in a state
-that says what may have happened, and the daemon finishes the move from there
-instead of guessing. [The spec](#the-spec) models the three sides together.
+Persist each transition before its external effect. A lost reply can hide
+a successful import. Use the move record under the daemon run’s exclusive
+claim to decide which steps can safely run again.
 
 #### The source
 
-The daemon records each space's move as an operation of the spaces'
-operations kind before any agent stops. Its record holds the destination,
-the move's ticket and the stopped work the spaces saved, and once the package
-is written, its checkpoints. A record of its own names each space the move
-takes, and goes with the move. Other records name the spaces below that a
-move to a joined machine leaves here to link again. Its state is one of:
+Record the destination's permanent identity, a fresh ticket and the spaces
+involved before stopping agents. Save stopped work and checkpoints as
+packing advances. From packing onward block label edits to spaces and
+worktrees because the package would lose later edits.
 
-- `waiting`: the move waits for the turn of the agent that asked for it, and
-  nothing has stopped.
-- `packing`: the agents stop and the package is written. Nothing has left
-  this machine.
-- `delivering`: the package goes to its destination, which may import it.
-- `settling`: whether a joined machine claimed the space is unknown until the
-  hub settles the move.
-- `delivered`: the destination has the package, so the spaces end here.
+| Recorded state | Recovery |
+| --- | --- |
+| `waiting` | Wait for the requesting agent's turn to end. |
+| `packing` | Pack again. If a reader holds the package, wait for it or keep the space here on expiry. |
+| `delivering` | For a joined destination, settle with the hub. After uncertain SSH or stream delivery, leave agents stopped. |
+| `settling` | Keep agents stopped and ask the hub again. |
+| `delivered` | Finish local removal. |
 
-From packing until the move ends, the source refuses label edits on each
-space the move takes and on its worktree. An edit after packing would
-disappear when the source removes the space and the destination restores
-the earlier labels.
-
-The move ends from any state. Its spaces end here, or stay here with their
-agents' restores queued, or, when the destination may have them, stay with
-their agents stopped.
-
-A [claim](daemon.md#claims) of the daemon run carries out each step. The
-daemon checks the exclusive claim against the spaces in the worker's
-order. In the same write it records the claim on existing moves and the
-worker ID on a move that waited for a turn. A worker that starts after a
-turn or finishes an interrupted move requires a matching order. A failed
-start leaves any replacement order in place. The daemon holds the claim
-until the worker and each step it asked for end. A read of a package Shoal
-holds for its reader, and the end that the command or machine that read it
-asks for, each wait for and run under a claim the daemon takes for the
-step. Startup releases the claims of earlier runs,
-and the daemon finishes each move that no claim carries from its state, in a
-worker of its own. It takes the move's claim before it reads that state:
-
-- A waiting move starts once the agent's turn ended.
-- A move that packs packs again. One whose package waits for the joined
-  machine or the command that reads it waits as long as Shoal holds the
-  package for that reader, then stays here.
-- A move that delivers over SSH, or to what read its package, leaves the
-  agents stopped on both machines, since the import may have happened, as a
-  dropped connection does.
-- A move that delivers to a joined machine, or settles, asks the hub.
-- A delivered move ends the spaces here.
-
-A worker that outlives a daemon restart carries no claim of the new run, so
-the daemon finishes its move as any other, and refuses each step the old
-worker asks for. Each step names its move's ticket, which the worker chose
-when it recorded the move. So does a reader's read of a held package, and
-its giving the move back. Each checks the ticket again once it holds the
-move's claim. So a step that waited, or that the old worker still asks for,
-finds its own move where the new run left it, and never acts on a later move
-of the space.
+Take the daemon run's exclusive [claim](daemon.md#claims) before reading
+the step. Check the worker order and ticket under that claim, including
+when a reader takes or returns a held package. Startup releases earlier
+runs' claims. A surviving worker or delayed reader must never act on a
+later move of the same space.
 
 #### The destination
 
-The destination records, with the space's removal record, that its import
-claims the space with the move's ticket, before it claims it at the hub. It
-holds the record's claim until the hub answers, so no restore or move of the
-record runs meanwhile. The operation ends once the claim stands, and goes with
-the record when the hub refuses it. When the claim's answer never came, both stay. A restore of the
-record then claims the space again with the ticket first, so the hub's answer
-says what the first claim did.
+Record the imported removal record and pending ticket together before
+claiming the space. Exclude competing moves and restores during the call.
+Discard the imported record on refusal. After acceptance keep it even
+if setup fails. If the answer is lost, retain both records so restore
+repeats the claim with the same ticket before opening the space.
 
 #### The hub
 
-The hub records each ticket's outcome as an operation of its own: claimed,
-once the destination claimed the space with it, or fenced, once the source
-settled the move before any such claim. A claim repeated with a claimed ticket
-stands, and a claim with a fenced one is refused. A settle reads the ticket's
-outcome before it fences it. The hub keeps each outcome for 30 days, far
-longer than an import takes.
+Settle each space separately, even when several share a ticket.
+Check the recorded outcome, claims and owners. A space
+reported as moved away no longer belongs to that machine. If the
+destination has yet to claim it, fence the ticket before releasing the
+source. Otherwise a delayed import could succeed after local recovery.
+The hub keeps outcomes for 30 days. Repeating a claimed ticket succeeds
+and a fenced ticket always fails while retained.
 
 #### The spec
 
-`crates/shoal-spaces/specs/moves.qnt` models one move of a space between
-joined machines: the three sides' states, the claims that carry the source's
-steps, a lost answer, a restart and a restore on either side. Its invariants
-say that the space's agent never runs on both machines, that the space is
-never lost, and that neither side ends or opens it before the hub records
-the destination's claim. A scenario covers each failure a review found in
-the moves before their states were recorded. The spaces spec imports the
-move's states and decisions from it.
+[moves.qnt](../../crates/shoal-spaces/specs/moves.qnt) checks all three
+parties across lost replies, restarts and competing restores. The agent
+must never run on both machines. The space must remain recoverable and
+neither side may commit the transfer before the claim.
 
 ## Delivery
 
 ### To a file
 
-`-o <file>` has the daemon write the package. `-o -` hands the package to the
-command instead. Shoal holds the package for the command as for a joined
-machine that reads it, and the command ends the spaces once it has copied it.
-
-`-o` writes where the command runs. When another joined machine has the space,
-or keeps its removal record, that machine only packs it. It holds the package
-for the command's machine to read through the hub.
-
-Export and import move work through any byte stream. The user runs both
-halves and chooses their order.
+The daemon writes a file on the caller's machine. For standard output
+or a remote source, hold the package for its reader until it reports the
+result. Writing a stream proves nothing about a downstream import.
 
 ### Over SSH
 
-`--ssh` pipes the package into `shoal --json restore --from -` over `ssh`. So
-the other side stays a plain command. `ssh` runs in batch mode, so the host
-must take a key that works without a prompt, as Git's fetches need.
-
-The move first checks that Shoal answers there. It ends a space here only once
-the import there succeeded, since a chat keeps no record once it ends:
-
-- When the import failed before it recorded anything, the agents' restores are
-  queued here, and no file is kept.
-- When the import may have recorded the space, the agents stay stopped here. So
-  the space's agents never run on both machines.
-
-A space can fail to end here after its import, such as a workspace that changed
-since its export. Shoal checks again once the space's removal hooks have run.
-The space then stays, existing on both machines, rather than losing the newer
-work.
+Check remote Shoal before stopping work. Batch SSH streams the package
+to the ordinary import command. A definite refusal before recording the
+space lets the source queue restores. A disconnect can hide a successful
+import. Check the worktree again after removal hooks even on success,
+since those hooks can change files after export.
 
 ### To a joined machine
 
-`--machine` streams the package to the other machine's daemon, over a duplex
-stream of the hub's links. That daemon pipes it into
-`shoal internal import-moved`, the same restore path. So that side too is a
-plain command.
+Wait until the hub lists the parent or abort and restore locally. A
+recently created parent could otherwise disappear on import. The hub
+streams the package to the destination, which follows the
+[ticket protocol](#recovery) to [claim ownership](hub.md#one-machine-per-space).
 
-The destination's claim of the space at the hub commits the move. The
-destination records the space as removed, then claims it. A refused claim
-forgets the record. Once the claim stands, the record stays there for
-`shoal restore` whatever fails after it. [One machine per
-space](hub.md#one-machine-per-space) says how the hub keeps that claim.
-
-The daemon queues a `space_moved` alert for each space the move's import
-claimed as the space opens, before the import queues its agent's restore. The
-restore's command resolves with the alert waiting, so the agent's first prompt
-says where the space moved. The daemon keeps the move's source machine only
-while the import runs, so a space that `shoal restore` opens later is not
-told. A copy's agents are not told, since the originals run on.
-
-The source sends the package only once the hub lists the space's parent, as a
-start there waits for it. The destination drops a parent it finds neither
-there nor at the hub, so a parent created just before would otherwise be lost.
-When the hub does not list the parent in time, the space stays here, its
-agents restored.
-
-The daemon resolves the machine a move names to its ID when it takes the
-move, and records that ID. Each later step, delivering and settling alike,
-goes to that machine, though another one come to have its name.
-
-Each recorded move holds a ticket, which its destination's claims carry. A
-source may fail to learn whether the destination claimed the space. It then
-records the move as settling and asks the hub to settle it. The hub answers
-from the ticket's outcome, or else from its claims and owners. An owner that
-last reported the space moved away has it no longer. When the destination
-has not claimed the space, the hub fences the ticket and refuses its later
-claims. So an import still running there cannot take the space
-after its source restored it.
-
-While the hub cannot be asked, the source keeps the agents stopped and asks
-again instead of guessing. So the agents never run on both machines.
+Queue the move alert before agent restoration so the first prompt names
+the source. Only the initial import knows that source. Copies and later
+restores get no such alert.
 
 #### Removed spaces
 
@@ -399,32 +244,15 @@ record a later move brought back here stays.
 
 ## The import
 
-The daemon reads a package itself, from a file or from the bytes a client
-streams on its connection. It checks the package whole before it records
-anything. So every import takes one path, whether a terminal, another daemon
-or the hub delivers it.
-
-The daemon records every space the package carries along with the package's
-own space, and opens its own. The caller opens the rest in order, each after
-the space above it.
-
-An import resumes the agents of every space it opens, a chat's as a
-workspace's, unless `--no-resume` leaves them stopped. It does so over SSH as
-from a file, so a move behaves the same whatever carries it.
-
-The built-in Codex resume commands pass `--cd .` so Codex uses the directory
-where Shoal starts it. The session may still name a directory on the source
-machine.
+Validate the entire package before recording any space. Record all spaces,
+open the root and let the caller open descendants in parent order. Use
+the destination directory when resuming an agent because its stored
+session can still refer to paths on the source.
 
 ### Chats
 
-The import starts a chat through the chat launch, in its mode, with the
-agent's resume arguments. The chat opens in the repository's checkout, or in
-the importing machine's `root_dir` without a repository. It reads no worktree
-there, as [Readers](spaces.md#readers) says.
-
-The chat takes a free name, since its own may be taken there. It starts in the
-background when no terminal attends the import, as queued agents start.
+Launch a chat in its mode under a free name in the repository checkout
+or `root_dir`. [Reader access](spaces.md#readers) stays on the source.
 
 ## Sessions
 

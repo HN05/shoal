@@ -1,7 +1,16 @@
 # Network
 
-This file says what the `network` commands do and how the machines of a
-network work together. [Hub](../design/hub.md) gives the reasons.
+Choose one machine as the hub and [join the others](#pair-and-join).
+Each machine runs its own work. The hub routes commands and chooses
+where new work starts.
+
+| Task | Where to look |
+| --- | --- |
+| Check connectivity or change membership | [List, rename, revoke and leave](#list-rename-revoke-and-leave) |
+| Fix a version mismatch | [Follow the hub's version](#follow-the-hubs-version) |
+| Share settings or checkouts | [Shared config](#shared-config) and [shared repositories](#shared-repositories) |
+| Run work elsewhere | [Start](#start-on-another-machine), [placement](#placement) or [move](move.md) |
+| Recover work | [Offline requests](#requests-for-an-offline-machine), [takeover](#take-over-a-space-from-an-offline-machine) and [diverging copies](#retire-a-copy) |
 
 ## Inspect one machine
 
@@ -88,10 +97,6 @@ same tailnet on both machines.
    `pair` printed, including the quotes. The code admits one machine
    within ten minutes. If it expires, run `shoal network pair` again on desk.
 
-   ```sh
-   shoal network join 'https://desk.example.ts.net/pair#code=<secret>&key=<fingerprint>'
-   ```
-
 ### Check the connection
 
 **On desk**, list the machines after either join.
@@ -141,20 +146,16 @@ You can also run `shoal network pair` on any joined machine. The code is
 the whole quoted URL, including the hub's key fingerprint and a secret.
 `pair` warns when the URL uses `http://` to reach another machine.
 
-The hub and every member hold a key pair of their own, which pairing
-exchanges. Each link opens with both sides signing what the other sent. That
-includes a key exchange, whose keys then encrypt and authenticate every frame.
-A joiner proves its pairing code without sending it. So nothing between the
-two sides, a proxy included, can pose as either side or use a code it saw. Nor
-can it read, change, add or replay a frame.
+Treat the entire pairing URL as a secret. Shoal authenticates and
+encrypts the [link](../design/hub.md#the-link) independently of the proxy.
+The joiner proves it knows the code without sending the secret.
 
 ## Install Shoal from the hub
 
-`network pair` also prints a line to run on a computer without Shoal:
-
-```sh
-curl -fsSL <hub url>/install | sh -s -- '<code>'
-```
+On a computer without Shoal, run the install command printed by
+`shoal network pair`. Check that the script URL belongs to your trusted
+hub before running it. Keep the command private because it includes the
+pairing code.
 
 The hub's listener serves that script. The script downloads exactly the hub's
 version for the platform from its GitHub release. It checks the download as
@@ -171,23 +172,14 @@ and their logins. A machine clones a repository once a start there needs it.
 
 ## List, rename, revoke and leave
 
-```sh
-shoal network ls --devices             # The clients that reach Shoal through a gateway, with their devices
-shoal network revoke <machine>         # By the number or name network ls shows
-shoal network revoke <device or client>   # By a device's ID, or a client's origin or app ID
-shoal network revoke --devices --all   # Every device
-shoal network rename <machine> <name>  # Selected as revoke selects it
-shoal network leave
-```
+Run `shoal network ls` on any member to see machine numbers, names,
+versions, last contact, [availability](#availability) and
+[update progress](#update-the-hub). Use `--json` for permanent IDs and
+[placement data](#placement). Use `--devices` to inspect [clients and
+devices](#devices).
 
-The hub gives each machine an ID and a number at pairing. The
-number is the smallest one free, as a space's is. `shoal network ls` lists them
-with their number, name, Shoal version, stage in the hub's
-[rollout](#update-the-hub) and when each was last seen. For
-each machine, it shows its [availability](#availability). For a connected
-machine, it also shows what it last reported for [placement](#placement),
-with the agents it can launch, `capacity` in `--json`, and its speed at each
-repository, `speeds` in `--json`. Anyone lists the members.
+To rename machine 2, run `shoal network rename m2 travel`. To remove its
+access, run `shoal network revoke m2`. Check the number first.
 
 A connected machine that has not reported its capacity takes no placed work,
 and `network ls` shows it as `undescribed`, without `capacity` in `--json`. When
@@ -197,34 +189,21 @@ as `could not report its spaces: approval request s8/ap1 has an invalid
 record`, until a report with its capacity gets through. `--json` gives it as
 `unreported`: what `failed`, `measure` or `report`, and the `error`.
 
-`shoal network revoke` revokes a machine by the number or name `network ls`
-shows, or by the ID `--json` gives. It also revokes a device or a client, as
-[Devices](#devices) says. Without a name, it picks among the machines on a
-terminal.
-`shoal network rename <machine> <name>` renames a machine, selected
-the same way: the hub's own machine or a joined one. It runs on the hub or any joined machine. A name is at most
-40 characters, takes a shape a join takes, and is neither a member's ID nor
-another member's name. `network ls` and every selector take the new name at
-once. A joined machine learns it at once while connected, and otherwise when it
-next connects.
+Use the number, name or ID from the listing. With no value, `--machine`
+selects this machine even outside a network. Put it last or before
+another flag so it cannot consume the next argument.
 
-A setting whose `on` names the renamed machine by its old name no longer
-resolves, and one that names it by ID still does. `network rename` leaves config
-as it is. It lists the settings the hub saw other machines fetch from the
-renamed one, with the machine that asked, so you can update their `on`.
-`shoal network leave` revokes this machine's own credential. When it cannot
-reach the hub, it names what to revoke on the hub instead.
+Rename from any member, including the hub. Choose a unique name of at
+most 40 characters that meets the [join rules](#the-hub-and-its-members)
+and differs from member IDs. Selectors change immediately. Offline
+members learn the name on reconnect. Update settings whose `on` uses
+the old name. The command lists known consumers but leaves config alone.
+IDs survive renames.
 
-A revoked or departed member keeps its number for seven days, and `network ls`
-lists it as revoked until then. The hub gives the number to a new member only
-after that, so a number you saw lately never names another machine.
-
-Every option that names a machine takes its number, as well as its
-name or ID, such as `--machine 2`. A selector made only of digits is always a
-number. `--machine` without a value names this machine, on a machine in no
-network too. Since the flag may then take the next word as its value, write it
-last or before another flag. Lists name each machine by its number and name. `shoal status` on a
-joined machine shows its own.
+Use `shoal network leave` to revoke this machine's credential. If the
+hub is unreachable, follow the command's instructions to revoke on the
+hub. Revoked members remain listed and reserve their numbers for seven
+days. Rejoining creates a new membership.
 
 ## Devices
 
@@ -277,19 +256,15 @@ goes dark again 15 minutes after its last proof.
 
 ## Update the hub
 
-The hub rolls each new release out to the network. A rollout starts from
-`shoal update` on the hub or on any machine joined to it, from the hub's
-hourly [automatic update](install.md#automatic-updates), or once
-`brew upgrade hn05/tap/shoal` replaced the binary of a hub that Homebrew
-installed. A joined machine never starts one. `--version` names the hub's
-release, older or newer, with the checks
-[`shoal update`](install.md#update-a-downloaded-binary) makes. The
-[`daemon` permission](modes.md#permitted-actions) governs `shoal update`.
+Run `shoal update` on the hub or a connected member. The hub coordinates
+the rollout. Its [automatic update](install.md#automatic-updates) or a
+Homebrew upgrade on the hub can also start one. The
+[`daemon` permission](modes.md#permitted-actions) applies.
 
-`shoal update` returns once the hub recorded the rollout. It prints the
-release and each machine's stage, which `--json` gives as `rollout`. A
-request for the release the hub runs ends a stage under way, and one for
-another release replaces its target and stages again.
+**The command returns when the rollout is recorded.** Follow progress
+with `shoal network ls`. During staging, requesting the current release
+cancels the rollout. Naming a different target with `--version` restarts
+staging.
 
 ### The stage
 
@@ -318,27 +293,15 @@ shows the rollout and each machine's stage.
 
 ### The switch
 
-Once the stage ends, the hub installs the release it staged, and its managed
-daemon restarts on it once idle, with agents running through the restart;
-`shoal update` says when a foreground daemon needs a restart. Just before it
-restarts, the hub tells each connected machine that staged the release to
-switch. That machine installs its copy and restarts on it once idle too, so
-the machines come back together. A machine whose work in progress holds its
-restart stays off the hub only until that work ends, and the 10-minute alert
-names the work. No machine counts as gone dark, and none is taken over, for
-the switch's restarts.
+The hub installs first. As it restarts, it tells connected members
+that staged the release to switch. Managed daemons restart when idle.
+An alert names work holding up a restart after ten minutes. Follow the
+printed instructions for foreground daemons.
 
-A machine that missed the switch follows the hub's version once the hub
-refuses it, as [Follow the hub's version](#follow-the-hubs-version) says.
-
-After the switch, `shoal network ls` shows `runs it` for each machine that
-came back on the release. The rollout ends once every machine that follows
-does, or after 30 minutes, when the hub's alert about a machine it still
-refuses takes over.
-
-A machine the hub refuses for running another release cannot reach the hub.
-There, `shoal update` installs the hub's release, as following it does, or
-the one `--version` names, and says when the hub still refuses that one.
+Look for `runs it` in `shoal network ls`. Tracking ends when all
+following machines return or after 30 minutes. A machine that missed
+the switch can [catch up](#follow-the-hubs-version). On a machine
+refused for its version, `shoal update` updates that machine locally.
 
 ## Follow the hub's version
 
@@ -591,41 +554,19 @@ duplicate then shows as a conflict once both machines report it.
 
 ## Commands for another machine's space
 
-A command for a space another machine of the network owns works from any of
-them.
-The daemon that receives it forwards it through the hub to the space's
-machine. That machine decides it as it decides its own callers' requests.
-This covers every command that reads or changes a space's state. It also
-covers following an agent's session and reading an attached file, whose bytes
-come back as that machine reads them.
+Run space commands on any member. The hub routes them to the owner,
+which checks your identity and permissions. Agents retain their scope.
+For actions set to `propose`, repeat the command after
+[approval](approvals.md) on the requesting machine.
 
-Your terminal's commands go as yours. A space's processes'
-commands go with that space's scope and permissions, which its machine vouches
-for. An agent can act on the spaces below its own on every machine. When a
-permission sets an action to `propose`, the agent's machine asks its
-coordinator or the user for [approval](approvals.md). Once approved, the
-agent repeats the command. For example, a coordinator with
-`user_holds = "propose"` can retry `shoal rm` to remove a child the user
-holds on another machine.
+You can follow sessions and read attached files remotely. File listings
+name the host instead of giving a local path. Use `shoal files add` to
+transfer files. Messages with local attachments, lease changes, demo
+starts, agent hooks and `resume --focus` or `resume --execution` require
+the appropriate machine.
 
-An attached file stays on the machine that keeps its copy. On any other
-machine, a record of it in `shoal files`, an alert or a thread names that
-machine where it would give the copy's path.
-
-The link carries such answers as byte streams beside its other traffic. Each
-stream is held to what its reader has taken, so a reader that falls behind
-holds up nothing else.
-
-A machine that received a request but did not answer it in time fails the
-command. The error says the request may go on there, which the
-space's status line and log show.
-
-A command that needs the machine it runs on is refused for a space elsewhere,
-naming its machine. Such commands acquire and release leases, start a demo,
-send a message or post with attached files, which the other machine cannot
-read, or run an agent's hooks. `shoal files add` instead sends the files to
-the space's machine.
-`resume` with `--focus` or `--execution` is refused the same way.
+**Check the space's status and log before retrying a timeout.** A
+request that reached the owner may still finish after the command fails.
 
 ## Paste images through an attach
 
@@ -774,198 +715,69 @@ copy's new branch there starts at that HEAD, with the files unsaved.
 
 ## Placement
 
-A start without `--machine` goes where the hub's
-[`[machine.hub] placement`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-policy puts it. The start then continues there as a start with `--machine`
-and the same options does. That includes a start without `--here` whose
-agent would run in your terminal, or in a place beside it. It waits in that
-machine's queue unless it would skip the queue on your machine, as a start
-that opens focused does. One that skips it starts on
-that machine at once, and your terminal attaches to it, as `--here` with
-`--machine` does. One that queues reports its machine and queue position and
-returns, as a background start does; `shoal attach` reaches its agent once
-it starts.
+Use `--machine` to choose a destination. Otherwise Shoal first checks
+whether the work needs a particular machine.
 
-A start stays on your machine when it needs your machine:
+- Existing spaces, including starts with `--in` and workspaces reopened
+  by branch or issue, run on their owner. Reading a worktree or copying
+  its live files also points to its owner.
+- Local paths, repository setup and agents that need your terminal
+  stay here. A session fork or checkpoint can travel.
+- Conflicting requirements fail. [Move a space](move.md) to bring the
+  worktrees together.
 
-- it takes `--in` or `--path`, or sets up a repository;
-- it reopens a workspace of yours on its branch or issue;
-- it needs a repository your machine lacks, or one without an origin; a
-  start whose mode needs none is placed in such a repository's checkout;
-- its agent runs its own way, outside Shoal's terminal hosts, which your
-  terminal cannot attach to on another machine;
-- it runs its agent with `--here`, in your terminal or a space's process.
+For other starts, the hub uses its
+[placement policy](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub).
+Eligible heavy starts wait in [the pool](#the-pool). A directly placed
+start uses the destination queue. A start that skips the queue can
+attach your terminal immediately.
 
-A fork, and a copy of a checkpoint, may go to another machine, which
-receives the session or files it starts from; `balanced` ranks your machine
-first for it. A `--copy` of a workspace goes to that workspace's machine.
-One of a workspace that still waits in the hub's pool waits there too, until
-a machine claims that workspace, and then starts there.
+### Why a machine was skipped
 
-`--add-blocker` keeps no start on your machine. A heavy start it holds waits
-in the hub's pool, and each machine judges its blockers: a space by the
-hub's directory, an issue, PR or CI run by its own forge reads. No machine
-claims the start until they clear there.
+Read the reason printed by `shoal start` or inspect `placement` in JSON.
+Check `shoal network ls --json` for the machine's last report.
 
-The hub places a start from what each connected machine last reported with
-its spaces, which `network ls --json` shows as `capacity`:
+- **Can it run this start?** Check the repository origin, available
+  modes and agents in `capacity`. A mode's weight can differ by machine.
+  A machine with `max_heavy_agents = 0` cannot take heavy starts.
+- **Is it accepting work?** Check for a missing report, a [pause](machine.md#pausing-a-machine),
+  a user who [walked away](machine.md#walking-away) or
+  [memory pressure](queue.md#memory-admission). Lasting work avoids
+  [at-risk machines](#at-risk). Disposable work can use them.
+- **Why another machine?** `balanced` considers queue load, free memory,
+  demand from repositories a machine alone serves (`exclusive`),
+  [seed](setup.md#seed-builds) readiness and relative speed. A speed of
+  200 means comparable work took half as long. No shared measurements
+  means no speed estimate. See the [ranking rules](../design/hub.md#policies).
 
-- the origins of its repositories, each with the agents it can launch
-  there, its `default_agent` and its `modes`, each with its `label`, `weight`
-  and `worktree`, and the same outside a repository;
-- for each repository with any, its `demand`: how long its heavy agents ran
-  and its CI jobs and commands took over the last week, in `busy_seconds`,
-  and its heavy agents waiting in the queue, in `heavy_waiting`;
-- for each repository whose machine can tell it, its `seed_delay`: the
-  seconds until its [seed](setup.md#seed-builds) holds the default branch's
-  tip, 0 for a current seed, the rest of a running seed build, or a whole
-  seed build for a seed behind;
-- its `max_heavy_agents`, the heavy agents its admission would start now,
-  and whether it would start a light one; it reports neither while its
-  memory does not read [healthy](queue.md#memory-admission), so placement
-  sends work elsewhere;
-- the memory new work may use;
-- the heavy agents waiting in its queue;
-- whether its user [walked away](machine.md#walking-away) while its
-  `keep_awake` admits nothing new then, or
-  [paused it](machine.md#pausing-a-machine);
-- whether it is [at risk](#at-risk).
+If no machine fits or has room, `balanced` leaves a directly placed
+start on your machine. Heavy starts in the pool wait for a bid.
 
-Each machine also reports, per repository, the median duration of each CI
-job, `shoal run` command and seed build it ran whole over the last 7 days.
-The hub compares two machines on the runs both made, and `network ls --json`
-shows each machine's `speeds`, by repository origin: its speed in percent of
-the machines it shares runs with, where 200 takes half their time. A machine
-that shares no run with another has no speed for that repository.
-
-`network ls --json` also shows, as `exclusive`, the repositories each machine
-alone serves, which no other connected machine that is not
-[at risk](#at-risk) has, with their summed demand.
-
-A heavy start that needs no particular machine waits at the hub, in its
-[pool](#the-pool), until a machine claims it, even while some machine has
-room. Any other start goes to its machine at once, and waits in its queue
-there while that machine is full. Placement never moves a space once a
-machine prepared it.
-
-`balanced` places a start by its lifetime, its weight and what it requires. A
-start with `--disposable` is disposable, and any other is lasting. It ranks
-the machines by these rules, each ordering only the machines the rules before
-it rank equal:
-
-1. The machine has the start's repository and mode, can launch its agent
-   there and has reported since its link opened, and its user has neither
-   walked away nor paused it. Each machine resolves the start's mode as a
-   start there would: the one it names, else the one its issue's or PR's
-   labels select, else `worker`, so the start's weight can differ between
-   machines. On a terminal that picks, `shoal start` without `--mode` asks
-   for the mode first, among those the fitting machines offer, so the start
-   is placed by the mode it runs in. Where the labels select several modes
-   and nothing picks among them, placement takes the start as heavy there.
-   A heavy start never goes to a machine with `max_heavy_agents = 0`.
-
-   Lasting work goes to a machine with room that is not
-   [at risk](#at-risk), `always_on` or `intermittent` alike, and disposable
-   work to any machine with room. Without one, the start stays on your
-   machine.
-2. A start of another repository avoids a machine where heavy work of a
-   repository it alone serves waits, while another machine fits.
-3. Disposable work goes to an `intermittent` machine first, leaving the room
-   of `always_on` machines to lasting work. Lasting work ranks every machine
-   alike here.
-4. Your own machine comes first for a start that uses something only it
-   has: a workspace it copies, a session it forks, a `--base` or a
-   worktree it reads. Any other start skips this rule.
-5. A light start goes first to a machine with `max_heavy_agents = 0`, then
-   to one where no heavy work waits, with the most spare memory, then to the
-   one where the least heavy work waits.
-6. A start of another repository ranks a machine later the more the
-   repositories it alone serves kept it busy over the last week, by steps of
-   10%. Below 10%, it ranks as usual.
-7. A heavy start goes to a machine that would start it now: one whose
-   admission would start more heavy agents than wait there.
-8. A CI job, or a start that makes a new worktree without copying one, goes
-   to the machine whose seed holds its default branch's tip soonest, in
-   steps of a minute. A machine that cannot tell its `seed_delay` ranks
-   last.
-9. A heavy start goes to the machine fastest at its repository, and a light
-   start, among machines with as much room, to the slowest, in steps of a
-   factor of 1.25 from the average. A machine without a speed, or less than
-   1.25 times faster or slower than average, ranks as an average one.
-10. A heavy start goes to the machine with the most spare memory, then to
-    the one where the least heavy work waits.
-
-`shoal start` names the machine with the policy's reason before it reports
-the start or attaches your terminal. Under `balanced`, the reason is the first rule that put it
-ahead. It also names each connected machine it skipped: for lacking the
-repository, for an agent it cannot launch there, for having not reported yet,
-for a user who walked away or paused it, or, for a heavy start, for running
-no heavy agents. `--json` gives these as `placement`, in a chat's start and
-as a last document after a workspace's. A start that waits in the pool names
-only the machines it skipped.
-
-A start stays on your machine, with a warning, when the hub cannot be asked.
-So does a start that never reached the chosen machine, such as one that went
-offline since its last report.
+If the hub is unreachable or the chosen machine never received the
+request, Shoal can start locally with a warning. If the hub may have
+accepted the request, check `shoal list` before trying again.
 
 ### The pool
 
-A heavy start without `--now` or `--focus` waits at the hub, unplaced,
-whatever room the machines have, and so does one that only one machine can
-run. A start counts as heavy when it is heavy on every connected machine
-that can run it. The hub keeps
-the start, with its space's number, name, parent, issue and priority, as its
-only record: no machine records the space until one claims it. `shoal start`
-reports that it waits, with the space's number, and returns, as a queued
-background start does. `--json` gives the space and its `placement`.
+Under a non-local policy a start that is heavy everywhere it fits can
+wait at the hub, even with only one eligible machine. Forced starts
+(`--now` or `--focus`), copies, forks, local-only bases and starts the
+caller cannot resolve bypass the pool.
 
-`shoal list` shows `pool` as the machine of a pooled space. The hub
-answers its status line and `shoal progress --space` from its record.
-Use `shoal set` to [edit its blockers](progress.md#edit-space-blockers)
-together with its name and priority. The hub also handles `stop`, `resume`
-and `rm`. These commands need a connection to the hub. Other commands
-require a machine to claim the start first.
+Look for `pool` in the machine column of `shoal list`. The space already
+has a number and can own an issue. It survives hub restarts. While
+connected to the hub you can use the following commands.
 
-`shoal stop` keeps the start in the pool, where no machine claims it, until
-`shoal resume` offers it to the machines again.
-A pooled space works its issue: another start of the issue is refused as for
-any space that works it, and an `unowned_issue` trigger leaves it alone.
+- Inspect `shoal status` or `shoal progress --space`.
+- Use `shoal set` to change priority, name or [blockers](progress.md#edit-space-blockers).
+- Use `shoal stop` to prevent a claim, `shoal resume` to offer the
+  start again or `shoal rm` to remove it.
 
-A start stays out of the pool, and goes where placement puts it, when it
-copies a workspace or forks a session, when its base only your machine has,
-as for unpushed commits, or when your machine cannot settle it, as for a
-mode, agent or git profile only other machines define. Under `placement = "local"`, no start waits in the
-pool. When the hub cannot be reached, it starts on your machine, as without
-a hub. When the hub may have kept it but did not answer, the start fails,
-naming the space `shoal list` shows should the hub have kept it.
-
-The pool survives a restart of the hub. Each machine's queue ranks the
-pooled starts it can run, those whose repository it has registered and
-whose mode and agent it can launch, beside its own entries, as
-[Order](queue.md#queue-order) says. It reads them again every few seconds,
-and at once when the hub's pool changes.
-
-When a machine's admission picks a pooled start, the machine holds a slot
-for it and bids for it at the hub, with the room it has. The hub collects
-the bids for a start over about two seconds and grants it to the bidder
-`balanced` ranks first. It grants at once a bidder that is the only joined
-machine able to run the start, or the one `balanced` ranks first among all
-connected machines. Every other bid loses, and its machine frees the slot.
-
-A start that makes a new worktree, and a CI job, wait longer while a machine
-with room and a seed a minute or more warmer than every bidder's has yet to
-bid: until the shortest `seed_delay` among the bidders has passed. The
-bidders keep their slots and bid again every few seconds meanwhile.
-
-The winning machine records the space under its number, creates the
-worktree, runs setup and starts the agent in the slot it held, without
-waiting in its queue again. It assigns the issue as any start does. Lists,
-commands and `shoal attach` then reach the space on that machine. A machine
-that crashes while it bids asks the hub how its bid stands once it restarts,
-and one that crashes while it records a won start records it then.
-
-From then on the start is that machine's, as a local start is, and the pool
-never takes it back.
+Each eligible machine checks blockers and ranks the start alongside its
+local queue. Bidders reserve room. The hub can wait briefly for a better
+bid or [warmer seed](../design/hub.md#waiting-for-a-warmer-seed).
+The winner uses the reserved slot for setup and launch. Once recorded
+there, the space belongs to that machine.
 
 `shoal queue start` on a pooled start has the hub grant it now to the
 machine `--machine` names, or else to the one `balanced` ranks first, which
@@ -1038,36 +850,24 @@ workspace with a bundle of its commits, its agents' session files and its
 records. The hub's package keeps the space's own ID, and the machine builds it
 without stopping its agents.
 
-The machine looks at a space when its agent's turn ends, and at every space
-every 10 minutes. It sends a space whose HEAD, branch, files, agents' session
-files or records changed since its last package. Records include its links,
-threads and queued work. It sends each space at most once every 5 minutes. A
-space that did not change sends nothing. A space that just started waits until
-the hub lists it under the machine, which takes a few seconds, and then sends
-at once. After a send that failed, as when the hub refused it, the machine
-tries again 5 minutes later, at risk or not.
+**Check freshness before takeover.** The package may lack recent work.
+An intermittent machine checks at turn end and every ten minutes. It
+normally sends changes at most every five minutes. [At risk](#at-risk),
+it checks immediately and every minute and sends changes without that
+delay. Failed sends still wait five minutes.
 
-While an `intermittent` machine is [at risk](#at-risk), it also looks at every
-space every minute and as it becomes at risk, and sends a space that changed at
-once. An announced sleep or shutdown sends its own packages. An `always_on`
-machine sends packages only as it announces one. The hub deletes them once it
-reports that it is not at risk, unless it went dark. A package of a space a
-[hand-over](#hand-over) sent stays, as do its later ones.
+A member checks for missing packages on reconnect, availability changes
+and before announcing sleep or shutdown. An always-on member normally
+sends packages only for sleep or shutdown. The hub itself sends none.
 
-Each time its link opens, after any change of its availability and before it
-announces a sleep or a shutdown, the machine asks the hub which of the spaces
-it lists under this machine lack a package, and sends those again.
+The hub replaces a package only with a complete update at least as new.
+It drops packages when the space ends or the member is revoked. An
+always-on machine's temporary packages normally disappear when it
+reports no risk. Hand-over packages survive that report.
 
-The hub keeps one package per space in its state directory. It replaces a
-package only once the new one has arrived whole, and refuses one its machine
-built before the one it keeps. It deletes the package once the space ends on
-its machine, as by removal or a move, or once the machine is revoked.
-
-While the disk of its state directory has less free space than
-[`[machine.overload.warning] disk_free_gib`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload),
-the hub refuses new packages and records a `hub_package_refused` alert.
-
-The hub's own machine sends no packages.
+If you see `hub_package_refused`, check free space in the hub's state
+directory against [`disk_free_gib`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#overload).
+Until space is available, new packages can fail.
 
 ## Take over a space from an offline machine
 
@@ -1101,60 +901,30 @@ connects.
 
 ## Hand-over
 
-Under [`keep_awake = "handover"`](machine.md#handing-work-over), a joined
-machine hands the spaces with something to do over to other machines once its
-user walks away. So does a [pause](machine.md#pausing-a-machine). A machine in
-no network keeps its spaces. So does the hub's own machine, unless it is paused.
+[Leaving under `handover`](machine.md#handing-work-over) or
+[pausing](machine.md#pausing-a-machine) saves sessions and sends final
+packages for active turns, queued starts and restores. The hub's own
+machine transfers work only on pause. Standalone machines keep it.
 
-The stop saves the agents first. The machine then sends the hub the final
-package of each chat it hands over, and of each such workspace except one a
-CI job runs in, all at once. A package carries the
-launch that waits in the queue to start the space's agent, which the machine
-that continues the space queues again once the space is prepared there.
-The launch still waits for its blocking spaces, issues, PRs and CI runs.
-A launch waiting for a queue entry without a space ID stays on its machine.
-The space keeps the blockers on its progress and on individual plan steps.
+Work tied to the source stays there. Examples include CI workspaces,
+launches waiting on a queue entry without a space ID and unfinished
+preparation that needs a local branch, copy, checkpoint or Git profile.
+Portable preparation starts afresh. Queued launches keep their blockers
+and priority. [Detached commands](run.md#runs-apart-from-their-caller)
+travel too. Reader access ends when either space leaves.
 
-A workspace whose preparation has yet to finish goes with its launch. Its
-package carries the branch and base the preparation starts from, not its
-files, and the machine that continues it prepares it as a new start. A
-workspace stays here while its preparation starts from what only this machine
-has: another space's branch, a copy, a checkpoint, a local branch, a base
-other than the default branch or a remote's branch, or a Git profile.
+Check the `handed_over` alert before resuming anything.
 
-A package also carries each `shoal run` command of the space that waits or
-runs apart from its caller, as
-[`shoal run`](run.md#runs-apart-from-their-caller) describes.
+| Outcome | What to do |
+| --- | --- |
+| Another machine took the space | Use its usual ID. The source [retires its copy](#retire-a-copy) on return. |
+| The hub kept the package | Wait for capacity. If the source returns before placement, check for `handover_failed`. |
+| The package never arrived | The space stayed here. Check the reported reason. |
+| Release went unconfirmed | Wait for reconciliation on reconnect. The source suppresses restore because the space may already have left. |
 
-For each package that arrives whole, the hub chooses a machine among the other
-connected machines, by its
-[`[machine.hub] placement`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#hub)
-policy. The hub's own machine stands in for the caller's. The hub chooses from
-the space's repository, its agent's tool, its mode and whether the workspace
-is disposable.
-
-When no connected machine can launch the space's agent, the hub keeps the
-package and the space goes to the hub. The hub places it again as each machine
-reports its capacity, and continues it on the first machine it chooses. When
-this machine's link opens first, the space stays here instead, and a
-`handover_failed` alert names `shoal resume <id>`.
-
-The machine reads that choice and tells the hub it leaves the space there. The chosen machine then imports the package under the space's
-ID, as `shoal restore` of a kept package does. It queues the agents' restores,
-which continue their sessions. A space that leaves ends what its readers here
-read, and a reader that leaves reads nothing there.
-
-A `handed_over` alert names the machine each space went to, or the hub. For a space that stays, it says why: its
-package did not reach the hub in time, or the hub cannot be reached. A
-space whose leaving the hub did not acknowledge in time may have gone, and the
-alert says so. It keeps no restore here either.
-
-A space that went keeps no restore here. Once the user is back, or this
-machine's link opens again, it [retires its copy](#retire-a-copy).
-
-When the chosen machine fails to continue a space, the space stays here too.
-The hub raises a `handover_failed` alert naming `shoal resume <id>` here and
-`shoal restore <id>`, which takes the space over from the hub's package.
+If continuation fails, follow the `handover_failed` alert. It names
+`shoal resume <id>` on the source or `shoal restore <id>` to take over
+from the package.
 
 ## Shutdown
 
@@ -1218,7 +988,6 @@ a setting.
 
 `shoal daemon stop` announces nothing, so the hub counts its link's end as it
 counts any drop.
-
 
 ## Takeover after going dark
 

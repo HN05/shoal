@@ -1,16 +1,15 @@
 # Machine power and pauses
 
-This file says how Shoal keeps the machine awake, what it does once the user
-walks away, and what `shoal caffeinate`, `shoal pause` and `shoal unpause` do.
+Choose when Shoal should prevent sleep with
+[`machine.keep_awake`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine).
+Use [caffeinate](#caffeinating-a-machine) for a temporary change or
+[pause](#pausing-a-machine) to stop work until you explicitly resume it.
 
 ## Walking away
 
-[`[machine] keep_awake`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#machine)
-chooses what the machine does once the user walks away from it. The user walks
-away by closing the machine's lid. On a machine without a lid, or one docked
-with its lid closed, the user walks away by leaving it without input until the
-platform reads it as idle. The user is back once the lid opens or input
-returns.
+Shoal treats a closed lid as your departure. On a docked machine with
+the lid closed, or one without a lid, it uses idle time instead. Opening
+the lid or returning to the keyboard ends your absence.
 
 On Linux, logind's `LidClosed` says the lid is closed and its `Docked` that
 the machine is docked. Logind's idle hint for the user's sessions says the
@@ -25,21 +24,16 @@ When Shoal cannot read the platform, the user counts as present.
 
 ## Keeping the machine awake
 
-Under `always`, the daemon keeps the machine from sleeping whatever the
-agents do. A suspend the user asks for, such as `systemctl suspend`, still
-sleeps it.
+| Level | What keeps the machine awake |
+| --- | --- |
+| `always` | The daemon, even when idle |
+| `work` | Working turns and watched PRs |
+| `finish` | The same as `work` until you leave, then only [running turns](#finishing-turns) |
+| `handover` | A [transfer to other machines](#handing-work-over) |
+| `off` | Nothing in Shoal |
 
-Under `work`, the daemon keeps the machine from sleeping while an agent has
-work, with no time limit. Once no agent has work, the machine may sleep
-again. Under `finish`, it does so while the user is there. Once they walk
-away, only a working turn keeps the machine awake.
-
-Under each of these, a closed lid still sleeps a Mac that is not in
-closed-display mode, as [a closed lid](#a-closed-lid) says.
-
-Under `handover`, only a [hand-over](#handing-work-over) keeps the machine
-awake, and [a closed lid](#a-closed-lid) waits for one. Under `off`, nothing
-does.
+An explicit suspend can still put the machine to sleep. See
+[A closed lid](#a-closed-lid) for platform limits.
 
 An agent has work while its [turn](agents.md#agent-state) is working. An idle
 agent, or one Shoal put to sleep between turns, also has work while it
@@ -57,25 +51,16 @@ shoal caffeinate off --for 2h         # Sleeps as usual for two hours
 shoal caffeinate work --machine desk  # Another machine of the network, by name or ID
 ```
 
-`shoal caffeinate` puts a `keep_awake` level in effect for a while, whatever
-the config says. It takes the config's levels, and the machine acts as under
-that level. For example, `off` releases the [sleep inhibitor](#sleep-inhibitor),
-so a closed lid, idleness or a suspend command sleeps the machine. The command
-returns once the level applies. When the level has not applied within half a
-minute, it fails, and the level stays recorded.
+Run `shoal caffeinate` from your own terminal to see the configured and
+active levels and choose one. Use `shoal status` outside a space to see
+which setting controls sleep. A remote machine must be online.
 
-The level holds until the time `--for` or `--until` gives. Without either, it
-holds until the machine next wakes from sleep. The config's `keep_awake` then
-holds again. A later `shoal caffeinate` replaces the level. It lasts through
-daemon restarts.
+Each override replaces the previous one and survives daemon restarts.
+It expires at `--until`, after `--for`, or by default when the machine next
+wakes. Shoal then uses the configured level again.
 
-Without a level on a terminal, the command offers each level, and marks the
-one in effect and the config's. `shoal status` outside a space names the level
-in effect and what sets it.
-
-Only the user's own terminal caffeinates a machine. `--machine` caffeinates
-another machine of the network through the hub, and fails at once while that
-machine is offline.
+The command waits up to 30 seconds for the change to apply. A timeout
+leaves the override recorded.
 
 ## Sleep inhibitor
 
@@ -108,43 +93,24 @@ the [hub](network.md#sleep-announcement).
 
 ## Handing work over
 
-Under `handover`, the machine hands its work over once the user walks away or
-it is about to sleep, as when its lid closes. It then admits no new work, as
-under `finish`.
+With `handover`, leaving or an impending sleep blocks new work. A joined
+machine other than the hub saves sessions and sends working turns and
+queued starts and restores to the hub. Idle spaces stay behind. See
+[Hand-over](network.md#hand-over) for exceptions and recovery alerts.
 
-On a machine joined to a hub, other than the hub's own, the spaces with
-something to do go to other machines as a [hand-over](network.md#hand-over) sends
-them. A space has something to do while its agent works on a turn, waits in the
-queue to be restored, or waits there to start for the first time. Its agent stops as `shoal stop` stops it, saving its
-session, and its final package goes to the hub, which continues it on another
-machine. Spaces with nothing to do stay,
-and the sleep announcement covers them. An alert says where each space went.
-
-The machine stays awake until the hub confirms every package, for at most 10
-minutes. Before a sleep, the hand-over takes most of the time the platform
-allows and leaves the rest for the sleep's announcement. The machine may then
-sleep. A shutdown meanwhile, even during the hand-over, [tells the hub](network.md#shutdown)
-of the spaces still here.
-
-Once the user is back, or the machine wakes from such a sleep, it admits work
-again. It retires its copies of the spaces that went, as after any takeover.
+Shoal waits up to ten minutes for confirmation. During suspend it reserves
+part of the platform deadline for the [sleep announcement](network.md#sleep-announcement).
+A [shutdown](network.md#shutdown) reports any spaces still here.
+When you return or the machine wakes, it accepts work again and
+[retires transferred copies](network.md#retire-a-copy).
 
 ### A closed lid
 
-What closing the lid does depends on the level in effect:
-
-- `off`: the machine sleeps as the system is set to.
-- `handover`: on Linux, the daemon holds the lid switch while the machine
-  would hand work over: it is in a hub and is not the hub's own, a space has
-  something to do, and no hand-over has finished since the user was last
-  here. Closing the lid then hands that work over, and the machine sleeps
-  once the hub confirms every package, or after 10 minutes. Otherwise the
-  machine sleeps at once.
-- `finish`: the inhibitor holds the lid switch while agents have work. Once
-  the lid closes, only working turns hold it, and the machine sleeps once
-  they end.
-- `work`: the inhibitor holds the lid switch while agents have work.
-- `always`: the inhibitor holds the lid switch.
+On Linux the [inhibitor](#sleep-inhibitor) also holds the lid switch.
+Under `handover`, Shoal can hold just that switch in advance so closing
+the lid starts the transfer. This requires a joined machine other than
+the hub with work to send. Once the transfer finishes or times out,
+the lid can put the machine to sleep even if some work stayed behind.
 
 A suspend the daemon does not hold off gives a hand-over only logind's
 `InhibitDelayMaxSec`, 5 seconds by default. Such a suspend comes from
@@ -164,30 +130,17 @@ shoal unpause                  # Admit work again and restore what stayed
 shoal pause --machine desktop  # Another machine of the network, by number, name or ID
 ```
 
-`shoal pause` frees a machine, such as a gaming PC, for its user at once. The
-pause lasts through daemon restarts and reboots until `shoal unpause`. Only the
-user's own terminal pauses or unpauses a machine, since that acts on every space
-there. `--machine` pauses or unpauses another machine of the network through the
-hub, and fails at once while that machine is offline.
+Run these commands from your own terminal. A remote target must be
+online. A pause survives daemon restarts and reboots. Check `shoal status`
+outside a space or `shoal network ls` for the start time.
 
-A paused machine admits no new work, as under `finish`. Every agent stops as
-`shoal stop` stops it, saving its session. On a machine of a network, the hub's
-own included, the spaces with something to do go to other connected machines, as
-under [`handover`](#handing-work-over).
+Pausing blocks new work, stops agents and saves their sessions. Even
+the hub can [hand work over](network.md#hand-over). Check the
+`handed_over` alert for each outcome. Spaces that stay remain stopped.
 
-The CI jobs the machine runs end and run again elsewhere, as a
-[sleep](ci.md#cut-off-by-sleep-or-shutdown) ends them.
-Its running reviews wait in the queue again, and its demos stop.
-
-A `handed_over` alert names where each space went, or why it stayed: the
-machine is in no network, no other connected machine can take it, or its package
-did not reach the hub in time. A space that stays is stopped with its session
-saved.
-
-The hub's own machine keeps routing requests, syncing default branches and
-following the forge while paused. `shoal status` outside a space says since when
-the machine is paused, and `shoal network ls` names each paused machine with
-since when.
+[CI jobs](ci.md#cut-off-by-sleep-or-shutdown) can run again elsewhere.
+Reviews return to the queue and demos stop. A paused hub still routes
+requests, syncs default branches and follows the forge.
 
 ## Unpausing a machine
 

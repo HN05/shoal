@@ -1,45 +1,29 @@
 # Moving spaces
 
-This file says what `shoal move` and `shoal restore --from` do.
-[Moves](../design/moves.md) gives the reasons.
-
-```sh
-shoal move 7 -o topic.shoal                    # remove workspace 7 and write it to a file
-shoal move 5 -o plan.shoal                     # end the chat 5 and write it to a file
-shoal restore --from topic.shoal               # continue it in the repository with the same origin
-shoal move 7 -o - | ssh other shoal restore --from -   # agents continue there
-shoal move 5 --ssh other                       # the same, once ssh reaches Shoal there
-shoal move 7 --machine server                  # move workspace 7 to the joined machine server
-shoal move --repo app --all -o moving          # end every space of app, a file per tree
-shoal move 7 8 -o moving                       # remove both, a file each unless 8 is below 7
-shoal move 7 --no-recursive -o topic.shoal     # leave the spaces below 7 here, one level up
-shoal move 7 --keep -o copy.shoal              # keep workspace 7 running and write a copy of it
-shoal move 7 --ssh other --keep                # keep workspace 7 running and copy it there
-shoal move 7                                   # ask for the destination
-shoal restore --from moving                    # continue every space written to moving
-```
+A move stops the original agents and transfers their sessions. **Use
+`--keep` for a [copy](#copies)** if you want to keep working here.
+Use the same Shoal version at both ends.
 
 ## Choose a destination
 
-`shoal move [space]...` takes one destination:
+| Destination | Example | Children by default |
+| --- | --- | --- |
+| [Joined machine](#move-to-a-joined-machine) | `shoal move s7 --machine server` | Stay linked across machines |
+| [SSH host](#move-over-ssh) | `shoal move s7 --ssh other` | Move too |
+| [File](#write-to-a-file) | `shoal move s7 -o topic.shoal` | Move too |
 
-- `-o <file>` writes the spaces to a [file](#write-to-a-file).
-- `--machine <machine>` moves them to a [joined machine](#move-to-a-joined-machine).
-- `--ssh <host>` moves them to a machine [`ssh` reaches](#move-over-ssh).
+Override the default with [`--recursive` or `--no-recursive`](#spaces-that-stay).
+On a terminal, omit the destination to choose interactively. Scripts
+must specify one. Use `--no-resume` with SSH or a joined machine to leave
+agents stopped until `shoal resume`.
 
-Without a destination, on a terminal, it asks:
+```sh
+shoal move s7 --keep -o copy.shoal
+shoal restore --from copy.shoal
+```
 
-1. It picks the spaces when none are named.
-2. It asks for the destination's kind: `Joined machine`, `SSH host` or `File`.
-   `Joined machine` comes first while another joined machine is online.
-   `--no-resume` leaves out `File`, and `--shoal` leaves only `SSH host`.
-3. For a joined machine, it picks one of the other joined machines online, by
-   name. The offline ones are listed above them, each with when the hub last
-   saw it. For a host or file, it asks for the host or path.
-
-It refuses spaces, a repository or a `--checkpoint` it cannot take before it
-asks. Without a terminal, a move without a destination is refused, and the
-error names each flag.
+For a batch, name several spaces or use `--repo app --all`. Give a
+[directory](#several-spaces) for file output.
 
 ## How a move runs
 
@@ -58,35 +42,22 @@ interrupt stops following and leaves the move running.
 
 ### A move that lost its worker
 
-Shoal records each space's move before its agents stop. When the move's worker
-goes, as when the machine restarts during the move, Shoal finishes the move from
-how far it got:
+If a worker exits or the daemon restarts, wait for the alert with each
+space's outcome. A second move fails with `move_in_progress` meanwhile.
 
-- A space whose destination has its package ends here.
-- A space none of whose package left moves again.
-- A space whose package `-o -` had not yet written stays here, and its agents'
-  restores are queued.
-- A space that another machine, or a reader of what `-o -` wrote, may have taken
-  stays here with its agents stopped, as when a connection drops.
-
-An alert tells how each space finished. Until Shoal finishes such a move,
-another move of that space is refused with the error code `move_in_progress`.
+- Before delivery, Shoal can retry packing. If the reader of `-o -`
+  never received the package, Shoal can queue local restores.
+- After confirmed delivery, Shoal finishes removal at the source.
+- If delivery is uncertain, agents stay stopped. Joined machines
+  [check the claim](#the-claim). For [SSH](#when-it-fails) or a pipe,
+  check the destination before resuming or removing anything here.
 
 ## What a move takes
 
-A space carries the spaces below it, workspaces and chats alike. They go in
-its package parents first, and the same removal ends them. A space's readers
-stay, and stop reading it. Each workspace has a checkpoint of its
-own.
-
-A workspace ends here as [`shoal rm`](removal.md#remove-a-space) removes it. Its
-package holds its removal record and checkpoint. A chat's package holds its
-removal record with its agent's session. The package's manifest names each
-record's `kind`, `workspace` or `chat`.
-
-Each checkpoint travels as a Git bundle without the commits of the default
-remote's default branch. A checkpoint that branch already contains travels
-without a bundle.
+Each package contains removal records, agent sessions and a checkpoint
+for each workspace. Included children follow their parents. Readers stay
+behind and lose access. Shoal omits commits already on the default
+remote's default branch from the Git bundle.
 
 Ignored files, leases, permits, approvals, grants and holds stay behind. Setup
 rebuilds what the workspace needs.
@@ -130,13 +101,10 @@ them with an agent, or to the user.
 
 ## Write to a file
 
-`shoal move [space] -o <file>` writes a workspace or chat to a new file. It ends
-the space here once the file holds it. The space is the one named, else the
-current workspace, else one a picker offers among workspaces and chats.
-
-The daemon stops the space's agents, saving their sessions, writes the file and
-ends the space. With `-o -`, the command copies the package to standard output,
-then ends the space. Standard output must not be a terminal.
+Use a new file. Shoal saves sessions and removes the space once it has
+written the package. With `-o -`, removal follows the write to standard
+output. **A successful write to a pipe does not confirm an import.**
+Use [`--ssh`](#move-over-ssh) to wait for the remote result.
 
 The export refuses, before it ends anything:
 
@@ -240,34 +208,22 @@ conversations describe work its files lack. Its agents are told so too.
 
 ## Move to a joined machine
 
-`shoal move [space]... --machine <machine>` moves spaces to another machine
-joined to the same hub. `--machine` takes the machine's name or the ID
-`shoal network ls` shows. The move can start on any joined machine. The machine
-that runs the spaces runs it.
+Choose an online destination by number, name or ID from `shoal network ls`.
+Run the command on any joined machine. For example, to bring a remote
+space here, run `shoal move s7 --machine`. The machine that owns the
+space runs the move. Source and destination must be distinct and online.
 
-Both machines must be online. A move to this machine or to an offline one is
-refused before anything stops. The refusal of an offline machine names when the
-hub last saw it.
-
-The named spaces move. `--recursive` takes the spaces below too. The moved space keeps its ID and
-number there, and the spaces that stay keep running below it.
-
-The package goes over the hub's links to that machine's daemon. That daemon
-continues it as [`shoal restore --from -`](#import-a-package) does, and clones a
-repository it lacks. It resumes the agents unless `--no-resume`, telling each
-where its space is now.
+The space keeps its ID and number. The destination
+[imports the package](#import-a-package), cloning a missing repository
+if needed, and tells resuming agents where they are.
 
 ### Attaches during a move
 
-A `shoal attach` to a moving space waits while the move runs, and prints that
-the space moves to another machine. Once a joined machine runs the space, the
-attach prints that machine's name and attaches there, as `shoal attach` from
-this machine would. A move that fails leaves the space here, and the attach
-brings its agent back here.
-
-When no joined machine runs the space 30 seconds after it left this machine,
-the attach ends. Its message names the `shoal attach` command to run on the
-machine the space moved to, such as the host of `--ssh`.
+`shoal attach` waits for the move and follows the space to its new
+machine. If the move fails and Shoal queues a local restore, the attach
+can bring the agent back here. If no joined machine runs the space
+within 30 seconds of departure, the message tells you how to attach at
+the destination.
 
 ### The claim
 
@@ -312,33 +268,15 @@ here tells the agent why.
 
 ## Move over SSH
 
-`shoal move [space]... --ssh <host>`, or with `--repo <repository> --all`,
-moves each space with
-`ssh -o BatchMode=yes <host> shoal --json restore --from -`.
+The source daemon runs SSH in batch mode. Configure the host alias and
+a key that works without prompting **on the source machine**. Only the
+user can move another joined machine's space over SSH. Use `--shoal <path>`
+if the remote shell cannot find Shoal.
 
-Before it ends anything, the move runs `ssh <host> shoal repo ls`. When Shoal
-does not answer there, nothing ends.
-
-The daemon runs `ssh`, which never prompts. The host must take a key that works
-without a prompt, as Git's fetches need. The move reads a host alias from the
-SSH config of the machine that runs it. On a machine joined to a hub, the move
-of another machine's space runs on that machine, as the user's, so that
-machine's `ssh` must reach the host. Only the user moves another machine's
-space over SSH.
-
-`--shoal <path>` names the program there when the remote shell's `PATH` lacks
-it. `--no-resume` leaves the agents stopped there, a chat's as a workspace's.
-
-The move checks the spaces as a [batch export](#several-spaces) does and asks
-once before ending them. Each space then moves on its own, after the spaces
-below it:
-
-1. Shoal stops the agents of the space and of the chats that go with it, saving
-   their sessions.
-2. It exports the space while the space stays here.
-3. It imports the space there.
-4. Once that import succeeds, it ends the space here through the export's
-   removal.
+Shoal checks that `ssh <host> shoal repo ls` works before stopping agents.
+It checks the [batch](#several-spaces), asks once for consent and sends
+each package to `shoal --json restore --from -`. It removes the original
+only after a successful import.
 
 ### When it fails
 
