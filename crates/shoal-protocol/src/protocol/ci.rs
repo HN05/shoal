@@ -19,6 +19,27 @@ impl RunsOf {
     }
 }
 
+/// The runs a CI approval approves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovedRuns {
+    /// The run this names, by its web URL or the number in it.
+    Run(crate::forge::items::reference::ItemInput),
+    /// Every run on the head of the PR this names, by default the linked
+    /// one.
+    Pr(Option<crate::forge::items::reference::ItemInput>),
+}
+
+impl ApprovedRuns {
+    /// The run or PR these name, if any.
+    pub fn item(&self) -> Option<&crate::forge::items::reference::ItemInput> {
+        match self {
+            Self::Run(run) => Some(run),
+            Self::Pr(pr) => pr.as_ref(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CiMethod {
@@ -68,14 +89,11 @@ pub enum CiMethod {
         of: RunsOf,
         filter: crate::forge::ci::run_view::RunFilter,
     },
-    /// Approve the run `run` names, or every run on the head of the PR `pr`
-    /// names, by default the linked one, that waits for approval, as the
-    /// user.
+    /// Approve those of `runs` that wait for approval, as the user.
     ApproveCiRuns {
         #[serde(flatten)]
         target: super::RepoTarget,
-        run: Option<crate::forge::items::reference::ItemInput>,
-        pr: Option<crate::forge::items::reference::ItemInput>,
+        runs: ApprovedRuns,
     },
     /// Start a CI workflow run on a branch, by default the one a workflow
     /// file's URL names, the workspace's, or else the repository's default

@@ -20,7 +20,7 @@ use crate::{
         ci::{CiAction, approval::RunsApproved, run::StartedRun},
         items::reference::ItemInput,
     },
-    protocol::{ItemContext, RepoTarget},
+    protocol::{ApprovedRuns, ItemContext, RepoTarget},
 };
 use shoal_forge::ci::{run::validate_run, workflow::is_workflow_url};
 
@@ -106,15 +106,16 @@ pub(super) async fn act<C: Prints<RunActed> + Prints<CiActed>>(
 
 pub(super) async fn approve(ctx: &CommandContext<CiApproveArgs>, subject: Subject) -> Result<i32> {
     let pr = ui::named_item(ctx, subject.pr.clone()).await?;
-    let approving = {
-        let (run, pr) = (subject.run.clone(), pr.clone());
-        in_context(move |target| ci::approve(target, run.clone(), pr.clone()))
+    let runs = match subject.run.clone() {
+        Some(run) => ApprovedRuns::Run(run),
+        None => ApprovedRuns::Pr(pr),
     };
-    let item = subject.run.as_ref().or(pr.as_ref());
-    let target = subject_target(ctx, &subject, item, &approving).await?;
-    let approved = (ci::approve(target, subject.run, pr))
-        .send(&ctx.paths)
-        .await?;
+    let approving = {
+        let runs = runs.clone();
+        in_context(move |target| ci::approve(target, runs.clone()))
+    };
+    let target = subject_target(ctx, &subject, runs.item(), &approving).await?;
+    let approved = ci::approve(target, runs).send(&ctx.paths).await?;
     ctx.emit(&approved_text(&approved), approved)?;
     Ok(0)
 }

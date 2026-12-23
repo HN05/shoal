@@ -290,7 +290,7 @@ const REQUESTS: &[&str] = &[
     r#"{"ci_run_job_log":{"space":{"space":"fix"},"run":"12","job":{"name":"rust"}}}"#,
     r#"{"list_ci_runs":{"repository":"https://forge.example/team/tool","filter":{"branch":null,"workflow":"ci.yml","limit":10}}}"#,
     r#"{"start_ci_run":{"space":{"space":"fix"},"workflow":null,"branch":null,"inputs":{"level":"high"}}}"#,
-    r#"{"approve_ci_runs":{"space":{"space":"fix"},"run":null,"pr":"7"}}"#,
+    r#"{"approve_ci_runs":{"space":{"space":"fix"},"runs":{"pr":"7"}}}"#,
     r#"{"list_forge_branches":{"space":{"space":"fix"},"merged":false}}"#,
     r#"{"plan_merged_branch_deletion":{"space":{"space":"fix"}}}"#,
     r#"{"delete_forge_branches":{"checkout":"repo","repository":"team/tool","deletion":{"named":{"branches":["old-fix"],"force":true}}}}"#,

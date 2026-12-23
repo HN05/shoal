@@ -66,7 +66,7 @@ pub use apps::AppMethod;
 pub use assignments::{AssignmentMethod, SavedAgent};
 pub use branches::BranchMethod;
 pub use chats::{ChatMethod, ChatRoot};
-pub use ci::{CiMethod, RunsOf};
+pub use ci::{ApprovedRuns, CiMethod, RunsOf};
 pub use config::{ConfigMethod, ConfigTarget, RepositoryLayers};
 pub use containers::ContainerMethod;
 pub use conversions::{AgentChange, AgentSwitch, ConversionMethod};

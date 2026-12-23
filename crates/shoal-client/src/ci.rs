@@ -17,7 +17,7 @@ use crate::{
         items::link::Selection,
     },
 };
-use shoal_protocol::protocol::{CiMethod, RepoTarget, RunsOf};
+use shoal_protocol::protocol::{ApprovedRuns, CiMethod, RepoTarget, RunsOf};
 
 pub fn runs(target: RepoTarget, of: RunsOf, filter: RunFilter) -> PreparedPages<Run> {
     PreparedPages::new(CiMethod::ListCiRuns { target, of, filter })
@@ -69,12 +69,8 @@ pub fn act_on_checks(
     })
 }
 
-pub fn approve(
-    target: RepoTarget,
-    run: Option<ItemInput>,
-    pr: Option<ItemInput>,
-) -> Prepared<RunsApproved> {
-    Prepared::new(CiMethod::ApproveCiRuns { target, run, pr })
+pub fn approve(target: RepoTarget, runs: ApprovedRuns) -> Prepared<RunsApproved> {
+    Prepared::new(CiMethod::ApproveCiRuns { target, runs })
 }
 
 pub async fn check_log(

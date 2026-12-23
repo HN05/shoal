@@ -13,7 +13,11 @@ use shoal_forge_types::{
         reference::{ItemInput, ItemRef},
     },
 };
-use shoal_protocol::{config::permissions::PermissionKey, model::Workspace, protocol::RepoTarget};
+use shoal_protocol::{
+    config::permissions::PermissionKey,
+    model::Workspace,
+    protocol::{ApprovedRuns, RepoTarget},
+};
 
 use crate::{
     Links,
@@ -28,11 +32,10 @@ impl Links {
         &self,
         daemon: &dyn Daemon,
         target: &RepoTarget,
-        run: Option<ItemInput>,
-        pr: Option<ItemInput>,
+        runs: ApprovedRuns,
         caller: &Caller,
     ) -> Result<RunsApproved> {
-        let named = match run.as_ref().or(pr.as_ref()) {
+        let named = match runs.item() {
             Some(input) => forges::of_input(&self.forges, input).await?,
             None => None,
         };
@@ -41,8 +44,8 @@ impl Links {
         let workspace = workspace.as_ref();
         let forge = target.forge()?;
         let account = self.forges.account(caller.actor());
-        let approved = match run {
-            Some(input) => {
+        let approved = match runs {
+            ApprovedRuns::Run(input) => {
                 let run = ItemRef::in_repository(forge, LinkKind::Ci, &input)?;
                 let waiting = forge.waiting_run(&account, &run).await?;
                 let approval = format!("approve CI run {}", waiting.url);
@@ -54,7 +57,9 @@ impl Links {
                 self.record_approval(workspace, LinkKind::Ci, &url).await?;
                 vec![url]
             }
-            None => (self.approve_pr_runs(daemon, &target, &account, pr, caller)).await?,
+            ApprovedRuns::Pr(pr) => {
+                (self.approve_pr_runs(daemon, &target, &account, pr, caller)).await?
+            }
         };
         Ok(RunsApproved { approved })
     }

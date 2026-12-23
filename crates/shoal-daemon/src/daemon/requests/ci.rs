@@ -66,10 +66,10 @@ pub(super) async fn handle(
                 .ci_run_action(&**manager, &target, run, action, failed, caller)
                 .await?,
         ),
-        CiMethod::ApproveCiRuns { target, run, pr } => Body::CiRunsApproved(
+        CiMethod::ApproveCiRuns { target, runs } => Body::CiRunsApproved(
             manager
                 .links
-                .approve_ci_runs(&**manager, &target, run, pr, caller)
+                .approve_ci_runs(&**manager, &target, runs, caller)
                 .await?,
         ),
         CiMethod::ViewCiRun { target, run } => Body::CiRun(
