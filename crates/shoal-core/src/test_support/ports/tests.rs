@@ -13,3 +13,16 @@ fn every_offset_stays_below_the_ephemeral_range() {
     let port = free_port(|_| true);
     assert!(BELOW_EPHEMERAL.contains(&port), "{port}");
 }
+
+#[test]
+fn the_next_search_starts_after_the_last_port_and_wraps() {
+    assert_eq!(offset_after(20_005), 6);
+    assert_eq!(offset_after(29_999), 0);
+}
+
+#[test]
+fn a_port_no_test_bound_yet_is_handed_out_once() {
+    let first = free_port(|_| true);
+    let second = free_port(|_| true);
+    assert_ne!(first, second);
+}

@@ -123,12 +123,9 @@ async fn an_upload_sends_the_file_raw_or_as_a_form_field() {
 
 #[tokio::test]
 async fn an_unreachable_host_fails_unsent_then_on_hold() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let url = format!("http://127.0.0.1:{port}/api/v1/version");
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let url = format!("http://{}/api/v1/version", refusing.local_addr().unwrap());
     let client = client();
     let failed = send(&client, &url, None, &Request::get("version".into()))
         .await

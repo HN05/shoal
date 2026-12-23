@@ -2,7 +2,7 @@
 //! the executions that run their demos, and the ports leases reserve.
 use std::time::Duration;
 
-use shoal_core::test_support::ProcessGroup;
+use shoal_core::test_support::{ProcessGroup, ports::free_port};
 use shoal_demos::{
     connect,
     daemon::{Ports, Reserved},
@@ -32,8 +32,8 @@ use crate::{
 
 /// A workspace running the simulator demo `app` on device `UDID-1` with
 /// `viewer`, from this process as its wrapper, and the demo as listings
-/// show it. The demo's port is one the system gave out, so tests running
-/// at once do not reach each other's viewers.
+/// show it. Tests running at once reserve different ports, so they do not
+/// reach each other's viewers.
 async fn running(
     manager: &Manager,
     root: &std::path::Path,
@@ -89,9 +89,7 @@ async fn workspace(manager: &Manager, root: &std::path::Path) -> Workspace {
 
 /// Reserve the demo's port at one nothing listens on.
 async fn reserve_free_port(manager: &Manager, workspace: &SpaceId) {
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
+    let port = free_port(|port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
     let request = PortRequest {
         port: Some(port),
         env_var: None,

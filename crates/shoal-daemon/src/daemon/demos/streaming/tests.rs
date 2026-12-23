@@ -99,13 +99,10 @@ async fn a_web_demo_s_stream_carries_one_connection_both_ways() {
 #[tokio::test]
 async fn a_demo_that_takes_no_connection_is_refused_a_stream() {
     let (temp, manager) = manager().await;
-    // A port nothing listens on any longer.
-    let port = TcpListener::bind("127.0.0.1:0")
-        .await
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // Bound without listening, so connections to it are refused.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let port = refusing.local_addr().unwrap().port();
     let workspace = running(&manager, temp.path(), Some(Preset::Server), port).await;
     let refused = manager
         .open_demo(&workspace, "site", &Terminal::default(), Caller::root())

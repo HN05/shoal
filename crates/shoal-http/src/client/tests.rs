@@ -45,9 +45,16 @@ fn client(answers: bool) -> (Arc<Recorded>, Client) {
     client_through(&Proxies::default(), answers)
 }
 
-fn closed_port() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
+/// A bound socket that does not listen: connections to its port are refused
+/// while it lives, and no other socket can take the port.
+fn refusing() -> tokio::net::TcpSocket {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+    socket
+}
+
+fn port(socket: &tokio::net::TcpSocket) -> u16 {
+    socket.local_addr().unwrap().port()
 }
 
 fn proxy() -> (u16, std::thread::JoinHandle<String>) {
@@ -77,7 +84,8 @@ async fn get(client: &Client, url: &str) -> Result<Response, Failure> {
 #[tokio::test]
 async fn a_refused_connection_holds_the_host_without_looking_it_up_again() {
     let (recorded, client) = client(true);
-    let url = format!("http://forge.test:{}/", closed_port());
+    let refusing = refusing();
+    let url = format!("http://forge.test:{}/", port(&refusing));
     let first = get(&client, &url).await.unwrap_err();
     assert!(matches!(first, Failure::Unsent(_)), "{first:?}");
     let second = get(&client, &url).await.unwrap_err();
@@ -119,8 +127,9 @@ async fn a_proxy_carries_the_request() {
 
 #[tokio::test]
 async fn a_refused_proxy_is_looked_up_again() {
+    let refusing = refusing();
     let proxies = Proxies {
-        http: Some(format!("http://proxy.test:{}", closed_port())),
+        http: Some(format!("http://proxy.test:{}", port(&refusing))),
         ..Proxies::default()
     };
     let (recorded, client) = client_through(&proxies, true);

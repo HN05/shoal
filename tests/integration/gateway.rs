@@ -1,3 +1,5 @@
+use shoal_core::test_support::ports::free_port;
+
 use crate::support::{
     fixture::{Base, HOST_INDEPENDENT, home},
     wait::{wait_for, wait_until},
@@ -20,10 +22,8 @@ fn config(listen: SocketAddr) -> String {
 }
 
 fn free_address() -> SocketAddr {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
+    let free = |port| TcpListener::bind(("127.0.0.1", port)).is_ok();
+    SocketAddr::from(([127, 0, 0, 1], free_port(free)))
 }
 
 /// Whether a gateway answers HTTP at `address`, with its 404 for a path it
