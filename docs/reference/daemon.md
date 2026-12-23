@@ -230,8 +230,7 @@ The log, the records and the copy hold every space's records, whatever a
 scope reaches. An agent dumps them as its space's
 [`read_store` permission](modes.md#permitted-actions) allows: at once under
 `"direct"`, after an approval of the command under `"propose"`, and never
-under `"deny"`. The `orchestrate` mode holds it at `"direct"`, and the other
-modes propose it.
+under `"deny"`. It defaults to `"direct"`.
 
 ## Daemon restarts
 

@@ -503,8 +503,9 @@
 # those below it: "deny", "propose" or "direct".
 # control_any_space = "deny"
 # Reading the store's change log and records, and copying the store, with
-# shoal daemon dump: "deny", "propose" or "direct".
-# read_store = "propose"
+# shoal daemon dump. The store holds every space's records and may hold
+# credentials: "deny", "propose" or "direct".
+# read_store = "direct"
 
 # Run the repository's CI jobs on this machine: Shoal registers a runner for
 # it on its forge with these labels, and runs each job waiting for them in a

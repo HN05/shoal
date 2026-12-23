@@ -886,7 +886,7 @@ labels = "propose"                    # "deny", "propose" or "direct"
 read_any_space = "direct"             # "deny", "propose" or "direct"
 control_any_space = "deny"            # "deny", "propose" or "direct"
 agent_tool_calls = "direct"           # "deny", "propose", "gate" or "direct"
-read_store = "propose"                # "deny", "propose" or "direct"
+read_store = "direct"                 # "deny", "propose" or "direct"
 ```
 
 Permissions say what agents may do. From widest to narrowest:

@@ -55,6 +55,25 @@ async fn read_store_direct_lets_an_agent_read_the_store() {
 }
 
 #[tokio::test]
+async fn a_worker_reads_the_store_without_asking_by_default() {
+    let (_temp, manager) = manager().await;
+    let space = given_chat(
+        &manager,
+        "talk",
+        "worker",
+        None,
+        None,
+        PermissionsConfig::default(),
+    )
+    .await;
+    let caller = Caller::of_space(space.id);
+
+    for mut method in store_readings() {
+        method.scope(&manager, &caller).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn read_store_propose_asks_to_read_the_store() {
     let (_temp, manager) = manager().await;
     let caller = reading_store(&manager, Acting::Propose).await;

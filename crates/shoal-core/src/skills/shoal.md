@@ -800,8 +800,8 @@ The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
 mode holds every key at `direct`, except `daemon`, `triggers`, `skills` and
 `api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
-`ci_approve`, `pr_review`, `triggers`, `skills`, `labels`, `read_store` and
-`user_holds`, and are denied the rest.
+`ci_approve`, `pr_review`, `triggers`, `skills`, `labels` and `user_holds`,
+and are denied the rest.
 
 ### Approval requests
 

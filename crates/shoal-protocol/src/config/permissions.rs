@@ -224,7 +224,7 @@ impl PermissionsConfig {
         read_any_space: Some(Acting::Direct),
         control_any_space: Some(Acting::Deny),
         agent_tool_calls: Some(ToolCalls::Direct),
-        read_store: Some(Acting::Propose),
+        read_store: Some(Acting::Direct),
     };
 
     pub const COORDINATING: Self = Self {
@@ -266,7 +266,6 @@ impl PermissionsConfig {
         pr_review: Some(Acting::Direct),
         control_any_space: Some(Acting::Direct),
         labels: Some(Acting::Direct),
-        read_store: Some(Acting::Direct),
         ..Self::COORDINATING
     };
 
