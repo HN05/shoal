@@ -46,7 +46,7 @@ fn resource(mode: LockMode) -> Specification {
     })
 }
 
-fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
+pub(super) fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     seeds::ready_workspace(db, "repo", "owner", "worker")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
     Ok(())
@@ -54,7 +54,7 @@ fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
 
 /// Store `request` under its key, keeping the number a stored request
 /// with that key holds or taking a free one.
-fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
+pub(super) fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
     coordination::save_request(db, request)
 }
 
@@ -66,7 +66,7 @@ fn item(space: u32, item: u32) -> ItemNumber {
     }
 }
 
-fn sample(owner: &SpaceId, target: Target) -> ApprovalRequest {
+pub(super) fn sample(owner: &SpaceId, target: Target) -> ApprovalRequest {
     ApprovalRequest::new(
         owner,
         target,

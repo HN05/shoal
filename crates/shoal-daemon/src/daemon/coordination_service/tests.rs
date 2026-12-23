@@ -2,6 +2,7 @@
 //! daemon.
 mod alerts;
 mod alerts_sending;
+mod approval_restarts;
 mod approvals;
 mod edits;
 mod permissions;

@@ -1,4 +1,6 @@
 //! A decision authorizes a cooperative allocation and never reserves capacity.
+#[cfg(any(test, feature = "test-support"))]
+mod before_dispatch;
 mod delivery;
 pub mod gated;
 mod grants;

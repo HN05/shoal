@@ -217,7 +217,7 @@ pub fn decide(tx: &Write<'_>, records: &dyn Records, key: &str, approve: bool) -
     }
 }
 
-fn decide_and_place(
+pub(super) fn decide_and_place(
     tx: &Write<'_>,
     key: &str,
     approve: bool,
