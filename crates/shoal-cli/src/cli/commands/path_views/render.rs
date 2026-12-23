@@ -12,40 +12,42 @@ use crate::cli::{
 use crate::client::entity_views::ViewRequest;
 use crate::client::output::view::{Details, EntityView, SectionShown, SectionView, Views};
 
+/// A page of entities, and where the next one starts.
+pub(super) fn views(views: &Views, request: &ViewRequest, json: bool) {
+    entities(&views.views, request, json);
+    if let Some(next) = views.next {
+        outln!(
+            "{}",
+            status_lines::more(views.views.len(), views.total, next)
+        );
+    }
+}
+
 /// Entities that show nothing but a line or properties each share one
 /// table, and any other a block each. The content of the one section the
 /// paths name shows alone.
-pub(super) fn views(views: &Views, request: &ViewRequest, json: bool) {
+pub(super) fn entities(views: &[EntityView], request: &ViewRequest, json: bool) {
     let palette = Palette::stdout(json);
     if names_one_section(&request.paths)
-        && let [entity] = views.views.as_slice()
+        && let [entity] = views
         && let [section] = entity.sections.as_slice()
     {
         print(&section_lines(section, entity.selector, None, palette));
         return;
     }
     let only = |shown: fn(&EntityView) -> bool| {
-        (views.views.iter())
-            .all(|view| view.details.is_none() && view.sections.is_empty() && shown(view))
+        (views.iter()).all(|view| view.details.is_none() && view.sections.is_empty() && shown(view))
     };
     if only(|view| view.fields.is_empty() && view.error.is_none()) {
         print(&status_lines::render(&lines(views), palette));
-        return;
-    }
-    if only(|view| view.line.is_none()) {
+    } else if only(|view| view.line.is_none()) {
         print(&table::lines(
-            &views.views,
+            views,
             &table::properties(&request.paths),
             palette,
         ));
     } else {
-        blocks(&views.views, palette, output::stdout_shows_emoji(json));
-    }
-    if let Some(next) = views.next {
-        outln!(
-            "{}",
-            status_lines::more(views.views.len(), views.total, next)
-        );
+        blocks(views, palette, output::stdout_shows_emoji(json));
     }
 }
 
@@ -55,13 +57,12 @@ fn print(lines: &[String]) {
     }
 }
 
-/// The views as the page of status lines they show.
-fn lines(views: &Views) -> StatusLines {
-    let line = |view: &EntityView| status_line(view);
+/// The status lines the views show.
+fn lines(views: &[EntityView]) -> StatusLines {
     StatusLines {
-        lines: views.views.iter().filter_map(line).collect(),
-        total: views.total,
-        next: views.next,
+        lines: views.iter().filter_map(status_line).collect(),
+        total: views.len(),
+        next: None,
         partial: Vec::new(),
     }
 }

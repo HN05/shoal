@@ -85,6 +85,7 @@ crate::output::one_of! {
         Urls(Vec<String>),
         Labels(shoal_protocol::labels::Report),
         Log(crate::forge::ci::checks::CheckLog),
+        Live(crate::output::view::LiveChange),
         Views(crate::output::view::Views),
     }
 }

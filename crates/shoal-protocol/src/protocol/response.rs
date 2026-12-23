@@ -390,6 +390,7 @@ response_bodies! {
     Members(Box<crate::entities::Members>),
     StatusLines(Box<crate::status_lines::StatusLines>),
     ViewRows(Box<crate::view_rows::ViewRows>),
+    Commit(crate::change_log::Sequence),
     SelectorCandidates(Vec<crate::entities::Candidate>),
     Overview(Box<crate::sections::Overview>),
     SpaceSections(Box<crate::sections::SpaceSections>),

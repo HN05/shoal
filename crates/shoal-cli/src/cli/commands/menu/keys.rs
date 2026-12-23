@@ -153,6 +153,7 @@ fn view(item: Option<ItemWord>, space: Option<SpaceSelector>, pick: bool) -> Com
         web: false,
         layout: Default::default(),
         pick,
+        live: false,
         limit: None,
         after: None,
         more: Vec::new(),

@@ -36,6 +36,7 @@ pub mod hub;
 pub mod items;
 pub mod launches;
 pub mod leases;
+pub mod live_views;
 pub mod log;
 pub mod merging;
 pub mod named_items;

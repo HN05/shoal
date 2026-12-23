@@ -40189,5 +40189,112 @@
         "selector": "i42/post2"
       }
     ]
+  },
+  {
+    "change": "snapshot",
+    "partial": [
+      "machine 2 is offline"
+    ],
+    "total": 1,
+    "views": [
+      {
+        "entity": {
+          "id": "0b7f2c1e-5a0d-4c36-9a51-2f3f7c9e8d10",
+          "kind": "space",
+          "name": "Fix login"
+        },
+        "fields": [
+          {
+            "property": "name",
+            "value": {
+              "type": "text",
+              "value": "Fix login"
+            }
+          }
+        ],
+        "selector": "s3"
+      }
+    ]
+  },
+  {
+    "change": "added",
+    "index": 0,
+    "view": {
+      "entity": {
+        "id": "0b7f2c1e-5a0d-4c36-9a51-2f3f7c9e8d10",
+        "kind": "space",
+        "name": "Fix login"
+      },
+      "fields": [
+        {
+          "property": "name",
+          "value": {
+            "type": "text",
+            "value": "Fix login"
+          }
+        }
+      ],
+      "selector": "s3"
+    }
+  },
+  {
+    "change": "changed",
+    "view": {
+      "entity": {
+        "id": "0b7f2c1e-5a0d-4c36-9a51-2f3f7c9e8d10",
+        "kind": "space",
+        "name": "Fix login"
+      },
+      "fields": [
+        {
+          "property": "name",
+          "value": {
+            "type": "text",
+            "value": "Fix login"
+          }
+        }
+      ],
+      "selector": "s3"
+    }
+  },
+  {
+    "change": "removed",
+    "entity": {
+      "id": "0b7f2c1e-5a0d-4c36-9a51-2f3f7c9e8d10",
+      "kind": "space",
+      "name": "Fix login"
+    },
+    "selector": "s3"
+  },
+  {
+    "change": "moved",
+    "entity": {
+      "id": "0b7f2c1e-5a0d-4c36-9a51-2f3f7c9e8d10",
+      "kind": "space",
+      "name": "Fix login"
+    },
+    "index": 1,
+    "selector": "s3"
+  },
+  {
+    "change": "moved",
+    "entity": {
+      "kind": "item",
+      "url": "https://forge.example/team/repo/pulls/3"
+    },
+    "index": 1
+  },
+  {
+    "change": "removed",
+    "entity": {
+      "kind": "item",
+      "url": "https://forge.example/team/repo/pulls/3"
+    }
+  },
+  {
+    "change": "partial",
+    "partial": [
+      "machine 2 is offline"
+    ]
   }
 ]

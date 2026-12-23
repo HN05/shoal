@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use super::*;
 use crate::output::view::EntityView;
 use crate::test_daemon::Connect as _;
@@ -156,4 +158,33 @@ async fn choices_give_each_entity_its_line_whatever_the_paths_name_of_it() {
     for row in &choices.rows {
         assert!(row.line.is_some() && row.sections.is_empty());
     }
+}
+
+#[test]
+fn joined_pages_hold_each_entity_once_and_name_every_source_that_failed() {
+    let page = |spaces: &[u32], partial: &[&str], next: Option<&str>| -> ViewRows {
+        let row = |number| {
+            let entity = json!({"kind": "space", "id": format!("{number}"), "name": "api"});
+            json!({"selector": format!("s{number}"), "entity": entity})
+        };
+        let rows: Vec<_> = spaces.iter().map(row).collect();
+        let page = json!({"rows": rows, "total": 3, "next": next, "partial": partial});
+        serde_json::from_value(page).unwrap()
+    };
+    let first = page(&[3, 2], &["r1 lists only its newest"], Some("s2"));
+    let second = page(
+        &[2, 1],
+        &["r1 lists only its newest", "the hub is offline"],
+        None,
+    );
+    let every = joined(first, second);
+    let selectors: Vec<String> = (every.rows.iter())
+        .map(|row| row.selector.to_string())
+        .collect();
+    assert_eq!(selectors, ["s3", "s2", "s1"]);
+    assert_eq!((every.total, every.next), (3, None));
+    assert_eq!(
+        every.partial,
+        ["r1 lists only its newest", "the hub is offline"]
+    );
 }

@@ -40,6 +40,23 @@ impl Spaces {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SpaceStatus> {
+        let status = self.recorded_status(daemon, selector).await?;
+        let space = self.space_with_task(selector).await?;
+        let (prs, issue_states) = self.linked_states(daemon, &space, &status).await;
+        Ok(SpaceStatus {
+            prs,
+            issue_states,
+            ..status
+        })
+    }
+
+    /// The status without the states of its PRs and issues, which only their
+    /// forge holds.
+    pub async fn recorded_status(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+    ) -> Result<SpaceStatus> {
         let space = self.space_with_task(selector).await?;
         let (permissions, permissions_error) = match self.status_permissions(daemon, &space).await {
             Ok(permissions) => (Some(permissions), None),
@@ -48,7 +65,6 @@ impl Spaces {
         let cleanup_reason = self.cleanup_reason(daemon, &space).await;
         let cleanup_at = self.cleanup_at(&space.id);
         let records = self.space_records(daemon, &space.id).await?;
-        let (prs, issue_states) = self.linked_states(daemon, &space, &records).await;
         let space = self.space_detail(daemon, space).await?;
         let attention = self.attention(daemon, &space).await?;
         let jobs = daemon.runner().linked_job_spaces(space.id()).await?;
@@ -61,8 +77,8 @@ impl Spaces {
             completion: records.completion,
             pr_cleanup: records.pr_cleanup,
             attention,
-            prs,
-            issue_states,
+            prs: Vec::new(),
+            issue_states: Vec::new(),
             permissions,
             permissions_error,
             cleanup_reason,
@@ -156,15 +172,15 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         space: &Space,
-        records: &SpaceRecords,
+        status: &SpaceStatus,
     ) -> (Vec<PrStatus>, Vec<IssueStatus>) {
-        if records.issues.is_empty() && records.pr_cleanup.is_none() {
+        if status.issues.is_empty() && status.pr_cleanup.is_none() {
             return (Vec::new(), Vec::new());
         }
         let remote = self.item_origin(daemon, space).await;
         (daemon
             .items()
-            .linked_states(&remote, records.pr_cleanup.as_ref(), &records.issues))
+            .linked_states(&remote, status.pr_cleanup.as_ref(), &status.issues))
         .await
     }
 

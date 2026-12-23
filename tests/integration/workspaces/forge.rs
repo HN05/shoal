@@ -1496,7 +1496,7 @@ esac
     let refused = fixture.run(&["view", &set, "--pick", "--space", &id]);
     let refusal = String::from_utf8_lossy(&refused.stderr);
     assert!(refusal.contains("--pick needs a terminal"), "{refusal}");
-    for flag in ["--pick", "--summary"] {
+    for flag in ["--pick", "--live", "--summary"] {
         let refused = fixture.run(&["view", "labels", flag]);
         let refusal = String::from_utf8_lossy(&refused.stderr);
         assert!(

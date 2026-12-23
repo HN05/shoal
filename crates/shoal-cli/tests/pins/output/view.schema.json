@@ -6750,6 +6750,138 @@
       ],
       "type": "object"
     },
+    "LiveChange": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Views",
+          "properties": {
+            "change": {
+              "const": "snapshot",
+              "type": "string"
+            }
+          },
+          "required": [
+            "change"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "added",
+              "type": "string"
+            },
+            "index": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "view": {
+              "$ref": "#/$defs/EntityView"
+            }
+          },
+          "required": [
+            "change",
+            "index",
+            "view"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "changed",
+              "type": "string"
+            },
+            "view": {
+              "$ref": "#/$defs/EntityView"
+            }
+          },
+          "required": [
+            "change",
+            "view"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "moved",
+              "type": "string"
+            },
+            "entity": {
+              "$ref": "#/$defs/Entity"
+            },
+            "index": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "selector": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Selector"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "change",
+            "entity",
+            "index"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "removed",
+              "type": "string"
+            },
+            "entity": {
+              "$ref": "#/$defs/Entity"
+            },
+            "selector": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Selector"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "change",
+            "entity"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "partial",
+              "type": "string"
+            },
+            "partial": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "change",
+            "partial"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Load": {
       "enum": [
         "memory"
@@ -12813,6 +12945,9 @@
     },
     {
       "$ref": "#/$defs/CheckLog"
+    },
+    {
+      "$ref": "#/$defs/LiveChange"
     },
     {
       "$ref": "#/$defs/Views"

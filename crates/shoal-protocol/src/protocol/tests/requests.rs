@@ -115,6 +115,7 @@ const REQUESTS: &[&str] = &[
     r#"{"hold_release":{"space":"fix","name":"review"}}"#,
     r#"{"hold_list":{"space":"fix"}}"#,
     r#"{"edit_labels":{"target":{"repository":12},"change":{"add":["ios"],"remove":["mobile"]},"space":null,"directory":"/repo"}}"#,
+    r#"{"await_commit":{"after":41}}"#,
     r#"{"view_labels":{"query":{"target":"r:ios/s"},"space":"3","directory":null}}"#,
     r#"{"view_rows":{"paths":["m[memory/free<2GiB]/name","s:blocked/progress"],"space":"3","layout":"fitting","page":{"limit":20,"after":"m2"}}}"#,
     r#"{"view_overview":{"selector":"s12","space":"3"}}"#,

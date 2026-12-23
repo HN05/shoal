@@ -100,6 +100,18 @@ pub enum Entity {
     },
 }
 
+impl Entity {
+    /// Whether both are the same entity, which a new name leaves it.
+    pub fn is(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Space { id, .. }, Self::Space { id: other, .. }) => id == other,
+            (Self::Machine { id, .. }, Self::Machine { id: other, .. }) => id == other,
+            (Self::Repository { id, .. }, Self::Repository { id: other, .. }) => id == other,
+            _ => self == other,
+        }
+    }
+}
+
 pub fn item_text(
     kind: crate::forge::items::link::LinkKind,
     input: &crate::forge::items::reference::ItemInput,

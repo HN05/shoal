@@ -33,7 +33,13 @@ pub(super) struct Function {
     /// fetches instead of its output, as a Python expression.
     passthrough: Option<String>,
     output: Py,
-    stream_item: Option<Py>,
+    stream: Option<StreamOf>,
+}
+
+/// What a command streams with one of its flags, instead of its output.
+struct StreamOf {
+    flag: &'static str,
+    item: Py,
 }
 
 struct Param {
@@ -89,7 +95,7 @@ impl Function {
             names: BTreeMap::new(),
             passthrough: None,
             output,
-            stream_item: None,
+            stream: None,
         };
         let mut arguments: Vec<&Arg> = (command.get_arguments())
             .filter(|arg| !arg.is_hide_set())
@@ -114,13 +120,14 @@ impl Function {
         Ok(function)
     }
 
-    pub(super) fn takes_follow(&self) -> bool {
-        self.params.iter().any(|param| param.name == "follow")
+    pub(super) fn takes(&self, flag: &str) -> bool {
+        self.params.iter().any(|param| param.name == flag)
     }
 
-    pub(super) fn follow(&mut self, listing: Py, item: Py) {
-        self.output = listing;
-        self.stream_item = Some(item);
+    /// Stream `item`s with `flag`, and return `output` without it.
+    pub(super) fn stream(&mut self, flag: &'static str, output: Py, item: Py) {
+        self.output = output;
+        self.stream = Some(StreamOf { flag, item });
     }
 
     pub(super) fn callable(mut self) -> Self {

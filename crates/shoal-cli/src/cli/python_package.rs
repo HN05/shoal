@@ -145,12 +145,15 @@ fn function_of(
     let returns = (returned, output.passthrough);
     let mut function = Function::of(command, output.path, globals, returns)
         .with_context(|| format!("the function of `shoal {}`", output.path.join(" ")))?;
-    if function.takes_follow() {
+    if function.takes("follow") {
         let (listing, item) = match output.lines {
             true => (Py::List(Box::new(py.clone())), py.clone()),
             false => types.listing_and_item(py)?,
         };
-        function.follow(listing, item);
+        function.stream("follow", listing, item);
+    } else if function.takes("live") {
+        let (once, item) = types.once_and_live(py)?;
+        function.stream("live", once, item);
     }
     let path = output.path.iter().map(ToString::to_string).collect();
     Ok((path, function))

@@ -181,7 +181,13 @@ async fn space_numbered(
 ) -> Result<Entity> {
     let selector = Selector::Space(number);
     let found = daemon.spaces().numbered(number).await?;
-    let found = found.ok_or_else(|| absent(selector))?;
+    let found = match found {
+        Some(found) => found,
+        None => {
+            let unreachable = daemon.spaces().readable(caller).await?.unreachable;
+            return Err(unfound(selector, unreachable));
+        }
+    };
     let message = format!("{selector} is not a space you read");
     daemon
         .reach()
@@ -214,17 +220,15 @@ async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {
 
 async fn repository(daemon: &dyn Daemon, number: RepositoryNumber) -> Result<Entity> {
     let found = match daemon.repositories().numbered(number).await? {
-        Some(found) => Some(found),
-        None => (daemon
-            .repositories()
-            .registered()
-            .await?
-            .members
-            .into_iter())
-        .map(|registered| registered.repository)
-        .find(|repository| repository.number == number),
+        Some(found) => found,
+        None => {
+            let registered = daemon.repositories().registered().await?;
+            (registered.members.into_iter())
+                .map(|registered| registered.repository)
+                .find(|repository| repository.number == number)
+                .ok_or_else(|| unfound(Selector::Repository(number), registered.unreachable))?
+        }
     };
-    let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
     let (id, name) = (found.id, found.name);
     Ok(Entity::Repository { id, name })
 }
@@ -274,9 +278,10 @@ async fn remote_item(
     number: RepositoryNumber,
     item: RepositoryItem,
 ) -> Result<(Entity, Selector)> {
-    let registered = daemon.repositories().registered().await?.members;
-    let found = (registered.into_iter()).find(|found| found.repository.number == number);
-    let found = found.ok_or_else(|| absent(Selector::Repository(number)))?;
+    let registered = daemon.repositories().registered().await?;
+    let found = (registered.members.into_iter())
+        .find(|found| found.repository.number == number)
+        .ok_or_else(|| unfound(Selector::Repository(number), registered.unreachable))?;
     let origin = found.origin.ok_or_else(|| {
         anyhow::anyhow!(
             "{} has no origin to name its items by",
@@ -319,7 +324,12 @@ async fn numbered(
         Some(other) => {
             return Err(Refusal::new(Reason::NotFound, other.misdirected(number)).into());
         }
-        None => return Err(absent(whole)),
+        None => {
+            let spaces = daemon.spaces().readable(caller).await?;
+            let listed = spaces.members.iter().any(|found| found.number == space);
+            let unreachable = spaces.unreachable.filter(|_| !listed);
+            return Err(unfound(whole, unreachable));
+        }
     }
     let entity = match kind {
         ItemKind::Thread => Entity::Thread { number },
@@ -380,6 +390,19 @@ async fn reported(
 pub(crate) fn absent(selector: Selector) -> anyhow::Error {
     let kind = selector.kind();
     Refusal::new(Reason::NotFound, format!("no {kind} {selector}")).into()
+}
+
+/// Why nothing this machine lists is `selector`: while the hub is
+/// `unreachable`, another machine may still hold it.
+fn unfound(selector: Selector, unreachable: Option<String>) -> anyhow::Error {
+    let Some(why) = unreachable else {
+        return absent(selector);
+    };
+    let message = format!(
+        "no {} {selector} on this machine, and the hub cannot be asked about the others: {why}",
+        selector.kind()
+    );
+    Refusal::new(Reason::MachineUnreachable, message).into()
 }
 
 pub(crate) fn ownerless(selector: Selector, reader: &Reader) -> anyhow::Error {

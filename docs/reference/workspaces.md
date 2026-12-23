@@ -738,6 +738,7 @@ shoal view s21/pr             # The PR that space 21 links, or a line per PR
 shoal view s21/pr --full      # Details of every PR it links
 shoal view m2 --summary       # The status line of one machine
 shoal view m --pick           # Details of a machine picked on a terminal
+shoal view s:blocked --live   # Kept current until you stop it
 shoal view s:blocked/progress # The progress of each blocked space
 ```
 
@@ -748,6 +749,35 @@ kind. Ctrl-O opens an issue, PR or CI run in the browser instead, except from a
 workspace process. `shoal view --pick` picks among the items the space links.
 Without `--pick`, `view` never opens a picker because a set has several
 members.
+
+`--live` keeps the view current as entities change, join and leave, until you
+stop the command or its output closes. It shows every entity rather than a
+page. A terminal shows the whole view again after each change, and other text
+output prints what changed. With `--json`, each line is one `change`,
+to apply in turn:
+
+- `snapshot`: everything the paths reach, as `view --json` prints it. It comes
+  first, and again if an update of Shoal restarts the command.
+- `added` and `changed`: one entity in `view`, with all that it shows. `added`
+  gives its place in the list as `index`, counted from 0.
+- `moved`: the `selector` and `entity` that takes another place, with its new
+  `index`.
+- `removed`: the `selector` and `entity` that the paths no longer reach.
+- `partial`: the sources that list only part of their members, or none once
+  all do. An entity stays while the source that listed it does not answer.
+
+A change that Shoal records shows within about a second. A view that asks a
+forge reads at most every 10 seconds, so its other changes take as long: one of
+issues, PRs, CI runs or repositories, one whose path passes through issues, PRs
+or CI runs, or one that shows a space with its PRs. `s/name` or `s3/progress`
+asks none. What another machine records of its spaces' sections, and readings
+such as a machine's free memory, are read every 10 seconds, or every 30 in a
+view that asks a forge.
+
+When the paths cannot be read, such as while a forge does not answer, the view
+keeps what it showed, says why in `partial` and tries again. It ends with an
+error once an entity that a path names by its selector is gone. `--live` saves
+no watch and wakes no agent.
 
 `--summary` shows a line per entity and a line per section. `--full` shows the
 details of every entity. A path that names a section or a property shows only

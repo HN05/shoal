@@ -1,5 +1,5 @@
 use super::*;
-use crate::stand_in::stand_in;
+use crate::stand_in::{StandIn, stand_in};
 
 async fn resolve_in(context: Option<&str>, text: &str) -> Result<Resolved> {
     let context = context.map(|id| SpaceId::from(id.to_owned()));
@@ -118,4 +118,25 @@ async fn a_review_another_machine_keeps_resolves_by_its_workspace_and_number() {
             number: 9
         }
     );
+}
+
+#[tokio::test]
+async fn what_another_machine_may_hold_is_not_called_absent_while_the_hub_cannot_be_asked() {
+    let offline = StandIn {
+        unreachable: Some("connection refused".into()),
+        ..stand_in()
+    };
+    for (text, unreachable) in [
+        ("s99", Reason::MachineUnreachable),
+        ("s99/t1", Reason::MachineUnreachable),
+        ("r99", Reason::MachineUnreachable),
+        ("r99/pr1", Reason::MachineUnreachable),
+        ("s3/t99", Reason::NotFound),
+    ] {
+        for (daemon, expected) in [(&offline, unreachable), (&stand_in(), Reason::NotFound)] {
+            let refused = resolve(daemon, Caller::root(), None, text.parse().unwrap()).await;
+            let reason = Reason::of(&refused.unwrap_err());
+            assert_eq!(reason, Some(expected), "{text}");
+        }
+    }
 }

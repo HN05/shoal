@@ -23,7 +23,7 @@ use crate::overviews::{self, SectionPart};
 /// How many entities are read at once, each of which may read its forge.
 const CONCURRENT_READS: usize = 4;
 
-const CHOICES_PER_READ: u32 = 100;
+const ROWS_PER_READ: u32 = 100;
 
 #[derive(Debug, Clone, Default)]
 pub struct ViewRequest {
@@ -44,16 +44,18 @@ pub struct ViewRequest {
 }
 
 impl ViewRequest {
-    /// Whether the paths name one thing of one entity by its selector, so
-    /// that failing to read it fails the whole view.
-    fn names_one(&self) -> bool {
-        matches!(
-            self.paths.as_slice(),
-            [Path {
-                entities: Entities::Query(Query::One(_)),
-                ..
-            }]
-        )
+    /// Failing to read the one thing that the paths name of an entity by its
+    /// selector fails the whole view.
+    pub(crate) fn unread(&self) -> Unread {
+        match self.paths.as_slice() {
+            [
+                Path {
+                    entities: Entities::Query(Query::One(_)),
+                    ..
+                },
+            ] => Unread::Refused,
+            _ => Unread::Stated,
+        }
     }
 }
 
@@ -61,10 +63,38 @@ impl ViewRequest {
 /// others stay; where the paths name one thing alone, its failure is the
 /// answer.
 pub async fn read(daemon: &impl Daemon, view: &ViewRequest) -> Result<Views> {
-    let rows = rows(daemon, view).await?;
+    shown(daemon, view, rows(daemon, view).await?, view.unread()).await
+}
+
+/// Every entity that `view` asks for, on one page, where a part that cannot
+/// be read is as `unread` says.
+pub(crate) async fn read_every(
+    daemon: &impl Daemon,
+    view: &ViewRequest,
+    unread: Unread,
+) -> Result<Views> {
+    shown(daemon, view, every_row(daemon, view).await?, unread).await
+}
+
+/// What becomes of a part of a view that cannot be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unread {
+    /// It says why, and the others stay.
+    Stated,
+    /// Its failure is the view's.
+    Refused,
+}
+
+async fn shown(
+    daemon: &impl Daemon,
+    view: &ViewRequest,
+    rows: ViewRows,
+    unread: Unread,
+) -> Result<Views> {
     let reading = Reading {
         daemon,
         view,
+        unread,
         items: ItemReads::of(daemon, view.space.as_ref(), &rows).await?,
     };
     let views: Vec<Result<EntityView>> = stream::iter(rows.rows)
@@ -85,23 +115,50 @@ pub async fn read(daemon: &impl Daemon, view: &ViewRequest) -> Result<Views> {
 pub async fn choices(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
     let mut request = ViewRequest {
         layout: Layout::Summary,
-        page: Page {
-            limit: Some(CHOICES_PER_READ),
-            after: None,
-        },
         ..view.clone()
     };
     for path in &mut request.paths {
         path.member = None;
     }
-    let mut choices = rows(daemon, &request).await?;
-    while let Some(after) = choices.next.take() {
+    every_row(daemon, &request).await
+}
+
+/// The rows of every page of `view`, on one.
+async fn every_row(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
+    let mut request = ViewRequest {
+        page: Page {
+            limit: Some(ROWS_PER_READ),
+            after: None,
+        },
+        ..view.clone()
+    };
+    let mut every = rows(daemon, &request).await?;
+    while let Some(after) = every.next.take() {
         request.page.after = Some(after);
-        let page = rows(daemon, &request).await?;
-        choices.rows.extend(page.rows);
-        choices.next = page.next;
+        every = joined(every, rows(daemon, &request).await?);
     }
-    Ok(choices)
+    Ok(every)
+}
+
+/// `read` and the page after it as one. An entity that moved between the
+/// reads of both is on it once, and a source that failed for either is
+/// named.
+fn joined(mut read: ViewRows, page: ViewRows) -> ViewRows {
+    for row in page.rows {
+        if !read.rows.iter().any(|held| held.entity.is(&row.entity)) {
+            read.rows.push(row);
+        }
+    }
+    for source in page.partial {
+        if !read.partial.contains(&source) {
+            read.partial.push(source);
+        }
+    }
+    ViewRows {
+        total: read.rows.len(),
+        next: page.next,
+        ..read
+    }
 }
 
 async fn rows(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
@@ -119,6 +176,7 @@ async fn rows(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
 struct Reading<'a, D> {
     daemon: &'a D,
     view: &'a ViewRequest,
+    unread: Unread,
     items: ItemReads,
 }
 
@@ -128,7 +186,7 @@ impl<D: Daemon> Reading<'_, D> {
             Some(Line::Unread { error }) => Some(error),
             _ => row.error.as_ref(),
         };
-        if let Some(error) = unread.filter(|_| self.view.names_one()) {
+        if let Some(error) = unread.filter(|_| self.unread == Unread::Refused) {
             bail!("{error}");
         }
         let details = match row.detailed {
@@ -162,11 +220,10 @@ impl<D: Daemon> Reading<'_, D> {
         })
     }
 
-    /// `read`, or what says why it failed, unless its failure is the
-    /// view's.
+    /// `read`, or what says why it failed where the view states that.
     fn stated<T>(&self, read: Result<T>, unread: impl FnOnce(String) -> T) -> Result<T> {
         match read {
-            Err(error) if !self.view.names_one() => Ok(unread(format!("{error:#}"))),
+            Err(error) if self.unread == Unread::Stated => Ok(unread(format!("{error:#}"))),
             read => read,
         }
     }

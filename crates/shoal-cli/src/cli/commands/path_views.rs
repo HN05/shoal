@@ -10,8 +10,9 @@ use crate::cli::{
     ui,
 };
 use crate::client::entity_views::{self, ViewRequest};
-use crate::client::output::view::{Details, EntityView, SectionShown, Views};
+use crate::client::output::view::{Details, EntityView, SectionShown};
 
+pub(super) mod live;
 pub(super) mod pick;
 mod render;
 mod table;
@@ -43,9 +44,7 @@ async fn show_requested(ctx: &CommandContext<ViewArgs>, request: &ViewRequest) -
         with_own_sessions(ctx, view).await;
     }
     if !ctx.json {
-        for note in partial(&views) {
-            eprintln!("warning: {note}");
-        }
+        warn(partial(&views.partial, &views.views));
     }
     let failed = views.views.iter().any(EntityView::failed);
     ctx.show(views, |views| render::views(views, request, ctx.json))?;
@@ -143,17 +142,31 @@ async fn with_own_sessions(ctx: &CommandContext<ViewArgs>, view: &mut EntityView
     }
 }
 
-/// Each source that listed only part of what the views show, once.
-fn partial(views: &Views) -> Vec<&String> {
-    let overviews = views.views.iter().filter_map(|view| match &view.details {
+/// Each source in `partial`, or of the details of `views`, that listed only
+/// part of what shows, once.
+fn partial<'a>(partial: &'a [String], views: &'a [EntityView]) -> Vec<&'a String> {
+    let overviews = views.iter().filter_map(|view| match &view.details {
         Some(Details::Overview(overview)) => Some(&overview.partial),
         _ => None,
     });
     let mut notes = Vec::new();
-    for note in views.partial.iter().chain(overviews.flatten()) {
+    for note in partial.iter().chain(overviews.flatten()) {
         if !notes.contains(&note) {
             notes.push(note);
         }
     }
     notes
 }
+
+fn warn(notes: Vec<&String>) {
+    for note in notes {
+        eprintln!("{}", warning(note));
+    }
+}
+
+fn warning(note: &str) -> String {
+    format!("warning: {note}")
+}
+
+#[cfg(test)]
+mod tests;

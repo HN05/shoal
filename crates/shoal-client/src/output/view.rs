@@ -90,6 +90,70 @@ pub enum SectionShown {
     },
 }
 
+/// What a live view reports: first what its paths reach, then each change
+/// of that, to apply in turn. An `index` counts from 0 in the list that the
+/// change leaves.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "change", rename_all = "snake_case")]
+pub enum LiveChange {
+    /// Everything the paths reach, which replaces what came before.
+    Snapshot(Views),
+    /// An entity the paths now reach.
+    Added { index: usize, view: Box<EntityView> },
+    /// An entity that shows something else, with all that it shows.
+    Changed { view: Box<EntityView> },
+    /// An entity that takes another place among the others.
+    Moved {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selector: Option<Selector>,
+        entity: Entity,
+        index: usize,
+    },
+    /// An entity the paths no longer reach.
+    Removed {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selector: Option<Selector>,
+        entity: Entity,
+    },
+    /// The sources that now list only part of their members, none once all
+    /// list them. An entity that such a source stopped listing stays.
+    Partial { partial: Vec<String> },
+}
+
+impl Views {
+    /// What a live view shows after `change`.
+    pub fn apply(&mut self, change: LiveChange) {
+        match change {
+            LiveChange::Snapshot(views) => *self = views,
+            LiveChange::Added { index, view } => self.place(index, *view),
+            LiveChange::Changed { view } => {
+                if let Some(index) = self.position(&view.entity) {
+                    self.views[index] = *view;
+                }
+            }
+            LiveChange::Moved { entity, index, .. } => {
+                if let Some(from) = self.position(&entity) {
+                    let view = self.views.remove(from);
+                    self.place(index, view);
+                }
+            }
+            LiveChange::Removed { entity, .. } => {
+                self.views.retain(|held| !held.entity.is(&entity));
+            }
+            LiveChange::Partial { partial } => self.partial = partial,
+        }
+        self.total = self.views.len();
+    }
+
+    fn position(&self, entity: &Entity) -> Option<usize> {
+        self.views.iter().position(|held| held.entity.is(entity))
+    }
+
+    fn place(&mut self, index: usize, view: EntityView) {
+        self.views.insert(index.min(self.views.len()), view);
+    }
+}
+
 impl From<Vec<EntityView>> for Views {
     /// All that a command shows, on one page.
     fn from(views: Vec<EntityView>) -> Self {

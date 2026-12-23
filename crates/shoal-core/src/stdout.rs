@@ -4,6 +4,9 @@
 //! status a shell reports for a process SIGPIPE ended, as `git log | head` does.
 
 use std::io::{self, StdoutLock, Write};
+use std::os::fd::{AsFd, BorrowedFd};
+
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 pub const CLOSED_STATUS: i32 = 141;
 
@@ -60,4 +63,42 @@ pub fn write<T>(
 
 pub fn flush() -> anyhow::Result<()> {
     write(|stdout| stdout.flush())
+}
+
+/// Fails once stdout's reader has gone, so that a command which waits a
+/// long time between writes ends with its caller.
+pub fn check_open() -> anyhow::Result<()> {
+    match has_reader(io::stdout().as_fd()) {
+        true => Ok(()),
+        false => Err(StdoutClosed.into()),
+    }
+}
+
+fn has_reader(output: BorrowedFd<'_>) -> bool {
+    // macOS reports a closed pipe only to a poll that asks for something.
+    let mut polled = [PollFd::from_borrowed_fd(output, PollFlags::OUT)];
+    let gone = PollFlags::ERR | PollFlags::HUP;
+    match poll(&mut polled, Some(&Timespec::default())) {
+        Ok(_) => !polled[0].revents().intersects(gone),
+        Err(_) => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pipe_has_a_reader_until_its_other_end_closes() {
+        let (reader, writer) = io::pipe().unwrap();
+        assert!(has_reader(writer.as_fd()));
+        drop(reader);
+        assert!(!has_reader(writer.as_fd()));
+    }
+
+    #[test]
+    fn a_file_always_has_a_reader() {
+        let file = tempfile::tempfile().unwrap();
+        assert!(has_reader(file.as_fd()));
+    }
 }

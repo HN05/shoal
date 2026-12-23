@@ -136,6 +136,13 @@ pub(super) async fn handle(
             let page = SectionPage { limit, after };
             Body::Section(Box::new(reads.section(section, &page).await?))
         }
+        OverviewMethod::AwaitCommit { after } => {
+            let mut last = manager.store.watch_log();
+            return Ok(Answer::wait(async move {
+                let last = last.wait_for(|&last| Some(last) != after).await?;
+                Ok(Body::Commit(*last))
+            }));
+        }
     }))
 }
 
@@ -477,7 +484,8 @@ impl Checked for OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
-            | Self::ReadSpaceSection { .. } => None,
+            | Self::ReadSpaceSection { .. }
+            | Self::AwaitCommit { .. } => None,
         }
     }
 }

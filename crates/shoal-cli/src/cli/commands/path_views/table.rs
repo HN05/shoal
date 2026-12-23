@@ -1,5 +1,5 @@
 use shoal_protocol::entities::Entity;
-use shoal_selectors::{Member, Path, Property, Value};
+use shoal_selectors::{Member, Path, Property, Selector, Value};
 
 use crate::cli::output::{Palette, Style};
 use crate::cli::status_lines;
@@ -69,7 +69,11 @@ fn cells(view: &EntityView, properties: &[Property]) -> Vec<String> {
 
 /// What names the entity in text, by its URL where it has no selector.
 pub(super) fn label(view: &EntityView) -> String {
-    match (view.selector, &view.entity) {
+    name(view.selector, &view.entity)
+}
+
+pub(super) fn name(selector: Option<Selector>, entity: &Entity) -> String {
+    match (selector, entity) {
         (Some(selector), Entity::Machine { name, .. } | Entity::Repository { name, .. }) => {
             status_lines::label(selector, Some(name))
         }
