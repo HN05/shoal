@@ -124,6 +124,8 @@ fn params(method: &str) -> Value {
         "shoal/files/add" => json!({"files": [], "space": "s1"}),
         "shoal/files/add_from" => json!({"from": "s2", "space": "s1"}),
         "shoal/files/copy" => json!({"space": "s1", "directory": "/tmp"}),
+        "shoal/forge/capabilities" | "shoal/forge/reactions" => json!({"space": "s1"}),
+        "shoal/forge/api" => json!({"path": "repos/team/repo", "space": "s1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
         _ => panic!("give {method} parameters here"),

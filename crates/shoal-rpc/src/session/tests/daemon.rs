@@ -11,6 +11,7 @@ use super::*;
 
 mod ci;
 mod files;
+mod forge;
 mod reviews;
 
 struct Fixture {

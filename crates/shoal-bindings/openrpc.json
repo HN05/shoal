@@ -753,6 +753,24 @@
         ],
         "type": "string"
       },
+      "AllowedReactions": {
+        "properties": {
+          "accepts_other_names": {
+            "type": "boolean"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names",
+          "accepts_other_names"
+        ],
+        "type": "object"
+      },
       "Answer": {
         "properties": {
           "action": {
@@ -1420,6 +1438,66 @@
         "type": "string"
       },
       "BranchName": {
+        "type": "string"
+      },
+      "Capabilities": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array"
+          },
+          "forge": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forge",
+          "capabilities"
+        ],
+        "type": "object"
+      },
+      "Capability": {
+        "enum": [
+          "resolve_threads",
+          "rerun_jobs",
+          "cancel_jobs",
+          "start_runs",
+          "read_runs",
+          "read_job_logs",
+          "approve_runs",
+          "reopen_prs",
+          "labels",
+          "exclusive_labels",
+          "issue_assignees",
+          "pr_assignees",
+          "issue_milestones",
+          "pr_milestones",
+          "draft_prs",
+          "attachments",
+          "downloads",
+          "merge_commit",
+          "rebase_merge",
+          "squash_merge",
+          "auto_merge",
+          "merge_at_head",
+          "auto_merge_at_head",
+          "update_by_merge",
+          "update_by_rebase",
+          "fork_prs",
+          "forks",
+          "line_comments",
+          "approve_prs",
+          "request_changes",
+          "reactions",
+          "revert_prs",
+          "mark_merged",
+          "label_events",
+          "label_heads",
+          "run_jobs",
+          "meaning_search"
+        ],
         "type": "string"
       },
       "Capacity": {
@@ -4521,6 +4599,24 @@
           }
         ]
       },
+      "Entry": {
+        "properties": {
+          "capability": {
+            "$ref": "#/components/schemas/Capability"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "supported": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "capability",
+          "supported"
+        ],
+        "type": "object"
+      },
       "EntryFile": {
         "properties": {
           "added": {
@@ -5808,6 +5904,16 @@
           "tmux",
           "zellij",
           "terminal"
+        ],
+        "type": "string"
+      },
+      "HttpMethod": {
+        "enum": [
+          "GET",
+          "POST",
+          "PATCH",
+          "PUT",
+          "DELETE"
         ],
         "type": "string"
       },
@@ -15697,7 +15803,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.24"
+    "version": "0.25"
   },
   "methods": [
     {
@@ -20824,6 +20930,180 @@
         }
       },
       "x-shoal-target": "space"
+    },
+    {
+      "description": "What the repository's forge supports, such as merge methods, draft PRs\nand search by meaning.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/forge/capabilities",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Capabilities"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::capabilities",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The reactions the repository's forge accepts on each kind of post.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/forge/reactions",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AllowedReactions"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::reactions",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The JSON the forge's API answers to `method` on `path`, below the API's\nroot, with `body`, sent with the caller's account for the repository.\n`method` is POST with a body and GET without one by default.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/forge/api",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null
+          }
+        },
+        {
+          "name": "method",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HttpMethod"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": true
+      },
+      "x-shoal-client": "shoal_client::forge_reads::forge_api",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "Put a space's agent to sleep, or wake it; the space `space`, else the\ncaller's own.",

@@ -9,6 +9,7 @@ pub mod assignments;
 pub mod ci;
 pub mod edits;
 pub mod files;
+pub mod forge;
 pub mod issues;
 pub mod items;
 pub mod leases;
@@ -102,6 +103,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<files::Remove>();
     visit.method::<files::copies::AddFrom>();
     visit.method::<files::copies::Copy>();
+    visit.method::<forge::Capabilities>();
+    visit.method::<forge::Reactions>();
+    visit.method::<forge::Api>();
     visit.method::<sleep::Set>();
     visit.method::<leases::ports::Acquire>();
     visit.method::<leases::ports::Release>();
