@@ -228,11 +228,29 @@ label because adding an existing label creates no new timeline entry.
 Check required forge capabilities before admission. Always allow removal
 from the queue even if the PR no longer qualifies.
 
-### Proposed driver
+### The driver
 
-The [queue model](../../crates/shoal-links/specs/merge_queue.qnt) and
-decision function exist. The [planned driver](https://git.henriknordvik.com/HN05/shoal/issues/6171)
-would coordinate through forge refs so another machine could resume.
+`shoal-links` drives the queue of each registered repository whose
+committed settings turn it on. The forge refs hold the queue's state, so
+another machine or a restart continues from them. Every 30 seconds a
+round reads the queue, asks the decision for the next step, builds each
+candidate it asks for, takes the step and reads again until the decision
+waits. A round reads the labelled PRs with each label's head from the
+PR's history, each PR's state, head, base, draft flag and checks, whether
+the merge review `shoal merge` requires covers its head, and the default
+branch, queue branch, record and PR heads in one fetch.
+
+Act with the user's login for every push, mark, label and comment. A PR
+that leaves the queue gets one comment naming the reason, and for a failed
+candidate the check and its run. Comment before removing the label, so a
+crash repeats the comment rather than drop it. Run no queue on a forge
+that cannot mark a PR merged or tell who added a label at which head, or
+on a machine without the user's login; tell the user once why.
+
+Until machines announce a rank, a hub and its machines drive no queue,
+and only a machine outside any network drives its own. The
+[queue model](../../crates/shoal-links/specs/merge_queue.qnt) checks the
+decision on two machines.
 
 `merge_queue::decide` takes a snapshot and settings. Verify recorded
 candidates by rebuilding them from their inputs. Anyone with push access

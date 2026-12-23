@@ -29,6 +29,10 @@ impl Hub for Manager {
             Ok(view.map(|view| view.directory))
         })
     }
+
+    fn in_network(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async move { !matches!(self.hub.this_machine(self).await, Ok(None)) })
+    }
 }
 
 impl Relay for Manager {

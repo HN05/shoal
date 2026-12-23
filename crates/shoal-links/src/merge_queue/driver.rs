@@ -7,12 +7,12 @@ mod observe;
 mod problems;
 mod steps;
 
-use std::path::Path;
+use std::{path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use shoal_core::config::resolve::Effective;
 use shoal_daemon_base::{callers::Caller, log};
-use shoal_forge::transport::account::Account;
+use shoal_forge::{capability::CapabilityRequests, transport::account::Account};
 use shoal_forge_types::{ForgeRepo, items::item::Current};
 use shoal_git::default_branch::{self, DefaultBranchLookup};
 use shoal_protocol::model::Repository;
@@ -25,13 +25,27 @@ use crate::{
     Links,
     daemon::Daemon,
     merge_queue::{
-        committed::fetched_settings, queued::queued_prs, snapshot::Settings, step::Step,
+        CAPABILITIES, committed::fetched_settings, queued::queued_prs, snapshot::Settings,
+        step::Step,
     },
     merge_review::pull_owner,
 };
 
+/// The time between rounds over every repository's queue.
+const ROUND_INTERVAL: Duration = Duration::from_secs(30);
+
 /// Steps one round takes before it reads the next round's settings.
 const STEPS_PER_ROUND: usize = 20;
+
+pub async fn run(links: Arc<Links>, daemon: Arc<dyn Daemon>) {
+    let mut interval = tokio::time::interval(ROUND_INTERVAL);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        interval.tick().await;
+        let driven = links.drive_merge_queues(&*daemon);
+        links.slow_record.pass("merge queues", driven).await;
+    }
+}
 
 /// What a round did with a repository's queue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +94,17 @@ impl Links {
         };
         let forge = self.forges.checkout_forge(repository).await?;
         let account = self.forges.user_account();
+        let standing = Standing {
+            in_network: daemon.hub().in_network().await,
+            login: account.has_login(&forge),
+            host: &forge.host,
+            missing: (CAPABILITIES.iter())
+                .find_map(|&capability| forge.require(capability).err())
+                .map(|error| error.to_string()),
+        };
+        if let Some(reason) = stop_reason(&standing) {
+            return Ok(Drive::Stopped(reason));
+        }
         let remote = default_branch::locate(&repository.path, DefaultBranchLookup::Cached)
             .await?
             .remote
@@ -103,6 +128,35 @@ impl Links {
         };
         round.drive().await
     }
+}
+
+/// What decides whether this machine may drive a repository's queue.
+struct Standing<'a> {
+    in_network: bool,
+    /// Whether this machine holds the user's login for the forge.
+    login: bool,
+    host: &'a str,
+    /// Why the forge lacks a capability the queue needs.
+    missing: Option<String>,
+}
+
+/// Why this machine drives no queue, if it does not. Two machines of a
+/// network would drive one queue without a rank, so that reason goes first.
+fn stop_reason(standing: &Standing<'_>) -> Option<String> {
+    if standing.in_network {
+        return Some(
+            "this machine belongs to a network, and until machines rank who drives a queue, \
+             only a machine outside any network drives one"
+                .to_owned(),
+        );
+    }
+    if !standing.login {
+        return Some(format!(
+            "this machine has no login of the user's for {}",
+            standing.host
+        ));
+    }
+    standing.missing.clone()
 }
 
 impl Round<'_> {
@@ -143,3 +197,6 @@ impl Round<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -369,9 +369,11 @@ another approval.
 
 With [the queue enabled](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#the-merge-queue),
 `shoal merge` and `--auto` label the PR and print `PR queued`.
-**Queued PRs wait for the [driver](https://git.henriknordvik.com/HN05/shoal/issues/6171)
-to land.** Use `--cancel-auto` to remove the label even if the PR
-no longer qualifies.
+A machine outside any network drives the queue: it tests batches of
+queued PRs on the default branch and lands those that pass. A PR that
+leaves the queue unmerged, for instance because its head moved or its
+batch failed, loses its label and gets a comment that says why. Use
+`--cancel-auto` to remove the label even if the PR no longer qualifies.
 
 Only open, non-draft PRs targeting the default branch qualify. Shoal
 reports missing forge capabilities. Settings come from the default

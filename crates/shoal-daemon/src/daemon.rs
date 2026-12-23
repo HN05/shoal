@@ -472,6 +472,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "agent assignees", |manager| {
         shoal_links::issue::agent_settles::run(manager.links.clone(), manager)
     });
+    spawn_supervised(&mut background, &manager, "merge queues", |manager| {
+        shoal_links::merge_queue::driver::run(manager.links.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "gate", |manager| {
         shoal_gate::run(manager.gate.clone(), manager)
     });

@@ -229,6 +229,9 @@ pub trait Hub: Send + Sync {
     /// `None` on a machine that joined no network. Fails while the hub
     /// cannot be reached.
     fn other_machines(&self) -> BoxFuture<'_, Result<Option<Directory>>>;
+
+    /// Whether this machine is a hub or joined one.
+    fn in_network(&self) -> BoxFuture<'_, bool>;
 }
 
 #[interface]

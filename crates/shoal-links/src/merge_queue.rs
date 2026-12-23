@@ -17,9 +17,11 @@ pub use decide::decide;
 use shoal_forge_types::capability::Capability;
 
 /// What the queue needs of a forge: labels that queue PRs, who added each and
-/// when, and the head each went on at. A forge that lacks one cannot run it.
+/// when, the head each went on at, and marking a landed PR merged. A forge
+/// that lacks one cannot run it.
 pub const CAPABILITIES: &[Capability] = &[
     Capability::Labels,
     Capability::LabelEvents,
     Capability::LabelHeads,
+    Capability::MarkMerged,
 ];

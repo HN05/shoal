@@ -24,4 +24,8 @@ impl Hub for StandIn {
         };
         Box::pin(async { directory })
     }
+
+    fn in_network(&self) -> BoxFuture<'_, bool> {
+        Absent.in_network()
+    }
 }
