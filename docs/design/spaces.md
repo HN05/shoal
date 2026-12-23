@@ -192,6 +192,21 @@ can supply context. Use the destination's settings for the remaining choices.
 If only the mode determines whether a repository is needed, ask for the mode
 first. Validate again at execution because a selection can go stale.
 
+### What the CLI keeps
+
+The CLI supplies the directory, environment and terminal capabilities,
+reads standard input once for `--prompt -` and asks for any choices the
+daemon leaves open. The daemon decides placement and queues every agent.
+For an attached launch, check the agent on the caller's search path.
+A forwarded launch runs in the background on the destination machine.
+
+When the caller hosts the agent, the CLI holds the queue entry while it
+follows preparation, then claims it for launch subject to admission.
+Otherwise the queue starts the agent in the background. The CLI can return
+the space and queue entry immediately unless `--wait` asks it to follow
+preparation. Interrupting the CLI cancels preparation. Losing the terminal
+alone leaves it running.
+
 ### Warnings and failed starts
 
 Send warnings to the coordinator even when the terminal is about to host
