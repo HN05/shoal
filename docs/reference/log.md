@@ -1,11 +1,8 @@
 # Space log
 
-This file says what `shoal log` shows and how integrations read the events
-behind it.
-
-Shoal records the events of every space in a journal. A space's log shows the
-important ones, and the [event stream](#space-events) gives integrations all
-of them.
+Use `shoal log` to investigate a space or machine. Use the
+[event stream](#space-events) to resume from a journal cursor. For
+service diagnostics see [the daemon log](daemon.md#the-log).
 
 ## Read a log
 
@@ -18,121 +15,65 @@ shoal log --follow        # Keep printing new entries
 shoal log --json          # One JSON line per entry
 ```
 
-`shoal log [space]` prints a workspace's or chat's entries, oldest first. Each
-line gives the entry's local time, a label and its details. A heading names
-each date.
-
-`--json` prints each entry as one line, in the shape the
-[event stream](#lines) gives it. A first turn, which the event stream lacks,
-is a line of `type` `turn`. It names its space by `space_id` and `name`, and
-gives the turn in `turn`, as a space's `usage` section gives it in `tokens`. Its
-`id` is the sequence number of the usage record of the turn's first
-response of the main agent.
+The default selection shows the newest 50 entries, printed oldest first
+with local times. `--limit` accepts 1 to 1,000 and applies to the initial
+listing when following.
 
 ## Entries
 
-A space's log shows these events of the space:
+The default log highlights changes to the space and its children, agent
+starts and exits, completion, blockers, linked work, threads, approvals
+and alerts. Look for these details when diagnosing an interruption.
 
-- an `outputs_reset` event when Shoal swaps the outputs. The `bytes` field
-  estimates potential savings before deletion. The cause is `requested` for
-  [manual resets](removal.md#build-outputs) and `disk_space` for
-  [disk cleanup](load.md#disk-cleanup).
-- its creation, with its base and parent, and its renames;
-- the start of its removal, the removal with its cause, a removal that failed
-  or stopped with the reason, and a workspace's restore;
-- its agent's starts, stops and exits. Each names the agent's `mode`, null for
-  an agent whose execution was gone when Shoal began recording it. A start
-  names its launch's source, such as `manual` for `shoal start`'s. A stop names
-  its cause, such as `idle while the user is away`, `stopped by shoal stop` or
-  `its session was terminated`, which the daemon's log also records. With
-  `--json`, the cause is a value with its `kind`, such as `idle_sleep`. An exit
-  gives the exit code;
-- a protection stop, of an agent or a command, with the reading that passed
-  its stop level: full stall, memory in use, or macOS's critical pressure
-  level. A stall or memory reading names whose memory it read, the machine's
-  or Shoal's work's against `machine.memory_limit`, with its value and
-  the stop level it passed, as `the machine's memory in use at 96.5%, past
-  95%`. With `--json`, it is the `reading` of the stop's cause;
-- a restore of its agent that failed before the agent started, with the
-  wrapper's exit code and error;
-- a `wake_failed` event with the error a wrapper reports while waiting for or
-  submitting a [wake prompt](alerts.md#wake-prompts).
-- its ready marks, its completion, and the withdrawal of each;
-- the issues, PRs and CI runs it links and unlinks, and the changes Shoal makes
-  to them;
-- the closing, merging and reopening of those items on the forge;
-- the threads numbered in it, with their posts, forwards and resolutions;
-- the approvals it requested and their decisions;
-- the alerts it sent, each with its number;
-- the blockers added to it, removed or cleared;
-- the spaces created and removed below it, and its changes of parent;
-- an absorb: into which space and by what merge, or what the space took over;
-- a [CI job](ci.md#how-a-job-ends) Shoal ended, with the processes it stopped;
-- a merge it watched for which no CI run of the default branch started;
-- the first turn of each agent the log shows the start of, as after a start,
-  a restore, a fork or a move: its model, its tokens and whether its first
-  request read the prompt cache, as a space's
-  [`usage` section](workspaces.md#tokens-of-a-turn) shows a turn. The log derives it from the turn's usage records, so it
-  appears once the turn ends.
+- A stop gives its cause. With `--json` inspect the cause's `kind`. For a
+  protection stop, `reading` identifies the pressure or limit that triggered it.
+- A failed restore can include the wrapper's exit code and error even if
+  the agent never started. `wake_failed` reports a [wake prompt](alerts.md#wake-prompts)
+  failure.
+- `outputs_reset` distinguishes a requested reset from disk cleanup.
+  `bytes` estimates potential savings before deletion.
+
+JSON entries use the [event fields](#lines) below. The log also derives a
+`turn` entry when an agent's first turn finishes. It shows the model,
+tokens and [prompt cache use](workspaces.md#tokens-of-a-turn). Its ID
+comes from the first main-agent response's usage record. This entry
+doesn't appear in the journal stream.
 
 ## Every event
 
-`--all` adds every other event of the space, dimmed. These include setup
-results, branch and base changes, its agent's turn states and progress
-changes, other forge activity such as comments and checks, demos, simulator
-leases and attached files.
+Add `--all` for setup results, branch changes, turn states, progress,
+forge comments and checks, demos, leases and attached files. The text
+view dims these extra events.
 
 ## Retention
 
-A space keeps its events while it exists. A removed space keeps them for
-[`cleanup.restore.retention_days`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup)
-after its removal, and `shoal log` selects it by its ID, as `shoal files`
-does. Its removal record, or attached files that have not expired, keep its
-events longer. A restored workspace's log continues the removed one's.
-A task space's retention starts when Shoal deletes the space, even if its
-last event was earlier. A pooled CI job keeps one creation event across
-claims and starts a fresh retention period each time it leaves this machine.
+Use a removed space's ID to read its log during
+[`cleanup.restore.retention_days`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup).
+A restore record or unexpired files can keep it longer. A restored
+workspace continues the same log. Retention starts at deletion even for
+a task space. Each departure of a pooled CI job starts a fresh period.
 
-A space keeps at most 100,000 events of each high-volume kind: agent turn
-states, progress changes and forge activity. Normal use never reaches this
-bound. A space that does is an error: the daemon logs it, alerts the user
-once for the space, naming the kind, and drops that kind's oldest events
-past the bound. An item's closing, merging and reopening always stay. The
-[daemon design](../design/daemon.md#journal-retention) says why each space
-keeps its own events.
+Shoal caps turn states, progress changes and forge activity separately
+at 100,000 events per kind per space. At the cap it logs an error, alerts
+the user once for the space and drops the oldest excess events of that
+kind. Closing, merging and reopening events remain.
 
 ## Scope
 
-A scoped caller, such as an agent Shoal launched, reads the log of each space
-it reads, as its [`read_any_space` permission](modes.md#permitted-actions)
-allows, and of a removed space below one. Shoal's log holds every space's
-events, so reading it reads space 0, whose subtree is every space, as
-`read_any_space` allows. A caller that reads it reads the whole log, Shoal's
-own events included.
+Agents can read logs for spaces they can read and removed spaces below
+them. The machine log requires access to space 0 because it includes the
+whole tree. Check [`read_any_space`](modes.md#permitted-actions).
 
 ## Shoal's log
 
-Outside a space, `shoal log` shows Shoal's log. It holds the entries of every
-space, those of removed spaces while their log lasts, and Shoal's own events.
-Each line names its space after the time, and Shoal's own events name `Shoal`.
-`--all`, `--limit`, `--follow` and `--json` work as they do for a space.
+Outside a space, `shoal log` combines all retained space logs with daemon
+starts, stops, restarts, config reloads and cleanup outcomes. Shoal's own
+events use the global retention period.
 
-[`shoal log --machine m2`](network.md#inspect-one-machine) reads Shoal's log
-on m2 even from inside a space. A scoped caller needs the `read_any_space`
-permission. `--all` still selects every event kind. `--limit` applies to the
-initial entries. `--follow` stops with an error if the connection breaks.
-Run the command again after reconnecting. An empty machine log gives
-`"listing": null` in a one-time JSON listing.
-
-Shoal's own events are:
-
-- the daemon's starts, stops and restarts;
-- each config reload, with the error when the daemon refused the file;
-- each automatic cleanup pass that removed spaces, naming them, or that failed
-  in a new way.
-
-Shoal's own events stay for the global `cleanup.restore.retention_days`. The
-daemon's diagnostic log is not part of Shoal's log.
+Use `shoal log --machine` from inside a space or
+[`shoal log --machine m2`](network.md#inspect-one-machine) for another
+machine. An empty one-time machine listing returns `"listing": null` in
+JSON. If a machine follow loses its connection, rerun it after reconnecting.
 
 ## Space events
 
@@ -188,5 +129,5 @@ the cursor falls outside the events the journal keeps, or when retention
 deleted events after it. The replay then continues from `oldest_id`. A running
 stream reports deletions after its cursor the same way.
 
-The journal records changes, not state. Read `shoal list --json` on first
-connection and after a gap.
+Read `shoal list --json` on first connection and after a gap to rebuild
+current state. The remaining events alone may omit earlier changes.
