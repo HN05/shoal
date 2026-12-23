@@ -215,6 +215,10 @@ pub trait Registrations: Send + Sync {
 
     fn register_clone(&self, url: String, name: String) -> BoxFuture<'_, Result<Repository>>;
 
+    /// Read every repository's origin and record those that changed. A read
+    /// that fails or outlasts its limit keeps the recorded origin.
+    fn read_origins(&self) -> BoxFuture<'_, ()>;
+
     fn share_repository_as<'a>(
         &'a self,
         id: &'a RepositoryId,

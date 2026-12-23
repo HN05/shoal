@@ -128,14 +128,10 @@ impl RepositoryConfigs {
     }
 }
 
-async fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
+fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
     let mut shared = BTreeMap::<Origin, Vec<Repository>>::new();
-    let origins = shoal_git::origins();
     for repository in repositories {
-        let url = match &repository.shared_url {
-            Some(url) => Some(url.clone()),
-            None => origins.source_url_in_time(&repository.source).await,
-        };
+        let url = (repository.shared_url.clone()).or_else(|| repository.origin.clone());
         if let Some(url) = url {
             shared.entry(Origin::of(&url)).or_default().push(repository);
         }
@@ -151,7 +147,7 @@ async fn repository_configs(
     agreed: &Agreed<SharedRepositoryConfigs>,
     joining: &BTreeSet<Origin>,
 ) -> Result<Items<SharedRepositoryConfigs>> {
-    let mut shared = shared_registrations(daemon.registrations().repositories().await?).await;
+    let mut shared = shared_registrations(daemon.registrations().repositories().await?);
     shared.retain(|origin, _| !joining.contains(origin));
     let agreed_value = |origin: &Origin| agreed.get(origin).and_then(|copy| copy.value.clone());
     let mut items: Items<SharedRepositoryConfigs> = (agreed.keys())
@@ -228,7 +224,7 @@ impl Hub {
         agreed: &Agreed<SharedRepositoryConfigs>,
         sent: &[Edit<SharedRepositoryConfigs>],
     ) -> Result<Vec<Copy<SharedRepositoryConfigs>>> {
-        let shared = shared_registrations(daemon.registrations().repositories().await?).await;
+        let shared = shared_registrations(daemon.registrations().repositories().await?);
         let (mut taken, mut kept) = (Vec::new(), Vec::new());
         for copy in copies {
             let agreed = agreed.get(&copy.key);

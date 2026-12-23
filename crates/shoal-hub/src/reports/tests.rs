@@ -190,6 +190,39 @@ async fn a_repository_registered_here_measures_the_capacity_again() {
     reporting.abort();
 }
 
+#[tokio::test]
+async fn a_first_report_names_the_origin_its_read_finds_for_a_record_without_one() {
+    use shoal_core::config::Config;
+
+    use crate::stand_in::{self, Registered, StandIn};
+
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Config::default()).await;
+    let (counted, _) = watch::channel(0);
+    let (_agents, watched) = watch::channel(0);
+    let daemon = StandIn::reporting(watched, counted);
+    let repository = shoal_protocol::test_support::repository("app", root.path());
+    daemon.register(Registered {
+        repository: repository.clone(),
+        local_config: None,
+    });
+    let origin = "https://forge.example/team/app.git";
+    daemon.origin_reads(&repository.id, origin);
+    let mut remeasured = std::pin::pin!(hub.remeasure.notified());
+    remeasured.as_mut().enable();
+    let mut reporting = Reporting::default();
+    hub.read_reporting(&daemon, &mut reporting).await.unwrap();
+    let origins: Vec<_> = (reporting.registered.iter())
+        .map(|registered| registered.repository.url.as_deref())
+        .collect();
+    assert_eq!(origins, [Some(origin)]);
+    guard(
+        "the capacity measured again with the origins read",
+        remeasured,
+    )
+    .await;
+}
+
 async fn while_reporting<T>(
     reporting: &mut tokio::task::JoinHandle<Result<()>>,
     wait: impl Future<Output = T>,
@@ -486,13 +519,8 @@ mod incremental {
 
         /// What a whole report would list.
         async fn derived(&self) -> BTreeMap<SpaceId, String> {
-            let derived = self
-                .hub
-                .space_summaries(&*self.daemon, &mut Default::default(), None)
-                .await;
-            (derived.unwrap().into_iter())
-                .map(|derived| summary_text(derived.summary))
-                .collect()
+            let derived = self.hub.space_summaries(&*self.daemon, None).await;
+            (derived.unwrap().into_iter()).map(summary_text).collect()
         }
     }
 

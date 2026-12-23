@@ -36,6 +36,16 @@ fn a_machine_lists_the_other_machines_repositories_after_its_own() {
 }
 
 #[test]
+fn a_remote_added_after_registration_is_read_once_the_link_opens() {
+    let hub = machine(true, "app");
+    let desk = machine(false, "web");
+    let origin = "https://forge.example/team/web.git";
+    git(&desk.repo, &["remote", "add", "origin", origin]);
+    join(&desk, &hub, "desk");
+    assert_eq!(desk.ok(&["repo", "ls"])[0]["origin"], origin);
+}
+
+#[test]
 fn a_repository_two_machines_register_is_listed_once_with_both() {
     let hub = machine(true, "app");
     let desk = machine(false, "web");

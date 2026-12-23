@@ -212,6 +212,7 @@ impl Spaces {
             .filter_map(|record| record.repository_id.as_ref())
         {
             if !repos.iter().any(|repo| &repo.id == id) {
+                daemon.repositories().record_origin(id).await;
                 repos.push(
                     daemon
                         .repositories()

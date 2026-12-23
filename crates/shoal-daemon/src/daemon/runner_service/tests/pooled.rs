@@ -22,16 +22,8 @@ fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
 /// The origin other machines know the fixture's repository by.
 async fn origin(fixture: &Fixture) -> String {
     let repositories = &fixture.manager.repositories;
-    let source = repositories
-        .repository(&fixture.repository)
-        .await
-        .unwrap()
-        .source;
-    shoal_git::origins()
-        .identity(&source)
-        .await
-        .unwrap()
-        .unwrap()
+    let repository = repositories.repository(&fixture.repository).await;
+    repository.unwrap().origin_key().unwrap()
 }
 
 /// The pooled task of `job` in the space `space` numbered `number`.

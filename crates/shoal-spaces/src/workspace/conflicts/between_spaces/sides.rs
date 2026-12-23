@@ -91,7 +91,7 @@ pub(super) async fn with_heads(
     let default = git::resolve_commit(path, &git::local_ref(&default), git::run_isolated).await?;
     let origin = match elsewhere.is_empty() {
         true => None,
-        false => shoal_git::origins().identity(&repository.source).await?,
+        false => repository.origin_key(),
     };
     let here = own.into_iter().map(|own| (own.workspace, true));
     let there = (elsewhere.iter())
@@ -187,3 +187,6 @@ pub(super) fn merge_key(pair: &Pair<'_>) -> (CommitId, CommitId) {
         false => (other, one),
     }
 }
+
+#[cfg(test)]
+mod tests;

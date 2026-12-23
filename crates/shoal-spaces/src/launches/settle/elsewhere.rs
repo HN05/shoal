@@ -288,8 +288,7 @@ impl Spaces {
                 let repository = (daemon.repositories())
                     .repository(crate::repository::Selector::from(id.clone()))
                     .await?;
-                let url = shoal_git::origins().source_url(&repository.source).await?;
-                url.map(|url| (url, false))
+                repository.origin.map(|url| (url, false))
             }
         })
     }
@@ -386,7 +385,7 @@ impl Spaces {
                 let repository = (daemon.repositories())
                     .repository(crate::repository::Selector::from(id.clone()))
                     .await?;
-                let origin = shoal_git::origins().source_url(&repository.source).await?;
+                let origin = repository.origin.clone();
                 if origin.is_none() && !named {
                     return Ok(Carried::default());
                 }

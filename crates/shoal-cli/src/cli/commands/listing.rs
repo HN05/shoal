@@ -40,13 +40,7 @@ impl ListFilter {
                 let repository =
                     crate::repository::select(&repos, selector, &crate::cli::checkouts::origins())
                         .await?;
-                // A checkout whose origin cannot be read matches no other
-                // machine's spaces, as their machines report them.
-                let origin = (crate::cli::checkouts::origins()
-                    .identity(&repository.source)
-                    .await)
-                    .ok()
-                    .flatten();
+                let origin = repository.origin_key();
                 (Some(repository.id.clone()), origin)
             }
             None => (None, None),

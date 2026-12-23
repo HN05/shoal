@@ -11,7 +11,6 @@ use shoal_protocol::{
 use super::{
     inputs::Spaces,
     sent::{Applied, Sent},
-    summaries::Origins,
 };
 use crate::{Hub, daemon::Daemon, directory::Held};
 
@@ -21,10 +20,6 @@ pub(super) struct Reporting {
     pub sent: Sent,
     pub held: Held,
     pub registered: Vec<RegisteredRepository>,
-    /// The origins the registrations read.
-    pub origins: Origins,
-    /// The origins the summaries read.
-    pub summary_origins: Origins,
     pub medians: Option<Medians>,
 }
 
@@ -36,9 +31,11 @@ impl Hub {
         reporting: &mut Reporting,
     ) -> Result<()> {
         reporting.held = self.held().await?;
-        reporting.registered = self.registrations(daemon, &mut reporting.origins).await?;
-        let origins = &mut reporting.summary_origins;
-        let derived = self.space_summaries(daemon, origins, None).await?;
+        daemon.registrations().read_origins().await;
+        // A measurement that ran beside the read may have missed the origins.
+        self.capacity_changed();
+        reporting.registered = self.registrations(daemon).await?;
+        let derived = self.space_summaries(daemon, None).await?;
         reporting.sent.replace(derived)?;
         Ok(())
     }
@@ -59,7 +56,7 @@ impl Hub {
         daemon: &dyn Daemon,
         reporting: &mut Reporting,
     ) -> Result<Option<Vec<RegisteredRepository>>> {
-        let registered = self.registrations(daemon, &mut reporting.origins).await?;
+        let registered = self.registrations(daemon).await?;
         if registered == reporting.registered {
             return Ok(None);
         }
@@ -67,21 +64,17 @@ impl Hub {
         Ok(Some(registered))
     }
 
-    /// Derive again the summaries of `spaces`, of the spaces whose
-    /// summaries read what changed of them and of the spaces of each
-    /// repository whose origin a derivation found changed, and report what
-    /// changed.
+    /// Derive again the summaries of `spaces` and of the spaces whose
+    /// summaries read what changed of them, and report what changed.
     pub(super) async fn refresh_summaries(
         &self,
         daemon: &dyn Daemon,
         reporting: &mut Reporting,
         spaces: Spaces,
     ) -> Result<Option<Report>> {
-        let origins = &mut reporting.summary_origins;
         let mut among = match spaces {
             Spaces::Every => {
-                let derived = self.space_summaries(daemon, origins, None).await?;
-                origins.take_changed();
+                let derived = self.space_summaries(daemon, None).await?;
                 return Ok(reporting.sent.replace(derived)?.report());
             }
             Spaces::Among(among) => among,
@@ -89,13 +82,10 @@ impl Hub {
         let mut applied = Applied::default();
         let mut derived = BTreeSet::new();
         while !among.is_empty() {
-            let summaries = (self.space_summaries(daemon, origins, Some(&among))).await?;
+            let summaries = (self.space_summaries(daemon, Some(&among))).await?;
             let mut next = reporting.sent.apply(&among, summaries)?;
             derived.extend(among);
             among = std::mem::take(&mut next.relatives);
-            for repository in origins.take_changed() {
-                among.extend(reporting.sent.of_repository(&repository).cloned());
-            }
             among.retain(|id| !derived.contains(id));
             applied.extend(next);
         }

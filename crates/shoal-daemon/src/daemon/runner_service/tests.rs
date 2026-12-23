@@ -213,6 +213,7 @@ pub(super) async fn fixture_inheriting(
         Some(runner_program(root.path(), "forgejo-runner"));
     let origin = format!("http://{}/team/repo", server.host);
     git(&path, &["remote", "add", "origin", &origin]);
+    manager.repositories.read_origins().await;
     // The cached remote HEAD names the default branch without a fetch.
     git(&path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(
@@ -413,6 +414,7 @@ pub(super) async fn github_fixture() -> GitHubFixture {
     *manager.runner.jobs().path.lock().unwrap() = Some(runner_program(&install, "Runner.Listener"));
     let origin = format!("http://{}/team/repo", server.host);
     git(&path, &["remote", "add", "origin", &origin]);
+    manager.repositories.read_origins().await;
     git(&path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(
         &path,
@@ -2389,6 +2391,7 @@ async fn removing_a_repository_deletes_its_runner_on_the_forge() {
     });
     let origin = format!("http://{}/team/repo", server.host);
     git(&path, &["remote", "add", "origin", &origin]);
+    manager.repositories.read_origins().await;
     *manager.runner.jobs().path.lock().unwrap() =
         Some(runner_program(root.path(), "forgejo-runner"));
     configure(

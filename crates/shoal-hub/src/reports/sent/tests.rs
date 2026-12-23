@@ -12,15 +12,6 @@ fn summary(id: &str, parent: &str, extra: Value) -> SpaceSummary {
     serde_json::from_value(value).unwrap()
 }
 
-fn derived(summaries: impl IntoIterator<Item = SpaceSummary>) -> Vec<Derived> {
-    (summaries.into_iter())
-        .map(|summary| Derived {
-            summary,
-            repository: None,
-        })
-        .collect()
-}
-
 fn ids(ids: &[&str]) -> BTreeSet<SpaceId> {
     ids.iter().map(|id| SpaceId::from(*id)).collect()
 }
@@ -35,7 +26,7 @@ fn changed(applied: &Applied) -> BTreeSet<SpaceId> {
 fn tree() -> Sent {
     let mut sent = Sent::default();
     let root = SpaceId::root();
-    sent.replace(derived([
+    sent.replace(Vec::from([
         summary("parent", root.as_str(), json!({})),
         summary("child", "parent", json!({})),
         summary("grandchild", "child", json!({})),
@@ -50,7 +41,7 @@ fn a_derivation_reports_only_what_changed_of_the_spaces_it_covers() {
     let mut sent = Sent::default();
     let root = SpaceId::root();
     let root = root.as_str();
-    sent.replace(derived([
+    sent.replace(Vec::from([
         summary("same", root, json!({})),
         summary("changed", root, json!({})),
         summary("gone", root, json!({})),
@@ -60,7 +51,7 @@ fn a_derivation_reports_only_what_changed_of_the_spaces_it_covers() {
     let applied = sent
         .apply(
             &among,
-            derived([
+            Vec::from([
                 summary("same", root, json!({})),
                 summary("changed", root, json!({"works": true})),
                 summary("new", root, json!({})),
@@ -78,12 +69,12 @@ fn a_change_the_spaces_below_read_derives_the_whole_subtree_again() {
     let mut sent = tree();
     let root = SpaceId::root();
     let working = summary("parent", root.as_str(), json!({"status": "working"}));
-    let applied = sent.apply(&ids(&["parent"]), derived([working])).unwrap();
+    let applied = sent.apply(&ids(&["parent"]), Vec::from([working])).unwrap();
     assert_eq!(applied.relatives, ids(&["child", "grandchild"]));
 
     let working = json!({"status": "working", "works": true});
     let works = summary("parent", root.as_str(), working);
-    let applied = sent.apply(&ids(&["parent"]), derived([works])).unwrap();
+    let applied = sent.apply(&ids(&["parent"]), Vec::from([works])).unwrap();
     assert_eq!(changed(&applied), ids(&["parent"]));
     assert!(applied.relatives.is_empty(), "{:?}", applied.relatives);
 }
@@ -106,11 +97,11 @@ fn a_renamed_space_derives_the_summaries_that_name_it_again() {
         "holder": {"kind": "space", "id": "child"}, "created_at": 0, "posts": [],
     });
     let naming = summary("other", root.as_str(), json!({"threads": [thread]}));
-    sent.apply(&ids(&["other"]), derived([naming])).unwrap();
+    sent.apply(&ids(&["other"]), Vec::from([naming])).unwrap();
 
     let mut renamed = summary("child", "parent", json!({}));
     renamed.name = "renamed".into();
-    let applied = sent.apply(&ids(&["child"]), derived([renamed])).unwrap();
+    let applied = sent.apply(&ids(&["child"]), Vec::from([renamed])).unwrap();
     assert!(
         applied.relatives.contains(&SpaceId::from("other")),
         "{:?}",
@@ -123,13 +114,13 @@ fn a_workspace_derives_again_when_a_workspace_it_builds_on_changes_its_branch() 
     let mut sent = Sent::default();
     let root = SpaceId::root();
     let unfinished = |branch: &str, stack: &[&str]| json!({"unfinished": {"branch": branch, "stack": stack, "started_at": 0}});
-    sent.replace(derived([
+    sent.replace(Vec::from([
         summary("base", root.as_str(), unfinished("base", &[])),
         summary("stacked", root.as_str(), unfinished("stacked", &["base"])),
     ]))
     .unwrap();
     let rebased = summary("base", root.as_str(), unfinished("base-2", &[]));
-    let applied = sent.apply(&ids(&["base"]), derived([rebased])).unwrap();
+    let applied = sent.apply(&ids(&["base"]), Vec::from([rebased])).unwrap();
     assert_eq!(applied.relatives, ids(&["stacked"]));
 }
 
@@ -139,7 +130,7 @@ fn the_held_ids_stay_shared_until_a_space_comes_or_goes() {
     let before = sent.ids();
     let root = SpaceId::root();
     let working = summary("other", root.as_str(), json!({"status": "working"}));
-    sent.apply(&ids(&["other"]), derived([working])).unwrap();
+    sent.apply(&ids(&["other"]), Vec::from([working])).unwrap();
     assert!(Arc::ptr_eq(&before, &sent.ids()));
     sent.apply(&ids(&["other"]), Vec::new()).unwrap();
     let other = SpaceId::from("other");

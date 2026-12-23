@@ -66,6 +66,7 @@ impl Fixture {
         std::fs::create_dir_all(path).unwrap();
         git(path, &["init", "-q"]);
         git(path, &["remote", "add", "origin", url]);
+        *self.recorded.origin.lock().unwrap() = Some(url.to_owned());
     }
 
     pub(crate) async fn new(local: &str) -> Self {
@@ -94,6 +95,7 @@ impl Fixture {
             tracked: Mutex::new(String::new()),
             local: Mutex::new(local.to_owned()),
             contribution: AtomicBool::new(false),
+            origin: Mutex::default(),
             removing: AtomicBool::new(false),
             launched: Mutex::default(),
             firings: Mutex::default(),
@@ -240,6 +242,8 @@ pub(crate) struct State {
     pub(crate) tracked: Mutex<String>,
     pub(crate) local: Mutex<String>,
     pub(crate) contribution: AtomicBool,
+    /// The origin the repository's record holds once its checkout has one.
+    pub(crate) origin: Mutex<Option<String>>,
     pub(crate) removing: AtomicBool,
     pub(crate) launched: Mutex<Vec<(SpaceId, Launch)>>,
     pub(crate) firings: Mutex<HashMap<FiringId, SpaceId>>,

@@ -226,3 +226,57 @@ async fn a_scoped_import_records_no_space_outside_its_own_repository() {
             .is_none()
     );
 }
+
+/// A manager with two registrations of the repository at `url`: a clone of
+/// it whose remote moved since, and a checkout whose remote moved to `url`;
+/// the manager, the directory both are in and those two.
+async fn moved_clone_and_recorded_checkout(
+    url: &str,
+) -> (tempfile::TempDir, std::sync::Arc<Manager>, [Repository; 2]) {
+    let (target, importing) = manager().await;
+    let repositories = &importing.repositories;
+    let moved = repositories.register(url.into(), None, None).await.unwrap();
+    git(target.path(), &["clone", "-q", url, "checkout"]);
+    let checkout = target.path().join("checkout");
+    let before = "https://forge.test/team/before.git";
+    git(&checkout, &["remote", "set-url", "origin", before]);
+    let checkout = repositories.register(checkout.to_str().unwrap().into(), None, None);
+    let checkout = checkout.await.unwrap();
+    assert_ne!(checkout.id, moved.id);
+    let elsewhere = "https://forge.test/team/elsewhere.git";
+    git(&moved.path, &["remote", "set-url", "origin", elsewhere]);
+    git(&checkout.path, &["remote", "set-url", "origin", url]);
+    repositories.read_origins().await;
+    let checkout = repositories.repository(&checkout.id).await.unwrap();
+    assert_eq!(checkout.origin.as_deref(), Some(url));
+    (target, importing, [moved, checkout])
+}
+
+#[tokio::test]
+async fn an_import_goes_to_the_registration_whose_record_holds_its_origin() {
+    let (_source, bytes, url) = exported_worker().await;
+    let (_target, importing, [_moved, checkout]) = moved_clone_and_recorded_checkout(&url).await;
+
+    let imported = import_file(&importing, None, &bytes).await.unwrap();
+
+    assert_eq!(importing.repositories.list().len(), 2);
+    let selector = SpaceSelector::id(&imported.restored.space.id);
+    let opened = importing.spaces.space(&selector).await.unwrap();
+    assert_eq!(opened.repository_id().cloned(), Some(checkout.id));
+}
+
+#[tokio::test]
+async fn a_scoped_import_counts_the_registration_whose_record_holds_its_origin_as_its_own() {
+    let (_source, bytes, url) = exported_worker().await;
+    let (_target, importing, [_moved, checkout]) = moved_clone_and_recorded_checkout(&url).await;
+    let here = importing.create_workspace(&checkout.id, "here".into(), None, None, None);
+    let caller = Caller::of_space(here.await.unwrap().id);
+
+    let imported = import_file_as(&importing, None, &bytes, &caller)
+        .await
+        .unwrap();
+
+    let selector = SpaceSelector::id(&imported.restored.space.id);
+    let opened = importing.spaces.space(&selector).await.unwrap();
+    assert_eq!(opened.repository_id().cloned(), Some(checkout.id));
+}

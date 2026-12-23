@@ -16,7 +16,7 @@ use shoal_protocol::{
 };
 use tokio::sync::watch;
 
-use super::summaries::Origins;
+use super::summaries::origin_of;
 use crate::{Hub, battery, daemon::Daemon, log, time::UnixTime};
 
 const MEASURE_EVERY: Duration = Duration::from_secs(15);
@@ -45,10 +45,9 @@ impl Hub {
         daemon: &dyn Daemon,
         measured: watch::Sender<Measured>,
     ) -> Infallible {
-        let mut origins = Origins::default();
         let mut agents = daemon.signals().watch_agents();
         loop {
-            let measuring = self.measure(daemon, &mut origins);
+            let measuring = self.measure(daemon);
             let measurement = self.slow_record.pass("hub capacity", measuring).await;
             measured.send_if_modified(|current| current.take(measurement));
             tokio::select! {
@@ -67,29 +66,25 @@ impl Hub {
     }
 
     /// Reads the battery first, which may put it at risk.
-    async fn measure(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Measurement {
+    async fn measure(&self, daemon: &dyn Daemon) -> Measurement {
         let host = self.host.clone();
         let low = off_runtime(move || battery::power(&host))
             .await
             .is_some_and(|power| power.low());
         self.risk.set(|causes| causes.low_battery = low);
-        let capacity = self.measure_capacity(daemon, origins).await;
-        let medians = self.measure_medians(daemon, origins).await;
+        let capacity = self.measure_capacity(daemon).await;
+        let medians = self.measure_medians(daemon).await;
         Measurement {
             capacity: logged(capacity, "queue"),
             medians: logged(medians, "runs").ok(),
         }
     }
 
-    async fn measure_capacity(
-        &self,
-        daemon: &dyn Daemon,
-        origins: &mut Origins,
-    ) -> Result<Capacity> {
+    async fn measure_capacity(&self, daemon: &dyn Daemon) -> Result<Capacity> {
         let room = daemon.queue().queue_room().await?;
-        let mut launchable = self.launchable(daemon, origins).await?;
-        let demand = self.demand_by_origin(daemon, origins).await?;
-        let seed_delays = self.seed_delays_by_origin(daemon, origins).await?;
+        let mut launchable = self.launchable(daemon).await?;
+        let demand = self.demand_by_origin(daemon).await?;
+        let seed_delays = self.seed_delays_by_origin(daemon).await?;
         for registered in &mut launchable.repositories {
             registered.demand = demand.get(&registered.origin).copied().unwrap_or_default();
             registered.seed_delay = seed_delays.get(&registered.origin).copied();
@@ -102,19 +97,15 @@ impl Hub {
         })
     }
 
-    async fn measure_medians(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Result<Medians> {
-        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
+    async fn measure_medians(&self, daemon: &dyn Daemon) -> Result<Medians> {
+        let origins = by_origin(&daemon.registrations().repositories().await?);
         let now = UnixTime::now();
         let medians = median_durations(&self.store.state(), now);
         Ok(by_repository(medians, &origins))
     }
 
-    async fn demand_by_origin(
-        &self,
-        daemon: &dyn Daemon,
-        origins: &mut Origins,
-    ) -> Result<BTreeMap<String, Demand>> {
-        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
+    async fn demand_by_origin(&self, daemon: &dyn Daemon) -> Result<BTreeMap<String, Demand>> {
+        let origins = by_origin(&daemon.registrations().repositories().await?);
         let mut demand = BTreeMap::new();
         for (id, asked) in daemon.queue().repository_demand().await? {
             if let Some(origin) = origins.get(&id) {
@@ -132,9 +123,8 @@ impl Hub {
     async fn seed_delays_by_origin(
         &self,
         daemon: &dyn Daemon,
-        origins: &mut Origins,
     ) -> Result<BTreeMap<String, SeedDelay>> {
-        let origins = by_origin(&daemon.registrations().repositories().await?, origins).await;
+        let origins = by_origin(&daemon.registrations().repositories().await?);
         let mut delays: BTreeMap<String, SeedDelay> = BTreeMap::new();
         for (id, origin) in origins {
             let Some(delay) = self.seed_delay(daemon, &id) else {
@@ -167,13 +157,10 @@ impl Measured {
     }
 }
 
-async fn by_origin(
-    repositories: &[Repository],
-    origins: &mut Origins,
-) -> BTreeMap<RepositoryId, String> {
+fn by_origin(repositories: &[Repository]) -> BTreeMap<RepositoryId, String> {
     let mut by_origin = BTreeMap::new();
     for repository in repositories {
-        if let Some(origin) = origins.of(repository).await.origin {
+        if let Some(origin) = origin_of(repository).origin {
             by_origin.insert(repository.id.clone(), origin);
         }
     }

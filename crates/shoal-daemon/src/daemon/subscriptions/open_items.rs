@@ -46,16 +46,14 @@ impl OpenItemFollows {
         let registered = (manager.coordination)
             .visible_repositories(&**manager, Caller::root())
             .await?;
-        let origins = shoal_git::origins();
         let mut follows = Vec::new();
         for id in repositories {
             let Some(repository) = registered.iter().find(|repository| repository.id == *id) else {
                 bail!("no repository {id}");
             };
-            let following = match origins.source_url(&repository.source).await {
-                Ok(Some(origin)) => Ok(manager.open_items.follow(&origin, manager.clone())),
-                Ok(None) => Err("the repository has no origin remote".to_owned()),
-                Err(error) => Err(format!("{error:#}")),
+            let following = match &repository.origin {
+                Some(origin) => Ok(manager.open_items.follow(origin, manager.clone())),
+                None => Err("the repository has no origin remote".to_owned()),
             };
             follows.push(Follow {
                 repository: id.clone(),

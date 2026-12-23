@@ -251,7 +251,10 @@ async fn find_existing<'a>(
     if let Some(repo) = repositories.iter().find(|r| r.source == source) {
         return Ok(Some(repo));
     }
-    repository::find_by_identity(repositories, source, origins).await
+    if let Some(repo) = repository::find_by_identity(repositories, source, origins).await? {
+        return Ok(Some(repo));
+    }
+    Ok(repository::with_recorded_origin(repositories, source))
 }
 
 async fn local_checkout_location(

@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_core::config::modes;
 use shoal_protocol::placement::snapshot::{Launches, Registered};
 
-use super::summaries::Origins;
+use super::summaries::origin_of;
 use crate::{Hub, config::Effective, daemon::Daemon};
 
 #[derive(Debug, Default)]
@@ -19,28 +19,20 @@ struct Settings {
 }
 
 impl Hub {
-    pub(super) async fn launchable(
-        &self,
-        daemon: &dyn Daemon,
-        origins: &mut Origins,
-    ) -> Result<Launchable> {
-        let settings = self.launch_settings(daemon, origins).await?;
+    pub(super) async fn launchable(&self, daemon: &dyn Daemon) -> Result<Launchable> {
+        let settings = self.launch_settings(daemon).await?;
         let path = shoal_protocol::env::inherited_path().to_owned();
         Ok(tokio::task::spawn_blocking(move || launchable_by(&settings, &path)).await?)
     }
 
     /// A repository whose
     /// settings do not resolve launches nothing, as a launch there fails too.
-    async fn launch_settings(
-        &self,
-        daemon: &dyn Daemon,
-        origins: &mut Origins,
-    ) -> Result<Settings> {
+    async fn launch_settings(&self, daemon: &dyn Daemon) -> Result<Settings> {
         let global = (self.config.current())
             .resolve_with_template_files(&Default::default(), &self.paths)?;
         let mut repositories = Vec::new();
         for repository in daemon.registrations().repositories().await? {
-            let Some(origin) = origins.of(&repository).await.origin else {
+            let Some(origin) = origin_of(&repository).origin else {
                 continue;
             };
             let settings = daemon

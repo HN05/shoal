@@ -316,6 +316,10 @@ impl StandIn {
     ) -> Result<Repository> {
         self.supplied.recorded.find_repository(selector).await
     }
+
+    pub(crate) async fn read_origins(&self) -> Result<()> {
+        self.supplied.recorded.read_origins().await
+    }
 }
 
 impl shoal_daemon_base::notifications::Coordinators for StandIn {

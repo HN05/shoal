@@ -1,7 +1,11 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
-use shoal_protocol::{files::FetchedDirectory, model::Located, repository::Selector};
+use shoal_protocol::{
+    files::FetchedDirectory,
+    model::{Located, Repository},
+    repository::Selector,
+};
 
 use crate::{
     repository::NotRegistered,
@@ -31,14 +35,10 @@ impl Spaces {
     }
 
     async fn fetched_home(&self, daemon: &dyn Daemon, located: &Located) -> Result<ShoalDir> {
-        if let Some(selector) = repository_of(located)? {
-            match daemon.repositories().repository(selector).await {
-                Ok(repository) => return Ok(ShoalDir::of(&repository, Contents::Fetched)),
-                Err(error) if NotRegistered::refused(&error) => {}
-                Err(error) => return Err(error),
-            }
+        match registered_for(daemon, located).await? {
+            Some(repository) => Ok(ShoalDir::of(&repository, Contents::Fetched)),
+            None => self.fetched_outside_repositories(),
         }
-        self.fetched_outside_repositories()
     }
 
     fn fetched_outside_repositories(&self) -> Result<ShoalDir> {
@@ -52,13 +52,29 @@ impl Spaces {
     }
 }
 
-fn repository_of(located: &Located) -> Result<Option<Selector>> {
+/// This machine's registration of the repository of the space `located`
+/// names: its own, or for another machine's space the one whose recorded
+/// origin has the key that machine lists.
+async fn registered_for(daemon: &dyn Daemon, located: &Located) -> Result<Option<Repository>> {
     match located {
-        Located::Here(space) => Ok(space.repository_id().cloned().map(Selector::from)),
-        Located::Elsewhere { space, .. } => (space.space.repository.as_ref())
-            .and_then(|repository| repository.origin.clone())
-            .map(crate::repository::named)
-            .transpose(),
+        Located::Here(space) => {
+            let Some(id) = space.repository_id() else {
+                return Ok(None);
+            };
+            match daemon.repositories().repository(Selector::from(id)).await {
+                Ok(repository) => Ok(Some(repository)),
+                Err(error) if NotRegistered::refused(&error) => Ok(None),
+                Err(error) => Err(error),
+            }
+        }
+        Located::Elsewhere { space, .. } => {
+            let listed = space.space.repository.as_ref();
+            let Some(origin) = listed.and_then(|repository| repository.origin.as_deref()) else {
+                return Ok(None);
+            };
+            let repositories = daemon.repositories().all().await?;
+            Ok(crate::repository::with_origin(&repositories, origin).cloned())
+        }
     }
 }
 

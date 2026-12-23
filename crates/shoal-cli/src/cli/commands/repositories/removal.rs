@@ -60,7 +60,7 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
         }
         None => match chosen(ctx, &here).await? {
             Chosen::Named(named) => named_here(&here, named, machines).await?,
-            Chosen::Elsewhere(other) => picked(&here, other, machines).await,
+            Chosen::Elsewhere(other) => picked(&here, other, machines),
         },
     };
     let machines = &machines;
@@ -77,10 +77,7 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
     };
     let registered = Registered {
         here: local,
-        here_origin: match local {
-            Some(local) => identity(local).await,
-            None => None,
-        },
+        here_origin: local.and_then(Repository::origin_key),
         elsewhere: &elsewhere,
         view: view.as_ref(),
     };
@@ -183,9 +180,9 @@ async fn named_here(here: &[Repository], named: String, machines: Machines) -> R
 /// `other`, another machine's registration the user picked, named by its
 /// ID there and here by its origin, which the `machines` a removal names
 /// match it by; with none named, it acts on that machine alone.
-async fn picked(here: &[Repository], other: RepositoryElsewhere, machines: Machines) -> Named<'_> {
+fn picked(here: &[Repository], other: RepositoryElsewhere, machines: Machines) -> Named<'_> {
     let origin = other.registered.repository.origin.as_deref();
-    let local = of_origin(here, origin).await;
+    let local = origin.and_then(|origin| repository::with_origin(here, origin));
     let machines = match machines {
         Machines::Found => Machines::Named(vec![MachineSelector::Named(other.machine_id.clone())]),
         named => named,
@@ -196,26 +193,6 @@ async fn picked(here: &[Repository], other: RepositoryElsewhere, machines: Machi
         not_here: None,
         machines,
     }
-}
-
-async fn of_origin<'a>(here: &'a [Repository], origin: Option<&str>) -> Option<&'a Repository> {
-    let origin = origin?;
-    for local in here {
-        if identity(local).await.as_deref() == Some(origin) {
-            return Some(local);
-        }
-    }
-    None
-}
-
-/// The key of the origin of `local`, as the hub's reports give the other
-/// machines' registrations of it; none for a checkout without one.
-async fn identity(local: &Repository) -> Option<String> {
-    (crate::cli::checkouts::origins()
-        .identity(&local.source)
-        .await)
-        .ok()
-        .flatten()
 }
 
 /// Refused without asking where nobody can answer.

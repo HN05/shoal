@@ -1,13 +1,8 @@
 use crate::log;
-use std::{
-    collections::{BTreeSet, HashMap},
-    time::Duration,
-};
-
-use tokio::time::Instant;
+use std::collections::BTreeSet;
 
 use anyhow::Result;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     config::permissions::Permissions,
     hub::directory::{RegisteredRepository, RepositoryOrigin, Resumable, SpaceSummary},
@@ -22,65 +17,24 @@ use crate::{
     daemon::{Daemon, SpaceFacts},
 };
 
-/// Origins are read again only this often, so a changed origin reaches the hub without a Git read
-/// on every change.
-const ORIGIN_FRESH: Duration = Duration::from_secs(5 * 60);
-
-#[derive(Default)]
-pub(super) struct Origins {
-    read: HashMap<RepositoryId, (Option<String>, Instant)>,
-    /// The repositories whose origin a read found changed since the last
-    /// [`Self::take_changed`].
-    changed: BTreeSet<RepositoryId>,
-}
-
-impl Origins {
-    pub(super) async fn of(&mut self, repository: &Repository) -> RepositoryOrigin {
-        let url = match self.read.get(&repository.id) {
-            Some((url, read)) if read.elapsed() < ORIGIN_FRESH => url.clone(),
-            before => {
-                let before = before.map(|(url, _)| url.clone());
-                // A checkout whose origin cannot be read matches no other
-                // machine's.
-                let read = shoal_git::origins().source_url(&repository.source).await;
-                let url = read.unwrap_or_default();
-                if before.is_some_and(|before| before != url) {
-                    self.changed.insert(repository.id.clone());
-                }
-                let entry = (url.clone(), Instant::now());
-                self.read.insert(repository.id.clone(), entry);
-                url
-            }
-        };
-        RepositoryOrigin {
-            origin: url.as_deref().map(shoal_protocol::repository::url_key),
-            url,
-            name: repository_name(repository),
-        }
+/// `repository`'s origin as its record holds it, which the repositories'
+/// pass reads from its checkout.
+pub(super) fn origin_of(repository: &Repository) -> RepositoryOrigin {
+    RepositoryOrigin {
+        origin: repository.origin_key(),
+        url: repository.origin.clone(),
+        name: repository_name(repository),
     }
-
-    pub(super) fn take_changed(&mut self) -> BTreeSet<RepositoryId> {
-        std::mem::take(&mut self.changed)
-    }
-}
-
-/// A space's summary, with the repository it belongs to here.
-pub(super) struct Derived {
-    pub summary: SpaceSummary,
-    pub repository: Option<RepositoryId>,
 }
 
 impl Hub {
     /// The summaries of the spaces `among` names, or of every space, each
-    /// naming its repository's origin as `origins` reads it. These origins
-    /// are apart from the registrations', so a registration read before its
-    /// checkout had an origin keeps no space's summary from naming it.
+    /// naming its repository's origin.
     pub(super) async fn space_summaries(
         &self,
         daemon: &dyn Daemon,
-        origins: &mut Origins,
         among: Option<&BTreeSet<SpaceId>>,
-    ) -> Result<Vec<Derived>> {
+    ) -> Result<Vec<SpaceSummary>> {
         let facts = daemon.summaries().space_facts(among).await?;
         let repositories = daemon.registrations().repositories().await?;
         // Other machines read them, where their files' paths name nothing.
@@ -88,13 +42,9 @@ impl Hub {
         let state = self.store.state();
         let mut summaries = Vec::new();
         for facts in facts {
-            let repository = facts.space.repository_id().cloned();
-            let registered = (repository.as_ref())
+            let registered = (facts.space.repository_id())
                 .and_then(|id| repositories.iter().find(|registered| &registered.id == id));
-            let origin = match registered {
-                Some(registered) => Some(origins.of(registered).await),
-                None => None,
-            };
+            let origin = registered.map(origin_of);
             let permissions = self.reported_permissions(daemon, &facts.space).await;
             let chat_modes = daemon
                 .permissions()
@@ -105,10 +55,7 @@ impl Hub {
             summary.permissions = permissions;
             summary.chat_modes = chat_modes;
             summary.unsent_since = self.unsent_since(&state, &summary.id)?;
-            summaries.push(Derived {
-                summary,
-                repository,
-            });
+            summaries.push(summary);
         }
         Ok(summaries)
     }
@@ -118,7 +65,6 @@ impl Hub {
     pub(super) async fn registrations(
         &self,
         daemon: &dyn Daemon,
-        origins: &mut Origins,
     ) -> Result<Vec<RegisteredRepository>> {
         let mut repositories = daemon.registrations().repositories().await?;
         // The hub numbers new ones in this order, by the numbers they took
@@ -127,7 +73,7 @@ impl Hub {
         let mut registered = Vec::new();
         for repository in repositories {
             registered.push(RegisteredRepository {
-                repository: origins.of(&repository).await,
+                repository: origin_of(&repository),
                 shared: repository.shared_url.is_some(),
                 number: repository.number,
                 id: repository.id,

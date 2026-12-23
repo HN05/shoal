@@ -12,6 +12,7 @@ impl Repositories for Recorded {
     fn repositories(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         let mut repository = self.repository.clone();
         repository.contribution = self.contribution.load(Ordering::Relaxed);
+        repository.origin.clone_from(&self.origin.lock().unwrap());
         Box::pin(async move { Ok(vec![repository]) })
     }
 

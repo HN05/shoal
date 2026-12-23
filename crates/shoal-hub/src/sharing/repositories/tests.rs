@@ -56,7 +56,9 @@ fn a_shared_registration_is_an_item_as_the_hub_last_agreed_on_it() {
 #[tokio::test]
 async fn a_copy_shares_the_registration_of_its_origin_or_clones_one_where_there_is_none() {
     let shared_copy = copy(Some(app(URL, "app")), 2);
-    let registered = [repository("mine", URL, None)];
+    let mut mine = repository("mine", URL, None);
+    mine.origin = Some(URL.into());
+    let registered = [mine];
     assert_eq!(
         applying(&shared_copy, &registered).await,
         Applying::Join("mine".into(), URL.into())

@@ -269,14 +269,13 @@ impl Spaces {
             return Ok(PlacedIn::Repository { id: None, origin });
         }
         let found = self.found_repository(daemon, launch, caller).await?;
-        let url = match &found {
-            Some(repository) => shoal_git::origins().source_url(&repository.source).await?,
-            None => None,
-        };
-        Ok(match (found, url) {
-            (Some(repository), Some(url)) => PlacedIn::Repository {
+        let origin = found
+            .as_ref()
+            .and_then(|repository| repository.origin_key());
+        Ok(match (found, origin) {
+            (Some(repository), Some(origin)) => PlacedIn::Repository {
                 id: Some(repository.id),
-                origin: shoal_protocol::repository::url_key(&url),
+                origin,
             },
             _ => without_repository(launch)?,
         })

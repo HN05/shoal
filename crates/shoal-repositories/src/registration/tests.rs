@@ -1,4 +1,4 @@
-use shoal_core::test_support::repository;
+use shoal_core::test_support::{git, repository};
 use shoal_protocol::validate::MAX_NAME_LEN;
 
 use crate::{
@@ -148,4 +148,27 @@ async fn each_registration_takes_the_smallest_number_free() {
         numbers.push(registered.await.unwrap().number);
     }
     assert_eq!(numbers, [1, 2]);
+}
+
+#[tokio::test]
+async fn adding_a_clone_s_new_remote_url_selects_that_clone() {
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let path = repository(fixture.root.path(), "repo");
+    let bare = fixture.root.path().join("origin.git");
+    let (path, bare) = (path.to_str().unwrap(), bare.to_str().unwrap());
+    git(fixture.root.path(), &["clone", "-q", "--bare", path, bare]);
+    let url = format!("file://{bare}");
+    let cloned = repositories.register(url.as_str().into(), None, None);
+    let cloned = cloned.await.unwrap();
+    let renamed = "https://forge.test/team/renamed.git";
+    git(&cloned.path, &["remote", "set-url", "origin", renamed]);
+    repositories.record_origin(&cloned.id).await;
+
+    let added = repositories
+        .register(renamed.into(), None, None)
+        .await
+        .unwrap();
+    assert_eq!(added.id, cloned.id);
+    assert_eq!(repositories.list().len(), 1);
 }

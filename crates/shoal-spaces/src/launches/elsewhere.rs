@@ -137,7 +137,7 @@ impl Spaces {
                 ..Carried::default()
             },
             Some(repository) => Carried {
-                origin: shoal_git::origins().source_url(&repository.source).await?,
+                origin: repository.origin.clone(),
                 tracked_config: Some(daemon.repositories().tracked_config(&repository).await?),
                 ..Carried::default()
             },
@@ -237,9 +237,7 @@ impl Spaces {
         };
         let repositories = daemon.repositories().all().await?;
         let key = shoal_protocol::repository::url_key(&origin);
-        let Some(repository) =
-            crate::repository::with_origin(&repositories, &key, &shoal_git::origins()).await
-        else {
+        let Some(repository) = crate::repository::with_origin(&repositories, &key) else {
             return Ok(carried.tracked_config);
         };
         launch.repository = Some(repository.id.to_string());
@@ -259,10 +257,16 @@ impl Spaces {
             "--here runs an agent in the caller's terminal, which another machine has none of"
         );
         if let Some(origin) = carried.origin {
-            let repository = (daemon
-                .repositories()
-                .register_repository(origin.into(), None, None))
-            .await?;
+            let repositories = daemon.repositories().all().await?;
+            let key = shoal_protocol::repository::url_key(&origin);
+            let repository = match crate::repository::with_origin(&repositories, &key) {
+                Some(registered) => registered.clone(),
+                None => {
+                    (daemon.repositories())
+                        .register_repository(origin.into(), None, None)
+                        .await?
+                }
+            };
             if let Some(branch) = &carried.base_branch {
                 crate::git::clone_base::fetch_branch(&repository.path, branch).await?;
             }
@@ -428,8 +432,7 @@ impl Spaces {
         let selector = (&repository.id).into();
         self.ensure_parent_takes(daemon, Some(&selector), &SpaceId::or_root(parent))
             .await?;
-        let origin = shoal_git::origins().source_url(&repository.source).await?;
-        let origin = origin.with_context(|| {
+        let origin = repository.origin.clone().with_context(|| {
             format!(
                 "repository {} has no origin that machine {} could clone",
                 repository.display_name(),

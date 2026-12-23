@@ -155,10 +155,8 @@ impl Hub {
     pub async fn report_own_snapshot(&self, daemon: &dyn Daemon) -> Result<()> {
         let own = self.own_member().await?;
         let held = self.held().await?;
-        let spaces = self
-            .space_summaries(daemon, &mut Default::default(), None)
-            .await?;
-        let report = Report::Whole(spaces.into_iter().map(|derived| derived.summary).collect());
+        let spaces = self.space_summaries(daemon, None).await?;
+        let report = Report::Whole(spaces);
         let floor = crate::notices::floor(&self.store.state());
         self.record_report(daemon, (&own, report, floor), (held, None), None)
             .await?;
@@ -204,7 +202,7 @@ impl Hub {
         // not put the next one off.
         let mut reported = Instant::now();
         // Reading every input again now and then picks up what changes
-        // without a commit or a signal, such as an origin or an expiry.
+        // without a commit or a signal, such as an expiry.
         let mut refreshed = Instant::now();
         loop {
             let quiet = reported.min(refreshed) + QUIET;

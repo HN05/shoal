@@ -39,7 +39,30 @@ pub(super) fn join(machine: &Base, hub: &Base, name: &str) -> String {
     wait_for("the hub's spare numbers", || {
         numbers_from_hub(machine).then_some(())
     });
+    origins_recorded(machine);
+    origins_recorded(hub);
     membership["member"].as_str().unwrap().to_owned()
+}
+
+/// Wait until `machine` records the origin of each of its checkouts that
+/// has an origin remote, as it reads them again once a link opens.
+pub(super) fn origins_recorded(machine: &Base) {
+    wait_for("the checkouts' origins", || {
+        let listed = machine.ok(&["repo", "ls"]);
+        let unread = (listed.as_array().unwrap().iter()).any(|repository| {
+            let checkout = repository["path"].as_str();
+            checkout.is_some_and(has_origin) && repository["origin"].is_null()
+        });
+        (!unread).then_some(())
+    });
+}
+
+fn has_origin(checkout: &str) -> bool {
+    let read = std::process::Command::new("git")
+        .args(["-C", checkout, "remote", "get-url", "origin"])
+        .output()
+        .unwrap();
+    read.status.success()
 }
 
 /// Whether `machine`'s link to the hub is up, or none while its daemon
@@ -122,6 +145,9 @@ pub(super) fn give_origin(machine: &Base) -> String {
     git(&machine.repo, &["remote", "add", "origin", &origin]);
     git(&machine.repo, &["push", "-q", "-u", "origin", "HEAD:main"]);
     git(&machine.repo, &["remote", "set-head", "origin", "main"]);
+    // A sync records the origin even when its fetch fails.
+    machine.run(&["repo", "sync", machine.repo.to_str().unwrap()]);
+    origins_recorded(machine);
     origin
 }
 

@@ -273,7 +273,6 @@ dependencies = ["shoal-retry", "shoal-time"]
 dependencies = [
     "shoal-core",
     "shoal-daemon-base",
-    "shoal-git",
     "shoal-http",
     "shoal-ids",
     "shoal-interface-derive",

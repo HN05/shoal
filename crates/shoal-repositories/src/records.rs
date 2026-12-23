@@ -49,8 +49,10 @@ impl Repositories {
 
     pub async fn share(&self, selector: impl Into<Selector>, shared: bool) -> Result<Repository> {
         let repo = self.repository(selector).await?;
+        self.record_origin(&repo.id).await;
+        let repo = self.repository(&repo.id).await?;
         let url = match shared {
-            true => Some(shared_url(&repo.source, repo.display_name()).await?),
+            true => Some((repo.origin.clone()).with_context(|| no_origin(repo.display_name()))?),
             false => None,
         };
         self.share_as(&repo.id, url).await
@@ -122,11 +124,13 @@ impl Repositories {
 }
 
 async fn shared_url(source: &str, name: &str) -> Result<String> {
-    (shoal_git::origins().source_url(source).await?).with_context(|| {
-        format!(
-            "{name} has no origin for other machines to clone it from; add one with git remote add origin <url>"
-        )
-    })
+    (shoal_git::origins().source_url(source).await?).with_context(|| no_origin(name))
+}
+
+fn no_origin(name: &str) -> String {
+    format!(
+        "{name} has no origin for other machines to clone it from; add one with git remote add origin <url>"
+    )
 }
 
 #[cfg(test)]

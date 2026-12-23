@@ -12,15 +12,35 @@ normalized origin or canonical path. Use its stable ID for ownership.
 Users can rename repositories and the hub can renumber them.
 
 Record each repository's origin URL, so other machines' replicas match it
-with their registrations of the same origin. The checkout's Git config stays
-the source of truth for code that acts on the checkout. Read the origin at
-registration and at the start of each
-[sync](../reference/repo.md#default-branch-sync), before the fetch, so a
-repository without a reachable remote still records it. Hold no transaction
-while Git reads. Write the origin only when a read finds it changed. A read
-that fails, times out or finds the checkout gone keeps it, and a failed read
-never fails the sync. Until a read finds the origin, the repository matches
-no other machine's.
+with their registrations of the same origin. Match every request, report and
+placement that names another machine's origin against the recorded origins,
+so both sides of a match read the same one, also after a clone's remote
+changes. The checkout's Git config stays the source of truth for code that
+acts on the checkout. Read the origin at registration and at the start of
+each [sync](../reference/repo.md#default-branch-sync), before the fetch, so
+a repository without a reachable remote still records it. Hold no
+transaction while Git reads. Write the origin only when a read finds it
+changed. A read that fails, times out or finds the checkout gone keeps it,
+and a failed read never fails the sync. Before a report to the hub first
+names the repositories, on each link to the hub and when the hub starts to
+report its own, read every origin without fetching, giving up on each after
+30 seconds. The hub also reads them when it accepts a member, without
+waiting. Sharing a repository and exporting a space read the origins they
+send first, so a remote added just before still counts. Until a read finds
+the origin, the repository matches no other machine's.
+
+The daemon reads the origins no registration holds yet once at startup,
+before it serves requests or starts the hub, so a release that recorded no
+origins leaves no reader to take a missing one for no remote. Startup gives
+up on each read after 3 seconds, within the time a client waits for the
+daemon, and logs it; a later pass records it.
+
+An origin another machine sends selects the registration that records it
+before one whose source has it, so a clone whose remote changed loses to
+the registration that holds the origin now. A URL that a user names
+matches a registration's source first and its recorded origin after, also
+when it registers the repository, so a clone's new remote URL selects that
+clone instead of cloning it again.
 
 Resolve existing symlinks and parent components before reserving a new
 directory atomically. Workspace cleanup owns the worktree alone. An

@@ -90,7 +90,7 @@ async fn branch_elsewhere_in_reach(
     let Some(directory) = directory else {
         return Ok(false);
     };
-    let Some(origin) = git::origins().identity_in_time(&checkout.source).await else {
+    let Some(origin) = checkout.origin_key() else {
         return Ok(false);
     };
     for id in workspaces_on_branch(&directory, &origin, branch) {

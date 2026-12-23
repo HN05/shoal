@@ -350,6 +350,10 @@ impl Hub {
         let peer = format!("machine {}", member.name);
         let (calls, served) = session::open(records, Side::Hub, peer);
         registration.serve_calls(calls.clone());
+        tokio::spawn({
+            let daemon = daemon.clone();
+            async move { daemon.registrations().read_origins().await }
+        });
         // A hand-over that waits to ask this member again can now reach it.
         self.follow_up(crate::follow_ups::FollowUps::handovers());
         tokio::spawn((self.clone()).tell_name_since_welcome(member.clone()));

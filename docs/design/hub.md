@@ -366,7 +366,9 @@ one view of every machine's spaces from the directory. An unreachable
 machine's spaces stay in it, with when the hub last heard from the machine.
 
 Repositories match across machines by their origin, since each machine's
-repository IDs are its own.
+repository IDs are its own. A report reads the origin each repository's
+[record](repositories.md#identity-and-ownership) holds, so a changed
+origin reaches the hub as a change of that record.
 
 ### Space reports
 
@@ -379,7 +381,7 @@ before its request.
 Invalidate summaries by dependency. For example, changing a parent can
 change every descendant's permissions and coordinator. Track in-memory
 agent and queue signals too. Rescan after watch overflow and periodically
-for changes without a signal, such as an expired record or changed origin.
+for changes without a signal, such as an expired record.
 
 ### One machine per space
 

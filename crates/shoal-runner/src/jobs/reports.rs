@@ -127,7 +127,7 @@ impl Runner {
         fresh: &[QueuedJob],
     ) -> Result<JobReport> {
         let repository = poll.repository;
-        let origin = shoal_git::origins().identity(&repository.source).await?;
+        let origin = repository.origin_key();
         let origin = origin.context("a repository without an origin pools no jobs")?;
         let local = self.local_jobs(&repository.id).await?;
         let present = daemon.spaces().present_spaces().await?;

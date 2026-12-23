@@ -89,3 +89,31 @@ async fn a_checkout_that_is_gone_keeps_its_recorded_origin() {
     let listed = repositories.repository(&registered.id).await.unwrap();
     assert_eq!(listed.origin.as_deref(), Some(APP));
 }
+
+#[tokio::test]
+async fn startup_records_only_the_origins_no_registration_holds() {
+    use shoal_core::test_support::{git, repository};
+
+    let fixture = crate::stand_in::Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let unrecorded = repository(fixture.root.path(), "unrecorded");
+    let unrecorded = repositories
+        .register(unrecorded.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    git(&unrecorded.path, &["remote", "add", "origin", APP]);
+    let recorded = repository(fixture.root.path(), "recorded");
+    let tool = "https://forge.example/team/tool.git";
+    git(&recorded, &["remote", "add", "origin", tool]);
+    let recorded = repositories
+        .register(recorded.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let moved = "https://forge.example/team/moved.git";
+    git(&recorded.path, &["remote", "set-url", "origin", moved]);
+
+    repositories.record_missing_origins().await;
+    let origin_of = async |id| repositories.repository(id).await.unwrap().origin;
+    assert_eq!(origin_of(&unrecorded.id).await.as_deref(), Some(APP));
+    assert_eq!(origin_of(&recorded.id).await.as_deref(), Some(tool));
+}

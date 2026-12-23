@@ -82,7 +82,7 @@ impl Recorded {
                 .join(name),
             contribution: false,
             shared_url: None,
-            origin: None,
+            origin: crate::git::origin_url(&path).await?,
         };
         std::fs::create_dir_all(&repository.workspaces_dir)?;
         let recorded = repository.clone();
@@ -90,6 +90,22 @@ impl Recorded {
             .write(move |tx| shoal_store::test_support::seeds::repository(tx, &recorded))
             .await?;
         Ok(repository)
+    }
+
+    pub(crate) async fn read_origins(&self) -> Result<()> {
+        for repository in shoal_store::repositories(&self.store.state()) {
+            self.record_origin(&repository.id).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn record_origin(&self, id: &RepositoryId) -> Result<()> {
+        let repository = self.find_repository(Selector::from(id)).await?;
+        let origin = crate::git::origin_url(&repository.path).await?;
+        let id = id.clone();
+        (self.store)
+            .write(move |tx| shoal_store::test_support::seeds::repository_origin(tx, &id, origin))
+            .await
     }
 
     pub(super) async fn find_repository(

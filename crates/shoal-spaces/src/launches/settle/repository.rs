@@ -158,7 +158,7 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<RepositoryOptions> {
-        let here = registered(daemon.repositories().all().await?).await;
+        let here = registered(daemon.repositories().all().await?);
         let listed = self.listed_elsewhere(daemon, caller).await;
         let only = match self.named_destination(daemon, launch).await? {
             Some(Machine::Elsewhere(machine)) => Some(machine.id),
@@ -208,8 +208,7 @@ impl Spaces {
         if let Some(origin) = carried_origin(launch) {
             let repositories = daemon.repositories().all().await?;
             let key = shoal_protocol::repository::url_key(origin);
-            let found =
-                crate::repository::with_origin(&repositories, &key, &shoal_git::origins()).await;
+            let found = crate::repository::with_origin(&repositories, &key);
             return Ok(found.map(|repository| repository.id.clone()));
         }
         match self.settling_repository(daemon, launch, caller).await? {
@@ -297,11 +296,11 @@ pub(super) fn name_carried(launch: &mut Launch, found: Option<&RepositoryId>) {
     }
 }
 
-async fn registered(repositories: Vec<crate::model::Repository>) -> Vec<Registered> {
-    let read = crate::git::origins();
-    let origins = (repositories.iter()).map(|repository| read.identity_in_time(&repository.source));
-    let origins = futures_util::future::join_all(origins).await;
-    (repositories.into_iter().zip(origins))
-        .map(|(repository, origin)| Registered { repository, origin })
+fn registered(repositories: Vec<crate::model::Repository>) -> Vec<Registered> {
+    (repositories.into_iter())
+        .map(|repository| Registered {
+            origin: repository.origin_key(),
+            repository,
+        })
         .collect()
 }

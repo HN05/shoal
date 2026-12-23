@@ -596,6 +596,10 @@ impl Registrations for Manager {
         Box::pin(self.repositories.register_clone(url, name))
     }
 
+    fn read_origins(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.repositories.read_origins())
+    }
+
     fn share_repository_as<'a>(
         &'a self,
         id: &'a RepositoryId,

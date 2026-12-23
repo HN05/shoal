@@ -186,27 +186,40 @@ async fn an_id_selects_only_the_repository_with_that_id() {
     }
 }
 
+#[test]
+fn another_machine_s_origin_names_the_registration_whose_record_holds_it() {
+    let mut moved = repository("moved", "/tmp/moved", None);
+    moved.origin = Some("https://example.test/team/renamed.git".into());
+    let mut kept = repository("kept", "/tmp/kept", None);
+    kept.origin = Some("https://example.test/team/kept".into());
+    let unread = repository("unread", "/tmp/unread", None);
+    let repositories = [moved, kept, unread];
+    let found = |url: &str| with_origin(&repositories, &url_key(url)).map(|repo| repo.id.as_str());
+    assert_eq!(found("https://example.test/team/renamed"), Some("moved"));
+    assert_eq!(found("https://example.test/team/moved"), None);
+    assert_eq!(found("https://example.test/team/kept"), Some("kept"));
+    assert_eq!(found("https://example.test/team/unread"), None);
+}
+
 #[tokio::test]
-async fn another_machine_s_origin_names_the_registration_with_that_origin() {
-    let repositories = [
-        repository("one", "/tmp/one", None),
-        repository("two", "/tmp/two", None),
-    ];
-    let origin = origins()
-        .identity("https://example.test/team/two")
+async fn a_url_selects_the_registration_whose_source_has_it_before_one_whose_record_does() {
+    let mut moved = repository("moved", "/tmp/moved", None);
+    moved.origin = Some("https://example.test/team/renamed.git".into());
+    let mut clone = repository("clone", "/tmp/clone", None);
+    clone.origin = Some("https://example.test/team/moved".into());
+    let repositories = [moved, clone];
+    let selected = async |url: &str| {
+        let selector = Selector::Value(url.to_owned());
+        select(&repositories, selector, &origins()).await
+    };
+    let renamed = selected("https://example.test/team/renamed").await.unwrap();
+    assert_eq!(renamed.id.as_str(), "moved");
+    let by_source = selected("https://example.test/team/moved").await.unwrap();
+    assert_eq!(by_source.id.as_str(), "moved");
+    let unknown = selected("https://example.test/team/other")
         .await
-        .unwrap();
-    let found = with_origin(&repositories, &origin.unwrap(), &origins()).await;
-    assert_eq!(found.map(|repo| repo.id.as_str()), Some("two"));
-    let unknown = origins()
-        .identity("https://example.test/team/three")
-        .await
-        .unwrap();
-    assert!(
-        with_origin(&repositories, &unknown.unwrap(), &origins())
-            .await
-            .is_none()
-    );
+        .unwrap_err();
+    assert!(NotRegistered::refused(&unknown), "{unknown:#}");
 }
 
 #[tokio::test]

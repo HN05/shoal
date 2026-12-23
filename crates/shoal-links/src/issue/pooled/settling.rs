@@ -154,7 +154,6 @@ async fn registered(
     origin: &str,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
     let repositories = daemon.repositories().repositories().await?;
-    let repository =
-        shoal_core::repository::with_origin(&repositories, origin, &shoal_git::origins()).await;
+    let repository = shoal_core::repository::with_origin(&repositories, origin);
     Ok(repository.map(|repository| repository.id.clone()))
 }

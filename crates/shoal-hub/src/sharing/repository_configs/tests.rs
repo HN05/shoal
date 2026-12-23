@@ -37,7 +37,7 @@ fn registered(
         workspaces_dir: format!("/repositories/{id}").into(),
         contribution: false,
         shared_url: shared_url.map(Into::into),
-        origin: None,
+        origin: Some(source.into()),
     };
     let local_config = local_config.map(Into::into);
     Registered {

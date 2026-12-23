@@ -158,11 +158,6 @@ impl Runner {
 }
 
 pub(super) async fn repository_of(daemon: &dyn Daemon, origin: &str) -> Result<Option<Repository>> {
-    for repository in daemon.repositories().repositories().await? {
-        let identity = shoal_git::origins().identity(&repository.source).await?;
-        if identity.as_deref() == Some(origin) {
-            return Ok(Some(repository));
-        }
-    }
-    Ok(None)
+    let repositories = daemon.repositories().repositories().await?;
+    Ok(shoal_core::repository::with_origin(&repositories, origin).cloned())
 }

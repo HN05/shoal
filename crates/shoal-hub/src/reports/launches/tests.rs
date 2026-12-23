@@ -4,7 +4,6 @@ use shoal_protocol::{
     placement::snapshot::{Launches, Weight},
 };
 
-use super::super::summaries::Origins;
 use crate::stand_in::{self, Registered, StandIn};
 
 fn registered(id: &str, url: &str, local: Option<&str>) -> Registered {
@@ -34,9 +33,7 @@ async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there()
         registered("app", "https://example.com/owner/app.git", Some(reviewer)),
         registered("site", "https://example.com/owner/site.git", None),
     ]);
-    let launchable = (hub.launchable(&daemon, &mut Origins::default()))
-        .await
-        .unwrap();
+    let launchable = hub.launchable(&daemon).await.unwrap();
     let launches = |url: &str| {
         let origin = shoal_protocol::repository::url_key(url);
         let registered = launchable.repositories.iter().find(|r| r.origin == origin);
@@ -63,9 +60,7 @@ async fn a_machine_reports_the_modes_and_default_agent_of_each_repository() {
         "https://example.com/owner/app.git",
         Some(review),
     )]);
-    let launchable = (hub.launchable(&daemon, &mut Origins::default()))
-        .await
-        .unwrap();
+    let launchable = hub.launchable(&daemon).await.unwrap();
     let app = &launchable.repositories[0].launches;
     let mode = |launches: &Launches, name: &str| {
         let found = launches.modes.iter().find(|mode| mode.name == name);
@@ -84,9 +79,7 @@ async fn a_machine_reports_a_mode_only_a_global_mode_file_defines() {
     let review = "Review the change.\n";
     shoal_core::test_support::write_beside_global_config(&hub.paths, "modes/triage.md", review);
     let daemon = StandIn::registering(Vec::new());
-    let launchable = (hub.launchable(&daemon, &mut Origins::default()))
-        .await
-        .unwrap();
+    let launchable = hub.launchable(&daemon).await.unwrap();
     let modes = &launchable.launches.modes;
     let names: Vec<&str> = modes.iter().map(|mode| mode.name.as_str()).collect();
     assert!(names.contains(&"triage"), "{names:?}");

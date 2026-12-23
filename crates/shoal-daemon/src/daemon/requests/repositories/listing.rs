@@ -1,7 +1,6 @@
 //! `shoal repo ls`'s listing: the repositories the caller sees on the hub's
 //! machines, one entry per repository.
 use anyhow::Result;
-use futures_util::future::join_all;
 
 use shoal_protocol::{
     hub::{
@@ -20,7 +19,7 @@ use super::super::super::{Manager, scope::Caller};
 pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<RepositoryListing> {
     let coordination = &manager.coordination;
     let here = coordination.visible_repositories(manager, caller).await?;
-    let here = keyed_here(here).await;
+    let here = keyed_here(here);
     let (view, left_out) = match coordination
         .visible_repositories_elsewhere(manager, caller)
         .await
@@ -35,16 +34,14 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
     })
 }
 
-/// This machine's repositories, each with the key of its origin, all read
-/// at once. One whose origin cannot be read in time matches no other
-/// machine's.
-async fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
-    let origins = shoal_git::origins();
-    let keys = here
-        .iter()
-        .map(|repository| origins.identity_in_time(&repository.source));
-    let keys = join_all(keys).await;
-    here.into_iter().zip(keys).collect()
+/// This machine's repositories, each with the key of its recorded origin.
+fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
+    (here.into_iter())
+        .map(|repository| {
+            let key = repository.origin_key();
+            (repository, key)
+        })
+        .collect()
 }
 
 /// The other machines' repositories in `view`, each with the key of its

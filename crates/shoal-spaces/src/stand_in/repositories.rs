@@ -70,4 +70,12 @@ impl Repositories for Recorded {
             &self.store.state(),
         ))))
     }
+
+    fn record_origin<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Err(error) = Recorded::record_origin(self, id).await {
+                panic!("the stand-in records the origin of {id}: {error:#}");
+            }
+        })
+    }
 }

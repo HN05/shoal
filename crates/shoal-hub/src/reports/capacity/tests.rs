@@ -142,9 +142,7 @@ async fn a_machine_reports_the_shortest_seed_delay_of_each_origin_it_can_tell() 
     daemon.seed_stands(&"app-again".into(), SeedProgress::Current);
     // No run of the site's seed build tells how long it takes.
     daemon.seed_stands(&"site".into(), SeedProgress::Behind);
-    let delays = (hub.seed_delays_by_origin(&daemon, &mut Origins::default()))
-        .await
-        .unwrap();
+    let delays = hub.seed_delays_by_origin(&daemon).await.unwrap();
     let origin = shoal_protocol::repository::url_key;
     let expected = BTreeMap::from([(origin(app), SeedDelay::new(Duration::ZERO))]);
     assert_eq!(delays, expected);

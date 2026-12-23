@@ -56,10 +56,7 @@ impl Spaces {
     ) -> Result<Manifest> {
         let repo =
             (record.repository_id.as_ref()).and_then(|id| repos.iter().find(|repo| &repo.id == id));
-        let remote_url = match repo {
-            Some(repo) => shoal_git::origins().source_url(&repo.source).await?,
-            None => None,
-        };
+        let remote_url = repo.and_then(|repo| repo.origin.clone());
         let mut manifest = Manifest::of(remote_url, record);
         manifest.carried = self.carried_packages(repos, carried).await?;
         Ok(manifest)
@@ -76,7 +73,7 @@ impl Spaces {
             let repo = (record.repository_id.as_ref())
                 .and_then(|id| repos.iter().find(|repo| &repo.id == id));
             let remote_url = match repo {
-                Some(repo) => shoal_git::origins().source_url(&repo.source).await?,
+                Some(repo) => repo.origin.clone(),
                 None => None,
             };
             carried.push(CarriedSpace::of(remote_url, machine.clone(), record));

@@ -703,6 +703,9 @@ pub trait Repositories: Send + Sync {
     fn repository(&self, selector: Selector) -> BoxFuture<'_, Result<Repository>>;
 
     fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+
+    /// Record the origin the checkout of `id` names now.
+    fn record_origin<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, ()>;
 }
 
 #[interface]

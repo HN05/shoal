@@ -106,7 +106,12 @@ impl Spaces {
         origin: &str,
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
-        let selector = crate::repository::named(origin.to_owned())?;
+        let repositories = daemon.repositories().all().await?;
+        let key = crate::repository::url_key(origin);
+        let selector = match crate::repository::with_origin(&repositories, &key) {
+            Some(recorded) => crate::repository::Selector::from(&recorded.id),
+            None => crate::repository::named(origin.to_owned())?,
+        };
         if !caller.clones_repositories() {
             const REFUSAL: &str = "scoped processes import only into their own repository";
             let own = daemon

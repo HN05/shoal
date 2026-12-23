@@ -57,6 +57,10 @@ impl shoal_spaces::daemon::Repositories for Manager {
     fn all(&self) -> BoxFuture<'_, Result<Vec<Repository>>> {
         Box::pin(std::future::ready(Ok(self.repositories.list())))
     }
+
+    fn record_origin<'a>(&'a self, id: &'a RepositoryId) -> BoxFuture<'a, ()> {
+        Box::pin(self.repositories.record_origin(id))
+    }
 }
 
 impl shoal_spaces::daemon::Syncs for Manager {

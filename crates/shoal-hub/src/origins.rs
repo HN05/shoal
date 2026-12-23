@@ -8,11 +8,8 @@ pub(super) async fn registered_by_origin(
     origin: &str,
 ) -> Result<Option<RepositoryId>> {
     let repositories = daemon.registrations().repositories().await?;
-    Ok(
-        crate::repository::with_origin(&repositories, origin, &shoal_git::origins())
-            .await
-            .map(|repository| repository.id.clone()),
-    )
+    let registered = crate::repository::with_origin(&repositories, origin);
+    Ok(registered.map(|repository| repository.id.clone()))
 }
 
 pub(super) async fn repository_origin(
@@ -23,8 +20,8 @@ pub(super) async fn repository_origin(
     let Some(repository) = repositories.iter().find(|repository| &repository.id == id) else {
         return Ok(None);
     };
-    Ok(shoal_git::origins()
-        .identity(&repository.source)
-        .await
-        .unwrap_or_default())
+    Ok(repository.origin_key())
 }
+
+#[cfg(test)]
+mod tests;

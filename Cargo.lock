@@ -5461,7 +5461,6 @@ dependencies = [
  "sha2 0.11.3",
  "shoal-core",
  "shoal-daemon-base",
- "shoal-git",
  "shoal-http",
  "shoal-ids",
  "shoal-interface-derive",

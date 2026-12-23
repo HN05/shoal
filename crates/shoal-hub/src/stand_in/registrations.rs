@@ -19,6 +19,15 @@ impl Registrations for Recorded {
         Absent.register_clone(url, name)
     }
 
+    fn read_origins(&self) -> BoxFuture<'_, ()> {
+        let origins = self.origins.lock().unwrap().clone();
+        for (id, origin) in origins {
+            let found = self.change(&id, |found| found.repository.origin = Some(origin));
+            found.expect("a read origin of a registered repository");
+        }
+        Box::pin(async {})
+    }
+
     fn share_repository_as<'a>(
         &'a self,
         id: &'a RepositoryId,

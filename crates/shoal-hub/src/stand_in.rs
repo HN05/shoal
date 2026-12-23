@@ -356,6 +356,12 @@ impl StandIn {
         self.recorded.registered()
     }
 
+    /// Have a read of `repository`'s checkout find `origin`.
+    pub(crate) fn origin_reads(&self, repository: &RepositoryId, origin: &str) {
+        let mut origins = self.recorded.origins.lock().unwrap();
+        origins.insert(repository.clone(), origin.to_owned());
+    }
+
     /// Have the seed of `repository` stand at `progress`.
     pub(crate) fn seed_stands(&self, repository: &RepositoryId, progress: SeedProgress) {
         let mut seeds = self.recorded.seeds.lock().unwrap();
@@ -377,6 +383,8 @@ pub(crate) struct State {
     alerts: Mutex<Vec<(SpaceId, NewAlert)>>,
     /// Where the seed of each repository stands.
     seeds: Mutex<std::collections::HashMap<RepositoryId, SeedProgress>>,
+    /// The origin a read of each repository's checkout finds.
+    origins: Mutex<std::collections::HashMap<RepositoryId, String>>,
 }
 
 impl std::ops::Deref for Recorded {

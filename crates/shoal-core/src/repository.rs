@@ -177,6 +177,9 @@ pub async fn select<'a>(
     {
         return Ok(repo);
     }
+    if let Some(repo) = with_recorded_origin(repositories, value) {
+        return Ok(repo);
+    }
     if let Some(path) = &canonical
         && let Some(repo) = find_by_origin_path(repositories, path, origins).await
     {
@@ -341,24 +344,16 @@ async fn find_by_origin_path<'a>(
     None
 }
 
-pub async fn with_origin<'a>(
-    repos: &'a [Repository],
-    origin: &str,
-    origins: &Origins,
-) -> Option<&'a Repository> {
-    for repo in repos {
-        if origins
-            .identity(&repo.source)
-            .await
-            .ok()
-            .flatten()
-            .as_deref()
-            == Some(origin)
-        {
-            return Some(repo);
-        }
-    }
-    None
+/// The registration whose recorded origin has the key `origin`, as other
+/// machines' reports and requests name it.
+pub fn with_origin<'a>(repos: &'a [Repository], origin: &str) -> Option<&'a Repository> {
+    (repos.iter()).find(|repo| repo.origin_key().as_deref() == Some(origin))
+}
+
+/// The registration whose recorded origin is the remote URL `url`, for a
+/// checkout whose source names another place.
+pub fn with_recorded_origin<'a>(repos: &'a [Repository], url: &str) -> Option<&'a Repository> {
+    is_remote_url(url).then(|| with_origin(repos, &url_key(url)))?
 }
 
 pub async fn registered_for_item<'a>(

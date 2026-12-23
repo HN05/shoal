@@ -118,8 +118,7 @@ impl Spaces {
         let origin = (space.repository.and_then(|repository| repository.origin))
             .with_context(|| format!("workspace {selector} has no origin to copy it from"))?;
         let repositories = daemon.repositories().all().await?;
-        let repository =
-            crate::repository::with_origin(&repositories, &origin, &shoal_git::origins()).await;
+        let repository = crate::repository::with_origin(&repositories, &origin);
         let repository = repository.with_context(|| {
             format!("this machine registers no repository of {origin}, which workspace {selector} works in")
         })?;

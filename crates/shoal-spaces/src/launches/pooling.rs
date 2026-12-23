@@ -62,8 +62,7 @@ impl Spaces {
         let Some(repository) = self.found_repository(daemon, &carried, caller).await? else {
             return Ok(None);
         };
-        let origin = shoal_git::origins().source_url(&repository.source).await?;
-        let Some(origin) = origin else {
+        let Some(origin) = repository.origin.clone() else {
             return Ok(None);
         };
         let mut base_branch = None;

@@ -4,10 +4,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::directory::{Report, SpaceSummary};
-
-use super::summaries::Derived;
 
 #[derive(Default)]
 pub(super) struct Sent {
@@ -16,13 +14,11 @@ pub(super) struct Sent {
     children: Dependents,
     naming: Dependents,
     stacked: Dependents,
-    repositories: HashMap<RepositoryId, BTreeSet<SpaceId>>,
 }
 
 struct Kept {
     summary: SpaceSummary,
     json: String,
-    repository: Option<RepositoryId>,
     names: BTreeSet<SpaceId>,
 }
 
@@ -87,18 +83,17 @@ impl Sent {
         self.ids.clone()
     }
 
-    /// The spaces of the repository `id`.
-    pub fn of_repository(&self, id: &RepositoryId) -> impl Iterator<Item = &SpaceId> {
-        self.repositories.get(id).into_iter().flatten()
-    }
-
     /// Take `derived`, the summaries of the spaces `among` names that still
     /// exist, in place of those held for them.
-    pub fn apply(&mut self, among: &BTreeSet<SpaceId>, derived: Vec<Derived>) -> Result<Applied> {
+    pub fn apply(
+        &mut self,
+        among: &BTreeSet<SpaceId>,
+        derived: Vec<SpaceSummary>,
+    ) -> Result<Applied> {
         let mut applied = Applied::default();
         let mut found = BTreeSet::new();
         for derived in derived {
-            found.insert(derived.summary.id.clone());
+            found.insert(derived.id.clone());
             self.put(derived, &mut applied)?;
         }
         for id in among.difference(&found) {
@@ -114,19 +109,15 @@ impl Sent {
     }
 
     /// Take `derived`, the summaries of every space, in place of all held.
-    pub fn replace(&mut self, derived: Vec<Derived>) -> Result<Applied> {
+    pub fn replace(&mut self, derived: Vec<SpaceSummary>) -> Result<Applied> {
         let mut among: BTreeSet<SpaceId> = self.summaries.keys().cloned().collect();
-        among.extend(derived.iter().map(|derived| derived.summary.id.clone()));
+        among.extend(derived.iter().map(|summary| summary.id.clone()));
         let mut applied = self.apply(&among, derived)?;
         applied.relatives.clear();
         Ok(applied)
     }
 
-    fn put(&mut self, derived: Derived, applied: &mut Applied) -> Result<()> {
-        let Derived {
-            summary,
-            repository,
-        } = derived;
+    fn put(&mut self, summary: SpaceSummary, applied: &mut Applied) -> Result<()> {
         let json = serde_json::to_string(&summary)?;
         let id = summary.id.clone();
         if let Some(before) = self.summaries.get(&id)
@@ -138,7 +129,6 @@ impl Sent {
             names: named_spaces(&serde_json::from_str(&json)?, &id),
             summary,
             json,
-            repository,
         };
         let before = self.unindex(&id);
         let now = &kept.summary;
@@ -173,10 +163,6 @@ impl Sent {
         for base in stack(&kept.summary) {
             self.stacked.add(base, &id);
         }
-        if let Some(repository) = &kept.repository {
-            let spaces = self.repositories.entry(repository.clone()).or_default();
-            spaces.insert(id.clone());
-        }
         if !self.ids.contains(&id) {
             Arc::make_mut(&mut self.ids).insert(id.clone());
         }
@@ -198,14 +184,6 @@ impl Sent {
         }
         for base in stack(&kept.summary) {
             self.stacked.remove(base, id);
-        }
-        if let Some(repository) = &kept.repository
-            && let Some(spaces) = self.repositories.get_mut(repository)
-        {
-            spaces.remove(id);
-            if spaces.is_empty() {
-                self.repositories.remove(repository);
-            }
         }
         Some(kept)
     }

@@ -676,6 +676,10 @@ async fn start(
     if let Err(error) = startup.step("finishing repository moves", moves).await {
         log!("{error:#}");
     }
+    // Before requests and the hub, whose readers take a registration
+    // without an origin for one that has no origin remote.
+    let origins = manager.repositories.record_missing_origins();
+    startup.step("reading repositories' origins", origins).await;
     let settings = manager.repositories.split_shared_settings();
     startup
         .step("separating shared repository settings", settings)

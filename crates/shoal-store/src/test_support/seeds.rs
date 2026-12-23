@@ -43,6 +43,21 @@ pub fn repository(tx: &Write<'_>, repository: &Repository) -> Result<()> {
     Ok(())
 }
 
+/// Record `origin` as the registered repository `id`'s, as a read of its
+/// checkout does.
+pub fn repository_origin(tx: &Write<'_>, id: &RepositoryId, origin: Option<String>) -> Result<()> {
+    let stored = tx
+        .state()
+        .get::<crate::repositories::RepositoryKind>(&Key::new(id.as_str()))
+        .cloned();
+    let stored = stored.context("the repository is registered")?;
+    tx.put(
+        &RegisteredRepositoryWriter::new(),
+        stored.with_origin(origin),
+    );
+    Ok(())
+}
+
 pub fn repository_standing(
     tx: &Write<'_>,
     id: &RepositoryId,
