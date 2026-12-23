@@ -3,6 +3,7 @@ them that the others join through the command transport, as
 `shoal network join --connect` does."""
 import contextlib
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -14,6 +15,8 @@ from sandbox import (isolated, outside_directory, prepare_directories, release_s
 
 DAEMON_START_SECONDS = 60
 JOIN_SECONDS = 60
+# The default threshold holds back every new worktree on a small tmpfs /tmp.
+MACHINE_CONFIG = "[machine.overload.warning]\ndisk_free_gib = 1\n"
 HUB_CONFIG = '[machine.hub]\nenabled = true\nlisten = "127.0.0.1:0"\n'
 
 
@@ -27,16 +30,28 @@ class Machine:
         prepare_directories(path)
         self.env = isolated(path, identity)
         self.log_path = path / "daemon.log"
+        self.configure("")
+        self.install_stub_agent()
 
     @property
     def home(self):
         return Path(self.env["HOME"])
 
+    def install_stub_agent(self):
+        """Put a `codex` that exits at once first on the machine's PATH, since
+        every new workspace starts an agent."""
+        bin_dir = self.path / "bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "codex"
+        stub.write_text("#!/bin/sh\nexit 0\n")
+        stub.chmod(0o755)
+        self.env["PATH"] = os.pathsep.join([str(bin_dir), self.env.get("PATH", "")])
+
     def configure(self, text):
-        """The daemon reads the global config as it starts."""
+        """Add `text` to the global config, which the daemon reads as it starts."""
         config = self.home / ".config" / "shoal" / "config.toml"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(text)
+        config.write_text(MACHINE_CONFIG + text)
 
     def run(self, args, check=False, prefix=()):
         result = subprocess.run([*prefix, str(self.shoal), *args], env=self.env,
@@ -85,7 +100,9 @@ class Machine:
         return name
 
     def create_workspace(self, repository, branch):
-        return self.json(["create", repository, "--branch", branch])["id"]
+        """The ready workspace of a new space on `branch`, whose stub agent has exited."""
+        return self.json(["start", repository, "--branch", branch, "--agent", "codex",
+                          "--mode", "worker", "--here", "--now", "--wait"])
 
     def listed(self, space):
         listed = self.json(["list"])
