@@ -56,12 +56,12 @@ IO_CHUNK = 1 << 20
 IO_FILE_CHUNKS = 64
 SIZE = re.compile(r"^(\d+)([KMG]?)$")
 UNITS = {"": 1, "K": 1 << 10, "M": 1 << 20, "G": 1 << 30}
-# What the hooks of a Claude Code agent send for one Bash call: the change
-# report before it, then its turn state, change report and delivery after.
+# What the hooks of a Claude Code agent send for one Bash call: the edit
+# report before it, then its turn state, edit report and delivery after.
 HOOK_CALLS = (
-    ("change", ["internal", "change", "--integration", "claude"], "PreToolUse"),
+    ("edit", ["internal", "edit", "--integration", "claude"], "PreToolUse"),
     ("agent-state", ["internal", "agent-state", "working"], None),
-    ("change", ["internal", "change", "--integration", "claude"], "PostToolUse"),
+    ("edit", ["internal", "edit", "--integration", "claude"], "PostToolUse"),
     ("deliver", ["internal", "deliver", "--integration", "claude"], "PostToolUse"),
 )
 CPU_LOOP = "while True: pass"
