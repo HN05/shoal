@@ -858,6 +858,13 @@ pub trait Hub: Send + Sync {
         number: SpaceNumber,
     ) -> BoxFuture<'a, Result<SpaceNumber>>;
 
+    /// [`Self::kept_number`] of a space that opened again under its ID.
+    fn reopened_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>>;
+
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize>;
 
     fn machine_of<'a>(

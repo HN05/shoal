@@ -463,15 +463,16 @@ it, and its machine tells the user, the space's agent and its agent's
 [execution wrapper](execution.md#the-execution-wrapper). The space that held
 the number first keeps it.
 
-A start answers with the number its space keeps, so a selector copied from
-the answer names it. A number taken from the spares is kept. Any other may
-go to another machine's space, as one taken above the spares or before the
-hub's first answer. The start then waits until an answer of the hub lists
-the space without giving it another number. A space here that holds the
-number an answer gave keeps the space waiting for a later answer. Only the
-answers of the hub the machine reports to now count, since another hub
-numbers its spaces anew. A hub that does not answer in time leaves the start
-with the number it has.
+A start, a restore, a takeover and an import answer with the number the space
+keeps, so a selector copied from the answer names it. A number taken from the
+spares is kept. Any other may go to another machine's space, as one taken
+above the spares or before the hub's first answer. The command then waits
+until an answer of the hub lists the space without giving it another number.
+A space that opened again needs the answer to a report read since, as an
+earlier one may list it from before its removal. A space here that holds the number an answer gave keeps the space waiting for
+a later answer. Only the answers of the hub the machine reports to now count,
+since another hub numbers its spaces anew. If the hub does not answer in time,
+the command prints the number the space has.
 
 A machine also reports the numbers it holds without a space, those of a
 removed space's issue proposals. The hub gives them to no other space.

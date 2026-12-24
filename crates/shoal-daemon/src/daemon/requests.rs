@@ -124,7 +124,7 @@ pub(super) async fn handle(
         Operation::Config(method) => config::handle(&server.manager, method, caller).await,
         Operation::Diff(method) => diffs::handle(&server.manager, method, caller, scope).await,
         Operation::Merging(method) => merging::handle(&server.manager, method, caller).await,
-        Operation::Removal(method) => removal::handle(&server.manager, method, caller).await,
+        Operation::Removal(method) => removal::handle(&server.manager, method, caller, scope).await,
         Operation::Recovery(method) => recovery::handle(&server.manager, method, caller).await,
         Operation::Execution(method) => executions::handle(&server.manager, method, caller).await,
         Operation::Assignment(method) => assignments::handle(&server.manager, method, caller).await,

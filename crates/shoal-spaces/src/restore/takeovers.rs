@@ -130,7 +130,7 @@ impl Spaces {
             claim: Claim::Takeover,
         };
         let input = PackageInput::File(file);
-        let imported = self.import_package(daemon, &import, input, caller).await?;
+        let imported = self.open_package(daemon, &import, input, caller).await?;
         let mut restored = imported.restored;
         let machine = takeover.machine.as_str();
         if let Some(taken_over) = &restored.taken_over {

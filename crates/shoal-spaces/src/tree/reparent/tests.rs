@@ -559,6 +559,14 @@ impl Hub for Far {
         Alone.kept_number(id, number)
     }
 
+    fn reopened_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Alone.reopened_number(id, number)
+    }
+
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {
         Alone.waiting_elsewhere(id)
     }

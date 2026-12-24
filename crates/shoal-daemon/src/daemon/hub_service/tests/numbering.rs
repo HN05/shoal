@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
+use shoal_core::test_support::stalls::guard_within;
 use shoal_hub::daemon::SpaceRecords as _;
 use shoal_hub::numbering::{forget_unless_joined, keep_spares, next};
 use shoal_ids::member_ids::MemberId;
@@ -17,16 +18,22 @@ use crate::{
     daemon::{
         Manager,
         agent_service::tests::queue::{create, register},
+        answer::Answer,
         item_numbers::ItemNumber,
-        spaces,
+        requests, spaces,
         test_support::{self, configure},
     },
+    model::Space,
+    removal::{InspectionPolicy, UnsavedWork},
+    transfer::Carrying,
 };
 use shoal_hub::test_support::{Linked, join_stand_in, keep_reporting};
+use shoal_protocol::events::{EventItem, EventKind};
 use shoal_protocol::hub::directory::Report;
 use shoal_protocol::hub::link::{Call, Reply};
+use shoal_protocol::hub::routing::Vouched;
 use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
-use shoal_protocol::protocol::LaunchAnswer;
+use shoal_protocol::protocol::{Body, LaunchAnswer, Operation, RemovalMethod};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
@@ -354,6 +361,10 @@ async fn join_renumbering_hub(
     let answer = move |call| match call {
         Call::Report { report, .. } => Reply::Reported(answer(report)),
         Call::Directory => Reply::Directory(Default::default()),
+        Call::ClaimRestored { .. } | Call::Claim { .. } => Reply::Claimed {
+            number: None,
+            notice_floor: 0,
+        },
         _ => Reply::Left,
     };
     join_stand_in(&manager.hub, member, answer).await
@@ -364,6 +375,27 @@ async fn join_renumbering_hub(
 fn report_over(manager: &Arc<Manager>, link: &Linked) -> JoinHandle<()> {
     let (manager, calls) = (manager.clone(), link.opener.clone());
     tokio::spawn(async move { keep_reporting(&manager.hub, &*manager, &calls).await })
+}
+
+/// [`report_over`] from when a space of `manager` is open again, so the hub's
+/// answer comes after a restore or import read the number it recorded.
+fn report_once_reopened(manager: &Arc<Manager>, link: &Linked) -> JoinHandle<Result<()>> {
+    let (manager, calls) = (manager.clone(), link.opener.clone());
+    tokio::spawn(async move {
+        let mut committed = manager.store.watch_log();
+        while !reopened_one(&manager).await? {
+            committed.changed().await?;
+        }
+        keep_reporting(&manager.hub, &*manager, &calls).await;
+        Ok(())
+    })
+}
+
+async fn reopened_one(manager: &Manager) -> Result<bool> {
+    let events = manager.space_events(None, 100).await?;
+    Ok(events.iter().any(|event| {
+        matches!(event, EventItem::Event(event) if event.details.kind() == EventKind::Restored)
+    }))
 }
 
 #[tokio::test]
@@ -401,10 +433,148 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     reporting.abort();
 
     assert!(listed, "the stand-in took a report of the space");
-    let selector = SpaceSelector::id(&launched.space.id);
-    let kept = manager.spaces.space(&selector).await.unwrap().number;
-    assert_eq!(launched.space.number, kept);
+    assert_kept(&manager, &launched.space).await.unwrap();
+}
+
+/// Asserts that `answered` has the number recorded here, which the stand-in
+/// gave through [`above_100`].
+async fn assert_kept(manager: &Manager, answered: &Space) -> Result<()> {
+    let selector = SpaceSelector::id(&answered.id);
+    let kept = manager.spaces.space(&selector).await?.number;
+    assert_eq!(answered.number, kept);
     assert!(kept.get() > 100, "the hub renumbered it, to {kept:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_restore_answers_with_the_number_the_hub_gives_the_space() -> Result<()> {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let space = create(&manager, &repo, "space").await;
+    let selector = SpaceSelector::id(&space.id);
+    (manager.spaces)
+        .remove_selected(
+            &*manager,
+            &selector,
+            UnsavedWork::default(),
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
+    let reporting = report_once_reopened(&manager, &link);
+
+    let restored = (manager.spaces)
+        .restore_space(&*manager, &selector, None, Caller::root())
+        .await?;
+    reporting.abort();
+
+    assert_eq!(restored.space.id, space.id);
+    assert_kept(&manager, &restored.space).await
+}
+
+#[tokio::test]
+async fn a_restore_waits_for_a_report_read_since_the_space_reopened() -> Result<()> {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let removed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let answer = {
+        let removed = removed.clone();
+        move |report| match removed.load(std::sync::atomic::Ordering::SeqCst) {
+            true => above_100(report),
+            false => Numbering::default(),
+        }
+    };
+    let link = join_renumbering_hub(&manager, ("desk", answer)).await;
+    let reporting = report_over(&manager, &link);
+    let space = create(&manager, &repo, "space").await;
+    let listed = manager.hub.listed(&space.id).await;
+    reporting.abort();
+    let selector = SpaceSelector::id(&space.id);
+    (manager.spaces)
+        .remove_selected(
+            &*manager,
+            &selector,
+            UnsavedWork::default(),
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    removed.store(true, std::sync::atomic::Ordering::SeqCst);
+    let reporting = report_once_reopened(&manager, &link);
+
+    let restored = (manager.spaces)
+        .restore_space(&*manager, &selector, None, Caller::root())
+        .await?;
+    reporting.abort();
+
+    assert!(listed, "the hub took a report from before the removal");
+    assert_kept(&manager, &restored.space).await
+}
+
+#[tokio::test]
+async fn a_forwarded_restore_leaves_the_wait_for_its_number_to_its_answer() -> Result<()> {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let chat = test_support::recorded_chat(
+        &manager,
+        "chat",
+        "chat",
+        Some(&repo),
+        None,
+        Default::default(),
+    )
+    .await;
+    let selector = SpaceSelector::id(&chat.id);
+    (manager.spaces)
+        .remove_selected(
+            &*manager,
+            &selector,
+            UnsavedWork::default(),
+            InspectionPolicy::GitOnly,
+        )
+        .await?;
+    // Nothing reports over the link, so a wait for the number runs out.
+    let _link = join_renumbering_hub(&manager, ("desk", above_100)).await;
+
+    let restore = Operation::Removal(RemovalMethod::RestoreSpace {
+        space: selector,
+        parent: None,
+    });
+    let server = crate::daemon::tests::server(manager.clone());
+    let vouch = manager.hub.hold_vouch(Vouched::User);
+    let handled = requests::handle(&server, restore, Caller::root(), Some(&vouch.token));
+    let without_a_wait = std::time::Duration::from_secs(15);
+    let answered = guard_within(without_a_wait, "the restore", handled).await?;
+
+    let Answer::Body(Body::RestoredSpace(restored)) = answered else {
+        anyhow::bail!("the restore answered without the space");
+    };
+    assert_eq!(restored.space.id, chat.id);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_import_answers_with_the_number_the_hub_gives_the_space() -> Result<()> {
+    let (root, manager) = test_support::manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let space = create(&manager, &repo, "space").await;
+    let file = root.path().join("space.shoal");
+    (manager.spaces)
+        .copy_space(
+            &*manager,
+            &SpaceSelector::id(&space.id),
+            None,
+            file.clone(),
+            &Carrying::Subtree,
+        )
+        .await?;
+    let link = join_renumbering_hub(&manager, ("desk", above_100)).await;
+    let reporting = report_once_reopened(&manager, &link);
+
+    let package = std::fs::read(&file)?;
+    let imported = test_support::import_file(&manager, Some(&repo), &package).await?;
+    reporting.abort();
+
+    assert_kept(&manager, &imported.restored.space).await
 }
 
 #[tokio::test]

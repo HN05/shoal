@@ -83,6 +83,14 @@ impl Hub for Alone {
         Box::pin(async move { Ok(number) })
     }
 
+    fn reopened_number<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Box::pin(async move { Ok(number) })
+    }
+
     fn waiting_elsewhere<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, usize> {
         Box::pin(async { Default::default() })
     }
@@ -212,6 +220,14 @@ impl Hub for ListedOn {
         number: SpaceNumber,
     ) -> BoxFuture<'a, Result<SpaceNumber>> {
         Alone.kept_number(id, number)
+    }
+
+    fn reopened_number<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        number: SpaceNumber,
+    ) -> BoxFuture<'a, Result<SpaceNumber>> {
+        Alone.reopened_number(id, number)
     }
 
     fn waiting_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, usize> {

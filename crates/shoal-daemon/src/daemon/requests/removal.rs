@@ -23,6 +23,7 @@ use crate::{
     transfer::{PackageImport, PackageSource},
 };
 use shoal_agents::executions::SpaceStop;
+use shoal_protocol::scope_tokens::ScopeToken;
 
 /// Whether `method` moves a space through a lifecycle state that an exit
 /// would interrupt, which an exit that waits for work in progress holds back.
@@ -68,6 +69,7 @@ pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: RemovalMethod,
     caller: &Caller,
+    scope: Option<&ScopeToken>,
 ) -> Result<Answer> {
     if changes_lifecycle(&method) {
         manager.gates.admit()?;
@@ -192,12 +194,14 @@ pub(super) async fn handle(
         RemovalMethod::Cleanup { dry_run, selection } => {
             Body::Cleanup(outputs::cleanup(manager, caller, dry_run, &selection).await?)
         }
-        RemovalMethod::RestoreSpace { space, parent } => Body::RestoredSpace(Box::new(
-            manager
-                .spaces
-                .restore_space(&**manager, &space, parent.as_ref(), caller)
-                .await?,
-        )),
+        RemovalMethod::RestoreSpace { space, parent } => {
+            let (spaces, parent) = (&manager.spaces, parent.as_ref());
+            let restored = match super::forwarded::from_elsewhere(manager, scope) {
+                true => (spaces.reopen_or_take_over(&**manager, &space, parent, caller)).await?,
+                false => (spaces.restore_space(&**manager, &space, parent, caller)).await?,
+            };
+            Body::RestoredSpace(Box::new(restored))
+        }
         RemovalMethod::DropRestoredSessions { space } => {
             manager
                 .spaces

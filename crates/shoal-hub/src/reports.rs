@@ -119,15 +119,21 @@ impl Reported {
     }
 
     pub(crate) fn forget(&self) {
-        let read = self.begun.load(Ordering::SeqCst);
+        let read = self.begun();
         self.taken.send_replace(Taken {
             read,
             ..Taken::default()
         });
     }
 
-    pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber) -> bool {
-        self.taken.borrow().settles(id, number)
+    pub(crate) fn begun(&self) -> u64 {
+        self.begun.load(Ordering::SeqCst)
+    }
+
+    /// Whether a report begun later than `after` settled `number`.
+    pub(crate) fn settled(&self, id: &SpaceId, number: SpaceNumber, after: u64) -> bool {
+        let taken = self.taken.borrow();
+        taken.read > after && taken.settles(id, number)
     }
 
     pub(crate) fn lists(&self, id: &SpaceId) -> bool {
@@ -139,7 +145,7 @@ impl Reported {
     }
 
     fn ask(&self) -> u64 {
-        let before = self.begun.load(Ordering::SeqCst);
+        let before = self.begun();
         self.asked.notify_one();
         before
     }

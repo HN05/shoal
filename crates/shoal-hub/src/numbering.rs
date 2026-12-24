@@ -152,7 +152,28 @@ impl Hub {
         id: &SpaceId,
         number: SpaceNumber,
     ) -> Result<SpaceNumber> {
-        let settled = self.settled_number(daemon, id, number);
+        self.number_settled_after(0, daemon, id, number).await
+    }
+
+    /// [`Self::kept_number`] of a space that opened again under its ID, which
+    /// a report begun before then may still list.
+    pub async fn reopened_number(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        number: SpaceNumber,
+    ) -> Result<SpaceNumber> {
+        (self.number_settled_after(self.reported.begun(), daemon, id, number)).await
+    }
+
+    async fn number_settled_after(
+        &self,
+        report: u64,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        number: SpaceNumber,
+    ) -> Result<SpaceNumber> {
+        let settled = self.settled_number(report, daemon, id, number);
         match tokio::time::timeout(LISTED_WAIT, settled).await {
             Ok(settled) => settled,
             Err(_) => Ok(self.number_here(id).await?.unwrap_or(number)),
@@ -161,6 +182,7 @@ impl Hub {
 
     async fn settled_number(
         &self,
+        report: u64,
         daemon: &dyn Daemon,
         id: &SpaceId,
         number: SpaceNumber,
@@ -171,7 +193,7 @@ impl Hub {
         // A space here may hold the number an answer gave this one, which
         // then waits for a later answer.
         while self.reaches_other_machines(daemon)
-            && !self.reported.settled(id, number)
+            && !self.reported.settled(id, number, report)
             && !from_spares(&self.store.state(), number)
         {
             let listed = self.listed(id).await;

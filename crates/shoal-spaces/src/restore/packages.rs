@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Result, ensure};
 
-use super::imports::SpaceImport;
+use super::{answer_kept_number, imports::SpaceImport};
 use crate::scope::Caller;
 use crate::{
     model::{RemovedSpace, SpaceRef},
@@ -39,6 +39,19 @@ struct Package {
 
 impl Spaces {
     pub async fn import_package(
+        &self,
+        daemon: &dyn Daemon,
+        import: &PackageImport,
+        input: PackageInput,
+        caller: &Caller,
+    ) -> Result<ImportedPackage> {
+        let mut imported = (self.open_package(daemon, import, input, caller)).await?;
+        answer_kept_number(daemon, &mut imported.restored).await;
+        Ok(imported)
+    }
+
+    /// The hub may still give the space it opens another number.
+    pub(super) async fn open_package(
         &self,
         daemon: &dyn Daemon,
         import: &PackageImport,

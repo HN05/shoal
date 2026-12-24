@@ -30,6 +30,21 @@ impl Spaces {
         parent: Option<&SpaceSelector>,
         caller: &Caller,
     ) -> Result<RestoredSpace> {
+        let mut restored = (self.reopen_or_take_over(daemon, selector, parent, caller)).await?;
+        answer_kept_number(daemon, &mut restored).await;
+        Ok(restored)
+    }
+
+    /// [`Self::restore_space`] for a machine that forwarded the restore. The
+    /// hub may still give the space another number, which
+    /// [`Self::finish_forwarded_restore`] waits for.
+    pub async fn reopen_or_take_over(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        parent: Option<&SpaceSelector>,
+        caller: &Caller,
+    ) -> Result<RestoredSpace> {
         if let Some(takeover) = self.takeover(daemon, selector).await? {
             self.ensure_takeover_allowed(daemon, caller, selector, parent)
                 .await?;
@@ -250,6 +265,7 @@ async fn tell_failed_launch(daemon: &dyn Daemon, removed: &RemovedSpace) {
 mod access;
 mod forwarded;
 mod imports;
+mod kept_number;
 mod newer_copy;
 pub mod packages;
 mod parent;
@@ -258,6 +274,7 @@ pub(crate) mod takeover_notes;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use imports::SpaceImport;
+use kept_number::answer_kept_number;
 pub use packages::PackageInput;
 mod record_moves;
 pub mod records;
