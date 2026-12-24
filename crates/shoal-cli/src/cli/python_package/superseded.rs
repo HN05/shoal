@@ -81,7 +81,9 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["pr", "close"], &["shoal/items/close"]),
     (&["pr", "edit"], &["shoal/items/edit"]),
     (&["pr", "ls"], &["shoal/items/list"]),
+    (&["pr", "open"], &["shoal/prs/open"]),
     (&["pr", "reopen"], &["shoal/items/reopen"]),
+    (&["pr", "revert"], &["shoal/prs/revert"]),
     (&["pr", "review"], &["shoal/prs/review"]),
     (&["pr", "reviewers"], &["shoal/prs/reviewers"]),
     (&["pr", "update"], &["shoal/prs/update"]),
@@ -118,6 +120,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["shoal/reviews/list", "shoal/reviews/pending"],
     ),
     (&["review", "publish"], &["shoal/reviews/publish"]),
+    (&["review", "request"], &["shoal/reviews/request"]),
     (&["review", "submit"], &["shoal/reviews/submit"]),
     (&["review", "vouch"], &["shoal/reviews/vouch"]),
     (
