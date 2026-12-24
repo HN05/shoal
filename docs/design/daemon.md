@@ -59,6 +59,8 @@ Reserve separate capacity for single replies and long-lived connections.
 Status and daemon controls need neither, so an operator can still inspect
 and stop a saturated daemon. Refuse excess requests promptly. For some
 reconnecting clients, closing without a reply lets them retry instead.
+One method holds at most half the request slots, so many clients sending
+the same request leave room for every other.
 
 Close a connection that sends no request within five seconds. A failed
 request write can be retried because the daemon never received a complete

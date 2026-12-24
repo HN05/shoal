@@ -206,6 +206,16 @@ async fn a_request_past_the_limit_is_refused_until_one_finishes() {
 }
 
 #[tokio::test]
+async fn one_method_leaves_half_the_request_slots_to_the_others() {
+    let capacity = Capacity::new(4, 1);
+    let list = Method::from(ListRepositories);
+    let _held = [(), ()].map(|()| capacity.admit(&list).unwrap());
+    assert!(capacity.admit(&list).is_err());
+    let other = Method::from(AlertMethod::ClearAlerts);
+    let _others = [(), ()].map(|()| capacity.admit(&other).unwrap());
+}
+
+#[tokio::test]
 async fn connections_are_accepted_and_answered_while_requests_hold_every_slot() {
     let (_root, manager) = manager().await;
     let socket = &manager.paths.socket.clone();

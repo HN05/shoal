@@ -22,7 +22,7 @@ use tokio::{
 
 use super::{gates::Exiting, log};
 use crate::protocol::{self, Body, Method, Request, Response, timing};
-use running::Running;
+use running::{AtShare, Running};
 
 mod running;
 
@@ -89,10 +89,12 @@ impl Capacity {
         Self::new(MAX_REQUESTS, long_lived)
     }
 
+    /// One method holds at most half the request slots, so many clients
+    /// sending the same request at once leave room for every other.
     pub(super) fn new(requests: usize, long_lived: usize) -> Self {
         Self {
             requests: Limit::new(requests),
-            running: Arc::default(),
+            running: Arc::new(Running::new(requests.div_ceil(2))),
             long_lived: Limit::new(long_lived),
         }
     }
@@ -139,9 +141,24 @@ impl Capacity {
                 self.requests.limit
             );
         };
+        let running = match self.running.start(name.clone()) {
+            Ok(running) => running,
+            Err(AtShare { first }) => {
+                let (share, limit) = (self.running.share(), self.requests.limit);
+                let held = self.running.summary();
+                if first {
+                    log!(
+                        "refusing {name} at its share of {share} of the {limit} request slots; running: {held}"
+                    );
+                }
+                bail!(
+                    "the daemon is busy: {name} holds its share of {share} of the {limit} request slots, with {held} running; retry once they finish, or run `shoal daemon restart` if they hang"
+                );
+            }
+        };
         Ok(Slot {
             _permit: Some(permit),
-            _running: Some(self.running.start(name)),
+            _running: Some(running),
         })
     }
 }
