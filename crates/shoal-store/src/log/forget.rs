@@ -13,8 +13,12 @@ pub async fn forget_state(store: &Store, now: UnixTime) -> Result<()> {
 }
 
 pub(crate) fn forget_state_before(tx: &Connection, before: UnixTime) -> Result<()> {
+    // By age, the range holds only the entries retention has yet to
+    // remove. SQLite would otherwise pick `log_by_class` and read every
+    // state entry of the last day, which held the store's thread for
+    // hundreds of milliseconds on a busy hub.
     let through: Option<Sequence> = tx.query_row(
-        "SELECT max(sequence) FROM log WHERE class=?1 AND at<?2
+        "SELECT max(sequence) FROM log INDEXED BY log_by_age WHERE class=?1 AND at<?2
             AND sequence<=(SELECT max(sequence) FROM snapshots)",
         params![EntryClass::State, before],
         |row| row.get(0),
