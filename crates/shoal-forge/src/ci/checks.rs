@@ -82,6 +82,16 @@ pub(crate) trait Checks: Supports {
         repo.failed_job_log(account, pull, name).await
     }
 
+    async fn failed_commit_log(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        head: &CommitId,
+        name: &str,
+    ) -> Result<CheckLog> {
+        repo.failed_commit_job_log(account, head, name).await
+    }
+
     fn plain_log(&self, log: &str) -> String {
         plain::readable(&plain::without_timestamps(log))
     }
@@ -175,6 +185,20 @@ impl ForgeRepo {
             .await
     }
 
+    /// The log of the failed check `name` on `commit`, such as a merge
+    /// queue's candidate, which no PR heads, under its job's link.
+    pub async fn failed_commit_check_log(
+        &self,
+        account: &Account,
+        commit: &CommitId,
+        name: &str,
+    ) -> Result<CheckLog> {
+        self.require(Capability::ReadJobLogs)?;
+        self.kind()
+            .failed_commit_log(self, account, commit, name)
+            .await
+    }
+
     pub async fn commit_checks(
         &self,
         account: &Account,
@@ -226,11 +250,24 @@ impl ForgeRepo {
         name: &str,
     ) -> Result<CheckLog> {
         let head = self.pull_head(account, pull).await?;
+        let log = self.failed_commit_job_log(account, &head, name).await?;
+        Ok(CheckLog {
+            url: pull.url().into(),
+            ..log
+        })
+    }
+
+    pub(crate) async fn failed_commit_job_log(
+        &self,
+        account: &Account,
+        head: &CommitId,
+        name: &str,
+    ) -> Result<CheckLog> {
         let checks = self.kind().ci_checks(self, account, head.as_str()).await?;
         let (name, location, target) = self.failed_job(&checks, name)?;
         let log = self.job_log(account, location).await?;
         let failure = self.kind().job_failure(&log.text, None);
-        Ok(CheckLog::from_text(pull.url(), &name, &log.text, failure)
+        Ok(CheckLog::from_text(&target, &name, &log.text, failure)
             .lacking_start(log.start_left_out)
             .with_job(target))
     }

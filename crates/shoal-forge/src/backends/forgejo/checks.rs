@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_refs::CommitId;
 
 use super::{Forgejo, actions};
 use crate::{
@@ -96,6 +97,16 @@ impl Checks for Forgejo {
         name: &str,
     ) -> Result<CheckLog> {
         actions::failed_check_log(repo, account, pull, name).await
+    }
+
+    async fn failed_commit_log(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        head: &CommitId,
+        name: &str,
+    ) -> Result<CheckLog> {
+        actions::failed_commit_log(repo, account, head.as_str(), name).await
     }
 
     fn failed_step(&self, log: &str) -> Option<String> {

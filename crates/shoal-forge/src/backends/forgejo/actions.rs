@@ -40,6 +40,20 @@ pub(crate) async fn failed_check_log(
     let head = pull["head"]["sha"]
         .as_str()
         .context("PR has no head commit")?;
+    let log = failed_commit_log(repo, account, head, name).await?;
+    Ok(CheckLog {
+        url: url.into(),
+        ..log
+    })
+}
+
+/// The log of the failed check `name` on `head`, under its job's link.
+pub(crate) async fn failed_commit_log(
+    repo: &ForgeRepo,
+    account: &Account,
+    head: &str,
+    name: &str,
+) -> Result<CheckLog> {
     let statuses = repo
         .pages(
             account,
@@ -54,7 +68,7 @@ pub(crate) async fn failed_check_log(
     let status = statuses
         .iter()
         .find(|status| status["context"].as_str() == Some(name))
-        .context("check was not found on the PR's current head")?;
+        .with_context(|| format!("check was not found on {head}"))?;
     ensure!(
         matches!(status["status"].as_str(), Some("failure" | "error")),
         "check has not failed"
@@ -69,9 +83,10 @@ pub(crate) async fn failed_check_log(
     let log = job_log(repo, account, &endpoint).await?;
     let listed = listed_failed_step(repo, account, job_id).await;
     let failure = Forgejo.job_failure(&log.text, listed);
-    Ok(CheckLog::from_text(url, name, &log.text, failure)
+    let job = job_url(repo, target);
+    Ok(CheckLog::from_text(&job, name, &log.text, failure)
         .lacking_start(log.start_left_out)
-        .with_job(job_url(repo, target)))
+        .with_job(job))
 }
 
 /// Forgejo names a check `<workflow> / <job> (<event>)`.
