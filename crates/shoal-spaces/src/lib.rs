@@ -136,7 +136,8 @@ pub struct Spaces {
     /// them, and the hub asks again at the next link.
     retiring_after_moves:
         std::sync::Mutex<std::collections::HashSet<shoal_ids::space_ids::SpaceId>>,
-    arrivals: hub_moves::arrivals::Arrivals,
+    arriving_moves: hub_moves::arrivals::Moves,
+    arriving_takeovers: hub_moves::arrivals::Takeovers,
     pub session_feeds: spaces::following::feeds::Feeds,
     pub records: Arc<dyn daemon::Records>,
 }
@@ -193,7 +194,8 @@ impl Spaces {
             making_replicas: Default::default(),
             move_steps: Default::default(),
             retiring_after_moves: Default::default(),
-            arrivals: Default::default(),
+            arriving_moves: Default::default(),
+            arriving_takeovers: Default::default(),
             session_feeds: Default::default(),
             records,
         }

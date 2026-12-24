@@ -97,7 +97,6 @@ impl<'a> Remote<'a> {
         Ok(Arrived {
             space: imported.space,
             queued: (imported.queued.map(|queued| queued.queued)).unwrap_or_default(),
-            taken_over: None,
         })
     }
 

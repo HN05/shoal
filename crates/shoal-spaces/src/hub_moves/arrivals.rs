@@ -1,43 +1,104 @@
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard},
+};
 
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId};
+use shoal_protocol::{hub::packages::Departure, model::TakenOver};
 
-#[derive(Default)]
-pub(crate) struct Arrivals(std::sync::Mutex<HashMap<MoveTicket, Arrival>>);
+pub(crate) type Moves = Arrivals<MoveTicket, String, ()>;
 
-struct Arrival {
-    from: String,
-    claimed: HashSet<SpaceId>,
+/// Keyed by the package's own space, whose import also claims the spaces the
+/// package carries.
+pub(crate) type Takeovers = Arrivals<SpaceId, Departed, TakenOver>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Departed {
+    pub machine: String,
+    pub departure: Departure,
 }
 
-impl Arrivals {
-    pub(crate) fn expect(&self, ticket: &MoveTicket, from: &str) -> Expected<'_> {
-        let arrival = Arrival {
-            from: from.to_owned(),
-            claimed: HashSet::new(),
-        };
-        self.0.lock().unwrap().insert(ticket.clone(), arrival);
-        Expected(self, ticket.clone())
-    }
+/// The hub can ask for a takeover again while its import runs, so imports with
+/// the same key overlap, and each ends only its own entry.
+pub(crate) struct Arrivals<Key, Source, Claimed>(Mutex<Running<Key, Source, Claimed>>);
 
-    pub(crate) fn claimed(&self, ticket: &MoveTicket, id: &SpaceId) {
-        if let Some(arrival) = self.0.lock().unwrap().get_mut(ticket) {
-            arrival.claimed.insert(id.clone());
+struct Running<Key, Source, Claimed> {
+    started: u64,
+    imports: Vec<Import<Key, Source, Claimed>>,
+}
+
+struct Import<Key, Source, Claimed> {
+    number: u64,
+    key: Key,
+    source: Source,
+    claimed: HashMap<SpaceId, Claimed>,
+}
+
+impl<Key, Source, Claimed> Default for Arrivals<Key, Source, Claimed> {
+    fn default() -> Self {
+        Self(Mutex::new(Running {
+            started: 0,
+            imports: Vec::new(),
+        }))
+    }
+}
+
+impl<Key, Source, Claimed> Arrivals<Key, Source, Claimed> {
+    fn running(&self) -> MutexGuard<'_, Running<Key, Source, Claimed>> {
+        self.0.lock().unwrap()
+    }
+}
+
+impl<Key: Clone + PartialEq, Source: Clone, Claimed: Clone> Arrivals<Key, Source, Claimed> {
+    pub(crate) fn expect(&self, key: &Key, source: Source) -> Expected<'_, Key, Source, Claimed> {
+        let mut running = self.running();
+        running.started += 1;
+        let number = running.started;
+        running.imports.push(Import {
+            number,
+            key: key.clone(),
+            source,
+            claimed: HashMap::new(),
+        });
+        Expected {
+            arrivals: self,
+            number,
         }
     }
 
-    pub(crate) fn opened(&self, id: &SpaceId) -> Option<String> {
-        let mut arrivals = self.0.lock().unwrap();
-        (arrivals.values_mut())
-            .find_map(|arrival| arrival.claimed.remove(id).then(|| arrival.from.clone()))
+    pub(crate) fn claimed(&self, key: &Key, id: &SpaceId, claimed: &Claimed) {
+        let mut running = self.running();
+        for import in running
+            .imports
+            .iter_mut()
+            .filter(|import| import.key == *key)
+        {
+            import.claimed.insert(id.clone(), claimed.clone());
+        }
+    }
+
+    pub(crate) fn opened(&self, id: &SpaceId) -> Option<(Source, Claimed)> {
+        let mut opened = None;
+        for import in &mut self.running().imports {
+            if let Some(claimed) = import.claimed.remove(id) {
+                opened = Some((import.source.clone(), claimed));
+            }
+        }
+        opened
     }
 }
 
-pub(crate) struct Expected<'a>(&'a Arrivals, MoveTicket);
+pub(crate) struct Expected<'a, Key, Source, Claimed> {
+    arrivals: &'a Arrivals<Key, Source, Claimed>,
+    number: u64,
+}
 
-impl Drop for Expected<'_> {
+impl<Key, Source, Claimed> Drop for Expected<'_, Key, Source, Claimed> {
     fn drop(&mut self) {
-        self.0.0.lock().unwrap().remove(&self.1);
+        let mut running = self.arrivals.running();
+        running
+            .imports
+            .retain(|import| import.number != self.number);
     }
 }
 

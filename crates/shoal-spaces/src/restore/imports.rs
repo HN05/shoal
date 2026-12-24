@@ -65,6 +65,9 @@ impl Spaces {
         let chosen = parent.as_ref().map(|parent| SpaceSelector::id(&parent.id));
         let recorded = self.record_import(daemon, import, parent).await?;
         let id = recorded.removed.space_id;
+        if let Some(taken_over) = &recorded.taken_over {
+            self.arriving_takeovers.claimed(&id, &id, taken_over);
+        }
         let mut restored = (self.reopen_space(
             daemon,
             &SpaceSelector::id(&id),
@@ -124,7 +127,7 @@ impl Spaces {
             Ok(()) => {
                 if let Claim::Move(ticket) = &claim {
                     self.import_claimed(&id, ticket).await?;
-                    self.arrivals.claimed(ticket, &id);
+                    self.arriving_moves.claimed(ticket, &id, &());
                 }
                 Ok(recorded)
             }

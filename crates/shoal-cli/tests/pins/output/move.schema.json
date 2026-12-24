@@ -265,16 +265,6 @@
         },
         "space": {
           "$ref": "#/$defs/Space"
-        },
-        "taken_over": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TakenOver"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -930,68 +920,6 @@
         "definition"
       ],
       "type": "object"
-    },
-    "ContinuedFrom": {
-      "oneOf": [
-        {
-          "properties": {
-            "copy": {
-              "const": "package",
-              "type": "string"
-            }
-          },
-          "required": [
-            "copy"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "copy": {
-              "const": "unchecked",
-              "type": "string"
-            },
-            "error": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "copy",
-            "error"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "branch": {
-              "$ref": "#/$defs/BranchName"
-            },
-            "commit": {
-              "$ref": "#/$defs/CommitId"
-            },
-            "copy": {
-              "const": "pushed_branch",
-              "type": "string"
-            },
-            "kept": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/CheckpointNumber"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "copy",
-            "branch",
-            "commit"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "Copied": {
       "properties": {
@@ -5615,21 +5543,6 @@
         "execution",
         "record",
         "stopped_at"
-      ],
-      "type": "object"
-    },
-    "TakenOver": {
-      "properties": {
-        "from": {
-          "$ref": "#/$defs/ContinuedFrom"
-        },
-        "packaged_at": {
-          "$ref": "#/$defs/UnixTime"
-        }
-      },
-      "required": [
-        "packaged_at",
-        "from"
       ],
       "type": "object"
     },

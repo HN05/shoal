@@ -1,14 +1,20 @@
 use super::*;
 use crate::daemon::{ClaimFailure, Claims};
+use crate::hub_moves::arrivals::Departed;
 use crate::removal::UnsavedWork;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-use crate::transfer::{Carrying, Claim, PackageImport, PackageSource};
+use crate::transfer::{
+    CarriedRecord, Carrying, Claim, ImportedPackage, PackageImport, PackageSource,
+};
 use futures_util::future::BoxFuture;
 use shoal_core::test_support::git;
-use shoal_daemon_base::Absent;
+use shoal_daemon_base::{
+    Absent,
+    alerts::{self, AlertKind},
+};
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{hub::packages::Departure, space_names::SpaceSelector};
 use std::path::Path;
 
 #[test]
@@ -90,6 +96,10 @@ fn commit(worktree: &Path, message: &str) -> String {
 }
 
 async fn taken_over(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSpace {
+    package_taken_over(manager, id).await.restored
+}
+
+async fn package_taken_over(manager: &Fixture, id: &SpaceId) -> ImportedPackage {
     let file = manager.root.path().join("space.shoal");
     let selector = SpaceSelector::id(id);
     let moving = manager.move_to_file(
@@ -111,12 +121,26 @@ async fn taken_over(manager: &Fixture, id: &SpaceId) -> crate::model::RestoredSp
         claim: Claim::Takeover,
     };
     let input = crate::restore::packages::PackageInput::File(file);
-    let imported = manager
+    manager
         .spaces
         .import_package(&**manager, &import, input, Caller::root())
         .await
-        .unwrap();
-    imported.restored
+        .unwrap()
+}
+
+fn handed_over_by_laptop() -> Departed {
+    Departed {
+        machine: "laptop".into(),
+        departure: Departure::HandedOver,
+    }
+}
+
+fn space_moved_alerts(manager: &Fixture, id: &SpaceId) -> Vec<String> {
+    alerts::unread_of(&manager.store.state(), Some(id))
+        .into_iter()
+        .filter(|kept| kept.kind() == AlertKind::SpaceMoved)
+        .map(|kept| kept.message().to_owned())
+        .collect()
 }
 
 #[tokio::test]
@@ -166,4 +190,79 @@ async fn a_takeover_continues_from_a_package_ahead_of_its_pushed_branch() {
     let worktree = restored.space.worktree().unwrap().path.clone();
     assert_eq!(git(&worktree, &["rev-parse", "HEAD"]).trim(), unpushed);
     assert_eq!(restored.taken_over.unwrap().from, ContinuedFrom::Package);
+}
+
+#[tokio::test]
+async fn an_import_that_takes_a_space_over_returns_with_its_agent_told_once() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(TakesOver);
+    })
+    .await;
+    let (workspace, _) = pushed_workspace(&manager).await;
+    let ahead = commit(&workspace.path, "pushed after the package");
+    git(&workspace.path, &["push", "-q", "origin", "topic"]);
+    git(&workspace.path, &["reset", "-q", "--hard", "HEAD~1"]);
+    let _expected =
+        (manager.spaces.arriving_takeovers).expect(&workspace.id, handed_over_by_laptop());
+
+    taken_over(&manager, &workspace.id).await;
+
+    let told = space_moved_alerts(&manager, &workspace.id);
+    let [told] = told.as_slice() else {
+        panic!("told {told:?}");
+    };
+    let continues = format!("continues from its commit {}", &ahead[..7]);
+    for said in [
+        "Your space moved here from machine laptop",
+        "Machine laptop built the package",
+        &continues,
+    ] {
+        assert!(told.contains(said), "{told}");
+    }
+}
+
+#[tokio::test]
+async fn a_chat_a_package_carries_is_told_once_as_it_opens_that_it_continues_from_the_package() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(TakesOver);
+    })
+    .await;
+    let (workspace, packaged) = pushed_workspace(&manager).await;
+    let repo = manager
+        .find_repository(workspace.repository_id())
+        .await
+        .unwrap();
+    let chat = manager
+        .chat("notes", "chat", Some(&repo), Some(&workspace.id))
+        .await;
+    commit(&workspace.path, "pushed after the package");
+    git(&workspace.path, &["push", "-q", "origin", "topic"]);
+    git(&workspace.path, &["reset", "-q", "--hard", &packaged]);
+    let _expected =
+        (manager.spaces.arriving_takeovers).expect(&workspace.id, handed_over_by_laptop());
+
+    let imported = package_taken_over(&manager, &workspace.id).await;
+    let [CarriedRecord::Recorded { space, .. }] = imported.carried.as_slice() else {
+        panic!("carried {:?}", imported.carried);
+    };
+    assert_eq!(*space, chat.id);
+    let opened = SpaceSelector::id(space);
+    (manager.spaces)
+        .restore_space(&*manager, &opened, None, Caller::root())
+        .await
+        .unwrap();
+
+    let told = space_moved_alerts(&manager, &chat.id);
+    let [told] = told.as_slice() else {
+        panic!("told {told:?}");
+    };
+    for said in [
+        "Your space moved here from machine laptop",
+        "Machine laptop built the package",
+    ] {
+        assert!(told.contains(said), "{told}");
+    }
+    assert!(!told.contains("as pushed"), "{told}");
 }

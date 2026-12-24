@@ -650,13 +650,15 @@ fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
 const RESUMING_CLAUDE: &str = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
 
 /// Records the arguments of a restore, and otherwise reports a session
-/// whose transcript a move carries.
-fn resuming_agent() -> String {
+/// whose transcript a move carries, does the shell command `work` and waits
+/// between turns.
+fn resuming_agent(work: &str) -> String {
     format!(
         "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/resumed.tmp\"; mv \"$HOME/resumed.tmp\" \"$HOME/resumed\"; exec sleep 600; fi\n\
          mkdir -p \"$HOME/.claude/projects/p\"\n\
          printf '{{\"type\":\"user\"}}\\n' > \"$HOME/.claude/projects/p/moved-session.jsonl\"\n\
          printf '{{\"session_id\":\"moved-session\"}}' | '{shoal}' internal agent-state idle >/dev/null || exit 3\n\
+         {work}\n\
          touch \"$HOME/reported\"\n\
          exec sleep 600\n",
         shoal = shoal_binary()
@@ -687,7 +689,7 @@ fn a_moved_space_s_restored_agent_opens_with_where_its_space_moved() {
     give_origin(&laptop);
     join(&laptop, &hub, "laptop");
     for machine in [&hub, &laptop] {
-        fs::write(machine.root.path().join("agent.sh"), resuming_agent()).unwrap();
+        fs::write(machine.root.path().join("agent.sh"), resuming_agent(":")).unwrap();
     }
     let work = workspace(&laptop, "work");
     let repo = laptop.repo.to_str().unwrap();
@@ -711,6 +713,52 @@ fn a_moved_space_s_restored_agent_opens_with_where_its_space_moved() {
         resumed.contains("moved here from machine laptop"),
         "{resumed}"
     );
+}
+
+#[test]
+fn a_handed_over_space_s_restored_agent_opens_with_where_its_space_moved() {
+    // The hub checks the disk threshold for packages even with warnings off.
+    let hub = format!(
+        "machine.overload.warning.disk_free_gib = 1\n{RESUMING_CLAUDE}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n"
+    );
+    // The hub puts the carried transcript where its Claude Code looks.
+    let hub = (&*hub, &[("SHOAL_DEV_USER_FILES", "1")][..]);
+    let hub = hosting(Base::start_with_env(home(), hub, "app", &[]));
+    let laptop = hosting(Base::start(home(), RESUMING_CLAUDE, "app", &[]));
+    give_origin(&laptop);
+    join(&laptop, &hub, "laptop");
+    // A hand-over takes only spaces with something to do, and a restore opens
+    // with the waiting alerts only between turns, so the agent leaves a run.
+    let building = format!(
+        "'{}' run -- sh -c 'touch \"$HOME/building\"; i=0; while [ ! -e \"$HOME/resumed\" ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done' < /dev/null > /dev/null 2>&1 &",
+        shoal_binary()
+    );
+    for machine in [&hub, &laptop] {
+        let agent = resuming_agent(&building);
+        fs::write(machine.root.path().join("agent.sh"), agent).unwrap();
+    }
+    let work = workspace(&laptop, "work");
+    let started = laptop.run(&["start", "--in", &work, "--agent", "claude", "--json"]);
+    assert!(started.status.success(), "{}", printed(&started));
+    let reported = laptop.root.path().join("reported");
+    wait_for("the agent's session", || reported.exists().then_some(()));
+    let building = laptop.root.path().join("building");
+    wait_for("the agent's run", || building.exists().then_some(()));
+
+    laptop.ok(&["pause"]);
+
+    let resumed = hub.root.path().join("resumed");
+    let resumed = wait_for("the restored agent", || fs::read_to_string(&resumed).ok());
+    assert!(
+        resumed.starts_with("--resume\0moved-session\0"),
+        "{resumed}"
+    );
+    for said in [
+        "moved here from machine laptop",
+        "Machine laptop built the package this space continues from",
+    ] {
+        assert!(resumed.contains(said), "{resumed}");
+    }
 }
 
 #[test]

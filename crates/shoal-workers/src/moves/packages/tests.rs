@@ -45,7 +45,6 @@ fn copied(name: &str, copy: &str) -> SpaceMoved {
         arrived: Some(Arrived {
             space: chat,
             queued: Vec::new(),
-            taken_over: None,
         }),
         warnings: Vec::new(),
     }

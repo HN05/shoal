@@ -1371,6 +1371,8 @@ which copy its worktree continues from, with the checkpoint kept of the
 package, and that a rebase or merge in progress there was cut off, since a
 package holds a worktree's commits and files rather than a Git operation.
 The agents of the chats the package carries hear the same of the package.
+Each alert is queued as its space opens, before the import queues the agent's
+restore, so [the first prompt carries it](moves.md#to-a-joined-machine).
 
 A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no

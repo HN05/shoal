@@ -144,6 +144,7 @@ impl Spaces {
         carried: Vec<SpaceImport>,
         opened: (SpaceId, SpaceId),
     ) -> Vec<CarriedRecord> {
+        let package = opened.0.clone();
         let mut before = Before::new(opened);
         let mut records = Vec::new();
         for mut import in carried {
@@ -155,6 +156,9 @@ impl Spaces {
                     let removed = recorded.removed;
                     before.add(original, &removed.space_id);
                     let space = removed.space_id;
+                    if let Some(taken_over) = &recorded.taken_over {
+                        (self.arriving_takeovers).claimed(&package, &space, taken_over);
+                    }
                     CarriedRecord::Recorded { name, space }
                 }
                 Err(error) => CarriedRecord::Failed {

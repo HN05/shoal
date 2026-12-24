@@ -19,6 +19,7 @@ use crate::{
     {alerts::AlertKind, frames::OperationGuard, log, restore::PackageInput},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::packages::Departure;
 use shoal_protocol::model::TakenOver;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -47,7 +48,7 @@ impl Spaces {
         let (claim, _expected) = match &receiving.ticket {
             Some(ticket) => (
                 Claim::Move(ticket.clone()),
-                Some(self.arrivals.expect(ticket, &receiving.from)),
+                Some(self.arriving_moves.expect(ticket, receiving.from.clone())),
             ),
             None => (Claim::Plain, None),
         };
@@ -151,12 +152,21 @@ pub(super) enum Package<'a> {
 }
 
 impl Spaces {
-    /// Tells the agent of the space `id`, which a move's import here claimed,
-    /// where it is now. The restore of that agent, which the import queues
-    /// once the space is prepared, opens with the alert.
+    /// Tells the agent of the space `id`, which the import of a move or a
+    /// takeover here claimed, where it is now. The restore of that agent,
+    /// which the import queues once the space is prepared, opens with the
+    /// alert.
     pub(crate) async fn tell_arrival(&self, daemon: &dyn Daemon, id: &SpaceId) {
-        if let Some(from) = self.arrivals.opened(id) {
+        if let Some((from, ())) = self.arriving_moves.opened(id) {
             self.tell_moved_here(daemon, id, &from, None).await;
+        }
+        if let Some((departed, taken_over)) = self.arriving_takeovers.opened(id) {
+            let from = departed.machine.as_str();
+            let left = match departed.departure {
+                Departure::HandedOver => Left::HandedOver(from),
+                Departure::WentDark => Left::Away(from),
+            };
+            (self.tell_moved_here(daemon, id, from, Some((&taken_over, left)))).await;
         }
     }
 

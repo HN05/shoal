@@ -2,14 +2,9 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{
-    hub::packages::Departure,
-    model::{ContinuedFrom, Space, TakenOver},
-    state::WorkspaceState,
-};
+use shoal_protocol::{hub::packages::Departure, model::Space, state::WorkspaceState};
 
-use super::receiving::Package;
-use crate::restore::takeover_notes::Left;
+use super::{arrivals::Departed, receiving::Package};
 use crate::{
     alerts::AlertKind,
     transfer::{Claim, ImportedMove},
@@ -51,21 +46,13 @@ impl Spaces {
         let file = directory.path().join("package.shoal");
         daemon.relay().fetch_package(id, &file).await?;
         let package = Package::File(std::fs::File::open(&file)?);
+        let departed = Departed {
+            machine: from.to_owned(),
+            departure,
+        };
+        let _expected = self.arriving_takeovers.expect(id, departed);
         match self.import_moved(package, &Claim::Takeover, true).await? {
-            ImportedMove::Arrived { arrived, carried } => {
-                let left = match departure {
-                    Departure::HandedOver => Left::HandedOver(from),
-                    Departure::WentDark => Left::Away(from),
-                };
-                let taken_over = (arrived.taken_over.as_ref()).map(|taken_over| (taken_over, left));
-                (self.tell_moved_here(daemon, &arrived.space.id, from, taken_over)).await;
-                let carried_over = (arrived.taken_over.as_ref()).map(from_the_package);
-                for id in &carried {
-                    let taken_over = carried_over.as_ref().map(|taken_over| (taken_over, left));
-                    (self.tell_moved_here(daemon, id, from, taken_over)).await;
-                }
-                Ok(())
-            }
+            ImportedMove::Arrived { .. } => Ok(()),
             ImportedMove::Failed { error } => {
                 let left = match departure {
                     Departure::HandedOver => format!("which machine {from} handed over"),
@@ -100,13 +87,6 @@ impl Spaces {
             changed.changed().await;
         }
         Ok(())
-    }
-}
-
-fn from_the_package(own: &TakenOver) -> TakenOver {
-    TakenOver {
-        packaged_at: own.packaged_at,
-        from: ContinuedFrom::Package,
     }
 }
 
