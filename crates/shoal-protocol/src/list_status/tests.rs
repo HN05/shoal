@@ -252,3 +252,15 @@ fn a_task_space_shows_its_queued_entry_until_its_build_runs() {
     task.instead.task = None;
     assert_eq!(status(&task, running), ListStatus::Queued);
 }
+
+#[test]
+fn a_space_a_move_carries_takes_no_children() {
+    assert!(ListStatus::Ready.takes_children());
+    assert!(!ListStatus::Moving.takes_children());
+}
+
+#[test]
+fn a_preparation_waiting_for_blockers_takes_no_children() {
+    assert!(ListStatus::Blocked.takes_children());
+    assert!(!ListStatus::PreparationBlocked.takes_children());
+}

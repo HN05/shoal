@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use shoal_protocol::list_status::ListStatus;
 
 use super::{
     directory::{hub_machine, join, listed, machine, reach, workspace},
@@ -102,10 +103,33 @@ fn tree_on(extra: &str, laptop_config: &str, parent: impl FnOnce(&Base) -> Strin
     }
 }
 
+/// Waits until `machine` lists the space as one that takes children and whose
+/// launch is over.
 pub(super) fn ready_at(machine: &Base, id: &str, of: &str) {
     wait_for("the space ready at the hub", || {
-        (listed(machine, id, of)["status"] != "preparing").then_some(())
+        let status = listed_status(&listed(machine, id, of));
+        (status.takes_children() && !launching(status)).then_some(())
     });
+}
+
+/// Waits until `machine` lists the space as ready with its launch over, even
+/// where the launch failed.
+pub(super) fn launch_over_at(machine: &Base, id: &str, of: &str) {
+    wait_for("the space's launch over at the hub", || {
+        let space = listed(machine, id, of);
+        let ready = space["space_state"]["presence"]["state"] == "ready";
+        (ready && !launching(listed_status(&space))).then_some(())
+    });
+}
+
+fn listed_status(space: &Value) -> ListStatus {
+    serde_json::from_value(space["status"].clone()).unwrap()
+}
+
+/// A launch updates its workspace before the agent runs, so a queued or
+/// starting space may turn from ready to updating.
+fn launching(status: ListStatus) -> bool {
+    matches!(status, ListStatus::Queued | ListStatus::Starting)
 }
 
 pub(super) fn scope_of(machine: &Base, id: &str) -> String {

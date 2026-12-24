@@ -34,6 +34,22 @@ shoal_states::states! {
 }
 
 impl ListStatus {
+    /// Whether a new space may start below a space with this status.
+    pub fn takes_children(self) -> bool {
+        !matches!(
+            self,
+            Self::Preparing
+                | Self::PreparationBlocked
+                | Self::Stopping
+                | Self::Removing
+                | Self::Moving
+                | Self::Reconciling
+                | Self::Restoring
+                | Self::Updating
+                | Self::Failed
+        )
+    }
+
     pub fn of<W: RepositoryPart>(space: &Space<W>) -> Self {
         match space.space_state.presence {
             Presence::Ready => Self::of_ready(space),

@@ -88,8 +88,7 @@ impl Known {
                     repository: listed.space.repository.clone(),
                     parent: listed.space.parent.clone(),
                     machine: listed.machine.clone(),
-                    unready: (!super::tree::takes_children(listed.space.status))
-                        .then_some(listed.space.status),
+                    unready: (!listed.space.status.takes_children()).then_some(listed.space.status),
                 })
                 .collect(),
         }

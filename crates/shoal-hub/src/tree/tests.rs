@@ -161,18 +161,6 @@ fn another_machine_s_task_space_takes_no_children() {
 }
 
 #[test]
-fn a_space_a_move_carries_takes_no_children() {
-    assert!(takes_children(ListStatus::Ready));
-    assert!(!takes_children(ListStatus::Moving));
-}
-
-#[test]
-fn a_preparation_waiting_for_blockers_takes_no_children() {
-    assert!(takes_children(ListStatus::Blocked));
-    assert!(!takes_children(ListStatus::PreparationBlocked));
-}
-
-#[test]
 fn a_pooled_space_is_capped_by_the_nearest_space_above_a_machine_runs() {
     let pooled = |id: &str, parent: Option<&str>| {
         let mut listed = listed(id, parent);

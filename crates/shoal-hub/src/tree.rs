@@ -10,7 +10,6 @@ use shoal_protocol::{
         directory::{Directory, Listed, RepositoryOrigin, SpaceSummary},
         routing::ChainedMode,
     },
-    list_status::ListStatus,
     model::SpaceRef,
     space_names::SpaceName,
 };
@@ -482,27 +481,12 @@ fn parent_takes_children(summary: &SpaceSummary) -> Result<()> {
         return Err(task.refusal(summary.number));
     }
     ensure!(
-        takes_children(summary.status),
+        summary.status.takes_children(),
         "parent {} is {}; open a child below a ready workspace",
         summary.name,
         summary.status.label()
     );
     Ok(())
-}
-
-pub(super) fn takes_children(status: ListStatus) -> bool {
-    !matches!(
-        status,
-        ListStatus::Preparing
-            | ListStatus::PreparationBlocked
-            | ListStatus::Stopping
-            | ListStatus::Removing
-            | ListStatus::Moving
-            | ListStatus::Reconciling
-            | ListStatus::Restoring
-            | ListStatus::Updating
-            | ListStatus::Failed
-    )
 }
 
 #[cfg(test)]
