@@ -182,3 +182,32 @@ fn the_agent_hears_the_checkpoint_and_the_commit_that_keep_the_returned_work() {
     assert!(message.contains("Checkpoint 5 keeps"), "{message}");
     assert!(message.contains("git diff HEAD 89abcde"), "{message}");
 }
+
+#[tokio::test]
+async fn a_sender_hears_of_no_checkpoint_whose_record_is_not_on_the_disk() {
+    let (manager, workspace) = workspace().await;
+    let returned = returned(
+        &workspace,
+        ("laptop", &at_head(&workspace)),
+        UnixTime::now(),
+        Duration::from_secs(60),
+    );
+    let space = workspace.id.clone();
+    let kept = (manager.store)
+        .write(move |tx| keep_returned(tx, &space, returned))
+        .await
+        .unwrap();
+    manager.store.fail_syncs();
+
+    let answered = (manager.spaces)
+        .answer_sent(
+            &*manager.daemon(),
+            &workspace,
+            Kept::Earlier(kept),
+            "laptop",
+        )
+        .await;
+
+    let error = answered.expect_err("the sender keeps its copy");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+}

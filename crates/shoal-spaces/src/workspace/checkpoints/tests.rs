@@ -802,3 +802,24 @@ async fn checkpoints_finish_while_a_stalled_prune_keeps_its_progress() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_restore_overwrites_nothing_until_its_checkpoint_is_on_the_disk() {
+    let f = Fixture::new().await;
+    let manager = &f.manager;
+    let selector = manager.named("topic").await;
+    let checkpoint = (manager.spaces)
+        .take_checkpoint(&**manager, &selector, None)
+        .await
+        .unwrap();
+    f.write("scratch", "notes\n");
+    manager.store.fail_syncs();
+
+    let restored = (manager.spaces)
+        .restore_checkpoint(&**manager, &selector, checkpoint.number, Caller::root())
+        .await;
+
+    let error = restored.expect_err("the restore is refused");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+    assert_eq!(f.read("scratch").as_deref(), Some("notes\n"));
+}

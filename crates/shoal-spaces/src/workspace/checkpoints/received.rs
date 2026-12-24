@@ -29,18 +29,37 @@ impl Spaces {
     ) -> Result<()> {
         protocol::write(&mut stream, &Response::new(request_id, Body::Ok)).await?;
         let kept = (self.keep_sent(daemon, &mut stream, &workspace, (&from, &sent))).await;
-        let body = match kept {
-            Ok((workspace, Kept::New(checkpoint))) => {
-                self.tell_returned(daemon, &workspace, &checkpoint, &from)
-                    .await;
-                Body::Checkpoint(checkpoint)
-            }
-            Ok((_, Kept::Earlier(checkpoint))) => Body::Checkpoint(checkpoint),
+        let answered = match kept {
+            Ok((workspace, kept)) => self.answer_sent(daemon, &workspace, kept, &from).await,
+            Err(error) => Err(error),
+        };
+        let body = match answered {
+            Ok(checkpoint) => Body::Checkpoint(checkpoint),
             Err(error) => daemon.operations().failure(&error),
         };
         protocol::write(&mut stream, &Response::new(request_id, body)).await?;
         drop(guard);
         Ok(())
+    }
+
+    /// The sender deletes its copy once this machine answers.
+    async fn answer_sent(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        kept: Kept,
+        from: &str,
+    ) -> Result<Checkpoint> {
+        let checkpoint = match kept {
+            Kept::New(checkpoint) => {
+                self.tell_returned(daemon, workspace, &checkpoint, from)
+                    .await;
+                checkpoint
+            }
+            Kept::Earlier(checkpoint) => checkpoint,
+        };
+        self.store.sync().await?;
+        Ok(checkpoint)
     }
 
     async fn keep_sent(

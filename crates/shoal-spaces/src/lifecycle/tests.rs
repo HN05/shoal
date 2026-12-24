@@ -3006,3 +3006,27 @@ async fn removing_a_reader_takes_its_changed_replica_only_when_it_deletes_all_un
         .unwrap();
     assert!(!workspace.path.exists());
 }
+
+#[tokio::test]
+async fn a_worktree_stays_until_its_removal_record_is_on_the_disk() {
+    let (manager, workspace) = fixture().await;
+    let scratch = workspace.path.join("scratch");
+    fs::write(&scratch, "notes\n").unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let removal = Removal::Manual {
+        unsaved: &UnsavedWork::All,
+        inspection: InspectionPolicy::GitOnly,
+        release_holds: true,
+        taking: None,
+        for_repository: false,
+        moved: None,
+        lives_on: false,
+    };
+    manager.store.fail_syncs();
+
+    let removed = (manager.spaces.remove(&*manager, &selector, removal)).await;
+
+    let error = removed.expect_err("the removal is refused");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+    assert_eq!(fs::read_to_string(&scratch).unwrap(), "notes\n");
+}

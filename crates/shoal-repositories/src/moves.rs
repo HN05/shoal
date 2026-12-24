@@ -274,6 +274,7 @@ impl Repositories {
         let source = repo.workspaces_dir.clone();
         let destination = (self.begin_move(&repo.id, root, &source, registry)).await?;
         let moved = async {
+            self.store.sync().await?;
             fsutil::copy::move_directory(&source, &destination).await?;
             self.switch_move(&repo.id, registry).await
         }

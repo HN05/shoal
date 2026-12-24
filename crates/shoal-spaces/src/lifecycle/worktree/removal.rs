@@ -682,6 +682,8 @@ impl Spaces {
             daemon.leases().remove_containers(workspace).await?;
             daemon.leases().remove_simulators(&workspace.id).await?;
         }
+        // Only a record names the checkpoint that keeps unsaved files.
+        self.store.sync().await?;
         let removed = match registration {
             Registration::Listed => {
                 daemon.seeds().destroy_seed_outputs(workspace).await;

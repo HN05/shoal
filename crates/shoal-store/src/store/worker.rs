@@ -263,9 +263,11 @@ fn connect(path: &Path, syncs: Syncs) -> Result<Connection> {
     crate::journal::register(&db)?;
     // Before the pragmas below, which write a new database's first pages
     // and would sync them.
-    if let Syncs::Skipped = syncs {
-        db.pragma_update(None, "synchronous", "OFF")?;
-    }
+    let synchronous = match syncs {
+        Syncs::Kept => "NORMAL",
+        Syncs::Skipped => "OFF",
+    };
+    db.pragma_update(None, "synchronous", synchronous)?;
     // A new database takes incremental auto-vacuum only before WAL writes
     // its first page. WAL lets the readers run beside this connection.
     db.execute_batch(

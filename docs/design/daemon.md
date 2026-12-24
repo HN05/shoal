@@ -193,6 +193,22 @@ another live store holds, in the same process too: the second store's
 commits would leave the first one's records behind its log. Query-only connections keep reads from becoming writes. A full
 store wakes the disk monitor without requiring another successful write.
 
+A commit waits for no sync (`synchronous=NORMAL`). Only a checkpoint syncs,
+on the commit that brings the log to 1000 pages. A daemon crash loses no
+committed write, since the operating system holds the log. A crash of the
+operating system or a power loss can lose the commits since the last
+checkpoint, though never part of one. An effect that a lost commit started,
+such as a created worktree or an opened PR, can then remain without its
+record. That is the price of commits that do not wait for a busy disk.
+
+Call `Store::sync` before an effect that must not outlast its record. It
+waits until every earlier commit is on the disk, off the store's thread.
+A lost record would otherwise cost the only copy of someone's files.
+`Spaces::checkpoint` calls it, so its callers may overwrite or delete what
+the checkpoint keeps. So do deleting a worktree, claiming an imported space
+at the hub, answering a machine that sent a checkpoint and moving a
+repository's directory.
+
 ### Spaces
 
 `shoal-spaces` owns separate core records for spaces and worktrees.

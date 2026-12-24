@@ -172,6 +172,9 @@ impl Repositories {
     }
 
     async fn carry_out(&self, daemon: &dyn Daemon, effect: Effect, moving: &Move) -> Result<()> {
+        // Read back in an earlier state, a move whose source is half deleted
+        // would delete the copy.
+        self.store.sync().await?;
         match effect {
             Effect::RemoveDestination => {
                 let (state, record) = (moving.state, moving.record.clone());

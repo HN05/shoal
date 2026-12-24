@@ -942,3 +942,20 @@ async fn a_copy_whose_mode_takes_no_build_outputs_takes_no_seed() {
     assert!(seeded.contains(&built.repository.worktree.id), "{seeded:?}");
     assert!(!seeded.contains(&read.repository.worktree.id), "{seeded:?}");
 }
+
+#[tokio::test]
+async fn a_retried_copy_replaces_nothing_until_its_checkpoint_is_on_the_disk() {
+    let f = Fixture::new().await;
+    let copy = f.failed_pending_copy(None).await;
+    f.manager.store.fail_syncs();
+    let selector = SpaceSelector::id(&copy.id);
+
+    let refused = (f.manager.spaces)
+        .create_pending_worktree(&*f.manager, &selector, None)
+        .await;
+
+    let error = refused.expect_err("the retry is refused");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+    let kept = fs::read_to_string(copy.path.join("mine")).unwrap();
+    assert_eq!(kept, "mine\n");
+}

@@ -100,6 +100,11 @@ impl Spaces {
         let _record = self.claim_removal_records([&id]).await?;
         let recorded = (self.record_package(daemon, import, parent).await)
             .map_err(|error| Refusal::wrap(Reason::NotImported, error))?;
+        // The claim lets the machine it moves from delete its copy.
+        if let Err(error) = self.store.sync().await {
+            self.forget_unclaimed(&recorded.removed.space_id).await;
+            return Err(Refusal::wrap(Reason::NotImported, error));
+        }
         let claimed = match &claim {
             Claim::Plain => {
                 // The machine it moves from keeps it until this import is

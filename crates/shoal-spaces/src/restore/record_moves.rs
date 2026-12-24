@@ -53,6 +53,11 @@ impl Spaces {
         id: &SpaceId,
     ) -> Result<()> {
         let pending = removed_operations::of_record(&self.store.state(), id)?;
+        if !pending.is_empty() {
+            // The claim lets the machine it moves from delete its copy, and an
+            // import that stopped may not have synced the record.
+            self.store.sync().await?;
+        }
         for pending in pending {
             let holder = self.ask_holder(daemon, id, &pending).await;
             match settled(&pending.operation, holder) {

@@ -953,6 +953,39 @@ async fn restore_refuses_a_record_whose_move_the_hub_cannot_settle() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_restore_repeats_no_claim_of_a_record_that_is_not_on_the_disk() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+    let inspection = InspectionPolicy::IncludeDirectoryProcesses;
+    (manager.spaces)
+        .remove_selected(&*manager, &selector, UnsavedWork::All, inspection)
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            crate::removed_operations::claiming(tx, &id, &"ticket".to_owned().into());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    manager.store.fail_syncs();
+
+    let refused = (manager.spaces)
+        .restore_space(&*manager, &selector, None, Caller::root())
+        .await;
+
+    let error = refused.expect_err("the restore is refused");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+    assert!(record(&manager, workspace.id.as_str()).await.is_some());
+}
+
 struct ClaimedBy(Option<MemberId>);
 
 impl crate::daemon::Claims for ClaimedBy {

@@ -368,3 +368,39 @@ async fn sqlite_full_discards_pending_records_and_preserves_commits_on_reopen() 
     reopened.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn opening_a_rollback_journal_database_switches_it_to_wal_and_keeps_its_rows() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("state.db");
+    let store = Store::open(path.clone(), &[]).await?;
+    store
+        .run(|db| Ok(db.execute_batch("CREATE TABLE kept(value); INSERT INTO kept VALUES (7);")?))
+        .await?;
+    store.shutdown().await;
+    let mode = |db: &Connection| -> Result<String> {
+        Ok(db.query_row("PRAGMA journal_mode", [], |row| row.get(0))?)
+    };
+    let rollback = Connection::open(&path)?;
+    rollback.query_row("PRAGMA journal_mode=DELETE", [], |_| Ok(()))?;
+    assert_eq!(mode(&rollback)?, "delete");
+    drop(rollback);
+
+    let reopened = Store::open(path, &[]).await?;
+    let read = reopened.run(move |db| {
+        let kept: i64 = db.query_row("SELECT value FROM kept", [], |row| row.get(0))?;
+        Ok((mode(db)?, kept))
+    });
+    assert_eq!(read.await?, ("wal".to_owned(), 7));
+    reopened.shutdown().await;
+    Ok(())
+}
+
+#[test]
+fn a_kept_sync_leaves_commits_to_the_checkpoint() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let db = connect(&root.path().join("state.db"), Syncs::Kept)?;
+    let level: i64 = db.query_row("PRAGMA synchronous", [], |row| row.get(0))?;
+    assert_eq!(level, 1, "NORMAL");
+    Ok(())
+}

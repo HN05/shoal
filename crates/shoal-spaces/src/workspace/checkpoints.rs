@@ -90,12 +90,18 @@ impl Spaces {
         name: Option<String>,
     ) -> Result<Checkpoint> {
         let next = self.snapshot(daemon, workspace, cause, name).await?;
-        if cause != CheckpointCause::Manual
-            && let Some(latest) = self.unchanged_checkpoint(daemon, workspace, &next).await?
-        {
-            return Ok(latest);
-        }
-        self.save_checkpoint(daemon, next).await
+        let unchanged = match cause {
+            CheckpointCause::Manual => None,
+            _ => self.unchanged_checkpoint(daemon, workspace, &next).await?,
+        };
+        let kept = match unchanged {
+            Some(latest) => latest,
+            None => self.save_checkpoint(daemon, next).await?,
+        };
+        // Callers overwrite or delete the files it keeps, and only its record
+        // keeps its commit from expiring.
+        self.store.sync().await?;
+        Ok(kept)
     }
 
     pub async fn unchanged_since(

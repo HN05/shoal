@@ -330,6 +330,59 @@ async fn a_chat_without_a_repository_moves_and_copies_for_root_dir() {
 }
 
 #[tokio::test]
+async fn an_import_claims_no_space_whose_record_is_not_on_the_disk() {
+    let source = Fixture::new().await;
+    let chat = removed_chat(&source, "notes", "chat", Some("s1")).await;
+    let file = source.root.path().join("notes.shoal");
+    export_removed(&source, &chat.id, &file).await.unwrap();
+    let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    manager.store.fail_syncs();
+
+    let refused = (manager.spaces)
+        .import_space(
+            &*manager,
+            chat_import(Some(&repo), import.manifest.space.record),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        format!("{refused:#}").contains("fails syncs"),
+        "{refused:#}"
+    );
+    assert_eq!(
+        crate::refusal::Reason::of(&refused),
+        Some(crate::refusal::Reason::NotImported)
+    );
+    assert!(manager.spaces.removed_spaces().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_whose_record_is_not_on_the_disk_goes_and_leaves_the_original() {
+    let manager = Fixture::new().await;
+    let chat = removed_chat(&manager, "notes", "chat", Some("s1")).await;
+    let file = manager.root.path().join("notes.shoal");
+    export_removed(&manager, &chat.id, &file).await.unwrap();
+    let import = Import::read(&mut &fs::read(&file).unwrap()[..]).unwrap();
+    let copy = SpaceImport {
+        repository: (chat.repository_id()).map(|id| id.clone().into()),
+        copy: true,
+        ..chat_import(None, import.manifest.space.record)
+    };
+    manager.store.fail_syncs();
+
+    let refused = manager.spaces.import_space(&*manager, copy).await;
+
+    let error = refused.expect_err("the import is refused");
+    assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
+    let recorded = manager.spaces.removed_spaces().await.unwrap();
+    let recorded: Vec<_> = (recorded.iter()).map(|space| &space.space_id).collect();
+    assert_eq!(recorded, [&chat.id]);
+}
+
+#[tokio::test]
 async fn an_import_under_the_id_of_a_space_here_is_refused_before_recording_it() {
     let manager = Fixture::new().await;
     let root = &manager.root;

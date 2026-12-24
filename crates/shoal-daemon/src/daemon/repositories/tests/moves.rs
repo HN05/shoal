@@ -353,6 +353,42 @@ async fn a_copied_move_reconnects_worktrees_before_deleting_the_original() -> Re
 }
 
 #[tokio::test]
+async fn a_move_starts_only_once_its_record_is_on_the_disk() -> Result<()> {
+    let (_temp, manager, repo, workspace, root) = cloned().await?;
+    manager.store.fail_syncs();
+
+    let moved = (manager.repositories)
+        .move_all(&*manager, Layout::Regular)
+        .await;
+
+    assert!(moved.is_err());
+    assert!(repo.path.exists() && workspace.path.exists());
+    assert!(!root.join("origin").join("feature").exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_copied_move_keeps_the_original_until_its_switch_is_on_the_disk() -> Result<()> {
+    let (_temp, manager, repo, _, root) = cloned().await?;
+    let source = repo.workspaces_dir.clone();
+    let destination = root.join("origin");
+    fs::create_dir_all(&destination)?;
+    manager
+        .repositories
+        .record_move_intent(&repo.id, &source, &destination)
+        .await?;
+    fsutil::copy::copy_directory(&source, &destination).await?;
+    manager.repositories.switch_move_records(&repo.id).await?;
+    manager.store.fail_syncs();
+
+    assert!(manager.repositories.finish_moves(&*manager).await.is_err());
+
+    assert!(source.join(".checkout").exists());
+    assert!(destination.join(".checkout").exists());
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_checkpoint_waits_for_the_move_and_refuses_while_it_is_pending() -> Result<()> {
     let (_temp, manager, repo, workspace, root) = cloned().await?;
     let source = repo.workspaces_dir.clone();

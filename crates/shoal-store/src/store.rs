@@ -20,6 +20,7 @@ mod live;
 mod opening;
 mod readers;
 mod snapshotting;
+mod syncing;
 mod worker;
 
 pub(crate) use live::{Live, Taken};
@@ -38,6 +39,7 @@ pub struct Store {
     schemas: Schemas,
     live: Arc<Live>,
     snapshots: Arc<snapshotting::Snapshots>,
+    log_file: Arc<syncing::LogFile>,
 }
 
 fn open_database(path: &Path) -> rusqlite::Result<Connection> {
@@ -58,6 +60,7 @@ impl Store {
 
     pub(crate) async fn open_with(path: PathBuf, schemas: Schemas, syncs: Syncs) -> Result<Self> {
         let worker = worker::Worker::start(path.clone(), syncs)?;
+        let log_file = Arc::new(syncing::LogFile::beside(&path, syncs));
         let all = crate::schema::with_core(schemas);
         // The migration opens its own transaction: tests migrate plain
         // connections.
@@ -71,6 +74,7 @@ impl Store {
             schemas,
             live,
             snapshots,
+            log_file,
         };
         store.publish_log_end().await?;
         Ok(store)
@@ -229,6 +233,20 @@ impl Store {
             count(caller, timing);
             result
         }
+    }
+
+    /// Puts every write whose result arrived on the disk, since a commit
+    /// waits for no sync: before an effect that must not outlast its record,
+    /// such as deleting files whose checkpoint only a record names. It runs
+    /// off the store's thread, so no other operation waits for it.
+    pub async fn sync(&self) -> Result<()> {
+        syncing::sync(self.log_file.clone()).await
+    }
+
+    /// Each later [`Self::sync`] fails, as on a failing disk.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fail_syncs(&self) {
+        self.log_file.fail();
     }
 
     /// Each write gives back at most [`FREED_PER_WRITE`] pages, so other
