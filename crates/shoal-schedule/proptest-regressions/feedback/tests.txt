@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6d68488fc80fc435072fa42462ee82fa4063ff5fa02b5c2c581dcb3975dae82d # shrinks to scenario = Scenario { builds: [Planned { arrives: 10, urgent: true, memory: [0, 0, 0, 15], jobs: 1, locks: None }, Planned { arrives: 10, urgent: false, memory: [0, 4], jobs: 1, locks: None }], swap: 0, swaps_a_step: 0, pause_frees: 0, delay: 0, believed: 0, kernel_kills: true }
+cc 6e515e40746f36bc3b320b8d6c2065290f7dac254de9e7195ae255e7275dc231 # shrinks to scenario = Scenario { builds: [Planned { arrives: 0, urgent: false, memory: [0, 14, 12, 0, 0, 0, 15, 0, 0], jobs: 1, locks: None }, Planned { arrives: 16, urgent: false, memory: [0, 0, 17], jobs: 1, locks: None }, Planned { arrives: 22, urgent: false, memory: [0, 7, 18, 19], jobs: 1, locks: None }, Planned { arrives: 2, urgent: true, memory: [0, 0, 17], jobs: 1, locks: None }, Planned { arrives: 11, urgent: true, memory: [0, 17, 0, 0, 0, 3, 3], jobs: 1, locks: None }], swap: 17, swaps_a_step: 5, pause_frees: 1000, delay: 2, believed: 0, kernel_kills: true }

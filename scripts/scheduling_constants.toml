@@ -1,0 +1,9 @@
+# The fixed numbers of the scheduling code that starts work by measurements,
+# each with the limit, bound or unit it is. `scripts/check_scheduling_constants.py`
+# fails on one without a reason: what builds use and how fast the machine
+# responds have to be measured.
+[constants]
+"crates/shoal-schedule/src/feedback.rs ALL_FREED" = "the unit a pause's effect is measured in: thousandths of a build's memory"
+"crates/shoal-schedule/src/feedback.rs ONE_CORE" = "the unit CPU use is measured in: one job runs on one core of a thousand millicores"
+"crates/shoal-schedule/src/feedback/response.rs KEPT" = "bounds the responses the daemon stores, and says how many faster ones let a slow one go"
+"crates/shoal-schedule/src/feedback/stall.rs IDLE_MILLICORES" = "the resolution of CPU time: the kernel counts it in ticks of a hundredth of a second"

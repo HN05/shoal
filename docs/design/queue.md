@@ -251,6 +251,59 @@ recorded curves. Keep replay in `shoal-agents` so it calls the daemon's
 admission code with the same snapshot policies. A separate implementation
 in the policy crate would drift and measure a different decision.
 
+### Feedback
+
+`shoal_schedule::feedback` starts builds by what the machine is doing
+rather than by estimated peaks. **Only the replay runs it.** The daemon
+admits builds by their estimates.
+
+One order, the queue's rank down to first arrival, decides which build
+starts, gives way and goes on. A stop leaves a build's place as it was.
+The first in the order never gives way, so it finishes and the next one is
+first.
+
+- **Starts.** Every build starts that has an idle core, or running work it
+  outranks, and room for what it and the running builds can grow by before
+  Shoal responds. Until the readings show a new build, it counts at the
+  growth and cores its key's runs had from their start. Nothing starts until
+  an earlier pause, stop or resume shows.
+- **Reserve.** Growth comes from the key's recorded curves over the slowest
+  recent response. New builds all grow, so theirs counts in full. The reserve
+  pools that of the others, since seldom do all grow at once. It covers all
+  recorded growth after work was lost. Each calm response that held a build
+  back takes it halfway to the share that last lost work.
+- **Giving way.** While growth may pass the limit, the last build gives its
+  tokens back, then freezes. It gets them again once what its jobs held before
+  fits as well. Past the limit, frozen builds move to swap
+  where it takes the excess in time. Otherwise the last build stops. Swap
+  counts only the share a pause frees. macOS takes a paused process's
+  memory only once other work needs it, and does not report pressure as it
+  does. On a 16 GiB Mac, `scripts/measure_pause.py` saw 1 GiB of growth take
+  none of it and 2 GiB of growth in 4 seconds take two thirds of its resident
+  memory. Resident memory leaves out what the compressor keeps in RAM, so
+  less than that was freed.
+- **Long freezes.** A frozen build behind the first stops after the time the
+  daemon lets a pause last. It may time out, or hold a lock other work needs.
+- **After a stop** a build waits for room for the most it held, or until it
+  is alone. Once it runs again, other builds leave it that room until it
+  holds as much.
+- **Locks.** The first may wait for a lock a frozen build holds. Once it
+  idles longer than its key's runs did, frozen builds go on or stop, one at
+  a time.
+- **Too large.** A build that alone passes the limit and swap fails and says
+  so. The kernel may kill a build before Shoal responds. That build needs
+  room for what it held. As the first, it takes the room by stopping the
+  builds behind it, since frozen ones keep their swap. Where memory outside
+  Shoal leaves too little even then, it waits and the builds behind it run.
+
+Before the machine measured a response, or while no run shows a build's
+growth, builds run one at a time. Numbers other than safety limits, bounds
+and units have to be measured. [A check](../ci.md#source-checks-and-exceptions)
+enforces that.
+
+The [feedback model](../../crates/shoal-schedule/specs/feedback.qnt) checks
+that the first always goes on, whatever arrives, holds a lock or freezes.
+
 ### Pooled work across machines
 
 [Network replay](../../scripts/replay_network.py) compares placement using

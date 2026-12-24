@@ -220,6 +220,9 @@ jobs:
       - name: Production code keeps no process-global state
         run: python3 scripts/check_process_globals.py
 
+      - name: Scheduling by measurements fixes no number without a reason
+        run: python3 scripts/check_scheduling_constants.py
+
       - name: System calls go through rustix
         run: python3 scripts/check_libc.py
 

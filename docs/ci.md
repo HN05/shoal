@@ -39,6 +39,7 @@ stale entries.
 | Crate dependencies and record ownership | `crate_dependencies.toml`, `record_writers.toml` |
 | CLI access to config resolution, storage or Git | `cli_decisions.toml` |
 | Mutable globals and environment access outside startup | `process_globals.toml` |
+| Fixed numbers in [scheduling by measurements](design/queue.md#feedback) | `scheduling_constants.toml` |
 | Direct libc use, including tests | `libc_uses.toml` |
 | Readings of the machine, with what tests get instead | `host_readings.toml` |
 | Plain time limits on waits in tests | `hang_guards.toml` |
