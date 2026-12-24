@@ -139,6 +139,16 @@ PR's posts with `shoal/items/react`, which also takes the other names
 the description, then comments and review comments in the order they were
 made. Pass `remove` to either to take the reaction back.
 
+### Triggers
+
+`shoal/triggers/list` lists the [triggers](triggers.md) of the repository
+the client runs in and the global config's. Pass `space` for the
+repository a space works in, or `repository` for a registered one. Pause one with `shoal/triggers/pause` and
+resume it with `shoal/triggers/resume`. `shoal/triggers/run` fires one at
+once, even while paused, and returns each firing's run or the filter
+condition that dropped it. Give a webhook trigger a `body` and `headers` to
+receive.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
