@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use shoal_curves::Curve;
+use shoal_curves::{Curve, FifoUse};
+use shoal_schedule::feedback::growth::Held;
 
 /// The memory and CPU a run used over its recorded run, step by step from
 /// its start.
@@ -13,6 +14,9 @@ pub struct RunCurve {
     memory: Vec<u64>,
     /// None where nothing read its CPU.
     cpu: Option<CpuSteps>,
+    /// Each step's most jobs of a run that took tokens from its jobserver,
+    /// none for other runs.
+    jobs: Vec<u32>,
 }
 
 /// Each step's thousandths of a core; a step nothing read takes the mean
@@ -42,7 +46,68 @@ impl RunCurve {
             step: curve.step(),
             memory,
             cpu: CpuSteps::of(millicores.collect()),
+            jobs: match curve.fifo_use() {
+                FifoUse::Read => (steps.iter())
+                    .map(|step| step.as_ref().and_then(|step| step.concurrency).unwrap_or(1))
+                    .collect(),
+                FifoUse::Ignored | FifoUse::Unknown => Vec::new(),
+            },
         })
+    }
+
+    /// What it held in each step.
+    pub(super) fn held(&self) -> Held<'_> {
+        Held {
+            step: self.step,
+            memory: &self.memory,
+        }
+    }
+
+    /// The curve with its memory rising evenly over each step to what the
+    /// step held at most, in steps of `step`, rather than at the step's
+    /// start.
+    pub(super) fn ramped(&self, step: Duration) -> Self {
+        let parts = (self.step.as_millis() / step.as_millis().max(1)) as usize;
+        if parts < 2 {
+            return self.clone();
+        }
+        let parts = parts as u64;
+        let before = std::iter::once(self.memory.first()).chain(self.memory.iter().map(Some));
+        let memory = (before.flatten().zip(&self.memory))
+            .flat_map(|(&from, &to)| {
+                (1..=parts).map(move |part| match to > from {
+                    true => from + (to - from) / parts * part,
+                    false => to,
+                })
+            })
+            .collect();
+        fn repeated(values: &[u32], parts: u64) -> Vec<u32> {
+            (values.iter())
+                .flat_map(|value| (0..parts).map(move |_| *value))
+                .collect()
+        }
+        Self {
+            step: self.step / parts as u32,
+            memory,
+            cpu: self.cpu.as_ref().map(|cpu| CpuSteps {
+                millicores: repeated(&cpu.millicores, parts),
+                mean: cpu.mean,
+            }),
+            jobs: repeated(&self.jobs, parts),
+        }
+    }
+
+    /// The jobs it ran `progress` into its recorded run, one for a run that
+    /// took no tokens.
+    pub fn jobs_at(&self, progress: Duration) -> u32 {
+        self.index(progress, &self.jobs).unwrap_or(1).max(1)
+    }
+
+    /// The least bytes it held up to `progress` into its recorded run, which
+    /// it holds whatever jobs it runs.
+    pub fn least_until(&self, progress: Duration) -> Option<u64> {
+        let steps = self.steps_until(progress).min(self.memory.len());
+        self.memory[..steps].iter().copied().min()
     }
 
     /// A run that used `millicores` throughout, and memory as its peak
@@ -56,6 +121,7 @@ impl RunCurve {
                 millicores: Vec::new(),
                 mean: millicores,
             }),
+            jobs: Vec::new(),
         }
     }
 
@@ -66,6 +132,7 @@ impl RunCurve {
             step,
             memory: Vec::new(),
             cpu: CpuSteps::of(millicores.into_iter().map(Some).collect()),
+            jobs: Vec::new(),
         }
     }
 
@@ -76,6 +143,7 @@ impl RunCurve {
             step,
             memory,
             cpu: None,
+            jobs: Vec::new(),
         }
     }
 
@@ -98,6 +166,7 @@ impl RunCurve {
                 millicores: change.of(&cpu.millicores),
                 mean: cpu.mean,
             }),
+            jobs: change.of(&self.jobs),
         }
     }
 

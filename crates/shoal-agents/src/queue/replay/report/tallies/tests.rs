@@ -25,7 +25,7 @@ fn bookings_count_booked_waits_and_time_held_behind_them() {
     tallies.started(&booked, Duration::from_secs(60));
     tallies.started(&behind, Duration::from_secs(10));
 
-    let bookings = tallies.report(start, (0, 0)).bookings;
+    let bookings = tallies.report(start, Left::default()).bookings;
     assert_eq!(bookings.booked.map(|booked| booked.max), Some(60));
     assert_eq!(
         bookings.behind.get(&Behind::Unknown),

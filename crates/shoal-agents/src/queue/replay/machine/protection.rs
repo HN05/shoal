@@ -1,10 +1,12 @@
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_schedule::{
+    feedback::Before,
     overrun::{Margin, Response},
     scheduler::Scheduler,
     stopping::{self, Stop},
 };
 
+use super::reacting::Leave;
 use super::{Machine, Resume, State, Work};
 use crate::overload::stops::{Holdings, frees, runs_in_turn};
 use crate::queue::replay::estimator::Ended;
@@ -16,11 +18,11 @@ impl Machine {
     /// pause or stop one piece of work from the stop order.
     pub(super) fn protect(&mut self, scheduler: &dyn Scheduler) {
         let overrun = self.follow_overrun();
-        if self.in_use() <= self.memory.critical || overrun.riding {
+        if self.in_use() <= self.memory.critical || overrun.riding || self.leaving() {
             return;
         }
         if let Some(review) = self.newest_review() {
-            self.stop_for_protection(review);
+            self.leave(review, Leave::StopForProtection);
             return;
         }
         self.answer_from_stop_order(scheduler, overrun.left);
@@ -53,9 +55,16 @@ impl Machine {
         };
         let ran = (now, now.duration_since(since));
         (self.estimator).ended(&work.arrival, work.admitted_at(), ran, ended);
-        work.state = State::queued(now);
-        work.followed = None;
+        let (ran, foreseen) = (work.ran, work.foreseen);
+        work.start_over(now);
+        if let Some(held) = work.before.held() {
+            work.before = Before::Killed { held };
+        }
         self.tallies.oom_kills += 1;
+        self.tallies.lost(ran, foreseen);
+        if let Some(learned) = &mut self.learned {
+            learned.lost_work();
+        }
     }
 
     /// Stop the first entry of the stop order whose stop frees memory, as
@@ -80,7 +89,7 @@ impl Machine {
             }
             next += 1;
             if let Some(index) = self.stopped_by(stop) {
-                self.stop_for_protection(index);
+                self.leave(index, Leave::StopForProtection);
                 return;
             }
         }
@@ -91,22 +100,14 @@ impl Machine {
     /// stopped, with `margin` left.
     fn answer_with_runs(&mut self, runs: &[QueueEntryId], margin: Margin) -> bool {
         match self.choose_among(runs, margin) {
-            Response::Pause(id) => {
-                self.pause(&id);
-                true
-            }
-            Response::Stop(id) => {
-                let index = (self.work.iter()).position(|work| work.arrival.id == id);
-                index
-                    .inspect(|index| self.stop_for_protection(*index))
-                    .is_some()
-            }
+            Response::Pause(id) => self.leave_by_id(&id, Leave::Pause),
+            Response::Stop(id) => self.leave_by_id(&id, Leave::StopForProtection),
             Response::RideOut | Response::Nothing => false,
         }
     }
 
     /// The running review that started last.
-    fn newest_review(&self) -> Option<usize> {
+    pub(super) fn newest_review(&self) -> Option<usize> {
         (self.work.iter().enumerate())
             .filter(|(_, work)| work.arrival.kind == WaitKind::Review)
             .filter_map(|(index, work)| match work.state {
@@ -118,7 +119,7 @@ impl Machine {
     }
 
     /// The running work `stop` names.
-    fn stopped_by(&self, stop: &Stop) -> Option<usize> {
+    pub(super) fn stopped_by(&self, stop: &Stop) -> Option<usize> {
         let running = |index: &usize| matches!(self.work[*index].state, State::Running { .. });
         let mut found = (0..self.work.len()).filter(running);
         match &stop.work {
@@ -134,27 +135,35 @@ impl Machine {
         }
     }
 
-    /// Stop the running work at `index` for protection. A CI job, command,
+    /// Stop the running or paused work at `index` for protection. A CI job, command,
     /// seed build or review runs again from its start once readings
     /// recover, and the stop counts towards its key's estimate as its
     /// lower bound. An agent takes up where it stopped, as the daemon
     /// restores it.
-    fn stop_for_protection(&mut self, index: usize) {
+    pub(super) fn stop_for_protection(&mut self, index: usize) {
         let now = self.now;
         let work = &mut self.work[index];
-        let State::Running { since, left } = work.state else {
-            return;
+        let (ran, left) = match work.state {
+            State::Running { since, left } => (now.duration_since(since), left),
+            State::Waiting {
+                resumes: Some(Resume::Paused(left)),
+                ..
+            } => (work.ran, Some(left)),
+            State::Waiting { .. } | State::Done { .. } | State::TooLarge => return,
         };
         let restored = matches!(work.arrival.kind, WaitKind::Launch | WaitKind::Restore);
         let resumes = restored.then_some(Resume::Restored(left));
         let admitted_at = work.admitted_at();
         (self.tallies).protection_stop(&work.arrival, admitted_at);
-        let ran = (now, now.duration_since(since));
         let ended = Ended::Protection {
             held: work.most_held(),
             shortfall: (work.followed.take()).and_then(|followed| followed.shortfall()),
         };
-        (self.estimator).ended(&work.arrival, admitted_at, ran, ended);
+        (self.estimator).ended(&work.arrival, admitted_at, (now, ran), ended);
+        if !restored {
+            self.tallies.lost(work.ran, work.foreseen);
+            work.start_over(now);
+        }
         work.state = State::Waiting {
             since: now,
             resumes,

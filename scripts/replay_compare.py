@@ -9,7 +9,14 @@ options, so a branch that adds an option compares only with a base that has
 it:
 
   shoal run -- python3 scripts/replay_compare.py ~/.local/state/shoal/state.db --memory-gib 48
-  shoal run -- python3 scripts/replay_compare.py copy.db --memory-gib 48 --hours 6 --base v0.28.7"""
+  shoal run -- python3 scripts/replay_compare.py copy.db --memory-gib 48 --hours 6 --base v0.28.7
+
+With --policies it compares the feedback policy with the daemon's admission
+by estimates instead, both from this checkout and on the same simulated
+machine, and with --vary once for each other way the machine may answer:
+
+  shoal run -- python3 scripts/replay_compare.py copy.db --memory-gib 13 --critical-gib 14 \\
+      --ram-gib 16 --swap-gib 8 --cores 12 --policies --vary"""
 import argparse
 import json
 import os
@@ -18,20 +25,44 @@ import subprocess
 import sys
 from pathlib import Path
 
-from replay_queue import COPY, ROOT, add_replay_options, replay_command
+from replay_queue import COPY, ROOT, add_reaction_options, add_replay_options, replay_command
 from store_copy import copy_store
 
 BASES = ROOT / "target" / "replay" / "base"
 # Shared by every base, so a later base rebuilds only what changed.
 BASE_TARGET = ROOT / "target" / "replay" / "base-target"
 
+# The ways the machine may answer that a result has to hold under, by the
+# options each changes from those given.
+VARIATIONS = {
+    "slower response": {"delay_seconds": 30},
+    "slowest response": {"delay_seconds": 60},
+    "even growth": {"ramped": True},
+    "slower paging": {"paging_mib": 100},
+    "pauses free half": {"pause_frees": 0.5},
+    "pauses free nothing": {"pause_frees": 0.0},
+    "no swap": {"swap_gib": 0},
+}
+
 
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     add_replay_options(parser)
     parser.add_argument("--base", help="the commit to compare with; the default branch by default")
+    parser.add_argument("--policies", action="store_true",
+                        help="compare the feedback policy with admission by estimates, both from "
+                             "this checkout")
+    parser.add_argument("--vary", action="store_true",
+                        help="with --policies, compare them under each variation of the response "
+                             "time, growth and swap too")
+    add_reaction_options(parser)
     options = parser.parse_args(argv)
+    if options.vary and not options.policies:
+        parser.error("--vary goes with --policies")
+    if options.policies and options.base:
+        parser.error("--policies compares two policies of this checkout, so it takes no --base")
     options.json = True
+    options.policy = "both" if options.policies else None
     return options
 
 
@@ -124,6 +155,32 @@ def sections(base, head):
     return f"Scorecard\n{scorecards}\nReplay\n{table(base['replay'], head['replay'])}"
 
 
+def variations(options):
+    """The *options* of each comparison of the policies by its name."""
+    yield "as given", options
+    if options.vary:
+        for name, changes in VARIATIONS.items():
+            if "swap_gib" in changes and options.ram_gib is None:
+                continue
+            yield name, argparse.Namespace(**{**vars(options), **changes})
+
+
+def compare_policies(options):
+    for name, varied in variations(options):
+        try:
+            estimates, feedback = replayed(ROOT, varied)
+        except subprocess.CalledProcessError as error:
+            print(f"The replay with {name} failed with exit status {error.returncode}.",
+                  file=sys.stderr)
+            return 1
+        print(f"{name}: base: admission by estimates, head: feedback")
+        if name == "as given":
+            print(sections(estimates, feedback))
+        else:
+            print(table(estimates["scorecard"], feedback["scorecard"]))
+    return 0
+
+
 def main(argv):
     options = parse(argv)
     base = options.base or default_branch()
@@ -133,6 +190,8 @@ def main(argv):
         print(f"Copying {options.store} failed with exit status {error.returncode}.",
               file=sys.stderr)
         return 1
+    if options.policies:
+        return compare_policies(options)
     try:
         exported_base = exported(base)
     except subprocess.CalledProcessError as error:

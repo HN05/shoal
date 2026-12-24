@@ -11,17 +11,20 @@ use shoal_ids::{
 };
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
+    feedback::Before,
     scheduler::Scheduler,
     snapshot::{self, Snapshot, Space, Steps},
     stopping::{self, Running, RunningAgent, RunningJob, RunningRun, StopOrder},
 };
 
 use super::estimator::{Ended, Estimator};
-use super::report::{Shares, Tallies};
-use super::{Arrival, Cpu, Memory, Outside, Report, RunCurve, band, ranked, reason};
+use super::report::{Left, Shares, Tallies};
+use super::{
+    Arrival, Cpu, Follows, Memory, Outside, Policy, Reaction, Report, RunCurve, band, ranked,
+    reason,
+};
 use crate::capacity::{self, Activity, Footprint, HostSample, JobCost, MachineCap, MemoryState};
 use crate::config::{self, overload::Load};
-use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::givers::SHOWS_SIZE;
 use crate::queue::limits::{self, Admission, JobLimits, Limits, Waiting, Wake};
 use crate::queue::state::PredictedRun;
@@ -30,16 +33,20 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::Estimate;
 
+use feedback::Learned;
 use followed::Followed;
 use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
+use reacting::{Leaving, TokensDue};
 
 mod cpu;
+mod feedback;
 mod followed;
 mod outside;
 mod overrun;
 mod pool;
 mod protection;
+mod reacting;
 mod swap;
 #[cfg(test)]
 mod tests;
@@ -61,6 +68,8 @@ enum State {
     },
     /// It ran whole from `since` until `ended`.
     Done { since: UnixTime, ended: UnixTime },
+    /// The policy failed it as larger than the machine.
+    TooLarge,
 }
 
 /// Where work that stopped part way takes up again once it starts.
@@ -111,6 +120,21 @@ struct Work {
     claim: Option<Claim>,
     /// Whether it came from the hub's pool, whose replay counts its wait.
     pooled: bool,
+    /// The bytes of it in swap since a pause.
+    swapped: u64,
+    /// The bytes of its pause that have yet to move to swap.
+    to_swap: u64,
+    /// The pause or stop decided for it, which has yet to take effect.
+    leaving: Option<Leaving>,
+    /// Whether the estimates passed the machine's memory as it last started.
+    foreseen: bool,
+    /// How its last start ended.
+    before: Before,
+    /// What it held as its tokens were withheld, which leaves it one job.
+    withheld: Option<u64>,
+    tokens_due: Option<TokensDue>,
+    /// How long it has gone without using the CPU.
+    idle_for: Duration,
 }
 
 impl Work {
@@ -263,8 +287,11 @@ impl Work {
     /// A run without a curve loads nothing the store knows of.
     fn demand(&self, agent_millicores: u64) -> u64 {
         match self.state {
-            State::Running { .. } => self.arrival.millicores_at(self.reached(), agent_millicores),
-            State::Waiting { .. } | State::Done { .. } => 0,
+            State::Running { .. } => {
+                let demand = self.arrival.millicores_at(self.reached(), agent_millicores);
+                demand / u64::from(self.withheld_jobs())
+            }
+            State::Waiting { .. } | State::Done { .. } | State::TooLarge => 0,
         }
     }
 
@@ -278,7 +305,7 @@ impl Work {
                 resumes: Some(Resume::Paused(left)),
                 ..
             } => left,
-            State::Waiting { .. } | State::Done { .. } => return None,
+            State::Waiting { .. } | State::Done { .. } | State::TooLarge => return None,
         };
         Some(self.arrival.runs_for?.saturating_sub(left))
     }
@@ -286,7 +313,19 @@ impl Work {
     /// The bytes it holds now: what its curve recorded where it has come
     /// to, else its peak.
     fn holds(&self) -> u64 {
-        self.arrival.memory_at(self.reached())
+        let holds = self.arrival.memory_at(self.reached());
+        match self.withheld_jobs() {
+            1 => holds,
+            jobs => {
+                let floor = self.least_held().min(holds);
+                floor + (holds - floor) / u64::from(jobs)
+            }
+        }
+    }
+
+    /// The bytes of it in RAM.
+    fn resident(&self) -> u64 {
+        self.holds().saturating_sub(self.swapped)
     }
 
     /// The most bytes it held so far: the most its curve recorded up to
@@ -362,8 +401,13 @@ impl Work {
         Ended::Whole { curve, shortfall }
     }
 
-    /// Run it through `step` at `share` of its recorded pace.
+    /// Run it through `step` at `share` of its recorded pace, once its
+    /// pages are back from swap.
     fn progress(&mut self, step: Duration, share: f64) {
+        if self.swapped > 0 {
+            return;
+        }
+        let share = share / f64::from(self.withheld_jobs());
         let State::Running { since, left } = self.state else {
             return;
         };
@@ -551,6 +595,11 @@ pub(super) struct Machine {
     tallies: Tallies,
     /// The overruns past memory's critical level.
     overruns: overrun::Watch,
+    reaction: Reaction,
+    /// What `Policy::Feedback` learned; none under `Policy::Estimates`.
+    learned: Option<Learned>,
+    /// The work that arrives once the work it follows starts or ends.
+    following: HashMap<QueueEntryId, Vec<(Duration, Arrival)>>,
 }
 
 /// What one admission pass decided.
@@ -579,6 +628,49 @@ impl Machine {
             estimator,
             tallies: Tallies::new(start),
             overruns: overrun::Watch::new(start),
+            reaction: Reaction::default(),
+            learned: None,
+            following: HashMap::new(),
+        }
+        .holding_followers()
+    }
+
+    /// The machine under `policy`, answering as `reaction` says.
+    pub(super) fn under(self, policy: Policy, reaction: Reaction) -> Self {
+        Self {
+            reaction,
+            learned: (policy == Policy::Feedback).then(Learned::default),
+            ..self
+        }
+    }
+
+    /// Hold back the arrivals that follow other work of the replay.
+    fn holding_followers(mut self) -> Self {
+        let ahead = std::mem::take(&mut self.ahead);
+        let known: std::collections::HashSet<QueueEntryId> =
+            ahead.iter().map(|arrival| arrival.id.clone()).collect();
+        for arrival in ahead {
+            match arrival.follows.clone() {
+                Some(Follows { work, gap }) if known.contains(&work) => {
+                    let followers = self.following.entry(work).or_default();
+                    followers.push((gap, arrival));
+                }
+                _ => self.ahead.push_back(arrival),
+            }
+        }
+        self
+    }
+
+    /// Let the work that follows `id` arrive, `id` having started or ended
+    /// at `at`.
+    fn release_followers(&mut self, id: &QueueEntryId, at: UnixTime) {
+        for (gap, arrival) in self.following.remove(id).unwrap_or_default() {
+            let arrival = Arrival {
+                at: at + gap,
+                ..arrival
+            };
+            let place = self.ahead.partition_point(|ahead| ahead.at <= arrival.at);
+            self.ahead.insert(place, arrival);
         }
     }
 
@@ -590,7 +682,7 @@ impl Machine {
             && (self.work.iter()).all(|work| match work.state {
                 State::Waiting { .. } => false,
                 State::Running { left, .. } => left.is_none(),
-                State::Done { .. } => true,
+                State::Done { .. } | State::TooLarge => true,
             })
             && !self.outside_changes_beside_work()
     }
@@ -607,11 +699,17 @@ impl Machine {
         self.arrive();
         self.finish();
         self.outside.follow(self.now);
-        self.end_long_pauses();
-        self.protect(scheduler);
-        let pass = self.pass(scheduler);
-        self.account(&pass, step);
-        self.apply(pass);
+        self.take_effect();
+        match self.learned.take() {
+            Some(learned) => self.follow_feedback(scheduler, learned, step),
+            None => {
+                self.end_long_pauses();
+                self.protect(scheduler);
+                let pass = self.pass(scheduler);
+                self.account(&pass, step);
+                self.apply(pass);
+            }
+        }
         self.advance(step);
         self.kill_out_of_memory();
         self.now = self.now + step;
@@ -621,14 +719,24 @@ impl Machine {
         let unstarted = (self.work.iter())
             .filter(|work| !work.started && !work.pooled)
             .count()
-            + self.ahead.len();
+            + self.ahead.len()
+            + self.following.values().map(Vec::len).sum::<usize>();
+        let unended = (self.work.iter())
+            .filter(|work| work.started && work.arrival.is_run() && !work.pooled)
+            .filter(|work| !matches!(work.state, State::Done { .. } | State::TooLarge))
+            .count();
         let without_curve = (self.work.iter())
             .filter(|work| !work.pooled)
             .map(|work| &work.arrival)
             .chain(&self.ahead)
             .filter(|arrival| arrival.without_curve())
             .count();
-        self.tallies.report(self.now, (unstarted, without_curve))
+        let left = Left {
+            unstarted,
+            unended,
+            without_curve,
+        };
+        self.tallies.report(self.now, left)
     }
 
     /// Let the work whose time has come join the queue.
@@ -665,11 +773,20 @@ impl Machine {
             after_stop: false,
             pooled: claim.is_some(),
             claim,
+            swapped: 0,
+            to_swap: 0,
+            leaving: None,
+            foreseen: false,
+            before: Before::New,
+            withheld: None,
+            tokens_due: None,
+            idle_for: Duration::ZERO,
         });
     }
 
     /// End the runs whose time has come, each a whole run of its key.
     fn finish(&mut self) {
+        let mut ended_runs = Vec::new();
         for work in &mut self.work {
             if let State::Running {
                 since,
@@ -681,6 +798,8 @@ impl Machine {
                     since,
                     ended: self.now,
                 };
+                work.leaving = None;
+                work.to_swap = 0;
                 self.tallies.finished += usize::from(!work.pooled);
                 if work.pooled {
                     let ended = PooledEvent::Ended(self.now);
@@ -693,7 +812,12 @@ impl Machine {
                 let ran = (self.now, self.now.duration_since(since));
                 let ended = work.ended_whole();
                 (self.estimator).ended(&work.arrival, work.admitted_at(), ran, ended);
+                ended_runs.push(work.arrival.id.clone());
             }
+        }
+        self.ends_showed(&ended_runs);
+        for id in ended_runs {
+            self.release_followers(&id, self.now);
         }
     }
 
@@ -701,14 +825,9 @@ impl Machine {
     /// last; it runs again from its start once it fits.
     fn end_long_pauses(&mut self) {
         for work in &mut self.work {
-            if let State::Waiting {
-                since,
-                resumes: Some(Resume::Paused(_)),
-            } = work.state
-                && since + PAUSE_LIMIT <= self.now
-            {
-                work.state = State::queued(self.now);
-                work.followed = None;
+            if work.paused_too_long(self.now) {
+                self.tallies.lost(work.ran, work.foreseen);
+                work.start_over(self.now);
                 self.tallies.stops += 1;
             }
         }
@@ -726,9 +845,11 @@ impl Machine {
         if let Some(swap) = self.memory.swap {
             self.tallies.past_ram(self.past_ram(swap), step);
         }
+        self.move_pages(step);
         for work in &mut self.work {
             work.progress(step, if work.slows() { pace } else { 1.0 });
             work.report_reading();
+            work.follow_idling(step);
         }
         let used = (demand as f64 * resident) as u64;
         self.cores
@@ -777,10 +898,15 @@ impl Machine {
 
     /// One admission pass over the waiting work, ranked by `scheduler`.
     fn pass(&self, scheduler: &dyn Scheduler) -> Pass {
+        self.pass_over(scheduler, |_| true)
+    }
+
+    /// One admission pass over the waiting work that `weighed` picks.
+    fn pass_over(&self, scheduler: &dyn Scheduler, weighed: impl Fn(&Work) -> bool) -> Pass {
         let snapshot = self.snapshot();
         let (order, ranks) = ranked(scheduler, &snapshot);
         let by_id: HashMap<&QueueEntryId, &Work> = (self.work.iter())
-            .filter(|work| work.admissible())
+            .filter(|work| work.admissible() && weighed(work))
             .map(|work| (&work.arrival.id, work))
             .collect();
         let waiting: Vec<Waiting> = (order.iter())
@@ -817,34 +943,42 @@ impl Machine {
     /// What the ranking reads: the waiting work, the spaces and the running
     /// commands, which the stop order reads.
     fn snapshot(&self) -> Snapshot {
-        let entries = (self.work.iter().enumerate())
-            .filter(|(_, work)| work.admissible())
-            .filter_map(|(arrival, work)| {
-                let State::Waiting { since, .. } = work.state else {
-                    return None;
-                };
-                Some(snapshot::Entry {
-                    id: work.arrival.id.clone(),
-                    name: work.arrival.id.to_string(),
-                    priority: Some(work.arrival.priority),
-                    work: work.ranked_work(),
-                    queued_at: since,
-                    arrival,
-                    repository: work.arrival.repository.clone(),
-                    areas: Vec::new(),
-                    scarcity: work.scarcity(),
-                    // Recordings keep no commits, so every seed build goes
-                    // ahead of the first work that starts from its seed.
-                    awaits_seed_build: true,
-                })
-            })
-            .collect();
         Snapshot {
-            entries,
+            entries: self.entries(Work::admissible, |work| match work.state {
+                State::Waiting { since, .. } => since,
+                _ => work.arrival.at,
+            }),
             spaces: self.spaces.clone(),
             running: self.running(),
             ..Snapshot::default()
         }
+    }
+
+    /// The work `ranked` picks that has not ended, as the ranking reads it,
+    /// queued since `since`.
+    fn entries(
+        &self,
+        ranked: impl Fn(&Work) -> bool,
+        since: impl Fn(&Work) -> UnixTime,
+    ) -> Vec<snapshot::Entry> {
+        (self.work.iter().enumerate())
+            .filter(|(_, work)| !matches!(work.state, State::Done { .. } | State::TooLarge))
+            .filter(|(_, work)| ranked(work))
+            .map(|(arrival, work)| snapshot::Entry {
+                id: work.arrival.id.clone(),
+                name: work.arrival.id.to_string(),
+                priority: Some(work.arrival.priority),
+                work: work.ranked_work(),
+                queued_at: since(work),
+                arrival,
+                repository: work.arrival.repository.clone(),
+                areas: Vec::new(),
+                scarcity: work.scarcity(),
+                // Recordings keep no commits, so every seed build goes
+                // ahead of the first work that starts from its seed.
+                awaits_seed_build: true,
+            })
+            .collect()
     }
 
     /// The running work the stop order reads: CI jobs, commands and seed
@@ -1015,11 +1149,11 @@ impl Machine {
         self.used().saturating_add(self.outside.growth(self.now))
     }
 
-    /// The memory the running work holds.
+    /// The memory the running and paused work holds in RAM.
     fn used(&self) -> u64 {
         (self.work.iter())
-            .filter(|work| matches!(work.state, State::Running { .. }))
-            .map(Work::holds)
+            .filter(|work| matches!(work.state, State::Running { .. }) || work.paused())
+            .map(Work::resident)
             .fold(0, u64::saturating_add)
     }
 
@@ -1089,7 +1223,7 @@ impl Machine {
         let swap = self.free_swap().unwrap_or(u64::MAX);
         let plan = give_back(&displaced, &holds, swap, &claimants);
         for id in plan.pauses {
-            self.pause(&id);
+            self.pause(&id, u64::MAX);
         }
         for stop in plan.stops {
             self.stop(&stop.id);
@@ -1110,12 +1244,31 @@ impl Machine {
         self.work.iter_mut().find(|work| work.arrival.id == *id)
     }
 
+    /// Whether the estimates of the running work and of `id`, without their
+    /// margins, pass the machine's memory together.
+    fn estimates_pass_the_limit(&self, id: &QueueEntryId) -> bool {
+        let reaches = |work: &Work| {
+            let expected = work.estimate.map_or(0, |estimate| {
+                let margin = estimate.margin.map_or(0, |margin| margin.memory);
+                estimate.memory.saturating_sub(margin)
+            });
+            expected.max(work.holds())
+        };
+        let running: u64 = (self.work.iter())
+            .filter(|work| work.running() || work.arrival.id == *id)
+            .map(reaches)
+            .sum();
+        running > self.memory.critical
+    }
+
     /// Start the waiting work `id`, or resume it where it stopped, letting
     /// it use no more than `may_use` where its margin gave way.
     fn start(&mut self, id: &QueueEntryId, may_use: Option<u64>) {
         let now = self.now;
+        let instant = self.reaction.paging.is_none();
         let forecast = (self.work.iter().find(|work| work.arrival.id == *id))
             .and_then(|work| self.estimator.forecast(&work.arrival));
+        let foreseen = self.estimates_pass_the_limit(id);
         let Some(work) = self.find(id) else {
             return;
         };
@@ -1127,6 +1280,7 @@ impl Machine {
             Some(Resume::Restored(left)) => left,
             None => {
                 work.ran = Duration::ZERO;
+                work.foreseen = foreseen;
                 work.followed = work
                     .arrival
                     .curve
@@ -1138,6 +1292,11 @@ impl Machine {
         work.state = State::Running { since: now, left };
         work.after_stop = false;
         work.claim = None;
+        work.to_swap = 0;
+        work.idle_for = Duration::ZERO;
+        if instant {
+            work.swapped = 0;
+        }
         if may_use.is_some() {
             work.may_use = may_use;
         }
@@ -1155,12 +1314,16 @@ impl Machine {
             work.arrival.kind,
             now.duration_since(since),
         );
+        let agent = work.agent();
         self.tallies.waited(waited);
         self.tallies.started(id, waited.2);
+        if agent {
+            self.release_followers(id, now);
+        }
     }
 
     /// Pause the running command `id`, keeping what it has left to run.
-    fn pause(&mut self, id: &QueueEntryId) {
+    fn pause(&mut self, id: &QueueEntryId, bytes: u64) {
         let now = self.now;
         let Some(work) = self.find(id) else {
             return;
@@ -1174,6 +1337,7 @@ impl Machine {
             resumes: Some(Resume::Paused(left)),
         };
         self.tallies.pauses += 1;
+        self.swap_out(id, bytes);
     }
 
     /// Stop the running command `id`, which runs again from its start.
@@ -1182,9 +1346,10 @@ impl Machine {
         let Some(work) = self.find(id) else {
             return;
         };
-        work.state = State::queued(now);
-        work.followed = None;
+        let (ran, foreseen) = (work.ran, work.foreseen);
+        work.start_over(now);
         self.tallies.stops += 1;
+        self.tallies.lost(ran, foreseen);
     }
 }
 

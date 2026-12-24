@@ -4,6 +4,8 @@ use proptest::prelude::*;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_protocol::runs::CommandKey;
 
+mod feedback;
+
 const GIB: u64 = 1 << 30;
 const START: i64 = 1_000_000;
 
@@ -39,6 +41,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         runs_for: None,
         started_at: at(seconds),
         pooled: false,
+        follows: None,
     }
 }
 
@@ -68,6 +71,8 @@ fn recording(gib: u64, arrivals: Vec<Arrival>) -> Recording {
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),
+        policy: Policy::default(),
+        reaction: Reaction::default(),
     }
 }
 
@@ -1322,6 +1327,7 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 runs_for: (!agent).then(|| minutes(runs_for)),
                 started_at: at(at_),
                 pooled: false,
+                follows: None,
             }
         },
     );
@@ -1449,6 +1455,8 @@ proptest! {
             arrivals,
             history,
             outside: Outside::default(),
+            policy: Policy::default(),
+            reaction: Reaction::default(),
         };
         let estimates = match calibrated {
             true => Estimates::Calibrated,
@@ -1474,6 +1482,8 @@ proptest! {
             arrivals,
             history,
             outside: Outside::default(),
+            policy: Policy::default(),
+            reaction: Reaction::default(),
         };
 
         let report = replay(&recording, PAST_LIMITS, Estimates::Calibrated);

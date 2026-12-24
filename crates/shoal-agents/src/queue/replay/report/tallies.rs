@@ -28,6 +28,12 @@ pub(in crate::queue::replay) struct Tallies {
     pub(in crate::queue::replay) pauses: usize,
     pub(in crate::queue::replay) stops: usize,
     pub(in crate::queue::replay) oom_kills: usize,
+    /// The builds that failed as larger than the machine.
+    pub(in crate::queue::replay) too_large: usize,
+    /// The time stopped and killed runs had run, which they ran again.
+    lost: Duration,
+    /// The stops of runs whose start the estimates spoke against.
+    foreseen_stops: usize,
     protection: ProtectionStops,
     /// The estimates protection stopped each piece of work at.
     stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
@@ -52,6 +58,14 @@ pub(in crate::queue::replay) struct Tallies {
     last_end: Option<UnixTime>,
 }
 
+/// What the machine counts of its work once the replay ends.
+#[derive(Debug, Default)]
+pub(in crate::queue::replay) struct Left {
+    pub unstarted: usize,
+    pub unended: usize,
+    pub without_curve: usize,
+}
+
 impl Tallies {
     /// Tallies from `start`.
     pub(in crate::queue::replay) fn new(start: UnixTime) -> Self {
@@ -66,6 +80,9 @@ impl Tallies {
             pauses: 0,
             stops: 0,
             oom_kills: 0,
+            too_large: 0,
+            lost: Duration::ZERO,
+            foreseen_stops: 0,
             protection: ProtectionStops::default(),
             stopped_at: HashMap::new(),
             overran: HashSet::new(),
@@ -80,6 +97,13 @@ impl Tallies {
             slowdowns: Vec::new(),
             last_end: None,
         }
+    }
+
+    /// Count a stop of work that `ran` for as long, which it runs again,
+    /// and which the estimates had `foreseen` as it started.
+    pub(in crate::queue::replay) fn lost(&mut self, ran: Duration, foreseen: bool) {
+        self.lost += ran;
+        self.foreseen_stops += usize::from(foreseen);
     }
 
     /// Count protection's stop of `arrival`, counted at `estimate`.
@@ -226,13 +250,8 @@ impl Tallies {
         self.last_end = self.last_end.max(Some(ended));
     }
 
-    /// The report of a replay that ended at `end`, with `unstarted` work
-    /// and `without_curve` runs at their recorded durations.
-    pub(in crate::queue::replay) fn report(
-        self,
-        end: UnixTime,
-        (unstarted, without_curve): (usize, usize),
-    ) -> Report {
+    /// The report of a replay that ended at `end` and left `left`.
+    pub(in crate::queue::replay) fn report(self, end: UnixTime, left: Left) -> Report {
         let room = Grouped {
             overall: (!self.room.is_empty()).then(|| self.room.values().copied().sum()),
             by_kind: self.room,
@@ -249,6 +268,9 @@ impl Tallies {
             pauses: self.pauses,
             stops: self.stops,
             oom_kills: self.oom_kills,
+            too_large: self.too_large,
+            lost_seconds: self.lost.as_secs(),
+            foreseen_stops: self.foreseen_stops,
             protection: self.protection,
             overruns: Overruns {
                 runs: self.overran.len(),
@@ -256,18 +278,33 @@ impl Tallies {
             },
             past_ram: self.past_ram,
             idle_memory: self.idle,
-            unstarted,
-            without_curve,
+            unstarted: left.unstarted,
+            unended: left.unended,
+            without_curve: left.without_curve,
             usage: self.usage.usage(),
             waited_with_room: room,
             cores_idle_beside_waits: share(self.cores_beside_waits),
             held_beside_idle_cores: (self.held_beside_idle_cores.into_iter())
                 .map(|(reason, held)| (reason, held.as_secs()))
                 .collect(),
+            completion_mean: mean_by_kind(&self.completions),
             completion: Grouped::of(self.completions, Stats::of),
             slowdown: Grouped::of(self.slowdowns, Ratios::of),
         }
     }
+}
+
+/// The mean seconds of each kind.
+fn mean_by_kind(completions: &[(WaitKind, u64)]) -> BTreeMap<WaitKind, u64> {
+    let mut sums: BTreeMap<WaitKind, (u64, u64)> = BTreeMap::new();
+    for (kind, seconds) in completions {
+        let (sum, count) = sums.entry(*kind).or_default();
+        *sum += seconds;
+        *count += 1;
+    }
+    (sums.into_iter())
+        .map(|(kind, (sum, count))| (kind, sum / count))
+        .collect()
 }
 
 fn share((part, whole): (u128, u128)) -> Option<f64> {

@@ -68,6 +68,29 @@ impl RunHistory {
         )
     }
 
+    /// The curves of the latest runs of `key` that ran whole, as many as a
+    /// forecast reads.
+    pub fn curves(&self, key: &RunKey) -> Vec<Curve> {
+        let of_key = (self.followed.iter().rev()).filter(|(kept, _)| kept == key);
+        central_curves(of_key.map(|(_, run)| (run.matches, &run.curve)))
+    }
+
+    /// The keys that ran, each once.
+    pub fn keys(&self) -> Vec<RunKey> {
+        let mut keys: Vec<RunKey> = Vec::new();
+        for (key, _) in &self.followed {
+            if !keys.contains(key) {
+                keys.push(key.clone());
+            }
+        }
+        keys
+    }
+
+    /// How many runs it holds, which grows as runs end.
+    pub fn runs(&self) -> usize {
+        self.followed.len()
+    }
+
     /// What a run of `key` is expected to use, none while it is unknown.
     pub fn expected(&self, key: &RunKey) -> Option<Estimate> {
         estimates::estimate(self, key)

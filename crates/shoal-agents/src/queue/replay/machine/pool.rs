@@ -126,7 +126,7 @@ impl Machine {
             .filter_map(|work| match work.state {
                 State::Running { since, .. } => Some(SeedRun::building(since)),
                 State::Done { since, ended } => Some(SeedRun::ended(since, ended)),
-                State::Waiting { .. } => None,
+                State::Waiting { .. } | State::TooLarge => None,
             })
             .collect()
     }

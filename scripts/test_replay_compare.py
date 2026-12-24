@@ -49,6 +49,35 @@ class TableTests(unittest.TestCase):
         self.assertEqual(lines[6].split(), ["seconds", "600", "540", "-60"])
 
 
+class PolicyTests(unittest.TestCase):
+    MACHINE = ["state.db", "--memory-gib", "13"]
+
+    def test_varies_the_machine_and_swap_only_where_the_replay_has_ram(self):
+        with_ram = [*self.MACHINE, "--ram-gib", "16", "--swap-gib", "8", "--policies"]
+
+        def names(argv):
+            return [name for name, _ in replay_compare.variations(replay_compare.parse(argv))]
+
+        self.assertEqual(names(with_ram), ["as given"])
+        self.assertEqual(names([*with_ram, "--vary"]), ["as given", *replay_compare.VARIATIONS])
+        self.assertNotIn("no swap", names([*self.MACHINE, "--policies", "--vary"]))
+
+    def test_replays_both_policies_of_this_checkout_with_each_variation(self):
+        options = replay_compare.parse([*self.MACHINE, "--policies", "--vary"])
+        varied = dict(replay_compare.variations(options))["slower response"]
+
+        command = replay_compare.replay_command(Path("copy.db"), varied)
+
+        self.assertEqual(command[command.index("--policy") + 1], "both")
+        self.assertEqual(command[command.index("--delay-seconds") + 1], "30")
+        self.assertIsNone(options.delay_seconds)
+
+    def test_refuses_a_base_or_a_variation_that_no_comparison_would_use(self):
+        for argv in (["--vary"], ["--policies", "--base", "main"]):
+            with self.subTest(argv), patch("sys.stderr"), self.assertRaises(SystemExit):
+                replay_compare.parse([*self.MACHINE, *argv])
+
+
 class ExportTests(unittest.TestCase):
     def test_keeps_only_the_latest_export_with_files_newer_than_their_commit(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -23,11 +23,13 @@ mod curve;
 mod estimator;
 mod machine;
 pub mod network;
+mod reaction;
 pub mod recording;
 pub mod report;
 mod seeds;
 
 pub use curve::RunCurve;
+pub use reaction::{Follows, Policy, Reaction};
 pub use report::{
     Fidelity, Grouped, KeyStops, Lost, Overruns, Pair, ProtectionStops, Ratios, Report, Room,
     Scorecard, Series, Shares, Stats, Usage, Waits,
@@ -54,6 +56,18 @@ pub struct Recording {
     /// repository's estimates.
     pub history: HashMap<RepositoryId, RunHistory>,
     pub outside: Outside,
+    pub policy: Policy,
+    pub reaction: Reaction,
+}
+
+impl Recording {
+    /// Have each run's memory rise evenly over each step of its curve, rather
+    /// than jump at the step's start to the most it held in it.
+    pub fn ramp_growth(&mut self) {
+        for arrival in &mut self.arrivals {
+            arrival.curve = arrival.curve.as_ref().map(|curve| curve.ramped(STEP));
+        }
+    }
 }
 
 /// The memory of the simulated machine, which the store does not record.
@@ -162,6 +176,9 @@ pub struct Arrival {
     pub started_at: UnixTime,
     /// Whether that machine claimed it from the hub's pool.
     pub pooled: bool,
+    /// The work of its space whose start or end brought it on, none where it
+    /// arrives when it did.
+    pub follows: Option<Follows>,
 }
 
 impl Arrival {
@@ -238,7 +255,8 @@ pub fn replay(recording: &Recording, horizon: Duration, estimates: Estimates) ->
         arrivals,
         estimator,
         first,
-    );
+    )
+    .under(recording.policy, recording.reaction);
     while !machine.settled() && machine.now <= last + horizon {
         machine.step(&Ranking, STEP);
     }

@@ -7,7 +7,8 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use shoal_agents::queue::replay::{
-    self, Cpu, Estimates, Fidelity, Memory, Recording, Report, Scorecard, Swap, Waits, recording,
+    self, Cpu, Estimates, Fidelity, Memory, Policy, Reaction, Recording, Report, Scorecard, Swap,
+    Waits, recording,
 };
 use shoal_core::config::overload::Load;
 
@@ -23,12 +24,19 @@ struct Options {
     estimates: Estimates,
     /// How far before the latest recorded start the replay begins.
     window: Duration,
+    policies: Vec<Policy>,
+    reaction: Reaction,
+    /// Whether each run's memory rises evenly over a step of its curve.
+    ramped: bool,
+    /// Whether a command follows the work of its space before it.
+    follow: bool,
     json: bool,
 }
 
 /// What the replay printed as JSON.
 #[derive(Serialize)]
 struct Printed {
+    policy: Policy,
     recorded: Waits,
     without_waits: recording::WithoutWaits,
     left_out: recording::LeftOut,
@@ -50,24 +58,44 @@ fn main() -> Result<()> {
     let waits = Waits::recorded(&recorded.waits);
     let without_waits = recorded.without_waits();
     let (recording, left_out) = recording::recording(recorded, options.memory, options.cpu);
-    let recording = Recording {
+    let mut recording = Recording {
         load: options.load,
+        reaction: options.reaction,
         ..recording
     };
-    let replayed = replay::replay(&recording, replay::HORIZON, options.estimates);
-    let fidelity = Fidelity::of(&recording, &replayed);
-    let printed = Printed {
-        recorded: waits,
-        without_waits,
-        left_out,
-        estimates: options.estimates,
-        scorecard: Scorecard::of(&replayed),
-        replay: replayed,
-        fidelity,
-    };
-    match options.json {
-        true => shoal_core::outln!("{}", serde_json::to_string_pretty(&printed)?),
-        false => shoal_core::out!("{}", text(&printed)),
+    if options.ramped {
+        recording.ramp_growth();
+    }
+    if options.follow {
+        recording::follow_spaces(&mut recording.arrivals);
+    }
+    let printed = options.policies.iter().map(|&policy| {
+        let recording = Recording {
+            policy,
+            ..recording.clone()
+        };
+        let replayed = replay::replay(&recording, replay::HORIZON, options.estimates);
+        let fidelity = Fidelity::of(&recording, &replayed);
+        Printed {
+            policy,
+            recorded: waits.clone(),
+            without_waits,
+            left_out,
+            estimates: options.estimates,
+            scorecard: Scorecard::of(&replayed),
+            replay: replayed,
+            fidelity,
+        }
+    });
+    let printed: Vec<Printed> = printed.collect();
+    match (options.json, printed.as_slice()) {
+        (true, [printed]) => shoal_core::outln!("{}", serde_json::to_string_pretty(printed)?),
+        (true, printed) => shoal_core::outln!("{}", serde_json::to_string_pretty(printed)?),
+        (false, printed) => {
+            for printed in printed {
+                shoal_core::out!("{}", text(printed));
+            }
+        }
     }
     Ok(())
 }
@@ -90,8 +118,12 @@ fn text(printed: &Printed) -> String {
         Estimates::Recorded => "recorded",
         Estimates::Calibrated => "calibrated",
     };
+    let policy = match printed.policy {
+        Policy::Estimates => "admission by estimates",
+        Policy::Feedback => "feedback",
+    };
     text + &format!(
-        "\nReplay with {estimates} estimates\n{}\nScorecard\n{}\nReplay against the recording\n{}",
+        "\nReplay of {policy} with {estimates} estimates\n{}\nScorecard\n{}\nReplay against the recording\n{}",
         printed.replay.render(),
         printed.scorecard.render(),
         printed.fidelity.render()
@@ -111,6 +143,10 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut estimates = Estimates::Calibrated;
     let mut hours = 24;
     let mut json = false;
+    let mut policies = vec![Policy::Estimates];
+    let mut reaction = Reaction::default();
+    let mut ramped = false;
+    let mut follow = false;
     while let Some(arg) = args.next() {
         let mut value = || args.next().with_context(|| format!("{arg} takes a value"));
         match arg.as_str() {
@@ -134,6 +170,25 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
                 }
             }
             "--hours" => hours = value()?.parse()?,
+            "--policy" => {
+                policies = match value()?.as_str() {
+                    "estimates" => vec![Policy::Estimates],
+                    "feedback" => vec![Policy::Feedback],
+                    "both" => vec![Policy::Estimates, Policy::Feedback],
+                    other => bail!("--policy is estimates, feedback or both, not {other}"),
+                }
+            }
+            "--delay-seconds" => reaction.delay = Duration::from_secs(value()?.parse()?),
+            "--paging-mib" => reaction.paging = Some(value()?.parse::<u64>()? << 20),
+            "--pause-frees" => {
+                reaction.pause_frees = value()?.parse::<f64>()?;
+                if !(0.0..=1.0).contains(&reaction.pause_frees) {
+                    bail!("--pause-frees is a share between 0 and 1");
+                }
+            }
+            "--tokens" => reaction.tokens = true,
+            "--ramped" => ramped = true,
+            "--follow" => follow = true,
             "--json" => json = true,
             other => bail!("unknown option {other}"),
         }
@@ -161,6 +216,10 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         load,
         estimates,
         window: Duration::from_secs(hours * 3600),
+        policies,
+        reaction,
+        ramped,
+        follow,
         json,
     })
 }

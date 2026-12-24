@@ -74,6 +74,22 @@ impl Cores {
         }
     }
 
+    /// The millicores busy on average over the latest `span`, as far back as
+    /// it keeps them.
+    pub(super) fn busy_over(&self, span: Duration) -> u64 {
+        let mut left = span;
+        let (mut used, mut over) = (0.0, 0.0);
+        for (_, step, busy) in self.used.iter().rev() {
+            if left.is_zero() {
+                break;
+            }
+            used += *busy as f64 * step.as_secs_f64();
+            over += step.as_secs_f64();
+            left = left.saturating_sub(*step);
+        }
+        (used / f64::max(over, 1.0)) as u64
+    }
+
     fn window(overload: &Overload) -> Duration {
         Duration::from_secs(overload.warning.cpu_sustained_seconds)
     }

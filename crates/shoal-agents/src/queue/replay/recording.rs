@@ -11,7 +11,9 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_store::Read;
 
-use super::{Arrival, Cpu, Load, Memory, Outside, Recording, RunCurve, RunOf};
+use super::{
+    Arrival, Cpu, Follows, Load, Memory, Outside, Policy, Reaction, Recording, RunCurve, RunOf,
+};
 use crate::outside_memory::{self, Origin};
 use crate::queue::waits::{QueueWait, Started, WaitKind, store::waits_since};
 
@@ -317,6 +319,7 @@ fn recording_from(
             runs_for,
             started_at: started.at,
             pooled: wait.pooled,
+            follows: None,
         });
     }
     let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());
@@ -327,8 +330,56 @@ fn recording_from(
         outside: outside(origins, arrived),
         arrivals,
         history: histories(before),
+        policy: Policy::default(),
+        reaction: Reaction::default(),
     };
     (recording, left_out)
+}
+
+/// Have each command follow the latest agent's start or command's end in its
+/// space before it, as far apart as recorded, so that work a policy delays
+/// or hastens brings the space's next command on later or sooner.
+pub fn follow_spaces(arrivals: &mut [Arrival]) {
+    struct Event {
+        at: UnixTime,
+        work: QueueEntryId,
+        /// When its work arrived, and its place among those of that second.
+        arrived: (UnixTime, usize),
+    }
+    let mut events: HashMap<SpaceId, Vec<Event>> = HashMap::new();
+    for (place, arrival) in arrivals.iter().enumerate() {
+        let Some(space) = &arrival.space else {
+            continue;
+        };
+        let at = match arrival.kind {
+            WaitKind::Launch | WaitKind::Restore => Some(arrival.started_at),
+            WaitKind::Command => (arrival.runs_for).map(|ran| arrival.started_at + ran),
+            WaitKind::Review | WaitKind::Job | WaitKind::SeedBuild => None,
+        };
+        if let Some(at) = at {
+            let of_space = events.entry(space.clone()).or_default();
+            of_space.push(Event {
+                at,
+                work: arrival.id.clone(),
+                arrived: (arrival.at, place),
+            });
+        }
+    }
+    for (place, arrival) in arrivals.iter_mut().enumerate() {
+        if arrival.kind != WaitKind::Command {
+            continue;
+        }
+        let before = (arrival.space.as_ref())
+            .and_then(|space| events.get(space))
+            .into_iter()
+            .flatten()
+            .filter(|event| event.at <= arrival.at && event.arrived < (arrival.at, place))
+            .max_by_key(|event| (event.at, event.arrived));
+        arrival.follows = before.map(|event| Follows {
+            work: event.work.clone(),
+            gap: arrival.at.duration_since(event.at),
+        });
+    }
 }
 
 /// The waits a recording leaves out, each of a CI job, command or seed

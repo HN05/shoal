@@ -40,6 +40,15 @@ def replay_command(copy, options):
         command += ["--swap-gib", str(options.swap_gib)]
     if options.load is not None:
         command += ["--load", options.load]
+    if options.policy is not None:
+        command += ["--policy", options.policy]
+    if options.delay_seconds is not None:
+        command += ["--delay-seconds", str(options.delay_seconds)]
+    if options.paging_mib is not None:
+        command += ["--paging-mib", str(options.paging_mib)]
+    if options.pause_frees is not None:
+        command += ["--pause-frees", str(options.pause_frees)]
+    command += [f"--{flag}" for flag in ("tokens", "ramped", "follow") if getattr(options, flag)]
     if options.json:
         command.append("--json")
     return command
@@ -72,9 +81,38 @@ def add_replay_options(parser):
                         help="how far before the latest recorded start to replay from")
 
 
+def add_policy_option(parser, choices):
+    parser.add_argument("--policy", choices=choices,
+                        help="what starts and stops builds: the daemon's admission by estimates, "
+                             "the default, or feedback, by what the machine is doing")
+
+
+def add_reaction_options(parser):
+    """Add how the simulated machine answers Shoal, which without them it
+    does at once."""
+    parser.add_argument("--delay-seconds", type=int,
+                        help="how long a pause or stop takes to free memory")
+    parser.add_argument("--paging-mib", type=int,
+                        help="the MiB a second that move between RAM and swap; "
+                             "without it a pause moves all at once")
+    parser.add_argument("--pause-frees", type=float,
+                        help="the share of a paused run's memory that can leave RAM, 1 by default")
+    parser.add_argument("--tokens", action="store_true",
+                        help="let feedback take jobserver tokens back; the replay does not model "
+                             "the grants of admission by estimates")
+    parser.add_argument("--ramped", action="store_true",
+                        help="have memory rise evenly over each step of a curve, rather than jump "
+                             "at its start")
+    parser.add_argument("--follow", action="store_true",
+                        help="have each command arrive as long after its space's agent started or "
+                             "its space's last command ended as recorded")
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     add_replay_options(parser)
+    add_policy_option(parser, ["estimates", "feedback"])
+    add_reaction_options(parser)
     parser.add_argument("--json", action="store_true", help="print JSON")
     return parser.parse_args(argv)
 

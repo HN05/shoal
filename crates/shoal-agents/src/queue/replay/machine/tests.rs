@@ -1,7 +1,8 @@
 use shoal_daemon_base::run_usage::{RunHistory, RunKey, RunUsage};
 use shoal_protocol::{priority::Priority, rank::Tier};
-use shoal_schedule::ranking::Ranking;
+use shoal_schedule::{feedback::Action, ranking::Ranking};
 
+use super::reacting::Leave;
 use super::*;
 use crate::queue::replay::{Estimates, RunOf, STEP, Swap};
 
@@ -25,6 +26,7 @@ fn command(state: State) -> Work {
         runs_for: Some(Duration::from_secs(600)),
         started_at: UnixTime::EPOCH,
         pooled: false,
+        follows: None,
     };
     Work {
         arrival,
@@ -37,6 +39,14 @@ fn command(state: State) -> Work {
         after_stop: false,
         claim: None,
         pooled: false,
+        swapped: 0,
+        to_swap: 0,
+        leaving: None,
+        foreseen: false,
+        before: Before::New,
+        withheld: None,
+        tokens_due: None,
+        idle_for: Duration::ZERO,
     }
 }
 
@@ -81,6 +91,118 @@ fn idle_machine_under(load: Load, swap: Option<Swap>) -> Machine {
         agent_millicores: 250,
     };
     Machine::new(memory, (cpu, load), Vec::new(), estimator, UnixTime::EPOCH)
+}
+
+/// A machine with `disk` GiB of swap that paused its running command.
+fn after_a_pause(disk: u64) -> Machine {
+    let swap = Swap {
+        ram: 17 * GIB,
+        disk: disk * GIB,
+    };
+    let mut machine = idle_machine_under(Load::default(), Some(swap));
+    machine.work.push(command(State::Running {
+        since: UnixTime::EPOCH,
+        left: Some(Duration::from_secs(600)),
+    }));
+    machine.pause(&"command".into(), u64::MAX);
+    machine
+}
+
+#[test]
+fn a_pause_moves_no_more_to_swap_than_is_free() {
+    for (disk, resident) in [(0, 12), (4, 8), (16, 0)] {
+        let machine = after_a_pause(disk);
+        assert_eq!(machine.in_use(), resident * GIB, "{disk} GiB of swap");
+        assert!(!machine.swap_full(), "{disk} GiB of swap");
+    }
+}
+
+#[test]
+fn a_command_that_ends_before_its_pause_is_due_leaves_nothing_to_free() {
+    let mut machine = idle_machine();
+    machine.reaction.delay = Duration::from_secs(20);
+    machine.work.push(Work {
+        to_swap: GIB,
+        ..command(State::Running {
+            since: UnixTime::EPOCH,
+            left: Some(Duration::ZERO),
+        })
+    });
+    machine.leave(0, Leave::Pause);
+
+    machine.finish();
+
+    assert_eq!((machine.work[0].to_swap, machine.leaving()), (0, false));
+}
+
+#[test]
+fn a_freeze_moves_what_was_asked_for_however_late_it_takes_effect() {
+    for delay in [0, 20] {
+        let swap = Swap {
+            ram: 17 * GIB,
+            disk: 16 * GIB,
+        };
+        let mut machine = idle_machine_under(Load::default(), Some(swap));
+        machine.reaction.delay = Duration::from_secs(delay);
+        machine.work.push(command(State::Running {
+            since: UnixTime::EPOCH,
+            left: Some(Duration::from_secs(600)),
+        }));
+        let id = QueueEntryId::from("command".to_owned());
+
+        machine.carry_out(&Ranking, Action::Freeze(id.clone()));
+        machine.carry_out(&Ranking, Action::Swap(id, GIB));
+        machine.now = machine.now + Duration::from_secs(delay);
+        machine.take_effect();
+
+        let work = &machine.work[0];
+        assert_eq!((work.swapped, work.to_swap), (GIB, 0), "{delay} s");
+    }
+}
+
+#[test]
+fn tokens_leave_and_return_once_the_machine_reacts() {
+    let mut machine = idle_machine();
+    machine.reaction.delay = STEP;
+    machine.work.push(command(State::Running {
+        since: UnixTime::EPOCH,
+        left: None,
+    }));
+    let id: QueueEntryId = "command".into();
+
+    machine.carry_out(&Ranking, Action::WithholdTokens(id.clone()));
+    assert_eq!(machine.work[0].withheld, None);
+    machine.now = machine.now + STEP;
+    machine.take_effect();
+    assert_eq!(machine.work[0].withheld, Some(12 * GIB));
+
+    machine.carry_out(&Ranking, Action::ReturnTokens(id));
+    assert_eq!(machine.work[0].withheld, Some(12 * GIB));
+    machine.now = machine.now + STEP;
+    machine.take_effect();
+    assert_eq!(machine.work[0].withheld, None);
+}
+
+#[test]
+fn a_restarted_command_is_fresh_however_long_it_ran_before() {
+    let mut machine = after_a_pause(4);
+    machine.work[0].ran = Duration::from_secs(300);
+    let response = Duration::from_secs(20);
+    assert!(!machine.work[0].fresh(response));
+
+    machine.stop_for_protection(0);
+
+    assert!(machine.work[0].fresh(response));
+}
+
+#[test]
+fn a_stopped_paused_command_frees_its_memory_and_waits_to_start_over() {
+    let mut machine = after_a_pause(4);
+
+    machine.stop_for_protection(0);
+
+    assert_eq!((machine.in_use(), machine.swap_used()), (0, 0));
+    assert_eq!(machine.work[0].state, State::queued(UnixTime::EPOCH));
 }
 
 #[test]

@@ -93,6 +93,15 @@ impl Estimator {
         self.history.get(&run.repository)?.forecast(&run.key)
     }
 
+    /// The runs of `repository`, none before any ran.
+    pub(super) fn runs_of(&self, repository: &RepositoryId) -> Option<&RunHistory> {
+        self.history.get(repository)
+    }
+
+    pub(super) fn repositories(&self) -> impl Iterator<Item = &RepositoryId> {
+        self.history.keys()
+    }
+
     /// Keep the run of `arrival`, admitted at `estimate`, that ended at
     /// `at` after `ran`, as the daemon keeps it.
     pub(super) fn ended(

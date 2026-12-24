@@ -3,15 +3,14 @@ use crate::queue::limits;
 use crate::queue::replay::Swap;
 use crate::queue::target::Overrun;
 
-use super::{Machine, Work};
+use super::Machine;
 
 impl Machine {
-    /// The bytes swap on disk holds: what paused commands held, and what
-    /// the running work and growth outside it hold past RAM.
+    /// The bytes swap on disk holds: what pauses moved there, and what the
+    /// running work and growth outside it hold past RAM.
     fn swapped(&self, swap: Swap) -> u64 {
         let paused = (self.work.iter())
-            .filter(|work| work.paused())
-            .map(Work::holds)
+            .map(|work| work.swapped)
             .fold(0, u64::saturating_add);
         paused.saturating_add(self.past_ram(swap))
     }

@@ -4,7 +4,7 @@ use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 use super::*;
 use crate::queue::replay::{
-    Cpu, Estimates, HORIZON, Load, Memory, Outside, Recording, RunCurve, replay,
+    Cpu, Estimates, HORIZON, Load, Memory, Outside, Policy, Reaction, Recording, RunCurve, replay,
 };
 
 const GIB: u64 = 1 << 30;
@@ -33,6 +33,7 @@ fn command(name: &str, seconds: i64, waited: i64) -> Arrival {
         runs_for: Some(MINUTE * 120),
         started_at: at(seconds + waited),
         pooled: false,
+        follows: None,
     }
 }
 
@@ -52,6 +53,8 @@ fn recording(arrivals: Vec<Arrival>) -> Recording {
         arrivals,
         history: HashMap::new(),
         outside: Outside::default(),
+        policy: Policy::default(),
+        reaction: Reaction::default(),
     }
 }
 

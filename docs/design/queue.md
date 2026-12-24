@@ -251,6 +251,27 @@ recorded curves. Keep replay in `shoal-agents` so it calls the daemon's
 admission code with the same snapshot policies. A separate implementation
 in the policy crate would drift and measure a different decision.
 
+What the simulated machine cannot show limits what a result means:
+
+- A run holds the most of each step of its curve from the step's start.
+  `--ramped` has it rise evenly instead. Peaks shorter than a reading show
+  in neither.
+- Runs share the cores by demand and slow evenly past RAM. The replay has
+  no page cache, disk contention or memory stall.
+- A pause lasts no longer than the daemon's limit, without the shorter limits
+  it learns from commands that failed after a pause. Under feedback the first
+  in the order goes on once it can instead of stopping.
+- `--tokens` takes a run's memory above its least so far to be its jobs'
+  in equal parts.
+- `--follow` moves a space's next command with the one before it. CI jobs
+  arrive as recorded, and no agent changes what it runs.
+- A store records no locks, so the [model](#feedback) covers those.
+
+A stop counts as foreseen when the estimates of the running work, without
+margins, already passed the machine's memory as the stopped run started.
+Heeding the estimates would have avoided it. Avoiding the others takes a
+better prediction.
+
 ### Feedback
 
 `shoal_schedule::feedback` starts builds by what the machine is doing
@@ -296,13 +317,18 @@ first.
   builds behind it, since frozen ones keep their swap. Where memory outside
   Shoal leaves too little even then, it waits and the builds behind it run.
 
-Before the machine measured a response, or while no run shows a build's
-growth, builds run one at a time. Numbers other than safety limits, bounds
+Before the machine measured a response, or while it has no run of any key,
+builds run one at a time. A build whose own key has no run counts at the most
+that any recorded run grew by. Numbers other than safety limits, bounds
 and units have to be measured. [A check](../ci.md#source-checks-and-exceptions)
 enforces that.
 
 The [feedback model](../../crates/shoal-schedule/specs/feedback.qnt) checks
 that the first always goes on, whatever arrives, holds a lock or freezes.
+
+`scripts/replay_compare.py --policies` compares it with admission by
+estimates on one simulated machine, and `--vary` repeats that with slower
+responses, other growth and less swap.
 
 ### Pooled work across machines
 

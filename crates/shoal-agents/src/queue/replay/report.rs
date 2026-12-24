@@ -20,7 +20,7 @@ mod usage;
 pub use bookings::{Behind, Bookings, HeldBehind};
 pub use fidelity::{Fidelity, Pair};
 pub use scorecard::{Lost, Scorecard};
-pub(super) use tallies::Tallies;
+pub(super) use tallies::{Left, Tallies};
 pub use usage::{Series, Shares, Usage};
 
 /// What a replay of recorded work showed.
@@ -43,6 +43,13 @@ pub struct Report {
     /// The runs the kernel's OOM killer killed, which ran again from their
     /// start.
     pub oom_kills: usize,
+    /// The builds that failed as larger than the machine.
+    pub too_large: usize,
+    /// The seconds stopped and killed runs had run, which they ran again.
+    pub lost_seconds: u64,
+    /// The stops and kills of runs that started although the estimates of
+    /// the running work, without margins, passed the machine's memory.
+    pub foreseen_stops: usize,
     pub protection: ProtectionStops,
     pub overruns: Overruns,
     /// The byte-seconds the running work and growth outside it held past
@@ -52,6 +59,9 @@ pub struct Report {
     pub idle_memory: u128,
     /// The work that never started before the replay ended.
     pub unstarted: usize,
+    /// The CI jobs, commands and seed builds that started and did not end
+    /// before the replay did.
+    pub unended: usize,
     /// The CI jobs, commands and seed builds whose curves read no CPU,
     /// which run for their recorded durations and load no core.
     pub without_curve: usize,
@@ -69,6 +79,8 @@ pub struct Report {
     /// The seconds from each piece of work's arrival to its end, of the
     /// work that ended.
     pub completion: Grouped<Stats>,
+    /// Their mean by kind.
+    pub completion_mean: BTreeMap<WaitKind, u64>,
     /// How many times its recorded duration each run with a curve took to
     /// run, its waits and pauses left out, of the runs that ended.
     pub slowdown: Grouped<Ratios>,
@@ -394,6 +406,7 @@ impl Report {
         );
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
         let _ = writeln!(text, "Never started       {}", self.unstarted);
+        let _ = writeln!(text, "Never ended         {}", self.unended);
         if self.without_curve > 0 {
             let _ = writeln!(
                 text,
