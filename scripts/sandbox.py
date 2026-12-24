@@ -19,6 +19,19 @@ IDENTITY = {f"GIT_{role}_{field}": value for role in ("AUTHOR", "COMMITTER")
 LEAKING = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "SHOAL_", "HERDR_", "ZMX_", "HAPPY_", "REX_",
            "TMUX", "ZELLIJ")
 DAEMON_START_SECONDS = 60
+# The host's load, disk or absent user would hold the sandbox's work back or
+# stop it, as the default disk warning holds back every new worktree on a
+# small tmpfs /tmp.
+MACHINE_CONFIG = """\
+[machine]
+keep_awake = "off"
+[machine.overload.warning]
+enabled = false
+[machine.overload.memory]
+enabled = false
+[machine.overload.disk]
+enabled = false
+"""
 # Not TMPDIR, which can itself be deep or inside a checkout.
 OUTSIDE_ROOT = Path("/tmp")
 
@@ -85,6 +98,25 @@ def prepare_zmx_lock(sandbox):
     """Debug builds only open an existing zmx lock, leaving the user's own to
     the installed Shoal."""
     (outside_directory(sandbox) / "zmx.shoal-ownership.lock").touch()
+
+
+def configure(home, text=""):
+    """Write the global config of the daemon whose home is `home`, which it
+    reads as it starts: MACHINE_CONFIG followed by `text`."""
+    config = home / ".config" / "shoal" / "config.toml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(MACHINE_CONFIG + text)
+
+
+def install_stub_agent(bin_dir, env):
+    """Put a `codex` that exits at once in `bin_dir`, for starts that only
+    need the workspace, since every new workspace starts an agent. Returns
+    `env` with `bin_dir` first on its PATH."""
+    bin_dir.mkdir(exist_ok=True)
+    stub = bin_dir / "codex"
+    stub.write_text("#!/bin/sh\nexit 0\n")
+    stub.chmod(0o755)
+    return {**env, "PATH": os.pathsep.join([str(bin_dir), env.get("PATH", "")])}
 
 
 def release_store_reserve(sandbox):
@@ -155,8 +187,8 @@ class Sandbox:
         self.env = environment(path, self.bin_dir)
         self.daemon = None
 
-    def run(self, args, check=True, cwd=None):
-        result = subprocess.run(["shoal", *args], env=self.env, cwd=cwd or self.home,
+    def run(self, args, check=True, cwd=None, env=None):
+        result = subprocess.run(["shoal", *args], env=env or self.env, cwd=cwd or self.home,
                                 stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if check and result.returncode != 0:
             sys.exit(f"shoal {' '.join(args)} failed:\n{result.stderr}")
@@ -181,6 +213,7 @@ class Sandbox:
         zellij = self.home / ".config" / "zellij"
         zellij.mkdir(parents=True)
         (zellij / "config.kdl").write_text("show_startup_tips false\nshow_release_notes false\n")
+        configure(self.home)
         (self.bin_dir / "shoal").symlink_to(shoal)
         prepare_zmx_lock(self.path)
 

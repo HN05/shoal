@@ -3,30 +3,17 @@ them that the others join through the command transport, as
 `shoal network join --connect` does."""
 import contextlib
 import json
-import os
 import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from sandbox import (isolated, outside_directory, prepare_directories, release_store_reserve,
-                     remove)
+from sandbox import (configure, install_stub_agent, isolated, outside_directory,
+                     prepare_directories, release_store_reserve, remove)
 
 DAEMON_START_SECONDS = 60
 JOIN_SECONDS = 60
-# The host's load, disk or absent user would hold work back or stop it, which
-# changes what is measured.
-MACHINE_CONFIG = """\
-[machine]
-keep_awake = "off"
-[machine.overload.warning]
-enabled = false
-[machine.overload.memory]
-enabled = false
-[machine.overload.disk]
-enabled = false
-"""
 HUB_CONFIG = '[machine.hub]\nenabled = true\nlisten = "127.0.0.1:0"\n'
 
 
@@ -41,27 +28,15 @@ class Machine:
         self.env = isolated(path, identity)
         self.log_path = path / "daemon.log"
         self.configure("")
-        self.install_stub_agent()
+        self.env = install_stub_agent(path / "bin", self.env)
 
     @property
     def home(self):
         return Path(self.env["HOME"])
 
-    def install_stub_agent(self):
-        """Put a `codex` that exits at once first on the machine's PATH, since
-        every new workspace starts an agent."""
-        bin_dir = self.path / "bin"
-        bin_dir.mkdir()
-        stub = bin_dir / "codex"
-        stub.write_text("#!/bin/sh\nexit 0\n")
-        stub.chmod(0o755)
-        self.env["PATH"] = os.pathsep.join([str(bin_dir), self.env.get("PATH", "")])
-
     def configure(self, text):
         """Add `text` to the global config, which the daemon reads as it starts."""
-        config = self.home / ".config" / "shoal" / "config.toml"
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(MACHINE_CONFIG + text)
+        configure(self.home, text)
 
     def run(self, args, check=False, prefix=()):
         result = subprocess.run([*prefix, str(self.shoal), *args], env=self.env,

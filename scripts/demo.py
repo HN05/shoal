@@ -4,7 +4,9 @@
 Builds Shoal, starts its daemon in a fresh sandbox under target/demo, fills
 it with a repository, workspaces, a thread, an approval request, a ready
 mark and a notification, then opens a shell where `shoal` is that build.
-Leaving the shell stops the daemon; the next run starts over.
+Each workspace starts with a stand-in agent that exits at once, so the
+workspaces are stopped and the alerts begin with those exits. Leaving the
+shell stops the daemon; the next run starts over.
 
   python3 scripts/demo.py
   shoal demo start shoal -- python3 scripts/demo.py   # Offer it as a demo"""
@@ -13,16 +15,20 @@ import os
 import subprocess
 import sys
 
-from sandbox import ROOT, Sandbox, build
+from sandbox import ROOT, Sandbox, build, install_stub_agent
 
 SANDBOX = ROOT / "target" / "demo"
+# Only the starts that fill the sandbox find it, so the shell keeps the real agents.
+STUB_AGENT = SANDBOX / "stub-agent"
 REPOSITORY = "acme-app"
 WORKSPACES = ("fix-login", "new-onboarding", "refactor-api")
 
 
-def create(sandbox, repo, branch):
-    created = sandbox.run(["--json", "create", str(repo), "--branch", branch])
-    return str(json.loads(created.stdout)["number"])
+def start(sandbox, stub_env, repo, branch):
+    """The number of a new workspace on `branch`, once its stub agent has exited."""
+    started = sandbox.run(["--json", "start", str(repo), "--branch", branch, "--agent", "codex",
+                           "--mode", "worker", "--here", "--now", "--wait"], env=stub_env)
+    return str(json.loads(started.stdout)["number"])
 
 
 def in_workspace(sandbox, workspace, args, check=True):
@@ -50,10 +56,10 @@ def ask_about_session_cache(sandbox, login):
                   "--choice", "SQLite", "--choice", "Postgres"])
 
 
-def fill(sandbox):
+def fill(sandbox, stub_env):
     repo = repository(sandbox.env)
     sandbox.run(["repo", "add", str(repo)])
-    login, onboarding, api = (create(sandbox, repo, branch) for branch in WORKSPACES)
+    login, onboarding, api = (start(sandbox, stub_env, repo, branch) for branch in WORKSPACES)
     ask_about_session_cache(sandbox, login)
     in_workspace(sandbox, login, ["send", "Login fix pushed; checks are running"])
     # Pending approval exits 2 by design.
@@ -73,9 +79,10 @@ def shell(env):
 def main():
     sandbox = Sandbox(SANDBOX)
     sandbox.prepare(build(), "shoal-demo")
+    stub_env = install_stub_agent(STUB_AGENT, sandbox.env)
     sandbox.start_daemon()
     try:
-        fill(sandbox)
+        fill(sandbox, stub_env)
         return shell(sandbox.env)
     finally:
         sandbox.stop_daemon()
