@@ -233,6 +233,7 @@ setup. Until the worktree exists, commands that read it refuse the workspace.
 
 When preparation fails, the workspace's coordinator hears of it.
 `shoal setup <space>` retries it, and `shoal rm <space>` removes the space.
+Removing the space during preparation ends it without an alert.
 When an agent fails to start, `shoal queue` and `shoal inbox` show its entry
 as `failed`, with its error. `shoal resume <space>` queues it again.
 

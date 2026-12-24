@@ -2,7 +2,9 @@ use crate::preparation::{self, NewChild, NewWorkspace};
 use crate::test_daemon::Connect as _;
 use shoal_core::test_support::stalls::guard;
 use shoal_daemon::test_daemon::{TestDaemon, fake};
+use shoal_protocol::protocol::operations::preparation::PreparationEvent;
 use shoal_protocol::protocol::operations::{Failure, Progress, WorkspaceStart};
+use shoal_protocol::removal::UnsavedWork;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::WorkspaceState;
 
@@ -66,4 +68,37 @@ async fn an_app_creates_a_workspace_and_follows_its_setup_to_a_typed_failure() {
     let unprepared = finished.await.unwrap().unwrap_err();
     assert_eq!(unprepared.workspace.id, child);
     assert!(unprepared.set_up(), "the hook failed after setup");
+}
+
+#[tokio::test]
+async fn a_removal_during_preparation_fails_the_caller_without_recovery_commands() {
+    let daemon = TestDaemon::start().await;
+    let app = daemon.connector();
+    let repository = daemon.repository.id.clone().into();
+    let new = NewWorkspace {
+        base: Some("HEAD".into()),
+        ..NewWorkspace::new(repository, WorkspaceStart::Name("api".into()))
+    };
+    let preparing = preparation::create(&app, new, Default::default())
+        .await
+        .unwrap();
+    let worker = fake::take(&preparing.operation().id);
+    let selector = SpaceSelector::id(&preparing.workspace().id);
+    let removing = crate::removal::remove(&app, selector, UnsavedWork::All);
+    removing.await.unwrap();
+    // The removal took the preparation's record, so the worker's report is
+    // refused and the recovery of the worker ends the preparation.
+    let reporter = format!("{}/1", preparing.operation().id);
+    let spaces = &daemon.manager.spaces;
+    let reported = spaces.step_preparation(reporter, PreparationEvent::Begun);
+    assert!(reported.await.is_err());
+    worker.exit(1);
+    let finished = guard("the preparation's end", preparing.finish(|_| {}));
+    let error = finished.await.unwrap_err();
+    let error = format!("{error:#}");
+    assert!(
+        error.contains("api was removed before its preparation finished"),
+        "{error}"
+    );
+    assert!(!error.contains("shoal "), "{error}");
 }

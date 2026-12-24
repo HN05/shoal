@@ -138,11 +138,16 @@ impl Spaces {
         }
     }
 
+    /// A report waits for a removal that reserves the workspace, which decides
+    /// whether the preparation goes on.
     pub async fn step_preparation(
         &self,
         worker: String,
         event: PreparationEvent,
     ) -> Result<PreparationAction> {
+        if let Some(workspace) = operation::workspace_of_worker(&self.store.state(), &worker)? {
+            self.space_removals.settled(&workspace).await;
+        }
         let reported = (self.store).write(move |tx| {
             let reported = operation::report(tx, &worker, &event)?;
             Ok((reported, event))

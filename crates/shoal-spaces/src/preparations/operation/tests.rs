@@ -1,5 +1,5 @@
-use shoal_protocol::protocol::operations::Preparation;
 use shoal_protocol::protocol::operations::preparation::PreparationStep;
+use shoal_protocol::protocol::operations::{Failure, Preparation};
 use shoal_store::claims::{ClaimKind, ClaimMode, StoredClaim};
 use shoal_store::test_support::{migrated_with, seeds, write_with};
 
@@ -149,10 +149,16 @@ fn a_lost_worker_leaves_the_step_it_stood_at_to_the_next() {
     let preparing = begun(&tx);
     advance(&tx, PreparationStep::Link);
     let lost = binding(FIRST);
-    let stale = recover(&tx, preparing.id, &binding(SECOND), false).unwrap_err();
+    let stale = recover(
+        &tx,
+        (preparing.id, &preparing.workspace),
+        &binding(SECOND),
+        false,
+    )
+    .unwrap_err();
     assert!(stale.to_string().contains(SECOND), "{stale}");
     for _ in 0..2 {
-        let recovered = recover(&tx, preparing.id, &lost, false).unwrap();
+        let recovered = recover(&tx, (preparing.id, &preparing.workspace), &lost, false).unwrap();
         assert!(matches!(recovered, Recovered::Repeats));
         assert_eq!(standing(&tx), Some(PreparationState::Linking));
     }
@@ -165,7 +171,13 @@ fn a_lost_worker_after_a_cancel_stops_the_preparation() {
     let preparing = begun(&tx);
     advance(&tx, PreparationStep::SetUp);
     assert_eq!(cancel(&tx, "operation").unwrap(), Some(true));
-    let recovered = recover(&tx, preparing.id, &binding(FIRST), false).unwrap();
+    let recovered = recover(
+        &tx,
+        (preparing.id, &preparing.workspace),
+        &binding(FIRST),
+        false,
+    )
+    .unwrap();
     assert!(matches!(recovered, Recovered::Advanced));
     assert_eq!(standing(&tx), Some(PreparationState::Deferring));
     replace(&tx, preparing.id, &binding(FIRST), SECOND).unwrap();
@@ -186,12 +198,12 @@ fn a_worker_lost_after_it_queued_the_agent_leaves_the_workspace_prepared() {
     let preparing = begun(&tx);
     advance(&tx, PreparationStep::Queue);
     let lost = binding(FIRST);
-    let before = recover(&tx, preparing.id, &lost, false).unwrap();
+    let before = recover(&tx, (preparing.id, &preparing.workspace), &lost, false).unwrap();
     assert!(matches!(before, Recovered::Repeats), "no agent is queued");
-    let after = recover(&tx, preparing.id, &lost, true).unwrap();
+    let after = recover(&tx, (preparing.id, &preparing.workspace), &lost, true).unwrap();
     assert!(matches!(after, Recovered::Ended(Ending::Prepared)));
     assert_eq!(standing(&tx), None);
-    let forgotten = recover(&tx, preparing.id, &lost, true).unwrap();
+    let forgotten = recover(&tx, (preparing.id, &preparing.workspace), &lost, true).unwrap();
     assert!(
         matches!(forgotten, Recovered::Ended(Ending::Failed(_))),
         "its end was decided before"
@@ -334,4 +346,33 @@ fn a_restart_after_the_agent_was_queued_leaves_the_workspace_prepared() {
     let taken = restart(&tx, preparing.id, next, true).unwrap();
     assert!(matches!(taken, Some(Restarted::Ended(Ending::Prepared))));
     assert_eq!(standing(&tx), None);
+}
+
+#[test]
+fn a_preparation_whose_space_went_with_its_record_ends_as_removed() {
+    let failure = |forget_space: bool| {
+        let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+        let tx = write_with(&mut db, crate::migrations::TESTED).unwrap();
+        let preparing = begun(&tx);
+        // A removal's commit takes the preparation with the space.
+        forget(&tx, preparing.id);
+        if forget_space {
+            seeds::forget_space(&tx, &preparing.workspace).unwrap();
+        }
+        let recovered = recover(
+            &tx,
+            (preparing.id, &preparing.workspace),
+            &binding(FIRST),
+            false,
+        );
+        match recovered.unwrap() {
+            Recovered::Ended(Ending::Failed(failure)) => failure,
+            recovered => panic!("{recovered:?}"),
+        }
+    };
+    let removed = failure(true);
+    assert!(matches!(removed, Failure::Removed { .. }), "{removed:?}");
+    let lost = failure(false);
+    let message = lost.message().unwrap_or_default();
+    assert!(message.contains("ended without its worker"), "{lost:?}");
 }

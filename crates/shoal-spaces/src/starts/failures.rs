@@ -16,13 +16,14 @@ use crate::{
 };
 
 impl Spaces {
-    /// A preparation that waits is told of once it starts.
+    /// A preparation that waits is told of once it starts. A removal that
+    /// ended the preparation took the workspace, so nobody is told.
     pub(crate) fn report_preparation_failure(
         &self,
         daemon: &Arc<dyn Daemon>,
         (id, worktree): (&SpaceId, Option<&WorktreeId>),
         operation: &str,
-    ) {
+    ) -> tokio::task::JoinHandle<()> {
         let (daemon, id, operation) = (daemon.clone(), id.clone(), operation.to_owned());
         let worktree = worktree.cloned();
         tokio::spawn(async move {
@@ -33,7 +34,7 @@ impl Spaces {
                     .tell_preparation_failure(&*daemon, prepared, &failure)
                     .await;
             }
-        });
+        })
     }
 
     pub(crate) async fn tell_preparation_failure(

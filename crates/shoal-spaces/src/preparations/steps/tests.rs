@@ -4,12 +4,14 @@ use shoal_daemon_base::operations::fake::{self, Fake};
 use shoal_protocol::protocol::operations::preparation::{
     PreparationAction, PreparationEvent, PreparationStep,
 };
-use shoal_protocol::protocol::operations::{Ended, OperationSpec, Outcome, Preparation};
+use shoal_protocol::protocol::operations::{Ended, Failure, OperationSpec, Outcome, Preparation};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::model::Workspace;
+use crate::notifications::AlertKind;
 use crate::preparations::operation::{self, Preparing};
 use crate::preparations::record::PreparationState;
+use crate::preparations::tests::launch;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
 
@@ -197,6 +199,119 @@ async fn a_cancelled_preparation_ends_failed_once_its_worker_is_lost() {
     assert!(message.contains("cancelled"), "{message}");
     assert_eq!(standing(&manager, &workspace), None);
     assert!(fake::try_take(&attempt(&operation, 2).unwrap()).is_none());
+}
+
+/// A preparation with an agent, at its setup, whose failure its coordinator
+/// would hear of, and the task that tells of it.
+async fn setting_up_with_an_agent(
+    manager: &Fixture,
+) -> (Workspace, String, Fake, tokio::task::JoinHandle<()>) {
+    let workspace = created(manager).await;
+    let steps = Preparation {
+        agent: launch(),
+        ..setup()
+    };
+    let operation = prepare(manager, &workspace, steps).await.unwrap();
+    let started = worker(manager, &operation, 1).await;
+    step(manager, &started, PreparationEvent::Begun).await;
+    let daemon = manager.daemon();
+    let told =
+        (manager.spaces).report_preparation_failure(&daemon, (&workspace.id, None), &operation);
+    (workspace, operation, started, told)
+}
+
+fn setup_failed(message: &str) -> PreparationEvent {
+    PreparationEvent::Failed {
+        step: PreparationStep::SetUp,
+        failure: Failure::SetupNotStarted {
+            message: message.to_owned(),
+        },
+    }
+}
+
+async fn preparation_alerts(manager: &Fixture) -> Vec<String> {
+    let notifications = manager.spaces.notifications.list(true, 100).await.unwrap();
+    (notifications.into_iter())
+        .filter(|notification| notification.kind == AlertKind::PreparationFailed)
+        .map(|notification| notification.message)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_report_during_a_removal_that_deletes_the_workspace_ends_it_removed_unannounced() {
+    let manager = Fixture::new().await;
+    let (workspace, operation, started, told) = setting_up_with_an_agent(&manager).await;
+    let removal = manager
+        .spaces
+        .space_removals
+        .reserve(&workspace.id)
+        .unwrap();
+    let reporting = (manager.spaces).step_preparation(
+        started.order.id.clone(),
+        setup_failed("the space is being removed"),
+    );
+    let removing = async {
+        let id = workspace.id.clone();
+        let deleting = manager
+            .store
+            .write(move |tx| shoal_store::test_support::seeds::forget_space(tx, &id));
+        deleting.await.unwrap();
+        drop(removal);
+    };
+    let (reported, ()) = tokio::join!(reporting, removing);
+    let refused = format!("{:#}", reported.unwrap_err());
+    assert!(refused.contains("carries out no preparation"), "{refused}");
+    started.exit(1);
+    let Ended::Failed(failure) = ended(&manager, &operation).await else {
+        panic!("the preparation of a removed workspace went on");
+    };
+    assert!(matches!(failure, Failure::Removed { .. }), "{failure:?}");
+    told.await.unwrap();
+    assert_eq!(preparation_alerts(&manager).await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_report_during_a_removal_that_gives_up_keeps_the_failure_and_its_alert() {
+    let manager = Fixture::new().await;
+    let (workspace, operation, started, told) = setting_up_with_an_agent(&manager).await;
+    let removal = manager
+        .spaces
+        .space_removals
+        .reserve(&workspace.id)
+        .unwrap();
+    let reporting = (manager.spaces).step_preparation(
+        started.order.id.clone(),
+        setup_failed("the space is being removed"),
+    );
+    let (deferring, ()) = tokio::join!(reporting, async { drop(removal) });
+    let deferring = deferring.unwrap();
+    assert!(
+        matches!(deferring, PreparationAction::Defer { .. }),
+        "{deferring:?}"
+    );
+    let deferred = PreparationEvent::Done {
+        step: PreparationStep::Defer,
+        agent: None,
+    };
+    step(&manager, &started, deferred).await;
+    started.exit(0);
+    let Ended::Failed(failure) = ended(&manager, &operation).await else {
+        panic!("the failed preparation succeeded");
+    };
+    assert!(
+        matches!(failure, Failure::SetupNotStarted { .. }),
+        "{failure:?}"
+    );
+    told.await.unwrap();
+    let alerts = preparation_alerts(&manager).await;
+    let [alert] = alerts.as_slice() else {
+        panic!("{alerts:?}");
+    };
+    let retry = format!(
+        "`shoal setup {}`",
+        shoal_selectors::Selector::from(workspace.number)
+    );
+    assert!(alert.contains(&retry), "{alert}");
 }
 
 #[tokio::test]

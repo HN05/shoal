@@ -21,6 +21,7 @@ pub struct Spec {
     pub queued: i64,
     pub deferred: bool,
     pub gone: bool,
+    pub removal: Removal,
     pub faults: i64,
 }
 
@@ -52,6 +53,16 @@ pub enum Ending {
     NotEnded,
     Prepared,
     Failed,
+    Removed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tag", content = "value")]
+pub enum Removal {
+    #[serde(rename = "NoRemoval")]
+    Nothing,
+    Reserved,
+    Deleted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

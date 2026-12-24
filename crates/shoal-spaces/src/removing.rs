@@ -26,7 +26,13 @@ impl Spaces {
 /// record what a reserved space refuses. Each reservation says whether it takes
 /// the spaces below, as a removal does and a conversion does not.
 #[derive(Clone, Default)]
-pub struct Removing(Arc<Mutex<HashMap<SpaceId, bool>>>);
+pub struct Removing(Arc<Reservations>);
+
+#[derive(Default)]
+struct Reservations {
+    held: Mutex<HashMap<SpaceId, bool>>,
+    ended: tokio::sync::Notify,
+}
 
 impl Removing {
     pub fn reserve(&self, id: &SpaceId) -> Result<Reservation<'_>> {
@@ -54,8 +60,23 @@ impl Removing {
         self.lock().contains_key(id)
     }
 
-    pub fn takes_below(&self, id: &SpaceId) -> bool {
+    /// Whether a removal, rather than a conversion, reserves the space.
+    pub fn removes(&self, id: &SpaceId) -> bool {
         self.lock().get(id).copied().unwrap_or(false)
+    }
+
+    /// Returns once no removal reserves the space, as once it deleted the space
+    /// or gave up.
+    pub async fn settled(&self, id: &SpaceId) {
+        loop {
+            let ended = self.0.ended.notified();
+            tokio::pin!(ended);
+            ended.as_mut().enable();
+            if !self.removes(id) {
+                return;
+            }
+            ended.await;
+        }
     }
 
     /// A reservation precedes the removal's next read on the store's one
@@ -66,7 +87,7 @@ impl Removing {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<SpaceId, bool>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -78,6 +99,7 @@ pub struct Reservation<'a> {
 impl Drop for Reservation<'_> {
     fn drop(&mut self) {
         self.removing.lock().remove(&self.id);
+        self.removing.0.ended.notify_waiters();
     }
 }
 

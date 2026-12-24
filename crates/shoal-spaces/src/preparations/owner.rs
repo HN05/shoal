@@ -20,13 +20,15 @@ pub(super) struct PreparationOwner {
 
 impl PreparationOwner {
     /// A queuing the lost worker finished ends the operation with the agent
-    /// while it still waits in the queue.
+    /// while it still waits in the queue. Recovery waits for a removal that
+    /// reserves the workspace, as a report does.
     async fn recover_from(&self, lost: Binding) -> Result<Recovery> {
         let (daemon, spaces) = (&*self.daemon, self.daemon.spaces());
+        spaces.space_removals.settled(&self.workspace).await;
         let agent_taken = (spaces.workspace_agent_taken(daemon, &self.workspace)).await;
-        let (id, binding) = (self.id, lost.clone());
+        let (id, workspace, binding) = (self.id, self.workspace.clone(), lost.clone());
         let recovered = (spaces.store)
-            .write(move |tx| operation::recover(tx, id, &binding, agent_taken))
+            .write(move |tx| operation::recover(tx, (id, &workspace), &binding, agent_taken))
             .await?;
         let ending = match recovered {
             Recovered::Repeats => return Ok(Recovery::Resume),

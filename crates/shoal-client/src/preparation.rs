@@ -297,13 +297,17 @@ impl<'d, D: Daemon> Preparing<'d, D> {
     }
 
     /// The next step or line its processes wrote, or how it ended. Cancelling
-    /// it, as `tokio::select!` does, loses nothing.
+    /// it, as `tokio::select!` does, loses nothing. A removal of the workspace
+    /// fails it, since nothing is left to prepare.
     pub async fn next(&mut self) -> Result<Followed<Result<Prepared, Unprepared>>> {
         if self.failed.is_none() {
             match self.following.next().await? {
                 Followed::Event(event) => return Ok(Followed::Event(event)),
                 Followed::Ended(Ended::Succeeded(outcome)) => {
                     return Ok(Followed::Ended(Ok(Prepared::try_from(*outcome)?)));
+                }
+                Followed::Ended(Ended::Failed(Failure::Removed { .. })) => {
+                    return Err(removed(&self.workspace));
                 }
                 Followed::Ended(Ended::Failed(failure)) => self.failed = Some(failure),
             }
@@ -335,6 +339,17 @@ impl<'d, D: Daemon> Preparing<'d, D> {
             failure,
         })
     }
+}
+
+fn removed(workspace: &Workspace) -> anyhow::Error {
+    shoal_protocol::protocol::RemoteError {
+        code: shoal_protocol::protocol::ErrorCode::NotFound,
+        message: format!(
+            "{} was removed before its preparation finished",
+            workspace.name
+        ),
+    }
+    .into()
 }
 
 #[derive(Debug)]

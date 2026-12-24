@@ -84,6 +84,11 @@ and exit nonzero with setup output on stderr.
 * Use `shoal queue cancel 3` to cancel the waiting launch. Otherwise the
   agent keeps its task and permissions and starts once preparation succeeds.
 
+Removing a workspace during preparation ends the preparation. A command
+waiting for it exits nonzero, saying the workspace was removed, and the
+coordinator gets no `preparation_failed` alert. When the removal fails and
+keeps the workspace, a failed step is reported as above.
+
 ### Skip setup
 
 `--skip-setup` on `shoal start` and `shoal worktree add` creates a worktree without

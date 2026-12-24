@@ -27,6 +27,16 @@ hook succeeds. This lets [a retry](../reference/setup.md#failed-setup)
 reuse the original task and permissions. Resuming an agent cannot repair
 setup.
 
+A removal that begins during preparation decides whether the preparation
+goes on. Its reservation can still be refused, and a failed removal keeps the
+workspace. So a step's report, and the recovery of a lost worker, wait while
+a removal reserves the workspace. A removal that deletes the workspace deletes
+the preparation's record with it, and the preparation ends as removed. Nothing
+is left to repair, and the space's number may soon name another space, so
+the coordinator gets no alert and the waiting caller gets no recovery
+commands. A removal that gives up leaves the report to the usual decision, so
+a real failure keeps its alert and recovery steps.
+
 ## Hooks
 
 Hooks run as the user outside tracked setup. Resolve an executable path

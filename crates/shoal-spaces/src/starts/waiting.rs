@@ -203,7 +203,9 @@ impl Spaces {
             (self.start_operation(daemon, spec, env, &caller).await).map(Some)
         };
         match released.await {
-            Ok(Some(operation)) => self.report_preparation_failure(daemon, (id, None), &operation),
+            Ok(Some(operation)) => {
+                self.report_preparation_failure(daemon, (id, None), &operation);
+            }
             Ok(None) => {}
             Err(error) => {
                 let message = format!("{error:#}");

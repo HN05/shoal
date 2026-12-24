@@ -15,7 +15,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 16] {
+pub fn actions() -> [(&'static str, Action<Code>); 19] {
     [
         ("init", init),
         ("begin", begin),
@@ -27,6 +27,9 @@ pub fn actions() -> [(&'static str, Action<Code>); 16] {
         ("agentDeferred", agent_deferred),
         ("stepFails", step_fails),
         ("workspaceGoes", workspace_goes),
+        ("removalReserves", removal_reserves),
+        ("removalGivesUp", removal_gives_up),
+        ("removalDeletes", removal_deletes),
         ("reportArrives", report_arrives),
         ("staleReportArrives", stale_report_arrives),
         ("cancel", cancel),
@@ -52,6 +55,7 @@ pub struct Code {
     queued: i64,
     deferred: bool,
     gone: bool,
+    removal: spec::Removal,
     faults: i64,
 }
 
@@ -72,6 +76,7 @@ impl Default for Code {
             queued: 0,
             deferred: false,
             gone: false,
+            removal: spec::Removal::Nothing,
             faults: 0,
         }
     }
@@ -212,7 +217,7 @@ fn agent_deferred(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn step_fails(code: &mut Code, _: &Picks) -> Result<()> {
-    if !code.gone {
+    if !code.gone && code.removal == spec::Removal::Nothing {
         code.faults -= 1;
     }
     code.failed("it broke")
@@ -224,7 +229,42 @@ fn workspace_goes(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
+fn removal_reserves(code: &mut Code, _: &Picks) -> Result<()> {
+    code.faults -= 1;
+    code.removal = spec::Removal::Reserved;
+    Ok(())
+}
+
+fn removal_gives_up(code: &mut Code, _: &Picks) -> Result<()> {
+    code.removal = spec::Removal::Nothing;
+    Ok(())
+}
+
+/// The preparation's record goes with the space's, so the worker's next report
+/// is refused and its recovery finds neither record.
+fn removal_deletes(code: &mut Code, _: &Picks) -> Result<()> {
+    code.removal = spec::Removal::Deleted;
+    if code.state.take().is_some() {
+        let failure = decide::unrecorded("preparation/1", false);
+        code.ending = Some(Ending::Failed(failure));
+    }
+    code.working = false;
+    code.report = None;
+    Ok(())
+}
+
+/// Waits for a removal that reserves the workspace, as `step_preparation`
+/// and the recovery of a lost worker do.
+fn waits_for_no_removal(code: &Code) -> Result<()> {
+    ensure!(
+        code.removal != spec::Removal::Reserved,
+        "the preparation decided while a removal reserved its workspace"
+    );
+    Ok(())
+}
+
 fn report_arrives(code: &mut Code, _: &Picks) -> Result<()> {
+    waits_for_no_removal(code)?;
     let (_, event) = code.report.take().context("no report to deliver")?;
     let worker = code.record.worker.as_deref().unwrap_or_default();
     ensure!(
@@ -254,6 +294,9 @@ fn cancel(code: &mut Code, _: &Picks) -> Result<()> {
 
 fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
     code.faults -= 1;
+    if code.removal == spec::Removal::Reserved {
+        code.removal = spec::Removal::Nothing;
+    }
     if code.working {
         code.leave_worker();
     }
@@ -268,6 +311,7 @@ fn worker_lost(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn worker_replaced(code: &mut Code, _: &Picks) -> Result<()> {
+    waits_for_no_removal(code)?;
     let agent_taken = code.agent_taken();
     code.recover(&Event::Lost { agent_taken })
 }
@@ -293,6 +337,7 @@ fn observe(code: &Code) -> Spec {
         ending: match &code.ending {
             None => spec::Ending::NotEnded,
             Some(Ending::Prepared) => spec::Ending::Prepared,
+            Some(Ending::Failed(Failure::Removed { .. })) => spec::Ending::Removed,
             Some(Ending::Failed(_)) => spec::Ending::Failed,
         },
         working: code.working,
@@ -306,6 +351,7 @@ fn observe(code: &Code) -> Spec {
         queued: code.queued,
         deferred: code.deferred,
         gone: code.gone,
+        removal: code.removal,
         faults: code.faults,
     }
 }

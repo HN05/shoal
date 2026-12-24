@@ -4,7 +4,6 @@ use shoal_daemon_base::operations::supervision::{Binding, worker_id};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::executions::ExecutionKind;
-use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
 use shoal_protocol::state::{SpaceOperationKind, WorkspaceState};
 use shoal_store::operation_kinds;
@@ -246,6 +245,12 @@ pub(super) fn replace(
     SpaceOperations::rewrite(tx, id, SpaceOperation::Preparation(Box::new(record)))
 }
 
+pub(super) fn workspace_of_worker(state: &State, worker: &str) -> Result<Option<SpaceId>> {
+    let mut preparations = all(state)?.into_iter();
+    let carrying = preparations.find(|preparing| decide::carries(&preparing.record, worker));
+    Ok(carrying.map(|preparing| preparing.workspace))
+}
+
 /// Refuses a worker no preparation records as its current one, such as one a
 /// replacement took over from or one an earlier daemon run started.
 pub(super) fn report(tx: &Write<'_>, worker: &str, event: &PreparationEvent) -> Result<Reported> {
@@ -276,15 +281,14 @@ pub(super) fn report(tx: &Write<'_>, worker: &str, event: &PreparationEvent) -> 
 
 pub(super) fn recover(
     tx: &Write<'_>,
-    id: OperationId,
+    (id, workspace): (OperationId, &SpaceId),
     lost: &Binding,
     agent_taken: bool,
 ) -> Result<Recovered> {
     if recorded(&tx.state(), id)?.is_none() {
-        let message = format!("preparation {id} ended without its worker");
-        return Ok(Recovered::Ended(Ending::Failed(Failure::Failed {
-            message,
-        })));
+        let space_recorded = shoal_store::spaces::facts(&tx.state(), workspace).is_some();
+        let failure = decide::unrecorded(id, space_recorded);
+        return Ok(Recovered::Ended(Ending::Failed(failure)));
     }
     let preparing = bound(&tx.state(), id, lost)?;
     let (decision, applied) = change(tx, &preparing, &Event::Lost { agent_taken })?;

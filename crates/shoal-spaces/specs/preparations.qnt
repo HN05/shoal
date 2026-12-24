@@ -10,7 +10,9 @@ module preparations {
     | Queuing
     | Deferring
 
-  type Ending = NotEnded | Prepared | Failed
+  type Ending = NotEnded | Prepared | Failed | Removed
+
+  type Removal = NoRemoval | Reserved | Deleted
 
   type Plan = {
     setup: bool,
@@ -41,6 +43,7 @@ module preparations {
   var queued: int
   var deferred: bool
   var gone: bool
+  var removal: Removal
 
   var faults: int
 
@@ -62,6 +65,7 @@ module preparations {
     queued' = 0,
     deferred' = false,
     gone' = false,
+    removal' = NoRemoval,
     faults' = 0,
   }
 
@@ -104,6 +108,7 @@ module preparations {
     queued' = 0,
     deferred' = false,
     gone' = false,
+    removal' = NoRemoval,
     faults' = 3,
   }
 
@@ -134,6 +139,7 @@ module preparations {
     unchangedRecord,
     working' = working,
     gone' = gone,
+    removal' = removal,
     faults' = faults,
     world,
   }
@@ -223,14 +229,15 @@ module preparations {
 
   action stepFails = all {
     mayReportStep,
-    faults > 0 or gone,
-    faults' = if (gone) faults else faults - 1,
+    faults > 0 or gone or removal != NoRemoval,
+    faults' = if (gone or removal != NoRemoval) faults else faults - 1,
     report' = StepFailed,
     reportedAt' = recorded,
     stale' = stale,
     unchangedRecord,
     working' = working,
     gone' = gone,
+    removal' = removal,
     unchangedWorld,
   }
 
@@ -240,11 +247,62 @@ module preparations {
     faults > 0,
     faults' = faults - 1,
     gone' = true,
+    removal' = removal,
     unchangedRecord,
     working' = working,
     report' = report,
     reportedAt' = reportedAt,
     stale' = stale,
+    unchangedWorld,
+  }
+
+  // Models `reserve_space`, which a removal's later checks can still refuse.
+  action removalReserves = all {
+    recorded != NoPreparation,
+    removal == NoRemoval,
+    faults > 0,
+    faults' = faults - 1,
+    removal' = Reserved,
+    unchangedRecord,
+    working' = working,
+    report' = report,
+    reportedAt' = reportedAt,
+    stale' = stale,
+    gone' = gone,
+    unchangedWorld,
+  }
+
+  action removalGivesUp = all {
+    removal == Reserved,
+    removal' = NoRemoval,
+    unchangedRecord,
+    working' = working,
+    report' = report,
+    reportedAt' = reportedAt,
+    stale' = stale,
+    gone' = gone,
+    faults' = faults,
+    unchangedWorld,
+  }
+
+  // The preparation's record goes with the space's. Its worker's next report
+  // is refused, and the recovery of the worker, models `decide::unrecorded`,
+  // ends the preparation.
+  action removalDeletes = all {
+    removal == Reserved,
+    removal' = Deleted,
+    recorded' = NoPreparation,
+    ending' = if (recorded != NoPreparation) Removed else ending,
+    working' = false,
+    report' = NoReport,
+    reportedAt' = NoPreparation,
+    stale' = stale,
+    plan' = plan,
+    cancelled' = cancelled,
+    failure' = failure,
+    resumed' = resumed,
+    gone' = gone,
+    faults' = faults,
     unchangedWorld,
   }
 
@@ -307,6 +365,7 @@ module preparations {
       else nextAfter(recorded, report, plan, cancelled, pending, ready)
     all {
       working,
+      removal != Reserved,
       report != NoReport,
       report == Began or reportedAt == recorded,
       recorded' = decided._1,
@@ -320,6 +379,7 @@ module preparations {
       cancelled' = cancelled,
       resumed' = resumed,
       gone' = gone,
+      removal' = removal,
       faults' = faults,
       unchangedWorld,
     }
@@ -334,6 +394,7 @@ module preparations {
     report' = report,
     reportedAt' = reportedAt,
     gone' = gone,
+    removal' = removal,
     faults' = faults,
     unchangedWorld,
   }
@@ -370,12 +431,13 @@ module preparations {
     }
   }
 
-  // Models `cancel_preparation`.
+  // Models `cancel_preparation`, which waits for no removal.
   action cancel = all {
     recorded != NoPreparation,
     faults > 0,
     faults' = faults - 1,
     stale' = stale,
+    removal' = removal,
     if (gone) endsGone else all {
       cancelled' = (cancelled or (recorded != Queuing and recorded != Deferring)),
       recorded' = recorded,
@@ -397,6 +459,8 @@ module preparations {
     faults > 0,
     faults' = faults - 1,
     stale' = if (working) report else stale,
+    // The removal goes with the daemon, which recovers it on its own.
+    removal' = if (removal == Reserved) NoRemoval else removal,
     if (gone) endsGone else recoversAs(true),
   }
 
@@ -411,6 +475,7 @@ module preparations {
     reportedAt' = NoPreparation,
     unchangedRecord,
     gone' = gone,
+    removal' = removal,
     unchangedWorld,
   }
 
@@ -418,8 +483,10 @@ module preparations {
   action workerReplaced = all {
     recorded != NoPreparation,
     not(working),
+    removal != Reserved,
     faults' = faults,
     stale' = stale,
+    removal' = removal,
     if (gone) endsGone else recoversAs(resumed),
   }
 
@@ -433,6 +500,9 @@ module preparations {
     agentDeferred,
     stepFails,
     workspaceGoes,
+    removalReserves,
+    removalGivesUp,
+    removalDeletes,
     reportArrives,
     staleReportArrives,
     cancel,
@@ -472,6 +542,10 @@ module preparations {
   val aReportIsOfTheCurrentStep =
     (report == Did or report == StepFailed) implies reportedAt == recorded
 
+  val onlyADeletingRemovalEndsAsRemoved = ending == Removed implies removal == Deleted
+
+  val aDeletedWorkspaceHasNoPreparation = removal == Deleted implies recorded == NoPreparation
+
   val invariants = and {
     oneAgent,
     aRecordedCancelQueuesNothing,
@@ -482,6 +556,8 @@ module preparations {
     anEndedPreparationHasNoWorker,
     aLostWorkerHoldsNoReport,
     aReportIsOfTheCurrentStep,
+    onlyADeletingRemovalEndsAsRemoved,
+    aDeletedWorkspaceHasNoPreparation,
   }
 
   val everyStep = { setup: true, links: true, hook: true, queues: true, waits: false }
@@ -597,4 +673,25 @@ module preparations {
       .then(stepFails)
       .then(reportArrives)
       .expect(ending == Failed and not(working) and queued == 0 and invariants)
+
+  run aRemovalThatDeletesTheWorkspaceEndsItsPreparationTest =
+    init
+      .then(beginWith(everyStep, false, false))
+      .then(reportArrives)
+      .expect(recorded == SettingUp)
+      .then(removalReserves)
+      .then(stepFails)
+      .then(removalDeletes)
+      .expect(ending == Removed and not(deferred) and not(working) and queued == 0 and invariants)
+
+  run aRemovalThatGivesUpLeavesTheFailureToItsDecisionTest =
+    init
+      .then(beginWith(everyStep, false, false))
+      .then(reportArrives)
+      .expect(recorded == SettingUp)
+      .then(removalReserves)
+      .then(stepFails)
+      .then(removalGivesUp)
+      .then(reportArrives)
+      .expect(recorded == Deferring and failure and invariants)
 }

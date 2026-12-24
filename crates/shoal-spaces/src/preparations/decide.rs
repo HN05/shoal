@@ -298,6 +298,19 @@ pub fn action(state: PreparationState, record: &PreparationRecord) -> Result<Pre
     })
 }
 
+/// A preparation's record goes with its space's, so the preparation of a space
+/// no longer recorded ended with that space's removal.
+pub fn unrecorded(preparation: impl std::fmt::Display, space_recorded: bool) -> Failure {
+    match space_recorded {
+        true => Failure::Failed {
+            message: format!("preparation {preparation} ended without its worker"),
+        },
+        false => Failure::Removed {
+            message: "the workspace was removed before its preparation finished".to_owned(),
+        },
+    }
+}
+
 fn cancellation() -> Failure {
     Failure::Failed {
         message: "the operation was cancelled".to_owned(),

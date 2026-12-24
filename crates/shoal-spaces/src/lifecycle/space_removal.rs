@@ -305,7 +305,7 @@ impl Spaces {
     }
 
     fn taken_by_removal(&self, id: &SpaceId, below: bool) -> Vec<SpaceId> {
-        let removing = |id: &SpaceId| self.space_removals.takes_below(id);
+        let removing = |id: &SpaceId| self.space_removals.removes(id);
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 

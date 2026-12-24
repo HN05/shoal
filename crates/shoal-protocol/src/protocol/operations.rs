@@ -727,6 +727,11 @@ pub enum Failure {
     SetupUnverified {
         exit_code: i32,
     },
+    /// A removal took the workspace while it was being prepared, so nothing
+    /// is left to retry.
+    Removed {
+        message: String,
+    },
     /// The post-setup hook failed; the ready workspace is kept.
     HookFailed {
         message: String,
@@ -759,6 +764,7 @@ impl Failure {
             Self::WorktreeFailed { message }
             | Self::SetupFailed { message }
             | Self::SetupNotStarted { message }
+            | Self::Removed { message }
             | Self::HookFailed { message }
             | Self::PushFailed { message }
             | Self::Refused { message, .. }
@@ -774,6 +780,7 @@ impl Failure {
             | Self::SetupFailed { .. }
             | Self::SetupNotStarted { .. }
             | Self::SetupUnverified { .. } => ErrorCode::SetupFailed,
+            Self::Removed { .. } => ErrorCode::NotFound,
             Self::HookFailed { .. } => ErrorCode::HookFailed,
             Self::PushFailed { .. } => ErrorCode::PushFailed,
             Self::Approval { request } if request.status == DecisionStatus::Denied => {
