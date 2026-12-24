@@ -20,7 +20,8 @@ SIMULATION = ["--max-steps", "80", "--max-samples", "20000"]
 # of it.
 TOKEN = re.compile(r'"[^"]*"|//[^\n]*|/\*.*?\*/|\w+|\S', re.DOTALL)
 # The workflow pins the CI image and so Quint's version.
-CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py", "scripts/spec_traces.py")
+CHECK_INPUTS = (".forgejo/workflows/ci.yml", "scripts/check_specs.py", "scripts/spec_traces.py",
+                "scripts/quint_traces.py")
 
 
 def quint_files():

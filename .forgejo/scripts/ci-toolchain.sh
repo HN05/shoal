@@ -136,12 +136,12 @@ ci_install_quint() {
   fi
   # Quint's CLI names Node in its shebang; the wrapper runs it under Bun.
   # Bun's own bin/quint links to the CLI, which writing through it would
-  # overwrite.
-  mkdir -p "$ci_quint/wrapper"
-  printf '#!/bin/sh\nQUINT_HOME=%s exec %s %s "$@"\n' \
-    "'${ci_evaluator%/*}'" "'$ci_bun/bun'" "'$ci_quint_cli'" > "$ci_quint/wrapper/quint"
-  chmod +x "$ci_quint/wrapper/quint"
-  export PATH="$ci_quint/wrapper:$PATH"
+  # overwrite. scripts/quint_traces.py runs it with a QUINT_HOME of its own.
+  mkdir -p "$ci_quint/launcher"
+  printf '#!/bin/sh\nexec %s %s "$@"\n' \
+    "'$ci_bun/bun'" "'$ci_quint_cli'" > "$ci_quint/launcher/quint"
+  chmod +x "$ci_quint/launcher/quint"
+  export QUINT_HOME="${ci_evaluator%/*}" PATH="$ci_quint/launcher:$PATH"
 }
 
 # macOS has no flock(1).

@@ -13,6 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
 from affected_packages import Workspace, cargo_metadata
+from cargo_test_binaries import built_binaries, cargo_env
+import quint_traces
 
 # The most steps a trace takes, as many as the spec job's simulation.
 STEPS = 80
@@ -21,6 +23,8 @@ UNSTABLE_META = ("description", "timestamp")
 # that replays the traces in the directory REPLAY_TRACES names.
 FRESH_TEST = "tests::fresh_traces_replay"
 REPLAY_TRACES = "SHOAL_REPLAY_TRACES"
+# The traces a test process replays, one after another.
+SHARD = 8
 
 
 def corpus(spec):
@@ -58,21 +62,11 @@ def normalized(text):
     return f'{head[:-1]},"states":[\n{lines}\n]}}\n'
 
 
-def write(spec, seed, directory):
-    out = Path(directory) / trace_name(seed)
-    command = ["quint", "run", str(spec), "--mbt", "--backend", "rust",
-               "--max-steps", str(STEPS), "--max-samples", "1", "--n-traces", "1",
-               "--seed", str(seed), "--out-itf", str(out)]
-    ran = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if ran.returncode != 0 or not out.exists():
-        raise RuntimeError(f"{' '.join(command)} failed:\n{ran.stdout}")
-    out.write_text(normalized(out.read_text()))
-
-
 def write_all(spec, chosen, directory):
     Path(directory).mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor() as pool:
-        list(pool.map(lambda seed: write(spec, seed, directory), chosen))
+    with tempfile.TemporaryDirectory() as raw:
+        for seed, path in zip(chosen, quint_traces.write(spec, chosen, STEPS, raw)):
+            (Path(directory) / trace_name(seed)).write_text(normalized(path.read_text()))
 
 
 def stale(spec):
@@ -94,22 +88,78 @@ def replayed_specs():
                   for directory in Path("crates").glob("*/specs/traces/*") if directory.is_dir())
 
 
-def replay_fresh(spec, package, count):
-    """Whether *count* traces of random seeds of *spec* replay with *package*'s
-    fresh-trace test."""
-    chosen = [random.randrange(1, 2**31) for _ in range(count)]
-    print(f"{spec}: seeds {' '.join(map(str, chosen))}", flush=True)
-    with tempfile.TemporaryDirectory() as directory:
-        write_all(spec, chosen, directory)
-        test = f"specs::{Path(spec).stem}::{FRESH_TEST}"
-        command = ["cargo", "test", "--locked", "-p", package, "--lib", "--",
-                   "--ignored", "--exact", test]
-        replayed = subprocess.run(command, env={**os.environ, REPLAY_TRACES: directory})
-    if replayed.returncode != 0:
-        print(f"::error file={spec}::a fresh trace of {spec} does not replay; the failure "
-              f"names its seed, and `python3 scripts/spec_traces.py corpus {spec} --seed "
-              "<seed>` adds it to the corpus", file=sys.stderr)
-    return replayed.returncode == 0
+def test_binaries(packages):
+    """The library test binary of each of *packages*, by the package's
+    directory. One build of them all compiles their shared dependencies once,
+    where a build per package compiles them anew for each set of features."""
+    command = ["cargo", "test", "--locked", "--lib", "--no-run",
+               "--message-format", "json-render-diagnostics",
+               *(argument for package in packages for argument in ("-p", package))]
+    built = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True)
+    return {directory: executable
+            for _, executable, directory in built_binaries(built.stdout.splitlines())}
+
+
+def shards(chosen):
+    return [chosen[start:start + SHARD] for start in range(0, len(chosen), SHARD)]
+
+
+def write_shards(spec, count, directory):
+    """Write *count* traces of random seeds of *spec* and return the directory
+    of each shard."""
+    chosen = random.sample(range(1, 2**31), count)
+    written = Path(directory) / "all"
+    write_all(spec, chosen, written)
+    directories = []
+    for index, shard in enumerate(shards(chosen)):
+        target = Path(directory) / str(index)
+        target.mkdir()
+        for seed in shard:
+            (written / trace_name(seed)).rename(target / trace_name(seed))
+        directories.append(target)
+    return directories
+
+
+def replay(spec, binary, traces):
+    """(passed, output) of the fresh-trace test of *spec* in *binary* on the
+    directory *traces*."""
+    package = Path(spec).resolve().parent.parent
+    ran = subprocess.run(
+        [binary, "--ignored", "--exact", f"specs::{Path(spec).stem}::{FRESH_TEST}"], cwd=package,
+        env={**cargo_env(), "CARGO_MANIFEST_DIR": str(package), REPLAY_TRACES: str(traces)},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # A filter that matches no test passes.
+    return ran.returncode == 0 and "1 passed" in ran.stdout, ran.stdout
+
+
+def replay_fresh(specs, owner, count):
+    """Replay *count* traces of random seeds of each of *specs* with the
+    fresh-trace test of its package, and return the specs that fail."""
+    failed = []
+    with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(os.cpu_count()) as pool:
+        written = {spec: pool.submit(write_shards, spec, count, make(directory, index))
+                   for index, spec in enumerate(specs)}
+        built = test_binaries(sorted({owner(spec) for spec in specs}))
+        replays = {spec: [pool.submit(replay, spec, binary_of(spec, built), traces)
+                          for traces in shard.result()]
+                   for spec, shard in written.items()}
+        for spec, shard in replays.items():
+            failures = [output for passed, output in (ran.result() for ran in shard) if not passed]
+            print(f"{spec}: {count} traces, {len(failures)} of {len(shard)} shards fail", flush=True)
+            if failures:
+                print("\n".join(failures), flush=True)
+                failed.append(spec)
+    return failed
+
+
+def make(directory, index):
+    made = Path(directory) / str(index)
+    made.mkdir()
+    return made
+
+
+def binary_of(spec, built):
+    return built[str(Path(spec).resolve().parent.parent)]
 
 
 def main():
@@ -133,9 +183,12 @@ def main():
         write_all(arguments.spec, chosen, directory)
         return
     workspace = Workspace.from_metadata(cargo_metadata())
-    results = [replay_fresh(spec, workspace.owner(spec), arguments.count)
-               for spec in replayed_specs()]
-    if not all(results):
+    failed = replay_fresh(replayed_specs(), workspace.owner, arguments.count)
+    for spec in failed:
+        print(f"::error file={spec}::a fresh trace of {spec} does not replay; the failure "
+              f"names its seed, and `python3 scripts/spec_traces.py corpus {spec} --seed "
+              "<seed>` adds it to the corpus", file=sys.stderr)
+    if failed:
         sys.exit(1)
 
 

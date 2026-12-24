@@ -1,6 +1,8 @@
 import json
+import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import spec_traces as traces
@@ -40,6 +42,32 @@ class SpecTracesTests(unittest.TestCase):
                 Path(directory, traces.trace_name(seed)).write_text("{}")
             Path(directory, "notes.txt").write_text("")
             self.assertEqual(traces.seeds(directory), [3, 7, 12])
+
+    def test_the_shards_hold_every_seed_once(self):
+        chosen = list(range(traces.SHARD * 2 + 1))
+        shards = traces.shards(chosen)
+        self.assertEqual([len(shard) for shard in shards], [traces.SHARD, traces.SHARD, 1])
+        self.assertEqual(sum(shards, []), chosen)
+
+    def test_a_replay_gets_the_variables_cargo_test_sets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory, "prints-environment")
+            binary.write_text("#!/bin/sh\necho 1 passed; env\n")
+            binary.chmod(0o755)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("RUST_MIN_STACK", None)
+                _, printed = traces.replay("specs/a.qnt", str(binary), directory)
+        self.assertIn("RUST_MIN_STACK=8388608", printed.splitlines())
+        self.assertIn(f"{traces.REPLAY_TRACES}={directory}", printed.splitlines())
+
+    def test_a_filter_that_matches_no_test_fails_the_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for count, passes in ((1, True), (0, False)):
+                binary = Path(directory, f"runs-{count}")
+                binary.write_text(f"#!/bin/sh\necho 'test result: ok. {count} passed; 0 failed'\n")
+                binary.chmod(0o755)
+                with self.subTest(count=count):
+                    self.assertEqual(traces.replay("specs/a.qnt", str(binary), directory)[0], passes)
 
 
 if __name__ == "__main__":

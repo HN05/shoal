@@ -362,6 +362,8 @@ jobs:
       - name: Check the specs
         env:
           BASE: ${{ steps.checkout.outputs.base }}
+          # Where the image keeps Quint's evaluator.
+          QUINT_HOME: /usr/local/share/quint
         run: python3 scripts/check_specs.py --base "$BASE"
 
   spec-fresh:

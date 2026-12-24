@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import cargo_test_binaries
 import profile_tests
 
 
@@ -18,7 +19,7 @@ class ConfigEnvTests(unittest.TestCase):
     def test_reads_the_env_table_and_lets_set_variables_win(self):
         config = '\n'.join(['[build]', 'jobs = "4"', '[env]', '# A comment.',
                             'RUST_MIN_STACK = "8388608"', 'FLAGS = "-DA=0"'])
-        env = profile_tests.config_env(config, {"FLAGS": "", "HOME": "/home"})
+        env = cargo_test_binaries.config_env(config, {"FLAGS": "", "HOME": "/home"})
         self.assertEqual(env, {"RUST_MIN_STACK": "8388608", "FLAGS": "", "HOME": "/home"})
 
 
@@ -29,7 +30,7 @@ class BuiltBinariesTests(unittest.TestCase):
                  artifact("macros", "proc-macro", "/t/macros-3"),
                  artifact("shoal", "bin", "/t/shoal", test=False),
                  json.dumps({"reason": "build-finished", "success": True})]
-        self.assertEqual(profile_tests.built_binaries(lines), [
+        self.assertEqual(cargo_test_binaries.built_binaries(lines), [
             ("shoal (lib)", "/t/shoal-1", "/repo/shoal"),
             ("workspaces", "/t/workspaces-2", "/repo/workspaces"),
         ])
