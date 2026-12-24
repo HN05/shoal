@@ -10,7 +10,7 @@ const READERS: usize = 4;
 
 pub(super) struct Readers {
     path: PathBuf,
-    idle: Mutex<Vec<Connection>>,
+    idle: Arc<Mutex<Vec<Connection>>>,
     permits: Arc<Semaphore>,
 }
 
@@ -18,7 +18,7 @@ impl Readers {
     pub(super) fn new(path: PathBuf) -> Self {
         Self {
             path,
-            idle: Mutex::default(),
+            idle: Arc::default(),
             permits: Arc::new(Semaphore::new(READERS)),
         }
     }
@@ -32,31 +32,30 @@ impl Readers {
         let queued = Instant::now();
         let permit =
             (self.permits.clone().acquire_owned().await).context("the store is shut down")?;
-        let idle = self.idle.lock().unwrap().pop();
-        let path = self.path.clone();
+        let (idle, path) = (self.idle.clone(), self.path.clone());
         let ran = tokio::task::spawn_blocking(move || {
+            // Dropped last, so whoever takes every permit finds each
+            // connection idle or closed.
             let _permit = permit;
             let started = Instant::now();
-            let (connection, result) = read_on(idle, &path, operation);
+            let kept = idle.lock().unwrap().pop();
+            let (connection, result) = read_on(kept, &path, operation);
+            idle.lock().unwrap().extend(connection);
             let timing = worker::Timing {
                 queue: started - queued,
                 run: started.elapsed(),
             };
-            (connection, result, timing)
+            (result, timing)
         });
-        let (connection, result, timing) = ran.await.context("a store reader failed")?;
-        if let Some(db) = connection
-            && !self.permits.is_closed()
-        {
-            self.idle.lock().unwrap().push(db);
-        }
-        Ok((result, timing))
+        ran.await.context("a store reader failed")
     }
 
-    /// A read that runs closes its own connection once it ends.
-    pub(super) fn close(&self) {
+    /// Waits for the reads that were admitted, then closes their connections.
+    pub(super) async fn close(&self) {
+        let every = self.permits.acquire_many(READERS as u32).await;
         self.permits.close();
         self.idle.lock().unwrap().clear();
+        drop(every);
     }
 }
 

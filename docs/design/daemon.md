@@ -187,11 +187,16 @@ Return a binding committed during cancellation to the owner before launch.
 ## Store
 
 SQLite runs in WAL mode with `unix-excl`. One blocking thread serializes
-writes. SQLite's locks let every connection of one process in, so a store
-holds a lock on a file beside the database and refuses a database that
-another live store holds, in the same process too: the second store's
-commits would leave the first one's records behind its log. Query-only connections keep reads from becoming writes. A full
-store wakes the disk monitor without requiring another successful write.
+writes on its own connection. Up to four reads run beside it on query-only
+connections, which keep reads from becoming writes, so a write that waits
+for the disk holds up no read. A full store wakes the disk monitor without
+requiring another successful write. Shutdown waits for every connection to
+close.
+
+SQLite's locks let every connection of one process in, so a store holds a
+lock on a file beside the database and refuses a database that another live
+store holds, in the same process too: the second store's commits would leave
+the first one's records behind its log.
 
 A commit waits for no sync (`synchronous=NORMAL`). Only a checkpoint syncs,
 on the commit that brings the log to 1000 pages. A daemon crash loses no
@@ -367,7 +372,9 @@ Choose the read that keeps the inputs consistent.
 - For records alone, `Store::state` returns a shared immutable version
   without queuing. Hold that version for the entire read.
 - For records and history together, use `Store::read`. Its `Read` pairs
-  a query-only transaction with the corresponding record version.
+  a query-only transaction with the corresponding record version. A commit
+  reaches SQLite before its records are published. A read that meets one in
+  between runs on the store thread instead, behind the write.
 - Inside a write, `Write::read` includes changes made so far.
 
 ### Writes
@@ -379,6 +386,8 @@ no state entry.
 
 Commit before publishing the new version and sequence. Publish before
 replying so a subsequent read sees the write. A rollback publishes nothing.
+A read sees no write that still waits in the queue, except one from
+`Store::try_queue_write`, which nothing waits for.
 
 ### Invariants
 

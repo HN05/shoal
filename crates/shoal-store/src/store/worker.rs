@@ -229,8 +229,7 @@ fn execute_operation<T>(
     result
 }
 
-/// It runs after every write queued before it, so it reads what each of them
-/// committed.
+/// It runs after every write queued before it published its records.
 fn execute_read<T>(
     reader: &mut Option<Connection>,
     path: &Path,

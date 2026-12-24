@@ -18,6 +18,7 @@ mod benchmark;
 mod exclusive;
 mod live;
 mod opening;
+mod pairing;
 mod readers;
 mod snapshotting;
 mod syncing;
@@ -36,6 +37,7 @@ pub(crate) enum Syncs {
 pub struct Store {
     worker: Arc<worker::Worker>,
     readers: Arc<readers::Readers>,
+    queued_writes: pairing::QueuedWrites,
     schemas: Schemas,
     live: Arc<Live>,
     snapshots: Arc<snapshotting::Snapshots>,
@@ -71,6 +73,7 @@ impl Store {
         let store = Self {
             worker,
             readers: Arc::new(readers::Readers::new(path)),
+            queued_writes: pairing::QueuedWrites::default(),
             schemas,
             live,
             snapshots,
@@ -156,7 +159,11 @@ impl Store {
         F: FnOnce(&Write<'_>) -> Result<T> + Send + 'static,
     {
         let live = self.live.clone();
-        let write = |db: &mut Connection| write_transaction(db, live, operation);
+        let queued = self.queued_writes.begin();
+        let write = move |db: &mut Connection| {
+            let _queued = queued;
+            write_transaction(db, live, operation)
+        };
         let receive = (self.worker).try_run(Access::Write, write)?;
         Some(async move {
             let (result, timing) = receive.await.context("database worker failed")?;
@@ -181,17 +188,45 @@ impl Store {
     /// Run once in a deferred transaction, so every query reads one snapshot,
     /// whose records [`Read::state`] holds. The connection is query-only,
     /// so a write fails instead of turning the read into a write.
-    /// A read of records alone takes [`Self::state`] instead, without
-    /// waiting for the store's thread.
+    /// It sees every write whose result arrived, and every write
+    /// [`Self::try_queue_write`] queued, before it began. It runs beside the
+    /// store's thread, and on it only behind such a queued write or when it
+    /// meets a commit whose records are not published yet.
+    /// A read of records alone takes [`Self::state`] instead.
     #[track_caller]
     pub fn read<T: Send + 'static>(
         &self,
         operation: impl FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
     ) -> impl Future<Output = Result<T>> + Send + '_ {
+        let caller = Location::caller();
+        async move {
+            let operation = match self.queued_writes.any() {
+                true => operation,
+                false => match self.read_beside_writes(caller, operation).await? {
+                    pairing::Paired::Read(value) => return Ok(value),
+                    pairing::Paired::Unpublished(operation) => operation,
+                },
+            };
+            let live = self.live.clone();
+            let read = move |db: &mut Connection| read_with_state(db, &live, operation);
+            self.timed(caller, Access::Read, read).await
+        }
+    }
+
+    async fn read_beside_writes<T, F>(
+        &self,
+        caller: &'static Location<'static>,
+        operation: F,
+    ) -> Result<pairing::Paired<T, F>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Read<'_>) -> Result<T> + Send + 'static,
+    {
         let live = self.live.clone();
-        self.timed(Location::caller(), Access::Read, move |db| {
-            read_with_state(db, &live, operation)
-        })
+        let read = move |db: &Connection| pairing::read(db, &live, operation);
+        let (result, timing) = self.readers.run(read).await?;
+        count(caller, timing);
+        result
     }
 
     /// Run once in a deferred transaction on one of the store's read-only
@@ -325,7 +360,7 @@ impl Store {
     }
 
     async fn close(&self) {
-        self.readers.close();
+        self.readers.close().await;
         self.worker.shutdown().await;
     }
 }
