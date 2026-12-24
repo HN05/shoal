@@ -450,6 +450,18 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.forge.download(url, output="-")` | `shoal.rpc.forge.download(url=url, output=path)`, then read `path`, such as a file in a `tempfile.TemporaryDirectory()` |
 | `shoal.react("s3/t2/post3", "eyes")` | `shoal.rpc.threads.react("s3/t2", post=3, reaction=ReactionName.EYES)` |
 | `shoal.react("pr42/post5", "+1", remove=True)` | `shoal.rpc.items.react("pr42", post=5, reaction="+1", remove=True)` |
+| `shoal.trigger.ls(repo="docs")` | `shoal.rpc.triggers.list(repository="docs")` |
+| `shoal.trigger.pause("triage")`, and `resume` alike | `shoal.rpc.triggers.pause("triage")` |
+| `shoal.trigger.run("labelled", payload=f, header=["X-Forgejo-Event=issues"])` | `shoal.rpc.triggers.run("labelled", body=text, headers={"X-Forgejo-Event": "issues"})` |
+| `shoal.skill.ls()` | `shoal.rpc.skills.list()` |
+| `shoal.skill.add(path)` | `shoal.rpc.skills.add(path)`, which may ask for a `source` or to confirm a replacement |
+| `shoal.skill.add(path, yes=True)` | `shoal.rpc.skills.add(path, accept=outcome.accept)` with the `accept` of the outcome that asked to confirm |
+| `shoal.skill.rm("notes", source=s)` | `shoal.rpc.skills.remove("notes", source=s)` |
+| `shoal.demo.ls()` | `shoal.rpc.demos.list()` and `shoal.rpc.demos.configured()` |
+| `shoal.demo.start("web", queue=True)` | `shoal.rpc.demos.start(name="web", queue=True)` |
+| `shoal.demo.screen("tui", lines=20)` | `shoal.rpc.demos.screen("tui", lines=20)` |
+| `shoal.demo.send("tui", "q")` | `shoal.rpc.demos.send_keys("tui", keys="q")` |
+| `shoal.demo.stop("web")` | `shoal.rpc.demos.stop(name="web")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

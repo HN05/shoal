@@ -40,6 +40,14 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     ),
     (&["ci", "run"], &["shoal/ci/start"]),
     (
+        &["demo", "ls"],
+        &["shoal/demos/list", "shoal/demos/configured"],
+    ),
+    (&["demo", "screen"], &["shoal/demos/screen"]),
+    (&["demo", "send"], &["shoal/demos/send_keys"]),
+    (&["demo", "start"], &["shoal/demos/start"]),
+    (&["demo", "stop"], &["shoal/demos/stop"]),
+    (
         &["done"],
         &["shoal/assignments/done", "shoal/assignments/undo_done"],
     ),
@@ -131,6 +139,9 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/threads/await_post",
         ],
     ),
+    (&["skill", "add"], &["shoal/skills/add"]),
+    (&["skill", "ls"], &["shoal/skills/list"]),
+    (&["skill", "rm"], &["shoal/skills/remove"]),
     (&["sleep"], &["shoal/sleep/set"]),
     (&["thread", "add"], &["shoal/threads/add_edits"]),
     (&["thread", "forward"], &["shoal/threads/forward"]),
@@ -142,6 +153,10 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["thread", "switch"],
         &["shoal/threads/switch", "shoal/threads/current"],
     ),
+    (&["trigger", "ls"], &["shoal/triggers/list"]),
+    (&["trigger", "pause"], &["shoal/triggers/pause"]),
+    (&["trigger", "resume"], &["shoal/triggers/resume"]),
+    (&["trigger", "run"], &["shoal/triggers/run"]),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
 ];
 
