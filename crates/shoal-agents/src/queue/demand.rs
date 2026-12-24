@@ -28,8 +28,10 @@ impl Agents {
         let now = UnixTime::now();
         let since = now - DEMAND_WINDOW;
         let records = self.records.clone();
+        // A week of the journal, which a reader connection reads beside the
+        // store's thread instead of holding it up.
         let (agents, runs, queued) = (self.store)
-            .read(move |tx| {
+            .read_log(move |tx| {
                 Ok((
                     agent_time::running_since(tx, since, now)?,
                     run_usage::busy_since(tx.state(), since),
