@@ -113,7 +113,7 @@ impl Base {
         assert!(
             output.status.success(),
             "{args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
+            support::printed(&output)
         );
         let started = first_json(&output.stdout);
         let id = started["id"].as_str().unwrap().to_owned();
@@ -202,7 +202,7 @@ impl Base {
         assert!(
             output.status.success(),
             "{args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
+            support::printed(&output)
         );
         serde_json::from_slice(&output.stdout).unwrap()
     }
@@ -214,7 +214,7 @@ impl Base {
         assert!(
             output.status.success(),
             "{args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
+            support::printed(&output)
         );
         first_json(&output.stdout)
     }
