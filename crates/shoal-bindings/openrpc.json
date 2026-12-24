@@ -5384,6 +5384,48 @@
         ],
         "type": "string"
       },
+      "Grouped": {
+        "properties": {
+          "contribution": {
+            "type": "boolean"
+          },
+          "elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryElsewhere"
+            },
+            "type": "array"
+          },
+          "id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "last_used": {
+            "description": "Monotonic usage counter; higher means more recently used.",
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/RepositoryNumber"
+          },
+          "path": {
+            "type": "string"
+          },
+          "shared_url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "workspaces_dir": {
+            "description": "`<root_dir>/<name>`: parent of this repository's workspaces and of its\nURL clone. Reserved at registration and moved only into a new\n`root_dir`.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "HandedBack": {
         "description": "A file a completion handed back: the record of Shoal's copy, which tells a\nchanged file from the one handed back before, and its name.",
         "properties": {
@@ -11055,6 +11097,36 @@
         ],
         "type": "object"
       },
+      "PulledBranch": {
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "previous_commit": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "skipped": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch",
+          "repository_id",
+          "previous_commit",
+          "commit",
+          "updated"
+        ],
+        "type": "object"
+      },
       "PushSpecification": {
         "additionalProperties": false,
         "description": "A push of one ref that the `push` permission held back, which approval\nruns as recorded: the commit, not whatever the branch has by then.",
@@ -11852,6 +11924,50 @@
         ],
         "type": "object"
       },
+      "RepositoryElsewhere": {
+        "description": "A repository as every machine tells it: by its origin, never by the ID\neach machine gives it, with the name its machine shows.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "machine_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryNumber"
+              }
+            ],
+            "description": "Its number: in a machine's report, the one the machine gives it; in\nthe hub's directory, the one the hub gave it."
+          },
+          "origin": {
+            "description": "The key [`crate::repository::url_key`] gives its origin remote's URL,\nwhich `shoal move` matches repositories by; none for a checkout\nwithout one.",
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The URL its origin remote is fetched from, which a machine without\nthe repository clones.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "machine_id",
+          "id",
+          "number",
+          "name"
+        ],
+        "type": "object"
+      },
       "RepositoryId": {
         "type": "string"
       },
@@ -11873,6 +11989,26 @@
         },
         "required": [
           "repository_id"
+        ],
+        "type": "object"
+      },
+      "RepositoryListing": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Grouped"
+            },
+            "type": "array"
+          },
+          "left_out": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries"
         ],
         "type": "object"
       },
@@ -15095,6 +15231,24 @@
       "Surface": {
         "description": "One surface: an A2UI `createSurface` message that carries its\ncomponents and initial data model, never updated after it is posted.\nIt is what [`Surface::checked`] accepted, or a post's stored surface."
       },
+      "SyncedRepository": {
+        "properties": {
+          "default_branch": {
+            "$ref": "#/components/schemas/PulledBranch"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          }
+        },
+        "required": [
+          "repository_id",
+          "default_branch"
+        ],
+        "type": "object"
+      },
       "Target": {
         "type": "string"
       },
@@ -16632,7 +16786,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.28"
+    "version": "0.29"
   },
   "methods": [
     {
@@ -24961,6 +25115,250 @@
         }
       },
       "x-shoal-client": "shoal_client::demos::stop",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The repositories this machine registers and, with their machines, those\nthe network's other machines register.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RepositoryListing"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::listing",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Register the repository `source`, a checkout's path or a URL to clone,\nas `name`; a URL clones into `path` instead of `root_dir`. A `shared`\none the network's other machines register and clone too.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/add",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "source",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "shared",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Repository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::register",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "source"
+    },
+    {
+      "description": "Rename a registered repository to `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/rename",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Repository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::rename",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Share a registered repository with the network's other machines, which\nregister and clone it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/share",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Repository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::share",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Stop sharing a registered repository; the other machines keep theirs.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/unshare",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Repository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::share",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Fetch a registered repository and bring its checkout's default branch\nup to date.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/sync",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SyncedRepository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::sync",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [

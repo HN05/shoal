@@ -18,6 +18,7 @@ pub mod leases;
 mod links;
 pub mod progress;
 pub mod prs;
+pub mod repositories;
 pub mod reviews;
 mod selectors;
 pub mod skills;
@@ -160,6 +161,12 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<demos::ReadScreen>();
     visit.method::<demos::SendKeys>();
     visit.method::<demos::Stop>();
+    visit.method::<repositories::List>();
+    visit.method::<repositories::Add>();
+    visit.method::<repositories::Rename>();
+    visit.method::<repositories::Share>();
+    visit.method::<repositories::Unshare>();
+    visit.method::<repositories::SyncRepository>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

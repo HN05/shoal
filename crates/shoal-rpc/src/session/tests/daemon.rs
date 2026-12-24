@@ -16,6 +16,7 @@ mod forge;
 mod labels;
 mod prs;
 mod reactions;
+mod repositories;
 mod reviews;
 mod skills;
 mod triggers;

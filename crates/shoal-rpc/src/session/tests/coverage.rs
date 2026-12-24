@@ -150,6 +150,12 @@ fn params(method: &str) -> Value {
         "shoal/demos/screen" => json!({"name": "web", "lines": 20, "space": "s1"}),
         "shoal/demos/send_keys" => json!({"name": "web", "keys": "q", "space": "s1"}),
         "shoal/demos/stop" => json!({"name": "web", "space": "s1"}),
+        "shoal/repositories/list" => json!({}),
+        "shoal/repositories/add" => json!({"source": "https://example.com/team/web"}),
+        "shoal/repositories/rename" => json!({"name": "web", "repository": "r1"}),
+        "shoal/repositories/share" | "shoal/repositories/unshare" | "shoal/repositories/sync" => {
+            json!({"repository": "r1"})
+        }
         "shoal/skills/list" => json!({}),
         "shoal/skills/add" => json!({"path": "/tmp/notes/SKILL.md", "source": "team"}),
         "shoal/skills/remove" => json!({"name": "notes", "source": "team"}),

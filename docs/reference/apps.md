@@ -170,6 +170,17 @@ terminal demo's screen with `shoal/demos/screen`, type into it with
 `shoal/demos/send_keys` and stop demos with `shoal/demos/stop`. Open a
 demo for the user with `shoal demo open`.
 
+### Repositories
+
+`shoal/repositories/list` lists the registered repositories, with those
+the network's other machines register. Register one with
+`shoal/repositories/add`, from a checkout's path or a URL to clone.
+`shoal/repositories/rename`, `share`, `unshare` and `sync` act on the
+registered repository `repository` names, else on the one the client runs
+in. Remove one with `shoal repo rm`, and move repositories to another root
+with `shoal repo move`, which stops and restores the agents that work in
+them.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
