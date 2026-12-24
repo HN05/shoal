@@ -120,6 +120,7 @@ async fn a_joined_machine_s_signed_request_reaches_the_server_once() {
     assert!(!head.contains(app_servers::SIGNATURE), "{head}");
     let replayed = respond(&hub, request.clone()).await;
     assert!(replayed.starts_with("HTTP/1.1 401"), "{replayed}");
+    hub.store.shutdown().await;
     let restarted = forwarding(&root, address).await;
     let replayed = respond(&restarted, request).await;
     assert!(replayed.starts_with("HTTP/1.1 401"), "{replayed}");

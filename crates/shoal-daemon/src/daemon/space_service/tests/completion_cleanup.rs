@@ -61,16 +61,8 @@ async fn completion_without_cleanup_blocks_idle_and_pr_cleanup_until_requested()
     ))
     .await
     .unwrap();
-    let paths = manager.paths.clone();
-    bounded(manager.store.shutdown()).await;
+    let reopened = bounded(crate::daemon::test_support::reopen(&manager)).await;
     drop(manager);
-    let reopened = bounded(Manager::open(
-        paths,
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    ))
-    .await
-    .unwrap();
     assert!(
         bounded(reopened.spaces.cleanup_snapshot(&*reopened, &workspace.id))
             .await

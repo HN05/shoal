@@ -119,7 +119,7 @@ async fn completion_retains_dirty_unpushed_and_newer_work() {
         &workspace.path,
         &["update-ref", "refs/remotes/origin/finished", "HEAD"],
     );
-    let reopened = manager.open_again().await;
+    let reopened = manager.reopen().await;
     reopened.spaces.sweep_completed(&*reopened).await.unwrap();
     assert_retained(&reopened, &workspace).await;
     assert!(

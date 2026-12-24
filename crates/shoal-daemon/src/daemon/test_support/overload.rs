@@ -389,17 +389,7 @@ pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate
 
 /// Open the state as a restarted daemon does before it serves.
 pub async fn restart(manager: &Manager) -> Arc<Manager> {
-    // A daemon that exits or crashes commits nothing more, but the tasks of
-    // `manager` live on. Once both daemons commit, the live state of each
-    // misses the other's changes to the log.
-    manager.store.shutdown().await;
-    let reopened = Manager::open(
-        manager.paths.clone(),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
+    let reopened = super::reopen(manager).await;
     reopened.spaces.interrupted_operations().await.unwrap();
     reopened
 }

@@ -100,7 +100,7 @@ async fn a_reopened_store_rebuilds_its_records_from_the_snapshot_and_the_tail() 
         })
         .await?;
     let before = store.state();
-    drop(store);
+    store.halt().await;
     assert_eq!(latest_at(&path(&dir))?, Some(snapshot));
     let reopened = unsynced_store_with(path(&dir), SCHEMAS).await?;
     assert_eq!(ids(&reopened), ["b", "c"]);
@@ -159,7 +159,7 @@ async fn retention_removes_the_state_entries_a_snapshot_holds_and_records_the_la
         })
         .await?;
     assert_eq!((forgotten, kept), (held, 1));
-    drop(store);
+    store.halt().await;
     let reopened = unsynced_store_with(path(&dir), SCHEMAS).await?;
     assert_eq!(ids(&reopened), ["a", "b"]);
     Ok(())
@@ -300,7 +300,7 @@ async fn an_upgrade_migrates_the_snapshot_and_the_tail_before_decoding_them() ->
             Ok(())
         })
         .await?;
-    drop(store);
+    store.halt().await;
     let upgraded = unsynced_store_with(path(&dir), V2).await?;
     let state = upgraded.state();
     let bodies: Vec<_> = state

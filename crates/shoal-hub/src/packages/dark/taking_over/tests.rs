@@ -304,6 +304,7 @@ async fn a_tried_takeover_outlasts_a_restart_until_no_machine_could_take_the_spa
         })
         .await
         .unwrap();
+    hub.store.shutdown().await;
     drop(hub);
     let config = shoal_core::config::Config::default();
     let hub = crate::stand_in::hub(&root, config).await;

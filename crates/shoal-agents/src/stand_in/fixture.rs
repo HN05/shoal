@@ -77,12 +77,13 @@ impl Fixture {
     pub(crate) async fn restart(self) -> Self {
         let paths = self.agents.paths.clone();
         let config = self.agents.config.clone();
+        // A daemon that stopped commits nothing more.
+        self.agents.store.shutdown().await;
         drop(self.agents);
         let hosts = self.hosts.clone();
         let agents = service(paths, config, &self.records, &self.recorded, hosts).await;
-        // As the daemon's startup does: the claims the earlier service
-        // dropped may still be released through its store, which wakes only
-        // its own waits.
+        // As the daemon's startup does, for the claims the earlier service
+        // held.
         agents.claims.release_earlier_runs().await.unwrap();
         let agents = Arc::new(agents);
         self.recorded.use_service(&agents);

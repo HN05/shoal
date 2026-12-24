@@ -90,13 +90,7 @@ async fn completion_persists_and_cleanup_overrides_the_repository_default() {
         .await
         .unwrap();
     assert!(!kept.cleanup);
-    let reopened = Manager::open(
-        manager.paths.clone(),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
+    let reopened = crate::daemon::test_support::reopen(&manager).await;
     let completion = reopened
         .spaces
         .inspect_workspace(&*reopened, &SpaceSelector::id(&workspace.id))

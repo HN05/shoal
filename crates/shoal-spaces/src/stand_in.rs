@@ -149,11 +149,6 @@ impl Fixture {
         }
     }
 
-    pub(crate) async fn open_again(&self) -> Arc<StandIn> {
-        let (paths, config) = (self.daemon.paths.clone(), self.daemon.config.clone());
-        Arc::new(StandIn::open(paths, config, self.daemon.supply.clone()).await)
-    }
-
     pub(crate) fn daemon(&self) -> Arc<dyn Daemon> {
         self.daemon.clone()
     }

@@ -123,6 +123,20 @@ pub async fn manager_inheriting(
     (root, manager)
 }
 
+/// The manager a restarted daemon opens on the state of `manager`, which
+/// commits nothing more: a store refuses a database that a live store
+/// holds.
+pub async fn reopen(manager: &Manager) -> Arc<Manager> {
+    manager.store.shutdown().await;
+    Manager::open(
+        manager.paths.clone(),
+        Default::default(),
+        crate::daemon::Workers::Fake,
+    )
+    .await
+    .unwrap()
+}
+
 /// [`manager`] in a home whose name Spotlight indexes, unlike `tempfile`'s
 /// `.tmp` directories, so the excluded root layout has something to change.
 pub async fn indexed_manager() -> (tempfile::TempDir, Arc<Manager>) {

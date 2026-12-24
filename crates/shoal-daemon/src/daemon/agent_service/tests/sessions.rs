@@ -504,11 +504,8 @@ async fn failed_demo_closes_survive_restart_and_retry_without_removing_the_works
         );
         assert!(host.closed()?.is_empty());
         assert_eq!(pending::list(&manager.store.state(), None).len(), 1);
-        let paths = manager.paths.clone();
-        manager.store.shutdown().await;
+        let mut reopened = crate::daemon::test_support::reopen(&manager).await;
         drop(manager);
-        let mut reopened =
-            Manager::open(paths, Default::default(), crate::daemon::Workers::Fake).await?;
         Arc::get_mut(
             &mut Arc::get_mut(&mut reopened)
                 .context("reopened manager is shared")?

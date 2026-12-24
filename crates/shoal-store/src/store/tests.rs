@@ -45,9 +45,11 @@ async fn current_schema_reopen_preserves_active_operations() {
     let store = Store::open(path.clone(), &[]).await.unwrap();
     store.run(seed_interrupted_operations).await.unwrap();
     let before = store.run(operation_snapshot).await.unwrap();
+    store.shutdown().await;
     for _ in 0..2 {
         let reopened = Store::open(path.clone(), &[]).await.unwrap();
         assert_eq!(reopened.run(operation_snapshot).await.unwrap(), before);
+        reopened.shutdown().await;
     }
 }
 

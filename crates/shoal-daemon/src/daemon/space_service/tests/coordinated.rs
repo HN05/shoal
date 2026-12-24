@@ -1,7 +1,6 @@
 use crate::daemon::scope::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::executions::TrackedAgent;
-use std::sync::Arc;
 
 use crate::daemon::{Manager, executions::ExecutionKind};
 use crate::{
@@ -133,16 +132,10 @@ async fn a_child_lists_as_its_coordinators_work_once_its_agent_is_discarded() {
     save_last_session(&manager, &child.id).await;
     assert!(!parent_working(&manager, &child).await);
     // The daemon keeps the child's stopped agent across restarts.
-    let reopened: Arc<Manager> = Manager::open(
-        manager.paths.clone(),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
+    let reopened = crate::daemon::test_support::reopen(&manager).await;
     assert!(!parent_working(&reopened, &child).await);
-    discard_agent(&manager, &child.id).await;
-    assert!(parent_working(&manager, &child).await);
+    discard_agent(&reopened, &child.id).await;
+    assert!(parent_working(&reopened, &child).await);
 }
 
 #[tokio::test]

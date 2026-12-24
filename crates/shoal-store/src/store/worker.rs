@@ -84,12 +84,15 @@ fn storage_full(error: &anyhow::Error, os_error: std::io::ErrorKind) -> bool {
 impl Worker {
     pub(super) fn start(path: PathBuf, syncs: Syncs) -> Result<Arc<Self>> {
         let (sender, mut receiver) = mpsc::channel::<Job>(QUEUE_CAPACITY);
+        let exclusive = super::exclusive::Exclusive::take(&path)?;
         let (finished, stopped) = watch::channel(());
         std::thread::Builder::new()
             .name("shoal-sqlite".into())
             .spawn(move || {
-                // Drop the completion sender only after SQLite has closed.
+                // Drop the completion sender only after SQLite has closed and
+                // the database is free for another store.
                 let _finished = finished;
+                let _exclusive = exclusive;
                 let mut connections = Connections::default();
                 while let Some(job) = receiver.blocking_recv() {
                     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

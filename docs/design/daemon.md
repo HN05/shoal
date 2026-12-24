@@ -165,7 +165,10 @@ Return a binding committed during cancellation to the owner before launch.
 ## Store
 
 SQLite runs in WAL mode with `unix-excl`. One blocking thread serializes
-writes. Query-only connections keep reads from becoming writes. A full
+writes. SQLite's locks let every connection of one process in, so a store
+holds a lock on a file beside the database and refuses a database that
+another live store holds, in the same process too: the second store's
+commits would leave the first one's records behind its log. Query-only connections keep reads from becoming writes. A full
 store wakes the disk monitor without requiring another successful write.
 
 ### Spaces

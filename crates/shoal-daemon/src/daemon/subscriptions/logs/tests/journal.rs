@@ -142,14 +142,8 @@ async fn finite_replay_reports_gaps_and_survives_reopen() {
     seed_gone(&manager, 505).await;
     seed_turns(&manager, 500).await;
     forget_gone(&manager).await;
-    let reopened = Manager::open(
-        manager.paths.clone(),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
-    let (mut stream, task) = connect(reopened, Some(0), false).await;
+    let reopened = crate::daemon::test_support::reopen(&manager).await;
+    let (mut stream, task) = connect(reopened.clone(), Some(0), false).await;
     let Body::EventItem(EventItem::Gap {
         oldest_id,
         latest_id,
@@ -169,7 +163,7 @@ async fn finite_replay_reports_gaps_and_survives_reopen() {
     }
     assert!(matches!(receive(&mut stream).await, Body::Ok));
     task.await.unwrap().unwrap();
-    let (mut empty, task) = connect(manager, Some(latest_id), false).await;
+    let (mut empty, task) = connect(reopened, Some(latest_id), false).await;
     assert!(matches!(receive(&mut empty).await, Body::Ok));
     task.await.unwrap().unwrap();
 }

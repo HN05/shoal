@@ -239,6 +239,7 @@ async fn an_offline_archive_claim_stays_in_reports_until_acknowledged_after_rest
             .unwrap();
         let daemon = crate::stand_in::StandIn::default();
         hub.claim_space(&daemon, &id).await.unwrap();
+        hub.store.shutdown().await;
     }
     let hub = crate::stand_in::hub(&root, Default::default()).await;
     let held = hub.held().await.unwrap();

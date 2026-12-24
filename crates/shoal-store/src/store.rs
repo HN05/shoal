@@ -15,6 +15,7 @@ use worker::Access;
 
 #[cfg(test)]
 mod benchmark;
+mod exclusive;
 mod live;
 mod opening;
 mod readers;
@@ -294,6 +295,18 @@ impl Store {
         {
             eprintln!("shoal: the store took no snapshot at shutdown: {error:#}");
         }
+        self.close().await;
+    }
+
+    /// Ends the store as a crash does, without the snapshot a clean shutdown
+    /// takes.
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn halt(&self) {
+        self.snapshots.stop();
+        self.close().await;
+    }
+
+    async fn close(&self) {
         self.readers.close();
         self.worker.shutdown().await;
     }

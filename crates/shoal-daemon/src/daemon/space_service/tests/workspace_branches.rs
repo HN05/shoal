@@ -11,7 +11,6 @@ use crate::{
         test_support::{commit, commit_as, git, manager, repository},
         workspace::NewWorktreeOptions,
     },
-    paths::Paths,
     protocol::{DaemonMethod, ExecutionMethod, Operation, RemovalMethod},
     removal::InspectionPolicy,
 };
@@ -1222,13 +1221,7 @@ async fn adoption_preserves_dirty_worktree_and_persists_identity_and_readiness()
         again.contains("already a worktree Shoal records"),
         "{again}"
     );
-    let restored = Manager::open(
-        Paths::for_test(f.root.path()),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
+    let restored = crate::daemon::test_support::reopen(&f.manager).await;
     assert_eq!(
         restored
             .spaces

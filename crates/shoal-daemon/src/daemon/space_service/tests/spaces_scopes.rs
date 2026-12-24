@@ -1,4 +1,3 @@
-use crate::daemon::Manager;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -69,14 +68,7 @@ async fn issued_scopes_are_persistent_independent_and_untracked() {
                 .is_err()
         );
     }
-    manager.store.shutdown().await;
-    let restored = Manager::open(
-        manager.paths.clone(),
-        Default::default(),
-        crate::daemon::Workers::Fake,
-    )
-    .await
-    .unwrap();
+    let restored = crate::daemon::test_support::reopen(&manager).await;
     assert!(
         (restored
             .coordination
