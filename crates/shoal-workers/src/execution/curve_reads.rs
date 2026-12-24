@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicU32, AtomicU64, Ordering},
 };
 use std::time::Duration;
@@ -19,7 +19,7 @@ pub(super) struct Measured {
 }
 
 pub(super) struct CurveReads {
-    recording: Recording,
+    recording: SharedRecording,
     cpu: CpuCounter,
     concurrent: Concurrent,
     reports: Option<ReadReports>,
@@ -29,6 +29,35 @@ pub(super) struct CurveReads {
 pub(super) struct ReadReports {
     pub(super) cpu_time: watch::Sender<Option<Duration>>,
     pub(super) peaks: Arc<ReadPeaks>,
+}
+
+/// The run's curve as its reads build it, which its admission sends a
+/// daemon that missed the run's start.
+#[derive(Debug, Clone)]
+pub(super) struct SharedRecording(Arc<Mutex<Recording>>);
+
+impl Default for SharedRecording {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Recording::new(READ_STEP))))
+    }
+}
+
+impl SharedRecording {
+    pub(super) fn so_far(&self) -> Recording {
+        self.0.lock().unwrap().clone()
+    }
+
+    fn record(&self, reading: Reading) {
+        self.0.lock().unwrap().record(reading);
+    }
+
+    fn skip(&self, at: Duration) {
+        self.0.lock().unwrap().skip(at);
+    }
+
+    fn curve(&self) -> Curve {
+        self.0.lock().unwrap().curve()
+    }
 }
 
 /// Keeps the most of the reads, as a curve's steps do.
@@ -55,14 +84,20 @@ impl ReadPeaks {
 
 impl Default for CurveReads {
     fn default() -> Self {
-        Self::following(Concurrent::default(), None)
+        Self::following(Concurrent::default(), None, SharedRecording::default())
     }
 }
 
 impl CurveReads {
-    pub(super) fn following(concurrent: Concurrent, reports: Option<ReadReports>) -> Self {
+    /// Reads that build `recording`, reporting to `reports` where an
+    /// admission takes them.
+    pub(super) fn following(
+        concurrent: Concurrent,
+        reports: Option<ReadReports>,
+        recording: SharedRecording,
+    ) -> Self {
         Self {
-            recording: Recording::new(READ_STEP),
+            recording,
             cpu: CpuCounter::default(),
             concurrent,
             reports,

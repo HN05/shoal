@@ -10,6 +10,8 @@ use shoal_protocol::{
 use tokio::{io::BufReader, net::UnixListener};
 
 use super::*;
+use crate::execution::curve_reads::CurveReads;
+use shoal_curves::Programs;
 
 /// A hang guard, not the behavior under test.
 async fn bounded<T>(future: impl Future<Output = T>) -> T {
@@ -201,16 +203,33 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
     protocol::write(stream.get_mut(), &AdmissionFrame::Grant { tokens: 2 }).await?;
     let granted = bounded(reported_tokens(&mut stream)).await?;
     let admitted = admission.0.execution.receiver_count();
+    let mut reads = CurveReads::following(
+        Concurrent::default(),
+        Some(admission.read_reports()),
+        admission.recording(),
+    );
+    reads.read(Duration::from_secs(1), 7, None, Programs::new());
     // A daemon that restarts before the run registers its execution.
     drop(stream);
     bounded(until_renewal_waits_for_registration(&admission, admitted)).await;
     admission.runs_as(&"run".into());
     let (admit_as, mut stream) = bounded(accept_request(&listener)).await?;
-    let running = AdmitAs::Running {
-        execution: "run".into(),
-        jobs_at_start: Some(3),
+    let AdmitAs::Running {
+        execution,
+        jobs_at_start,
+        so_far: Some(so_far),
+    } = admit_as
+    else {
+        panic!("admitted again as {admit_as:?}");
     };
-    assert_eq!(admit_as, running);
+    assert_eq!((execution, jobs_at_start), ("run".into(), Some(3)));
+    let curve = so_far.curve();
+    let memory = (curve.steps().iter()).map(|step| step.as_ref().map(|step| step.memory));
+    assert_eq!(
+        memory.collect::<Vec<_>>(),
+        [Some(7)],
+        "the curve read so far"
+    );
     protocol::write(stream.get_mut(), &admitted_under_jobserver(Some(3))).await?;
     assert_eq!(bounded(reported_tokens(&mut stream)).await?, granted);
     Ok(())

@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{byte_counts::ByteCount, model::HeldBy};
-use shoal_curves::{Curve, FifoUse};
+use shoal_curves::{Curve, FifoUse, Recording};
 use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
 
 /// What a run of a configured command runs: the command's definition as
@@ -127,10 +127,14 @@ pub enum AdmitAs {
     /// The run of `execution`, running already, whose wrapper lost the
     /// daemon that admitted it: admitted at once, only to that wrapper.
     /// Its tools still run the `jobs_at_start` an earlier daemon granted.
+    /// `so_far` is the curve its wrapper recorded since the run started,
+    /// none from a wrapper older than that report, until #6412.
     Running {
         execution: ExecutionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jobs_at_start: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        so_far: Option<Recording>,
     },
 }
 

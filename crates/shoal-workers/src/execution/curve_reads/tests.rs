@@ -12,7 +12,11 @@ fn reports(peaks: &Arc<ReadPeaks>) -> ReadReports {
 #[test]
 fn reads_note_the_most_memory_since_the_previous_report() {
     let peaks = Arc::default();
-    let mut reads = CurveReads::following(Concurrent::default(), Some(reports(&peaks)));
+    let mut reads = CurveReads::following(
+        Concurrent::default(),
+        Some(reports(&peaks)),
+        SharedRecording::default(),
+    );
     let mut read = |second: u64, memory: u64| {
         reads.read(Duration::from_secs(second), memory, None, Programs::new());
     };
@@ -26,7 +30,11 @@ fn reads_note_the_most_memory_since_the_previous_report() {
 fn reads_note_the_jobs_the_command_took_at_start() {
     let peaks = Arc::default();
     let concurrent = Concurrent::new(None, Some(8));
-    let mut reads = CurveReads::following(concurrent, Some(reports(&peaks)));
+    let mut reads = CurveReads::following(
+        concurrent,
+        Some(reports(&peaks)),
+        SharedRecording::default(),
+    );
     reads.read(Duration::from_secs(1), GIB, None, Programs::new());
     assert_eq!(peaks.take(), (GIB, Some(8)));
 }

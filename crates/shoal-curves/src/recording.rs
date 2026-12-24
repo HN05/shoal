@@ -18,6 +18,8 @@ pub const READ_STEP: Duration = Duration::from_secs(5);
 /// reading falls past [`MAX_STEPS`] steps, the step doubles and each pair of
 /// steps merges into one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "StoredRecording", into = "StoredRecording")]
+#[schemars(with = "StoredRecording")]
 pub struct Recording {
     step_seconds: u64,
     /// What the readings of each step found, `None` for a step without one.
@@ -25,6 +27,50 @@ pub struct Recording {
     /// When the latest reading was made, in milliseconds since the run
     /// started, from which the next reading's cores count.
     read_ms: u64,
+}
+
+/// The longest step a recording that crosses the wrapper's socket may
+/// have: its steps then span at most [`u32::MAX`] seconds, far beyond any
+/// run, so the times a forecast adds from them cannot overflow.
+const LONGEST_SENT_STEP: u64 = u32::MAX as u64 / MAX_STEPS as u64;
+
+/// A [`Recording`] as it crosses the wrapper's socket, which a wrapper
+/// could send with a step a recording never has.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct StoredRecording {
+    step_seconds: u64,
+    steps: Vec<Option<Gathered>>,
+    read_ms: u64,
+}
+
+impl TryFrom<StoredRecording> for Recording {
+    type Error = String;
+
+    fn try_from(stored: StoredRecording) -> Result<Self, String> {
+        if !(1..=LONGEST_SENT_STEP).contains(&stored.step_seconds) {
+            return Err(format!(
+                "a recording's steps last from a second to {LONGEST_SENT_STEP} seconds"
+            ));
+        }
+        if stored.steps.len() > MAX_STEPS {
+            return Err(format!("a recording holds at most {MAX_STEPS} steps"));
+        }
+        Ok(Self {
+            step_seconds: stored.step_seconds,
+            steps: stored.steps,
+            read_ms: stored.read_ms,
+        })
+    }
+}
+
+impl From<Recording> for StoredRecording {
+    fn from(recording: Recording) -> Self {
+        Self {
+            step_seconds: recording.step_seconds,
+            steps: recording.steps,
+            read_ms: recording.read_ms,
+        }
+    }
 }
 
 /// What the readings of one step found.

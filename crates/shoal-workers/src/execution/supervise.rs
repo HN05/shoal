@@ -223,6 +223,7 @@ impl MemoryWatch {
         let curve = CurveReads::following(
             admission.map(Admission::concurrent).unwrap_or_default(),
             admission.map(Admission::read_reports),
+            admission.map(Admission::recording).unwrap_or_default(),
         );
         match (baseline, using, pausing, swapped) {
             (Some(baseline), using, pausing, _) => {

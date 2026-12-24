@@ -183,7 +183,8 @@ struct OneShot {
     jobs: Option<jobs::RunJobs>,
     at_start: Option<jobs::AtStart>,
     /// Its curve so far, matched against its key's earlier runs; none for
-    /// a run whose key has too few, or whose start the daemon missed.
+    /// a run whose key has too few, or whose start the daemon missed
+    /// without a curve from its wrapper.
     forecast: Option<Forecast>,
     /// The least its prediction counted it at so far.
     least_predicted: Option<Predicted>,

@@ -32,7 +32,7 @@ use crate::client::{
 };
 use crate::protocol::timing;
 
-use super::curve_reads::{ReadPeaks, ReadReports};
+use super::curve_reads::{ReadPeaks, ReadReports, SharedRecording};
 use super::jobs::{Concurrent, Jobs};
 
 const USING_INTERVAL: Duration = Duration::from_secs(5);
@@ -65,6 +65,7 @@ struct Shared {
     cached: watch::Sender<u64>,
     cpu_time: watch::Sender<Option<Duration>>,
     peaks: Arc<ReadPeaks>,
+    recording: SharedRecording,
     reports: watch::Sender<Option<PauseReport>>,
     /// Each pause, thaw and reconnect outdates the reclaims of the pauses
     /// before them.
@@ -144,6 +145,7 @@ impl Admission {
             cached,
             cpu_time,
             peaks: Arc::default(),
+            recording: SharedRecording::default(),
             reports,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
@@ -222,6 +224,10 @@ impl Admission {
             cpu_time: self.0.cpu_time.clone(),
             peaks: self.0.peaks.clone(),
         }
+    }
+
+    pub(super) fn recording(&self) -> SharedRecording {
+        self.0.recording.clone()
     }
 
     /// A scope's reads report it as its swap.
@@ -834,6 +840,7 @@ impl Holding {
         let admit_as = AdmitAs::Running {
             execution,
             jobs_at_start: shared.jobs_at_start,
+            so_far: Some(shared.recording.so_far()),
         };
         let request = CommandAdmission::request(
             &self.paths,

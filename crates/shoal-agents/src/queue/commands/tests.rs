@@ -1,9 +1,10 @@
 use shoal_daemon_base::callers::Caller;
 use std::sync::Arc;
 
+use shoal_curves::{Programs, READ_STEP, Reading, Recording};
 use shoal_daemon_base::{
     events,
-    run_usage::{RunKey, RunStop, expected_memory, runs_since},
+    run_usage::{RunKey, RunStop, earlier_shortfalls, expected_memory, runs_since},
 };
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -686,6 +687,7 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
     let running = |execution: &str| AdmitAs::Running {
         execution: execution.into(),
         jobs_at_start: None,
+        so_far: None,
     };
     let (refused, _) = request(
         &fixture,
@@ -725,6 +727,7 @@ async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs()
     let running = AdmitAs::Running {
         execution: "own".into(),
         jobs_at_start: Some(8),
+        so_far: None,
     };
     let (response, mut wrapper) = request(&fixture, &workspace, command, false, running).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
@@ -738,6 +741,86 @@ async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs()
     let controlled = fixture.agents.agent_queue.controlled_runs();
     let at_start: Vec<_> = controlled.iter().map(|(_, run)| run.at_start).collect();
     assert_eq!(at_start, [8]);
+}
+
+/// A build's memory in each step: it peaks at 8 GiB while it compiles,
+/// then runs its tests at 1 GiB.
+const BUILD: [u64; 10] = [1, 2, 8, 8, 8, 1, 1, 1, 1, 1];
+
+/// The curve of the build's first `steps` steps, as its wrapper records it.
+fn build_so_far(steps: usize) -> Recording {
+    let mut recording = Recording::new(READ_STEP);
+    for (step, memory) in BUILD.into_iter().enumerate().take(steps) {
+        recording.record(Reading {
+            at: READ_STEP * u32::try_from(step).unwrap(),
+            memory: memory * GIB,
+            cpu: None,
+            concurrency: None,
+            programs: Programs::new(),
+            fifo: shoal_curves::FifoUse::Unknown,
+        });
+    }
+    recording
+}
+
+/// A whole run of the build, reported as `report`.
+fn build_run(report: &str) -> RunReport {
+    let RunReport::Ran {
+        report,
+        duration_ms,
+        end,
+        succeeded,
+        oom_killed,
+        ..
+    } = reported_run(report, 8 * GIB)
+    else {
+        unreachable!("a reported run is one that ran")
+    };
+    RunReport::Ran {
+        report,
+        peak: ByteCount(8 * GIB),
+        duration_ms,
+        end,
+        succeeded,
+        oom_killed,
+        curve: build_so_far(BUILD.len()).curve(),
+    }
+}
+
+#[tokio::test]
+async fn a_restarted_daemon_predicts_a_running_command_from_the_curve_its_wrapper_sends() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    let command = CommandKey::Argv(vec!["scripts/build.sh".into()]);
+    for report in ["first", "second", "third"] {
+        let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), true).await;
+        wrapper.frame().await;
+        wrapper.end(build_run(report)).await;
+    }
+    // A daemon restart while the build runs its tests.
+    command_execution(&fixture, &workspace, "own", std::process::id()).await;
+    let running = AdmitAs::Running {
+        execution: "own".into(),
+        jobs_at_start: None,
+        so_far: Some(build_so_far(8)),
+    };
+    let (response, mut wrapper) =
+        request(&fixture, &workspace, command.clone(), false, running).await;
+    assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
+    let [running] = (fixture.agents.agent_queue.running_measured())
+        .try_into()
+        .ok()
+        .unwrap();
+    assert_eq!(running.expected, GIB + running.margin, "its tests' need");
+    wrapper.end(build_run("fourth")).await;
+    let state = fixture.agents.store.state();
+    let repository = workspace.repository_id();
+    let shortfalls = earlier_shortfalls(&state, repository, &RunKey::Command(command));
+    assert_eq!(shortfalls, [0], "the predicted run's shortfall");
 }
 
 #[tokio::test]
@@ -833,4 +916,16 @@ async fn a_command_whose_entry_never_pauses_runs_unpausable() {
     let hold = queue.measured_hold(&run.id);
 
     assert_eq!(hold.map(|hold| hold.pausable), Some(false));
+}
+
+#[test]
+fn a_daemon_that_missed_a_command_s_start_counts_its_cpu_from_its_first_report() {
+    let mut new = super::ReportedCpu::new(false);
+    let mut missed = super::ReportedCpu::new(true);
+    assert!(new.used(Some(60_000), false).is_some());
+    assert_eq!(missed.used(Some(60_000), false), None);
+    let Some(shoal_curves::Cpu::Counted { used, .. }) = missed.used(Some(61_000), false) else {
+        panic!("the CPU since its first report counts");
+    };
+    assert_eq!(used, std::time::Duration::from_secs(1));
 }

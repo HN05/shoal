@@ -2,7 +2,7 @@ use proptest::prelude::*;
 
 use super::shortfall::ENOUGH_SHORTFALLS;
 use super::*;
-use crate::{Programs, Reading};
+use crate::{Programs, Reading, Recording};
 
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
@@ -251,6 +251,47 @@ fn a_final_curve_whose_sampling_began_late_is_compared_where_its_steps_fell() {
     late_peak[9] = 3 * GIB;
     forecast.end(&curve(&late_peak[..10], None), Duration::from_secs(55));
     assert_eq!(forecast.shortfall(), Some(2 * GIB));
+}
+
+/// A reading of `memory` made `at` seconds after the clock it is given by.
+fn reading(at: u64, memory: u64) -> Reading {
+    Reading {
+        at: Duration::from_secs(at),
+        memory,
+        cpu: None,
+        concurrency: None,
+        programs: Programs::new(),
+        fifo: crate::FifoUse::Unknown,
+    }
+}
+
+#[test]
+fn a_forecast_that_joins_a_run_predicts_it_as_one_that_followed_it_from_its_start() {
+    let earlier = vec![curve(&BUILD, None); 3];
+    let readings = BUILD.iter().enumerate().take(11);
+    let times = readings.map(|(step, memory)| (5 * step as u64, *memory));
+    let (before, after): (Vec<_>, Vec<_>) = times.partition(|(at, _)| *at < 30);
+    let mut followed = Forecast::new(&earlier, []).unwrap();
+    let mut so_far = Recording::new(crate::READ_STEP);
+    for (at, memory) in &before {
+        followed.record(reading(*at, *memory));
+        so_far.record(reading(*at, *memory));
+    }
+    let mut joined = Forecast::new(&earlier, []).unwrap().joined(so_far);
+    assert_eq!(joined.prediction(), followed.prediction());
+    // It joined at the latest reading, 25 seconds into the run.
+    for (at, memory) in &after {
+        followed.record(reading(*at, *memory));
+        joined.record(reading(at - 25, *memory));
+    }
+    assert_eq!(joined.prediction(), followed.prediction());
+    assert_eq!(joined.prediction().unwrap().per_unit, GIB);
+    let mut late_peak = BUILD.to_vec();
+    late_peak[9] = 3 * GIB;
+    followed.end(&curve(&late_peak[..10], None), Duration::from_secs(50));
+    joined.end(&curve(&late_peak[..10], None), Duration::from_secs(25));
+    assert_eq!(joined.shortfall(), Some(2 * GIB));
+    assert_eq!(joined.shortfall(), followed.shortfall());
 }
 
 #[test]

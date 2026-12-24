@@ -161,6 +161,7 @@ pub async fn admit_command(
         jobserver: admitting.jobserver(),
         tools: admitting.tools.clone(),
         cpu_quota: admitting.cpu_quota,
+        missed_start: matches!(request.admit_as, AdmitAs::Running { .. }),
     };
     if !link.wait(&agents, &mut admission).await? {
         return Ok(());
@@ -288,6 +289,9 @@ struct Link {
     jobserver: bool,
     tools: Vec<BuildToolName>,
     cpu_quota: bool,
+    /// Whether an earlier daemon admitted the command, so this one missed
+    /// its start.
+    missed_start: bool,
 }
 
 impl Link {
@@ -306,7 +310,7 @@ impl Link {
             cpu_quota: self.cpu_quota,
         };
         protocol::write(&mut self.writer, &admitted).await?;
-        let mut cpu = ReportedCpu::new();
+        let mut cpu = ReportedCpu::new(self.missed_start);
         loop {
             tokio::select! {
                 Some(reason) = self.stopped.recv() => {
@@ -397,23 +401,30 @@ impl Link {
 struct ReportedCpu {
     counter: CpuCounter,
     started: Instant,
+    /// Whether the counter holds a total the command reported, from which
+    /// it counts. A new command's counts from its start, but a daemon that
+    /// missed the start counts from its first report.
+    counting: bool,
 }
 
 impl ReportedCpu {
-    fn new() -> Self {
+    fn new(missed_start: bool) -> Self {
         Self {
             counter: CpuCounter::default(),
             started: Instant::now(),
+            counting: !missed_start,
         }
     }
 
     /// What the command used since its previous report, as it reports
     /// `cpu_ms` now; none while it is `paused`, as its own curve counts
-    /// none of that time.
+    /// none of that time, nor at a report that only shows what it used
+    /// before this daemon admitted it.
     fn used(&mut self, cpu_ms: Option<u64>, paused: bool) -> Option<Cpu> {
         let total = Duration::from_millis(cpu_ms?);
         let at = self.started.elapsed();
-        if paused {
+        if paused || !self.counting {
+            self.counting = true;
             self.counter.skip(at, total);
             return None;
         }
@@ -538,13 +549,20 @@ impl Agents {
         if !admitting.pauses {
             admission.never_pauses();
         }
+        let forecast = admitting.forecast.clone();
         match &request.admit_as {
-            AdmitAs::Running { execution, .. } => {
+            AdmitAs::Running {
+                execution, so_far, ..
+            } => {
                 admission.runs_as(Some(RunProcesses::Execution(execution.clone())));
+                // A daemon that missed the run's start matches the curve
+                // its wrapper recorded, where the wrapper sent one.
+                if let Some((forecast, so_far)) = forecast.zip(so_far.clone()) {
+                    admission.forecasts_with(forecast.joined(so_far));
+                }
             }
-            // A daemon that missed the run's start cannot match its curve.
             AdmitAs::New | AdmitAs::AfterStop { .. } | AdmitAs::Arrived { .. } => {
-                if let Some(forecast) = admitting.forecast.clone() {
+                if let Some(forecast) = forecast {
                     admission.forecasts_with(forecast);
                 }
             }

@@ -266,6 +266,44 @@ fn a_reading_whose_cpu_did_not_read_leaves_the_cpu_around_it_as_it_was() {
     assert_eq!(cores, [Some(Some(1000)), Some(Some(1000))]);
 }
 
+#[test]
+fn a_recording_sent_whole_arrives_as_it_was() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(running(3, Some(2), &[("rustc", 4)]));
+    recording.record(read(7, 5, None));
+    assert_eq!(sent(&recording).unwrap(), recording);
+}
+
+#[test]
+fn a_recording_with_steps_no_recording_has_is_refused() {
+    let without_length = r#"{"step_seconds":0,"steps":[],"read_ms":0}"#;
+    assert!(serde_json::from_str::<Recording>(without_length).is_err());
+    let steps = vec![serde_json::Value::Null; MAX_STEPS + 1];
+    let too_long = serde_json::json!({"step_seconds": 5, "steps": steps, "read_ms": 0});
+    assert!(serde_json::from_value::<Recording>(too_long).is_err());
+    let longest = vec![serde_json::Value::Null; MAX_STEPS];
+    let fits = serde_json::json!({"step_seconds": 5, "steps": longest, "read_ms": 0});
+    assert!(serde_json::from_value::<Recording>(fits).is_ok());
+    let endless = format!(r#"{{"step_seconds":{},"steps":[],"read_ms":0}}"#, u64::MAX);
+    assert!(serde_json::from_str::<Recording>(&endless).is_err());
+    let longest_step = format!(r#"{{"step_seconds":{LONGEST_SENT_STEP},"steps":[],"read_ms":0}}"#);
+    assert!(serde_json::from_str::<Recording>(&longest_step).is_ok());
+}
+
+/// Sends `recording` and reads it back, as a daemon does.
+fn sent(recording: &Recording) -> Result<Recording, serde_json::Error> {
+    serde_json::from_str(&serde_json::to_string(recording).unwrap())
+}
+
+#[test]
+fn a_recording_paused_past_its_steps_arrives_as_it_was() {
+    let mut recording = Recording::new(READ_STEP);
+    recording.record(read(3500, 5, None));
+    // Paused past the hour its 720 steps of 5 seconds span.
+    recording.skip(Duration::from_secs(3700));
+    assert_eq!(sent(&recording).unwrap(), recording);
+}
+
 /// Readings of a run of up to a few days, each `(seconds, memory, cores)`.
 fn readings() -> impl Strategy<Value = Vec<(u64, u64, Option<f64>)>> {
     let reading = (0..300_000u64, any::<u64>(), proptest::option::of(0.0..64.0));
@@ -322,6 +360,23 @@ proptest! {
             }
             prop_assert_eq!(&kept.programs, &crate::programs::kept(found));
         }
+    }
+
+    #[test]
+    fn every_recording_a_run_builds_arrives_as_it_was(
+        step in 1..20u64,
+        mut readings in readings(),
+        skipped in proptest::collection::vec(any::<bool>(), 200),
+    ) {
+        readings.sort_by_key(|(at, ..)| *at);
+        let mut recording = Recording::new(Duration::from_secs(step));
+        for ((at, memory, cores), skipped) in readings.into_iter().zip(skipped) {
+            match skipped {
+                true => recording.skip(Duration::from_secs(at)),
+                false => recording.record(read(at, memory, cores.map(Cpu::Cores))),
+            }
+        }
+        prop_assert_eq!(sent(&recording).unwrap(), recording);
     }
 
     #[test]

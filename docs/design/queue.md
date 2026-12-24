@@ -237,8 +237,12 @@ A peak alone cannot tell whether a build has finished compiling. Match
 its observed curve against earlier complete runs of the same key without
 OOM kills. Compare memory and CPU per unit of concurrency so changes in
 parallelism do not look like different phases. Predict remaining demand
-from similar runs. Keep the estimate when history is insufficient or a
-daemon restart lost the start of the curve.
+from similar runs. Keep the estimate when history is insufficient.
+
+A daemon restart loses the curves the daemon followed. A command's wrapper
+records its own curve, so it sends that curve when it asks for admission
+again, and the new daemon matches from it. A curve rebuilt from the
+reconnect would place the run's start at the wrong point.
 
 ### Replay
 
