@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls;
 
 #[test]
 fn restart_in_place_continues_an_upgraded_wrapper_from_the_installed_binary() {
@@ -167,9 +168,7 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     let receive_until_ready = |name: &str| {
         let mut seen = Vec::new();
         loop {
-            let event = received
-                .recv_timeout(Duration::from_secs(120))
-                .expect("event stream stalled");
+            let event = stalls::receive_within(2 * stalls::HANG_LIMIT, "the next event", &received);
             let ready = event["kind"] == "ready" && event["name"] == name;
             seen.push(event);
             if ready {

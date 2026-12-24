@@ -2,6 +2,7 @@ use shoal_client::{
     apps::{self, Watch, Watched},
     connection::Connector,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::apps::{
     AppName,
     store::{AppScope, Change, Entry, Revision, Write},
@@ -49,8 +50,8 @@ async fn sees(watch: &mut Watch<Connector>, entry: &Entry) {
             }
         }
     };
-    let seen = tokio::time::timeout(std::time::Duration::from_secs(60), seen).await;
-    assert_eq!(&seen.unwrap(), entry);
+    let seen = guard("the entry's change", seen).await;
+    assert_eq!(&seen, entry);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use super::*;
-use crate::queue::tests::{add, bounded, limit_globally};
+use crate::queue::tests::{add, limit_globally};
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::watches::poll_pending;
 use tokio::{io::duplex, sync::RwLock};
 
@@ -37,11 +38,11 @@ async fn removal_ends_only_the_matching_hold_and_disconnect_releases_the_other()
         .await?;
     assert_eq!(removed.count(), 1);
     assert_eq!(connected.count(), 0);
-    bounded(one).await?;
+    guard("the first restore", one).await?;
     assert_eq!(agents.agent_queue().held(), [b.clone()].into());
 
     drop(client);
-    bounded(two).await?;
+    guard("the second restore", two).await?;
     assert!(agents.agent_queue().held().is_empty());
     assert!(agents.queue_entry_present(&b).await?);
     Ok(())
@@ -69,8 +70,10 @@ async fn removal_during_the_hold_response_reaches_the_wait() -> Result<()> {
     agents
         .fail_queue_entry(&*fixture.daemon, &entry, "gone")
         .await?;
-    let (response, released) =
-        bounded(async { tokio::join!(protocol::read_response(&mut client), held) }).await;
+    let (response, released) = guard("the response and the hold", async {
+        tokio::join!(protocol::read_response(&mut client), held)
+    })
+    .await;
     assert!(matches!(response?.body, Body::Ok));
     released?;
     assert!(agents.agent_queue().held().is_empty());

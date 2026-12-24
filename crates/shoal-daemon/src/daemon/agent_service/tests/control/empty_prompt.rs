@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::{NewSession, TrackedAgent};
 use std::time::Duration;
@@ -61,10 +62,7 @@ async fn wake(manager: &Manager, workspace: &Workspace, hooked: &ExecutionId, du
     let selector = SpaceSelector::id(&workspace.id);
     let wait = manager.wait_agent_wake(&selector, due, Some(hooked));
     // A hang guard only: each wait answers the state it is given.
-    tokio::time::timeout(Duration::from_secs(60), wait)
-        .await
-        .expect("wait ended")
-        .unwrap();
+    guard("the agent wake wait", wait).await.unwrap();
 }
 
 async fn workspace(manager: &Manager, root: &std::path::Path) -> Workspace {

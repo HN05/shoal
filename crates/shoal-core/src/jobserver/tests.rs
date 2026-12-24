@@ -2,12 +2,13 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use std::os::unix::fs::FileTypeExt;
 
 use super::*;
+use crate::test_support::stalls::{HANG_LIMIT, HangGuard};
 
 #[test]
 fn a_grant_puts_in_what_circulation_lacks() {
@@ -180,9 +181,9 @@ fn observed(marks: &Path) -> usize {
 }
 
 fn wait_for_observations(marks: &Path, count: usize) {
-    let hang_guard = Instant::now() + Duration::from_secs(600);
+    let guard = HangGuard::start(10 * HANG_LIMIT);
     while observed(marks) < count {
-        assert!(Instant::now() < hang_guard, "{count} jobs never ran");
+        assert!(!guard.expired(), "{count} jobs never ran");
         std::thread::sleep(Duration::from_millis(20));
     }
 }

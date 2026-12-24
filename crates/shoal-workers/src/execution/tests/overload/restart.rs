@@ -1,6 +1,7 @@
 use super::*;
 use crate::state::ExecutionState;
 use shoal_core::execution::recovery::Stage;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon::test_daemon::overload::{blocked, executions, record, restart, store_reaches};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -22,7 +23,11 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
     if let Interruption::Shutdown = interruption {
         // A daemon stops accepting before it shuts down.
         fs::remove_file(&manager.paths.socket).unwrap();
-        bounded(manager.agents.stop_for_shutdown(&*manager)).await;
+        guard(
+            "the stop for shutdown",
+            manager.agents.stop_for_shutdown(&*manager),
+        )
+        .await;
     }
     serving.abort();
     let reopened = restart(&manager).await;
@@ -43,7 +48,7 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
     let serving = serve_fixture(reopened.clone());
     // Reattachment restores the protection stop after recording the execution
     // as running.
-    bounded(async {
+    guard("the overload record", async {
         while !reopened.agents.agent_was_overloaded(&id).await {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -58,7 +63,13 @@ async fn interrupt_while_protected(interruption: Interruption, stop: impl AsyncF
     assert!(!launched.is_finished());
     assert!(!workspace.path.join("restored").exists());
     publish_recovery(&reopened);
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -142,7 +153,11 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
     // A daemon stops accepting before it shuts down; the next one serves the
     // reattachment.
     fs::remove_file(&manager.paths.socket).unwrap();
-    bounded(manager.agents.stop_for_shutdown(&*manager)).await;
+    guard(
+        "the stop for shutdown",
+        manager.agents.stop_for_shutdown(&*manager),
+    )
+    .await;
     serving.abort();
     let reopened = restart(&manager).await;
     // The live wrapper may still reattach, so nothing is decided yet.
@@ -171,14 +186,23 @@ async fn update_restart_discards_a_stop_that_never_reached_the_agent() {
     assert!(record(&reopened, &id).await.is_none());
     assert!(blocked(&reopened).await.is_empty());
     // A stop the agent receives saves the wrapper's record as usual.
-    bounded(reopened.agents.stop_space(
-        &*reopened,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        reopened.agents.stop_space(
+            &*reopened,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         record(&reopened, &id).await.unwrap().stage,
         Some(Stage::Stopped)

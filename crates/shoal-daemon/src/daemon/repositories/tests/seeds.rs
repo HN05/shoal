@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, HangGuard, guard};
 use std::{fs, path::Path, time::Duration};
 
 use shoal_repositories::seed::{Layout, Snapshot};
@@ -23,13 +24,13 @@ async fn configure(manager: &Manager, text: &str) {
 /// Wait until no task space remains, as once a seed build's admission
 /// dropped its space, whose removal runs on its own task.
 async fn task_spaces_gone(manager: &Manager) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let limit = HangGuard::start(HANG_LIMIT);
     loop {
         let spaces = manager.spaces.chats().await.unwrap();
         if spaces.iter().all(|space| space.task().is_none()) {
             return;
         }
-        assert!(std::time::Instant::now() < deadline, "{spaces:?}");
+        assert!(!limit.expired(), "task spaces stayed: {spaces:?}");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -152,7 +153,7 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
         async move { (manager.create_workspace(&id, "feature".into(), None, None, None)).await }
     });
     // Creation records the workspace under the Git gate.
-    let id = tokio::time::timeout(Duration::from_secs(60), async {
+    let id = guard("the creation's workspace record", async {
         loop {
             if let Some(workspace) = manager.spaces.list_workspaces().await.unwrap().pop() {
                 return workspace.id;
@@ -160,11 +161,12 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("creation records the workspace");
-    let git = tokio::time::timeout(Duration::from_secs(60), manager.gates.lock_git(&repo.id))
-        .await
-        .expect("creation releases the Git gate before its seed step");
+    .await;
+    let git = guard(
+        "the Git gate, which creation releases before its seed step",
+        manager.gates.lock_git(&repo.id),
+    )
+    .await;
     drop(git);
     let workspace = manager.spaces.workspace_by_id(&id).await.unwrap();
     assert_eq!(workspace.state, WorkspaceState::Preparing);

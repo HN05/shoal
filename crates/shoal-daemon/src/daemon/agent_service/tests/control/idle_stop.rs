@@ -12,6 +12,7 @@ use crate::{
     model::Workspace,
     state::{AgentState, Sleep},
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::agent_ends::EndCause;
@@ -1172,11 +1173,8 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_through_its_wrapper() 
     manager.agents.dispatch_queue(&*manager).await.unwrap();
 
     let admitted = manager.agents.await_restore_admission(&link);
-    let grant = tokio::time::timeout(Duration::from_secs(60), admitted).await;
-    assert_eq!(
-        grant.expect("the restore was admitted").unwrap(),
-        crate::daemon::agent_queue::Grant::Update
-    );
+    let grant = guard("the restore's admission", admitted).await;
+    assert_eq!(grant.unwrap(), crate::daemon::agent_queue::Grant::Update);
 }
 
 /// Once the wrapper of an agent asleep while the user is away is gone, a

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
@@ -58,7 +59,9 @@ async fn followers_of_one_origin_share_one_feed() {
     let mut first = lists.follow(ORIGIN, feed.clone());
     // The same origin, as another machine's remote spells it.
     let second = lists.follow("git@github.com:team/repo.git", feed.clone());
-    first.changed().await.unwrap();
+    guard("the followed items' change", first.changed())
+        .await
+        .unwrap();
     assert_eq!(feed.started.load(Ordering::SeqCst), 1);
     assert_eq!(second.current().items, vec![issue(1)]);
 }
@@ -69,7 +72,9 @@ async fn the_feed_stops_once_the_last_follower_goes() {
     let feed = Arc::new(Counting::default());
     let mut first = lists.follow(ORIGIN, feed.clone());
     let second = lists.follow(ORIGIN, feed.clone());
-    first.changed().await.unwrap();
+    guard("the followed items' change", first.changed())
+        .await
+        .unwrap();
     drop(first);
     tokio::task::yield_now().await;
     assert_eq!(feed.running.load(Ordering::SeqCst), 1);
@@ -84,12 +89,16 @@ async fn a_new_follower_sees_the_last_read_and_starts_a_feed_again() {
     let lists = Arc::new(OpenItemLists::default());
     let feed = Arc::new(Counting::default());
     let mut first = lists.follow(ORIGIN, feed.clone());
-    first.changed().await.unwrap();
+    guard("the followed items' change", first.changed())
+        .await
+        .unwrap();
     drop(first);
     let mut again = lists.follow(ORIGIN, feed.clone());
     assert_eq!(again.current().items, vec![issue(1)]);
     assert_eq!(again.current().read_at, Some(UnixTime::from_seconds(1)));
-    again.changed().await.unwrap();
+    guard("the followed items' change", again.changed())
+        .await
+        .unwrap();
     assert_eq!(feed.started.load(Ordering::SeqCst), 2);
     assert_eq!(again.current().items, vec![issue(2)]);
 }
@@ -99,10 +108,14 @@ async fn a_failed_read_keeps_the_last_items() {
     let lists = Arc::new(OpenItemLists::default());
     let feed = Arc::new(Counting::default());
     let mut following = lists.follow(ORIGIN, feed.clone());
-    following.changed().await.unwrap();
+    guard("the followed items' change", following.changed())
+        .await
+        .unwrap();
     let sink = Sink(lists.lists.lock().unwrap()[&url_key(ORIGIN)].items.clone());
     sink.failed("no user_token for github.com".into());
-    following.changed().await.unwrap();
+    guard("the followed items' change", following.changed())
+        .await
+        .unwrap();
     let current = following.current();
     assert_eq!(current.items, vec![issue(1)]);
     assert_eq!(

@@ -1,4 +1,5 @@
 use shoal_core::test_support::ProcessGroup;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use tokio::io::AsyncReadExt as _;
@@ -208,9 +209,7 @@ async fn a_viewer_writes_its_errors_where_no_daemon_needs_to_read_them() {
             tokio::time::sleep(START_POLL).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), written)
-        .await
-        .unwrap_or_else(|_| panic!("{} has no line the viewer wrote", log.display()));
+    guard(format!("the viewer's line in {}", log.display()), written).await;
 }
 
 #[tokio::test]

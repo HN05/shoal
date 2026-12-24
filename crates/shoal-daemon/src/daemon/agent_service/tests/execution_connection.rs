@@ -6,6 +6,7 @@ use crate::protocol::{
     self, Body, Control, ErrorCode, ExecutionEvent, Reattach, Response, ScopeMemory,
 };
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::references::WrittenIn;
@@ -16,14 +17,10 @@ use std::sync::Arc;
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
-async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    shoal_core::test_support::stalls::within(std::time::Duration::from_secs(60), future)
-        .await
-        .expect("execution connection stalled")
-}
-
 async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    bounded(protocol::read(stream)).await.unwrap()
+    guard("the daemon's message", protocol::read(stream))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -75,7 +72,10 @@ async fn scoped_merge_answers_with_its_approval_request() {
         manager.gates.owned_operation().await,
     ));
     let response: Response = read(&mut BufReader::new(client)).await;
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
     let Body::ApprovalRequest(request) = response.body else {
         panic!("merge was not held for approval: {:?}", response.body);
     };
@@ -207,7 +207,10 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         async move { manager.agents.stop_for_shutdown(&*manager).await }
     });
     assert!(matches!(read(&mut capable).await, Control::Detach));
-    bounded(reattached).await.unwrap().unwrap();
+    guard("the reattached execution's end", reattached)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!manager.agents.executions().is_connected(&detaching).await);
     assert!(matches!(
         read(&mut legacy).await,
@@ -231,8 +234,11 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         read(&mut legacy).await,
         Control::Finished { complete: true }
     ));
-    bounded(executing).await.unwrap().unwrap();
-    bounded(shutdown).await.unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
+    guard("the shutdown", shutdown).await.unwrap();
     assert!((manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
     // The detached execution awaits reattachment; the stopped one is gone.
     let executions = manager
@@ -343,10 +349,13 @@ async fn running_executions_leave_daemon_operations_idle() {
         .unwrap();
     assert!(matches!(read(&mut wrapper_side).await, Control::Started));
     // An update can take every operation while the command still runs.
-    let update = bounded(manager.gates.quiesce()).await;
+    let update = guard("the gates' quiescence", manager.gates.quiesce()).await;
     // A command exiting meanwhile reports to the replacement daemon.
     finish(&mut wrapper_side).await;
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
     drop(update);
     let executions = manager
         .spaces
@@ -448,7 +457,10 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
         read(&mut wrapper_side).await,
         Control::Finished { .. }
     ));
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 /// The refusal of an agent's start in `workspace`, which leaves it no new
@@ -497,7 +509,10 @@ async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspa
         manager.gates.owned_operation().await,
     ));
     let response: Response = read(&mut BufReader::new(client)).await;
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
     let Body::Error { message, .. } = response.body else {
         panic!("the agent was admitted: {:?}", response.body);
     };
@@ -647,7 +662,7 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     };
     assert_eq!(code, ErrorCode::Exiting);
     assert!((manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
-    let _ = bounded(executing).await;
+    let _ = guard("the execution's end", executing).await;
 
     // The setup of an operation the exit waits for still registers.
     let spec = crate::protocol::operations::OperationSpec::Prepare {
@@ -839,7 +854,10 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
             control => panic!("expected the execution to finish, got {control:?}"),
         }
     }
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 mod registration;
@@ -871,7 +889,7 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
             })
             .await
     });
-    bounded(stalled).await.unwrap();
+    guard("the stalled request", stalled).await.unwrap();
     // The paused clock reaches the keepalive while the store stays busy.
     tokio::time::pause();
     protocol::write(wrapper_side.get_mut(), &started)
@@ -880,7 +898,10 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
     assert!(matches!(read(&mut wrapper_side).await, Control::Keepalive));
     tokio::time::resume();
     release.send(()).unwrap();
-    bounded(busy).await.unwrap().unwrap();
+    guard("the busy execution's end", busy)
+        .await
+        .unwrap()
+        .unwrap();
     let acknowledged = loop {
         match read(&mut wrapper_side).await {
             Control::Keepalive => {}
@@ -889,7 +910,10 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
     };
     assert!(matches!(acknowledged, Control::Started), "{acknowledged:?}");
     finish(&mut wrapper_side).await;
-    bounded(executing).await.unwrap().unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 /// An agent's execution in a new workspace, with the wrapper's side of its
@@ -1035,7 +1059,10 @@ impl RunningAgent {
             read(&mut self.wrapper_side).await,
             Control::Finished { .. }
         ));
-        bounded(self.executing).await.unwrap().unwrap();
+        guard("the execution's end", self.executing)
+            .await
+            .unwrap()
+            .unwrap();
         let id = self.workspace.id.clone();
         (manager.store)
             .read(move |db| {
@@ -1111,7 +1138,7 @@ async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     };
     run.pause(&paused).await;
     let ends = run.finish(&manager).await;
-    bounded(stopping).await.unwrap().unwrap();
+    guard("the stop", stopping).await.unwrap().unwrap();
     let cause = serde_json::json!({"kind":"user_stop"});
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
@@ -1136,7 +1163,7 @@ async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
         Control::Pause { .. }
     ));
     finish_keeping_the_session(run, &manager).await;
-    bounded(stopping).await.unwrap().unwrap();
+    guard("the stop", stopping).await.unwrap().unwrap();
 }
 
 /// A protection stop that crosses the agent's exit leaves the handoff it
@@ -1297,7 +1324,7 @@ async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
 
     run.send(&paused).await;
 
-    let served = bounded(run.executing).await.unwrap();
+    let served = guard("the run's end", run.executing).await.unwrap();
     assert!(served.is_err(), "{served:?}");
     let left = (manager.spaces.workspace_executions(&run.workspace.id))
         .await
@@ -1337,7 +1364,7 @@ async fn the_session_records_the_account_the_wrapper_reported_at_start() {
     manager.usage.serve();
     tokio::select! {
         () = manager.usage.run(&*manager) => panic!("usage loop stopped"),
-        () = bounded(manager.usage.read_now(space)) => {}
+        () = guard("the usage reading", manager.usage.read_now(space)) => {}
     }
     let entries = manager
         .store

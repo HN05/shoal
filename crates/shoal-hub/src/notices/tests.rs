@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -214,7 +215,7 @@ async fn enabling_the_hub_resumes_local_deliveries_without_a_new_notice() -> Res
     while !test_support::held_calls(&hub.store.state()).is_empty() {
         tokio::select! {
             () = &mut worker => panic!("local delivery stopped"),
-            _ = stored.changed() => {},
+            _ = guard("the stored notices' change", stored.changed()) => {},
         }
     }
     assert_eq!(hub.notifications.list(false, 10).await?.len(), 1);

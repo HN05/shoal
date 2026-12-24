@@ -11,9 +11,7 @@ use shoal_protocol::{
 };
 
 use super::{Entry, Operations, RETAIN, fake};
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
+use shoal_core::test_support::stalls::guard;
 
 /// The operations of a daemon whose workers are fakes.
 async fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
@@ -47,7 +45,7 @@ async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) 
 /// Wait until `entry`'s events and end satisfy `done`.
 async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
     let mut changed = entry.watch();
-    tokio::time::timeout(HANG, async {
+    guard("the operation's progress", async {
         loop {
             changed.borrow_and_update();
             let (events, ended) = entry.events_from(0);
@@ -58,8 +56,7 @@ async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
             changed.changed().await.unwrap();
         }
     })
-    .await
-    .expect("the operation got there");
+    .await;
 }
 
 fn output(stream: Stream, line: &str) -> Progress {

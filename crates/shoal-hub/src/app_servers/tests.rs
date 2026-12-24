@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{net::SocketAddr, sync::Arc};
 
 use std::convert::Infallible;
@@ -20,7 +21,7 @@ use crate::{
     config::Config,
     identity::{Identity, KeyPair, nonce},
     listener, members,
-    stand_in::{self, HANG, StandIn},
+    stand_in::{self, StandIn},
     time::UnixTime,
 };
 
@@ -77,7 +78,7 @@ async fn respond(hub: &Arc<Hub>, request: String) -> String {
     client.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     let read = client.read_to_string(&mut response);
-    tokio::time::timeout(HANG, read).await.unwrap().unwrap();
+    guard("the response", read).await.unwrap();
     response
 }
 
@@ -114,7 +115,10 @@ async fn a_joined_machine_s_signed_request_reaches_the_server_once() {
     let response = respond(&hub, request.clone()).await;
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     assert!(response.ends_with("hi"), "{response}");
-    let head = heads.recv().await.unwrap().to_lowercase();
+    let head = guard("the request's head at the server", heads.recv())
+        .await
+        .unwrap()
+        .to_lowercase();
     assert!(head.starts_with("get /quay/board?view=all "), "{head}");
     assert!(head.contains(&format!("shoal-member: {member}")), "{head}");
     assert!(!head.contains(app_servers::SIGNATURE), "{head}");
@@ -211,19 +215,17 @@ async fn an_upgrade_carries_bytes_both_ways_and_holds_its_connection_s_permit() 
     let request = signed(&member, &device, "/quay/live", &nonce().to_string())
         .replace("connection: close", "connection: upgrade\r\nupgrade: echo");
     client.write_all(request.as_bytes()).await.unwrap();
-    let head = tokio::time::timeout(HANG, read_head(&mut client))
-        .await
-        .unwrap();
+    let head = guard("the response's head", read_head(&mut client)).await;
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
     client.write_all(b"ping").await.unwrap();
     let mut echoed = [0; 4];
     let read = client.read_exact(&mut echoed);
-    tokio::time::timeout(HANG, read).await.unwrap().unwrap();
+    guard("the echo", read).await.unwrap();
     assert_eq!(&echoed, b"ping");
     assert_eq!(connections.available_permits(), 0);
     drop(client);
     let released = connections.acquire();
-    let _released = tokio::time::timeout(HANG, released).await.unwrap().unwrap();
+    let _released = guard("the released connection", released).await.unwrap();
 }
 
 #[tokio::test]
@@ -237,7 +239,10 @@ async fn a_signed_request_over_h2c_reaches_the_server_as_http_1_1() {
     }
     let response = listener::tests::over_h2(&hub, request.body(Empty::new()).unwrap()).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let head = heads.recv().await.unwrap().to_lowercase();
+    let head = guard("the request's head at the server", heads.recv())
+        .await
+        .unwrap()
+        .to_lowercase();
     assert!(
         head.starts_with("get /quay/board?view=all http/1.1\r\n"),
         "{head}"
@@ -319,7 +324,10 @@ async fn an_h2c_get_s_body_of_unknown_length_reaches_the_server_chunked() {
         request = request.header(name, value);
     }
     listener::tests::over_h2(&hub, request.body(streamed("query")).unwrap()).await;
-    let head = heads.recv().await.unwrap().to_lowercase();
+    let head = guard("the request's head at the server", heads.recv())
+        .await
+        .unwrap()
+        .to_lowercase();
     assert!(head.contains("transfer-encoding: chunked\r\n"), "{head}");
 }
 

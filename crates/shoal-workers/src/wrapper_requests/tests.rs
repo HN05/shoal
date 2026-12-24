@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_daemon::daemon_speaking;
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn a_report_the_upgraded_daemon_refuses_goes_through_the_installed_release() {
@@ -111,7 +112,7 @@ async fn an_upgrade_preserves_the_wake_wait_phase_scope_and_hook() {
 
 #[tokio::test]
 async fn a_relayed_wait_wakes_an_idle_chat_and_leaves_its_timer_for_the_prompt_hook() {
-    use shoal_daemon::test_daemon::{HANG, TestDaemon, overload::chat_fixture};
+    use shoal_daemon::test_daemon::{TestDaemon, overload::chat_fixture};
     use shoal_protocol::{
         sleep::WakeTimer,
         space_names::SpaceSelector,
@@ -158,9 +159,8 @@ async fn a_relayed_wait_wakes_an_idle_chat_and_leaves_its_timer_for_the_prompt_h
         hooked: None,
     })
     .unwrap();
-    tokio::time::timeout(HANG, send_relayed(&paths, &wait))
+    guard("the relayed request", send_relayed(&paths, &wait))
         .await
-        .unwrap()
         .unwrap();
     let updates = crate::client::agent_updates::updates(&paths, space)
         .await

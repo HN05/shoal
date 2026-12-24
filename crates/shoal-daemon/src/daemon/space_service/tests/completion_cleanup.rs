@@ -2,6 +2,7 @@ use crate::daemon::Manager;
 use crate::model::EventCause;
 use crate::model::Space;
 use crate::model::Workspace;
+use shoal_core::test_support::stalls::guard;
 
 use crate::daemon::{
     links::pr::Action,
@@ -27,73 +28,85 @@ async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
     (root, manager, workspace)
 }
 
-#[track_caller]
-fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
-    let caller = std::panic::Location::caller();
-    async move {
-        shoal_core::test_support::stalls::within(std::time::Duration::from_secs(60), future)
-            .await
-            .unwrap_or_else(|| panic!("cleanup test timed out at {caller}"))
-    }
-}
-
 #[tokio::test]
 async fn completion_without_cleanup_blocks_idle_and_pr_cleanup_until_requested() {
-    let (_root, manager, workspace) = bounded(fixture()).await;
-    bounded(manager.write_local_config(
-        workspace.repository_id(),
-        Some("[cleanup.done]\nenabled = false\n".into()),
-    ))
+    let (_root, manager, workspace) = guard("the fixture", fixture()).await;
+    guard(
+        "the config's write",
+        manager.write_local_config(
+            workspace.repository_id(),
+            Some("[cleanup.done]\nenabled = false\n".into()),
+        ),
+    )
     .await
     .unwrap();
-    bounded(manager.links.set_pr(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        Action::Acknowledge,
-    ))
+    guard(
+        "the PR's link",
+        manager.links.set_pr(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            Action::Acknowledge,
+        ),
+    )
     .await
     .unwrap();
-    bounded(manager.spaces.mark_space_done(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        Done::default(),
-        &Attacher::User,
-    ))
+    guard(
+        "the done mark",
+        manager.spaces.mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            Done::default(),
+            &Attacher::User,
+        ),
+    )
     .await
     .unwrap();
-    let reopened = bounded(crate::daemon::test_support::reopen(&manager)).await;
+    let reopened = guard(
+        "the reopened manager",
+        crate::daemon::test_support::reopen(&manager),
+    )
+    .await;
     drop(manager);
     assert!(
-        bounded(reopened.spaces.cleanup_snapshot(&*reopened, &workspace.id))
-            .await
-            .unwrap()
-            .is_none()
-    );
-    bounded(reopened.spaces.sweep_completed(&*reopened))
+        guard(
+            "the cleanup snapshot",
+            reopened.spaces.cleanup_snapshot(&*reopened, &workspace.id)
+        )
         .await
-        .unwrap();
-    bounded(reopened.sweep_prs()).await.unwrap();
-    assert!(workspace.path.exists());
-    bounded(reopened.spaces.mark_space_done(
-        &*reopened,
-        &SpaceSelector::id(&workspace.id),
-        Done {
-            cleanup: true,
-            ..Done::default()
-        },
-        &Attacher::User,
-    ))
+        .unwrap()
+        .is_none()
+    );
+    guard(
+        "the completed spaces' sweep",
+        reopened.spaces.sweep_completed(&*reopened),
+    )
     .await
     .unwrap();
-    bounded(reopened.sweep_prs()).await.unwrap();
+    guard("the PR sweep", reopened.sweep_prs()).await.unwrap();
+    assert!(workspace.path.exists());
+    guard(
+        "the done mark",
+        reopened.spaces.mark_space_done(
+            &*reopened,
+            &SpaceSelector::id(&workspace.id),
+            Done {
+                cleanup: true,
+                ..Done::default()
+            },
+            &Attacher::User,
+        ),
+    )
+    .await
+    .unwrap();
+    guard("the PR sweep", reopened.sweep_prs()).await.unwrap();
     assert!(!workspace.path.exists());
     assert!(
-        bounded(reopened.spaces.completion(&workspace.id))
+        guard("the completion", reopened.spaces.completion(&workspace.id))
             .await
             .unwrap()
             .is_none()
     );
-    bounded(reopened.store.shutdown()).await;
+    guard("the store's shutdown", reopened.store.shutdown()).await;
 }
 
 #[tokio::test]

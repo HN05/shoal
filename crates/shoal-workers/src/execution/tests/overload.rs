@@ -7,12 +7,12 @@ use rustix::{
     process::{Pid, Signal},
 };
 use shoal_core::execution::recovery::LastSessionExt;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_daemon::test_daemon::{
     Manager, StopRequest,
     overload::{
-        Site, bounded, chat_fixture, configure_disk_fixture, configure_fixture, execution_agent,
-        fixture, record_group, report_session, serve_fixture, wait_launched, wait_paused,
-        wait_started,
+        Site, chat_fixture, configure_disk_fixture, configure_fixture, execution_agent, fixture,
+        record_group, report_session, serve_fixture, wait_launched, wait_paused, wait_started,
     },
 };
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
@@ -86,7 +86,12 @@ async fn built_in_agents_resume_without_configuration_or_a_session_picker() {
         root.path(),
         "execution::tests::overload::built_in_restore_child",
     );
-    assert!(bounded(command.status()).await.unwrap().success());
+    assert!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", command.status())
+            .await
+            .unwrap()
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -96,7 +101,12 @@ async fn a_chats_agent_resumes_with_its_chats_rules_hooks_and_directories() {
         root.path(),
         "execution::tests::overload::chat_restore_child",
     );
-    assert!(bounded(command.status()).await.unwrap().success());
+    assert!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", command.status())
+            .await
+            .unwrap()
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -194,7 +204,12 @@ async fn a_chat_restored_after_a_move_opens_with_where_it_moved() {
         root.path(),
         "execution::tests::overload::moved_chat_restore_child",
     );
-    assert!(bounded(command.status()).await.unwrap().success());
+    assert!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", command.status())
+            .await
+            .unwrap()
+            .success()
+    );
 }
 
 /// The restore that continues a chat on the machine a move took it to, as
@@ -270,7 +285,12 @@ async fn a_restored_chat_trusts_the_directories_it_gets() {
         root.path(),
         "execution::tests::overload::chat_restore_trust_child",
     );
-    assert!(bounded(command.status()).await.unwrap().success());
+    assert!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", command.status())
+            .await
+            .unwrap()
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -716,7 +736,7 @@ async fn built_in_restore_child() {
 
 #[track_caller]
 fn wait_restore_queued(manager: &Manager) -> impl Future<Output = ()> + '_ {
-    bounded(async move {
+    guard("the queue entry", async move {
         let mut changed = shoal_store::test_support::watches::Commits::new(&manager.store);
         while !manager
             .agents
@@ -871,7 +891,7 @@ async fn an_agent_that_exits_keeps_the_turn_it_ended_in_with_its_last_session() 
     // It reports itself idle between turns, then exits.
     report_session(&manager, &workspace, "idle-session").await;
     fs::write(workspace.path.join("exit"), "").unwrap();
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 0);
+    assert_eq!(guard("the agent's exit", agent).await.unwrap().unwrap(), 0);
     let last = last_sessions(&manager, &workspace).await;
     let [last] = &last[..] else {
         panic!("{last:?}");
@@ -897,7 +917,10 @@ async fn an_agent_whose_terminal_closes_is_saved_as_stopped() {
         .clone()
         .unwrap();
     crate::process::identity::signal(&wrapper, Signal::HUP).unwrap();
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 129);
+    assert_eq!(
+        guard("the agent's exit", agent).await.unwrap().unwrap(),
+        129
+    );
     assert_eq!(last_sessions(&manager, &workspace).await, []);
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
     let record = manager
@@ -930,7 +953,7 @@ async fn an_agent_killed_from_outside_is_saved_for_its_restore() {
     // The agent's own process group, which the wrapper does not stop.
     signal_agent(&execution, Signal::KILL);
     assert_eq!(
-        bounded(agent).await.unwrap().unwrap(),
+        guard("the agent's exit", agent).await.unwrap().unwrap(),
         128 + Signal::KILL.as_raw()
     );
     assert_eq!(last_sessions(&manager, &workspace).await, []);
@@ -980,7 +1003,7 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
     crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
     // The agent traps the stop the wrapper sends it and suspends the wrapper
     // before it reports the stop.
-    bounded(async {
+    guard("the termination", async {
         while !workspace.path.join("terminated").is_file() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -988,17 +1011,20 @@ async fn an_agent_whose_wrapper_ends_unreported_is_saved_by_reconciliation() {
     .await;
     crate::process::identity::signal(&wrapper, Signal::KILL).unwrap();
     assert_eq!(
-        bounded(agent).await.unwrap().unwrap(),
+        guard("the agent's exit", agent).await.unwrap().unwrap(),
         128 + Signal::KILL.as_raw()
     );
     // The killed wrapper's agent group, which nothing else stops. A scan
     // that still sees it leaves the agent to a later pass.
     signal_agent(&execution, Signal::KILL);
     let group = execution.group_id.unwrap();
-    bounded(crate::process::identity::group_exited(group))
-        .await
-        .unwrap();
-    bounded(async {
+    guard(
+        "the group's exit",
+        crate::process::identity::group_exited(group),
+    )
+    .await
+    .unwrap();
+    guard("the unknown execution state", async {
         while only_execution_record(&manager, &workspace).await.state
             != crate::state::ExecutionState::Unknown
         {
@@ -1053,10 +1079,16 @@ async fn overload_restores_the_configured_session_and_keeps_waiting_execution_ow
     assert!(!workspace.path.join("restored").exists());
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 7);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        7
+    );
     // The restored agent took over the slot its restore kept.
     assert!(queue_is_empty(&manager).await);
-    drop(bounded(manager.gates.quiesce()).await);
+    drop(guard("the gates' quiescence", manager.gates.quiesce()).await);
     assert!(!manager.agents.saved_pending(&workspace.id).await);
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
@@ -1113,7 +1145,13 @@ async fn overload_restores_a_chats_agent_as_a_workspaces() {
     wait_restore_queued(&manager).await;
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(checkout.join("restored")).unwrap(),
         "restored"
@@ -1161,7 +1199,13 @@ async fn a_waiting_wrapper_restores_its_agent_under_a_permission_change() {
     .unwrap();
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert!(workspace.path.join("restored").is_file());
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(recorded.narrowing, change.applied_to(Default::default()));
@@ -1200,7 +1244,13 @@ async fn a_restore_its_wrapper_fails_to_start_waits_in_the_agent_queue() {
     fs::remove_file(workspace.path.join("resume.sh")).unwrap();
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    assert_ne!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_ne!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     let restore = entries.iter().find(|entry| {
         entry.execution.as_ref().map(ExecutionId::as_str) == Some(execution.as_str())
@@ -1298,7 +1348,13 @@ async fn an_idle_agent_waiting_for_an_update_lets_a_daemon_update_through() {
         )
         .await
         .unwrap();
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -1362,7 +1418,10 @@ async fn a_waiting_agent_whose_terminal_closes_leaves_its_restore_to_the_queue()
     let wrapper = execution.wrapper.clone().unwrap();
     crate::process::identity::signal(&wrapper, Signal::HUP).unwrap();
 
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     let requested: Vec<_> = (manager.agents.restore_requests_of(&workspace.id).await)
         .into_iter()
         .map(|(id, _)| id)
@@ -1441,7 +1500,7 @@ async fn sleeps_until_an_update(
 ) {
     let generation = manager.config_state.generation();
     manager.config_state.publish_disk_reading(Some(generation));
-    let restore = bounded(async {
+    let restore = guard("the restore's queue entry", async {
         loop {
             let entries = manager.agents.queue_entries(&*manager).await.unwrap();
             if let Some(entry) = (entries.into_iter())
@@ -1467,7 +1526,7 @@ async fn an_idle_agent_a_signal_to_it_alone_ends_sleeps_until_an_update() {
     let (agent, execution) = idle_dying_agent(&manager, &workspace).await;
     signal_agent(&execution, Signal::TERM);
     assert_eq!(
-        bounded(agent).await.unwrap().unwrap(),
+        guard("the agent's exit", agent).await.unwrap().unwrap(),
         128 + Signal::TERM.as_raw()
     );
     sleeps_until_an_update(&manager, &workspace, &execution).await;
@@ -1484,7 +1543,7 @@ async fn an_idle_agent_a_signal_to_it_and_its_wrapper_ends_sleeps_until_an_updat
     let child = execution.child.as_ref().unwrap();
     crate::process::identity::signal(wrapper, Signal::TERM).unwrap();
     crate::process::identity::signal(child, Signal::TERM).unwrap();
-    bounded(agent).await.unwrap().unwrap();
+    guard("the agent's exit", agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();
 }
@@ -1512,7 +1571,7 @@ async fn an_asleep_agent_a_signal_to_its_waiting_wrapper_ends_sleeps_until_an_up
     wait_paused(&manager, &workspace).await;
     let wrapper = execution.wrapper.clone().unwrap();
     crate::process::identity::signal(&wrapper, Signal::TERM).unwrap();
-    bounded(agent).await.unwrap().unwrap();
+    guard("the agent's exit", agent).await.unwrap().unwrap();
     sleeps_until_an_update(&manager, &workspace, &execution).await;
     serving.abort();
 }
@@ -1561,7 +1620,13 @@ async fn agent_exit_stops_commands_outside_the_agent_group() {
     .await;
     fs::write(workspace.path.join("exit"), "").unwrap();
     // The wrapper exits only after the daemon acknowledges the exit.
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert!(!crate::process::identity::alive(&background).unwrap());
     assert!(
         manager
@@ -1593,7 +1658,13 @@ async fn overload_stops_commands_outside_the_agent_group_and_restores_it() {
     wait_paused(&manager, &workspace).await;
     assert!(!crate::process::identity::alive(&background).unwrap());
     publish_recovery(&manager);
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -1617,7 +1688,10 @@ async fn overload_without_recovery_stops_commands_outside_the_agent_group() {
             )
             .await
     );
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!crate::process::identity::alive(&background).unwrap());
     // The execution ended proven, so `shoal resume` can select its record.
     assert!(
@@ -1650,7 +1724,10 @@ async fn cancelling_a_restore_still_stops_commands_outside_the_agent_group() {
     );
     // Disabling recovery cancels the restore however far the pause has come.
     set_recovery(&manager, false).await;
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!crate::process::identity::alive(&background).unwrap());
     assert!(
         manager
@@ -1697,7 +1774,7 @@ async fn unproven_stop_keeps_the_agent_waiting_until_proof_then_restores_it() {
             )
             .await
     );
-    bounded(async {
+    guard("the notification", async {
         while !manager
             .notifications
             .list(false, 10)
@@ -1714,7 +1791,13 @@ async fn unproven_stop_keeps_the_agent_waiting_until_proof_then_restores_it() {
     assert!(!launched.is_finished());
     assert!(!workspace.path.join("restored").exists());
     record_group(&manager, &workspace, group).await;
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -1746,14 +1829,20 @@ async fn manual_stop_cancels_waiting_recovery_and_leaves_a_restore_record() {
     );
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
@@ -1823,7 +1912,10 @@ async fn failed_restore_expansion_does_not_block_launch_or_manual_recovery_recor
             )
             .await
     );
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(manager.agents.saved_pending(&workspace.id).await);
     assert!(
@@ -1862,7 +1954,10 @@ async fn refused_recovery_finishes_the_stopped_execution_and_retains_manual_reco
         .unwrap();
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         manager
             .spaces
@@ -1919,7 +2014,10 @@ async fn a_done_workspace_does_not_restore_its_stopped_agent() {
             )
             .await
     );
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
     assert!(manager.agents.saved_pending(&workspace.id).await);
@@ -1956,7 +2054,10 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
             )
             .await
     );
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     fs::remove_file(workspace.path.join("started")).unwrap();
     let mut command = child_command(
         &manager,
@@ -1980,7 +2081,7 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
     );
     wait_paused(&manager, &workspace).await;
     publish_recovery(&manager);
-    bounded(resumed).await.unwrap().unwrap();
+    guard("the resume", resumed).await.unwrap().unwrap();
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -1991,7 +2092,7 @@ async fn resuming_a_done_workspaces_agent_lets_a_later_stop_restore_it() {
 /// The start of the restored agent withdraws the completion after its
 /// process group is recorded.
 async fn wait_withdrawn(manager: &Manager, workspace: &crate::model::Workspace) {
-    bounded(async {
+    guard("the completion", async {
         while manager
             .spaces
             .completion(&workspace.id)
@@ -2010,7 +2111,7 @@ async fn wait_withdrawn(manager: &Manager, workspace: &crate::model::Workspace) 
 async fn wait_start_handled(manager: &Manager, workspace: &crate::model::Workspace) {
     use shoal_protocol::events::{EventItem, EventKind};
     let execution = only_execution(manager, workspace).await;
-    bounded(async {
+    guard("the space event", async {
         loop {
             let events = manager.space_events(None, 100).await.unwrap();
             if events.iter().any(|item| match item {
@@ -2031,7 +2132,7 @@ async fn wait_start_handled(manager: &Manager, workspace: &crate::model::Workspa
 }
 
 async fn starting_restore(manager: &Manager, execution: &str) -> crate::model::QueueEntry {
-    bounded(async {
+    guard("the queue entry", async {
         loop {
             let entries = manager.agents.queue_entries(&*manager).await.unwrap();
             if let Some(entry) = entries.into_iter().find(|entry| {
@@ -2076,7 +2177,10 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
             )
             .await
     );
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     fs::remove_file(workspace.path.join("started")).unwrap();
     let space = Space::from(workspace.clone());
     (manager.agents)
@@ -2103,14 +2207,17 @@ async fn an_automatic_restore_in_a_new_wrapper_keeps_the_completion() {
             .unwrap()
             .is_some()
     );
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(restored).await.unwrap().unwrap();
+    guard("the restore", restored).await.unwrap().unwrap();
     serving.abort();
 }
 
@@ -2183,7 +2290,10 @@ async fn finishing_the_assignment_cancels_a_waiting_restore() {
         .await
         .unwrap();
     publish_recovery(&manager);
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(queue_is_empty(&manager).await);
     assert!(manager.agents.saved_pending(&workspace.id).await);
@@ -2222,7 +2332,10 @@ async fn disabling_recovery_while_an_agent_waits_finishes_it_with_a_restore_reco
     wait_paused(&manager, &workspace).await;
     // Load never recovers here: disabling alone must end the wait.
     set_recovery(&manager, false).await;
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
@@ -2248,7 +2361,10 @@ async fn enabling_recovery_applies_to_an_agent_started_without_it() {
     );
     wait_paused(&manager, &workspace).await;
     publish_recovery(&manager);
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -2275,7 +2391,7 @@ async fn recovery_disconnect_closes_the_connection_without_forgetting_ownership(
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
     launched.abort();
-    bounded(async {
+    guard("the inspection", async {
         loop {
             let inspection = manager
                 .spaces
@@ -2346,8 +2462,10 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
     let mut monitor = shoal_daemon::test_daemon::DiskMonitor::default();
     let now = tokio::time::Instant::now();
     let empty = |_: &std::path::Path| Ok(0);
-    bounded(monitor.check(&manager, now, empty)).await.unwrap();
-    bounded(command).await.unwrap().unwrap();
+    guard("the overload check", monitor.check(&manager, now, empty))
+        .await
+        .unwrap();
+    guard("the command's exit", command).await.unwrap().unwrap();
     wait_paused(&manager, &workspace).await;
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
     assert_eq!(saved.agents.len(), 1, "{saved:?}");
@@ -2369,14 +2487,19 @@ async fn critical_disk_space_stops_commands_and_restores_agents_once_space_recov
         .collect::<Vec<_>>();
     assert_eq!(messages.len(), 2, "{messages:?}");
     // Later critical readings leave the waiting agent's restore in place.
-    bounded(monitor.check(&manager, now, empty)).await.unwrap();
-    assert!(!manager.config_state.disk_space_recovered());
-    bounded(monitor.check(&manager, now, |_: &std::path::Path| Ok(u64::MAX)))
+    guard("the overload check", monitor.check(&manager, now, empty))
         .await
         .unwrap();
+    assert!(!manager.config_state.disk_space_recovered());
+    guard(
+        "the overload check",
+        monitor.check(&manager, now, |_: &std::path::Path| Ok(u64::MAX)),
+    )
+    .await
+    .unwrap();
     assert!(manager.config_state.disk_space_recovered());
     publish_recovery(&manager);
-    assert_eq!(bounded(agent).await.unwrap().unwrap(), 0);
+    assert_eq!(guard("the agent's exit", agent).await.unwrap().unwrap(), 0);
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -2401,20 +2524,32 @@ async fn terminal_wrappers_allow_resets_before_and_after_the_agent_stops() -> Re
     let mut monitor = shoal_daemon::test_daemon::DiskMonitor::default();
     let now = tokio::time::Instant::now();
     let available = |_: &std::path::Path| Ok(if extra.exists() { 0 } else { u64::MAX });
-    bounded(monitor.check(&manager, now, available)).await?;
+    guard(
+        "the overload check",
+        monitor.check(&manager, now, available),
+    )
+    .await?;
     wait_paused(&manager, &workspace).await;
     let saved = manager.agents.saved(&workspace.id).await?;
     idle_cleanup::wait_restore_waits(&manager, saved.agents[0].id.as_str()).await;
     assert!(!extra.exists(), "{}", extra.display());
     output(&workspace, 1);
-    bounded(monitor.check(&manager, now + Duration::from_secs(30), available)).await?;
+    guard(
+        "the overload check",
+        monitor.check(&manager, now + Duration::from_secs(30), available),
+    )
+    .await?;
     assert!(!extra.exists());
     assert!(workspace.path.join("out/seed").is_dir());
     assert!(!manager.config_state.disk_space_recovered());
-    bounded(monitor.check(&manager, now + Duration::from_secs(31), available)).await?;
+    guard(
+        "the overload check",
+        monitor.check(&manager, now + Duration::from_secs(31), available),
+    )
+    .await?;
     assert!(manager.config_state.disk_space_recovered());
     publish_recovery(&manager);
-    assert_eq!(bounded(agent).await??, 0);
+    assert_eq!(guard("the agent's exit", agent).await??, 0);
     assert!(workspace.path.join("restored").is_file());
     serving.abort();
     Ok(())
@@ -2479,14 +2614,20 @@ async fn load_never_stops_a_light_agent() {
     wait_restore_queued(&manager).await;
     let epoch = manager.agents.overload_recovery().epoch();
     manager.agents.overload_recovery().publish(Some(epoch));
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     serving.abort();
 }
 
 /// Wait until a daemon update could quiesce operations, letting them run
 /// again at once.
 async fn update_gets_through(manager: &Manager) {
-    bounded(async {
+    guard("the gates' quiescence", async {
         while manager.gates.try_quiesce().is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

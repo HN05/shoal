@@ -12,6 +12,7 @@ use crate::{
     },
     removal::{InspectionPolicy, UnsavedWork},
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_forge_types::items::link::LinkKind;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
@@ -1750,12 +1751,11 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
 
     // Retrying the request once the chat's agent ended asks the user.
     manager.agents.end_executions(&*manager, &chat.id).await;
-    tokio::time::timeout(
-        std::time::Duration::from_secs(10),
+    guard(
+        "the retry at the gate it holds",
         manager.coordination.notify_approval(&*manager, &routed),
     )
-    .await
-    .expect("the retry waited on the gate it holds");
+    .await;
     // An ended chat decides nothing more; the user does.
     manager.spaces.chats().await.unwrap();
     let passed = manager

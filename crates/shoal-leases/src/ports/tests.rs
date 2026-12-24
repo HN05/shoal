@@ -1,5 +1,6 @@
 use super::*;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::approvals::DecisionStatus;
 
 fn reservations(ports: impl IntoIterator<Item = u16>) -> Vec<PortReservation> {
@@ -152,7 +153,7 @@ async fn a_taken_preferred_port_is_only_suggested_and_the_conflict_notified() {
 
     assert_eq!(suggestion.requested_port, port);
     assert_ne!(suggestion.suggested_port, port);
-    let notified = fixture.notified().await;
+    let notified = guard("the notification", fixture.notified()).await;
     assert_eq!(notified.len(), 1);
     assert_eq!(notified[0].0, AlertKind::PortConflict);
     assert!(

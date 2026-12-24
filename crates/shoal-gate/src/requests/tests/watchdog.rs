@@ -4,15 +4,15 @@
 use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
-    time::Duration,
 };
 
 use rustix::process::{Pid, Signal, kill_process_group};
 
-use crate::{Gate, shoal_dirs, stand_in::StandInRequests, test_support::stalls};
-
-/// A gate run takes a second or two; one far past this has stalled.
-const HANG_LIMIT: Duration = Duration::from_secs(60);
+use crate::{
+    Gate, shoal_dirs,
+    stand_in::StandInRequests,
+    test_support::stalls::{self, HANG_LIMIT},
+};
 
 /// Watches a wait until dropped. It runs on a thread of its own: a gate run
 /// that blocks the runtime's threads, as starting an agent does until it

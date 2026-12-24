@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{collections::BTreeMap, ffi::OsString, fs, path::Path};
 
 use crate::agents::{
@@ -608,7 +609,9 @@ async fn reached(
     let environment = AgentEnvironment::new(home, configured, &inherited);
     let routed = route_through_proxy(kind, command, &routing, &environment).unwrap();
     post(&format!("{}{path}", base_url(&routed)), &running.key).await;
-    let line = received.recv().await.unwrap();
+    let line = guard("the line that reached the upstream", received.recv())
+        .await
+        .unwrap();
     line.split(' ').nth(1).unwrap().to_owned()
 }
 

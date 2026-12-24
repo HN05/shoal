@@ -1,5 +1,6 @@
 use super::*;
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::model::{DiskProblem, DiskStatus, QueuePart};
 use shoal_protocol::protocol::{self, Body, Method, Operation, QueueMethod, Request, Response};
 use tokio::net::UnixListener;
@@ -89,7 +90,7 @@ async fn refused_requeued_launch(disk: Option<DiskStatus>, after_host: bool) -> 
         }
         Ok::<_, anyhow::Error>(())
     });
-    let error = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    let error = guard("the launch refusal", async {
         if after_host {
             Ok::<_, anyhow::Error>(launch_refusal(&paths, &original.id, &"space".into()).await)
         } else {
@@ -98,7 +99,7 @@ async fn refused_requeued_launch(disk: Option<DiskStatus>, after_host: bool) -> 
                 .err())
         }
     })
-    .await??;
+    .await?;
     daemon.await??;
     Ok(error
         .ok_or_else(|| anyhow::anyhow!("attached to a refused launch"))?

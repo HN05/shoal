@@ -3,6 +3,7 @@ use crate::{
     packages::tests::{hub, kept, report, send},
     stand_in::StandIn,
 };
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn a_retired_takeover_goes_with_the_machine_s_package_and_the_others_wait() {
@@ -84,7 +85,10 @@ async fn a_kept_move_has_its_machine_retire_the_spaces_taken_from_it() {
 
     hub.hear_move_kept(&laptop).await;
 
-    assert_eq!(retirements.recv().await.unwrap(), [plan]);
+    assert_eq!(
+        guard("the retirement", retirements.recv()).await.unwrap(),
+        [plan]
+    );
 }
 
 #[test]

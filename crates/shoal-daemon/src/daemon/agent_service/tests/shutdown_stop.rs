@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
@@ -15,14 +16,10 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("system shutdown stop stalled")
-}
-
 async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    bounded(protocol::read(stream)).await.unwrap()
+    guard("the daemon's message", protocol::read(stream))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -153,8 +150,11 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         read(&mut connection).await,
         Control::Finished { complete: true }
     ));
-    bounded(executing).await.unwrap().unwrap();
-    bounded(stopping).await.unwrap();
+    guard("the execution's end", executing)
+        .await
+        .unwrap()
+        .unwrap();
+    guard("the stop", stopping).await.unwrap();
 
     let notifications = manager.notifications.list(true, 10).await.unwrap();
     let stopped: Vec<_> = notifications

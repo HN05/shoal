@@ -1,4 +1,5 @@
-use shoal_daemon::test_daemon::{HANG, TestDaemon};
+use shoal_core::test_support::stalls::guard;
+use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::{
     demos::{DemoUse, Launch, PORT, Preset, Running},
     sessions::{HostName, Origin},
@@ -54,8 +55,8 @@ async fn echo() -> u16 {
 async fn exchange(connection: &mut TcpStream, bytes: &[u8]) -> Vec<u8> {
     connection.write_all(bytes).await.unwrap();
     let mut answer = vec![0; bytes.len()];
-    let read = tokio::time::timeout(HANG, connection.read_exact(&mut answer));
-    read.await.unwrap().unwrap();
+    let read = guard("the answer", connection.read_exact(&mut answer));
+    read.await.unwrap();
     answer
 }
 
@@ -78,8 +79,8 @@ async fn a_forwarded_server_demo_relays_each_connection_until_serving_stops() {
     assert!(serving.await.unwrap_err().is_cancelled());
     // The relay ended with the serving, and the port with it.
     let mut rest = Vec::new();
-    let read = tokio::time::timeout(HANG, connection.read_to_end(&mut rest));
-    assert_eq!(read.await.unwrap().unwrap(), 0);
+    let read = guard("the relay's end", connection.read_to_end(&mut rest));
+    assert_eq!(read.await.unwrap(), 0);
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
 }
 

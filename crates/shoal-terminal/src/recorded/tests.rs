@@ -1,6 +1,7 @@
 use super::*;
 use crate::model::Execution;
 use crate::sessions::HostName;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 
 #[test]
 fn a_place_repeats_only_in_the_same_host_and_server() {
@@ -229,8 +230,9 @@ fn agent_places_count_stopped_agents_as_connected() {
 async fn sessions_follow_recorded_places_and_ask_each_host_once() -> anyhow::Result<()> {
     let root = tempfile::tempdir_in("/tmp")?;
     install_session_hosts(root.path());
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated session hosts test",
         shoal_core::test_support::isolated_test(
             root.path(),
             "recorded::tests::session_hosts_child",
@@ -238,7 +240,7 @@ async fn sessions_follow_recorded_places_and_ask_each_host_once() -> anyhow::Res
         .env("PATH", root.path().join("bin"))
         .output(),
     )
-    .await??;
+    .await?;
     let printed = shoal_core::test_support::printed(&output);
     anyhow::ensure!(output.status.success(), "{printed}");
     let read = |name: &str| std::fs::read_to_string(root.path().join(name)).unwrap();

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{sync::Arc, time::Duration};
 
 use super::*;
@@ -91,8 +92,7 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
                 .await
         }
     });
-    let generation = standing
-        .wait_for(Option::is_some)
+    let generation = guard("the standing caffeine", standing.wait_for(Option::is_some))
         .await
         .unwrap()
         .unwrap()
@@ -158,9 +158,8 @@ async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
     let looping = tokio::spawn(crate::keep_awake::run(agents.clone(), daemon));
     // The loop counts as running before its first pass ends.
     let started = applied.wait_for(Option::is_some);
-    tokio::time::timeout(Duration::from_secs(60), started)
+    guard("the loop's running mark before its first pass", started)
         .await
-        .expect("the loop did not mark itself running before its first pass")
         .unwrap();
     let mut standing = agents.caffeine.standing.subscribe();
     let off = tokio::spawn({
@@ -171,8 +170,7 @@ async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
                 .await
         }
     });
-    let generation = standing
-        .wait_for(Option::is_some)
+    let generation = guard("the standing caffeine", standing.wait_for(Option::is_some))
         .await
         .unwrap()
         .unwrap()

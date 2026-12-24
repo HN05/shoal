@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{sync::Arc, time::Duration};
 
 use serde_json::json;
@@ -186,10 +187,7 @@ async fn refuse(
         }
         None => theirs.close().await,
     }
-    tokio::time::timeout(stand_in::HANG, refusing)
-        .await
-        .unwrap()
-        .unwrap();
+    guard("the refusal", refusing).await.unwrap();
 }
 
 fn recorded(hub: &Hub, member: &MemberId) -> (bool, bool, Option<bool>, Option<String>) {

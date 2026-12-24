@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert, Sender};
 use shoal_protocol::links::Updates;
 
@@ -60,10 +61,7 @@ fn wake_wait(
     tokio::spawn(async move {
         let wait = manager.links.wait_space_updates(&*manager, &selector);
         // A hang guard, never the behavior tested.
-        tokio::time::timeout(secs(60), wait)
-            .await
-            .expect("the wake wait hung")
-            .unwrap()
+        guard("the wake wait", wait).await.unwrap()
     })
 }
 

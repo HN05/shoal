@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::mpsc;
 
 use super::*;
@@ -38,8 +39,8 @@ async fn a_log_read_runs_while_the_store_thread_writes() -> Result<()> {
     written.await?;
 
     // A hang guard: a read that queued behind the write would never end.
-    let read = tokio::time::timeout(Duration::from_secs(60), read_sequences(&store));
-    assert_eq!(read.await??, [1]);
+    let read = guard("the read beside the write", read_sequences(&store));
+    assert_eq!(read.await?, [1]);
     assert!(!root.path().join("state.db-shm").try_exists()?);
     release.send(())?;
     writer.await??;
@@ -86,7 +87,7 @@ async fn a_cancelled_read_holds_its_place_until_it_ends() -> Result<()> {
     release.send(())?;
     // A hang guard: the pool gets the place back once the read ends.
     let every = store.readers.permits.acquire_many(READERS as u32);
-    let _every = tokio::time::timeout(Duration::from_secs(60), every).await??;
+    let _every = guard("every reader's place", every).await?;
     Ok(())
 }
 

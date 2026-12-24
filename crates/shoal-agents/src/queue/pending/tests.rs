@@ -1,5 +1,6 @@
-use crate::queue::tests::{add, bounded, dispatch};
+use crate::queue::tests::{add, dispatch};
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn a_pass_with_nothing_to_do_claims_nothing() {
@@ -7,7 +8,7 @@ async fn a_pass_with_nothing_to_do_claims_nothing() {
     // Held, the gate would hold back a pass that claims it.
     let _gate = fixture.agents.claim_admission().await.unwrap();
 
-    bounded(dispatch(&fixture)).await;
+    guard("the dispatch", dispatch(&fixture)).await;
 }
 
 #[tokio::test]
@@ -21,5 +22,8 @@ async fn a_pass_with_an_entry_in_the_queue_claims_the_gate() {
         refused.await;
         gate.release().await.unwrap();
     };
-    bounded(async { tokio::join!(dispatch(&fixture), release) }).await;
+    guard("the dispatch and the release", async {
+        tokio::join!(dispatch(&fixture), release)
+    })
+    .await;
 }

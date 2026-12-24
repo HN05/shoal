@@ -688,9 +688,11 @@ pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 
 pub fn ended(pid: u32) -> bool {
     let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
     let pid = pid.expect("a process ID");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let guard = shoal_core::test_support::stalls::HangGuard::start(
+        shoal_core::test_support::stalls::HANG_LIMIT,
+    );
     while rustix::process::test_kill_process(pid).is_ok() {
-        if std::time::Instant::now() >= deadline {
+        if guard.expired() {
             let _ = rustix::process::kill_process(pid, Signal::KILL);
             return false;
         }

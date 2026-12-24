@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn a_machine_whose_report_cannot_be_built_tells_the_hub_why() {
@@ -198,9 +199,7 @@ async fn while_reporting<T>(
             ended = reporting => panic!("the report ended: {ended:?}"),
         }
     };
-    tokio::time::timeout(crate::stand_in::HANG, waiting)
-        .await
-        .expect("the wait outlasted the hang guard")
+    guard("the wait's end", waiting).await
 }
 
 #[test]

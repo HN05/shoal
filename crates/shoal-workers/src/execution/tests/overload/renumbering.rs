@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::hub::numbering::{Numbering, Renumbering};
 use shoal_selectors::Selector;
@@ -29,14 +30,20 @@ async fn a_stopped_agent_names_the_number_its_space_took_while_it_ran() {
         .take_numbering(&*manager, numbering)
         .await
         .unwrap();
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     let terminal = fs::read_to_string(&terminal).unwrap();
     assert!(
         terminal.contains(&format!(

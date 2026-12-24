@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{fs, io::Write as _, path::Path, sync::Arc};
 
 use shoal_ids::space_ids::SpaceId;
@@ -54,9 +55,14 @@ async fn every_follower_takes_the_events_of_one_parse_of_what_is_appended() {
     file.write_all(message("appended").as_bytes()).unwrap();
     Shared::step(feed.shared.clone()).await.unwrap();
 
-    let (Fed::Events(first), Fed::Events(second)) =
-        (first.recv().await.unwrap(), second.recv().await.unwrap())
-    else {
+    let (Fed::Events(first), Fed::Events(second)) = (
+        guard("the first follower's events", first.recv())
+            .await
+            .unwrap(),
+        guard("the second follower's events", second.recv())
+            .await
+            .unwrap(),
+    ) else {
         panic!("the feed failed");
     };
     assert!(Arc::ptr_eq(&first, &second), "one parse for every follower");
@@ -118,7 +124,7 @@ async fn a_file_written_again_in_place_starts_over_as_a_reset_with_its_new_ident
     fs::write(&rollout, message("after")).unwrap();
     Shared::step(feed.shared.clone()).await.unwrap();
 
-    let Fed::Events(reset) = fed.recv().await.unwrap() else {
+    let Fed::Events(reset) = guard("the fed events", fed.recv()).await.unwrap() else {
         panic!("the feed failed");
     };
     assert!(reset.reset, "{reset:?}");
@@ -139,7 +145,7 @@ async fn usage_appended_past_the_handoff_names_the_model_read_before() {
     file.write_all(format!("{usage}\n").as_bytes()).unwrap();
     Shared::step(feed.shared.clone()).await.unwrap();
 
-    let Fed::Events(appended) = fed.recv().await.unwrap() else {
+    let Fed::Events(appended) = guard("the fed events", fed.recv()).await.unwrap() else {
         panic!("the feed failed");
     };
     let [event] = appended.events.as_slice() else {

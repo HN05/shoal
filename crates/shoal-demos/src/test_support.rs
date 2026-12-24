@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
@@ -101,9 +102,7 @@ impl Helper {
                 tokio::time::sleep(POLL).await;
             }
         };
-        tokio::time::timeout(Duration::from_secs(60), stopped)
-            .await
-            .unwrap_or_else(|_| panic!("helper {} still runs", self.pid));
+        guard(format!("the stop of helper {}", self.pid), stopped).await;
     }
 }
 

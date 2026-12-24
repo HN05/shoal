@@ -2,6 +2,7 @@
 //! workspace, and on request a chat, whose agents restore through a
 //! configured command, and the tracked agents and commands the tests start
 //! in them.
+use shoal_core::test_support::stalls::guard;
 use std::{
     fs::{self, OpenOptions},
     future::Future,
@@ -17,22 +18,9 @@ use super::{install_test_script, manager, repository};
 use crate::daemon::{Manager, Server, connections, notifications::AlertKind, serve, store};
 use crate::execution::recovery::Record;
 use crate::model::Execution;
-use shoal_core::test_support::stalls;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
-
-/// A hang guard, not a deadline for process scans on a shared CI host. Its
-/// panic names the caller, so a hang shows which exchange never finished.
-#[track_caller]
-pub fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
-    let caller = std::panic::Location::caller();
-    async move {
-        stalls::within(Duration::from_secs(60), future)
-            .await
-            .unwrap_or_else(|| panic!("overload exchange at {caller} timed out"))
-    }
-}
 
 /// Replace the fixture's global config with `text`, without disk
 /// protection: no monitor runs here to publish the reading that restores
@@ -275,7 +263,7 @@ pub fn wait_launched<'a>(
     executions: usize,
 ) -> impl Future<Output = ()> + 'a {
     let site = site.into();
-    bounded(async move {
+    guard("the launch's executions", async move {
         loop {
             let id = site.id.clone();
             let recorded = manager
@@ -303,7 +291,7 @@ pub fn wait_paused<'a>(
     site: impl Into<Site<'a>>,
 ) -> impl Future<Output = ()> + 'a {
     let site = site.into();
-    bounded(async move {
+    guard("the pause", async move {
         loop {
             let id = site.id.clone();
             let paused = manager
@@ -349,7 +337,7 @@ pub async fn report_session(manager: &Manager, workspace: &crate::model::Workspa
 /// Wait until a committed state change satisfies `reached`.
 pub async fn store_reaches(manager: &Manager, mut reached: impl AsyncFnMut() -> bool) {
     let mut changed = shoal_store::test_support::watches::Commits::new(&manager.store);
-    bounded(async {
+    guard("the store's state", async {
         while !reached().await {
             changed.next().await;
         }

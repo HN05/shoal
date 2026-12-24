@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 use quay_core::{
@@ -28,7 +29,7 @@ async fn until(app: &mut App, done: impl Fn(&App) -> bool) {
             app.next().await;
         }
     };
-    tokio::time::timeout(HANG_GUARD, wait).await.unwrap();
+    guard("the wait's end", wait).await;
 }
 
 fn notices(app: &App) -> Vec<(String, String)> {
@@ -86,9 +87,7 @@ async fn writes_are_answered_in_the_order_they_were_made() {
     }
     let mut answered = Vec::new();
     while answered.len() < sent.len() {
-        let msg = tokio::time::timeout(HANG_GUARD, messages.recv())
-            .await
-            .unwrap();
+        let msg = guard("the next message", messages.recv()).await;
         if let Some(Msg::WriteRefused { id, .. }) = msg {
             answered.push(id);
         }

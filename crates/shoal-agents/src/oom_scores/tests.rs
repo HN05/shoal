@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::{HANG_LIMIT, HangGuard};
 
 fn process(pid: u32) -> identity::Identity {
     identity::Identity {
@@ -93,16 +94,13 @@ fn a_command_inside_a_command_takes_the_place_of_the_enclosing_one() {
         .spawn()
         .unwrap();
     let child = identity::capture(shell.id()).unwrap().unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let guard = HangGuard::start(HANG_LIMIT);
     let inner = loop {
         let tree = identity::tree_processes(shell.id()).unwrap();
         if let Some(inner) = tree.into_iter().find(|process| process.pid != shell.id()) {
             break inner;
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the inner command started"
-        );
+        assert!(!guard.expired(), "the inner command never started");
         std::thread::sleep(Duration::from_millis(10));
     };
     let entries = [entry("command", 10, Some(child), Reach::ChildTree)];

@@ -4,6 +4,7 @@ use shoal_store::test_support::unsynced_store_with;
 
 use super::{ClaimKind, ClaimMode, Claims, Wanted};
 use crate::signals::Signals;
+use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::refusals::{self, Refusal};
 
 async fn claims() -> (tempfile::TempDir, Claims) {
@@ -66,7 +67,7 @@ async fn shared_claims_exclude_an_exclusive_one() {
 async fn assert_skips_retry(claims: &Claims, waiting: impl Future) {
     tokio::select! {
         _ = waiting => panic!("completed with a conflicting claim"),
-        _ = claims.refused.notified() => panic!("retried the write with a conflicting claim"),
+        _ = guard("a refused claim", claims.refused.notified()) => panic!("retried the write with a conflicting claim"),
         _ = claims.skipped_retry.notified() => {}
     }
 }
@@ -82,7 +83,7 @@ async fn a_take_skips_unrelated_releases_until_all_subjects_are_free() {
 
     tokio::select! {
         _ = &mut waiting => panic!("took a claim another holds"),
-        _ = claims.refused.notified() => {}
+        _ = guard("a refused claim", claims.refused.notified()) => {}
     }
     unrelated.release().await.unwrap();
     assert_skips_retry(&claims, &mut waiting).await;
@@ -135,7 +136,7 @@ async fn a_wait_for_creation_ends_once_its_claim_is_released() {
 
     tokio::select! {
         _ = &mut waiting => panic!("a wait for creation ended while it ran"),
-        _ = claims.refused.notified() => {}
+        _ = guard("a refused claim", claims.refused.notified()) => {}
     }
     creating.release().await.unwrap();
 
@@ -161,7 +162,7 @@ async fn an_unclaimed_write_skips_an_unrelated_release() {
 
     tokio::select! {
         _ = &mut writing => panic!("wrote while a conflicting claim held its subject"),
-        _ = claims.refused.notified() => {}
+        _ = guard("a refused claim", claims.refused.notified()) => {}
     }
     unrelated.release().await.unwrap();
     assert_skips_retry(&claims, &mut writing).await;
@@ -203,7 +204,7 @@ async fn a_unit_tallies_its_wait_for_a_claim_and_its_hold() {
         tokio::pin!(waiting);
         tokio::select! {
             _ = &mut waiting => panic!("took a claim another holds"),
-            _ = claims.refused.notified() => {}
+            _ = guard("a refused claim", claims.refused.notified()) => {}
         }
         held.release().await.unwrap();
         waiting.await.unwrap().release().await.unwrap();
@@ -281,10 +282,10 @@ async fn an_unclaimed_creation_wait_ignores_unrelated_git_work() -> anyhow::Resu
     let (_dir, claims) = claims().await;
     let gates = crate::gates::Gates::default();
     let _git = gates.lock_git(&"repo".into()).await;
-    tokio::time::timeout(
-        std::time::Duration::from_secs(10),
+    guard(
+        "the creation wait",
         claims.wait_for_creation(&"workspace".into()),
     )
-    .await??;
+    .await?;
     Ok(())
 }

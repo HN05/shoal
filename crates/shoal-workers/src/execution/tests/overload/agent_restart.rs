@@ -3,6 +3,7 @@ use crate::{
     model::{QueueEntry, QueueRequest},
     state::QueueState,
 };
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -26,7 +27,8 @@ async fn restart_in_place_restores_the_agent_in_its_wrapper_without_waiting_for_
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
     let execution = agent_execution(&manager, &workspace).await;
-    bounded(
+    guard(
+        "the restart",
         manager
             .agents
             .restart_agent(&*manager, &execution, true, None),
@@ -34,7 +36,13 @@ async fn restart_in_place_restores_the_agent_in_its_wrapper_without_waiting_for_
     .await
     .unwrap();
     // The same wrapper ran the restore command, which exits at once.
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -54,8 +62,14 @@ async fn restart_in_place_restores_the_agent_under_the_permissions_given() {
     let restart = manager
         .agents
         .restart_agent(&*manager, &execution, true, Some(change.clone()));
-    bounded(restart).await.unwrap();
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    guard("the restart", restart).await.unwrap();
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert!(workspace.path.join("restored").is_file());
     // The space records the restarted agent's narrowing, which its
     // permission checks read.
@@ -71,14 +85,18 @@ async fn a_restart_in_place_that_cannot_start_the_agent_leaves_it_for_shoal_resu
     wait_started(&manager, &workspace).await;
     let execution = agent_execution(&manager, &workspace).await;
     fs::remove_file(workspace.path.join("resume.sh")).unwrap();
-    let restarted = bounded(
+    let restarted = guard(
+        "the restart",
         manager
             .agents
             .restart_agent(&*manager, &execution, true, None),
     )
     .await;
     assert!(restarted.is_err());
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(manager.agents.saved_pending(&workspace.id).await);
     let mut saved = manager.agents.saved(&workspace.id).await.unwrap();
     saved.retain_unattended();
@@ -96,14 +114,18 @@ async fn a_restart_resumes_only_in_a_ready_recorded_workspace() {
     (manager.spaces.set_state(&workspace.id, failed, None))
         .await
         .unwrap();
-    let restarted = bounded(
+    let restarted = guard(
+        "the restart",
         manager
             .agents
             .restart_agent(&*manager, &execution, false, None),
     )
     .await;
     assert!(restarted.is_err());
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.join("restored").exists());
     assert!(manager.agents.saved_pending(&workspace.id).await);
     serving.abort();
@@ -167,12 +189,15 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
     // ends restarts whose start left the queue, waits while the restore is
     // recorded.
     let gate = manager.agents.claim_admission().await.unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     manager.agents.fail_lost_renewals(&*manager).await.unwrap();
     drop(gate);
     let restore = starting_restore(&manager, execution.as_str()).await;
     assert_eq!(restore.state, QueueState::Starting);
-    bounded(async {
+    guard("the queued start", async {
         while !shoal_daemon::test_daemon::STARTED_QUEUED
             .lock()
             .unwrap()
@@ -206,7 +231,7 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
     );
     renewed.env("SHOAL_TEST_QUEUE_ENTRY", &restore.id);
     let renewed = run_child(renewed);
-    bounded(restarted).await.unwrap().unwrap();
+    guard("the restart", restarted).await.unwrap().unwrap();
     wait_launched(&manager, &workspace, "renewed", 1).await;
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
@@ -221,14 +246,20 @@ async fn restart_starts_the_agent_in_a_new_wrapper_in_the_slot_it_kept() {
         panic!("expected the restarted agent: {agents:?}");
     };
     assert_ne!(agent.execution, execution);
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(renewed).await.unwrap().unwrap();
+    guard_within(2 * HANG_LIMIT, "the renewal", renewed)
+        .await
+        .unwrap()
+        .unwrap();
     serving.abort();
 }
 
@@ -249,7 +280,10 @@ async fn a_restart_whose_new_wrapper_fails_to_start_leaves_the_agent_for_shoal_r
                 .await
         }
     });
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
     manager
         .agents
@@ -260,7 +294,7 @@ async fn a_restart_whose_new_wrapper_fails_to_start_leaves_the_agent_for_shoal_r
         )
         .await
         .unwrap();
-    let error = bounded(restarted).await.unwrap().unwrap_err();
+    let error = guard("the restart", restarted).await.unwrap().unwrap_err();
     assert_eq!(
         format!("{error}"),
         "no terminal host can start queued agents"
@@ -289,7 +323,10 @@ async fn a_restart_in_a_new_wrapper_follows_the_agent_from_the_execution_it_ran_
                 .await
         }
     });
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
     let agents = manager.agents.running_agents().await.unwrap();
     let [agent] = agents.as_slice() else {
@@ -299,7 +336,7 @@ async fn a_restart_in_a_new_wrapper_follows_the_agent_from_the_execution_it_ran_
     let later = manager
         .agents
         .restart_agent(&*manager, &execution, false, None);
-    bounded(later).await.unwrap_err();
+    guard("the later restart", later).await.unwrap_err();
     let mut renewed = child_command(
         &manager,
         &workspace,
@@ -307,20 +344,26 @@ async fn a_restart_in_a_new_wrapper_follows_the_agent_from_the_execution_it_ran_
     );
     renewed.env("SHOAL_TEST_QUEUE_ENTRY", &restore.id);
     let renewed = run_child(renewed);
-    bounded(restarted).await.unwrap().unwrap();
+    guard("the restart", restarted).await.unwrap().unwrap();
     let agents = manager.agents.running_agents().await.unwrap();
     let [agent] = agents.as_slice() else {
         panic!("expected the restarted agent: {agents:?}");
     };
     assert_eq!(agent.restarted_from, std::slice::from_ref(&execution));
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(renewed).await.unwrap().unwrap();
+    guard_within(2 * HANG_LIMIT, "the renewal", renewed)
+        .await
+        .unwrap()
+        .unwrap();
     serving.abort();
 }
 
@@ -351,7 +394,10 @@ async fn a_restart_in_a_new_wrapper_keeps_a_done_workspaces_completion() {
                 .await
         }
     });
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     let restore = starting_restore(&manager, execution.as_str()).await;
     let mut renewed = child_command(
         &manager,
@@ -362,7 +408,7 @@ async fn a_restart_in_a_new_wrapper_keeps_a_done_workspaces_completion() {
         .env("SHOAL_TEST_RESTORES", execution.as_str())
         .env("SHOAL_TEST_QUEUE_ENTRY", &restore.id);
     let renewed = run_child(renewed);
-    bounded(restarted).await.unwrap().unwrap();
+    guard("the restart", restarted).await.unwrap().unwrap();
     wait_start_handled(&manager, &workspace).await;
     assert!(
         manager
@@ -372,14 +418,20 @@ async fn a_restart_in_a_new_wrapper_keeps_a_done_workspaces_completion() {
             .unwrap()
             .is_some()
     );
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(renewed).await.unwrap().unwrap();
+    guard_within(2 * HANG_LIMIT, "the renewal", renewed)
+        .await
+        .unwrap()
+        .unwrap();
     serving.abort();
 }
 

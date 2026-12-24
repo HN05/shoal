@@ -5,15 +5,10 @@ use crate::daemon::scope::Caller;
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::{Manager, executions::ExecutionKind};
 use crate::state::WorkspaceState;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::space_names::SpaceSelector;
-use std::{future::Future, sync::Arc};
+use std::sync::Arc;
 use tokio::net::UnixStream;
-
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(std::time::Duration::from_secs(60), future)
-        .await
-        .expect("registration stalled")
-}
 
 #[tokio::test]
 async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
@@ -57,14 +52,17 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
         caller: Caller::root().clone(),
     };
     let operation = manager.gates.owned_operation().await;
-    bounded(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        context,
-        operation,
-    ))
+    guard(
+        "the execution",
+        execute(
+            server,
+            1,
+            manager.agents.clone(),
+            manager.clone(),
+            context,
+            operation,
+        ),
+    )
     .await
     .unwrap();
 
@@ -276,6 +274,6 @@ async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
         .request_stop(&*manager, &connections, &id, &request);
     assert!(stopping.await.unwrap());
     drop(connections);
-    assert!(bounded(registering).await.unwrap());
+    assert!(guard("the registration", registering).await.unwrap());
     drop(gate);
 }

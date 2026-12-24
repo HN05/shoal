@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use shoal_agents::queue::state::{Measured, MeasuredKind, OneShotAdmission, Serving};
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::runs::CommandKey;
 use shoal_selectors::Selector;
@@ -837,7 +838,7 @@ async fn swapping_a_pending_prerequisite_keeps_the_queue_and_downstream_wait() {
     tokio::pin!(edit);
     tokio::select! {
         result = &mut edit => panic!("edited during admission: {result:?}"),
-        _ = manager.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
     let unchanged = read(&manager, &ui.workspace).await;
     assert_eq!(

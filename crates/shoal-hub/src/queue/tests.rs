@@ -1,6 +1,7 @@
 use super::delivery::{Recipient, refusal};
 use rusqlite::Connection;
 use serde_json::json;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::claims::ClaimKind;
 use shoal_protocol::hub::link::Reply;
 use shoal_protocol::hub::routing::{Forwarded, Vouched};
@@ -264,13 +265,11 @@ async fn a_delivery_waits_for_the_one_under_way_and_leaves_what_it_sent() {
     let mut delivering = std::pin::pin!(hub.deliver_held(&daemon, Recipient::Link(&laptop)));
     tokio::select! {
         _ = &mut delivering => panic!("delivered while another delivery was under way"),
-        () = hub.claims.refused.notified() => {}
+        () = guard("a refused claim", hub.claims.refused.notified()) => {}
     }
     assert_eq!(sent(&hub, &laptop).await, [true]);
     under_way.release().await.unwrap();
-    tokio::time::timeout(crate::stand_in::HANG, delivering)
-        .await
-        .unwrap();
+    guard("the delivery", delivering).await;
     assert_eq!(sent(&hub, &laptop).await, Vec::<bool>::new());
 }
 

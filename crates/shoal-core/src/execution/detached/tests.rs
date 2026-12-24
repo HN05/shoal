@@ -3,6 +3,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 use super::*;
+use crate::test_support::stalls::guard;
 
 fn exists(pid: rustix::process::Pid) -> bool {
     rustix::process::test_kill_process(pid).is_ok()
@@ -24,13 +25,12 @@ async fn a_detached_execution_s_wrapper_is_reaped_once_it_exits() -> Result<()> 
     execution.detach();
     // An unreaped wrapper stays a zombie, which signal 0 still finds; this
     // only hangs, until the guard, while it is never reaped.
-    timeout(Duration::from_secs(60), async {
+    guard("the wrapper's reaping", async {
         while exists(pid) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .context("the wrapper was never reaped")?;
+    .await;
     Ok(())
 }
 

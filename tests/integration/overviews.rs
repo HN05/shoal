@@ -1,7 +1,8 @@
 use crate::support;
+use shoal_core::test_support::stalls::guard;
 
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use support::printed;
 use tokio::{
     net::{UnixListener, UnixStream},
@@ -59,7 +60,7 @@ async fn overview_responses(listener: UnixListener, noun: &str, count: usize) {
         let noun = noun.to_owned();
         responses.spawn(async move {
             if index == 0 && count > 1 {
-                release_first.notified().await;
+                guard("the first release", release_first.notified()).await;
             }
             if index == 1 {
                 reply(
@@ -102,11 +103,10 @@ async fn all_workspace_overviews_preserve_json_text_scope_and_exit_status() {
                 command.args(["leases", noun, "--all"]);
                 let mut command = tokio::process::Command::from(command);
                 command.kill_on_drop(true);
-                let (output, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+                let (output, ()) = guard("the overview collection", async {
                     tokio::join!(command.output(), overview_responses(listener, noun, count))
                 })
-                .await
-                .expect("overview collection stalled");
+                .await;
                 let output = output.unwrap();
                 assert_eq!(
                     output.status.code(),

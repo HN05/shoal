@@ -2,6 +2,7 @@ use crate::model::Workspace;
 use crate::stand_in::Fixture;
 use crate::state::WorkspaceState;
 use crate::workspace::creation::*;
+use shoal_core::test_support::stalls::guard;
 
 use shoal_protocol::space_names::SpaceSelector;
 use std::fs;
@@ -348,11 +349,7 @@ async fn creation_claims_cover_seeding_and_release_on_cancellation() -> anyhow::
             .create_workspace(&repository, "topic".into(), None, None, None)
             .await
     });
-    tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        paused.entered.notified(),
-    )
-    .await?;
+    guard("the paused step", paused.entered.notified()).await;
     let workspace = only_workspace(&fixture).await;
     assert!(
         fixture
@@ -375,14 +372,14 @@ async fn creation_claims_cover_seeding_and_release_on_cancellation() -> anyhow::
         cancelled.as_ref().is_err_and(|error| error.is_cancelled()),
         "{cancelled:?}"
     );
-    tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    guard(
+        "the creation's end",
         fixture
             .spaces
             .claims
             .wait_for_creation(&workspace.repository.worktree.id),
     )
-    .await??;
+    .await?;
     assert!(
         fixture
             .spaces
@@ -417,11 +414,7 @@ async fn manual_removal_waits_through_seeding() -> anyhow::Result<()> {
             .create_workspace(&repository, "topic".into(), None, None, None)
             .await
     });
-    tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        paused.entered.notified(),
-    )
-    .await?;
+    guard("the paused step", paused.entered.notified()).await;
     let workspace = only_workspace(&fixture).await;
     let selector = SpaceSelector::id(&workspace.id);
     let reserving = fixture.spaces.remove_selected(

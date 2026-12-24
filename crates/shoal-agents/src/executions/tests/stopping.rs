@@ -1,15 +1,9 @@
 use anyhow::{Result, bail};
+use shoal_core::test_support::stalls::guard;
 
 use super::*;
 use crate::executions::stopping::{Save, StopPolicy, StopRequest};
 use crate::protocol::timing;
-
-/// A hang guard, not a deadline: the awaited step has already begun.
-async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(std::time::Duration::from_secs(60), future)
-        .await
-        .expect("an execution step hung")
-}
 
 #[tokio::test]
 async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
@@ -102,7 +96,9 @@ async fn shutdown_stops_connected_executions_and_refuses_new_ones() {
         let daemon = fixture.daemon.clone();
         async move { agents.stop_for_shutdown(&*daemon).await }
     });
-    bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
+    guard("the stop request", running.stop.wait_for(|stop| *stop))
+        .await
+        .unwrap();
     let request = fixture.agents.stop_request(&id).await;
     assert!(request.is_some_and(|request| request.save == Save::Everything));
     command(&fixture, &workspace.id, true).await.unwrap_err();
@@ -110,7 +106,7 @@ async fn shutdown_stops_connected_executions_and_refuses_new_ones() {
         .finish_execution(daemon, id, ExecutionKind::Command, Some(0))
         .await
         .unwrap();
-    bounded(shutdown).await.unwrap();
+    guard("the shutdown", shutdown).await.unwrap();
 }
 
 #[tokio::test]
@@ -124,10 +120,12 @@ async fn shutdown_leaves_no_stop_for_a_wrapper_that_reattaches() {
         let daemon = fixture.daemon.clone();
         async move { agents.stop_for_shutdown(&*daemon).await }
     });
-    bounded(running.stop.wait_for(|stop| *stop)).await.unwrap();
+    guard("the stop request", running.stop.wait_for(|stop| *stop))
+        .await
+        .unwrap();
     assert_eq!(fixture.agents.stop_request(&id).await, None);
     fixture.agents.detach_execution(&*fixture.daemon, &id).await;
-    let stopping = bounded(shutdown).await.unwrap();
+    let stopping = guard("the shutdown", shutdown).await.unwrap();
     assert!(stopping.is_empty(), "{stopping:?}");
 }
 
@@ -144,6 +142,6 @@ async fn closing_registrations_wakes_a_reservation_wait_without_a_store_write() 
 
     agents.executions().close().await;
     assert_eq!(wakes.count(), 1);
-    let error = bounded(waiting).await.unwrap_err();
+    let error = guard("the wait's end", waiting).await.unwrap_err();
     assert!(error.to_string().contains("shutting down"), "{error:#}");
 }

@@ -2,10 +2,7 @@
 //! directory, for tests that connect to it the way the CLI and apps do.
 use crate::daemon::scope::Caller;
 use shoal_protocol::scope_tokens::ScopeToken;
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Instant};
 
 use tokio::{
     net::{UnixListener, UnixStream},
@@ -21,9 +18,6 @@ use shoal_protocol::demos::Launch;
 use shoal_protocol::protocol::operations::preparation::PreparationEvent;
 use shoal_protocol::protocol::operations::{Failure, Report};
 use shoal_protocol::space_names::SpaceSelector;
-
-/// A generous guard against a hang; no test waits this long when it passes.
-pub const HANG: Duration = Duration::from_secs(60);
 
 /// Fail the first step of the preparation that the operation `operation`
 /// carries out with `failure`, as the reports of its first worker do, and

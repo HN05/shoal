@@ -1,6 +1,7 @@
 use crate::daemon::test_support;
 use crate::daemon::workspace::creation::WorkspaceSource;
 use crate::state::WorkspaceState;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -285,7 +286,7 @@ async fn repository_removal_waits_for_creation_in_a_failed_workspace() -> anyhow
     }
     assert!(workspace.path.exists());
     creation.release().await?;
-    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    let removed = guard("the repository's removal", removing).await?;
     assert_eq!(removed.workspaces_removed, 1);
     assert!(!workspace.path.exists());
     Ok(())
@@ -343,10 +344,10 @@ async fn repository_removal_waits_for_creation_of_a_held_worktree() -> anyhow::R
     tokio::pin!(removing);
     tokio::select! {
         result = &mut removing => anyhow::bail!("repository removal passed a held worktree's creation: {result:?}"),
-        _ = manager.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
     creation.release().await?;
-    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    let removed = guard("the repository's removal", removing).await?;
     assert_eq!(removed.workspaces_removed, 1, "{removed:?}");
     assert!(removed.workspace_paths.contains(&held_path), "{removed:?}");
     assert!(!held.path.exists());

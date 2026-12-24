@@ -1,6 +1,4 @@
-use super::{
-    bounded, connected_agent, create, limit_globally, manager, publish_recovery, register,
-};
+use super::{connected_agent, create, limit_globally, manager, publish_recovery, register};
 use crate::{
     daemon::{
         agent_queue::Grant,
@@ -10,6 +8,7 @@ use crate::{
     forge::updates::{SnapshotState, UpdateKind},
     state::AgentState,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_forge::updates::Snapshot;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -76,9 +75,12 @@ async fn restore_after_merge(state: AgentState) {
         assert!(due().await.unwrap());
     }
     agents.dispatch_queue(&*manager).await.unwrap();
-    let grant = bounded(agents.await_restore_admission(&link))
-        .await
-        .unwrap();
+    let grant = guard(
+        "the restore's admission",
+        agents.await_restore_admission(&link),
+    )
+    .await
+    .unwrap();
     if state == AgentState::Idle {
         assert_eq!(grant, Grant::Update);
     }

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::Arc;
 
 use shoal_protocol::hub::link::{Call, Reply};
@@ -56,10 +57,10 @@ async fn read_all(incoming: &mut Incoming) -> Vec<u8> {
 async fn a_stalled_stream_holds_up_neither_calls_nor_other_streams() {
     let (calls, mut ends) = linked();
     let _stalled = calls.stream(Call::FollowAlerts).await.unwrap();
-    let (mut stalled_writer, _) = ends.recv().await.unwrap();
+    let (mut stalled_writer, _) = guard("the stream's ends", ends.recv()).await.unwrap();
     let flooding = tokio::spawn(async move { stalled_writer.write(&noise(4 << 20)).await });
     let mut other = calls.stream(Call::FollowAlerts).await.unwrap();
-    let (mut other_writer, _) = ends.recv().await.unwrap();
+    let (mut other_writer, _) = guard("the stream's ends", ends.recv()).await.unwrap();
     let bytes = noise(1 << 20);
     let written = bytes.clone();
     // Past a stream's first window, so it goes as it is read.
@@ -80,7 +81,7 @@ async fn a_stalled_stream_holds_up_neither_calls_nor_other_streams() {
 async fn a_duplex_stream_carries_each_side_s_bytes_to_the_other() {
     let (calls, mut ends) = linked();
     let (mut down, mut up) = calls.duplex(Call::Stay).await.unwrap();
-    let (mut to_caller, from_caller) = ends.recv().await.unwrap();
+    let (mut to_caller, from_caller) = guard("the stream's ends", ends.recv()).await.unwrap();
     let mut from_caller = from_caller.unwrap();
     up.write(b"up").await.unwrap();
     up.end(None).await;
@@ -96,7 +97,7 @@ async fn a_duplex_stream_carries_each_side_s_bytes_to_the_other() {
 async fn a_reader_that_stops_stops_its_writer() {
     let (calls, mut ends) = linked();
     let incoming = calls.stream(Call::FollowAlerts).await.unwrap();
-    let (mut outgoing, _) = ends.recv().await.unwrap();
+    let (mut outgoing, _) = guard("the stream's ends", ends.recv()).await.unwrap();
     drop(incoming);
     outgoing.closed().await;
     assert!(outgoing.write(b"unread").await.is_err());
@@ -144,7 +145,7 @@ async fn a_writer_dropped_before_its_end_fails_its_stream() {
 async fn a_duplex_writer_dropped_before_its_end_fails_what_the_other_side_reads() {
     let (calls, mut ends) = linked();
     let (mut down, up) = calls.duplex(Call::Stay).await.unwrap();
-    let (to_caller, from_caller) = ends.recv().await.unwrap();
+    let (to_caller, from_caller) = guard("the stream's ends", ends.recv()).await.unwrap();
     let mut from_caller = from_caller.unwrap();
     // Each side still reads the other direction, which keeps the stream open.
     drop(up);
@@ -208,7 +209,7 @@ async fn an_end_after_a_write_cancelled_partway_resets_its_stream() {
 async fn a_duplex_reader_dropped_before_its_end_holds_up_no_writer() {
     let (calls, mut ends) = linked();
     let (down, mut up) = calls.duplex(Call::Stay).await.unwrap();
-    let (mut to_caller, from_caller) = ends.recv().await.unwrap();
+    let (mut to_caller, from_caller) = guard("the stream's ends", ends.recv()).await.unwrap();
     // Each side drops what it reads, and writes past a stream's window
     // while its writer keeps the stream open.
     drop((down, from_caller));
@@ -220,17 +221,13 @@ async fn a_duplex_reader_dropped_before_its_end_holds_up_no_writer() {
 async fn a_caller_that_ended_its_side_and_dropped_its_reader_is_gone() {
     let (calls, mut ends) = linked();
     let (down, up) = calls.duplex(Call::Stay).await.unwrap();
-    let (_to_caller, from_caller) = ends.recv().await.unwrap();
+    let (_to_caller, from_caller) = guard("the stream's ends", ends.recv()).await.unwrap();
     let mut from_caller = from_caller.unwrap();
     up.end(None).await;
     drop(down);
     assert!(from_caller.next().await.unwrap().is_none());
-    tokio::time::timeout(HANG, from_caller.gone())
-        .await
-        .unwrap();
+    guard("the caller's leave", from_caller.gone()).await;
 }
-
-const HANG: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[tokio::test(start_paused = true)]
 async fn an_end_cancelled_partway_resets_its_stream() {
@@ -263,8 +260,5 @@ async fn a_duplex_relay_ends_once_its_caller_ended_its_side_and_left() {
     tokio::spawn(relay(from_caller.unwrap(), to_answerer));
     up.end(None).await;
     drop(down);
-    tokio::time::timeout(HANG, downstream)
-        .await
-        .unwrap()
-        .unwrap();
+    guard("the downstream's end", downstream).await.unwrap();
 }

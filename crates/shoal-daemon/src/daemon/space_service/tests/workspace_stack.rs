@@ -7,6 +7,7 @@ use crate::{
     },
     model::WorkspaceRef,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
@@ -156,7 +157,7 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
     tokio::pin!(stacking);
     tokio::select! {
         stacked = &mut stacking => panic!("stacked on a claimed base: {stacked:?}"),
-        _ = manager.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
     let unstacked = manager.spaces.workspace_by_id(&upper.id).await.unwrap();
     assert_eq!(unstacked.base_worktree, None);

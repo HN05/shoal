@@ -1,5 +1,6 @@
 use crate::daemon::conversions::relocation::fake::resumed;
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 
 /// Notified once a relocation pass has listed the pending conversions.
 use crate::{
@@ -817,7 +818,7 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
     .unwrap();
     let mut changed = entry.watch();
     while entry.events_from(0).1.is_none() {
-        changed.changed().await.unwrap();
+        guard("the next change", changed.changed()).await.unwrap();
     }
     let selector = SpaceSelector::id(&workspace.id);
     (manager

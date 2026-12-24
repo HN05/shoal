@@ -3,6 +3,7 @@ use std::path::Path;
 use shoal_protocol::model::SpaceRef;
 
 use super::*;
+use crate::test_support::stalls::guard;
 
 fn below(parent: &str) -> crate::model::Space {
     let mut space = shoal_protocol::test_support::chat("job", None, "chat", Path::new("/job"));
@@ -117,12 +118,12 @@ with socket.socket(socket.AF_UNIX) as connection:
         Some("hook-test")
     );
     let mut child = String::new();
-    tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the background child's answer", async {
         let (mut connection, _) = listener.accept().await?;
         connection.write_all(b"?").await?;
         connection.read_to_string(&mut child).await
     })
-    .await??;
+    .await?;
     assert_eq!(child, hook);
     Ok(())
 }

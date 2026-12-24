@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::time::Duration;
@@ -88,13 +89,13 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
     // A hang guard only: each wait answers the state it is given.
     let selected = SpaceSelector::id(&workspace.id);
     let wait = |due| {
-        tokio::time::timeout(
-            Duration::from_secs(60),
+        guard(
+            "the agent wake wait",
             manager.wait_agent_wake(&selected, due, Some(&id)),
         )
     };
     // Its hook wakes an agent whose turn ended normally.
-    wait(false).await.expect("wait ended").unwrap();
+    wait(false).await.unwrap();
     manager
         .agents
         .set_agent_state(
@@ -111,7 +112,7 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
         .interrupt_turn(&*manager, &SpaceSelector::id(&workspace.id), id.clone())
         .await
         .unwrap();
-    wait(true).await.expect("wait ended").unwrap();
+    wait(true).await.unwrap();
 }
 
 #[tokio::test]
@@ -139,8 +140,8 @@ async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
     };
     // A hang guard only: each wait answers the state it is given.
     let wait = |due| {
-        tokio::time::timeout(
-            Duration::from_secs(60),
+        guard(
+            "the agent wake wait",
             manager.wait_agent_wake(&selected, due, Some(&id)),
         )
     };
@@ -159,7 +160,7 @@ async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
         .unwrap();
 
     // The user's own interrupt: the user may be typing in its terminal.
-    wait(false).await.expect("wait ended").unwrap();
+    wait(false).await.unwrap();
     working().await.unwrap();
     (manager.agents)
         .interrupt_turn(&*manager, &selected, id.clone())
@@ -167,7 +168,7 @@ async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
         .unwrap();
     // The hook also reports the interrupt key Shoal typed.
     hook_reports_interrupt().await.unwrap();
-    wait(true).await.expect("wait ended").unwrap();
+    wait(true).await.unwrap();
 }
 
 #[tokio::test]
@@ -202,15 +203,15 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         .unwrap();
     // A hang guard only: each wait answers the state it is given.
     let wait = |due, hooked| {
-        tokio::time::timeout(
-            Duration::from_secs(60),
+        guard(
+            "the agent wake wait",
             manager.wait_agent_wake(&selected, due, hooked),
         )
     };
     // Its hook wakes an agent whose turn ended normally, while an agent
     // without one is due its wrapper's prompt.
-    wait(false, Some(&id)).await.expect("wait ended").unwrap();
-    wait(true, None).await.expect("wait ended").unwrap();
+    wait(false, Some(&id)).await.unwrap();
+    wait(true, None).await.unwrap();
     manager
         .agents
         .set_agent_state(
@@ -229,7 +230,7 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         .unwrap();
     // After an interrupt, which its hook does not follow, the wrapper
     // prompts it, until it takes the message.
-    wait(true, Some(&id)).await.expect("wait ended").unwrap();
+    wait(true, Some(&id)).await.unwrap();
     let messages = manager
         .agents
         .agent_messages(&*manager, &SpaceSelector::id(&chat.id))
@@ -246,7 +247,7 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
     ))
     .await
     .unwrap();
-    wait(false, Some(&id)).await.expect("wait ended").unwrap();
+    wait(false, Some(&id)).await.unwrap();
 }
 
 /// A running chat with a Claude Code agent in a repository under `root`.

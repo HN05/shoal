@@ -1,6 +1,7 @@
 use crate::daemon::scope::Access;
+use shoal_core::test_support::stalls::guard;
 use shoal_selectors::Selector;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use crate::daemon::starts::{Child, Opening, Preparing};
 use crate::{
@@ -24,9 +25,6 @@ use shoal_protocol::{
     alerts::Alert,
     space_names::{SpaceName, SpaceSelector},
 };
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
 
 async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
     let path = repository(root, "repo");
@@ -165,7 +163,7 @@ async fn reported_for(
     let operation = started.operation.as_deref().unwrap();
     crate::daemon::test_daemon::fail_preparation(manager, operation, failure).await;
     worker.exit(0);
-    let notification = tokio::time::timeout(HANG, async {
+    let notification = guard("the failure's report", async {
         loop {
             let notifications = manager.notifications.list(false, 10).await.unwrap();
             let found = (notifications.into_iter())
@@ -176,8 +174,7 @@ async fn reported_for(
             }
         }
     })
-    .await
-    .expect("the failure was reported");
+    .await;
     assert_eq!(notification.space_id.as_ref(), Some(&started.workspace.id));
     (notification, started.workspace.number)
 }

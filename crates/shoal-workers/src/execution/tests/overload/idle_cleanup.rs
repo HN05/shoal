@@ -1,5 +1,6 @@
 use super::*;
 use crate::{model::CleanupReason, state::AgentState};
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -25,15 +26,19 @@ async fn cleanup_removes_a_workspace_whose_idle_agent_waits_for_an_update() {
             .unwrap()
             .is_some()
     );
-    bounded(manager.spaces.remove_on_request(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        snapshot,
-    ))
+    guard(
+        "the removal",
+        manager
+            .spaces
+            .remove_on_request(&*manager, &SpaceSelector::id(&workspace.id), snapshot),
+    )
     .await
     .unwrap();
     // Removal cancelled the restore, so the waiting wrapper exits.
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(queue_is_empty(&manager).await);
     let removed = manager.spaces.removed_workspaces().await.unwrap();
     let agents = &removed[0].agents;
@@ -98,7 +103,7 @@ async fn a_workspace_being_removed_refuses_messages_for_its_stopped_agent() {
     });
     // The hook runs once removal has reserved the workspace and cancelled
     // the restore, before its final check.
-    bounded(async {
+    guard("the start", async {
         while !started.exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -116,8 +121,11 @@ async fn a_workspace_being_removed_refuses_messages_for_its_stopped_agent() {
         .await;
     assert!(refused.is_err());
     fs::write(&release, "").unwrap();
-    bounded(removal).await.unwrap().unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the removal", removal).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(!workspace.path.exists());
     serving.abort();
 }
@@ -146,14 +154,20 @@ async fn a_restore_of_an_agent_stopped_mid_turn_keeps_its_workspace() {
             .unwrap()
             .is_none()
     );
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     serving.abort();
 }
 
@@ -221,7 +235,7 @@ pub(super) fn wait_restore_waits<'a>(
     manager: &'a Manager,
     execution: &'a str,
 ) -> impl Future<Output = ()> + 'a {
-    bounded(async move {
+    guard("the restore link", async move {
         while !manager
             .agents
             .agent_queue()

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::atomic::Ordering;
 
 use shoal_daemon_base::alerts::AlertKind;
@@ -9,9 +10,6 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::{stand_in::Fixture, state::AgentState};
-
-/// How long a loop may take for a pass that the test waits for.
-const PASS_GUARD: Duration = Duration::from_secs(60);
 
 async fn has_work(fixture: &Fixture) -> bool {
     has(fixture, Work::TurnsAndWatches).await
@@ -118,9 +116,8 @@ async fn pass(
     mut accepted: impl FnMut(Applying) -> bool,
 ) -> Applying {
     let waited = applied.wait_for(|applying| applying.is_some_and(&mut accepted));
-    let applying = tokio::time::timeout(PASS_GUARD, waited)
+    let applying = guard("the pass that applies what the test waits for", waited)
         .await
-        .expect("no pass applied what the test waits for")
         .unwrap();
     applying.unwrap()
 }

@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(target_os = "linux")]
 use shoal_core::process::{control_group, work_slice};
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn without_a_launcher_the_step_stays_in_the_parent_group() {
@@ -83,12 +84,11 @@ async fn verify_scope(crash: bool) {
         scope.stop().await.unwrap();
         assert!(!populated(&path).unwrap(), "{}", path.display());
     }
-    tokio::time::timeout(Duration::from_secs(30), async {
+    guard("the step's end and the path's removal", async {
         step.wait().await.unwrap();
         while path.exists() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
-    .await
-    .unwrap();
+    .await;
 }

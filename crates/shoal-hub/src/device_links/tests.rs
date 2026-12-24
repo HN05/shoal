@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::{Arc, Mutex};
 
 use shoal_core::config::Config;
@@ -8,7 +9,7 @@ use crate::{
     Hub,
     identity::{Identity, KeyPair},
     members,
-    stand_in::{self, HANG, StandIn},
+    stand_in::{self, StandIn},
     test_support::answering,
 };
 
@@ -50,7 +51,7 @@ async fn the_hub_tells_each_connected_machine_which_devices_went() {
             tokio::task::yield_now().await;
         }
     };
-    let devices = tokio::time::timeout(HANG, told).await.unwrap();
+    let devices = guard("the told devices", told).await;
     assert_eq!(devices, [phone]);
 }
 
@@ -65,7 +66,5 @@ async fn a_machine_the_hub_cannot_tell_of_a_revocation_loses_its_link() {
 
     hub.tell_devices_revoked(&StandIn::default(), vec![DeviceId::generate()]);
 
-    tokio::time::timeout(HANG, registration.stopped())
-        .await
-        .unwrap();
+    guard("the registration's stop", registration.stopped()).await;
 }

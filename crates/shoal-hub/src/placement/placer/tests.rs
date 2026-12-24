@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::{
     hub::placement::Unanswered,
     placement::{
@@ -46,7 +47,12 @@ async fn the_registered_placer_answers_by_the_number_its_snapshot_came_with() {
     let snapshot = snapshot();
     let asking = placers.ask(&snapshot, WAIT);
     let answering = async {
-        let asked = registration.asked.recv().await.unwrap();
+        let asked = guard(
+            "the question to the registration",
+            registration.asked.recv(),
+        )
+        .await
+        .unwrap();
         assert_eq!(asked.snapshot, snapshot);
         assert!(placers.answer(asked.number, on("server")));
     };
@@ -100,7 +106,12 @@ async fn a_later_registration_takes_over_from_the_one_before() {
     let snapshot = snapshot();
     let asking = placers.ask(&snapshot, WAIT);
     let answering = async {
-        let asked = second.asked.recv().await.unwrap();
+        let asked = guard(
+            "the question to the later registration",
+            second.asked.recv(),
+        )
+        .await
+        .unwrap();
         placers.answer(asked.number, on("desk"));
     };
     let (placed, ()) = tokio::join!(asking, answering);

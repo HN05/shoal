@@ -6,6 +6,7 @@ use shoal_coordination::approvals::store::{by_key, list};
 use shoal_coordination::approvals::text::RequestText;
 use shoal_coordination::approvals::*;
 use shoal_coordination::test_support as coordination;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
@@ -274,7 +275,7 @@ async fn a_withdrawal_waits_for_the_announcement_of_its_request() {
     tokio::pin!(withdrawal);
     tokio::select! {
         withdrawn = &mut withdrawal => panic!("withdrew a request being announced: {withdrawn:?}"),
-        _ = manager.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
     let pending = manager.coordination.approval_by_key(&request.key).await;
     assert_eq!(pending.unwrap().unwrap().status, DecisionStatus::Pending);

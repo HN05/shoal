@@ -1,5 +1,6 @@
 //! Startup reconciles the unknown executions of stopped agents from their
 //! recovery records and the processes they left.
+use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::seeds;
 use std::fs;
 
@@ -464,9 +465,7 @@ async fn unresolved_stopped_agents_are_reconciled_once_their_survivors_exit() {
             tokio::task::yield_now().await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), notified)
-        .await
-        .expect("the survivor was never reported");
+    guard("the survivor's report", notified).await;
     assert_eq!(kept(&locked).await.len(), 1);
     survivor.kill().await.unwrap();
     survivor.wait().await.unwrap();
@@ -475,9 +474,7 @@ async fn unresolved_stopped_agents_are_reconciled_once_their_survivors_exit() {
             changed.next().await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), forgotten)
-        .await
-        .expect("the execution was never forgotten");
+    guard("the execution's forgetting", forgotten).await;
     assert!(record(&locked, "survivor").await.is_some());
     reconciling.abort();
 }

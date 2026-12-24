@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::{Arc, Mutex};
 
 use shoal_core::config::Config;
@@ -315,8 +316,8 @@ async fn the_hub_tells_a_machine_its_name_again_until_it_keeps_it() {
 
     let mut names = Vec::new();
     for _ in 0..2 {
-        let name = tokio::time::timeout(stand_in::HANG, hearing.recv()).await;
-        names.push(name.unwrap().unwrap());
+        let name = guard("the told name", hearing.recv()).await;
+        names.push(name.unwrap());
     }
     assert_eq!(names, ["desk", "desk"]);
 }

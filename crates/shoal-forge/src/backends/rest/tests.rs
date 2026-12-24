@@ -1,6 +1,7 @@
 use super::*;
 use crate::activity::ActivityRequests;
 use serde_json::json;
+use shoal_core::test_support::stalls;
 
 #[test]
 fn fingerprints_key_items_by_id_and_ignore_other_fields() {
@@ -22,21 +23,22 @@ fn fingerprints_key_items_by_id_and_ignore_other_fields() {
 #[tokio::test]
 async fn a_prs_discussion_reviews_and_checks_are_read_together() {
     use crate::{
-        test_support::{Server, agent_on, repo_on, together},
+        test_support::{Server, agent_on, repo_on},
         transport::memory::Memory,
     };
     use shoal_forge_types::backends::ForgeKind;
-    let arrived = together(3);
+    let arrived = stalls::together(3);
     let server = Server::start(move |request| {
         let body = if request.line == "GET /api/v1/repos/team/repo/pulls/7" {
             json!({"number": 7, "title": "Fix", "state": "open", "mergeable": true,
                 "head": {"ref": "topic", "sha": "abc"}, "base": {"ref": "main"}})
-        } else if !arrived() {
-            return (400, Vec::new(), Vec::new());
-        } else if request.line.contains("/status") {
-            json!({"statuses": [], "total_count": 0})
         } else {
-            json!([])
+            arrived();
+            if request.line.contains("/status") {
+                json!({"statuses": [], "total_count": 0})
+            } else {
+                json!([])
+            }
         };
         (200, Vec::new(), body.to_string().into())
     });

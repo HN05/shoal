@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::atomic::Ordering;
 
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
@@ -146,7 +147,7 @@ impl Fixture {
             if let Some(found) = found() {
                 return found;
             }
-            changed.changed().await.unwrap();
+            guard("the next change", changed.changed()).await.unwrap();
         }
     }
 

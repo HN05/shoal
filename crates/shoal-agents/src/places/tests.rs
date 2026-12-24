@@ -2,6 +2,7 @@ use crate::places::*;
 use crate::stand_in::Fixture;
 use anyhow::Context as _;
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_terminal::sessions::HostName;
@@ -227,7 +228,7 @@ async fn a_record_of_a_place_waits_for_its_close() -> Result<()> {
     tokio::pin!(recording);
     tokio::select! {
         _ = &mut recording => panic!("recorded a place while its close claimed it"),
-        () = fixture.agents.claims.refused.notified() => {}
+        () = guard("a refused claim", fixture.agents.claims.refused.notified()) => {}
     }
     assert!(fixture.agents.place_owner(&pane).await?.is_none());
     closing.release().await?;

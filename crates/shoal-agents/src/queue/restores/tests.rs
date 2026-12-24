@@ -1,6 +1,7 @@
 use super::*;
-use crate::queue::tests::{bounded, stopped_agents};
+use crate::queue::tests::stopped_agents;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::watches::poll_pending;
 
 #[tokio::test]
@@ -24,11 +25,11 @@ async fn admission_and_removal_wake_only_their_wrappers() -> Result<()> {
     );
     assert_eq!(admitted.count(), 1);
     assert_eq!(removed.count(), 0);
-    assert_eq!(bounded(one).await?, Grant::Queue);
+    assert_eq!(guard("the first restore", one).await?, Grant::Queue);
 
     agents.remove_restore(second.execution()).await;
     assert_eq!(removed.count(), 1);
-    let error = bounded(two).await.unwrap_err();
+    let error = guard("the second restore", two).await.unwrap_err();
     assert!(error.to_string().contains("no longer"), "{error:#}");
     Ok(())
 }

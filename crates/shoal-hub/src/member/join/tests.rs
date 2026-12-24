@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::pin::pin;
 
 use shoal_core::config::Config;
@@ -7,7 +8,7 @@ use shoal_protocol::hub::link::Reply;
 use super::{MEMBERSHIP, joinable};
 use crate::{
     membership::{self, Joined},
-    stand_in::{self, HANG},
+    stand_in,
     test_support::{join_stand_in, joined},
 };
 
@@ -23,10 +24,10 @@ async fn leaving_waits_until_a_join_under_way_ends() {
     let mut leaving = pin!(machine.leave_hub());
     tokio::select! {
         left = &mut leaving => panic!("left while a join claimed the membership: {left:?}"),
-        () = machine.claims.refused.notified() => {}
+        () = guard("a refused claim", machine.claims.refused.notified()) => {}
     }
     joining.release().await.unwrap();
-    let left = tokio::time::timeout(HANG, leaving).await.unwrap().unwrap();
+    let left = guard("the leave", leaving).await.unwrap();
 
     assert!(left.revoked);
     let kept = membership::load(&machine.store.state());
@@ -44,10 +45,10 @@ async fn holding_the_membership_waits_until_a_join_under_way_ends() {
     let mut holding = pin!(machine.hold_membership());
     tokio::select! {
         held = &mut holding => panic!("held while a join claimed the membership: {:?}", held.is_ok()),
-        () = machine.claims.refused.notified() => {}
+        () = guard("a refused claim", machine.claims.refused.notified()) => {}
     }
     joining.release().await.unwrap();
-    let held = tokio::time::timeout(HANG, holding).await.unwrap();
+    let held = guard("the hold", holding).await;
 
     assert!(held.is_ok());
 }

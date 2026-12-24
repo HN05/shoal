@@ -1,5 +1,6 @@
 use super::*;
 use crate::state::AgentState;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::files::Attacher;
@@ -92,7 +93,13 @@ async fn an_update_restores_an_idle_agent_stopped_in_a_held_done_workspace() {
         )
         .await
         .unwrap();
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -131,7 +138,13 @@ async fn resuming_an_idle_agent_of_a_held_done_workspace_withdraws_the_completio
         )
         .await
         .unwrap();
-    assert_eq!(bounded(launched).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard("the launched agent's exit", launched)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(
         fs::read_to_string(workspace.path.join("restored")).unwrap(),
         "restored"
@@ -155,13 +168,19 @@ async fn an_idle_agent_with_a_background_command_keeps_running() {
     sweep(&manager).await;
     assert!(manager.agents.agent_overload(&id).await.is_none());
     assert!(crate::process::identity::alive(&background).unwrap());
-    bounded(manager.agents.stop_space(
-        &*manager,
-        &SpaceSelector::id(&workspace.id),
-        StopRequest::manual(),
-    ))
+    guard(
+        "the space's stop",
+        manager.agents.stop_space(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            StopRequest::manual(),
+        ),
+    )
     .await
     .unwrap();
-    bounded(launched).await.unwrap().unwrap();
+    guard("the launched agent's exit", launched)
+        .await
+        .unwrap()
+        .unwrap();
     serving.abort();
 }

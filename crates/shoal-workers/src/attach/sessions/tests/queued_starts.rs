@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::QueueEntry;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
     model::{DiskProblem, DiskStatus, QueuePart},
@@ -96,11 +97,11 @@ async fn unnamed_attach(
         env: &env,
         attaching: &attaching,
     };
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    let result = guard(
+        "the awake session",
         steps.awake_session(Target::Chat(Box::new(chat)), None, sessions),
     )
-    .await?;
+    .await;
     daemon.await??;
     Ok(result
         .err()
@@ -212,11 +213,11 @@ async fn an_attach_keeps_waiting_for_a_start_returned_without_a_disk_hold() -> R
         method => anyhow::bail!("unexpected request: {method:?}"),
     })?;
     let starting = without_space("starting")?;
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    let result = guard(
+        "the entry's session",
         crate::attach::entry_session(&paths, &starting, None),
     )
-    .await?;
+    .await;
     daemon.await??;
     let message = result
         .err()

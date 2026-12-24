@@ -4,6 +4,7 @@ use crate::{
     daemon::{notifications::AlertKind, test_daemon::TestDaemon},
     protocol::{self, Request, SubscriptionMethod},
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::subscriptions::records::{Record, RecordKey, RecordKind, Topic};
@@ -273,8 +274,7 @@ async fn a_token_revoked_before_the_subscription_watches_ends_it() {
 
     let run = subscriber.run(stream, 1, asked, startup);
 
-    let ended = tokio::time::timeout(std::time::Duration::from_secs(30), run).await;
-    ended.expect("the revoked subscription ends").unwrap();
+    guard("the revoked subscription's end", run).await.unwrap();
 }
 
 /// A token revoked once the snapshot is sent ends the subscription,
@@ -478,7 +478,9 @@ async fn a_queued_launch_s_cleared_blocker_reaches_its_open_item() {
     };
     let lists = Arc::new(shoal_daemon_base::open_items::OpenItemLists::default());
     let mut following = lists.follow(PR, Arc::new(Listed(vec![pr])));
-    following.changed().await.unwrap();
+    guard("the followed items' change", following.changed())
+        .await
+        .unwrap();
     let follows = open_items::OpenItemFollows::of(repository.id.clone(), following);
     let listing = shoal_agents::queued_starts::watch_listing(&manager.agents, &*manager);
     let mut others = Others::new(None, None, follows, None, Some(listing));
@@ -506,7 +508,6 @@ async fn a_queued_launch_s_cleared_blocker_reaches_its_open_item() {
         .await
         .unwrap();
 
-    let refreshed = tokio::time::timeout(std::time::Duration::from_secs(30), others.changed());
-    refreshed.await.expect("the listing never woke").unwrap();
+    guard("the listing's wake", others.changed()).await.unwrap();
     assert_eq!(blockers(&others).await, Vec::<String>::new());
 }

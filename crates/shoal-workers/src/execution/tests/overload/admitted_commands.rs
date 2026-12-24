@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_protocol::{
     events::SpaceEvent,
     log::{LogEntry, LogFilter},
@@ -56,7 +57,7 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
     let (_root, manager, workspace, serving) = fixture().await;
     let command = run_child(counted_command(&manager, &workspace));
     let queue = manager.agents.agent_queue();
-    let running = bounded(async {
+    let running = guard("the measured run", async {
         loop {
             if let [running] = queue.running_measured().as_slice()
                 && runs(&workspace) == 1
@@ -75,7 +76,7 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
         "critical memory pressure"
     ));
     // The stopped run waits for healthy readings before it runs again.
-    bounded(async {
+    guard("the waiting one-shot", async {
         while queue.waiting_oneshots().is_empty() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -83,7 +84,13 @@ async fn a_command_protection_stops_runs_again_once_readings_recover() {
     .await;
     assert_eq!(runs(&workspace), 1);
     publish_recovery(&manager);
-    assert_eq!(bounded(command).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", command)
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert_eq!(runs(&workspace), 2);
     // The space's log keeps both runs, the stopped one cut short.
     assert_eq!(
@@ -140,7 +147,13 @@ async fn a_command_inside_an_admitted_one_runs_without_its_own_admission() {
     let test = "execution::tests::overload::admitted_commands::nested_command_child";
     let mut command = child_command(&manager, &workspace, test);
     command.env(crate::env::ADMITTED_RUN, "1");
-    assert_eq!(bounded(run_child(command)).await.unwrap().unwrap(), 0);
+    assert_eq!(
+        guard_within(2 * HANG_LIMIT, "the command's exit", run_child(command))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
     assert!(command_runs(&manager, &workspace).await.is_empty());
     serving.abort();
 }
@@ -150,7 +163,7 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
     let (_root, manager, workspace, serving) = fixture().await;
     let mut child = counted_command(&manager, &workspace).spawn().unwrap();
     let queue = manager.agents.agent_queue();
-    let running = bounded(async {
+    let running = guard("the measured run", async {
         loop {
             if let [running] = queue.running_measured().as_slice()
                 && runs(&workspace) == 1
@@ -175,7 +188,7 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
         },
         "critical memory pressure"
     ));
-    bounded(async {
+    guard("the waiting one-shot", async {
         while queue.waiting_oneshots().is_empty() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -185,7 +198,7 @@ async fn a_signal_ends_a_stopped_command_that_waits_to_run_again() {
     // The PID is the child's, not yet reaped.
     let pid = rustix::process::Pid::from_raw(child.id().unwrap().cast_signed()).unwrap();
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
-    let status = bounded(child.wait()).await.unwrap();
+    let status = guard("the child's exit", child.wait()).await.unwrap();
     assert!(!status.success(), "{status:?}");
     assert_eq!(runs(&workspace), 1);
     serving.abort();

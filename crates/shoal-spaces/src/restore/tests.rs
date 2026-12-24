@@ -7,6 +7,7 @@ use crate::scope::Caller;
 use crate::stand_in::Fixture;
 use crate::workspace::checkpoints;
 use futures_util::future::BoxFuture;
+use shoal_core::test_support::stalls::guard;
 use shoal_core::test_support::{commit, git, repository};
 use shoal_daemon_base::Absent;
 use shoal_daemon_base::callers::Access;
@@ -80,13 +81,12 @@ async fn removal_checkpoint_keeps_files_workspace_processes_write_as_they_stop()
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    guard("the workspace process's start", async {
         while !ready.exists() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("workspace process did not start");
+    .await;
 
     manager
         .spaces
@@ -1070,7 +1070,7 @@ async fn restore_waits_while_a_move_to_another_machine_claims_the_record() {
     tokio::pin!(restore);
     tokio::select! {
         restored = &mut restore => panic!("restored a record a move claims: {restored:?}"),
-        _ = manager.spaces.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.spaces.claims.refused.notified()) => {}
     }
     assert!(record(&manager, workspace.id.as_str()).await.is_some());
     moving.release().await.unwrap();

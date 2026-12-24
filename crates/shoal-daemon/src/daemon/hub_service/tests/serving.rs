@@ -1,4 +1,5 @@
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_store::agent_queue::EntryState;
 use std::time::Duration;
 
@@ -14,10 +15,7 @@ use crate::state::QueueKind;
 
 use crate::config::permissions::{PermissionKey, PermissionsConfig};
 
-use crate::daemon::{
-    executions::ExecutionKind,
-    test_daemon::{HANG, TestDaemon},
-};
+use crate::daemon::{executions::ExecutionKind, test_daemon::TestDaemon};
 
 #[tokio::test]
 async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_own_vouch() {
@@ -136,7 +134,7 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
             answering,
         )
         .unwrap();
-    let started = tokio::time::timeout(HANG, incoming.next()).await.unwrap();
+    let started = guard("the streamed answer's start", incoming.next()).await;
     let mut started_frames = shoal_protocol::protocol::FrameBuffer::default();
     started_frames.extend(&started.unwrap().unwrap());
     let started: Response = started_frames.take_value().unwrap().unwrap();

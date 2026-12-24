@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 
 #[test]
 fn an_armed_link_leaves_a_failed_write_to_its_reader() {
@@ -29,7 +30,7 @@ async fn a_renumbering_names_the_space_from_the_next_control_on() {
         .await
         .unwrap();
     assert_eq!(link.space_number(launched), launched);
-    let received = link.recv().await.unwrap();
+    let received = guard("the next control", link.recv()).await.unwrap();
     assert!(
         matches!(received, Received::Control(Control::CommandKept)),
         "{received:?}"
@@ -51,7 +52,7 @@ async fn a_turn_cancel_goes_aside_and_is_counted() {
     protocol::write(&mut daemon, &Control::CommandKept)
         .await
         .unwrap();
-    let received = link.recv().await.unwrap();
+    let received = guard("the next control", link.recv()).await.unwrap();
     assert!(
         matches!(received, Received::Control(Control::CommandKept)),
         "{received:?}"

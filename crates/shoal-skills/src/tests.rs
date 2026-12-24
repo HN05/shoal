@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{fs, path::Path, time::Duration};
 
 use shoal_core::skills::BUILT_IN;
@@ -63,9 +64,7 @@ impl Fixture {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
-        tokio::time::timeout(Duration::from_secs(60), wait)
-            .await
-            .unwrap_or_else(|_| panic!("no skill installed in {relative}"));
+        guard(format!("the skill installed in {relative}"), wait).await;
     }
 
     pub(crate) async fn alerts(&self) -> Vec<String> {
@@ -251,13 +250,12 @@ async fn a_git_sources_skill_is_installed_once_fetched() {
     let fixture = fixture(&text).await;
     let running = tokio::spawn(run(fixture.skills.clone()));
     let file = fixture.home.path().join(".claude/skills/pdf/SKILL.md");
-    tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the source's installed skill", async {
         while !file.is_file() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("the source's skill was never installed");
+    .await;
     running.abort();
     let listing = fixture.skills.list().await.unwrap();
     assert!(listing.sources[0].last_fetch.is_some(), "{listing:?}");

@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_support::install_test_script;
+use crate::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use crate::test_support::{assert_pending, printed};
 use std::{fs, time::Duration};
 
@@ -14,15 +15,16 @@ fn owned_daemon(root: &std::path::Path) -> Result<(Paths, File)> {
 #[tokio::test]
 async fn draining_waits_for_ownership_and_keeps_it_through_job_removal() -> Result<()> {
     let root = tempfile::tempdir_in("/tmp")?;
-    let output = tokio::time::timeout(
-        Duration::from_secs(120),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated test",
         crate::test_support::isolated_test(
             root.path(),
             "service::shutdown::tests::ownership_lock_child",
         )
         .output(),
     )
-    .await??;
+    .await?;
     ensure!(output.status.success(), "{}", printed(&output));
     Ok(())
 }
@@ -68,8 +70,9 @@ async fn legacy_service_jobs_are_drained_before_their_stop_deadline_starts() -> 
     let path = std::env::join_paths(std::iter::once(root.path().join("bin")).chain(
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     ))?;
-    let output = tokio::time::timeout(
-        Duration::from_secs(120),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated test",
         crate::test_support::isolated_test(
             root.path(),
             "service::shutdown::tests::legacy_service_child",
@@ -77,7 +80,7 @@ async fn legacy_service_jobs_are_drained_before_their_stop_deadline_starts() -> 
         .env("PATH", path)
         .output(),
     )
-    .await??;
+    .await?;
     ensure!(output.status.success(), "{}", printed(&output));
     Ok(())
 }
@@ -115,12 +118,12 @@ elif args[0] in ('bootout', 'stop'):
     for platform in [Platform::Mac, Platform::Linux] {
         let (paths, owner) = owned_daemon(&root)?;
         let stopping = tokio::spawn(async move { stop(&paths, platform).await });
-        tokio::time::timeout(Duration::from_secs(60), async {
+        guard("the daemon's signal or the stop's end", async {
             while !root.join("signaled").exists() && !stopping.is_finished() {
                 sleep(Duration::from_millis(10)).await;
             }
         })
-        .await?;
+        .await;
         ensure!(
             root.join("signaled").exists(),
             "job stopped before signaling daemon"

@@ -11,6 +11,7 @@ use crate::{
     workspace::reservation::RemovalRules,
 };
 use rusqlite::Connection;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::lifecycle::Reservation;
@@ -83,7 +84,7 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
             .await
             .unwrap(),
     );
-    let failed = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    let failed = guard("the failure", async {
         loop {
             let current = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
             if current.state != WorkspaceState::Removing {
@@ -92,8 +93,7 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     })
-    .await
-    .unwrap();
+    .await;
 
     assert_eq!(failed.state, WorkspaceState::Failed);
     let error = failed.repository.worktree.error.unwrap();
@@ -168,10 +168,7 @@ async fn a_hold_that_rolled_back_leaves_the_hold_queued_before_its_end() {
 
 async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &SpaceId) {
     let ended = manager.spaces.await_reservation_end(id, || Ok(()));
-    tokio::time::timeout(std::time::Duration::from_secs(60), ended)
-        .await
-        .unwrap()
-        .unwrap();
+    guard("the reservation's end", ended).await.unwrap();
 
     let failed = manager.spaces.workspace_by_id(id).await.unwrap();
     assert_eq!(failed.state, WorkspaceState::Failed);

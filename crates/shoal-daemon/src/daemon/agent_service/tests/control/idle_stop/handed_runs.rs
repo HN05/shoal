@@ -1,5 +1,6 @@
 use super::*;
 use futures_util::future::BoxFuture;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::run_ids::RunId;
 
 /// A run its runner holds, and the runner's exit code once it exits.
@@ -51,7 +52,7 @@ async fn handed_run(
 
 /// The exit code of a fake runner, once a stop ends it.
 async fn stopped(exit: BoxFuture<'static, i32>) -> i32 {
-    (tokio::time::timeout(Duration::from_secs(60), exit).await).expect("the runner stops")
+    guard("the runner's stop", exit).await
 }
 
 /// End `run` in `workspace` as its runner reports.
@@ -278,7 +279,7 @@ async fn a_starting_daemon_ends_a_run_whose_runner_is_gone() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     };
-    (tokio::time::timeout(Duration::from_secs(60), ended).await).expect("the run ends");
+    guard("the run's end", ended).await;
     let ends = command_ends(&manager, &workspace).await;
     assert!(ends[0].contains("exit code 1 "), "{ends:?}");
 }

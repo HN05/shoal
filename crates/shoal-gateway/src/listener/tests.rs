@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::*;
@@ -22,8 +23,8 @@ async fn closes_after(sent: &[u8]) -> bool {
         .unwrap();
     stream.write_all(sent).await.unwrap();
     let mut rest = Vec::new();
-    let closed = tokio::time::timeout(READ_TIMEOUT * 10, stream.read_to_end(&mut rest)).await;
-    closed.is_ok_and(|read| read.is_ok())
+    let closed = stalls::within(READ_TIMEOUT * 10, stream.read_to_end(&mut rest)).await;
+    closed.is_some_and(|read| read.is_ok())
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,4 +1,5 @@
 use shoal_apps::Holder;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::{
     apps::store::{AppScope, Write},
     devices::{AccessToken, ConnectionKey, DevicePass, DeviceTokens, GatewayPass, Revocation},
@@ -7,7 +8,7 @@ use shoal_protocol::{
 use tokio::net::UnixStream;
 
 use super::*;
-use crate::daemon::test_daemon::{HANG, TestDaemon};
+use crate::daemon::test_daemon::TestDaemon;
 
 /// A request of `method` from the gateway, for the device whose access
 /// token is `access` on a connection of its own, or its own without one.
@@ -54,11 +55,7 @@ async fn sent(daemon: &TestDaemon, request: &Request) -> UnixStream {
 async fn answer(daemon: &TestDaemon, request: Request) -> Body {
     let mut stream = sent(daemon, &request).await;
     let read = protocol::read::<Response>(&mut stream);
-    tokio::time::timeout(HANG, read)
-        .await
-        .unwrap()
-        .unwrap()
-        .body
+    guard("the daemon's answer", read).await.unwrap().body
 }
 
 /// A device of the approved client `https://quay.example.com`, signed in
@@ -187,7 +184,7 @@ async fn revoking_a_device_closes_its_open_connection_and_refuses_its_token() {
     let watch = from_gateway(&daemon, watch_entries(), Some(&phone.access));
     let mut watching = sent(&daemon, &watch).await;
     let first = protocol::read::<Response>(&mut watching);
-    tokio::time::timeout(HANG, first).await.unwrap().unwrap();
+    guard("the watch's first response", first).await.unwrap();
 
     let revoke = DeviceMethod::RevokeDevices {
         revocation: Revocation::Device(phone.device.clone()),
@@ -198,7 +195,7 @@ async fn revoking_a_device_closes_its_open_connection_and_refuses_its_token() {
         .unwrap();
 
     let closed = async { while protocol::read::<Response>(&mut watching).await.is_ok() {} };
-    tokio::time::timeout(HANG, closed).await.unwrap();
+    guard("the watch's close", closed).await;
     let refused = answer(
         &daemon,
         from_gateway(&daemon, quay_entries(), Some(&phone.access)),
@@ -277,7 +274,7 @@ async fn only_the_device_of_an_open_connection_renews_it() {
     let watch = relayed(&daemon, watch_entries(), Some(&phone.access), &connection);
     let mut watching = sent(&daemon, &watch).await;
     let first = protocol::read::<Response>(&mut watching);
-    tokio::time::timeout(HANG, first).await.unwrap().unwrap();
+    guard("the watch's first response", first).await.unwrap();
 
     let renewed = renew(&daemon, &connection, &phone.access).await;
     assert!(renewed.into_result().is_ok());
@@ -299,7 +296,7 @@ async fn only_the_device_of_an_open_connection_renews_it() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(HANG, closed).await.unwrap();
+    guard("the watch's close", closed).await;
 }
 
 /// A handler that stalls until `release`, then records that it finished.
@@ -327,9 +324,11 @@ async fn a_device_that_goes_mid_request_closes_its_connection_while_a_change_fin
     };
 
     let answering = unless_gone(async {}, &closer, false, stalled(released, &finished));
-    let (answered, ()) = tokio::time::timeout(HANG, async { tokio::join!(answering, client_side) })
-        .await
-        .expect("the client saw its connection close before the change finished");
+    let (answered, ()) = guard(
+        "the change to finish and the client to see its connection close",
+        async { tokio::join!(answering, client_side) },
+    )
+    .await;
 
     assert_eq!(answered, None);
     assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
@@ -343,9 +342,7 @@ async fn a_device_that_goes_mid_request_cancels_a_read() {
     let finished = std::sync::atomic::AtomicBool::new(false);
 
     let answering = unless_gone(async {}, &closer, true, stalled(released, &finished));
-    let answered = tokio::time::timeout(HANG, answering)
-        .await
-        .expect("the read was cancelled");
+    let answered = guard("the read's cancellation", answering).await;
 
     assert_eq!(answered, None);
     assert!(!finished.load(std::sync::atomic::Ordering::SeqCst));
@@ -389,9 +386,11 @@ async fn an_answer_that_changes_state_finishes_when_its_device_goes() {
     };
 
     let written = until_closed(&daemon.manager, present, false, answering);
-    let (written, ()) = tokio::time::timeout(HANG, async { tokio::join!(written, client_side) })
-        .await
-        .expect("the client saw its connection close before the answer finished");
+    let (written, ()) = guard(
+        "the answer to finish and the client to see its connection close",
+        async { tokio::join!(written, client_side) },
+    )
+    .await;
 
     written.unwrap();
     assert!(finished.load(std::sync::atomic::Ordering::SeqCst));

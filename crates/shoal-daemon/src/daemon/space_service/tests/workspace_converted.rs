@@ -9,6 +9,7 @@ use crate::{
     },
     model::Repository,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::space_names::SpaceSelector;
 
 async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
@@ -215,23 +216,14 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
         }
     });
     // Whichever comes second waits for the other's hand-overs.
-    let bound = std::time::Duration::from_secs(30);
     let waiting = manager.spaces.conversion_handovers.waited();
-    tokio::time::timeout(bound, waiting)
-        .await
-        .expect("the removal and the conversion both take the hand-overs first");
+    guard("the removal and the conversion at the hand-overs", waiting).await;
     drop(git);
 
-    let removed = tokio::time::timeout(bound, removing).await;
-    let converted = tokio::time::timeout(bound, converting).await;
+    let removed = guard("the removal, which waits on the conversion", removing).await;
+    let converted = guard("the conversion, which waits on the removal", converting).await;
 
-    removed
-        .expect("the removal waits on the conversion")
-        .unwrap()
-        .unwrap();
-    converted
-        .expect("the conversion waits on the removal")
-        .unwrap()
-        .ok();
+    removed.unwrap().unwrap();
+    converted.unwrap().ok();
     assert!(manager.repositories.repository(&repo.id).await.is_err());
 }

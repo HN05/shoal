@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::atomic::Ordering;
 
 use shoal_daemon_base::jobs::JobStop;
@@ -93,7 +94,11 @@ async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
             fixture.agents.stop_for_pause(&*fixture.daemon, stop).await
         }
     });
-    fixture.recorded.handing_started.notified().await;
+    guard(
+        "the hand-over's start",
+        fixture.recorded.handing_started.notified(),
+    )
+    .await;
     assert!(fixture.agents.unpause(&*fixture.daemon).await.is_err());
     // A pause meanwhile leaves the stop to the one under way.
     assert!(fixture.agents.pause().await.unwrap().1.is_none());

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls;
 use shoal_daemon_base::seed_starts::SeedStart;
 use std::{
     collections::HashSet,
@@ -235,7 +236,7 @@ async fn a_new_worktree_whose_settings_the_pending_build_cannot_suit_starts_at_o
             &settings,
             SeedStart::AfterPendingBuild,
         );
-        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
         builds.release(&repo.id);
         applied.expect("the worktree waited for a build it could not use");
     };
@@ -257,7 +258,7 @@ async fn a_new_worktree_that_waits_for_no_build_starts_at_once() {
         builds.asked_for(1).await;
         let applying =
             repositories.apply_seed(daemon, &repo, &workspace, &settings, SeedStart::AtOnce);
-        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
         builds.release(&repo.id);
         applied
     };
@@ -297,7 +298,7 @@ async fn a_removal_ends_the_seed_wait_of_a_new_worktree() {
             () = waiting => {}
         }
         repositories.stop_seed_wait(&workspace.id);
-        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
         builds.release(&repo.id);
         applied.expect("the removal did not end the seed wait");
     };
@@ -328,7 +329,7 @@ async fn a_removal_before_the_seed_wait_begins_ends_it_too() {
             &settings,
             SeedStart::AfterPendingBuild,
         );
-        let applied = tokio::time::timeout(Duration::from_secs(60), applying).await;
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
         builds.release(&repo.id);
         applied.expect("the earlier removal did not end the seed wait");
     };

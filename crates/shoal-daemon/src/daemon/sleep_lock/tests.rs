@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use tokio::sync::{mpsc, oneshot};
 
 use super::*;
@@ -12,12 +13,6 @@ impl PowerEvents for Fake {
     async fn next(&mut self) -> Option<PowerEvent<oneshot::Sender<()>>> {
         self.0.recv().await
     }
-}
-
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("sleep lock stalled")
 }
 
 #[tokio::test]
@@ -36,10 +31,10 @@ async fn a_sleep_holds_the_queue_until_the_machine_wakes_and_lets_the_sleep_go()
     };
     announce.send(sleeping).unwrap();
     // The hold drops once the daemon is ready for the sleep.
-    assert!(bounded(released).await.is_err());
+    assert!(guard("the release", released).await.is_err());
     assert!(manager.agents.agent_queue().holds_admission());
     announce.send(PowerEvent::Woke).unwrap();
     drop(announce);
-    bounded(following).await.unwrap();
+    guard("the follower's end", following).await.unwrap();
     assert!(!manager.agents.agent_queue().holds_admission());
 }

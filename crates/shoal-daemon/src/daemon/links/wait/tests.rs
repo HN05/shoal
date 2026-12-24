@@ -1,6 +1,7 @@
 use crate::daemon::claims::ClaimKind;
 use crate::daemon::scope::Caller;
 use crate::model::Space;
+use shoal_core::test_support::stalls::guard;
 use shoal_refs::BranchName;
 use std::{
     sync::{Arc, LazyLock},
@@ -238,7 +239,7 @@ async fn background_activity_queues_for_the_agents_hooks() {
         .agent_updates(&*manager, &SpaceSelector::id(&workspace.id))
         .await
         .unwrap();
-    watch.superseded.notified().await;
+    guard("the wait's supersession", watch.superseded.notified()).await;
     assert!(!watch.is_current());
     assert_eq!(delivered.updates[0].kind, UpdateKind::Comment);
     assert_eq!(delivered.alerts[0].message, "Rebase onto main");
@@ -303,7 +304,7 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
         .agent_updates(&*manager, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
-    watch.superseded.notified().await;
+    guard("the wait's supersession", watch.superseded.notified()).await;
     assert!(!watch.is_current());
     assert_eq!(delivered.updates, woken.updates);
     manager
@@ -727,8 +728,8 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
         let manager = &manager;
         let id = parent.id.clone();
         async move {
-            tokio::time::timeout(
-                Duration::from_secs(60),
+            guard(
+                "the parent's watch",
                 manager.links.wait_items(
                     &**manager,
                     &SpaceSelector::id(&id),
@@ -738,7 +739,6 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
                 ),
             )
             .await
-            .expect("watch ended")
         }
     };
     for (workspace, url) in watched {
@@ -1359,11 +1359,7 @@ async fn agent_wakes_are_due_while_an_idle_agent_has_updates() {
     };
     // A hang guard only: each wait ends on the change before it.
     let finish = |task: tokio::task::JoinHandle<Result<()>>| async {
-        tokio::time::timeout(Duration::from_secs(60), task)
-            .await
-            .expect("wait ended")
-            .unwrap()
-            .unwrap();
+        guard("the wake wait", task).await.unwrap().unwrap();
     };
     let selected = SpaceSelector::id(&workspace.id);
     let state = |state| {
@@ -1772,9 +1768,7 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
                 .await
         }
     });
-    tokio::time::timeout(Duration::from_secs(60), manager.claims.refused.notified())
-        .await
-        .expect("the wait polls");
+    guard("the wait's poll", manager.claims.refused.notified()).await;
     manager
         .agents
         .queue_agent_message(
@@ -1786,11 +1780,7 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
         .await
         .unwrap();
     drop(held);
-    let updates = tokio::time::timeout(Duration::from_secs(60), wait)
-        .await
-        .expect("the wait ends")
-        .unwrap()
-        .unwrap();
+    let updates = guard("the wait's end", wait).await.unwrap().unwrap();
     assert_eq!(updates.updates.len(), 1);
     assert_eq!(updates.alerts[0].message, "Memory is low");
 }

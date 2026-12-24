@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_selectors::Selector;
 use std::{sync::Arc, time::Duration};
 
@@ -129,7 +130,9 @@ async fn a_space_named_restart_answers_once_its_agent_runs_again() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     assert!(
         fixture
             .agents
@@ -178,7 +181,9 @@ async fn a_restart_waiting_for_processes_answers_what_it_waits_for() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     fixture
         .agents
         .notify_restore_waits(&*fixture.daemon, &id, "PID 7 survives")
@@ -286,7 +291,9 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
         .await
         .unwrap();
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     assert!(
         fixture
             .agents
@@ -474,7 +481,9 @@ async fn fail_after_the_turn(
         async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let id = &execution.plan.id;
     fixture
         .agents
@@ -542,7 +551,9 @@ async fn a_sequential_restart_answers_once_in_the_line_which_restarts_its_agent(
         "{outcome:?}"
     );
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     assert!(
         fixture
             .agents
@@ -606,7 +617,9 @@ async fn a_newer_request_restarts_now_with_the_permission_change_of_the_one_it_s
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let id = execution.plan.id.clone();
     assert_eq!(fixture.agents.restart_change(&id).await, Some(push.clone()));
     let [begun] = &recorded(&fixture).await[..] else {
@@ -643,7 +656,9 @@ async fn a_request_after_the_restart_settled_restarts_the_agent_again_once_it_ru
     };
     let first = request(in_place.clone());
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let id = execution.plan.id.clone();
     assert!(
         fixture
@@ -732,7 +747,9 @@ async fn a_cancel_drops_the_recorded_restart_and_its_permission_change() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let id = execution.plan.id.clone();
     assert_eq!(fixture.agents.restart_change(&id).await, None);
     run_again(&fixture, &id).await;
@@ -760,7 +777,9 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
         .await
         .unwrap();
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let id = execution.plan.id.clone();
     assert!(
         fixture
@@ -808,7 +827,9 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     };
     let _first = request();
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     assert!(
         fixture
             .agents
@@ -1178,7 +1199,9 @@ async fn wait_for_processes(
     id: &ExecutionId,
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) {
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     (fixture
         .agents
         .notify_restore_waits(&*fixture.daemon, id, "PID 7 survives"))
@@ -1393,7 +1416,7 @@ async fn a_cancel_waits_for_the_decision_that_claims_the_space() {
     tokio::pin!(cancelling);
     tokio::select! {
         _ = &mut cancelling => panic!("cancelled while another decision claimed the space"),
-        () = fixture.agents.claims.refused.notified() => {}
+        () = guard("a refused claim", fixture.agents.claims.refused.notified()) => {}
     }
     assert_eq!(recorded(&fixture).await.len(), 1);
     deciding.release().await.unwrap();
@@ -1459,7 +1482,9 @@ async fn a_deferred_restart_whose_stop_never_arrived_waits_to_begin_again() {
         async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
 
     let begun = fixture.agents.restart_attempt(&execution.plan.id).await;
     (fixture.agents)
@@ -1495,7 +1520,9 @@ async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
         }
     });
     let mut stopped = stop;
-    stopped.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stopped.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let running = crate::protocol::Reattach {
         awaiting_restore: None,
         ..reattach
@@ -1508,7 +1535,9 @@ async fn a_request_whose_stop_never_arrived_is_answered_by_the_kept_restart() {
         let (fixture, id) = (fixture.clone(), workspace.id.clone());
         async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
     });
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     run_again(&fixture, &running.execution).await;
     assert!(acting.await.unwrap());
     let outcome = request.await.unwrap().unwrap();
@@ -1549,7 +1578,9 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
         let (fixture, id) = (fixture.clone(), workspace.id.clone());
         async move { fixture.agents.act_on_restart(&*fixture.daemon, &id).await }
     });
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let running = crate::protocol::Reattach {
         awaiting_restore: None,
         ..reattach
@@ -1569,7 +1600,9 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
                 .await
         }
     });
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     run_again(&fixture, &running.execution).await;
     let outcome = newer.await.unwrap().unwrap();
     assert!(
@@ -1601,7 +1634,9 @@ async fn a_newer_request_answers_a_request_whose_stop_never_arrived() {
         })
     };
     let earlier = request(in_place.clone());
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let running = crate::protocol::Reattach {
         awaiting_restore: None,
         ..reattach
@@ -1610,7 +1645,9 @@ async fn a_newer_request_answers_a_request_whose_stop_never_arrived() {
     assert!(!recorded(&fixture).await[0].begun);
 
     let newer = request(in_place);
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     run_again(&fixture, &running.execution).await;
     let outcome = newer.await.unwrap().unwrap();
     assert!(
@@ -1726,7 +1763,7 @@ async fn an_undelivered_reset_waits_for_the_decision_on_the_space() {
     tokio::pin!(resetting);
     tokio::select! {
         () = &mut resetting => panic!("reset while a decision claimed the space"),
-        () = fixture.agents.claims.refused.notified() => {}
+        () = guard("a refused claim", fixture.agents.claims.refused.notified()) => {}
     }
     deciding.release().await.unwrap();
     resetting.await;

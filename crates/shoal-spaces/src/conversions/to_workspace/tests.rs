@@ -2,6 +2,7 @@ use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::stand_in::Fixture;
 use crate::{model::Repository, scope::Caller};
 use shoal_core::test_support::repository;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use shoal_protocol::space_names::SpaceSelector;
 
 async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
@@ -101,10 +102,13 @@ async fn a_running_chat_converts_when_its_repository_makes_the_target_mode_light
             .convert_to_workspace(&daemon, &selector, conversion(), None, Caller::root());
     // A hang guard: a conversion that takes the hand-overs twice waits on
     // itself for good.
-    let started = tokio::time::timeout(std::time::Duration::from_secs(120), converting)
-        .await
-        .expect("the conversion waits on itself")
-        .unwrap();
+    let started = guard_within(
+        2 * HANG_LIMIT,
+        "the conversion, which would wait on itself for good if it took the hand-overs twice",
+        converting,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(started.workspace.id, talk.id);
     assert_eq!(

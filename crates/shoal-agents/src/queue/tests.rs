@@ -1,4 +1,5 @@
 //! The queue's admission, restores and launches over the stand-in.
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use shoal_store::test_support::seeds;
 use std::{
@@ -160,13 +161,6 @@ pub(crate) async fn connected_agent(
     (started.plan.id, started.stop)
 }
 
-/// A hang guard, not a deadline: the awaited step is already admitted.
-pub(crate) async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("queue step hung")
-}
-
 /// Agents connected in `workspaces`, each stopped by memory protection with
 /// its restore queued in order.
 pub(crate) async fn stopped_agents(
@@ -210,7 +204,7 @@ pub(crate) async fn await_restore(
             agents.await_restore_admission(&link).await
         })
     };
-    bounded(async {
+    guard("the restore link", async {
         while !(fixture.agents.agent_queue())
             .restore_links()
             .contains(execution)
@@ -582,7 +576,10 @@ async fn stopped_agents_restore_in_queue_order_before_later_launches() {
     publish_recovery(&fixture);
     dispatch(&fixture).await;
     let [first_restore, second_restore] = restoring;
-    bounded(first_restore).await.unwrap().unwrap();
+    guard("the first restore", first_restore)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(fixture.agents.overload_recovery().published(), None);
     assert_eq!(
         queue(&fixture).await[..2],
@@ -599,7 +596,10 @@ async fn stopped_agents_restore_in_queue_order_before_later_launches() {
     register(&agents[0].0).await.unwrap();
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    bounded(second_restore).await.unwrap().unwrap();
+    guard("the second restore", second_restore)
+        .await
+        .unwrap()
+        .unwrap();
     register(&agents[1].0).await.unwrap();
     // Both agents have their slots back, so the launch keeps waiting.
     dispatch(&fixture).await;
@@ -627,7 +627,7 @@ async fn a_workspace_update_keeps_its_restore_queued_until_release() -> Result<(
     );
     fixture.set_state(&ws.id, WorkspaceState::Ready, None).await;
     dispatch(&fixture).await;
-    bounded(restoring).await??;
+    guard("the restore", restoring).await??;
     Ok(())
 }
 
@@ -643,7 +643,7 @@ async fn an_admitted_restore_waits_for_an_update_before_verifying_its_worktree()
     tokio::pin!(verify);
     assert!(futures_util::poll!(&mut verify).is_pending());
     fixture.set_state(&ws.id, WorkspaceState::Ready, None).await;
-    bounded(verify).await
+    guard("the verification", verify).await
 }
 
 #[tokio::test]
@@ -659,7 +659,7 @@ async fn a_stop_after_admission_returns_the_restore_to_its_place() {
     let restoring = await_restore(&fixture, &agents[0].0).await;
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    let epoch = bounded(restoring).await.unwrap().unwrap();
+    let epoch = guard("the restore", restoring).await.unwrap().unwrap();
     // Load worsens again while the restore checks its workspace.
     fixture.agents.overload_recovery().reset();
     let confirmed = fixture
@@ -677,7 +677,7 @@ async fn a_stop_after_admission_returns_the_restore_to_its_place() {
     let restoring = await_restore(&fixture, &agents[0].0).await;
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    let epoch = bounded(restoring).await.unwrap().unwrap();
+    let epoch = guard("the restore", restoring).await.unwrap().unwrap();
     let confirmed = fixture
         .agents
         .confirm_restore(daemon, &agents[0].0, &first.id, epoch);
@@ -736,7 +736,7 @@ async fn lowered_limits_hold_restores_until_a_stopped_agent_is_forgotten() {
     .await
     .unwrap();
     dispatch(&fixture).await;
-    bounded(restoring).await.unwrap().unwrap();
+    guard("the restore", restoring).await.unwrap().unwrap();
     assert_eq!(queue(&fixture).await, [("first".into(), Restore, Starting)]);
 }
 
@@ -753,7 +753,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
     let restoring = await_restore(&fixture, &agents[0].0).await;
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    bounded(restoring).await.unwrap().unwrap();
+    guard("the restore", restoring).await.unwrap().unwrap();
 
     // The daemon restarts before the restored agent registers.
     let restarted = fixture.restart().await;
@@ -785,7 +785,7 @@ async fn restart_keeps_restores_in_order_without_starting_one_twice() {
         .unwrap();
     let restoring = await_restore(&restarted, &agents[0].0).await;
     dispatch(&restarted).await;
-    bounded(restoring).await.unwrap().unwrap();
+    guard("the restore", restoring).await.unwrap().unwrap();
     assert_eq!(
         queue(&restarted).await,
         [
@@ -838,7 +838,7 @@ async fn a_restore_starts_beside_a_running_agent_without_a_count() {
     publish_recovery(&fixture);
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await[0].2, Starting);
-    bounded(restoring).await.unwrap().unwrap();
+    guard("the restore", restoring).await.unwrap().unwrap();
 }
 
 #[tokio::test]
@@ -933,7 +933,11 @@ async fn a_wrappers_link_carries_its_restore_without_a_wait_in_flight() {
         queue(&fixture).await,
         [("loaded".into(), Restore, Starting)]
     );
-    let grant = bounded(fixture.agents.await_restore_admission(&link)).await;
+    let grant = guard(
+        "the restore's admission",
+        fixture.agents.await_restore_admission(&link),
+    )
+    .await;
     let grant = grant.unwrap();
     assert!(matches!(grant, Grant::Recovery(_)), "{grant:?}");
 
@@ -944,7 +948,11 @@ async fn a_wrappers_link_carries_its_restore_without_a_wait_in_flight() {
     assert_eq!(queue(&fixture).await, [("loaded".into(), Restore, Queued)]);
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    let grant = bounded(fixture.agents.await_restore_admission(&link)).await;
+    let grant = guard(
+        "the restore's admission",
+        fixture.agents.await_restore_admission(&link),
+    )
+    .await;
     assert!(matches!(grant.unwrap(), Grant::Recovery(_)));
 }
 
@@ -1053,7 +1061,7 @@ async fn protection_stops_oneshot_runs_which_wait_for_recovery_to_run_again() {
         counted.fetch_add(1, Ordering::SeqCst);
     });
     dispatch(&fixture).await;
-    bounded(run.admitted()).await;
+    guard("the run's admission", run.admitted()).await;
     // Protection stops the run before any agent.
     assert!(
         fixture
@@ -1086,7 +1094,7 @@ async fn protection_stops_oneshot_runs_which_wait_for_recovery_to_run_again() {
     shoal_core::test_support::assert_pending(again.admitted()).await;
     publish_recovery(&fixture);
     dispatch(&fixture).await;
-    bounded(again.admitted()).await;
+    guard("the second admission", again.admitted()).await;
 }
 
 #[tokio::test]

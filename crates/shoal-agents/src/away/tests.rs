@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_store::agent_queue::EntryState;
 use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
@@ -279,7 +280,11 @@ async fn a_wake_during_a_hand_over_the_sleep_froze_admits_work_once_it_ends() {
         let (agents, daemon) = (fixture.agents.clone(), fixture.daemon.clone());
         async move { agents.user_away(&*daemon, true).await }
     });
-    fixture.recorded.handing_started.notified().await;
+    guard(
+        "the hand-over's start",
+        fixture.recorded.handing_started.notified(),
+    )
+    .await;
     sleep_and_wake(&fixture).await;
     drop(sending);
     walking_away.await.unwrap();
@@ -296,7 +301,11 @@ async fn a_shutdown_during_a_walk_away_hand_over_does_not_wait_for_it() {
         let (agents, daemon) = (fixture.agents.clone(), fixture.daemon.clone());
         async move { agents.user_away(&*daemon, true).await }
     });
-    fixture.recorded.handing_started.notified().await;
+    guard(
+        "the hand-over's start",
+        fixture.recorded.handing_started.notified(),
+    )
+    .await;
     // The shutdown's announcement waits at the gate too, so it gets there
     // only if it did not wait for the hand-over.
     let shutdown = tokio::spawn({
@@ -306,7 +315,11 @@ async fn a_shutdown_during_a_walk_away_hand_over_does_not_wait_for_it() {
             agents.stop_for_system_shutdown(&*daemon, window).await
         }
     });
-    fixture.recorded.handing_started.notified().await;
+    guard(
+        "the hand-over's start",
+        fixture.recorded.handing_started.notified(),
+    )
+    .await;
     drop(sending);
     shutdown.await.unwrap();
     walking_away.await.unwrap();

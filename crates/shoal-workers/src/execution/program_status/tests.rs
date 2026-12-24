@@ -1,5 +1,6 @@
 use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::program_status::Waits;
 use std::io::{Read as _, Write as _};
 
@@ -187,9 +188,7 @@ async fn the_writer_writes_the_latest_report_and_says_when() {
     let writer = writer::Writer::start(device);
     writer.queue(b"first".to_vec());
     let latest = writer.queue(b"latest".to_vec());
-    tokio::time::timeout(Duration::from_secs(60), latest.wait())
-        .await
-        .expect("the wait has its own limit");
+    guard("the latest status", latest.wait()).await;
     let mut read = Vec::new();
     while !read.ends_with(b"latest") {
         let mut chunk = [0; 64];

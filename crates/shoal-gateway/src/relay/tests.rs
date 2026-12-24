@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::protocol::{self, DaemonMethod};
 use tokio::{io::DuplexStream, net::UnixStream};
 use tokio_tungstenite::tungstenite::protocol::Role;
@@ -71,16 +72,20 @@ async fn ending_the_upload_preserves_renewals_and_the_daemons_reply() {
         assert_eq!(uploaded, b"firstlast");
 
         app.send(Message::text("next-access")).await.unwrap();
-        assert_eq!(renewals.recv().await.unwrap(), "next-access");
+        assert_eq!(
+            guard("the renewal", renewals.recv()).await.unwrap(),
+            "next-access"
+        );
         daemon.write_all(b"answer").await.unwrap();
         daemon.shutdown().await.unwrap();
         let reply = app.next().await.unwrap().unwrap();
         assert_eq!(reply.into_data().as_ref(), b"answer");
     };
     let relay = pass_on(&mut gateway, reader, writer, b"first".to_vec(), renew);
-    let (passed, ()) = tokio::time::timeout(HANG_GUARD, async { tokio::join!(relay, exchange) })
-        .await
-        .expect("the daemon saw EOF and the app received its reply");
+    let (passed, ()) = guard("the daemon's EOF and the app's reply", async {
+        tokio::join!(relay, exchange)
+    })
+    .await;
     passed.unwrap();
 }
 
@@ -120,7 +125,10 @@ async fn bytes_that_are_no_frames_pass_both_ways_and_text_renews() {
         let mut typed = [0u8; 5];
         daemon_reader.read_exact(&mut typed).await.unwrap();
         assert_eq!(&typed, b"\x02keys");
-        assert_eq!(renewals.recv().await.unwrap(), "next-access");
+        assert_eq!(
+            guard("the renewal", renewals.recv()).await.unwrap(),
+            "next-access"
+        );
         app.close(None).await.unwrap();
     };
 
@@ -177,9 +185,7 @@ async fn a_daemon_that_writes_before_it_reads_blocks_no_upload() {
         )
     };
 
-    let (passed, (), (), ()) = tokio::time::timeout(HANG_GUARD, relayed)
-        .await
-        .expect("both directions moved");
+    let (passed, (), (), ()) = guard("traffic in both directions", relayed).await;
     passed.unwrap();
 }
 
@@ -219,9 +225,7 @@ async fn bytes_that_came_with_the_request_block_no_answer() {
         )
     };
 
-    let (passed, (), ()) = tokio::time::timeout(HANG_GUARD, relayed)
-        .await
-        .expect("both directions moved");
+    let (passed, (), ()) = guard("traffic in both directions", relayed).await;
     passed.unwrap();
 }
 

@@ -4,6 +4,7 @@ use super::marks::{
 };
 use super::platform::parent;
 use super::*;
+use crate::test_support::stalls::{HANG_LIMIT, HangGuard, guard};
 use rustix::process::{WaitId, WaitIdOptions};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::processes::UniqueId;
@@ -525,13 +526,10 @@ async fn a_job_stays_owned_after_its_shell_and_agent_exit() -> Result<()> {
     agent.kill().await?;
     agent.wait().await?;
     signal(&shell, Signal::KILL)?;
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let guard = HangGuard::start(HANG_LIMIT);
     // Init or the subreaper above takes it once the shell's exit is seen.
     while lineage(job.pid)?.is_some_and(|lineage| lineage.parent_pid == shell.pid) {
-        ensure!(
-            std::time::Instant::now() < deadline,
-            "the job was never adopted"
-        );
+        ensure!(!guard.expired(), "the job was never adopted");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let after = inventories.scan(ids).await;
@@ -666,9 +664,9 @@ fn observe_unreaped_child(child: &mut std::process::Child) -> Result<Identity> {
     let identity = capture(child.id())?.context("identify live child")?;
     ensure!(!unreaped(&identity)?, "live child reported as unreaped");
     drop(child.stdin.take());
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let guard = HangGuard::start(HANG_LIMIT);
     while !unreaped(&identity)? {
-        ensure!(std::time::Instant::now() < deadline, "child never exited");
+        ensure!(!guard.expired(), "child never exited");
         std::thread::sleep(Duration::from_millis(10));
     }
     ensure!(!alive(&identity)?, "exited child reported as alive");
@@ -719,9 +717,9 @@ fn list_unreaped_child(
         }
     })?;
     drop(child.stdin.take());
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let guard = HangGuard::start(HANG_LIMIT);
     while !unreaped(&identity)? {
-        ensure!(std::time::Instant::now() < deadline, "child never exited");
+        ensure!(!guard.expired(), "child never exited");
         std::thread::sleep(Duration::from_millis(10));
     }
     Ok((live, own, list_same_user()?))
@@ -937,7 +935,7 @@ async fn a_group_stays_alive_while_a_member_outlives_its_leader() -> Result<()> 
     let member = crate::process::pid(member).context("the member's ID names a process")?;
     kill_process(member, Signal::KILL)?;
     assert!(alive?, "the member keeps the group alive");
-    tokio::time::timeout(Duration::from_secs(60), group_exited(group)).await??;
+    guard("the group's exit", group_exited(group)).await?;
     assert!(!group_alive(group).await?);
     Ok(())
 }

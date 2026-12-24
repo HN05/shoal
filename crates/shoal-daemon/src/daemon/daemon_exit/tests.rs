@@ -1,6 +1,7 @@
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
 
@@ -17,14 +18,10 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("the daemon's exit stalled")
-}
-
 async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    bounded(protocol::read(stream)).await.unwrap()
+    guard("the daemon's message", protocol::read(stream))
+        .await
+        .unwrap()
 }
 
 /// A workspace running a connected command, and an agent stopped earlier
@@ -156,8 +153,11 @@ impl Running {
             read(&mut self.connection).await,
             Control::Finished { complete: true }
         ));
-        bounded(&mut self.executing).await.unwrap().unwrap();
-        bounded(ending).await.unwrap();
+        guard("the execution's end", &mut self.executing)
+            .await
+            .unwrap()
+            .unwrap();
+        guard("the end of the daemon's work", ending).await.unwrap();
         (self, control)
     }
 
@@ -236,14 +236,18 @@ async fn daemon_stop_stops_work_as_stop_all_does() {
 async fn a_restart_and_a_signal_after_a_system_shutdown_stop_leave_work_alone() {
     use futures_util::FutureExt;
     let mut running = Running::start().await;
-    bounded(running.manager.end_work(Ending::Detach)).await;
+    guard(
+        "the detaching end of work",
+        running.manager.end_work(Ending::Detach),
+    )
+    .await;
     // A signal during a system shutdown's stop waits for that stop.
     let mut stopping = running.manager.agents.shutdown_stopped().lock().await;
     let mut signaled = Box::pin(running.manager.end_work(Ending::Save));
     assert!(signaled.as_mut().now_or_never().is_none());
     *stopping = true;
     drop(stopping);
-    bounded(signaled).await;
+    guard("the signal", signaled).await;
     assert!(running.queued_restore().await);
     // The connection still runs: the next control answers its exit.
     let finished = ExecutionEvent::Finished {
@@ -258,7 +262,10 @@ async fn a_restart_and_a_signal_after_a_system_shutdown_stop_leave_work_alone() 
         read(&mut running.connection).await,
         Control::Finished { complete: true }
     ));
-    bounded(&mut running.executing).await.unwrap().unwrap();
+    guard("the execution's end", &mut running.executing)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         running
             .notifications(AlertKind::DaemonStopped)

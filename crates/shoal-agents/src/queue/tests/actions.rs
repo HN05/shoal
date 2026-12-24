@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::progress::Blocker;
@@ -123,7 +124,10 @@ async fn a_stopped_agent_restores_now_once_its_processes_stopped() {
     dispatch(&fixture).await;
     assert_eq!(waiting(&fixture).await, ["stopped"]);
     start(&fixture, "stopped", false).await.unwrap();
-    assert_eq!(bounded(restoring).await.unwrap().unwrap(), Grant::Queue);
+    assert_eq!(
+        guard("the restore", restoring).await.unwrap().unwrap(),
+        Grant::Queue
+    );
 }
 
 #[tokio::test]
@@ -146,7 +150,10 @@ async fn a_wake_from_the_agents_place_starts_its_restore_once_it_waits() {
     dispatch(&fixture).await;
     assert_eq!(waiting(&fixture).await, ["stopped"]);
     assert!(wake().await.unwrap());
-    assert_eq!(bounded(restoring).await.unwrap().unwrap(), Grant::Queue);
+    assert_eq!(
+        guard("the restore", restoring).await.unwrap().unwrap(),
+        Grant::Queue
+    );
 }
 
 #[tokio::test]
@@ -194,11 +201,11 @@ async fn cancelling_succeeds_when_the_stopped_wrapper_removes_its_entry_first() 
     let finished = {
         let agents = fixture.agents.clone();
         tokio::spawn(async move {
-            stop.changed().await.unwrap();
+            guard("the stop request", stop.changed()).await.unwrap();
             agents.remove_restore(&execution).await;
         })
     };
     remove(&fixture, "stopped").await.unwrap();
-    bounded(finished).await.unwrap();
+    guard("the finished run", finished).await.unwrap();
     assert!(live(&fixture).await.is_empty());
 }

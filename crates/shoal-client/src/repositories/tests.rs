@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use tokio::net::UnixListener;
 
 use super::*;
@@ -6,14 +7,6 @@ use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::model::Contribution;
 use shoal_protocol::paths::Paths;
 use shoal_protocol::protocol::{self, Body, Method, Operation, Request, Response};
-use std::time::Duration;
-
-/// A hang guard, not the behavior under test.
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("hold exchange timed out")
-}
 
 #[tokio::test]
 async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() -> Result<()> {
@@ -28,7 +21,7 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
             register_contribution(&paths, source, None, "/usr/bin".as_ref()).await
         }
     });
-    let (mut stream, _) = bounded(listener.accept()).await?;
+    let (mut stream, _) = guard("the connection", listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
     let repo = Repository {
         id: "r1".into(),
@@ -46,9 +39,9 @@ async fn a_contribution_hold_resumes_after_the_daemon_closes_the_registration() 
         fork: None,
     });
     protocol::write(&mut stream, &Response::new(request.id, body)).await?;
-    let (_repo, _hold) = bounded(registering).await??;
+    let (_repo, _hold) = guard("the registration", registering).await??;
     drop(stream);
-    let (mut stream, _) = bounded(listener.accept()).await?;
+    let (mut stream, _) = guard("the connection", listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
     let Method::Operation(Operation::Repository(RepositoryMethod::HoldContribution { repository })) =
         request.method

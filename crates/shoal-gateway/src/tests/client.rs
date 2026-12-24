@@ -1,5 +1,6 @@
 //! A native app reaches Shoal through the gateway with `shoal-client`'s
 //! sign-in helper and gateway transport.
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -157,9 +158,8 @@ async fn a_streamed_import_gets_the_daemons_answer_after_the_upload_ends() {
     // Without a newline the daemon needs EOF to read the header.
     let mut package = &b"shoal workspace 0.0.1"[..];
     let answer = shoal_client::transfer::import_streamed(&device, import, &mut package);
-    let error = tokio::time::timeout(std::time::Duration::from_secs(120), answer)
+    let error = guard_within(2 * HANG_LIMIT, "the daemon's answer to the upload", answer)
         .await
-        .expect("the daemon answered the upload")
         .unwrap_err();
 
     assert!(format!("{error:#}").contains("Shoal 0.0.1"), "{error:#}");

@@ -1,4 +1,5 @@
-use shoal_daemon::test_daemon::{HANG, TestDaemon};
+use shoal_core::test_support::stalls::guard;
+use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::apps::{
     AppName,
     store::{AppScope, Change, Write},
@@ -9,8 +10,9 @@ use crate::connection::Connector;
 use crate::test_daemon::Connect as _;
 
 async fn next(watch: &mut Watch<Connector>) -> Watched {
-    let next = tokio::time::timeout(HANG, watch.next()).await;
-    next.unwrap().unwrap()
+    guard("the next watched change", watch.next())
+        .await
+        .unwrap()
 }
 
 fn quay() -> AppName {

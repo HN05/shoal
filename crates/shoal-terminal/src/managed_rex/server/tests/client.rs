@@ -1,3 +1,5 @@
+use shoal_core::test_support::stalls;
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -91,9 +93,7 @@ impl Viewer {
                 }
             }
         };
-        tokio::time::timeout(WAIT, waiting)
-            .await
-            .context("no such update")?
+        guard("the update", waiting).await
     }
 }
 
@@ -108,9 +108,9 @@ async fn read_until(stream: &mut BlockStream, done: impl Fn(&Seen) -> bool) -> R
         }
         Ok::<_, shoal_rex::Error>(())
     };
-    match tokio::time::timeout(WAIT, reading).await {
-        Ok(read) => read?,
-        Err(_) => bail!(
+    match stalls::within(WAIT, reading).await {
+        Some(read) => read?,
+        None => bail!(
             "the stream stopped before the expected output. Output: {}, events: {:?}",
             seen.text(),
             seen.events

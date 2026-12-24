@@ -1,5 +1,6 @@
 use super::*;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_forge_types::numbers::JobId;
 
 async fn record(fixture: &Fixture, id: u64, cut_off_by: Option<&str>) {
@@ -68,7 +69,7 @@ async fn a_hand_over_waits_for_the_reruns_another_claims() {
     tokio::pin!(handing);
     tokio::select! {
         _ = &mut handing => panic!("handed jobs over while reruns were claimed"),
-        () = claims.refused.notified() => {}
+        () = guard("a refused claim", claims.refused.notified()) => {}
     }
     assert_eq!(waiting(&fixture).await, ["job 1"]);
     rerunning.release().await.unwrap();

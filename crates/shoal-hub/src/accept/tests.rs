@@ -4,6 +4,7 @@ use crate::{
     stand_in::{self, StandIn},
 };
 use shoal_core::config::Config;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::hub::link::RefusalReason;
 
 pub(super) async fn hub_with_laptop(
@@ -58,9 +59,7 @@ async fn a_revocation_once_an_admission_registered_the_link_ends_it() {
 
     hub.revoke_member("laptop", None).await.unwrap();
 
-    tokio::time::timeout(stand_in::HANG, registration.stopped())
-        .await
-        .unwrap();
+    guard("the registration's stop", registration.stopped()).await;
 }
 
 #[tokio::test]

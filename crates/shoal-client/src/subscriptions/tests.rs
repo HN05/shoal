@@ -2,9 +2,10 @@ use crate::connection::Connector;
 use crate::forge::items::link::LinkKind;
 use crate::test_daemon::Connect as _;
 use shoal_core::removal::{InspectionPolicy, UnsavedWork};
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon::test_daemon::Access;
 use shoal_daemon::test_daemon::{
-    ApprovalRequestExt as _, HANG, TestDaemon, link_item, link_space, store_issue_proposal,
+    ApprovalRequestExt as _, TestDaemon, link_item, link_space, store_issue_proposal,
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Sender;
@@ -25,7 +26,7 @@ use super::{Event, Subscription};
 type Subscribed = Subscription<Connector>;
 
 async fn until(subscription: &mut Subscribed, matches: impl Fn(&Update) -> bool) -> Update {
-    tokio::time::timeout(HANG, async {
+    guard("the matching update", async {
         loop {
             let update = subscription.next().await.unwrap();
             if matches(&update) {
@@ -34,7 +35,6 @@ async fn until(subscription: &mut Subscribed, matches: impl Fn(&Update) -> bool)
         }
     })
     .await
-    .unwrap()
 }
 
 async fn until_each(subscription: &mut Subscribed, kinds: &[RecordKind]) {
@@ -673,9 +673,7 @@ async fn a_revoked_scope_token_ends_its_subscriptions() {
     let refused = Subscription::open(connector(), vec![Topic::Spaces]).await;
     assert_eq!(code(refused.err().unwrap()), ErrorCode::ScopeDenied);
     // The revocation alone ends the open subscription: nothing else changes.
-    let ended = tokio::time::timeout(HANG, subscription.next())
-        .await
-        .unwrap();
+    let ended = guard("the subscription's end", subscription.next()).await;
     assert_eq!(code(ended.err().unwrap()), ErrorCode::ScopeDenied);
 }
 
@@ -738,9 +736,7 @@ async fn a_daemon_quiescing_for_an_update_closes_a_subscription_instead_of_writi
         )
         .await
         .unwrap();
-    let next = tokio::time::timeout(HANG, protocol::read_response(&mut reader))
-        .await
-        .unwrap();
+    let next = guard("the next response", protocol::read_response(&mut reader)).await;
     let error = next.unwrap_err();
     assert!(crate::connection::stream_closed(&error), "{error:#}");
 }
@@ -785,13 +781,13 @@ async fn a_restart_reports_the_disconnection_before_the_resync() {
     let mut subscription = subscribe(daemon.connector(), &[Topic::Spaces]).await;
     snapshot(&mut subscription).await;
     daemon.restart().await;
-    let event = tokio::time::timeout(HANG, subscription.next_event()).await;
-    assert!(matches!(event, Ok(Ok(Event::Disconnected))), "{event:?}");
-    let event = tokio::time::timeout(HANG, subscription.next_event()).await;
+    let event = guard("the disconnection", subscription.next_event()).await;
+    assert!(matches!(event, Ok(Event::Disconnected)), "{event:?}");
+    let event = guard("the resynced snapshot", subscription.next_event()).await;
     assert!(
         matches!(
             event,
-            Ok(Ok(Event::Update(Update::Snapshot { resynced: true, .. })))
+            Ok(Event::Update(Update::Snapshot { resynced: true, .. }))
         ),
         "{event:?}"
     );

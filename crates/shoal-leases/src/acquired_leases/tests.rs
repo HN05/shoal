@@ -2,6 +2,7 @@ use super::*;
 use crate::hooks::HookKind;
 use crate::resources::ResourceRequest;
 use crate::stand_in::{self, Fixture, StandInHook};
+use shoal_core::test_support::stalls::guard;
 
 const POOL: &str = "[resources.lock]\ncapacity = 4\n";
 
@@ -89,7 +90,7 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
 
     assert_eq!(permits(&fixture).await, [("agent".into(), Acquirer::User)]);
     assert_eq!(fixture.recorded.hooks_run.lock().unwrap().len(), 1);
-    let notified = fixture.notified().await;
+    let notified = guard("the notification", fixture.notified()).await;
     let failed: Vec<_> = (notified.iter())
         .filter(|(kind, _)| *kind == AlertKind::ReleaseFailed)
         .collect();

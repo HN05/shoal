@@ -4,6 +4,7 @@ use crate::model::Workspace;
 use crate::stand_in;
 use crate::state::WorkspaceState;
 use crate::workspace::checkpoints::*;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use shoal_core::test_support::{commit, git, repository};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::references::WrittenIn;
@@ -787,11 +788,10 @@ async fn checkpoints_finish_while_a_stalled_prune_keeps_its_progress() {
         kill_process(pid, Signal::CONT).unwrap();
         saved
     };
-    let (expiry, saved) = tokio::time::timeout(Duration::from_secs(90), async {
+    let (expiry, saved) = guard_within(HANG_LIMIT * 3 / 2, "the expiry and the work", async {
         tokio::join!(manager.spaces.expire_checkpoints(&**manager), work)
     })
-    .await
-    .unwrap();
+    .await;
     expiry.unwrap();
     assert!(!object.exists(), "{object:?}");
     for checkpoint in saved {

@@ -2,11 +2,11 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use anyhow::{Context as _, Result};
 
+use super::stalls::{HANG_LIMIT, guard_within};
 use super::{commit, git, install_test_script, isolated_test, printed, repository};
 
 #[tokio::test]
@@ -21,8 +21,9 @@ async fn git_fixtures_ignore_inherited_git_variables() -> Result<()> {
     );
     let before = snapshot(&sentinel)?;
     // Point Git at the sentinel as a hook or wrapper running the tests would.
-    let output = tokio::time::timeout(
-        Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated fixture test",
         isolated_test(
             root.path(),
             "test_support::tests::git_fixtures_ignore_inherited_git_variables_child",
@@ -36,8 +37,7 @@ async fn git_fixtures_ignore_inherited_git_variables() -> Result<()> {
         .env("GIT_AUTHOR_NAME", "Inherited Name")
         .output(),
     )
-    .await
-    .context("fixture repository creation stalled")??;
+    .await?;
     assert!(output.status.success(), "{}", printed(&output));
     let after = snapshot(&sentinel)?;
     let changed = changed_files(&before, &after);

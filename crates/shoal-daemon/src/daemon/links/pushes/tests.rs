@@ -9,6 +9,7 @@ use crate::{
     forge::items::create::NewPull,
     model::Workspace,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::operations::fake::{self, Fake};
 use shoal_links::pushes::branch_push;
 use shoal_protocol::links::approved_push::{
@@ -108,7 +109,7 @@ impl Push {
             if let Some(worker) = fake::try_take(&id) {
                 return Self::playing(worker);
             }
-            changed.changed().await.unwrap();
+            guard("the next change", changed.changed()).await.unwrap();
         }
     }
 

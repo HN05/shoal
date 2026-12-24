@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 use super::{Change, ForgeAccess};
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
     },
     gates::Gates,
 };
+use shoal_core::test_support::stalls::guard;
 
 async fn access() -> (tempfile::TempDir, Arc<ForgeAccess>) {
     let temp = tempfile::tempdir().unwrap();
@@ -36,13 +37,12 @@ async fn a_lookup_waiting_on_the_host_takes_the_answer_the_first_one_records() {
         async move { access.host_type(host, "https").await }
     });
     // The asking lookup, this test and the waiting lookup.
-    tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the second lookup at the host's gate", async {
         while Arc::strong_count(&gate) < 3 {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .expect("the second lookup reaches the host's gate");
+    .await;
     access
         .record_forge_host(host, ForgeKind::GitHub, "https")
         .await

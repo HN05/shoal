@@ -1,4 +1,4 @@
-use std::future::Future;
+use shoal_core::test_support::stalls::guard;
 
 use anyhow::Result;
 use shoal_protocol::{
@@ -12,13 +12,6 @@ use tokio::{io::BufReader, net::UnixListener};
 use super::*;
 use crate::execution::curve_reads::CurveReads;
 use shoal_curves::Programs;
-
-/// A hang guard, not the behavior under test.
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("admission exchange timed out")
-}
 
 async fn admit_and_read_end(
     listener: &UnixListener,
@@ -70,12 +63,20 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
         anyhow::Ok(())
     });
     // A daemon that stops before it acknowledges the end.
-    let (lost, stream) = bounded(admit_and_read_end(&listener)).await?;
+    let (lost, stream) = guard(
+        "the admission and its run's end",
+        admit_and_read_end(&listener),
+    )
+    .await?;
     drop(stream);
-    let (again, mut stream) = bounded(admit_and_read_end(&listener)).await?;
+    let (again, mut stream) = guard(
+        "the admission and its run's end",
+        admit_and_read_end(&listener),
+    )
+    .await?;
     assert_eq!(again, lost);
     protocol::write(&mut stream, &AdmissionFrame::Recorded).await?;
-    bounded(wrapper).await??;
+    guard("the wrapper's end", wrapper).await??;
     Ok(())
 }
 
@@ -97,7 +98,7 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
             anyhow::Ok(())
         }
     });
-    let (stream, _) = bounded(listener.accept()).await?;
+    let (stream, _) = guard("the connection", listener.accept()).await?;
     let mut stream = BufReader::new(stream);
     let request: Request = protocol::read(&mut stream).await?;
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
@@ -108,14 +109,14 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
         cpu_quota: false,
     };
     protocol::write(stream.get_mut(), &admitted).await?;
-    bounded(wrapper).await??;
+    guard("the wrapper's end", wrapper).await??;
     let admission = taken.try_recv()?;
     let jobs = admission.jobs().expect("a jobserver");
     let environment = jobs.environment(&std::process::Command::new("make"), |_| None);
     let flags = environment[0].1.to_string_lossy().into_owned();
     assert!(flags.contains("--jobserver-auth="), "{flags}");
     protocol::write(stream.get_mut(), &AdmissionFrame::Grant { tokens: 2 }).await?;
-    let reported: RunReport = bounded(protocol::read(&mut stream)).await?;
+    let reported: RunReport = guard("the run report", protocol::read(&mut stream)).await?;
     let granted = Tokens {
         granted: 2,
         circulating: 2,
@@ -196,12 +197,12 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
             anyhow::Ok(())
         }
     });
-    let (_, mut stream) = bounded(accept_request(&listener)).await?;
+    let (_, mut stream) = guard("the wrapper's request", accept_request(&listener)).await?;
     protocol::write(stream.get_mut(), &admitted_under_jobserver(Some(3))).await?;
-    bounded(wrapper).await??;
+    guard("the wrapper's end", wrapper).await??;
     let admission = taken.try_recv()?;
     protocol::write(stream.get_mut(), &AdmissionFrame::Grant { tokens: 2 }).await?;
-    let granted = bounded(reported_tokens(&mut stream)).await?;
+    let granted = guard("the reported tokens", reported_tokens(&mut stream)).await?;
     let admitted = admission.0.execution.receiver_count();
     let mut reads = CurveReads::following(
         Concurrent::default(),
@@ -211,9 +212,13 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
     reads.read(Duration::from_secs(1), 7, None, Programs::new());
     // A daemon that restarts before the run registers its execution.
     drop(stream);
-    bounded(until_renewal_waits_for_registration(&admission, admitted)).await;
+    guard(
+        "the renewal's wait for registration",
+        until_renewal_waits_for_registration(&admission, admitted),
+    )
+    .await;
     admission.runs_as(&"run".into());
-    let (admit_as, mut stream) = bounded(accept_request(&listener)).await?;
+    let (admit_as, mut stream) = guard("the wrapper's request", accept_request(&listener)).await?;
     let AdmitAs::Running {
         execution,
         jobs_at_start,
@@ -231,7 +236,10 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
         "the curve read so far"
     );
     protocol::write(stream.get_mut(), &admitted_under_jobserver(Some(3))).await?;
-    assert_eq!(bounded(reported_tokens(&mut stream)).await?, granted);
+    assert_eq!(
+        guard("the reported tokens", reported_tokens(&mut stream)).await?,
+        granted
+    );
     Ok(())
 }
 
@@ -268,9 +276,17 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
     };
     let wrapper = waiting_wrapper(paths, test_run(), after_stop.clone());
     // A daemon that restarts while the command waits.
-    let (_, stream) = bounded(accept_waiting(&listener)).await?;
+    let (_, stream) = guard(
+        "the waiting wrapper's connection",
+        accept_waiting(&listener),
+    )
+    .await?;
     drop(stream);
-    let (admit_as, mut stream) = bounded(accept_waiting(&listener)).await?;
+    let (admit_as, mut stream) = guard(
+        "the waiting wrapper's connection",
+        accept_waiting(&listener),
+    )
+    .await?;
     assert_eq!(admit_as, after_stop);
     protocol::write(
         &mut stream,
@@ -282,7 +298,7 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
         },
     )
     .await?;
-    bounded(wrapper).await??;
+    guard("the wrapper's end", wrapper).await??;
     Ok(())
 }
 
@@ -293,12 +309,18 @@ async fn a_stop_while_the_command_waits_ends_its_wait_with_the_reason() -> Resul
     paths.prepare()?;
     let listener = UnixListener::bind(&paths.socket)?;
     let wrapper = waiting_wrapper(paths, test_run(), AdmitAs::New);
-    let (_, mut stream) = bounded(accept_waiting(&listener)).await?;
+    let (_, mut stream) = guard(
+        "the waiting wrapper's connection",
+        accept_waiting(&listener),
+    )
+    .await?;
     let stop = AdmissionFrame::Stop {
         reason: "critical memory pressure".into(),
     };
     protocol::write(&mut stream, &stop).await?;
-    let error = bounded(wrapper).await?.expect_err("a stop ends the wait");
+    let error = guard("the wrapper's end", wrapper)
+        .await?
+        .expect_err("a stop ends the wait");
     assert_eq!(error.to_string(), "critical memory pressure");
     Ok(())
 }
@@ -393,7 +415,10 @@ async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() {
     let mut interrupts = Interrupts::listen();
     rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
         .unwrap();
-    assert_eq!(bounded(interrupts.received()).await, "terminated");
+    assert_eq!(
+        guard("the interrupt", interrupts.received()).await,
+        "terminated"
+    );
 }
 
 #[test]

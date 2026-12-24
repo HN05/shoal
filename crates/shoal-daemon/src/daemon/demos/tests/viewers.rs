@@ -1,6 +1,6 @@
 //! The viewers of simulator demos across subsystems: the runs and ends of
 //! the executions that run their demos, and the ports leases reserve.
-use std::time::Duration;
+use shoal_core::test_support::stalls::guard;
 
 use shoal_core::test_support::{ProcessGroup, ports::free_port};
 use shoal_demos::{
@@ -217,9 +217,7 @@ async fn the_viewer_outlives_the_demo_s_runs_and_ends_with_the_demo() {
             tokio::time::sleep(START_POLL).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), stopped)
-        .await
-        .unwrap_or_else(|_| panic!("viewer {} still runs", process.pid));
+    guard(format!("the stop of viewer {}", process.pid), stopped).await;
 }
 
 #[tokio::test]
@@ -342,9 +340,7 @@ async fn forgetting_a_demo_s_execution_stops_its_viewer() {
             tokio::time::sleep(START_POLL).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), stopped)
-        .await
-        .unwrap_or_else(|_| panic!("viewer {} still runs", process.pid));
+    guard(format!("the stop of viewer {}", process.pid), stopped).await;
 }
 
 #[tokio::test]

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::queue::restore_here::RestoreHere;
 use shoal_protocol::sessions::{HostName, Origin};
 
@@ -43,7 +44,7 @@ async fn carry_in_block(
     );
     let block = Origin::created(HostName::Rex, "block:1".into());
     let carried = tokio::spawn(async move { agents.restore_here(&*daemon, &owned, &block).await });
-    bounded(async {
+    guard("the place link", async {
         while !fixture
             .agents
             .agent_queue()
@@ -63,7 +64,10 @@ async fn a_restored_block_carries_out_the_restore_the_daemon_would_start() {
     let (execution, entry) = restore_of_block(&fixture).await;
     let carried = carry_in_block(&fixture, &execution).await;
     dispatch(&fixture).await;
-    let answer = bounded(carried).await.unwrap().unwrap();
+    let answer = guard("the carried restore", carried)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(
         matches!(&answer, RestoreHere::Admitted { entry: admitted, .. } if *admitted == entry.id),
         "{answer:?}"
@@ -90,6 +94,9 @@ async fn a_start_that_restores_the_block_waits_for_it_to_link() {
 
     let carried = carry_in_block(&fixture, &execution).await;
     dispatch(&fixture).await;
-    let answer = bounded(carried).await.unwrap().unwrap();
+    let answer = guard("the carried restore", carried)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(matches!(answer, RestoreHere::Admitted { .. }), "{answer:?}");
 }

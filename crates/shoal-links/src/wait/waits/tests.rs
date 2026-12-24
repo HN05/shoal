@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn a_newer_wait_supersedes_the_older_one_per_workspace() {
@@ -6,7 +7,7 @@ async fn a_newer_wait_supersedes_the_older_one_per_workspace() {
     let older = waits.start(&SpaceId::from("one"));
     let other = waits.start(&SpaceId::from("two"));
     let newer = waits.start(&SpaceId::from("one"));
-    older.superseded.notified().await;
+    guard("the wait's supersession", older.superseded.notified()).await;
     assert!(!older.is_current());
     assert!(newer.is_current() && other.is_current());
     drop(older);

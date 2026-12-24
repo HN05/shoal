@@ -12,18 +12,18 @@ use crate::{
     protocol::{self, Body, Response, SpaceMethod},
 };
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
 
 async fn receive(stream: &mut BufReader<UnixStream>) -> Body {
-    tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the event stream", async {
         protocol::read::<Response>(stream).await.unwrap().body
     })
     .await
-    .expect("event stream hung")
 }
 
 async fn connect(

@@ -1,5 +1,6 @@
 use super::*;
 use crate::client::connection::CommandPaths;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::{
     model::{DiskProblem, DiskStatus, QueueEntry, QueuePart},
     protocol::{self, Body, Method, Operation, QueueMethod, Request, Response},
@@ -72,11 +73,11 @@ async fn a_successful_host_return_still_reports_a_requeued_launch() -> Result<()
     };
     let host = AgentHost::returning("empty-session");
     let space = AgentSpace::of(&chat);
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    let result = guard(
+        "the agent session",
         run_agent_session(caller, &host, &start, &space, &"claude".into()),
     )
-    .await?;
+    .await;
     daemon.await??;
     assert!(host.called(), "host did not run the agent callback");
     let message = result

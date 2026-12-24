@@ -1,6 +1,7 @@
 use super::chats::start_test_chat;
 use super::forge::wait_removed;
 use super::*;
+use shoal_core::test_support::stalls;
 
 #[test]
 fn notifications_report_conflicts_agent_exits_and_removals_once() {
@@ -191,9 +192,7 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
     });
     assert_eq!(fixture.acknowledge("waiter")["type"], "ok");
     wait_removed(&fixture, "waiter");
-    let line = lines
-        .recv_timeout(Duration::from_secs(60))
-        .expect("followed notification");
+    let line = stalls::receive("the followed notification", &lines);
     let notification: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(notification["space"], "waiter");
     assert_eq!(notification["kind"], "workspace_removed");
@@ -342,9 +341,7 @@ fn notifications_kept_unread_stay_new() {
         }
     });
     let followed = loop {
-        let line = lines
-            .recv_timeout(Duration::from_secs(60))
-            .expect("followed notification");
+        let line = stalls::receive("the followed notification", &lines);
         let notification: Value = serde_json::from_str(&line).unwrap();
         if let [message] = &messages(&[notification])[..] {
             break message.clone();

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use crate::test_support::{install_test_script, printed};
 use std::fs;
 
@@ -8,8 +9,9 @@ async fn synchronous_service_stops_allow_the_daemon_drain() -> Result<()> {
     let path = std::env::join_paths(std::iter::once(root.path().join("bin")).chain(
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     ))?;
-    let output = tokio::time::timeout(
-        Duration::from_secs(120),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated test",
         crate::test_support::isolated_test(
             root.path(),
             "service::control::tests::slow_service_manager_child",
@@ -17,7 +19,7 @@ async fn synchronous_service_stops_allow_the_daemon_drain() -> Result<()> {
         .env("PATH", path)
         .output(),
     )
-    .await??;
+    .await?;
     anyhow::ensure!(output.status.success(), "{}", printed(&output));
     Ok(())
 }
@@ -49,12 +51,12 @@ while not Path('release').exists():
         (Tool::Systemctl, &["--user", "restart", "test.service"][..]),
     ] {
         let stopping = tokio::spawn(async move { stop_command(tool, args).await });
-        tokio::time::timeout(Duration::from_secs(60), async {
+        guard("the service manager's start", async {
             while !root.join("ready").exists() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
-        .await?;
+        .await;
         tokio::time::pause();
         tokio::time::advance(timing::WORKSPACE_STOP_TIMEOUT).await;
         tokio::task::yield_now().await;

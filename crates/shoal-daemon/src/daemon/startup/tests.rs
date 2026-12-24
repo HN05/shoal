@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::reach::Question;
 use std::time::Duration;
 
@@ -11,13 +12,6 @@ use crate::{
     daemon::test_support::manager,
     protocol::{self, AgentMethod, Request, SpaceMethod},
 };
-
-/// A hang guard, not the behavior under test.
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("startup exchange timed out")
-}
 
 async fn send(socket: &std::path::Path, id: u64, method: impl Into<Method>) -> UnixStream {
     let mut stream = UnixStream::connect(socket).await.unwrap();
@@ -34,7 +28,7 @@ async fn send(socket: &std::path::Path, id: u64, method: impl Into<Method>) -> U
 }
 
 async fn reply(stream: UnixStream) -> Body {
-    let response: Response = bounded(protocol::read(&mut BufReader::new(stream)))
+    let response: Response = guard("the response", protocol::read(&mut BufReader::new(stream)))
         .await
         .unwrap();
     response.body
@@ -75,7 +69,12 @@ async fn startup_answers_status_with_its_step_and_serves_other_requests_after() 
         );
         // A request its client sends again is closed unanswered.
         let mut unanswered = Vec::new();
-        bounded(retried.read_to_end(&mut unanswered)).await.unwrap();
+        guard(
+            "the retried request's end",
+            retried.read_to_end(&mut unanswered),
+        )
+        .await
+        .unwrap();
         assert!(unanswered.is_empty());
         unblock.send(()).unwrap();
         waiting

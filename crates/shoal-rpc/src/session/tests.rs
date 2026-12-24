@@ -1,8 +1,8 @@
+use shoal_core::test_support::stalls::guard;
 use std::collections::VecDeque;
 
 use serde_json::{Value, json};
 use shoal_client::connection::Connector;
-use shoal_daemon::test_daemon::HANG;
 use shoal_protocol::paths::Paths;
 use tokio::{
     io::{AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf},
@@ -77,8 +77,8 @@ impl Client {
     }
 
     async fn receive(&mut self) -> Value {
-        let frame = tokio::time::timeout(HANG, framing::read_frame(&mut self.output));
-        let body = frame.await.unwrap().unwrap().expect("the session ended");
+        let frame = guard("the next frame", framing::read_frame(&mut self.output));
+        let body = frame.await.unwrap().expect("the session ended");
         serde_json::from_slice(&body).unwrap()
     }
 
@@ -145,9 +145,8 @@ impl Client {
         while let Some(body) = framing::read_frame(&mut self.output).await.unwrap() {
             sent.push(serde_json::from_slice(&body).unwrap());
         }
-        tokio::time::timeout(HANG, self.server)
+        guard("the server's end", self.server)
             .await
-            .unwrap()
             .unwrap()
             .unwrap();
         sent
@@ -338,7 +337,9 @@ async fn a_queued_call_cancelled_before_its_turn_never_runs() {
     cancel.send(()).unwrap();
     task.await.unwrap();
 
-    assert!(cancelled(&outcome(outgoing.recv().await.unwrap())));
+    assert!(cancelled(&outcome(
+        guard("the call's outcome", outgoing.recv()).await.unwrap()
+    )));
     assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
     assert!(after_reply.await.is_err());
 }
@@ -361,7 +362,9 @@ async fn a_running_read_stops_when_cancelled() {
     cancel.send(()).unwrap();
     task.await.unwrap();
 
-    assert!(cancelled(&outcome(outgoing.recv().await.unwrap())));
+    assert!(cancelled(&outcome(
+        guard("the call's outcome", outgoing.recv()).await.unwrap()
+    )));
 }
 
 #[tokio::test]
@@ -384,7 +387,7 @@ async fn a_running_write_answers_with_its_result_despite_cancellation() {
     task.await.unwrap();
 
     assert_eq!(
-        outcome(outgoing.recv().await.unwrap()),
+        outcome(guard("the call's outcome", outgoing.recv()).await.unwrap()),
         Outcome::Result(json!("written"))
     );
     after_reply.await.unwrap();
@@ -404,7 +407,7 @@ async fn a_call_that_panics_answers_with_an_internal_error() {
     call.run(future, Arc::new(Semaphore::new(1)), cancelled_rx, replied)
         .await;
 
-    let outcome = outcome(outgoing.recv().await.unwrap());
+    let outcome = outcome(guard("the call's outcome", outgoing.recv()).await.unwrap());
     assert!(
         matches!(&outcome, Outcome::Error(error) if error.code == codes::INTERNAL_ERROR),
         "{outcome:?}"

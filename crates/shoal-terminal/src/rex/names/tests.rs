@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::Mutex;
 
 use super::*;
@@ -107,12 +108,9 @@ async fn labels_and_names_follow_each_other_until_the_last_session_ends() -> Res
         .await?;
         anyhow::Ok(())
     };
-    let (followed, checked) = tokio::join!(
-        tokio::time::timeout(std::time::Duration::from_secs(30), following),
-        checks
-    );
+    let (followed, checked) = tokio::join!(guard("the follower's end", following), checks);
     checked?;
-    followed??;
+    followed?;
     // The follower's own relabel sets the name the space already has.
     assert_eq!(*recorder.renames.lock().unwrap(), ["review", "my review"]);
     Ok(())

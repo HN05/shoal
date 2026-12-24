@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 
 use super::*;
+use shoal_core::test_support::stalls;
 
 #[tokio::test]
 async fn the_worker_runs_with_the_viewer_s_term_on_no_host_s_terminal() {
@@ -81,10 +82,9 @@ async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<(
     // reaches the screen at once, so the two are told apart.
     let mut shown = Shown::default();
     let mut show_until = async |shows: &dyn Fn(&Shown) -> bool| -> Result<()> {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while !shows(&shown) {
-            let next = tokio::time::timeout_at(deadline, terminal.next(&mut input)).await;
-            match next.map_err(|_| anyhow::anyhow!("shown so far: {shown:?}"))?? {
+            let next = stalls::within(stalls::HANG_LIMIT, terminal.next(&mut input)).await;
+            match next.ok_or_else(|| anyhow::anyhow!("shown so far: {shown:?}"))?? {
                 Some(Step::Show(FromSession::Screen(bytes))) => shown.add(&bytes),
                 step => anyhow::bail!("shown {shown:?}, then another step: {}", step.is_some()),
             }

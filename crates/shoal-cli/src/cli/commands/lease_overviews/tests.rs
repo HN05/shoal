@@ -1,5 +1,6 @@
 use super::*;
 use anyhow::Context as _;
+use shoal_core::test_support::stalls::guard;
 use std::{cell::Cell, future::Future, task::Poll, time::Duration};
 use tokio::sync::{Semaphore, mpsc};
 
@@ -47,23 +48,22 @@ async fn workspace_overviews_refill_past_delays_and_failures_in_workspace_order(
     });
     let release = async {
         for index in 0..limit {
-            assert_eq!(starts.recv().await, Some(index));
+            assert_eq!(guard("the next start", starts.recv()).await, Some(index));
         }
         assert!(starts.try_recv().is_err());
         // Keep the first request pending while failures and later work free slots.
         for index in limit..workspaces.len() {
             gates[index - limit + 1].add_permits(1);
-            assert_eq!(starts.recv().await, Some(index));
+            assert_eq!(guard("the next start", starts.recv()).await, Some(index));
         }
         for gate in &gates {
             gate.add_permits(1);
         }
     };
-    let (overviews, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+    let (overviews, ()) = guard("the collection past the delayed workspace", async {
         tokio::join!(collect, release)
     })
-    .await
-    .expect("a delayed workspace blocked collection");
+    .await;
     assert_eq!(peak.get(), limit);
     assert_eq!(active.get(), 0);
     assert_eq!(overviews.len(), workspaces.len());

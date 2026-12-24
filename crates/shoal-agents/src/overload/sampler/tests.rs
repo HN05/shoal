@@ -1,6 +1,7 @@
 use super::*;
 use crate::process::load::MemoryPressure;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::{HANG_LIMIT, HangGuard};
 
 const CALM: MemoryPressure = MemoryPressure {
     critical: None,
@@ -227,12 +228,9 @@ async fn samples_keep_coming_while_the_runtime_is_blocked() {
     let thread = std::thread::spawn(move || sampler.run(Virtual(Instant::now())));
     // This blocks the test's runtime, whose only thread it is, while the
     // sampler publishes recovery, which takes a window of samples.
-    let guard = std::time::Instant::now() + Duration::from_secs(600);
+    let guard = HangGuard::start(10 * HANG_LIMIT);
     while fixture.agents.overload_recovery().published().is_none() {
-        assert!(
-            std::time::Instant::now() < guard,
-            "recovery was never published"
-        );
+        assert!(!guard.expired(), "recovery was never published");
         std::thread::sleep(Duration::from_millis(10));
     }
     drop(handoff);

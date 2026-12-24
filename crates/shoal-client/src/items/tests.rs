@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 fn deadline(seconds: u64) -> tokio::time::Instant {
@@ -68,8 +69,8 @@ async fn item_wait_continues_on_the_replacement_daemon() {
         .await
         .unwrap();
     });
-    let updates = tokio::time::timeout(
-        Duration::from_secs(60),
+    let updates = guard(
+        "the updates",
         super::await_updates(
             &paths,
             &"work".into(),
@@ -80,7 +81,6 @@ async fn item_wait_continues_on_the_replacement_daemon() {
         ),
     )
     .await
-    .unwrap()
     .unwrap();
     assert!(updates.timed_out);
     server.await.unwrap();

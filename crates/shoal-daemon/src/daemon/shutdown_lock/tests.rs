@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -37,7 +38,7 @@ impl LoginManager for Fake {
     }
 
     async fn announcement(&mut self) -> Option<bool> {
-        self.announcements.recv().await
+        guard("the next announcement", self.announcements.recv()).await
     }
 }
 
@@ -66,22 +67,19 @@ fn start(manager: &Arc<Manager>, refuse: bool) -> Harness {
     }
 }
 
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("shutdown lock stalled")
-}
-
 impl Harness {
     async fn held(&mut self, count: usize) {
-        bounded(self.locks.wait_for(|held| *held == count))
-            .await
-            .unwrap();
+        guard(
+            "the locks' holders",
+            self.locks.wait_for(|held| *held == count),
+        )
+        .await
+        .unwrap();
     }
 
     async fn end(self) {
         drop(self.announce);
-        bounded(self.holding).await.unwrap();
+        guard("the holder's end", self.holding).await.unwrap();
     }
 }
 

@@ -1,8 +1,8 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use std::time::Duration;
 
 use super::{named_operation, operation, report};
 use crate::{
@@ -18,9 +18,6 @@ use crate::{
     refusal::{Reason, Refusal},
 };
 use shoal_protocol::space_names::SpaceSelector;
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
 
 async fn workspace(manager: &Manager, repository: &Repository, name: &str) -> Workspace {
     manager
@@ -60,7 +57,7 @@ fn setup(workspace: &Workspace) -> OperationSpec {
 /// Wait until `entry`'s events and end satisfy `done`.
 async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
     let mut changed = entry.watch();
-    tokio::time::timeout(HANG, async {
+    guard("the operation's progress", async {
         loop {
             changed.borrow_and_update();
             let (events, ended) = entry.events_from(0);
@@ -71,8 +68,7 @@ async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
             changed.changed().await.unwrap();
         }
     })
-    .await
-    .expect("the operation got there");
+    .await;
 }
 
 #[tokio::test]

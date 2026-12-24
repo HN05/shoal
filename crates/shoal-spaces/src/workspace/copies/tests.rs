@@ -4,6 +4,7 @@ use crate::protocol::CopySource;
 use crate::stand_in;
 use crate::workspace::NewWorkspace;
 use anyhow::Result;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use shoal_core::test_support::{git, global_config, repository};
 use shoal_daemon_base::callers::Access;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
@@ -371,9 +372,8 @@ async fn a_copy_takes_the_suffix_its_branch_takes_on_a_parent_component() {
         NewWorkspace::default(),
     );
     // A hang guard: allocation once never ended here.
-    let copy = tokio::time::timeout(std::time::Duration::from_secs(120), copy)
+    let copy = guard_within(2 * HANG_LIMIT, "the copy", copy)
         .await
-        .unwrap()
         .unwrap();
     assert_eq!(
         copy.branch().map(BranchName::as_str),

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 use shoal_protocol::{
@@ -20,7 +21,7 @@ use crate::{
     members::record::OpenLink,
     packages::tests::{decision, hub, kept, report},
     packages::{Continuation, Sent},
-    stand_in::{self, HANG, StandIn},
+    stand_in::{self, StandIn},
     time::UnixTime,
 };
 
@@ -90,16 +91,16 @@ async fn state(hub: &Hub, id: &str) -> Option<HandoverState> {
 }
 
 async fn ended(hub: &Hub, id: &str) {
-    let ended = tokio::time::timeout(HANG, async {
+    let ended = guard("the hand-over's end", async {
         while state(hub, id).await.is_some() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    ended.await.unwrap();
+    ended.await;
 }
 
 async fn alerted(hub: &Hub, kind: AlertKind) -> String {
-    let raised = tokio::time::timeout(HANG, async {
+    let raised = guard("the alert", async {
         loop {
             let alerts = hub.notifications.list(false, 50).await.unwrap();
             if let Some(alert) = alerts.into_iter().find(|alert| alert.kind == kind) {
@@ -108,7 +109,7 @@ async fn alerted(hub: &Hub, kind: AlertKind) -> String {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    raised.await.unwrap()
+    raised.await
 }
 
 #[tokio::test]
@@ -121,7 +122,12 @@ async fn the_hub_keeps_a_handed_over_package_and_answers_where_its_space_goes() 
     stand_in::describe(&hub, &own, &["claude"]);
     let mut registration = hub.placers.register();
     let answering = async {
-        let asked = registration.asked.recv().await.unwrap();
+        let asked = guard(
+            "the question to the registration",
+            registration.asked.recv(),
+        )
+        .await
+        .unwrap();
         let machines = &asked.snapshot.machines;
         assert!(
             machines
@@ -358,12 +364,12 @@ async fn a_claim_whose_answer_was_lost_is_asked_again_as_claimed() {
     let registration = hub.links.register(&desk, "desk").unwrap();
     registration.serve_calls(link.opener.clone());
     keep_continuing(&hub);
-    let claimed = tokio::time::timeout(HANG, async {
+    let claimed = guard("the claim", async {
         while state(&hub, "plan").await != Some(HandoverState::Claimed) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    claimed.await.unwrap();
+    claimed.await;
     let asked = asked.lock().unwrap();
     assert!(
         matches!(

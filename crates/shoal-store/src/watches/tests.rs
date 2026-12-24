@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use tempfile::TempDir;
 
 use super::*;
@@ -114,7 +115,10 @@ async fn a_pass_keeps_its_snapshot_and_the_next_pass_gets_each_changed_key_once(
     let (_dir, store) = store().await?;
     let mut watch = store.watch_records([Interest::all::<Notes>()]);
     store.write(|tx| put_notes(tx, &["a"])).await?;
-    assert_eq!(watch.changed().await, notes(&["a"]));
+    assert_eq!(
+        guard("the watch's change", watch.changed()).await,
+        notes(&["a"])
+    );
     let snapshot = store.state();
     store.write(|tx| put_notes(tx, &["b", "c"])).await?;
     store

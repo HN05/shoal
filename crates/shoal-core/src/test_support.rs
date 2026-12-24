@@ -216,10 +216,13 @@ pub async fn in_new_terminal(root: &Path, name: &str) -> std::process::Output {
     unsafe {
         helper.pre_exec(control_terminal_on_stdin);
     }
-    let output = tokio::time::timeout(std::time::Duration::from_secs(60), helper.output())
-        .await
-        .expect("the test helper in a new terminal stalled")
-        .unwrap();
+    let output = stalls::guard_within(
+        2 * stalls::HANG_LIMIT,
+        "the test helper in a new terminal",
+        helper.output(),
+    )
+    .await
+    .unwrap();
     // The terminal stays until the helper is done with it.
     drop(master);
     output
@@ -428,15 +431,13 @@ impl Detached {
     }
 
     pub async fn recorded(pids: &Path) -> Self {
-        // A generous hang guard; the shell writes the file once both run.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        while !pids.exists() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "detached shell never started"
-            );
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+        // The shell writes the file once both run.
+        stalls::guard("the detached shell's start", async {
+            while !pids.exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
         let text = fs::read_to_string(pids).unwrap();
         let mut identities = text
             .split_whitespace()
@@ -483,18 +484,15 @@ impl Adopted {
     }
 
     async fn await_exec(&self, script: &str) {
-        // A generous hang guard; the fork execs the command at once.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        // The fork execs the command at once.
+        let guard = stalls::HangGuard::start(stalls::HANG_LIMIT);
         loop {
             let described = crate::process::described::describe(&[self.identity.pid]).unwrap();
             let command = &described[&self.identity.pid].command;
             if !command.ends_with(script) {
                 return;
             }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "{command} never ran its command"
-            );
+            assert!(!guard.expired(), "{command} never ran its command");
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     }

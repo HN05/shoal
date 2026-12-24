@@ -1,5 +1,6 @@
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_core::test_support::{commit, git, install_hook_script, repository};
 use shoal_daemon_base::claims::ClaimKind;
 
@@ -34,12 +35,6 @@ async fn assert_retained(manager: &crate::stand_in::StandIn, workspace: &Workspa
         .unwrap();
     assert!(completion.error.is_some(), "{completion:?}");
     assert!(workspace.path.exists());
-}
-
-async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(std::time::Duration::from_secs(60), future)
-        .await
-        .expect("operation timed out")
 }
 
 async fn stacked_fixture() -> (Fixture, Workspace, Workspace) {
@@ -227,7 +222,7 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
         let manager = manager.daemon.clone();
         async move { manager.spaces.sweep_completed(&*manager).await }
     });
-    bounded(async {
+    guard("the start", async {
         while !started.exists() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
@@ -235,15 +230,19 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
     .await;
     let claimed = (manager.spaces.claims).is_claimed(ClaimKind::SpaceItems, workspace.id.as_str());
     assert!(claimed.await.unwrap(), "cleanup claims the space's items");
-    bounded(manager.spaces.mark_space_done(
-        &*manager,
-        &SpaceSelector::id(&other.id),
-        Done::default(),
-        &Attacher::User,
-    ))
+    guard(
+        "the done mark",
+        manager.spaces.mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&other.id),
+            Done::default(),
+            &Attacher::User,
+        ),
+    )
     .await
     .unwrap();
-    bounded(
+    guard(
+        "the undone done mark",
         manager
             .spaces
             .undo_space_done(&*manager, &SpaceSelector::id(&other.id)),
@@ -252,7 +251,7 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
     .unwrap();
     assert!(!sweep.is_finished());
     fs::write(&release, "").unwrap();
-    bounded(sweep).await.unwrap().unwrap();
+    guard("the sweep", sweep).await.unwrap().unwrap();
     assert!(!workspace.path.exists());
     assert!(other.path.exists());
 }

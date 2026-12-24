@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 
 #[tokio::test(start_paused = true)]
 async fn background_loops_restart_after_a_panic() {
@@ -58,9 +59,8 @@ async fn a_request_in_json_other_than_a_hub_link_is_refused_in_json() {
         .await
         .unwrap();
     let mut response = String::new();
-    timeout(Duration::from_secs(60), client.read_line(&mut response))
+    guard("the response line", client.read_line(&mut response))
         .await
-        .unwrap()
         .unwrap();
     let response: serde_json::Value = serde_json::from_str(&response).unwrap();
     assert_eq!(response["data"]["code"], "invalid_request", "{response}");
@@ -205,10 +205,7 @@ async fn ask_exit(
 
 /// The next response `client` reads.
 async fn read_response(client: &mut tokio::io::BufReader<UnixStream>) -> serde_json::Value {
-    timeout(Duration::from_secs(60), protocol::read(client))
-        .await
-        .unwrap()
-        .unwrap()
+    guard("the response", protocol::read(client)).await.unwrap()
 }
 
 /// A server for `manager`, as the daemon runs it unmanaged.
@@ -260,12 +257,7 @@ async fn a_hangup_cancels_a_request_that_only_reads_state() {
     drop(client);
     let pending = std::future::pending::<answer::Answer>();
     let cancelled = unless_abandoned(&mut stream, "request status", true, pending);
-    assert!(
-        timeout(Duration::from_secs(60), cancelled)
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(guard("the cancelled request", cancelled).await.is_none());
 }
 
 #[tokio::test]

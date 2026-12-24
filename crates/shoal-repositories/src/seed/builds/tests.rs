@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_daemon_base::seed_starts::SeedStart;
 use std::{fs, path::PathBuf, sync::Arc, time::Duration};
 
@@ -192,9 +193,11 @@ async fn a_build_waiting_for_its_admission_delays_no_other_repository_s() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), other_built)
-        .await
-        .expect("the other repository builds while the first waits");
+    guard(
+        "the other repository's build while the first waits",
+        other_built,
+    )
+    .await;
     running.abort();
     assert!(Layout::of(&other).log().exists());
     assert!(!Layout::of(&waiting).log().exists(), "the held build waits");
@@ -345,7 +348,7 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
     let repositories = &fixture.repositories;
     // The new snapshot asked for its spare.
     let wanted = repositories.seeds().spare_wanted();
-    (tokio::time::timeout(Duration::from_secs(60), wanted).await).expect("the build wants a spare");
+    guard("the build's want of a spare", wanted).await;
     repositories.refill_spares(&*fixture.daemon).await;
     assert!(layout.has_spare());
     let workspace = start(&fixture, &repo, "feature").await;
@@ -355,8 +358,7 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
     );
     assert!(!layout.has_spare());
     let wanted = repositories.seeds().spare_wanted();
-    (tokio::time::timeout(Duration::from_secs(60), wanted).await)
-        .expect("taking the spare wants another");
+    guard("the want of another spare", wanted).await;
     repositories.refill_spares(&*fixture.daemon).await;
     assert!(layout.has_spare());
 }
@@ -403,7 +405,7 @@ async fn repository_removal_cancels_a_running_build() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
-        (tokio::time::timeout(Duration::from_secs(60), wait).await).expect("the build starts");
+        guard("the build's start", wait).await;
         let repositories = &fixture.repositories;
         repositories
             .remove(&*fixture.daemon, &repo.id, crate::ForeignWorktrees::Refuse)
@@ -411,10 +413,10 @@ async fn repository_removal_cancels_a_running_build() {
             .unwrap();
         assert!(!layout.root().exists());
     };
-    let refreshed = tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the cancelled build's return", async {
         tokio::join!(refresh, removal)
-    });
-    refreshed.await.expect("the cancelled build returns");
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -550,13 +552,12 @@ async fn processes_a_build_leaves_behind_are_stopped() {
         let exists = test_kill_process(process).is_ok();
         exists && !zombie
     };
-    tokio::time::timeout(Duration::from_secs(60), async {
+    guard("the leftover process's stop", async {
         while running() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("the leftover process is stopped");
+    .await;
 }
 
 #[tokio::test]
@@ -597,9 +598,7 @@ async fn a_start_clones_while_a_refill_reads_the_snapshot() {
     let slot = fixture.repositories.seeds().slot(&repo.id);
     let _refill = slot.snapshot().clone().read_owned().await;
     let started = start(&fixture, &repo, "feature");
-    let workspace = tokio::time::timeout(Duration::from_secs(60), started)
-        .await
-        .expect("the start does not wait for the refill");
+    let workspace = guard("the start, which does not wait for the refill", started).await;
     assert_eq!(
         fs::read_to_string(workspace.path.join("out/built")).unwrap(),
         "built\n"
@@ -706,10 +705,8 @@ async fn a_controlled_build_s_step_takes_the_token_the_daemon_grants() {
         .lock()
         .unwrap() = Some(grant);
     let (_, repo) = seeded(&fixture, TAKES_A_TOKEN).await;
-    let hang_guard = Duration::from_secs(300);
-    tokio::time::timeout(hang_guard, refresh(&fixture))
-        .await
-        .expect("the step never got its token");
+    // The build runs Git and the build script for real.
+    guard_within(5 * HANG_LIMIT, "the step's token", refresh(&fixture)).await;
     let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
     assert!(log.contains("took-a-token"), "{log}");
 }

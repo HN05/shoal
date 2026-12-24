@@ -13,12 +13,13 @@ use crate::{
     state::{ExecutionState, WorkspaceState},
 };
 use anyhow::Result;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::refusals::Refusal;
-use std::{fs, future::Future, sync::Arc};
+use std::{fs, sync::Arc};
 use std::{path::Path, time::Duration};
 use tokio::time::sleep;
 
@@ -42,12 +43,6 @@ pub(super) async fn fixture(hook: &str) -> (tempfile::TempDir, Arc<Manager>, Wor
     let script = workspace.path.join("before.sh");
     install_hook_script(&script, &format!("set -eu\n{hook}\n"));
     (root, manager, workspace)
-}
-
-pub(super) async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    shoal_core::test_support::stalls::within(Duration::from_secs(60), future)
-        .await
-        .expect("execution operation timed out")
 }
 
 async fn setup_finished(manager: &Manager, workspace: &Workspace) -> bool {
@@ -116,14 +111,17 @@ async fn registered_by_another_space(
         worktree: Some(workspace.repository.worktree.id.clone()),
         ..Default::default()
     };
-    let started = bounded(manager.agents.begin_execution_placed(
-        &**manager,
-        &SpaceSelector::id(&other.id),
-        None,
-        kind,
-        Caller::root(),
-        request,
-    ))
+    let started = guard(
+        "the placed execution's start",
+        manager.agents.begin_execution_placed(
+            &**manager,
+            &SpaceSelector::id(&other.id),
+            None,
+            kind,
+            Caller::root(),
+            request,
+        ),
+    )
     .await;
     (other, started)
 }
@@ -192,9 +190,9 @@ async fn a_command_in_a_worktree_its_space_writes_is_refused() {
 async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup() {
     let (_root, manager, workspace) =
         fixture(": > hook-started\nwhile [ ! -f hook-release ]; do sleep 0.01; done").await;
-    let guard = manager.gates.lock_git(workspace.repository_id()).await;
+    let held = manager.gates.lock_git(workspace.repository_id()).await;
     let git_gate = manager.gates.git_gate(workspace.repository_id());
-    drop(guard);
+    drop(held);
     // Pause publication after persistence, with registration still in flight.
     let scopes = manager.agents.executions().scopes().await;
     let starting = {
@@ -213,7 +211,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
                 .await
         })
     };
-    bounded(async {
+    guard("the execution's record", async {
         loop {
             let id = workspace.id.clone();
             let executions = manager
@@ -236,7 +234,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
             .is_err()
     );
     drop(scopes);
-    bounded(async {
+    guard("the start hook", async {
         while !workspace.path.join("hook-started").exists() {
             sleep(Duration::from_millis(10)).await;
         }
@@ -280,9 +278,9 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
                 .await
         })
     };
-    bounded(stop.changed()).await.unwrap();
+    guard("the stop", stop.changed()).await.unwrap();
     fs::write(workspace.path.join("hook-release"), "").unwrap();
-    let started = bounded(starting).await.unwrap().unwrap();
+    let started = guard("the start", starting).await.unwrap().unwrap();
     assert!(*started.stop.borrow());
     assert_eq!(Some(&started.plan.id), caller.execution_id());
     assert_eq!(started.plan.scope_token, token);
@@ -303,7 +301,7 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
         )
         .await
         .unwrap();
-    bounded(stopping).await.unwrap().unwrap();
+    guard("the stop", stopping).await.unwrap().unwrap();
     assert!(
         manager
             .coordination
@@ -859,7 +857,7 @@ async fn command_started_during(
                 .await
         })
     };
-    bounded(async {
+    guard("the start's record watch", async {
         while manager.store.record_watchers() == watchers && !start.is_finished() {
             tokio::task::yield_now().await;
         }
@@ -882,7 +880,7 @@ async fn command_started_during_update(
         .set_state(&workspace.id, after, None)
         .await
         .unwrap();
-    bounded(start).await.unwrap()
+    guard("the start", start).await.unwrap()
 }
 
 #[tokio::test]
@@ -921,7 +919,7 @@ async fn a_command_started_while_a_repair_has_its_worktree_away_runs_once_it_end
         .set_state(&workspace.id, WorkspaceState::Ready, None)
         .await
         .unwrap();
-    let started = bounded(start).await.unwrap().unwrap();
+    let started = guard("the start", start).await.unwrap().unwrap();
     assert_eq!(started.space.id, workspace.id);
 }
 
@@ -934,7 +932,8 @@ async fn an_agent_registering_during_an_update_is_refused_instead_of_waiting() {
         .await
         .unwrap();
     // Its registration holds the queue's admission, which a stop needs.
-    let refused = bounded(
+    let refused = guard(
+        "the refusal",
         manager
             .agents
             .begin_agent_execution(&*manager, workspace.id.as_str()),
@@ -1026,7 +1025,7 @@ async fn setup_rechecks_creation_after_taking_the_git_gate() -> Result<()> {
     tokio::pin!(starting);
     tokio::select! {
         result = &mut starting => anyhow::bail!("setup passed the held Git gate: {result:?}"),
-        _ = manager.claims.creation_unclaimed.notified() => {}
+        _ = guard("the creation claim's release", manager.claims.creation_unclaimed.notified()) => {}
     }
     let creation = manager
         .claims
@@ -1039,10 +1038,10 @@ async fn setup_rechecks_creation_after_taking_the_git_gate() -> Result<()> {
     drop(git);
     tokio::select! {
         result = &mut starting => anyhow::bail!("setup passed active seeding: {result:?}"),
-        _ = manager.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
     creation.release().await?;
-    let execution = bounded(starting).await?;
+    let execution = guard("the start", starting).await?;
     manager
         .agents
         .finish_execution(&*manager, execution.plan.id, ExecutionKind::Setup, Some(0))

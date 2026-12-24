@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use std::collections::BTreeMap;
 
 use super::*;
@@ -166,8 +167,9 @@ async fn a_claude_agent_through_its_proxy_gets_the_hour_long_prompt_cache_unless
     // The launch reads this process's environment too, so the check runs in
     // one without the runner's variables.
     let root = tempfile::tempdir().unwrap();
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated prompt cache check",
         crate::test_support::isolated_test(
             root.path(),
             "execution::spawn::tests::prompt_cache_child",
@@ -175,7 +177,6 @@ async fn a_claude_agent_through_its_proxy_gets_the_hour_long_prompt_cache_unless
         .output(),
     )
     .await
-    .expect("prompt cache check stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }

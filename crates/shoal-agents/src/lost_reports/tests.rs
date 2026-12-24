@@ -7,6 +7,7 @@ use crate::{
     state::ExecutionState,
 };
 use shoal_core::paths::StateFiles;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::agent::Agent;
 use shoal_store::test_support::refusals::{self, Refusal};
 use shoal_store::test_support::seeds;
@@ -619,7 +620,7 @@ async fn a_lost_report_waits_for_the_report_that_claims_its_space_s_order() {
     tokio::pin!(recovering);
     tokio::select! {
         () = &mut recovering => panic!("recorded a report while another claimed the order"),
-        () = claims.refused.notified() => {}
+        () = guard("a refused claim", claims.refused.notified()) => {}
     }
     let shown = state(&fixture, &workspace).await.unwrap();
     assert_eq!(shown.state, AgentState::Working);

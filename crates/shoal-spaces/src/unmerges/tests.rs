@@ -1,4 +1,4 @@
-use std::time::Duration;
+use shoal_core::test_support::stalls::guard;
 
 use anyhow::{Result, anyhow};
 use serde_json::json;
@@ -10,9 +10,6 @@ use shoal_protocol::protocol::operations::{Ended, Outcome};
 use super::record::{PlannedUnmerge, UnmergeRecord};
 use crate::model::Unmerged;
 use crate::stand_in::Fixture;
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
 
 pub(crate) fn planned(later: bool) -> PlannedUnmerge {
     PlannedUnmerge {
@@ -59,16 +56,16 @@ pub(crate) async fn worker(manager: &Fixture, operation: &str, number: u64) -> F
             if let Some(worker) = fake::try_take(&id) {
                 return worker;
             }
-            changed.changed().await.unwrap();
+            guard("the next change", changed.changed()).await.unwrap();
         }
     };
-    (tokio::time::timeout(HANG, started).await).expect("the operation started no such worker")
+    guard("the operation's worker", started).await
 }
 
 pub(crate) async fn ended(manager: &Fixture, operation: &str) -> Ended {
     let ended = manager.spaces.operations.ended(operation);
-    (tokio::time::timeout(HANG, ended).await)
-        .expect("the operation went on")
+    guard("the operation's end", ended)
+        .await
         .expect("the operation is kept")
 }
 

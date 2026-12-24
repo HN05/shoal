@@ -5,7 +5,7 @@ use std::sync::{
 };
 
 use serde_json::json;
-use shoal_core::test_support::{git, global_config, repository};
+use shoal_core::test_support::{git, global_config, repository, stalls};
 use shoal_forge::test_support::Server;
 use shoal_forge_types::{
     items::{link::Selection, reference::ItemRef},
@@ -275,8 +275,12 @@ fn held_issue_forge(closed: Arc<AtomicBool>, hold: Arc<(Mutex<Hold>, Condvar)>) 
                 if *held == Hold::Next {
                     *held = Hold::Arrived;
                     released.notify_all();
-                    let guard = std::time::Duration::from_secs(60);
-                    let _ = released.wait_timeout_while(held, guard, |held| *held == Hold::Arrived);
+                    drop(stalls::wait_while(
+                        "the read's release",
+                        released,
+                        held,
+                        |held| *held == Hold::Arrived,
+                    ));
                 }
                 body
             }
@@ -336,13 +340,13 @@ async fn a_poll_that_reads_after_a_restart_records_after_it() {
 async fn restart_read_arrived(hold: Arc<(Mutex<Hold>, Condvar)>) {
     tokio::task::spawn_blocking(move || {
         let (held, released) = &*hold;
-        let guard = std::time::Duration::from_secs(60);
         let held = held.lock().unwrap();
-        let held = released.wait_timeout_while(held, guard, |held| *held != Hold::Arrived);
-        assert!(
-            *held.unwrap().0 == Hold::Arrived,
-            "the restart's read never arrived"
-        );
+        drop(stalls::wait_while(
+            "the restart's read",
+            released,
+            held,
+            |held| *held != Hold::Arrived,
+        ));
     })
     .await
     .unwrap();

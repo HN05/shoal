@@ -276,7 +276,7 @@ async fn a_watch_reports_each_attempt_of_a_linked_run() {
 async fn the_background_poll_reads_spaces_together() {
     use crate::issue::Assignment;
 
-    let arrived = shoal_forge::test_support::together(2);
+    let arrived = shoal_core::test_support::stalls::together(2);
     let polling = Arc::new(AtomicBool::new(false));
     let polled = polling.clone();
     let server = shoal_forge::test_support::Server::start(move |request| {
@@ -287,8 +287,8 @@ async fn the_background_poll_reads_spaces_together() {
         if number.contains("/comments") || number.contains("/dependencies") {
             return (200, Vec::new(), "[]".into());
         }
-        if polled.load(Ordering::SeqCst) && !arrived() {
-            return (400, Vec::new(), Vec::new());
+        if polled.load(Ordering::SeqCst) {
+            arrived();
         }
         let issue = json!({"number": number.parse::<u64>().unwrap(), "title": "Fix",
             "state": "open"});

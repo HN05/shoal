@@ -1,5 +1,6 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -1198,13 +1199,9 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
 async fn read<T: serde::de::DeserializeOwned>(
     stream: &mut tokio::io::BufReader<tokio::net::UnixStream>,
 ) -> T {
-    tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        crate::protocol::read(stream),
-    )
-    .await
-    .expect("the daemon sent nothing")
-    .unwrap()
+    guard("the daemon's message", crate::protocol::read(stream))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

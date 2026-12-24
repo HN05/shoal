@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
     fs,
@@ -200,13 +201,12 @@ async fn a_repository_syncs_while_another_ones_git_gate_is_held() {
         f.manager.clone(),
     ));
     // A hang guard only: the other repository's sync never needs the held gate.
-    tokio::time::timeout(Duration::from_secs(120), async {
+    guard_within(2 * HANG_LIMIT, "the other repository's sync", async {
         while f.manager.repositories.checkout_sync(&other_id).is_none() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
-    .await
-    .expect("the other repository never synced");
+    .await;
     syncing.abort();
     let sync = f.manager.repositories.checkout_sync(&other_id);
     assert_eq!(git(&other, &["rev-parse", "main"]), pushed, "{sync:?}");
@@ -227,13 +227,13 @@ async fn workspace_creation_never_waits_on_a_sync_fetching() {
             .await
     });
     // A hang guard only: creation takes no gate the held fetch holds.
-    let workspace = tokio::time::timeout(
-        Duration::from_secs(120),
+    let workspace = guard_within(
+        2 * HANG_LIMIT,
+        "the creation waiting on the fetch",
         f.manager
             .create_workspace(&f.repo_id, "worker".into(), None, None, None),
     )
     .await
-    .expect("creation waited on the fetch")
     .unwrap();
     assert_ne!(git(&workspace.path, &["rev-parse", "HEAD"]), pushed);
     drop(fetching);

@@ -1,5 +1,5 @@
+use shoal_core::test_support::stalls::guard;
 use std::path::Path;
-use std::time::Duration;
 
 use std::sync::Arc;
 
@@ -20,9 +20,6 @@ use crate::merges::record::{MergeState, PlannedMerge};
 use crate::model::{MergeOptions, MergePush, MergedBranch, PulledBranch, Workspace};
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
 
 struct Merged {
     manager: Fixture,
@@ -157,10 +154,10 @@ impl Merged {
                 if let Some(worker) = fake::try_take(&id) {
                     return worker;
                 }
-                changed.changed().await.unwrap();
+                guard("the next change", changed.changed()).await.unwrap();
             }
         };
-        (tokio::time::timeout(HANG, started).await).expect("the operation started no such worker")
+        guard("the operation's worker", started).await
     }
 
     async fn step(&self, worker: &Fake, event: MergeEvent) -> MergeAction {
@@ -171,8 +168,8 @@ impl Merged {
 
     async fn ended(&self, operation: &str) -> MergedBranch {
         let ended = self.manager.spaces.operations.ended(operation);
-        let ended = (tokio::time::timeout(HANG, ended).await)
-            .expect("the operation went on")
+        let ended = guard("the operation's end", ended)
+            .await
             .expect("the operation is kept");
         let Ended::Succeeded(outcome) = ended else {
             panic!("the merge failed: {ended:?}");
@@ -271,7 +268,7 @@ async fn a_cancelled_merge_ends_failed_once_its_worker_is_lost() {
     first.exit(1);
 
     let ended = f.manager.spaces.operations.ended(&operation);
-    let ended = tokio::time::timeout(HANG, ended).await.unwrap().unwrap();
+    let ended = guard("the operation's end", ended).await.unwrap();
     let Ended::Failed(failure) = ended else {
         panic!("the cancelled merge went on to its end");
     };

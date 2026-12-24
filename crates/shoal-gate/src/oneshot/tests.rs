@@ -1,7 +1,7 @@
 use rustix::process::test_kill_process;
 
 use super::*;
-use crate::test_support::until_tests_end;
+use crate::test_support::{stalls, until_tests_end};
 
 fn command(argv: &[&str]) -> AgentCommand {
     AgentCommand {
@@ -190,8 +190,8 @@ fn stopped(pid: u32) -> bool {
             .unwrap()
             .is_none_or(|identity| !crate::process::identity::alive(&identity).unwrap())
     };
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !gone() && std::time::Instant::now() < deadline {
+    let guard = stalls::HangGuard::start(stalls::HANG_LIMIT);
+    while !gone() && !guard.expired() {
         std::thread::sleep(Duration::from_millis(50));
     }
     gone()

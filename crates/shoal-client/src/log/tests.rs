@@ -1,4 +1,5 @@
-use shoal_daemon::test_daemon::{HANG, TestDaemon};
+use shoal_core::test_support::stalls::guard;
+use shoal_daemon::test_daemon::TestDaemon;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::events::{EventCursor, ShoalEvent, ShoalEventDetails, ShoalEventKind};
 use shoal_protocol::log::{LogEntry, LogFilter, LogTopic};
@@ -60,16 +61,12 @@ fn topic(space: &SpaceId) -> LogTopic {
 }
 
 async fn next(stream: &mut LogStream<Connector>) -> LogEntry {
-    tokio::time::timeout(HANG, stream.next())
-        .await
-        .unwrap()
-        .unwrap()
+    guard("the next log entry", stream.next()).await.unwrap()
 }
 
 async fn next_event(stream: &mut LogStream<Connector>) -> LogEvent {
-    tokio::time::timeout(HANG, stream.next_event())
+    guard("the next log event", stream.next_event())
         .await
-        .unwrap()
         .unwrap()
 }
 

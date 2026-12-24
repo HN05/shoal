@@ -1,4 +1,5 @@
 use shoal_core::config::Config;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::claims::ClaimKind;
 
 use super::*;
@@ -126,12 +127,12 @@ async fn a_space_s_next_upload_waits_for_the_one_under_way() {
     let mut next = std::pin::pin!(hub.try_upload(&plan));
     tokio::select! {
         tried = &mut next => panic!("tried an upload while one was under way: {tried:?}"),
-        () = hub.claims.refused.notified() => {}
+        () = guard("a refused claim", hub.claims.refused.notified()) => {}
     }
     assert_eq!(recorded_of(&hub, &plan).await.tried_at, None);
     drop(hub.try_upload(&fix).await.unwrap());
     under_way.release().await.unwrap();
-    let tried = tokio::time::timeout(stand_in::HANG, next).await.unwrap();
+    let tried = guard("the next upload attempt", next).await;
 
     drop(tried.unwrap());
     assert!(recorded_of(&hub, &plan).await.tried_at.is_some());

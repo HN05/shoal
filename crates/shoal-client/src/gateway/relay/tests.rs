@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::time::Duration;
 
 use tokio::sync::mpsc;
@@ -105,7 +106,7 @@ async fn the_apps_bytes_reach_the_gateway_and_the_gateways_the_app() {
         .unwrap();
 
     assert_eq!(
-        gateway.sent.recv().await,
+        guard("what the relay sent the gateway", gateway.sent.recv()).await,
         Some(Sent::Bytes(b"request".to_vec()))
     );
     let mut answer = [0u8; 6];
@@ -138,11 +139,11 @@ async fn each_renewed_token_goes_to_the_gateway_after_the_one_before() {
     let _relayed = carried(socket, renewals);
 
     assert_eq!(
-        gateway.sent.recv().await,
+        guard("what the relay sent the gateway", gateway.sent.recv()).await,
         Some(Sent::Token(token("after-900")))
     );
     assert_eq!(
-        gateway.sent.recv().await,
+        guard("what the relay sent the gateway", gateway.sent.recv()).await,
         Some(Sent::Token(token("after-1800")))
     );
 }
@@ -173,7 +174,10 @@ async fn dropping_the_connection_closes_the_websocket() {
 
     drop(relayed);
 
-    assert_eq!(gateway.sent.recv().await, None);
+    assert_eq!(
+        guard("what the relay sent the gateway", gateway.sent.recv()).await,
+        None
+    );
 }
 
 #[test]

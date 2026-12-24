@@ -1,4 +1,4 @@
-use std::time::Duration;
+use shoal_core::test_support::stalls::guard;
 
 use shoal_core::test_support::repository;
 use shoal_protocol::state::WorkspaceState;
@@ -14,9 +14,7 @@ async fn until_watching<T>(spaces: &Spaces, watchers: usize, task: &tokio::task:
             tokio::task::yield_now().await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), watching)
-        .await
-        .unwrap();
+    guard("the watch", watching).await;
 }
 
 #[tokio::test]
@@ -45,8 +43,8 @@ async fn a_chat_waits_until_the_workspace_it_follows_is_prepared() {
     (spaces.finish_lifecycle(setup, WorkspaceState::Ready, None))
         .await
         .unwrap();
-    let prepared = tokio::time::timeout(Duration::from_secs(60), waiting).await;
-    prepared.unwrap().unwrap().unwrap();
+    let prepared = guard("the preparation", waiting).await;
+    prepared.unwrap().unwrap();
 }
 
 #[tokio::test]
@@ -77,8 +75,8 @@ async fn a_repeated_ask_for_a_space_this_machine_claimed_answers_once_it_is_prep
     (spaces.finish_lifecycle(setup, WorkspaceState::Ready, None))
         .await
         .unwrap();
-    let answered = tokio::time::timeout(Duration::from_secs(60), asked).await;
-    answered.unwrap().unwrap().unwrap();
+    let answered = guard("the answer", asked).await;
+    answered.unwrap().unwrap();
 }
 
 #[tokio::test]

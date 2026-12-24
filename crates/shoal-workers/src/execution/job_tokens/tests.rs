@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::path::PathBuf;
 
 use super::*;
@@ -17,16 +18,25 @@ async fn a_job_s_wrapper_reports_its_tokens_at_once_and_after_each_grant() {
     let directory = tempfile::tempdir().unwrap();
     let mode = job(&directory.path().join("tmp").join("shoal-jobserver"));
     let mut tokens = JobTokens::of(&mode).unwrap();
-    assert_eq!(tokens.changed().await, Tokens::default());
+    assert_eq!(
+        guard("the reported tokens", tokens.changed()).await,
+        Tokens::default()
+    );
     tokens.grant(2);
     let granted = Tokens {
         granted: 2,
         circulating: 2,
         idle: 2,
     };
-    assert_eq!(tokens.changed().await, granted);
+    assert_eq!(
+        guard("the reported tokens", tokens.changed()).await,
+        granted
+    );
     tokens.report_again();
-    assert_eq!(tokens.changed().await, granted);
+    assert_eq!(
+        guard("the reported tokens", tokens.changed()).await,
+        granted
+    );
 }
 
 #[test]

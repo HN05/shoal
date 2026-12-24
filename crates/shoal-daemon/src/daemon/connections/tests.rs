@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::references::WrittenIn;
 use std::time::Instant;
 
@@ -16,13 +17,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A hang guard, not the behavior under test.
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("connection exchange timed out")
-}
-
 async fn send(socket: &std::path::Path, method: impl Into<Method>) -> BufReader<UnixStream> {
     let mut stream = UnixStream::connect(socket).await.unwrap();
     let request = Request {
@@ -38,7 +32,7 @@ async fn send(socket: &std::path::Path, method: impl Into<Method>) -> BufReader<
 }
 
 async fn reply(stream: &mut BufReader<UnixStream>) -> Body {
-    let response: Response = bounded(protocol::read(stream)).await.unwrap();
+    let response: Response = guard("the response", protocol::read(stream)).await.unwrap();
     response.body
 }
 
@@ -86,7 +80,7 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         key: None,
     };
     let mut waiting = send(socket, await_answer()).await;
-    bounded(async {
+    guard("the long-lived permits' use", async {
         while capacity.long_lived.permits.available_permits() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -147,9 +141,12 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
     // Clients that retry a connection closed unanswered keep waiting.
     for retried in [Method::from(await_answer()), reattach] {
         let mut unanswered = Vec::new();
-        bounded(send(socket, retried).await.read_to_end(&mut unanswered))
-            .await
-            .unwrap();
+        guard(
+            "the retried request's end",
+            send(socket, retried).await.read_to_end(&mut unanswered),
+        )
+        .await
+        .unwrap();
         assert!(
             unanswered.is_empty(),
             "{}",

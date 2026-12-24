@@ -1,5 +1,6 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{net::SocketAddr, sync::Arc};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -101,9 +102,7 @@ async fn runs_once(fixture: &Fixture, count: usize) -> Vec<TriggerRun> {
             changes.next().await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), wait)
-        .await
-        .expect("the trigger never recorded its runs")
+    guard("the trigger's recorded runs", wait).await
 }
 
 #[tokio::test]

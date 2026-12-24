@@ -2,6 +2,7 @@
 //! blocker of the spaces' own.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{Completion, Space};
@@ -26,12 +27,11 @@ impl Completions for Recorded {
                 .check_reopen_gate
                 .load(std::sync::atomic::Ordering::Relaxed)
             {
-                let gate = tokio::time::timeout(
-                    std::time::Duration::from_secs(60),
+                let gate = guard(
+                    "the reopen's preparation, which must run outside admission",
                     agents.claim_admission(),
                 )
                 .await
-                .expect("a reopen must prepare outside admission")
                 .unwrap();
                 gate.release().await.unwrap();
             }

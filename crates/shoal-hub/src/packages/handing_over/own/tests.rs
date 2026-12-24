@@ -6,6 +6,7 @@ use crate::{
     },
     stand_in::StandIn,
 };
+use shoal_core::test_support::stalls::guard;
 
 use shoal_protocol::hub::packages::Destination;
 
@@ -100,7 +101,7 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
             std::sync::Arc::new(StandIn::default().continuing_none());
         async move { hub.keep_continuing(&daemon).await }
     });
-    let asked = tokio::time::timeout(crate::stand_in::HANG, async {
+    let asked = guard("the hand-over's end", async {
         loop {
             if handovers::of_space(&hub.store.state(), &own, &plan)
                 .unwrap()
@@ -111,7 +112,7 @@ async fn the_hub_continues_its_own_machine_s_release_while_that_machine_awaits_i
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     });
-    asked.await.unwrap();
+    asked.await;
     releasing.release().await.unwrap();
     continuing.abort();
 }

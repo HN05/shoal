@@ -1,6 +1,7 @@
 use crate::lifecycle::worktree::removal_options;
 use crate::lifecycle::*;
 use crate::stand_in::{CONFIG, Fixture, Supplied};
+use shoal_core::test_support::stalls::guard;
 use shoal_core::test_support::{assert_held, git, held_child, install_hook_script, repository};
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
@@ -510,12 +511,11 @@ async fn removal_waiting_for_creation_keeps_what_creation_recorded() {
                 .await
         }
     });
-    tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+    guard(
+        "the removal at the creation claim",
         manager.spaces.claims.refused.notified(),
     )
-    .await
-    .expect("the removal waits for the creation claim");
+    .await;
     let (id, recorded) = (workspace.id.clone(), base.clone().unwrap());
     manager
         .store
@@ -2734,7 +2734,7 @@ async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow:
     tokio::pin!(removing);
     tokio::select! {
         result = &mut removing => anyhow::bail!("removal passed the Git gate: {result:?}"),
-        _ = manager.spaces.claims.creation_unclaimed.notified() => {}
+        _ = guard("the creation claim's release", manager.spaces.claims.creation_unclaimed.notified()) => {}
     }
     let creation = manager
         .spaces
@@ -2748,10 +2748,10 @@ async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow:
     drop(git);
     tokio::select! {
         result = &mut removing => anyhow::bail!("removal passed active seeding: {result:?}"),
-        _ = manager.spaces.claims.refused.notified() => {}
+        _ = guard("a refused claim", manager.spaces.claims.refused.notified()) => {}
     }
     creation.release().await?;
-    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    let removed = guard("the removal", removing).await?;
     assert!(removed.removed);
     assert!(!workspace.path.exists());
     Ok(())
@@ -2774,7 +2774,7 @@ async fn manual_removal_stops_work_that_holds_the_git_gate() -> anyhow::Result<(
         UnsavedWork::default(),
         InspectionPolicy::GitOnly,
     );
-    let removed = tokio::time::timeout(std::time::Duration::from_secs(60), removing).await??;
+    let removed = guard("the removal", removing).await?;
     assert!(removed.removed);
     assert!(stopping.git.lock().await.is_none());
     assert!(!workspace.path.exists());

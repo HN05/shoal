@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use anyhow::{Context, Result};
+use shoal_core::test_support::stalls::guard;
 use shoal_store::agent_queue::EntryState;
 use std::path::{Path, PathBuf};
 
@@ -636,13 +637,12 @@ async fn a_move_waits_for_a_send_keeping_attached_files() -> Result<()> {
         }
     });
     // The send, this test and the waiting move.
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    guard("the move at the gate", async {
         while Arc::strong_count(&gate) < 3 {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .context("the move reaches the gate")?;
+    .await;
     let old = repo.workspaces_dir.clone();
     assert!(old.exists(), "the move waits before moving the directory");
     drop(sending);
@@ -788,7 +788,7 @@ async fn deleting_files_behind_a_move_deletes_them_at_the_new_place() -> Result<
     let gate = manager.gates.message_files_gate(&repo.id);
     let waiting = |count| {
         let gate = gate.clone();
-        tokio::time::timeout(std::time::Duration::from_secs(60), async move {
+        guard(format!("{count} holders of the gate"), async move {
             // This test's two handles and the guard, then each waiter.
             while Arc::strong_count(&gate) < count {
                 tokio::task::yield_now().await;
@@ -804,7 +804,7 @@ async fn deleting_files_behind_a_move_deletes_them_at_the_new_place() -> Result<
                 .await
         }
     });
-    waiting(4).await.context("the move reaches the gate")?;
+    waiting(4).await;
     let deleting = tokio::spawn({
         let (manager, id) = (manager.clone(), workspace.id.clone());
         async move {
@@ -814,7 +814,7 @@ async fn deleting_files_behind_a_move_deletes_them_at_the_new_place() -> Result<
                 .await
         }
     });
-    waiting(5).await.context("the deletion reaches the gate")?;
+    waiting(5).await;
     drop(held);
     moving.await??;
     let deleted = deleting.await??;
@@ -875,7 +875,7 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
     let gate = manager.gates.message_files_gate(&repo.id);
     let waiting = |count| {
         let gate = gate.clone();
-        tokio::time::timeout(std::time::Duration::from_secs(60), async move {
+        guard(format!("{count} holders of the gate"), async move {
             while Arc::strong_count(&gate) < count {
                 tokio::task::yield_now().await;
             }
@@ -890,7 +890,7 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
                 .await
         }
     });
-    waiting(4).await.context("the move reaches the gate")?;
+    waiting(4).await;
     let cleaning = tokio::spawn({
         let manager = manager.clone();
         async move {
@@ -900,7 +900,7 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
                 .await
         }
     });
-    waiting(5).await.context("the cleanup reaches the gate")?;
+    waiting(5).await;
     drop(held);
     moving.await??;
     assert!(!cleaning.await??, "the results moved off the low place");

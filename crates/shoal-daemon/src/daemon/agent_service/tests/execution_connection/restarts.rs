@@ -7,6 +7,7 @@ use crate::model::ExecutionPlan;
 use crate::model::Workspace;
 use crate::process::identity::Identity;
 use crate::state::ExecutionState;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::agent_ends::EndCause;
 
 /// A command that runs in a new workspace, with this test's process as its
@@ -182,7 +183,10 @@ async fn a_daemon_restart_while_stopping_resumes_the_recorded_stop() {
         ExecutionState::Stopping
     );
     report_exit(&mut wrapper_side).await;
-    bounded(reattaching).await.unwrap().unwrap();
+    guard("the reattachment", reattaching)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(executions(&reopened, &workspace).await.is_empty());
 }
 
@@ -245,7 +249,10 @@ async fn restart_in_completion(steps: &[ExecutionState]) {
     // Its wrapper paused for the stop and reported its exit before the
     // restart, and reports it again at once.
     report_exit(&mut wrapper_side).await;
-    bounded(reattaching).await.unwrap().unwrap();
+    guard("the reattachment", reattaching)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(executions(&reopened, &workspace).await.is_empty());
     let cause = serde_json::to_value(StopRequest::manual().cause).unwrap();
     assert_eq!(
@@ -287,7 +294,10 @@ async fn an_exit_the_recorded_stop_never_reached_stays_the_agents_own() {
         Control::Pause { .. }
     ));
     report_exit(&mut wrapper_side).await;
-    bounded(reattaching).await.unwrap().unwrap();
+    guard("the reattachment", reattaching)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         agent_ends(&reopened, &workspace).await,
         [("agent_exited".to_owned(), serde_json::Value::Null)]
@@ -306,7 +316,10 @@ async fn a_daemon_restart_after_a_restarts_pause_ends_the_agent_for_it() {
     let (mut wrapper_side, reattaching) =
         reattached(&reopened, &plan, &child, Some("claude")).await;
     report_exit(&mut wrapper_side).await;
-    bounded(reattaching).await.unwrap().unwrap();
+    guard("the reattachment", reattaching)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         agent_ends(&reopened, &workspace).await,
         [("agent_stopped".to_owned(), serde_json::Value::Null)]
@@ -334,7 +347,10 @@ async fn an_exit_after_a_handoff_saved_since_the_reattach_stays_the_agents_own()
         .await
         .unwrap();
     report_exit(&mut wrapper_side).await;
-    bounded(reattaching).await.unwrap().unwrap();
+    guard("the reattachment", reattaching)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         agent_ends(&reopened, &workspace).await,
         [("agent_exited".to_owned(), serde_json::Value::Null)]

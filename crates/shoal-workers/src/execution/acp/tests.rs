@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::{
     collections::VecDeque,
     sync::{Mutex, OnceLock},
@@ -178,7 +179,11 @@ fn prompt_text(prompt: &Value) -> &str {
 async fn calls(asked: &mut UnboundedReceiver<Call>, count: usize) -> Vec<Call> {
     let mut calls = Vec::new();
     while calls.len() < count {
-        calls.push(asked.recv().await.expect("the client stopped serving"));
+        calls.push(
+            guard("the client's next call", asked.recv())
+                .await
+                .expect("the client stopped serving"),
+        );
     }
     calls
 }
@@ -195,7 +200,7 @@ fn made(reports: &mut UnboundedReceiver<(Report, std::time::SystemTime)>) -> Vec
 
 async fn turn_is(client: &Client, running: bool) {
     let mut turn = client.turn.clone();
-    let waited = turn.wait_for(|turn| *turn == running).await;
+    let waited = guard("the turn's state", turn.wait_for(|turn| *turn == running)).await;
     assert!(waited.is_ok(), "the client stopped serving");
 }
 
@@ -239,13 +244,16 @@ async fn a_cancel_answers_the_permission_request_its_turn_left_waiting() {
         )
         .await;
     let waiting = loop {
-        match reports.recv().await.map(|(report, _)| report) {
+        match guard("the next report", reports.recv())
+            .await
+            .map(|(report, _)| report)
+        {
             Some(Report::Session(_) | Report::State(AgentState::Working)) => {}
             other => break other,
         }
     };
     assert_eq!(waiting, Some(Report::State(AgentState::Waiting)));
-    let asked = decided.recv().await;
+    let asked = guard("the permission decision", decided.recv()).await;
     assert_eq!(asked, Some(Asked::ToolCall("t1".into())));
 
     client.cancel_turn();
@@ -497,7 +505,7 @@ async fn settling_after_the_agent_exits_withdraws_what_its_requests_wait_for() {
                 "toolCall": {"toolCallId": "t1", "title": "Run tests"}}}),
         )
         .await;
-    let asked = decided.recv().await;
+    let asked = guard("the permission decision", decided.recv()).await;
     assert_eq!(asked, Some(Asked::ToolCall("t1".into())));
 
     drop(agent);

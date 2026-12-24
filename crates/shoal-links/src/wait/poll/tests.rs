@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::Arc;
 
 use shoal_forge_types::updates::UpdateKind;
@@ -178,13 +179,6 @@ async fn unclaimed_fixture() -> (tempfile::TempDir, Arc<crate::Links>, StandIn, 
     (root, links, daemon, workspace.id)
 }
 
-/// A hang guard, not a deadline: the awaited read takes no claim.
-async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("a poll waited for the item claim")
-}
-
 #[tokio::test]
 async fn a_poll_that_finds_nothing_pending_takes_no_item_claim() {
     let (_root, links, _daemon, id) = unclaimed_fixture().await;
@@ -197,7 +191,9 @@ async fn a_poll_that_finds_nothing_pending_takes_no_item_claim() {
         kind: None,
     };
 
-    let updates = bounded(links.claimed_pending(pending)).await.unwrap();
+    let updates = guard("the claimed updates", links.claimed_pending(pending))
+        .await
+        .unwrap();
 
     assert!(updates.is_empty(), "{updates:?}");
 }
@@ -217,7 +213,7 @@ async fn a_poll_that_observed_nothing_takes_no_item_claim() {
         start,
     );
 
-    let updates = bounded(recorded).await.unwrap();
+    let updates = guard("the recorded updates", recorded).await.unwrap();
 
     assert!(updates.is_empty(), "{updates:?}");
 }

@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::io;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -136,20 +137,13 @@ fn a_link_that_is_down_counts_as_lost_and_a_refusal_does_not() {
     assert!(!lost(&anyhow::anyhow!("space ui is outside your scope")));
 }
 
-/// A hang guard, not the behavior under test.
-async fn bounded<T>(future: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(60), future)
-        .await
-        .expect("the follower stalled")
-}
-
 struct Attached {
     keys: FramedRead<OwnedReadHalf, AttachCodec<ToSession>>,
     screen: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
 }
 
 async fn answer(listener: &UnixListener) -> anyhow::Result<(Viewer, Attached)> {
-    let (mut stream, _) = bounded(listener.accept()).await?;
+    let (mut stream, _) = guard("the connection", listener.accept()).await?;
     let request: Request = protocol::read(&mut stream).await?;
     let Method::Operation(Operation::Space(SpaceMethod::AttachSession { viewer, .. })) =
         request.method
@@ -166,11 +160,13 @@ async fn answer(listener: &UnixListener) -> anyhow::Result<(Viewer, Attached)> {
 }
 
 async fn next(follower: &mut Follower) -> Event {
-    bounded(follower.events.recv()).await.expect("an event")
+    guard("the follower's event", follower.events.recv())
+        .await
+        .expect("an event")
 }
 
 async fn sent(attached: &mut Attached) -> ToSession {
-    let frame = bounded(attached.keys.next()).await;
+    let frame = guard("the keys", attached.keys.next()).await;
     frame.expect("a frame").unwrap()
 }
 

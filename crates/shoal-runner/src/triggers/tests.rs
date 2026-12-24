@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use std::time::Duration;
 
@@ -117,7 +118,7 @@ async fn a_pass_waits_for_the_firing_another_claims() {
     tokio::pin!(passing);
     tokio::select! {
         _ = &mut passing => panic!("a pass fired while another firing claimed them"),
-        () = claims.refused.notified() => {}
+        () = guard("a refused claim", claims.refused.notified()) => {}
     }
     assert!(runs(&fixture, "check").await.is_empty());
     firing.release().await.unwrap();
@@ -157,9 +158,11 @@ async fn a_firing_the_stopped_service_never_released_holds_no_pass_back() {
         .unwrap();
 
     fixture.restart().await;
-    tokio::time::timeout(Duration::from_secs(60), pass(&fixture, UnixTime::now()))
-        .await
-        .expect("the restarted pass waited for the unreleased firing");
+    guard(
+        "the restarted pass, which would wait for the unreleased firing",
+        pass(&fixture, UnixTime::now()),
+    )
+    .await;
 
     let runs = runs(&fixture, "check").await;
     assert_eq!(outcomes(&runs), [RunOutcome::Started]);

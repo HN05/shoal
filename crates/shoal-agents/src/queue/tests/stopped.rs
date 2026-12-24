@@ -1,6 +1,7 @@
 use crate::execution::recovery;
 use crate::protocol::QueuedLaunches;
 use crate::{executions::StopRequest, state::QueueKind::Restore};
+use shoal_core::test_support::stalls::guard;
 use shoal_selectors::Selector;
 
 use super::*;
@@ -667,7 +668,10 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
     let mut restoring = restoring.into_iter();
     let idle = restoring.next().unwrap();
     assert_eq!(
-        bounded(restoring.next().unwrap()).await.unwrap().unwrap(),
+        guard("the restore", restoring.next().unwrap())
+            .await
+            .unwrap()
+            .unwrap(),
         Grant::Queue
     );
     assert!(
@@ -689,7 +693,10 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
         .unwrap();
     assert_eq!(now.state, Starting);
     assert_eq!(
-        bounded(restoring.next().unwrap()).await.unwrap().unwrap(),
+        guard("the restore", restoring.next().unwrap())
+            .await
+            .unwrap()
+            .unwrap(),
         Grant::Queue
     );
     assert!(!started(&now.id) && !idle.is_finished());

@@ -1,4 +1,5 @@
 use futures_util::{SinkExt as _, StreamExt as _};
+use shoal_core::test_support::stalls::guard;
 use shoal_http::Proxies;
 use tokio::{
     io::{AsyncBufReadExt as _, BufReader},
@@ -64,10 +65,7 @@ async fn the_https_proxy_receives_a_tunnel_request_for_the_secure_relay() {
             .await
             .is_err()
     );
-    let line = tokio::time::timeout(std::time::Duration::from_secs(30), proxy)
-        .await
-        .unwrap()
-        .unwrap();
+    let line = guard("the proxy's line", proxy).await.unwrap();
     assert_eq!(line, "CONNECT gateway.invalid:8443 HTTP/1.1\r\n");
 }
 

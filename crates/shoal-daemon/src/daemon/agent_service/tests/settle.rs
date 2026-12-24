@@ -5,6 +5,7 @@ use crate::daemon::{
 };
 use crate::forge::items::link::Selection;
 use crate::model::Workspace;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::space_names::SpaceSelector;
 
 /// A workspace whose repository holds messages for `settle` seconds.
@@ -49,10 +50,7 @@ async fn wake_due(manager: &Manager, workspace: &Workspace) {
     // A hang guard only: the wake settles within two seconds.
     let selected = SpaceSelector::id(&workspace.id);
     let wait = manager.wait_agent_wake(&selected, true, None);
-    tokio::time::timeout(std::time::Duration::from_secs(60), wait)
-        .await
-        .expect("the wake was due")
-        .unwrap();
+    guard("the due wake", wait).await.unwrap();
 }
 
 /// Settle the run on the stopped settle clock once `wait` holds it, then
@@ -61,9 +59,7 @@ async fn wake_due(manager: &Manager, workspace: &Workspace) {
 async fn settle_while<T>(manager: &Manager, wait: impl std::future::Future<Output = T>) -> T {
     let settled = async { tokio::join!(wait, manager.agents.settle_clock().advance()).0 };
     // A hang guard only: the clock moves as soon as the wait sleeps.
-    tokio::time::timeout(std::time::Duration::from_secs(60), settled)
-        .await
-        .expect("the wait held the run until it settled")
+    guard("the wait to hold the run until it settled", settled).await
 }
 
 async fn idle_agent(manager: &Manager, workspace: &Workspace) {

@@ -9,6 +9,7 @@ use futures_util::future::BoxFuture;
 use shoal_core::launches::SpaceRepository;
 use shoal_core::repository::ChildRepository;
 use shoal_core::test_support::repository;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::approval_requests::ApprovalRequestExt as _;
 use shoal_daemon_base::callers::reach::Question;
@@ -247,11 +248,12 @@ async fn work_that_an_offline_machine_has_not_run_waits_until_it_answers() {
 /// Wait for the moves' work to end, as the loop that `retries` paces runs
 /// it.
 async fn passed_on(manager: &Fixture) {
-    let hang = std::time::Instant::now() + Duration::from_secs(60);
-    while !waiting(manager).is_empty() {
-        assert!(std::time::Instant::now() < hang, "the work still waits");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    guard("the moves' work", async {
+        while !waiting(manager).is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
 }
 
 fn keep_passing_on(manager: &Fixture, retries: ExponentialBuilder) -> tokio::task::JoinHandle<()> {
@@ -308,14 +310,12 @@ async fn a_wake_runs_kept_work_before_its_delay_ends() {
 
 /// Wait until a machine has asked the hub `times` in all.
 async fn asked(listing: &Listing, times: usize) {
-    let hang = std::time::Instant::now() + Duration::from_secs(60);
-    while listing.asked.load(Ordering::SeqCst) < times {
-        assert!(
-            std::time::Instant::now() < hang,
-            "the work was not tried again"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    guard(format!("the hub asked {times} times"), async {
+        while listing.asked.load(Ordering::SeqCst) < times {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
 }
 
 #[tokio::test]

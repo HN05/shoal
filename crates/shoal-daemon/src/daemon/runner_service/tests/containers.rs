@@ -1,5 +1,6 @@
 //! A CI job whose steps run in containers without `shoal`, which runs in
 //! its task space without a worktree.
+use shoal_core::test_support::stalls::guard;
 use std::{collections::HashSet, time::Duration};
 
 use serde_json::json;
@@ -184,9 +185,7 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), held)
-        .await
-        .unwrap();
+    guard("the held permit", held).await;
     manager.agents.pause().await.unwrap();
     drop(gate);
     claim.await.unwrap();
@@ -226,9 +225,7 @@ async fn a_docker_jobs_task_space_outlasts_its_entry_while_its_claim_runs() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), recorded)
-        .await
-        .unwrap();
+    guard("the claimed job's record", recorded).await;
     (manager.runner.forget_job_entries(&fixture.repository))
         .await
         .unwrap();

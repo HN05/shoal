@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::{HANG_LIMIT, HangGuard};
 
 fn write_kills(group: &Path, kills: u64) {
     let events = format!("oom 1\noom_kill {kills}\n");
@@ -82,9 +83,9 @@ fn stopped(pid: u32) -> bool {
 /// A signal takes effect only once the kernel schedules the process, after
 /// `kill` returns.
 fn reaches_stopped(pid: u32, stops: bool) -> bool {
-    let started = std::time::Instant::now();
+    let guard = HangGuard::start(HANG_LIMIT);
     while stopped(pid) != stops {
-        if started.elapsed() > Duration::from_secs(30) {
+        if guard.expired() {
             return false;
         }
         std::thread::sleep(Duration::from_millis(10));

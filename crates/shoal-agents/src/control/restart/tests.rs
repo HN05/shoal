@@ -7,6 +7,7 @@ use crate::model::RunningAgent;
 use crate::model::Workspace;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -294,7 +295,9 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     assert!(fixture.agents.restart_requested(&id).await);
     // The handoff is saved before the stop reaches the wrapper.
     let handoff = fixture.agents.saved_record(&id).await.unwrap();
@@ -342,7 +345,9 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
                 .await
         }
     });
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     fixture
         .agents
         .fail_restart(&*fixture.daemon, &id, "cancelled".into())
@@ -379,7 +384,9 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
 
     let issue = "unreadable live process environments (PID 7)";
     fixture
@@ -430,7 +437,9 @@ async fn a_second_request_joins_the_restart_in_progress() {
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     // Registered before the agent starts again, which answers it.
     let second = (request(&fixture, &workspace, &id, true, None).await)
         .answers()
@@ -539,7 +548,9 @@ async fn a_request_joining_a_waiting_restart_is_answered_with_what_it_waits_for_
         }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     fixture
         .agents
         .notify_restore_waits(&*fixture.daemon, &id, "PID 7 survives")
@@ -618,7 +629,9 @@ async fn hand_over(
         async move { agents.restart_agent(&*daemon, &id, false, None).await }
     });
     let mut stop = execution.stop.clone();
-    stop.wait_for(|stopping| *stopping).await.unwrap();
+    guard("the stop request", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     let (in_place, change) = fixture
         .agents
         .settle_restart(&*fixture.daemon, id)
@@ -650,10 +663,7 @@ async fn hand_over(
 async fn answered(
     restarting: tokio::task::JoinHandle<anyhow::Result<Option<Origin>>>,
 ) -> anyhow::Result<Option<Origin>> {
-    tokio::time::timeout(Duration::from_secs(60), restarting)
-        .await
-        .expect("the restart was never answered")
-        .unwrap()
+    guard("the restart's answer", restarting).await.unwrap()
 }
 
 /// The restores waiting in the agent queue for `execution`.
@@ -1025,7 +1035,7 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
     tokio::pin!(tracking);
     tokio::select! {
         () = &mut tracking => panic!("registered while a decision claimed the space"),
-        () = fixture.agents.claims.refused.notified() => {}
+        () = guard("a refused claim", fixture.agents.claims.refused.notified()) => {}
     }
     assert!(!fixture.agents.restarting(&id).await);
     deciding.release().await.unwrap();

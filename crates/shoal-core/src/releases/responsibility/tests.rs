@@ -1,13 +1,14 @@
-use std::{
-    ffi::CString,
-    os::unix::ffi::OsStringExt,
-    time::{Duration, Instant},
-};
+use std::{ffi::CString, os::unix::ffi::OsStringExt, time::Duration};
 
 use rustix::process::{Pid, RawPid, Signal, WaitOptions, kill_process, waitpid};
 
 use super::macos::{Attributes, Image};
-use crate::{env, process::executable::Invoked, releases::Replacement};
+use crate::{
+    env,
+    process::executable::Invoked,
+    releases::Replacement,
+    test_support::stalls::{HANG_LIMIT, HangGuard},
+};
 
 unsafe extern "C" {
     fn responsibility_get_pid_responsible_for_pid(pid: RawPid) -> RawPid;
@@ -64,8 +65,8 @@ fn disclaimed_process_is_responsible_for_what_it_starts() {
 }
 
 fn child_of(parent: RawPid) -> Option<RawPid> {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < deadline {
+    let guard = HangGuard::start(HANG_LIMIT);
+    while !guard.expired() {
         let output = std::process::Command::new("pgrep")
             .args(["-P", &parent.to_string()])
             .output()

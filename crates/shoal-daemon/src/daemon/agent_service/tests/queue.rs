@@ -1,5 +1,6 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 use std::{collections::BTreeMap, time::Duration};
 
@@ -214,13 +215,6 @@ pub(crate) async fn connected_agent(
     (started.plan.id, started.stop)
 }
 
-/// A hang guard, not a deadline: the awaited step is already admitted.
-pub(super) async fn bounded<T>(future: impl std::future::Future<Output = T>) -> T {
-    shoal_core::test_support::stalls::within(Duration::from_secs(60), future)
-        .await
-        .expect("queue step hung")
-}
-
 pub(crate) async fn create(
     manager: &Manager,
     repository: &Repository,
@@ -245,7 +239,7 @@ pub(super) async fn await_restore(
             manager.agents.await_restore_admission(&link).await
         })
     };
-    bounded(async {
+    guard("the restore link", async {
         while !manager
             .agents
             .agent_queue()
@@ -590,7 +584,13 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .await
         .unwrap();
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    assert_eq!(bounded(restoring).await.unwrap().unwrap(), Grant::Update);
+    assert_eq!(
+        guard("the restore's admission", restoring)
+            .await
+            .unwrap()
+            .unwrap(),
+        Grant::Update
+    );
     assert_eq!(queue(&manager).await, [("idle".into(), Restore, Starting)]);
     // The update's admission holds through later stops.
     manager.agents.overload_recovery().reset();
@@ -709,7 +709,13 @@ async fn a_waking_message_to_a_set_restores_an_idle_stopped_member() {
         ["idle"]
     );
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    assert_eq!(bounded(restoring).await.unwrap().unwrap(), Grant::Update);
+    assert_eq!(
+        guard("the restore's admission", restoring)
+            .await
+            .unwrap()
+            .unwrap(),
+        Grant::Update
+    );
 }
 
 /// An agent restored after a load stop mid-turn reports its turns again:
@@ -749,9 +755,12 @@ async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
     let link = manager.agents.agent_queue().link_restore(&execution);
     publish_recovery(&manager);
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    let grant = bounded(manager.agents.await_restore_admission(&link))
-        .await
-        .unwrap();
+    let grant = guard(
+        "the restore's admission",
+        manager.agents.await_restore_admission(&link),
+    )
+    .await
+    .unwrap();
     drop(link);
     let resumed = manager
         .agents
@@ -772,9 +781,12 @@ async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
     );
 
     crate::daemon::links::wait::test_support::comment_on_watched_pr(&manager, &loaded.id).await;
-    let woken = bounded(manager.links.wait_space_updates(&*manager, &space))
-        .await
-        .unwrap();
+    let woken = guard(
+        "the space's updates",
+        manager.links.wait_space_updates(&*manager, &space),
+    )
+    .await
+    .unwrap();
     assert_eq!(woken.updates.len(), 1, "{woken:?}");
 }
 
@@ -833,7 +845,13 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
     let generation = manager.config_state.generation();
     manager.config_state.publish_disk_reading(Some(generation));
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    assert_eq!(bounded(restoring).await.unwrap().unwrap(), Grant::Update);
+    assert_eq!(
+        guard("the restore's admission", restoring)
+            .await
+            .unwrap()
+            .unwrap(),
+        Grant::Update
+    );
 }
 
 #[tokio::test]
@@ -877,9 +895,7 @@ async fn a_oneshot_run_starts_beside_the_agents_without_a_slot() {
     // The run starts, and holds no slot, so the launch takes the one free
     // slot beside it.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), review.admitted())
-        .await
-        .unwrap();
+    guard("the one-shot run's admission", review.admitted()).await;
     assert!(started(&launch.id), "the run holds no slot");
 }
 

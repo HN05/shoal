@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::guard;
 use std::sync::Arc;
 
 use http_body_util::Empty;
@@ -59,7 +60,7 @@ where
             .unwrap();
     tokio::spawn(connection);
     let response = sender.send_request(request);
-    tokio::time::timeout(HANG, response).await.unwrap().unwrap()
+    guard("the response", response).await.unwrap()
 }
 
 async fn hub() -> (tempfile::TempDir, Arc<Hub>) {

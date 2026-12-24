@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{self, guard};
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -70,9 +71,9 @@ impl Viewer {
         let shown = self
             .shown
             .wait_for(|shown| check(&String::from_utf8_lossy(shown)));
-        let shown = match tokio::time::timeout(WAIT, shown).await {
-            Ok(Ok(shown)) => Some(String::from_utf8_lossy(&shown).into_owned()),
-            Ok(Err(_)) | Err(_) => None,
+        let shown = match stalls::within(WAIT, shown).await {
+            Some(Ok(shown)) => Some(String::from_utf8_lossy(&shown).into_owned()),
+            Some(Err(_)) | None => None,
         };
         shown.with_context(|| format!("the view never showed {wanted}: {:?}", self.text()))
     }
@@ -90,9 +91,7 @@ impl Viewer {
     }
 
     async fn ends(self) -> Result<(Ended, String)> {
-        let ended = tokio::time::timeout(WAIT, self.view)
-            .await
-            .context("the view did not end")???;
+        let ended = guard("the view's end", self.view).await??;
         Ok((
             ended,
             String::from_utf8_lossy(&self.shown.borrow()).into_owned(),
@@ -144,9 +143,9 @@ impl Recorded<'_> {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         };
-        match tokio::time::timeout(WAIT, waiting).await {
-            Ok(()) => Ok(()),
-            Err(_) => bail!("the program read {:?}, not {expected:?}", self.log()),
+        match stalls::within(WAIT, waiting).await {
+            Some(()) => Ok(()),
+            None => bail!("the program read {:?}, not {expected:?}", self.log()),
         }
     }
 
@@ -165,7 +164,7 @@ impl Recorded<'_> {
                 }
             }
         };
-        tokio::time::timeout(WAIT, waiting)
+        stalls::within(WAIT, waiting)
             .await
             .with_context(|| format!("the block never took the size {expected:?}"))?
     }
@@ -213,9 +212,9 @@ async fn screen_until(
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };
-    match tokio::time::timeout(WAIT, waiting).await {
-        Ok(done) => done,
-        Err(_) => bail!("the screen never passed the check: {text}"),
+    match stalls::within(WAIT, waiting).await {
+        Some(done) => done,
+        None => bail!("the screen never passed the check: {text}"),
     }
 }
 
@@ -461,7 +460,7 @@ async fn editors_take_keys_from_each_viewer_in_turn() -> Result<()> {
                 }
             }
         };
-        tokio::time::timeout(WAIT, saved).await.with_context(|| {
+        stalls::within(WAIT, saved).await.with_context(|| {
             format!("{} did not save hello: {:?}", editor.program, second.text())
         })?;
         drop((first, second));

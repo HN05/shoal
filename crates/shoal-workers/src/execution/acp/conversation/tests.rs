@@ -1,4 +1,5 @@
 use shoal_acp::{Handler as _, PermissionKind, PermissionOption};
+use shoal_core::test_support::stalls::guard;
 
 use shoal_protocol::tool_calls::ToolCallVerdict;
 
@@ -70,7 +71,11 @@ async fn the_agent_waits_while_its_permission_request_does() {
     assert_eq!(answer, PermissionAnswer::Selected("once".into()));
     let mut states = Vec::new();
     for _ in 0..2 {
-        states.push(reports.recv().await.map(|(report, _)| report));
+        states.push(
+            guard("the next report", reports.recv())
+                .await
+                .map(|(report, _)| report),
+        );
     }
     assert_eq!(
         states,

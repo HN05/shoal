@@ -1,4 +1,5 @@
 use crate::support;
+use shoal_core::test_support::stalls;
 
 use support::{printed, pty};
 
@@ -7,7 +8,6 @@ use std::{
     process::{Output, Stdio},
     sync::mpsc,
     thread,
-    time::Duration,
 };
 
 fn run(args: &[&str], terminal: Option<bool>, env: &[(&str, &str)]) -> (Output, String) {
@@ -38,9 +38,7 @@ fn run_with_replies(
                 let (stream, _) = listener.accept().unwrap();
                 support::fake_daemon::answer(stream, |_| {
                     if wait_for_progress {
-                        drawn
-                            .recv_timeout(Duration::from_secs(60))
-                            .expect("progress was not drawn");
+                        stalls::receive("the drawn progress", &drawn);
                     }
                     reply
                 });

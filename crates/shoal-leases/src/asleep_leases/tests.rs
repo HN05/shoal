@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use std::time::Duration;
 
 use super::*;
@@ -220,9 +221,12 @@ async fn a_release_for_a_request_holding_the_simulators_lock_never_waits_on_it()
         Device::ForRequest,
     );
     // A generous guard against a hang, never the behaviour asserted.
-    tokio::time::timeout(Duration::from_secs(120), given)
-        .await
-        .expect("the release waited on the lock its request holds");
+    guard_within(
+        2 * HANG_LIMIT,
+        "the release, which would wait on the lock its request holds",
+        given,
+    )
+    .await;
 }
 
 #[tokio::test]

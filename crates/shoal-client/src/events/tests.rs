@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::{
     paths::Paths,
     protocol::{Method, Operation, Request},
@@ -72,10 +73,7 @@ async fn follower_reconnects_at_the_last_displayed_cursor() {
         while events.next(&paths).await?.is_some() {}
         anyhow::Ok(())
     };
-    let error = tokio::time::timeout(std::time::Duration::from_secs(60), follow)
-        .await
-        .unwrap()
-        .unwrap_err();
+    let error = guard("the follow's end", follow).await.unwrap_err();
     assert!(error.to_string().contains("received Busy"), "{error}");
     server.await.unwrap();
 }

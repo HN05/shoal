@@ -1,4 +1,5 @@
 use anyhow::Context as _;
+use shoal_core::test_support::stalls::guard;
 use shoal_core::{config::Config, test_support::write_beside_global_config};
 use shoal_ids::member_ids::MemberId;
 
@@ -203,7 +204,7 @@ async fn a_copy_the_hub_sends_waits_for_the_round_under_way() {
     }
     assert_eq!(read(&hub, "shared/config.toml"), None);
     round.release().await.unwrap();
-    let taken = tokio::time::timeout(stand_in::HANG, taking).await.unwrap();
+    let taken = guard("the config's take", taking).await;
 
     taken.unwrap();
     assert_eq!(read(&hub, "shared/config.toml").as_deref(), Some("hub\n"));

@@ -1,6 +1,7 @@
 use crate::preparation::{self, NewChild, NewWorkspace};
 use crate::test_daemon::Connect as _;
-use shoal_daemon::test_daemon::{HANG, TestDaemon, fake};
+use shoal_core::test_support::stalls::guard;
+use shoal_daemon::test_daemon::{TestDaemon, fake};
 use shoal_protocol::protocol::operations::{Failure, Progress, WorkspaceStart};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::WorkspaceState;
@@ -36,8 +37,8 @@ async fn an_app_creates_a_workspace_and_follows_its_setup_to_a_typed_failure() {
         Progress::Output { line, .. } => lines.push(line),
         Progress::Step { .. } => {}
     };
-    let finished = tokio::time::timeout(HANG, preparing.finish(progress));
-    let unprepared = finished.await.unwrap().unwrap().unwrap_err();
+    let finished = guard("the preparation's end", preparing.finish(progress));
+    let unprepared = finished.await.unwrap().unwrap_err();
     assert_eq!(lines, ["installing"]);
     assert_eq!(unprepared.workspace.name, "api");
     assert!(matches!(unprepared.failure, Failure::SetupFailed { .. }));
@@ -61,8 +62,8 @@ async fn an_app_creates_a_workspace_and_follows_its_setup_to_a_typed_failure() {
     let message = "post_setup exited with 1".to_owned();
     fail(&preparing.operation().id, Failure::HookFailed { message }).await;
     worker.exit(0);
-    let finished = tokio::time::timeout(HANG, preparing.finish(|_| {}));
-    let unprepared = finished.await.unwrap().unwrap().unwrap_err();
+    let finished = guard("the preparation's end", preparing.finish(|_| {}));
+    let unprepared = finished.await.unwrap().unwrap_err();
     assert_eq!(unprepared.workspace.id, child);
     assert!(unprepared.set_up(), "the hook failed after setup");
 }

@@ -1,6 +1,7 @@
 use crate::{
     model::Space, protocol::operations::QueuedLaunch, queue::worker::HasAgent, refusal::Reason,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 
 use super::*;
@@ -203,7 +204,7 @@ fn wrapper_ending_when_stopped(
     let execution = execution.clone();
     stop.borrow_and_update();
     tokio::spawn(async move {
-        stop.changed().await.unwrap();
+        guard("the stop request", stop.changed()).await.unwrap();
         (agents.finish_execution(&*daemon, execution, ExecutionKind::Command, Some(0)))
             .await
             .unwrap();

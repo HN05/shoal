@@ -1,3 +1,4 @@
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::{EndCause, EndingSignal, Load, SessionEnd, SignalTarget};
 use shoal_protocol::model::Protection;
@@ -19,8 +20,9 @@ use tokio::{
 #[tokio::test]
 async fn adjacent_controls_survive_start_and_recovery_transitions() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let output = timeout(
-        Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated execution control test",
         crate::test_support::isolated_test(
             root.path(),
             "execution::supervise::tests::adjacent_controls_child",
@@ -28,7 +30,6 @@ async fn adjacent_controls_survive_start_and_recovery_transitions() {
         .output(),
     )
     .await
-    .expect("isolated execution control test stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }
@@ -129,18 +130,18 @@ async fn adjacent_controls_child() {
                 .unwrap()
         );
     };
-    timeout(Duration::from_secs(60), async {
+    guard("the execution control exchange", async {
         tokio::join!(daemon, wrapper)
     })
-    .await
-    .expect("execution control exchange stalled");
+    .await;
 }
 
 #[tokio::test]
 async fn wrappers_reattach_report_late_exits_and_stop_when_refused() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let output = timeout(
-        Duration::from_secs(120),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated reattachment test",
         crate::test_support::isolated_test(
             root.path(),
             "execution::supervise::tests::reattachment_child",
@@ -148,7 +149,6 @@ async fn wrappers_reattach_report_late_exits_and_stop_when_refused() {
         .output(),
     )
     .await
-    .expect("isolated reattachment test stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }
@@ -390,8 +390,9 @@ async fn reattachment_child() {
 #[tokio::test]
 async fn an_ended_session_saves_the_command_as_stopped() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let output = timeout(
-        Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated ended session test",
         crate::test_support::isolated_test(
             root.path(),
             "execution::supervise::tests::ended_session_child",
@@ -399,7 +400,6 @@ async fn an_ended_session_saves_the_command_as_stopped() {
         .output(),
     )
     .await
-    .expect("isolated ended session test stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }
@@ -544,8 +544,9 @@ async fn ended_session_child() {
 #[tokio::test]
 async fn a_signal_reaches_the_daemon_before_it_stops_a_command_whose_plan_reports_it() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let output = timeout(
-        Duration::from_secs(60),
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated signal report test",
         crate::test_support::isolated_test(
             root.path(),
             "execution::supervise::tests::signal_report_child",
@@ -553,7 +554,6 @@ async fn a_signal_reaches_the_daemon_before_it_stops_a_command_whose_plan_report
         .output(),
     )
     .await
-    .expect("isolated signal report test stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
 }

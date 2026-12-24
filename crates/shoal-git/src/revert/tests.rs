@@ -1,17 +1,18 @@
 use super::*;
 use crate::test_support::{git, isolated_test, printed, repository};
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
 use shoal_refs::CommitId;
 use std::fs;
 
 #[tokio::test]
 async fn reverts_run_without_the_users_git_configuration() {
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(300),
+    let output = guard_within(
+        5 * HANG_LIMIT,
+        "the isolated revert cases",
         isolated_test(root.path(), "revert::tests::revert_cases").output(),
     )
     .await
-    .expect("the revert cases stalled")
     .unwrap();
     assert!(output.status.success(), "{}", printed(&output));
     let stdout = String::from_utf8_lossy(&output.stdout);

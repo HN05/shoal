@@ -1,4 +1,4 @@
-use std::time::Duration;
+use shoal_core::test_support::stalls::guard;
 
 use shoal_daemon_base::operations::fake::{self, Fake};
 use shoal_protocol::protocol::operations::preparation::{
@@ -12,9 +12,6 @@ use crate::preparations::operation::{self, Preparing};
 use crate::preparations::record::PreparationState;
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
-
-/// A generous guard against a hang; no test waits this long when it passes.
-const HANG: Duration = Duration::from_secs(60);
 
 pub(in crate::preparations) async fn created(manager: &Fixture) -> Workspace {
     let repository = manager.repository("repo").await;
@@ -83,10 +80,10 @@ async fn worker(manager: &Fixture, operation: &str, number: u64) -> Fake {
             if let Some(worker) = fake::try_take(&id) {
                 return worker;
             }
-            changed.changed().await.unwrap();
+            guard("the next change", changed.changed()).await.unwrap();
         }
     };
-    (tokio::time::timeout(HANG, started).await).expect("the operation started no such worker")
+    guard("the operation's worker", started).await
 }
 
 async fn step(manager: &Fixture, worker: &Fake, event: PreparationEvent) -> PreparationAction {
@@ -96,8 +93,8 @@ async fn step(manager: &Fixture, worker: &Fake, event: PreparationEvent) -> Prep
 
 async fn ended(manager: &Fixture, operation: &str) -> Ended {
     let ended = manager.spaces.operations.ended(operation);
-    (tokio::time::timeout(HANG, ended).await)
-        .expect("the operation went on")
+    guard("the operation's end", ended)
+        .await
         .expect("the operation is kept")
 }
 

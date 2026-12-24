@@ -1,7 +1,8 @@
 use crate::connection::{self, Connector};
 use crate::operations::{Followed, Following};
 use crate::test_daemon::{Connect as _, start_workspace};
-use shoal_daemon::test_daemon::{HANG, TestDaemon, fake};
+use shoal_core::test_support::stalls::guard;
+use shoal_daemon::test_daemon::{TestDaemon, fake};
 use shoal_protocol::protocol::{
     ErrorCode, OperationMethod, RemoteError,
     operations::{Ended, Failure, OperationRef, OperationSpec, StartedWorkspace, WorkspaceStart},
@@ -12,7 +13,7 @@ async fn follow(app: &Connector, id: &str) -> Ended {
     let mut following = Following::open(app, OperationRef::here(id.into()), 0)
         .await
         .unwrap();
-    tokio::time::timeout(HANG, async {
+    guard("the operation's end", async {
         loop {
             if let Followed::Ended(ended) = following.next().await.unwrap() {
                 return ended;
@@ -20,7 +21,6 @@ async fn follow(app: &Connector, id: &str) -> Ended {
         }
     })
     .await
-    .unwrap()
 }
 
 #[tokio::test]

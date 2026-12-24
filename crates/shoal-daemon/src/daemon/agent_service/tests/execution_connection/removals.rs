@@ -1,5 +1,5 @@
 //! The end of an agent whose space's removal stopped it.
-use super::{RunningAgent, bounded, read, running_agent_in};
+use super::{RunningAgent, read, running_agent_in};
 use crate::daemon::lifecycle::Removal;
 use crate::daemon::notifications::AlertKind;
 use crate::daemon::test_support::{manager, repository};
@@ -8,6 +8,7 @@ use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
 use crate::model::HoldPlacer;
 use crate::protocol::{self, Control, ExecutionEvent};
 use crate::removal::{InspectionPolicy, NOTHING};
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::alerts::Alert;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
@@ -106,8 +107,11 @@ async fn dies_of_the_stop<T>(
         read(&mut reviewer.wrapper_side).await,
         Control::Finished { .. }
     ));
-    bounded(reviewer.executing).await.unwrap().unwrap();
-    bounded(removing).await.unwrap().unwrap();
+    guard("the reviewer's execution", reviewer.executing)
+        .await
+        .unwrap()
+        .unwrap();
+    guard("the removal", removing).await.unwrap().unwrap();
 }
 
 fn exits(alerts: &[Alert]) -> usize {
@@ -153,9 +157,12 @@ async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
         .release_hold(&*manager, &parent_selector, hold.name, HoldPlacer::User)
         .await
         .unwrap();
-    bounded(manager.spaces.sweep_completed(&*manager))
-        .await
-        .unwrap();
+    guard(
+        "the completed spaces' sweep",
+        manager.spaces.sweep_completed(&*manager),
+    )
+    .await
+    .unwrap();
     assert!(!parent.path.exists());
     let alerts = manager.notifications.list(true, 100).await.unwrap();
     assert_eq!(exits(&alerts), 0, "{alerts:?}");

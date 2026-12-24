@@ -7,6 +7,7 @@ use crate::daemon::test_support::overload::restart;
 use crate::model::{AgentRestart, ExecutionPlan, Workspace};
 use shoal_agents::control::ProtectionExt as _;
 use shoal_agents::restarts::steps::RestartState;
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 
 /// The change the restart makes to the agent's permissions.
@@ -77,12 +78,14 @@ async fn restarting(
         }
     });
     let mut stop = started.stop;
-    bounded(stop.wait_for(|stopping| *stopping)).await.unwrap();
+    guard("the stop", stop.wait_for(|stopping| *stopping))
+        .await
+        .unwrap();
     // The first daemon can still write the claim release after the wrapper gets the stop.
     let released = manager
         .claims
         .released(ClaimKind::RestartDecision, workspace.id.as_str());
-    bounded(released).await.unwrap();
+    guard("the release", released).await.unwrap();
     (workspace, started.plan, requested)
 }
 

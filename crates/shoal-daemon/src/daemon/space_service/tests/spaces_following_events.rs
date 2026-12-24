@@ -1,4 +1,5 @@
-use std::{fs, io::Write as _, path::PathBuf, sync::Arc, time::Duration};
+use shoal_core::test_support::stalls::guard;
+use std::{fs, io::Write as _, path::PathBuf, sync::Arc};
 
 use agent_sessions::{Body as EventBody, EventKind, Page};
 use shoal_protocol::{
@@ -10,9 +11,6 @@ use shoal_spaces::spaces::following::bodies::BodyAt;
 use tokio::net::UnixStream;
 
 use crate::daemon::Manager;
-
-/// A generous guard against a hang, never the behaviour under test.
-const HANG: Duration = Duration::from_secs(60);
 
 /// A line of Claude Code's transcript: the user's message `text`.
 fn message(text: &str) -> String {
@@ -64,10 +62,7 @@ async fn follow(manager: &Arc<Manager>, space: &SpaceSelector) -> Responses<Unix
 }
 
 async fn next(responses: &mut Responses<UnixStream>) -> Body {
-    let response: Response = tokio::time::timeout(HANG, responses.next())
-        .await
-        .unwrap()
-        .unwrap();
+    let response: Response = guard("the next response", responses.next()).await.unwrap();
     response.body
 }
 

@@ -8,6 +8,7 @@ use crate::{
     },
     protocol::{AlertMethod, AlertTarget, AlertsFor},
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
@@ -715,13 +716,12 @@ async fn an_attached_send_waits_for_the_files_gate() {
         }
     });
     // The holder, this test and the waiting send.
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    guard("the send at the files gate", async {
         while std::sync::Arc::strong_count(&gate) < 3 {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .expect("the send reaches the gate");
+    .await;
     assert!(
         manager
             .agents
@@ -788,13 +788,12 @@ async fn a_send_waiting_through_removal_leaves_no_files() {
         }
     });
     // The holder, this test, the send and the removal deleting files.
-    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+    guard("the send and the removal at the gate", async {
         while std::sync::Arc::strong_count(&gate) < 4 {
             tokio::task::yield_now().await;
         }
     })
-    .await
-    .expect("the send and the removal reach the gate");
+    .await;
     drop(held);
     assert!(removal.await.unwrap().unwrap().removed);
     assert!(send.await.unwrap().is_err());
