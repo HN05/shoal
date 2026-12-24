@@ -400,6 +400,9 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.review.cancel("review3")` | `shoal.rpc.reviews.cancel(review="review3")` |
 | `shoal.review.publish(no_sync=True)` | `shoal.rpc.reviews.publish(sync=False)` |
 | `shoal.review.vouch("s12/review3")` | `shoal.rpc.reviews.vouch("s12/review3")` |
+| `shoal.review.request(pr="12")` | `shoal.rpc.reviews.request(pr="pr12")` |
+| `shoal.pr.open(title=t, label=["type/bug"])` | `shoal.rpc.prs.open(title=t, labels=["type/bug"])` |
+| `shoal.pr.revert("12", draft=True)` | `shoal.rpc.prs.revert(pr="pr12", draft=True)` |
 | `shoal.files(path=True)` | `shoal.rpc.files.list(local_copies=True)` |
 | `shoal.files.add("chart.png", space="s3")` | `shoal.rpc.files.add(files=[NewFile(path="chart.png")], space="s3")` |
 | `shoal.files.add(from_="s3", space="s5")` | `shoal.rpc.files.add_from("s3", space="s5")` |
