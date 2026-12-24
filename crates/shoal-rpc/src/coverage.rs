@@ -206,7 +206,7 @@ coverage! {
         Commands => Planned,
         Report => Planned,
         ConfigFiles => Planned,
-        Demos => Planned,
+        Demos => Exposed(&["shoal/demos/configured"]),
         InstalledAgents => Planned,
     }
     Diff(DiffMethod) {
@@ -367,11 +367,11 @@ coverage! {
         ReadSpaceSection => Excluded(DAEMONS),
     }
     Demo(DemoMethod) {
-        ListDemos => Planned,
-        ReadDemoScreen => Planned,
-        SendDemoKeys => Planned,
-        StopDemos => Planned,
-        StartDemo => Planned,
+        ListDemos => Exposed(&["shoal/demos/list"]),
+        ReadDemoScreen => Exposed(&["shoal/demos/screen"]),
+        SendDemoKeys => Exposed(&["shoal/demos/send_keys"]),
+        StopDemos => Exposed(&["shoal/demos/stop"]),
+        StartDemo => Exposed(&["shoal/demos/start"]),
         RecordDemoPlace => Excluded(TERMINALS),
         FailDemoStart => Excluded(WORKERS),
         OpenDemoStream => Excluded(TERMINALS),

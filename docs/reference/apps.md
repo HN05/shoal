@@ -159,6 +159,17 @@ the call goes through once `source` names one. Where the source holds a
 skill of the added one's name, the outcome shows the diff and an `accept`
 digest. Pass that digest back as `accept` to replace the skill.
 
+### Demos
+
+`shoal/demos/configured` lists the [demos](demos.md) a workspace's config
+names, and `shoal/demos/list` the running ones. Start one with
+`shoal/demos/start`, which returns once it runs. A start that waits for a
+simulator fails with `busy` unless `queue` keeps its place. A terminal
+demo started this way opens where `terminal.default_host` names. Read a
+terminal demo's screen with `shoal/demos/screen`, type into it with
+`shoal/demos/send_keys` and stop demos with `shoal/demos/stop`. Open a
+demo for the user with `shoal demo open`.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

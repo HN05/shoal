@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod approvals;
 pub mod assignments;
 pub mod ci;
+pub mod demos;
 pub mod edits;
 pub mod files;
 pub mod forge;
@@ -153,6 +154,12 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<skills::List>();
     visit.method::<skills::Add>();
     visit.method::<skills::Remove>();
+    visit.method::<demos::List>();
+    visit.method::<demos::Configured>();
+    visit.method::<demos::StartDemo>();
+    visit.method::<demos::ReadScreen>();
+    visit.method::<demos::SendKeys>();
+    visit.method::<demos::Stop>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

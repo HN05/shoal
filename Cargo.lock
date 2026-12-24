@@ -5775,6 +5775,7 @@ dependencies = [
  "shoal-selectors",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

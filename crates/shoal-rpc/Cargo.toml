@@ -23,6 +23,7 @@ shoal-protocol.workspace = true
 shoal-refs.workspace = true
 shoal-selectors.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync"] }
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 jsonschema.workspace = true

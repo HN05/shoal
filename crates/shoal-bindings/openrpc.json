@@ -3270,6 +3270,54 @@
         ],
         "type": "object"
       },
+      "Demo": {
+        "additionalProperties": false,
+        "properties": {
+          "cmd": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "open": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "preset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              }
+            ]
+          },
+          "scheme": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Scheme"
+              }
+            ]
+          },
+          "viewer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ViewerSetting"
+              }
+            ]
+          }
+        },
+        "required": [
+          "cmd"
+        ],
+        "type": "object"
+      },
       "DemoEvent": {
         "properties": {
           "name": {
@@ -7664,6 +7712,15 @@
           "approval",
           "post",
           "review"
+        ],
+        "type": "string"
+      },
+      "Kind2": {
+        "enum": [
+          "terminal",
+          "server",
+          "web",
+          "simulator"
         ],
         "type": "string"
       },
@@ -12710,6 +12767,125 @@
         ],
         "type": "string"
       },
+      "Running": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "environment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "execution_id": {
+            "$ref": "#/components/schemas/ExecutionId"
+          },
+          "group": {
+            "type": "string"
+          },
+          "has_run": {
+            "type": "boolean"
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostName"
+          },
+          "id": {
+            "description": "Unique to one start, so the starting CLI finds its own record.",
+            "type": "string"
+          },
+          "instance": {
+            "description": "What tells the place apart from a later one under the same ID, for a\nhost that reuses IDs.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind2"
+          },
+          "machine": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Machine"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "nested": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              }
+            ]
+          },
+          "open": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "string"
+          },
+          "preset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              }
+            ]
+          },
+          "scheme": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Scheme"
+              }
+            ]
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "url": {
+            "type": "string"
+          },
+          "viewer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Viewer"
+              }
+            ]
+          },
+          "viewer_command": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "workspace",
+          "execution_id",
+          "started_at",
+          "has_run",
+          "kind",
+          "id",
+          "name",
+          "host"
+        ],
+        "type": "object"
+      },
       "RunningAgent": {
         "properties": {
           "agent": {
@@ -12805,8 +12981,30 @@
         ],
         "type": "object"
       },
+      "Scheme": {
+        "enum": [
+          "http",
+          "https"
+        ],
+        "type": "string"
+      },
       "Scope": {
         "type": "string"
+      },
+      "Screen": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "screen": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "screen"
+        ],
+        "type": "object"
       },
       "SecretApproval": {
         "enum": [
@@ -15797,6 +15995,39 @@
           "request_changes"
         ],
         "type": "string"
+      },
+      "Viewer": {
+        "properties": {
+          "port": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "type": "object"
+      },
+      "ViewerSetting": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
       },
       "WaitingJob": {
         "properties": {
@@ -24376,6 +24607,369 @@
         }
       },
       "x-shoal-target": "name"
+    },
+    {
+      "description": "The running demos of the workspace `space`, else of the client's, else\nof every workspace.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Running"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::demos::running",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The demos the workspace's config names, by name.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/configured",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/Demo"
+          },
+          "type": "object"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::demos",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Start the configured demo `name`, or `command` as the demo `name`, in\nplace of the running demo of that name. Without a name, the only\nconfigured demo starts, or `command` as `demo`. `preset`, `scheme`,\n`opener` and `ports` replace what the config sets. A start that waits\nfor a simulator fails with `busy`, unless `queue` keeps its place, and\none that waits for approval with `approval_pending`. A terminal demo\nopens where `terminal.default_host` names.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/start",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "command",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "opener",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "ports",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "preset",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "queue",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "scheme",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Scheme"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Running"
+        }
+      },
+      "x-shoal-client": "shoal_client::demos::start",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The last `lines` lines of the terminal screen of the running demo\n`name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/screen",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "lines",
+          "required": false,
+          "schema": {
+            "default": 50,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Screen"
+        }
+      },
+      "x-shoal-client": "shoal_client::demos::screen",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Type `keys` into the terminal of the running demo `name`, as\n`shoal demo send` takes them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/send_keys",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "keys",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::demos::send_keys",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Stop the running demo `name`, or every running demo without one.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/demos/stop",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::demos::stop",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",
