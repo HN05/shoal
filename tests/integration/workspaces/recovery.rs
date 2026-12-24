@@ -1060,30 +1060,42 @@ fn manual_removal_stops_recorded_orphans_before_releasing_resources() {
 #[test]
 fn reconcile_all_reports_each_workspace_independently() {
     let fixture = Fixture::new();
-    let healthy = fixture.add("healthy");
-    let missing = fixture.add("missing");
-    fs::remove_dir_all(missing["path"].as_str().unwrap()).unwrap();
+    fixture.add("healthy");
+    let moved = fixture.add("moved");
+    // The daemon's cleanup removes a deleted worktree on its own, so a moved
+    // one, which it keeps, is the broken workspace the repair must find.
+    git(
+        &fixture.repo,
+        &[
+            "worktree",
+            "move",
+            moved["path"].as_str().unwrap(),
+            fixture.root.path().join("elsewhere").to_str().unwrap(),
+        ],
+    );
     let reports = recovery_report(&fixture, &["--all", "--repair"]);
-    let log = fixture.run(&["--json", "log", missing["id"].as_str().unwrap()]);
-    let log = String::from_utf8_lossy(&log.stdout);
-    let reports = reports.as_array().unwrap();
-    let report = |id: &Value| (reports.iter()).find(|report| report["workspace"]["id"] == *id);
-    let healthy = report(&healthy["id"]).unwrap_or_else(|| panic!("{reports:?}"));
-    assert_eq!(healthy["workspace"]["state"], "ready", "{reports:?}");
-    // The daemon's deleted-worktree cleanup may remove the workspace first.
-    // The repair then reports that removal instead of failing the workspace,
-    // or no longer lists it.
-    let Some(missing_report) = report(&missing["id"]) else {
-        assert_eq!(reports.len(), 1, "{reports:?}\n{log}");
-        let status = fixture.run(&["status", missing["id"].as_str().unwrap()]);
-        assert!(names_a_removal(&printed(&status).to_string()), "{log}");
-        return;
+    let outcomes: Vec<_> = reports
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|report| {
+            (
+                report["workspace"]["name"].clone(),
+                report["directory"].clone(),
+                report["workspace"]["state"].clone(),
+            )
+        })
+        .collect();
+    let outcome = |name: &str, directory: &str, state: &str| -> (Value, Value, Value) {
+        (name.into(), directory.into(), state.into())
     };
-    assert_eq!(reports.len(), 2, "{reports:?}\n{log}");
-    let failed = missing_report["workspace"]["state"] == "failed";
-    assert!(
-        failed || names_a_removal(&missing_report["issues"].to_string()),
-        "{reports:?}\n{log}"
+    assert_eq!(
+        outcomes,
+        [
+            outcome("healthy", "valid", "ready"),
+            outcome("moved", "moved", "failed"),
+        ],
+        "{reports}"
     );
 }
 

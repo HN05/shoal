@@ -145,3 +145,52 @@ fn repair_clears_an_execution_without_launch_identity_only_once_acknowledged() {
     assert!(!clearable(false, &gone(false), repair));
     assert!(clearable(false, &gone(false), acknowledged));
 }
+
+#[tokio::test]
+async fn repair_of_all_fails_only_the_workspace_whose_directory_is_gone() -> Result<()> {
+    let manager = Fixture::new().await;
+    let path = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(path.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    manager
+        .create_workspace(&repo.id, "healthy".into(), None, None, None)
+        .await?;
+    let missing = manager
+        .create_workspace(&repo.id, "missing".into(), None, None, None)
+        .await?;
+    std::fs::remove_dir_all(&missing.path)?;
+
+    let repair = ReconcileOptions {
+        repair: true,
+        ..Default::default()
+    };
+    let reports = manager
+        .spaces
+        .reconcile_workspaces(&*manager, None, repair)
+        .await?;
+
+    let outcomes: Vec<_> = reports
+        .iter()
+        .map(|report| {
+            (
+                report.workspace.name.as_str(),
+                &report.directory,
+                report.workspace.state,
+            )
+        })
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            ("healthy", &DirectoryState::Valid, WorkspaceState::Ready),
+            ("missing", &DirectoryState::Missing, WorkspaceState::Failed),
+        ]
+    );
+    assert!(
+        reports[1].issues[0].contains("The workspace directory is missing"),
+        "{:?}",
+        reports[1].issues
+    );
+    Ok(())
+}
