@@ -179,7 +179,10 @@ takes a size in `B`, `KiB`, `MiB`, `GiB` or `TiB`, a percentage of RAM, or
 `"none"`, under which work may use the whole machine. On Linux the kernel
 enforces it, and where the file leaves it out, `load` sets it: 60% of RAM
 under `light`, 75% under `balanced` and 85% under `full`. Elsewhere only
-[memory protection](#overload) enforces it, and it has no default. See
+[memory protection](#overload) enforces it, and it has no default.
+Protection reads the work's memory, swap included, against the limit with the
+memory levels. Past the stop level the work stops at once, unless the
+[overrun's margin](#overload) holds back the stop. See
 [the daemon's status](../../../../../../docs/reference/daemon.md#daemon-status) for the
 limit in effect.
 
@@ -278,7 +281,13 @@ free swap on disk holds that reserve instead, up to what is free. Under
 
 `load` also sets how far memory may run past admission's plan before
 protection pauses or stops work, and for how long: the overrun's margin. A run
-predicted to free enough within it is left to end. Under `light` there is
+predicted to free enough within it is left to end. A run with no predicted
+end, or one past it, holds back no stop, except where the kernel throttles
+Shoal's work at `memory_limit`, the machine swaps without zram, and only that
+work passed its stop level. What the work holds past the limit then goes to
+swap rather than RAM, so it may fill the margin's bytes for as long as full
+stall stays below its stop level, without the margin's time. It keeps as much
+swap on disk free as the stop level keeps free of the limit. Under `light` there is
 none. Under `balanced` it is half the free swap on disk for two minutes, and
 under `full` all of it for ten. Zram holds its pages in RAM, so it gives
 none, and neither does a machine without swap on disk. `overrun_gib` and

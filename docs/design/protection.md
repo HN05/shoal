@@ -26,7 +26,13 @@ Zram consumes RAM itself, so it provides no such allowance.
 
 The [overrun policy](../../crates/shoal-schedule/src/overrun.rs) can wait
 within both a byte and a time budget while work sheds memory or predicted
-completions cover the shortfall. Hold admission meanwhile. Once waiting
+completions cover the shortfall. Where only work the kernel throttles at its
+limit overruns, and no zram takes swapped pages into RAM first, the excess
+goes to swap rather than RAM. The machine is then safe without a prediction,
+and time adds no risk: wait while swap fills less than the byte budget and
+stall stays low. Keep the stop level's share of the limit free in swap, so
+the slice and the rest of the machine never meet a full swap. A long build near its limit would otherwise be stopped and
+rerun into the same usage. Hold admission meanwhile. Once waiting
 is unsafe, compare eligible runs at the same point in stop order. Prefer
 the least lost work that frees enough. If none suffices, free the most.
 Resample after acting because predicted savings can be wrong.

@@ -354,6 +354,7 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         },
         in_use: Some(3_000),
         stall: None,
+        throttled: false,
     };
     assert_eq!(reading(3_000, Some(work)).outside_work(), Some(4_000));
     // A work reading past the machine's, as a process tree's sum can be,
@@ -368,8 +369,17 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         },
         in_use: None,
         stall: None,
+        throttled: false,
     };
     assert_eq!(reading(3_000, Some(footprint)).outside_work(), None);
     let unread = Some(WorkMemory::Unread);
     assert_eq!(reading(3_000, unread).outside_work(), None);
+}
+
+#[test]
+fn zram_beside_disk_swap_counts_as_zram() {
+    assert!(lists_zram(&swaps(0)));
+    let disk = format!("{SWAPS_HEADER}/swapfile file 10000 0 -2\n");
+    assert!(!lists_zram(&disk));
+    assert!(!lists_zram(SWAPS_HEADER));
 }

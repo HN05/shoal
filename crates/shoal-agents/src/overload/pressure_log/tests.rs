@@ -64,6 +64,7 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
             },
             in_use: Some(400),
             stall: None,
+            throttled: false,
         }),
         pressure: STALLED,
         native: None,

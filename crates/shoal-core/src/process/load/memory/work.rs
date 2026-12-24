@@ -39,6 +39,10 @@ pub(super) struct Read {
     pub(super) memory: Memory,
     pub(super) in_use: Option<u64>,
     pub(super) stall: Option<Stall>,
+    /// Whether the kernel throttles all of the work at its limit, pushing
+    /// what the work holds past it to swap: the work slice caps it there
+    /// and none of it runs outside the slice.
+    pub(super) throttled: bool,
 }
 
 /// What the work uses: its working set, which its limit counts, and the
@@ -61,7 +65,15 @@ impl WorkLimit {
             memory: self.within(slice).against(working_set),
             in_use: used.in_use,
             stall,
+            throttled: self.throttled(slice),
         })
+    }
+
+    /// Whether `slice`, the work slice's reading where it exists, throttles
+    /// at or below the limit, with no sampled work outside it.
+    fn throttled(self, slice: Option<Slice>) -> bool {
+        let outside = self.sampled.map_or(0, |sampled| sampled.outside_slice);
+        slice.is_some_and(|slice| slice.throttled_above <= self.limit) && outside == 0
     }
 
     /// The limit, lowered to where the kernel throttles `slice`, the work

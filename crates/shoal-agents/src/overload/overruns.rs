@@ -1,18 +1,19 @@
 //! Follow each memory overrun past its stop level: ride it out while the
 //! machine's margin lasts and the running work is predicted to free enough
-//! within it, and keep a record of it, with how swap and stall responded, so
-//! a later change can learn the margin from them. `docs/design/protection.md`
+//! within it, or only throttled work overruns, and keep a record of it,
+//! with how swap and stall responded, so a later change can learn the
+//! margin from them. `docs/design/protection.md`
 //! gives the rule under Overruns.
 use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_protocol::pressure::Percent;
+use shoal_protocol::pressure::{Measured, Percent, PressureReading};
 use shoal_schedule::overrun::Margin;
 use shoal_store::{Key, Write};
 use tokio::time::Instant;
 
-use crate::process::load::MemoryReading;
+use crate::process::load::{MemoryReading, WorkMemory};
 use crate::time::UnixTime;
 
 /// How long the store keeps an overrun's record.
@@ -134,6 +135,9 @@ shoal_states::states! {
 pub(crate) struct Sample {
     /// Whether memory in use passed its stop level.
     pub(crate) past_stop: bool,
+    /// Where only Shoal's work passed it, and the kernel throttles that
+    /// work at its limit, what a ride keeps of swap.
+    pub(crate) throttled: Option<Throttled>,
     /// Whether full stall passed its stop level, held or not.
     pub(crate) stalled: bool,
     /// How far, in bytes, memory runs past admission's plan.
@@ -144,29 +148,51 @@ pub(crate) struct Sample {
     pub(crate) swap_used: Option<u64>,
 }
 
+/// An overrun of work the kernel throttles at its limit. What the work
+/// holds past the limit goes to swap, not RAM, so it rides out the margin's
+/// bytes without a predicted end or the margin's time, while stall stays
+/// below its stop level and swap keeps room for the slice and the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Throttled {
+    /// The bytes of swap on disk the ride keeps free: the share of the
+    /// limit that the stop level keeps free below it.
+    pub(crate) keeps_free: u64,
+}
+
 impl Sample {
     /// What `reading` tells an overrun, where admission plans memory up to
-    /// `warning_percent` of it in use.
-    pub(super) fn of(reading: &MemoryReading, warning_percent: u8) -> Self {
+    /// `warning_percent` of it in use, and stops work past `stop_percent`.
+    pub(super) fn of(reading: &MemoryReading, warning_percent: u8, stop_percent: u8) -> Self {
         let pressure = reading.pressure;
-        let work = match reading.work {
-            Some(crate::process::load::WorkMemory::Read { memory, stall, .. }) => {
-                Some((memory, stall))
-            }
-            _ => None,
+        let (work, throttled) = match reading.work {
+            Some(WorkMemory::Read {
+                memory,
+                stall,
+                throttled,
+                ..
+            }) => (Some((memory, stall)), throttled.then_some(memory.total)),
+            _ => (None, None),
         };
+        let work_alone = matches!(
+            pressure.critical,
+            Some(PressureReading::InUse {
+                of: Measured::Work,
+                ..
+            })
+        );
         let readings = std::iter::once((reading.memory, reading.stall)).chain(work);
         let (over, stall) = readings.fold((0u64, None), |(over, stall), (memory, read)| {
-            let planned = u128::from(memory.total) * u128::from(warning_percent) / 100;
-            let past = u128::from(memory.used()).saturating_sub(planned);
+            let past = memory
+                .used()
+                .saturating_sub(share(memory.total, warning_percent));
             let full = read.map(|read| read.full_avg10);
-            (
-                over.max(u64::try_from(past).unwrap_or(u64::MAX)),
-                higher(stall, full),
-            )
+            (over.max(past), higher(stall, full))
         });
         Self {
             past_stop: pressure.critical.is_some(),
+            throttled: throttled.filter(|_| work_alone).map(|limit| Throttled {
+                keeps_free: share(limit, 100u8.saturating_sub(stop_percent)),
+            }),
             stalled: pressure.stalled.is_some(),
             over,
             stall,
@@ -305,15 +331,22 @@ impl Overrun {
             Some(RideEnd::NoMargin)
         } else if sample.stalled {
             Some(RideEnd::Stall)
-        } else if left.bytes == 0 {
+        } else if left.bytes == 0 || self.swap_short(sample) {
             Some(RideEnd::Swap)
-        } else if left.lasts.is_zero() {
+        } else if left.lasts.is_zero() && sample.throttled.is_none() {
             Some(RideEnd::Time)
-        } else if !rides(left, sample.over) {
+        } else if sample.throttled.is_none() && !rides(left, sample.over) {
             Some(RideEnd::Unpredicted)
         } else {
             None
         }
+    }
+
+    /// Whether a throttled `sample` finds no more swap on disk free than
+    /// its ride keeps.
+    fn swap_short(&self, sample: &Sample) -> bool {
+        let free = self.swap_free.saturating_sub(self.swap_filled);
+        (sample.throttled).is_some_and(|throttled| free <= throttled.keeps_free)
     }
 
     /// The margin left at `now`, after `sample`: what swap has yet to fill
@@ -356,6 +389,12 @@ pub(crate) fn margin(machine: &crate::config::machine::Machine, swap_free: u64) 
         bytes: margin.bytes,
         lasts: margin.lasts,
     }
+}
+
+/// `percent` of `bytes`.
+fn share(bytes: u64, percent: u8) -> u64 {
+    let share = u128::from(bytes) * u128::from(percent) / 100;
+    u64::try_from(share).unwrap_or(u64::MAX)
 }
 
 fn higher(one: Option<f64>, other: Option<f64>) -> Option<f64> {

@@ -30,7 +30,7 @@ fn stall(some_avg60: f64, full_avg10: f64) -> Option<load::Stall> {
 
 fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
     let total = 100 * GIB;
-    MemoryRead::Read(load::MemoryReading {
+    MemoryRead::Read(Box::new(load::MemoryReading {
         memory: load::Memory {
             total,
             available: total - used_percent * GIB,
@@ -46,7 +46,7 @@ fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
             safe: false,
         },
         native: None,
-    })
+    }))
 }
 
 #[test]
@@ -139,6 +139,7 @@ fn the_work_under_its_limit_counts_where_it_uses_more() {
         },
         in_use: Some(9 * GIB),
         stall: None,
+        throttled: false,
     });
     let held = machine_hold(
         &sample(MemoryState::Critical, Some(u64::MAX)),

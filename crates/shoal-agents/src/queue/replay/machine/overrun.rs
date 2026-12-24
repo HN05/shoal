@@ -44,10 +44,12 @@ impl Machine {
     /// Follow memory past its critical level as the daemon's overload
     /// monitor does, which rides an overrun out while its margin lasts and
     /// the running work frees what runs past the plan within it. Swap on
-    /// disk serves as its only reading of swap, and memory never stalls.
+    /// disk serves as its only reading of swap, memory never stalls, and no
+    /// slice throttles the work.
     pub(super) fn follow_overrun(&mut self) -> Overrunning {
         let sample = Sample {
             past_stop: self.in_use() > self.memory.critical,
+            throttled: None,
             stalled: false,
             over: self.over_plan(),
             stall: None,

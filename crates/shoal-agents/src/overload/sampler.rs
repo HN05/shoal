@@ -232,8 +232,10 @@ impl Sampler {
             self.pressure_log.observe(now, reading, swap_in);
         }
         self.follow_outside(readings.at, readings.memory.as_ref());
-        let sample = (readings.memory.as_ref())
-            .map(|reading| Sample::of(reading, settings.warning.memory_used_percent));
+        let sample = (readings.memory.as_ref()).map(|reading| {
+            let warning = settings.warning.memory_used_percent;
+            Sample::of(reading, warning, settings.memory.used_percent)
+        });
         let native = readings
             .memory
             .is_some_and(|reading| reading.native.is_some());

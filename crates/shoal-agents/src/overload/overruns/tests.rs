@@ -14,6 +14,7 @@ fn margin(gib: u64, seconds: u64) -> Margin {
 fn past(gib: u64, swap: u64) -> Sample {
     Sample {
         past_stop: true,
+        throttled: None,
         stalled: false,
         over: gib * GIB,
         stall: Some(1.0),
@@ -187,8 +188,121 @@ fn a_sample_reads_how_far_memory_runs_past_the_plan() {
         native: None,
     };
 
-    let sample = Sample::of(&reading, 85);
+    let sample = Sample::of(&reading, 85, 95);
 
     assert_eq!(sample.over, 5 * GIB);
     assert_eq!(sample.swap_used, Some(2 * GIB));
+}
+
+#[test]
+fn throttled_work_rides_out_the_margins_bytes_without_a_predicted_end_or_its_time() {
+    let throttled = |swap| Sample {
+        throttled: Some(Throttled { keeps_free: GIB }),
+        ..past(2, swap)
+    };
+    let rides = |following: &mut Following, after, sample| {
+        following
+            .follow(after, sample, margin(4, 120), false)
+            .riding
+    };
+
+    let mut following = Following::new();
+    assert!(rides(&mut following, 0, throttled(1)));
+    assert!(rides(&mut following, 1800, throttled(4)));
+    assert!(
+        !rides(&mut following, 2, throttled(5)),
+        "swap filled the bytes"
+    );
+
+    let mut following = Following::new();
+    assert!(rides(&mut following, 0, throttled(1)));
+    let stalled = Sample {
+        stalled: true,
+        ..throttled(1)
+    };
+    assert!(!rides(&mut following, 2, stalled));
+
+    let mut following = Following::new();
+    assert!(rides(&mut following, 0, throttled(1)));
+    assert!(
+        !rides(&mut following, 2, past(2, 1)),
+        "the machine overruns too"
+    );
+
+    let mut following = Following::new();
+    let none = following.follow(0, throttled(1), Margin::NONE, false);
+    assert!(!none.riding);
+}
+
+#[test]
+fn a_sample_is_throttled_only_where_the_throttled_work_alone_passed_its_stop_level() {
+    use crate::process::load::{Memory, MemoryPressure, WorkMemory};
+    let in_use = |of| PressureReading::InUse {
+        of,
+        value: Percent::try_from(96.0).unwrap(),
+        threshold: 95,
+    };
+    let reading = |critical, throttled| MemoryReading {
+        memory: Memory {
+            total: 100 * GIB,
+            available: 10 * GIB,
+        },
+        swap: None,
+        stall: None,
+        swap_ins: None,
+        work: Some(WorkMemory::Read {
+            memory: Memory {
+                total: 50 * GIB,
+                available: 2 * GIB,
+            },
+            in_use: Some(48 * GIB),
+            stall: None,
+            throttled,
+        }),
+        pressure: MemoryPressure {
+            critical,
+            stalled: None,
+            warning: true,
+            safe: false,
+        },
+        native: None,
+    };
+
+    let sample = |critical, throttled| Sample::of(&reading(critical, throttled), 85, 95).throttled;
+    // The stop level keeps 5% of the work's 50 GiB limit free.
+    let keeps_free = 50 * GIB * 5 / 100;
+    assert_eq!(
+        sample(Some(in_use(Measured::Work)), true),
+        Some(Throttled { keeps_free })
+    );
+    assert_eq!(sample(Some(in_use(Measured::Work)), false), None);
+    assert_eq!(sample(Some(in_use(Measured::Machine)), true), None);
+    assert_eq!(sample(None, true), None);
+}
+
+#[test]
+fn a_throttled_ride_keeps_swap_free_where_its_margin_takes_all_of_it() {
+    // The margin takes all 8 GiB of swap on disk free as the overrun began.
+    let throttled = |swap| Sample {
+        throttled: Some(Throttled { keeps_free: GIB }),
+        ..past(2, swap)
+    };
+    let mut following = Following::new();
+
+    assert!(
+        following
+            .follow(0, throttled(1), margin(8, 120), false)
+            .riding
+    );
+    assert!(
+        following
+            .follow(2, throttled(7), margin(8, 120), false)
+            .riding
+    );
+    let short = following.follow(2, throttled(8), margin(8, 120), false);
+
+    assert!(!short.riding);
+    assert_eq!(short.left, Margin::NONE);
+    let ended = following.follow(2, Sample::default(), margin(8, 120), false);
+    assert_eq!(ended.ended.expect("the overrun ended").ride, RideEnd::Swap);
 }

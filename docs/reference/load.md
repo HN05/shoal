@@ -36,6 +36,15 @@ allows none, `balanced` allows half for two minutes and `full` allows all
 for ten minutes. Zram provides no allowance. Override the size or duration
 with `memory.overrun_gib` or `memory.overrun_minutes`.
 
+Shoal waits for builds predicted to end, or giving back jobserver tokens.
+A run without a predicted end, or past it, gets no allowance, except when
+only Shoal's work has passed its stop level against a
+[memory limit](#memory-limit) the kernel enforces, on a machine without zram.
+The kernel then moves what the work holds past the limit to swap, so the
+work keeps the allowance's size, whatever its duration, until swap fills it
+or full stall passes its stop level. It stops sooner where less free swap is
+left than the share of the limit that `memory.used_percent` keeps free.
+
 If the allowance runs out, full stall is too high or waiting cannot free
 enough, Shoal can pause or stop work. Among comparable builds it tries to
 free enough while losing the least work.
@@ -116,7 +125,11 @@ priority depends on BFQ or a delegated I/O controller.
 ### Memory limit
 
 On Linux `memory_limit` sets the work slice's throttling point. The hard
-cap is 5% higher. Use `"none"` to remove the default limit. Reload config
+cap is 5% higher. Past the throttling point the kernel moves the work's
+memory to swap. Protection counts that swap toward the limit, and past its
+stop level gives the work the [overrun allowance](#overruns). Work running
+outside the slice, such as in a container, or beside zram gets the allowance
+only for predicted ends. Use `"none"` to remove the default limit. Reload config
 to apply a change. Admission and protection check both host and work
 pressure. If a required reading fails, starts can wait even when the
 host has free memory. See [memory accounting](../design/protection.md#work-usage).

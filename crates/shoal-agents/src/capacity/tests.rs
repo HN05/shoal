@@ -474,6 +474,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
         },
         in_use: Some(gib(6)),
         stall: None,
+        throttled: false,
     };
     assert_eq!(
         reading_room(&reading(Some(roomy)), &settings, outside),
@@ -490,6 +491,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
                 memory: work,
                 in_use: Some(gib(6)),
                 stall: None,
+                throttled: false,
             })),
             &settings,
             outside,
@@ -522,7 +524,9 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
             pressure,
             native: None,
         };
-        MemoryRead::Read(reading).cap(&settings).memory(u64::MAX)
+        MemoryRead::Read(Box::new(reading))
+            .cap(&settings)
+            .memory(u64::MAX)
     };
     let warning = u64::from(settings.warning.memory_used_percent);
     assert_eq!(cap(None), 100 * GIB * warning / 100);
@@ -530,6 +534,7 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
         memory: memory(10),
         in_use: Some(9 * GIB),
         stall: None,
+        throttled: false,
     };
     assert_eq!(cap(Some(limited)), 10 * GIB * warning / 100);
     assert_eq!(MemoryRead::Off.cap(&settings), MachineCap::default());
@@ -696,6 +701,7 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
             },
             in_use: Some(30 * GIB),
             stall: None,
+            throttled: false,
         }),
         pressure: load::MemoryPressure {
             critical: None,
@@ -798,6 +804,7 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
         },
         in_use: Some(gib(30)),
         stall: None,
+        throttled: false,
     };
     let warning = gib(100) * u64::from(settings.warning.memory_used_percent) / 100;
     let beside = outside_room(&reading(Some(work)), &settings, gib(5));
@@ -940,6 +947,7 @@ fn lent_bytes_raise_the_room_only_where_the_machine_s_ram_binds() {
             memory: memory(available),
             in_use: None,
             stall: None,
+            throttled: false,
         }),
         pressure: load::MemoryPressure {
             critical: None,

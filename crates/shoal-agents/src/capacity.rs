@@ -636,7 +636,7 @@ pub enum MemoryRead {
     Off,
     /// The reading failed.
     Failed,
-    Read(load::MemoryReading),
+    Read(Box<load::MemoryReading>),
 }
 
 /// Read the memory `memory` reads, with the swap on disk that paused
@@ -650,7 +650,7 @@ pub fn read_memory(
         return MemoryRead::Off;
     }
     match memory.read_memory(&settings.memory_levels(), set_aside) {
-        Ok(reading) => MemoryRead::Read(reading),
+        Ok(reading) => MemoryRead::Read(Box::new(reading)),
         Err(_) => MemoryRead::Failed,
     }
 }

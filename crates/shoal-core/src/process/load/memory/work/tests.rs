@@ -75,3 +75,26 @@ fn work_outside_the_slice_counts_in_all_and_outside_it() {
         }
     );
 }
+
+#[test]
+fn only_a_slice_capped_at_the_limit_with_all_the_work_throttles_it() {
+    let work = |outside_slice| WorkLimit {
+        limit: 1000,
+        sampled: Some(SampledWork {
+            all: 500,
+            outside_slice,
+        }),
+    };
+    let slice = |throttled_above| Slice {
+        used: 500,
+        uncached: 400,
+        stall: None,
+        throttled_above,
+    };
+    assert!(work(0).throttled(Some(slice(1000))));
+    assert!(work(0).throttled(Some(slice(600))));
+    assert!(!work(0).throttled(Some(slice(1500))));
+    assert!(!work(0).throttled(Some(slice(u64::MAX))));
+    assert!(!work(0).throttled(None));
+    assert!(!work(100).throttled(Some(slice(1000))));
+}

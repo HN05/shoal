@@ -120,6 +120,10 @@ pub enum WorkMemory {
         /// whatever its limit; none without the slice, as on macOS.
         in_use: Option<u64>,
         stall: Option<Stall>,
+        /// Whether the kernel throttles all of the work at its limit, and
+        /// the machine swaps without zram, so what the work holds past the
+        /// limit goes to swap rather than RAM.
+        throttled: bool,
     },
     /// The work could not be read, as without a current usage sample.
     Unread,
@@ -142,17 +146,19 @@ pub fn memory(
         return Ok(machine);
     };
     Ok(match work.read(set_aside) {
-        Ok(work::Read {
-            memory: used,
-            in_use,
-            stall,
-        }) => MemoryReading {
+        Ok(read) => MemoryReading {
             work: Some(WorkMemory::Read {
-                memory: used,
-                in_use,
-                stall,
+                memory: read.memory,
+                in_use: read.in_use,
+                stall: read.stall,
+                throttled: read.throttled && !swaps_to_zram(),
             }),
-            pressure: (machine.pressure).or(pressure(used, stall, levels, Measured::Work)),
+            pressure: (machine.pressure).or(pressure(
+                read.memory,
+                read.stall,
+                levels,
+                Measured::Work,
+            )),
             ..machine
         },
         Err(_) => MemoryReading {
@@ -230,12 +236,33 @@ pub fn disk_swap_free() -> Result<u64> {
 /// a pause there frees no RAM that Shoal could count.
 #[cfg(any(target_os = "linux", test))]
 fn pausable_swap(text: &str) -> Result<u64> {
-    let names = text
-        .lines()
+    Ok(if lists_zram(text) {
+        0
+    } else {
+        disk_swap_free_in(text)?
+    })
+}
+
+/// Whether `/proc/swaps`'s `text` lists a zram device.
+#[cfg(any(target_os = "linux", test))]
+fn lists_zram(text: &str) -> bool {
+    text.lines()
         .skip(1)
-        .filter_map(|line| line.split_whitespace().next());
-    let zram = names.into_iter().any(is_zram);
-    Ok(if zram { 0 } else { disk_swap_free_in(text)? })
+        .filter_map(|line| line.split_whitespace().next())
+        .any(is_zram)
+}
+
+/// Whether the machine swaps to zram, which the kernel fills first and
+/// which keeps what it swaps in RAM; a failed reading counts as zram.
+#[cfg(target_os = "linux")]
+fn swaps_to_zram() -> bool {
+    read_swaps().map_or(true, |text| lists_zram(&text))
+}
+
+/// No slice throttles the work off Linux, so nothing reads this there.
+#[cfg(not(target_os = "linux"))]
+fn swaps_to_zram() -> bool {
+    false
 }
 
 #[cfg(not(target_os = "linux"))]
