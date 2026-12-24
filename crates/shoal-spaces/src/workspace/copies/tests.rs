@@ -792,3 +792,48 @@ async fn a_copy_of_a_workspace_still_preparing_stacks_where_its_source_does() {
     assert_eq!(base, api.worktree().map(|tree| tree.id.clone()));
     manager.store.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_pending_copy_of_a_stopping_workspace_waits_until_it_is_ready() {
+    let f = Fixture::new().await;
+    let spaces = &f.manager.spaces;
+    (spaces.set_state(&f.source.id, WorkspaceState::Stopping, None))
+        .await
+        .unwrap();
+    let source = CopySource {
+        workspace: SpaceSelector::id(&f.source.id),
+        checkpoint: None,
+    };
+    let pending = NewWorkspace {
+        pending: true,
+        ..Default::default()
+    };
+    let repository = (f.source.repository_id()).into();
+    let copy = (spaces.create_copy(&*f.manager, repository, &source, None, pending))
+        .await
+        .unwrap();
+    let waits = spaces.unready_copy_source(&copy.id).await.unwrap();
+    assert_eq!(waits, Some(f.source.name.clone()));
+
+    (spaces.set_state(&f.source.id, WorkspaceState::Ready, None))
+        .await
+        .unwrap();
+
+    assert_eq!(spaces.unready_copy_source(&copy.id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_copy_made_now_of_a_stopping_workspace_is_refused() {
+    let f = Fixture::new().await;
+    (f.manager.spaces)
+        .set_state(&f.source.id, WorkspaceState::Stopping, None)
+        .await
+        .unwrap();
+
+    let refused = f.copy(None, None).await.unwrap_err();
+
+    assert!(
+        format!("{refused:#}").contains("copy it once it is ready"),
+        "{refused:#}"
+    );
+}

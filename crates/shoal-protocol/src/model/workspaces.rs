@@ -196,7 +196,7 @@ pub enum PreparationWait {
     Base {
         space: String,
     },
-    /// The preparation of the workspace it copies.
+    /// The workspace it copies, while that prepares or stops.
     Copy {
         space: String,
     },
@@ -209,7 +209,7 @@ impl std::fmt::Display for PreparationWait {
         match self {
             Self::Blockers { blocked_by } => f.write_str(&blocked_by.join(", ")),
             Self::Base { space } => write!(f, "the branch of {space}"),
-            Self::Copy { space } => write!(f, "the preparation of {space}"),
+            Self::Copy { space } => write!(f, "{space} to be ready"),
             Self::Disk => f.write_str("disk space"),
             Self::Stopped => f.write_str("`shoal setup`"),
         }

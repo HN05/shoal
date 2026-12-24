@@ -56,6 +56,12 @@ enum FilesCheck {
     AtCreation,
 }
 
+/// Whether a workspace in `state` becomes ready on its own, so a pending
+/// copy of it waits for it rather than failing.
+fn becomes_ready(state: WorkspaceState) -> bool {
+    matches!(state, WorkspaceState::Preparing | WorkspaceState::Stopping)
+}
+
 enum SourceFiles {
     Worktree(PathBuf),
     Checkpoint {
@@ -136,15 +142,13 @@ impl Spaces {
     }
 
     /// A source that is gone or failed fails the copy's creation instead.
-    pub async fn unprepared_copy_source(&self, id: &SpaceId) -> Result<Option<SpaceName>> {
+    pub async fn unready_copy_source(&self, id: &SpaceId) -> Result<Option<SpaceName>> {
         let Some(source) = self.pending_copy_source(id).await? else {
             return Ok(None);
         };
         let source = self.find_space(&source).await?;
         Ok(match source.map(Space::into_workspace) {
-            Some(Ok(workspace)) if workspace.state == WorkspaceState::Preparing => {
-                Some(workspace.name)
-            }
+            Some(Ok(workspace)) if becomes_ready(workspace.state) => Some(workspace.name),
             _ => None,
         })
     }
@@ -343,10 +347,9 @@ impl Spaces {
         workspace: Workspace,
         check: FilesCheck,
     ) -> Result<Source> {
-        let setting_up =
-            check == FilesCheck::AtCreation && workspace.state == WorkspaceState::Preparing;
+        let awaited = check == FilesCheck::AtCreation && becomes_ready(workspace.state);
         ensure!(
-            workspace.state == WorkspaceState::Ready || setting_up,
+            workspace.state == WorkspaceState::Ready || awaited,
             "workspace {} is {}; copy it once it is ready",
             workspace.name,
             workspace.state

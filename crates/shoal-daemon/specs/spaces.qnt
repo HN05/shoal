@@ -149,8 +149,8 @@ module spaces {
     prepStopped: str -> bool,
     // Whether a workspace's waiting preparation waits for another space:
     // the branch of the space its `--base` names (`unready_base_space`), or
-    // the preparation of the workspace it copies (`unprepared_copy_source`),
-    // which neither the queue nor `shoal setup` starts it before. The base
+    // the workspace it copies to be ready (`unready_copy_source`), which
+    // neither the queue nor `shoal setup` starts it before. The base
     // space may lose its branch, as a workspace that becomes a chat does,
     // and the space getting what the preparation waits for, or going, ends
     // the wait.
@@ -409,15 +409,15 @@ module spaces {
 
   // A waiting preparation's base space has no branch, as a chat or a
   // workspace still preparing has none, or the workspace it copies still
-  // prepares, as one claimed from the hub's pool may.
+  // prepares or stops, as one claimed from the hub's pool may.
   action waitedSpaceUnready(m: str, s: str): bool = all {
     at(m, s) == Preparing(AwaitingBlockers),
     not(st.spaceWaits.get(s)),
     st' = { ...st, spaceWaits: st.spaceWaits.set(s, true) },
   }
 
-  // The space gets its branch or ends its preparation, or goes, which
-  // fails the creation.
+  // The space gets its branch or becomes ready, or goes, which fails the
+  // creation.
   action waitedSpaceSettles(s: str): bool = all {
     st.spaceWaits.get(s),
     st' = { ...st, spaceWaits: st.spaceWaits.set(s, false) },
@@ -2905,7 +2905,7 @@ module spaces {
         and maySetUp("m1", "solo"))
 
   // A stopped preparation whose base space has no branch, or whose copied
-  // workspace still prepares, waits for it through `shoal setup`.
+  // workspace still prepares or stops, waits for it through `shoal setup`.
   run setupWaitsForTheSpaceItNeedsTest =
     init
       .then(create("m1", "solo", false, true))

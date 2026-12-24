@@ -312,8 +312,9 @@ keep an earlier moment, take a checkpoint with `shoal checkpoint` and copy it
 with `--checkpoint`.
 
 `shoal start` returns before the copy is made. The new workspace's preparation
-makes it, checking the source's files as it copies them. `shoal setup` retries
-a copy that failed, copying the source's files as they are then.
+makes it, checking the source's files as it copies them. While the source
+still prepares or stops, the preparation waits until it is ready. `shoal setup`
+retries a copy that failed, copying the source's files as they are then.
 
 ### Setup
 

@@ -1538,9 +1538,11 @@ since no machine has its files yet. The hub offers it to no machine until
 one claims the workspace, then only to that one, which runs the workspace
 from its claim on, before it first reports it. It grants the copy by
 where the workspace runs as the bids close, so a bid from a machine the
-workspace has since left loses. A copy whose workspace leaves the network
-first is offered as any start, and fails on the machine that claims it, as
-its coordinator hears.
+workspace has since left loses. A stop of the workspace frees its agent's
+slot before the workspace is ready again, so that machine may win the copy
+while the workspace still stops; the copy's preparation then waits for it.
+A copy whose workspace leaves the network first is offered as any start,
+and fails on the machine that claims it, as its coordinator hears.
 
 A heavy start that rule 7 leaves to the hub waits unplaced in its pool even
 while some machine has room. Machines bid for it

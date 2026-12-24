@@ -58,7 +58,7 @@ impl Spaces {
     async fn waits_for_space(&self, workspace: &Workspace) -> Result<bool> {
         let id = &workspace.id;
         Ok(self.pending_base_space(id).await?.is_some()
-            || self.unprepared_copy_source(id).await?.is_some())
+            || self.unready_copy_source(id).await?.is_some())
     }
 
     async fn begin_preparation(

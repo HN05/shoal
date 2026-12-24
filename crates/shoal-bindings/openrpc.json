@@ -10353,7 +10353,7 @@
             "type": "object"
           },
           {
-            "description": "The preparation of the workspace it copies.",
+            "description": "The workspace it copies, while that prepares or stops.",
             "properties": {
               "for": {
                 "const": "copy",

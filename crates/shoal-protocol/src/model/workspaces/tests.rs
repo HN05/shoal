@@ -113,7 +113,7 @@ fn a_refusal_names_what_the_preparation_waits_for() {
             PreparationHold::Waits(&PreparationWait::Copy {
                 space: "api".into(),
             }),
-            "waits for the preparation of api",
+            "waits for api to be ready",
         ),
         (
             PreparationHold::Waits(&PreparationWait::Stopped),

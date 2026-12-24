@@ -125,9 +125,9 @@ impl Spaces {
                 workspace.name
             );
         }
-        if let Some(space) = self.unprepared_copy_source(&workspace.id).await? {
+        if let Some(space) = self.unready_copy_source(&workspace.id).await? {
             bail!(
-                "the preparation of {} copies {space}, which is still preparing; run `shoal setup` again once {space} is ready",
+                "the preparation of {} copies {space}, which is not ready yet; run `shoal setup` again once {space} is ready",
                 workspace.name
             );
         }
@@ -157,7 +157,7 @@ impl Spaces {
             let space = space.to_string();
             return Ok(Gate::Closed(PreparationWait::Base { space }));
         }
-        if let Some(space) = self.unprepared_copy_source(id).await? {
+        if let Some(space) = self.unready_copy_source(id).await? {
             let space = space.to_string();
             return Ok(Gate::Closed(PreparationWait::Copy { space }));
         }
