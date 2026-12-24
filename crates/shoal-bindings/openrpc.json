@@ -5146,6 +5146,49 @@
         ],
         "type": "string"
       },
+      "Fired": {
+        "oneOf": [
+          {
+            "properties": {
+              "result": {
+                "const": "ran",
+                "type": "string"
+              },
+              "run": {
+                "$ref": "#/components/schemas/TriggerRun"
+              }
+            },
+            "required": [
+              "result",
+              "run"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "condition": {
+                "type": "string"
+              },
+              "item": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ItemRef"
+                  }
+                ]
+              },
+              "result": {
+                "const": "dropped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "result",
+              "condition"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "FiringId": {
         "type": "string"
       },
@@ -9402,6 +9445,25 @@
         ],
         "type": "object"
       },
+      "PendingIssue": {
+        "properties": {
+          "due_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "unowned_since": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "unowned_since",
+          "due_at"
+        ],
+        "type": "object"
+      },
       "Percent": {
         "description": "A share in percent, as a reading gives it.",
         "format": "double",
@@ -12599,6 +12661,25 @@
         ],
         "type": "string"
       },
+      "RunOrigin": {
+        "enum": [
+          "source",
+          "manual"
+        ],
+        "type": "string"
+      },
+      "RunOutcome": {
+        "enum": [
+          "started",
+          "continued",
+          "queued",
+          "launching",
+          "skipped",
+          "duplicate",
+          "failed"
+        ],
+        "type": "string"
+      },
       "RunningAgent": {
         "properties": {
           "agent": {
@@ -13515,6 +13596,15 @@
             "type": "object"
           }
         ]
+      },
+      "SourceKind": {
+        "enum": [
+          "timer",
+          "webhook",
+          "unowned_issue",
+          "pull_request"
+        ],
+        "type": "string"
       },
       "Space": {
         "anyOf": [
@@ -14900,6 +14990,95 @@
           }
         ]
       },
+      "TriggerRun": {
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "item": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              }
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RunOrigin"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/RunOutcome"
+          },
+          "queue_entry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueueEntryId"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "space_id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceId"
+              }
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "origin",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "TriggerStatus": {
+        "properties": {
+          "last_run": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TriggerRun"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/PendingIssue"
+            },
+            "type": "array"
+          },
+          "repository": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryId"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "paused"
+        ],
+        "type": "object"
+      },
       "Turn": {
         "description": "What one turn of an agent's session used, summed from the usage\nrecords of its responses, its subagents' included.",
         "properties": {
@@ -15921,7 +16100,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.27"
+    "version": "0.28"
   },
   "methods": [
     {
@@ -23500,6 +23679,251 @@
         }
       },
       "x-shoal-target": "thread"
+    },
+    {
+      "description": "Every trigger with its state.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/triggers/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/TriggerStatus"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::triggers::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Pause the trigger `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/triggers/pause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/TriggerStatus"
+        }
+      },
+      "x-shoal-client": "shoal_client::triggers::set_paused",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Resume the paused trigger `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/triggers/resume",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/TriggerStatus"
+        }
+      },
+      "x-shoal-client": "shoal_client::triggers::set_paused",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Fire the trigger `name` now: each firing's run, or the filter condition\nthat dropped it. A webhook trigger receives a request of `body` and\n`headers`, an empty one without either. An `unowned_issue` trigger fires\nonce for each issue it matches while unowned.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/triggers/run",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "headers",
+          "required": false,
+          "schema": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "type": "object"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Fired"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::triggers::run",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
     },
     {
       "description": "Follow the records of `topics`: the reply gives the subscription's ID,\nthen `shoal/subscriptions/update` notifications bring a snapshot of\nevery record and each change after it, in order. Spaces, their links and\nsessions are those the caller reads; threads, approval requests and\nalerts those of the spaces it controls.",

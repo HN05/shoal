@@ -145,6 +145,14 @@ fn params(method: &str) -> Value {
         "shoal/threads/react" => json!({"thread": "s1/t1", "post": 1, "reaction": "+1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
+        "shoal/triggers/list" => json!({"space": "s1"}),
+        "shoal/triggers/pause" | "shoal/triggers/resume" => {
+            json!({"name": "nightly", "space": "s1"})
+        }
+        "shoal/triggers/run" => {
+            let headers = json!({"X-Event": "push"});
+            json!({"name": "hook", "body": "{}", "headers": headers, "space": "s1"})
+        }
         _ => panic!("give {method} parameters here"),
     }
 }

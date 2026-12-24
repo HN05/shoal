@@ -23,6 +23,7 @@ pub mod sleep;
 pub mod spaces;
 pub mod subscriptions;
 pub mod threads;
+pub mod triggers;
 
 /// Walk every public method, `shoal/initialize` first.
 pub fn each(visit: &mut impl Visit) {
@@ -144,6 +145,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<threads::holding::Hold>();
     visit.method::<threads::holding::Release>();
     visit.method::<threads::reacting::React>();
+    visit.method::<triggers::List>();
+    visit.method::<triggers::Pause>();
+    visit.method::<triggers::Resume>();
+    visit.method::<triggers::Run>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

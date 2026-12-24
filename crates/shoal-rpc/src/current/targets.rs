@@ -143,10 +143,7 @@ pub(crate) async fn pr_place<D: Daemon>(
 ) -> anyhow::Result<ItemContext> {
     let origins = shoal_git::origins();
     let checkout = match (repository, item) {
-        (Some(named), _) => match registered(context, &named, &origins).await? {
-            Some((checkout, _)) => checkout,
-            None => return Err(unregistered(&named)),
-        },
+        (Some(named), _) => registered_checkout(context, &named, &origins).await?,
         (None, ItemInput::Url(url)) => {
             let repos = repositories::list(&context.daemon).await?;
             match repository::registered_for_item(&repos, url, &origins).await? {
@@ -171,6 +168,43 @@ pub(crate) async fn pr_place<D: Daemon>(
         }
         _ => ItemContext::Checkout(checkout.id),
     })
+}
+
+/// Where a request about a repository's config acts: in the space `space`,
+/// or in the checkout of the registered repository `repository` names,
+/// else in the space or the repository the client runs in, as the CLI
+/// decides. Outside them all, it acts in no repository.
+pub(crate) async fn repository_place<D: Daemon>(
+    context: &Context<D>,
+    space: Option<SpaceSelector>,
+    repository: Option<String>,
+) -> anyhow::Result<Option<ItemContext>> {
+    let origins = shoal_git::origins();
+    match (optional_space(context, space).await?, repository) {
+        (Some(_), Some(_)) => Err(invalid(
+            "name the space or the repository to act in, not both".to_owned(),
+        )),
+        (Some(space), None) => Ok(Some(ItemContext::space(space))),
+        (None, Some(named)) => {
+            let checkout = registered_checkout(context, &named, &origins).await?;
+            Ok(Some(ItemContext::Checkout(checkout.id)))
+        }
+        (None, None) => Ok(match super::here(context).await? {
+            Some(space) => Some(ItemContext::space(space)),
+            None => super::checkout_here(context).await?,
+        }),
+    }
+}
+
+async fn registered_checkout<D: Daemon>(
+    context: &Context<D>,
+    named: &str,
+    origins: &Origins,
+) -> anyhow::Result<Repository> {
+    match registered(context, named, origins).await? {
+        Some((checkout, _)) => Ok(checkout),
+        None => Err(unregistered(named)),
+    }
 }
 
 fn unregistered(named: &str) -> anyhow::Error {

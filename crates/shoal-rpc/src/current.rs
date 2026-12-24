@@ -12,7 +12,7 @@ use shoal_protocol::{
         },
     },
     progress::{Blocker, NamedBlocker},
-    protocol::{ErrorCode, RemoteError},
+    protocol::{ErrorCode, ItemContext, RemoteError},
     references::WrittenIn,
     space_names::SpaceSelector,
 };
@@ -25,7 +25,7 @@ use crate::{
 
 mod targets;
 
-pub(crate) use targets::{pr_place, repo_target, repository_selector};
+pub(crate) use targets::{pr_place, repo_target, repository_place, repository_selector};
 
 /// What `current` names from the client's working directory and scope.
 pub(crate) async fn resolved<D: Daemon>(
@@ -93,6 +93,21 @@ pub(crate) async fn here<D: Daemon>(context: &Context<D>) -> anyhow::Result<Opti
     match resolved(context, Current::Space).await {
         Ok(resolved) => Ok(match resolved.entity {
             Entity::Space { id, .. } => Some(SpaceSelector::Id(id)),
+            _ => None,
+        }),
+        Err(error) if names_nothing(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The checkout of the registered repository the client's working
+/// directory is in, if any.
+pub(crate) async fn checkout_here<D: Daemon>(
+    context: &Context<D>,
+) -> anyhow::Result<Option<ItemContext>> {
+    match resolved(context, Current::Repository).await {
+        Ok(resolved) => Ok(match resolved.entity {
+            Entity::Repository { id, .. } => Some(ItemContext::Checkout(id)),
             _ => None,
         }),
         Err(error) if names_nothing(&error) => Ok(None),

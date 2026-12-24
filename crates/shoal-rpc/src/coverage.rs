@@ -564,9 +564,9 @@ coverage! {
         Subscribe => Exposed(&["shoal/subscriptions/subscribe"]),
     }
     Trigger(TriggerMethod) {
-        ListTriggers => Planned,
-        PauseTrigger => Planned,
-        RunTrigger => Planned,
+        ListTriggers => Exposed(&["shoal/triggers/list"]),
+        PauseTrigger => Exposed(&["shoal/triggers/pause", "shoal/triggers/resume"]),
+        RunTrigger => Exposed(&["shoal/triggers/run"]),
     }
     Hub(HubMethod) {
         PairHub => Planned,
