@@ -12148,6 +12148,88 @@
         ],
         "type": "string"
       },
+      "Revert": {
+        "properties": {
+          "assignees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/IssueBlocker"
+            },
+            "type": "array"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "linked": {
+            "type": "boolean"
+          },
+          "milestone": {
+            "default": null,
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "pr": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrSummary"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workspace": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Space2"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "number",
+          "url",
+          "title",
+          "state",
+          "labels",
+          "assignees",
+          "created",
+          "linked"
+        ],
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "author": {
@@ -15839,7 +15921,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.26"
+    "version": "0.27"
   },
   "methods": [
     {
@@ -19846,6 +19928,243 @@
         }
       },
       "x-shoal-target": "item"
+    },
+    {
+      "description": "Push the branch of the workspace `workspace`, else the caller's own, open\nits PR or find its open PR, and link it. `title` defaults to the linked\nissue's title, then the last commit's subject; `base` to the base\nworkspace's branch, then the default branch. `attachments` take paths\nfrom the client's working directory, where image references in `body`\nto them resolve too.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/open",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "assignees",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "attachments",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "base",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "draft",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "reviewers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Opened"
+        }
+      },
+      "x-shoal-client": "shoal_client::operations::start_pull_opening",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Revert the merged PR `pr`, else the linked PR of the space `space`, in a\nnew workspace of that space's repository, and open the revert's PR. The\nspace defaults to the caller's own. `title`, `body`, `draft`, `labels`\nand `reviewers` describe the revert's PR as `shoal/prs/open` takes them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/revert",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attachments",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "draft",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "reviewers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Revert"
+        }
+      },
+      "x-shoal-client": "shoal_client::operations::start_revert",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "The newest CI runs of a repository: on the head of the PR `pr` names,\nelse on `branch`, by default the space's branch, a chat's linked PR's\nhead, or else the repository's default branch.",

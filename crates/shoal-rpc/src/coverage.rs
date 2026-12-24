@@ -453,15 +453,19 @@ coverage! {
     }
     Operations(OperationMethod) {
         StartOperation => Planned,
-        FollowOperation => Exposed(&["shoal/approvals/approve"]),
+        FollowOperation => Exposed(&[
+            "shoal/approvals/approve",
+            "shoal/prs/open",
+            "shoal/prs/revert",
+        ]),
         CancelOperation => Planned,
         StartWorkspace => Planned,
         StartChild => Planned,
         ReportProgress => Excluded(WORKERS),
         StartMove => Planned,
-        StartRevert => Planned,
+        StartRevert => Exposed(&["shoal/prs/revert"]),
         StepRevert => Excluded(WORKERS),
-        StartPullOpening => Planned,
+        StartPullOpening => Exposed(&["shoal/prs/open"]),
         StepPullOpening => Excluded(WORKERS),
         StepApprovedPush => Excluded(WORKERS),
         StepPreparation => Excluded(WORKERS),

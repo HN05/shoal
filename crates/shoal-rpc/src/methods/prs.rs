@@ -14,6 +14,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
+pub mod opening;
+
 use super::items::{Acted, issue_or_pr};
 use crate::{
     current,
