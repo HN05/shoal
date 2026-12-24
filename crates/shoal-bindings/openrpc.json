@@ -20746,7 +20746,7 @@
       }
     },
     {
-      "description": "Wake the reviewer of the workspace `space` names, else of the client's\nown, for a review of its committed HEAD, or start one with `agent` and\n`model`. Its findings arrive as threads.",
+      "description": "Wake the reviewer of the workspace `space` names, else of the client's\nown, for a review of its committed HEAD, or start one with `agent` and\n`model`. With `pr`, it reviews that PR instead, in the workspace that\nowns its head branch where one does, reading it in the registered\nrepository `repository` names, else its URL's, else where the client\nruns. Its findings arrive as threads.",
       "errors": [
         {
           "code": 1,
@@ -20778,6 +20778,24 @@
               }
             ],
             "default": {}
+          }
+        },
+        {
+          "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
           }
         },
         {

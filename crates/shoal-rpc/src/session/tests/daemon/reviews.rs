@@ -53,3 +53,22 @@ async fn a_thread_is_refused_where_a_review_belongs() {
         "{refused}"
     );
 }
+
+#[tokio::test]
+async fn a_pr_of_no_registered_repository_is_refused_for_review() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let elsewhere = json!({"pr": "https://example.com/other/repo/pulls/3"});
+    let refused = user.call("shoal/reviews/request", elsewhere).await;
+    let both = json!({"pr": "pr3", "space": fixture.space()});
+    let ambiguous = user.call("shoal/reviews/request", both).await;
+
+    let message = refused["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("shoal repo add"), "{refused}");
+    assert_eq!(
+        error_code(&ambiguous),
+        (codes::SHOAL_FAILURE, Some("invalid_target")),
+        "{ambiguous}"
+    );
+}

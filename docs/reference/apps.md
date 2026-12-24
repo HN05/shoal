@@ -98,8 +98,9 @@ for checks on a PR head. Use `shoal/ci/approve` for runs awaiting approval.
 
 Use `shoal/reviews/list`, `shoal/reviews/show` and `shoal/reviews/pending`
 to read local reviews, and `shoal/reviews/await` to wait for one to finish.
-Ask for a review of a space with `shoal/reviews/request`. Submit or cancel
-a pending review with `shoal/reviews/submit` or `shoal/reviews/cancel`.
+Ask for a review of a space, or with `pr` of a PR in a registered
+repository, with `shoal/reviews/request`. Submit or cancel a pending review
+with `shoal/reviews/submit` or `shoal/reviews/cancel`.
 Publish a finished review to its PR with `shoal/reviews/publish`, and use
 `shoal/reviews/vouch` for a review whose reviewer an agent influenced.
 
