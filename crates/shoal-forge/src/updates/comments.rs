@@ -13,14 +13,20 @@ pub struct Entry {
     /// of the entry is tested against it.
     #[serde(skip)]
     pub(crate) part: Option<ReviewPart>,
+    /// The comment's text, which only the read that made the entry has.
+    #[serde(skip)]
+    pub(crate) body: Option<String>,
+    /// What a new comment's update says in place of counting it, as the
+    /// machine that read it decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) notice: Option<String>,
 }
 
 impl From<String> for Entry {
     fn from(fingerprint: String) -> Self {
         Self {
             fingerprint,
-            author: String::new(),
-            part: None,
+            ..Self::default()
         }
     }
 }
@@ -36,12 +42,16 @@ impl Entry {
         Self {
             fingerprint,
             author,
-            part: None,
+            ..Self::default()
         }
     }
 
     pub(crate) fn of_review(self, part: Option<ReviewPart>) -> Self {
         Self { part, ..self }
+    }
+
+    pub(crate) fn with_body(self, body: Option<String>) -> Self {
+        Self { body, ..self }
     }
 
     pub(crate) fn recorded(&self) -> bool {
@@ -119,6 +129,7 @@ pub(crate) fn summary(
     let mut counts = BTreeMap::<(Change, Kind, &str), usize>::new();
     for (key, entry) in next.iter().filter(|(_, entry)| entry.recorded()) {
         let change = match recorded(previous, key) {
+            None if entry.notice.is_some() => continue,
             None => Change::New,
             Some(seen) if seen.fingerprint != entry.fingerprint => Change::Edited,
             Some(_) => continue,
@@ -148,6 +159,18 @@ pub(crate) fn summary(
             .collect::<Vec<_>>()
             .join(", ")
     })
+}
+
+/// What the new comments of `next` that carry a notice say, each in an update
+/// of its own.
+pub(crate) fn notices<'a>(
+    previous: &BTreeMap<String, Entry>,
+    next: &'a BTreeMap<String, Entry>,
+) -> Vec<&'a str> {
+    (next.iter())
+        .filter(|(key, entry)| entry.recorded() && recorded(previous, key).is_none())
+        .filter_map(|(_, entry)| entry.notice.as_deref())
+        .collect()
 }
 
 pub(crate) fn recorded<'a>(entries: &'a BTreeMap<String, Entry>, key: &str) -> Option<&'a Entry> {

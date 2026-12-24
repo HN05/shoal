@@ -205,12 +205,16 @@ impl Snapshot {
                 workspace: None,
             })
         };
-        if let Some(summary) = comments::summary(&self.seen_comments(next), &next.comments) {
+        let seen = self.seen_comments(next);
+        if let Some(summary) = comments::summary(&seen, &next.comments) {
             emit(
                 UpdateKind::Comment,
                 format!("{summary}; read them with shoal view {url}"),
                 None,
             );
+        }
+        for notice in comments::notices(&seen, &next.comments) {
+            emit(UpdateKind::Comment, notice.to_owned(), None);
         }
         for (id, check) in &next.checks {
             let reported = self
@@ -429,6 +433,9 @@ impl Snapshot {
             state: None,
             limited: None,
             unread: false,
+            comments: (self.comments.iter())
+                .map(|(key, entry)| (key.clone(), entry.clone().with_body(None)))
+                .collect(),
             ..self.clone()
         }
     }
@@ -480,6 +487,23 @@ impl Snapshot {
         self.errors
             .iter()
             .map(|(source, error)| (source.as_str(), error.as_str()))
+    }
+
+    /// The author and text of each comment whose text this read holds.
+    pub fn comment_texts(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.comments.values())
+            .filter_map(|entry| Some((entry.author.as_str(), entry.body.as_deref()?)))
+    }
+
+    /// Has each comment that `tell` gives a notice for, from its author and
+    /// text, reported once new by that notice instead of in the count of new
+    /// comments.
+    pub fn tell_comments(&mut self, mut tell: impl FnMut(&str, &str) -> Option<String>) {
+        for entry in self.comments.values_mut() {
+            if let Some(body) = &entry.body {
+                entry.notice = tell(&entry.author, body);
+            }
+        }
     }
 
     pub fn head_conflict(&self) -> Option<bool> {

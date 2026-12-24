@@ -182,8 +182,20 @@ fn described<T: serde::de::DeserializeOwned>(held: bool) -> T {
     serde_json::from_value(snapshot).unwrap()
 }
 
+/// A snapshot with a comment that the merge queue wrote, which carries the
+/// notice the PR's space hears, the sample after the described one.
+fn noticed<T: serde::de::DeserializeOwned>() -> T {
+    let comment = json!({"fingerprint": "Removed", "author": "kim",
+        "notice": "The merge queue removed the `merge` label"});
+    let snapshot = json!({
+        "kind": "pr", "checks": {}, "conflict": null, "errors": {},
+        "comments": {"discussion:3": comment},
+    });
+    serde_json::from_value(snapshot).unwrap()
+}
+
 pub(super) fn cursors() -> Vec<StoredCursor> {
-    let later = [forgejo_review(), described(true)];
+    let later = [forgejo_review(), described(true), noticed()];
     let records = watch_records().into_iter().chain(bare()).chain(later);
     (records.enumerate())
         .map(|(at, record)| StoredCursor {
@@ -196,7 +208,7 @@ pub(super) fn cursors() -> Vec<StoredCursor> {
 }
 
 pub(super) fn observed() -> Vec<StoredObserved> {
-    let later = [forgejo_review(), described(false)];
+    let later = [forgejo_review(), described(false), noticed()];
     let snapshots = snapshots().into_iter().chain(bare()).chain(later);
     (snapshots.enumerate())
         .map(|(at, snapshot)| StoredObserved {

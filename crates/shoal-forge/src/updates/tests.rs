@@ -216,6 +216,70 @@ fn deleting_one_of_several_comments_is_reported() {
 }
 
 #[test]
+fn a_new_comment_with_a_notice_is_reported_by_it_alone() {
+    let read = |text: &str, author: &str| {
+        Entry::new(text.into(), author.into()).with_body(Some(text.into()))
+    };
+    let previous = Snapshot::default();
+    let mut next = Snapshot::default();
+    next.record_comments(
+        DISCUSSION,
+        Ok(vec![
+            ("1".into(), read("Removed: the check failed", "queue")),
+            ("2".into(), read("thanks", "alice")),
+        ]),
+    );
+    let texts: Vec<_> = next.comment_texts().collect();
+    assert_eq!(
+        texts,
+        [("queue", "Removed: the check failed"), ("alice", "thanks")]
+    );
+
+    next.tell_comments(|author, text| (author == "queue").then(|| format!("Queue: {text}")));
+    let updates = previous.changes(&next, "pr");
+
+    let messages: Vec<_> = (updates.iter())
+        .map(|update| update.message.as_str())
+        .collect();
+    assert!(
+        messages.len() == 2
+            && messages[0].starts_with("1 new comment from alice;")
+            && messages[1] == "Queue: Removed: the check failed",
+        "{messages:?}"
+    );
+    assert!(
+        updates
+            .iter()
+            .all(|update| update.kind == UpdateKind::Comment)
+    );
+}
+
+#[test]
+fn a_notice_is_told_once_and_survives_the_store() {
+    let mut first = Snapshot::default();
+    let comment = Entry::new("Removed".into(), "queue".into()).with_body(Some("Removed".into()));
+    first.record_comments(DISCUSSION, Ok(vec![("1".into(), comment)]));
+    first.tell_comments(|_, text| Some(text.to_owned()));
+    let stored: Snapshot = serde_json::from_value(serde_json::to_value(&first).unwrap()).unwrap();
+
+    assert_eq!(
+        Snapshot::default().changes(&stored, "pr")[0].message,
+        "Removed"
+    );
+    assert!(stored.changes(&stored, "pr").is_empty());
+    assert_eq!(stored.comment_texts().count(), 0);
+}
+
+#[test]
+fn a_kept_snapshot_holds_no_comment_text() {
+    let mut read = Snapshot::default();
+    let comment = Entry::new("Removed".into(), "queue".into()).with_body(Some("Removed".into()));
+    read.record_comments(DISCUSSION, Ok(vec![("1".into(), comment)]));
+    assert_eq!(read.comment_texts().count(), 1);
+    assert_eq!(read.kept().comment_texts().count(), 0);
+}
+
+#[test]
 fn comment_updates_count_changes_by_kind_and_author() {
     let entry = |text: &str, author: &str| Entry::new(text.into(), author.into());
     let mut previous = Snapshot::default();

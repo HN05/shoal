@@ -166,3 +166,28 @@ fn a_pr_without_shared_history_is_told_so() {
         )
     );
 }
+
+#[test]
+fn the_space_hears_the_text_of_a_comment_the_queue_wrote() {
+    let body = comment(Removal::Draft, None);
+
+    assert!(carries_marker(&body));
+    assert_eq!(
+        notice("Owner", &body, "owner").as_deref(),
+        Some(
+            "The merge queue removed the `merge` label: it is a draft. Add the `merge` label again to queue it once that is fixed."
+        )
+    );
+}
+
+#[test]
+fn a_marked_comment_by_anyone_else_is_no_notice() {
+    let body = comment(Removal::Draft, None);
+
+    assert_eq!(notice("someone", &body, "owner"), None);
+    assert_eq!(notice("owner", "The merge queue removed it", "owner"), None);
+    assert_eq!(
+        notice("owner", &format!("{MARKER}\nand more"), "owner"),
+        None
+    );
+}

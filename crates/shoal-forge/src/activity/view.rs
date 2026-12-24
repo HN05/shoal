@@ -97,6 +97,19 @@ impl ForgeRepo {
         self.account_login(account).await.map(Some)
     }
 
+    /// [`Self::signed_in_login`], asking the forge only once for each
+    /// account's tokens.
+    pub async fn remembered_login(&self, account: &Account) -> Result<Option<String>> {
+        if let Some(login) = account.memory().login(&self.host) {
+            return Ok(Some(login));
+        }
+        let login = self.signed_in_login(account).await?;
+        if let Some(login) = &login {
+            account.memory().remember_login(&self.host, login);
+        }
+        Ok(login)
+    }
+
     async fn details(
         &self,
         account: &Account,

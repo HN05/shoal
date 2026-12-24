@@ -34,6 +34,7 @@ struct State {
     uses: u64,
     limits: HashMap<(String, Option<&'static str>), UnixTime>,
     refusals: HashMap<String, UnixTime>,
+    logins: HashMap<String, String>,
 }
 
 struct Read {
@@ -100,6 +101,14 @@ impl Memory {
             true => state.refusals.insert(host.to_owned(), now),
             false => state.refusals.remove(host),
         };
+    }
+
+    pub(crate) fn login(&self, host: &str) -> Option<String> {
+        self.lock().logins.get(host).cloned()
+    }
+
+    pub(crate) fn remember_login(&self, host: &str, login: &str) {
+        (self.lock().logins).insert(host.to_owned(), login.to_owned());
     }
 
     pub(crate) fn reads_for_others(&self, host: &str, now: UnixTime) -> bool {

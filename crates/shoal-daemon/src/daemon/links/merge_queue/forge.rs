@@ -1,6 +1,6 @@
-//! A Forgejo for `team/repo` that keeps its PRs, labels, comments and commit
-//! statuses in memory, and serves the bare repository `remote.git` through
-//! `git http-backend`.
+//! A Forgejo for `team/repo` that keeps its PRs, labels, comments, commit
+//! statuses and failed Actions jobs in memory, and serves the bare
+//! repository `remote.git` through `git http-backend`.
 use std::{
     collections::BTreeMap,
     io::Write as _,
@@ -36,12 +36,22 @@ pub(super) struct State {
     /// Each commit's statuses: context, state and link.
     pub(super) statuses: BTreeMap<String, Vec<(String, String, String)>>,
     pub(super) comments: Vec<(u64, String)>,
+    /// The failed Actions runs by number, each with one job.
+    pub(super) runs: BTreeMap<u64, FailedRun>,
     /// Whether the repository disallows marking a PR merged by hand, as
     /// its `allow_manual_merge` setting says.
     pub(super) refuses_marks: bool,
     /// A token whose API requests the forge fails, as a machine's broken
     /// login meets.
     pub(super) failing_token: Option<&'static str>,
+}
+
+/// An Actions run whose one job failed.
+#[derive(Debug, Clone)]
+pub(super) struct FailedRun {
+    pub(super) commit: String,
+    pub(super) step: String,
+    pub(super) log: String,
 }
 
 pub(super) type Shared = Arc<Mutex<State>>;
@@ -142,6 +152,12 @@ fn api(state: &mut State, request: &Received) -> Option<Reply> {
     let agent = request
         .header("authorization")
         .is_some_and(|value| value.contains("agent"));
+    if let Some(job) = (path.strip_prefix("/api/v1/repos/team/repo/actions/jobs/"))
+        .and_then(|rest| rest.strip_suffix("/logs"))
+    {
+        let run = state.runs.get(&job.parse().ok()?)?;
+        return Some((200, Vec::new(), run.log.clone().into_bytes()));
+    }
     let body = match (method, path.strip_prefix("/api/v1")?) {
         ("GET", "/user") => json!({"login": if agent { AGENT } else { USER }, "id": 1}),
         ("GET", "/repos/team/repo") => json!({
@@ -180,7 +196,7 @@ fn api(state: &mut State, request: &Received) -> Option<Reply> {
             state,
             method,
             path.strip_prefix("/repos/team/repo/")?,
-            page,
+            (page, query),
             request,
         )?,
     };
@@ -191,11 +207,47 @@ fn item(
     state: &mut State,
     method: &str,
     path: &str,
-    page: u64,
+    (page, query): (u64, &str),
     request: &Received,
 ) -> Option<Value> {
     let parts: Vec<&str> = path.split('/').collect();
     Some(match (method, parts.as_slice()) {
+        ("GET", ["commits", _, "statuses"] | ["issues", _, "comments"]) if page > 1 => json!([]),
+        ("GET", ["commits", commit, "statuses"]) => {
+            let statuses = (state.statuses.get(*commit).into_iter().flatten())
+                .map(|(context, status, target)| {
+                    json!({"context": context, "status": status, "target_url": target})
+                });
+            json!(statuses.collect::<Vec<_>>())
+        }
+        ("GET", ["issues", number, "comments"]) => {
+            let number: u64 = number.parse().ok()?;
+            let comments = (state.comments.iter().enumerate())
+                .filter(|(_, (on, _))| *on == number)
+                .map(|(index, (_, text))| {
+                    json!({"id": index + 1, "body": text, "user": {"login": USER},
+                        "updated_at": "2026-12-20T11:00:00Z"})
+                });
+            json!(comments.collect::<Vec<_>>())
+        }
+        ("GET", ["actions", "runs"]) => {
+            let number: u64 = (query.split('&'))
+                .find_map(|pair| pair.strip_prefix("run_number="))?
+                .parse()
+                .ok()?;
+            let run = state.runs.get(&number)?;
+            json!({"workflow_runs": [{"id": number, "index_in_repo": number,
+                "commit_sha": run.commit}]})
+        }
+        ("GET", ["actions", "runs", run, "jobs"]) => {
+            let run: u64 = run.parse().ok()?;
+            state.runs.get(&run)?;
+            json!([{"id": run, "run_id": run, "status": "failure", "name": "test"}])
+        }
+        ("GET", ["actions", "jobs", job]) => {
+            let run = state.runs.get(&job.parse().ok()?)?;
+            json!({"steps": [{"name": run.step, "status": "failure"}]})
+        }
         ("GET", ["commits", commit, "status"]) => {
             let statuses: Vec<Value> = (state.statuses.get(*commit).into_iter().flatten())
                 .map(|(context, status, target)| {

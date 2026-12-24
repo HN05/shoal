@@ -247,12 +247,22 @@ five failed tests where the job's log names them. Names from a log go in
 code spans, so they mention no one and keep the comment's Markdown. A
 log the forge does not serve within 20 seconds names nothing, and the
 label comes off without it. Comment before removing the label, so a
-crash repeats the comment rather than drop it. Run no queue on a forge
-that cannot mark a PR merged or tell who added a label at which head;
-tell the user once why. A machine without the user's login leaves the
-queue to others, and tells the user only once no machine has announced
-it for five minutes. While the hub is away, the machines it last heard
-announce it still count.
+crash repeats the comment rather than drop it.
+
+Each such comment ends with a hidden marker. Whichever machine reads the
+PR for its space turns a new comment that carries the marker, and whose
+author is the user's login for the forge, into one update with the
+comment's text, in place of the count of new comments. What the PR's
+agent hears then does not depend on the machine that drives the queue.
+Anyone can write the marker, so a machine that cannot tell the user's
+login counts the comment as any other. PRs of a failed batch that were
+not at fault get no comment and hear nothing.
+
+Run no queue on a forge that cannot mark a PR merged or tell who added a
+label at which head; tell the user once why. A machine without the
+user's login leaves the queue to others, and tells the user only once no
+machine has announced it for five minutes. While the hub is away, the
+machines it last heard announce it still count.
 
 A queued PR's status line says `in batch` while the batch this machine's
 driver last verified, and has not landed, holds it. A machine that drives

@@ -179,3 +179,12 @@ fn forgetting_an_endpoint_forgets_each_of_its_pages() {
     assert_eq!(memory.recall("host/repos/o/r/labels?page=2"), None);
     assert!(memory.recall("host/repos/o/r/milestones").is_some());
 }
+
+#[test]
+fn a_login_is_remembered_by_host_only_in_its_accounts_memory() {
+    let memory = Memory::default();
+    memory.remember_login("forge.example", "queue");
+    assert_eq!(memory.login("forge.example").as_deref(), Some("queue"));
+    assert_eq!(memory.login("other.example"), None);
+    assert_eq!(Memory::default().login("forge.example"), None);
+}

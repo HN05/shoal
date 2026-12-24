@@ -239,7 +239,9 @@ pub(crate) fn review_fingerprints(
             let fingerprint = Value::from(fields).to_string();
             Ok((
                 crate::updates::id_text(id),
-                Entry::new(fingerprint, author(item)).of_review(part(item)),
+                Entry::new(fingerprint, author(item))
+                    .of_review(part(item))
+                    .with_body(item["body"].as_str().map(str::to_owned)),
             ))
         })
         .collect()

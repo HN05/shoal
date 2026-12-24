@@ -6,6 +6,7 @@ pub mod committed;
 mod decide;
 pub mod driver;
 pub mod gate;
+pub(crate) mod notices;
 pub mod queued;
 pub mod rank;
 pub mod record;

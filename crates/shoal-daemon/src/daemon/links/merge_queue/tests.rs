@@ -4,9 +4,12 @@ use std::{
     time::Instant,
 };
 
-use shoal_forge_types::items::{
-    item::{Item, ItemState},
-    link::ItemKind,
+use shoal_forge_types::{
+    items::{
+        item::{Item, ItemState},
+        link::ItemKind,
+    },
+    updates::{Update, UpdateKind},
 };
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::merge_queue::rank;
@@ -14,6 +17,7 @@ use shoal_protocol::{
     alerts::AlertKind,
     hub::polls::{MachinePolls, PollNews},
     reviews::ReviewTarget,
+    space_names::SpaceSelector,
     status_lines::QueuePlace,
     time::UnixTime,
 };
@@ -21,10 +25,14 @@ use shoal_refs::CommitId;
 use shoal_reviews::store as review_store;
 use shoal_store::transitions::Transition;
 
-use super::forge::{self, AGENT, Pull, Shared, USER, label_event, push_event};
-use crate::daemon::{
-    Manager,
-    test_support::{configure, git, git_with_identity, manager},
+use super::forge::{self, AGENT, FailedRun, Pull, Shared, USER, label_event, push_event};
+use crate::{
+    daemon::{
+        Manager,
+        links::wait::test_support::register_watch,
+        test_support::{configure, git, git_with_identity, manager},
+    },
+    model::Space,
 };
 
 const CHECK: &str = "ci / test";
@@ -140,6 +148,21 @@ impl Queue {
 
     fn queue_tip(&self) -> String {
         (self.remote_ref("refs/heads/shoal/queue/main")).expect("the queue holds a batch")
+    }
+
+    /// Fails the check on `commit` in Actions run `run`, whose job failed
+    /// at `step` with `log`.
+    fn fail(&self, commit: &str, run: u64, step: &str, log: &str) {
+        let target = format!("/team/repo/actions/runs/{run}/jobs/0");
+        let status = (CHECK.to_owned(), "failure".to_owned(), target);
+        let mut state = self.state.lock().unwrap();
+        state.statuses.insert(commit.to_owned(), vec![status]);
+        let run_state = FailedRun {
+            commit: commit.to_owned(),
+            step: step.to_owned(),
+            log: log.to_owned(),
+        };
+        state.runs.insert(run, run_state);
     }
 
     fn pass(&self, commit: &str, state: &str) {
@@ -540,17 +563,22 @@ impl Queue {
         other
     }
 
-    /// Joins this machine and another to a network whose hub has told
-    /// neither of the other yet, and has each drive a round.
-    async fn unheard_network(&self) -> Machine {
+    /// Another machine that registers the repository, in no network.
+    async fn machine(&self) -> Machine {
         let (root, manager) = manager().await;
         let repository = register(&manager, root.path(), &self.remote, &self._server.host).await;
-        let other = Machine {
+        Machine {
             _root: root,
             manager,
             id: MemberId::from("other".to_owned()),
             repository,
-        };
+        }
+    }
+
+    /// Joins this machine and another to a network whose hub has told
+    /// neither of the other yet, and has each drive a round.
+    async fn unheard_network(&self) -> Machine {
+        let other = self.machine().await;
         let own = own_id();
         for (manager, id) in [(&self.manager, &own), (&other.manager, &other.id)] {
             let member = id.as_str().to_owned();
@@ -886,4 +914,54 @@ async fn a_machine_without_the_login_trusts_the_drivers_it_last_heard_while_the_
     }
 
     assert_eq!(stopped_alerts(&other.manager).await, 0);
+}
+
+/// The updates the PR's space on `manager` has heard, after a background
+/// poll of its items.
+async fn heard(manager: &Arc<Manager>, workspace: &crate::model::Workspace) -> Vec<Update> {
+    let selector = SpaceSelector::id(&workspace.id);
+    let space = (manager.links.link_space(&**manager, &selector).await).unwrap();
+    let polled = manager.links.poll_space_item_activity(&**manager, &space);
+    polled.await.outcome.unwrap();
+    let space = Space::from(workspace.clone());
+    manager.links.queued_updates(&space, None).await.unwrap()
+}
+
+#[tokio::test]
+async fn the_space_of_a_pr_on_another_machine_hears_how_its_candidate_failed() {
+    let queue = Queue::new().await;
+    let other = queue.machine().await;
+    let branch = queue.pull(1).branch;
+    let workspace = (other.manager)
+        .create_workspace(&other.repository, branch.as_str().into(), None, None, None)
+        .await
+        .unwrap();
+    let url = format!("http://{}/team/repo/pulls/1", queue._server.host);
+    register_watch(&other.manager, &workspace.id, &url).await;
+    assert_eq!(heard(&other.manager, &workspace).await, []);
+    // On a moved default branch, the candidate is a new commit, not the
+    // PR's head.
+    queue.push_commit("refs/heads/main", "moved");
+    queue.label(1, USER);
+    queue.drive().await;
+    let candidate = queue.queue_tip();
+    let log = "test queue::lands ... FAILED\ntest queue::waits ... ok\n🏁  Job failed\n";
+    queue.fail(&candidate, 7, "Test", log);
+    let host = format!("http://{}", queue._server.host);
+
+    queue.drive().await;
+
+    let updates = heard(&other.manager, &workspace).await;
+    let comments: Vec<&Update> = (updates.iter())
+        .filter(|update| update.kind == UpdateKind::Comment)
+        .collect();
+    assert_eq!(comments.len(), 1, "{updates:?}");
+    let message = &comments[0].message;
+    assert!(
+        message.contains(&format!("as candidate {candidate}"))
+            && message.contains(&format!("({host}/team/repo/actions/runs/7/jobs/0)"))
+            && message.contains("failed step: `Test`; failed tests: `queue::lands`.")
+            && !message.contains("<!--"),
+        "{message}"
+    );
 }

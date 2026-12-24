@@ -61,6 +61,12 @@
         },
         "fingerprint": {
           "type": "string"
+        },
+        "notice": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

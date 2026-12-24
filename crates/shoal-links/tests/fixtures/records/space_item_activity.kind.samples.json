@@ -371,5 +371,25 @@
     "reported": {},
     "space_id": "work",
     "url": "https://forge.example/team/repo/pulls/12"
+  },
+  {
+    "checks": {},
+    "comments": {
+      "discussion:3": {
+        "author": "kim",
+        "fingerprint": "Removed",
+        "notice": "The merge queue removed the `merge` label"
+      }
+    },
+    "conflict": null,
+    "conflict_at": {
+      "base": "",
+      "head": ""
+    },
+    "errors": {},
+    "kind": "pr",
+    "reported": {},
+    "space_id": "work",
+    "url": "https://forge.example/team/repo/pulls/13"
   }
 ]

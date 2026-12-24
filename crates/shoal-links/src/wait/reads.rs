@@ -132,7 +132,10 @@ impl Links {
         let linked = reader.linked;
         let began = Instant::now();
         let forge = self.linked_forge(item, reader, began).await?;
-        let result = reader.activity(&forge, account, lookup).await;
+        let mut result = reader.activity(&forge, account, lookup).await;
+        if let Ok(snapshot) = &mut result {
+            self.tell_queue_comments(&forge, snapshot).await;
+        }
         let read = match result {
             Err(error) if linked && rate_limited(&error).is_none() => {
                 Ok(Snapshot::unread_item(item.kind(), &error))

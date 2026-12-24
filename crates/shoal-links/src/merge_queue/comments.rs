@@ -1,5 +1,8 @@
 //! What the queue says on a PR it takes out.
-use shoal_forge_types::ci::job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES};
+use shoal_forge_types::{
+    ci::job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES},
+    items::action::same_user,
+};
 use shoal_git::candidate::Unreplayable;
 use shoal_refs::{BranchName, CommitId};
 
@@ -76,6 +79,19 @@ pub fn removal_comment(
 
 fn marked(text: String) -> String {
     format!("{text}\n\n{MARKER}")
+}
+
+/// Whether `body` ends as the queue's comments do, whoever wrote it.
+pub fn carries_marker(body: &str) -> bool {
+    body.trim_end().ends_with(MARKER)
+}
+
+/// What the PR's space hears of `body`, a comment by `author`: its text,
+/// where `queue`, the login the queue acts with, wrote it with the marker.
+/// Anyone may write the marker, and the text reaches an agent.
+pub fn notice(author: &str, body: &str, queue: &str) -> Option<String> {
+    let text = body.trim_end().strip_suffix(MARKER)?;
+    same_user(author, queue).then(|| text.trim_end().to_owned())
 }
 
 fn candidate_failed(
