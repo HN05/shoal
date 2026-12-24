@@ -145,6 +145,9 @@ fn params(method: &str) -> Value {
         "shoal/threads/react" => json!({"thread": "s1/t1", "post": 1, "reaction": "+1"}),
         "shoal/threads/hold" | "shoal/threads/release" => json!({"thread": "s1/t1"}),
         "shoal/sleep/set" => json!({"mode": {"kind": "turn"}, "space": "s1"}),
+        "shoal/skills/list" => json!({}),
+        "shoal/skills/add" => json!({"path": "/tmp/notes/SKILL.md", "source": "team"}),
+        "shoal/skills/remove" => json!({"name": "notes", "source": "team"}),
         "shoal/triggers/list" => json!({"space": "s1"}),
         "shoal/triggers/pause" | "shoal/triggers/resume" => {
             json!({"name": "nightly", "space": "s1"})

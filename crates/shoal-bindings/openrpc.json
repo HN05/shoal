@@ -3148,6 +3148,13 @@
           }
         ]
       },
+      "ContentKind": {
+        "enum": [
+          "skills",
+          "instructions"
+        ],
+        "type": "string"
+      },
       "CopiedFrom": {
         "properties": {
           "checkpoint": {
@@ -6065,6 +6072,29 @@
         "required": [
           "protocol",
           "version"
+        ],
+        "type": "object"
+      },
+      "InstructionsStatus": {
+        "properties": {
+          "tools": {
+            "description": "The tools whose instruction files hold the source's section.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unused": {
+            "description": "The source's instruction files, without `.md`, that match no tool\non the machine and that no file in use includes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools",
+          "unused"
         ],
         "type": "object"
       },
@@ -13414,6 +13444,237 @@
         ],
         "type": "string"
       },
+      "SkillChangeKind": {
+        "enum": [
+          "added",
+          "updated",
+          "removed",
+          "unchanged"
+        ],
+        "type": "string"
+      },
+      "SkillChangeOutcome": {
+        "oneOf": [
+          {
+            "description": "Several sources could take the change and none is the default, so\nthe caller names one of these.",
+            "properties": {
+              "outcome": {
+                "const": "choose_source",
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "outcome",
+              "sources"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The source holds a skill of that name, which the skill replaces once\nthe caller agrees to this diff, sending back `accept` as the digest\nit accepted.",
+            "properties": {
+              "accept": {
+                "type": "string"
+              },
+              "diff": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "outcome": {
+                "const": "confirm_replace",
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "source",
+              "name",
+              "diff",
+              "accept"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SkillChanged"
+              }
+            ],
+            "properties": {
+              "outcome": {
+                "const": "changed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SkillChanged": {
+        "properties": {
+          "adopted": {
+            "description": "The skill directories that held the added folder as a local skill,\nwhere Shoal now manages it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "change": {
+            "$ref": "#/components/schemas/SkillChangeKind"
+          },
+          "commit": {
+            "description": "The commit pushed to a Git source.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "name",
+          "change"
+        ],
+        "type": "object"
+      },
+      "SkillListing": {
+        "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillStatus"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "skills"
+        ],
+        "type": "object"
+      },
+      "SkillOrigin": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "shoal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "source",
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "source"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "kept_from_unreadable_source",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "local",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "built_in": {
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "clash",
+                "type": "string"
+              },
+              "sources": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "sources",
+              "built_in"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SkillStatus": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/SkillOrigin"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "origin",
+          "tools"
+        ],
+        "type": "object"
+      },
       "SkippedPr": {
         "properties": {
           "reason": {
@@ -13605,6 +13866,46 @@
           "pull_request"
         ],
         "type": "string"
+      },
+      "SourceStatus": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "instructions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstructionsStatus"
+              }
+            ],
+            "description": "For a source that gives instructions."
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ContentKind"
+            },
+            "type": "array"
+          },
+          "last_fetch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "location",
+          "kinds"
+        ],
+        "type": "object"
       },
       "Space": {
         "anyOf": [
@@ -23914,6 +24215,157 @@
         }
       },
       "x-shoal-client": "shoal_client::triggers::run",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "The skill sources and the skills in the AI tools' skill directories, of\nthis machine or of the joined machine `machine` names by its number,\nname or ID.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/skills/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SkillListing"
+        }
+      },
+      "x-shoal-client": "shoal_client::skills::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Add the skill at `path`, a Markdown file that becomes its `SKILL.md` or\na folder that holds one, to the skill source `source`, which installs it\non every machine. `name` and `description` fill in what its frontmatter\nlacks. Where the source holds a skill of its name, the outcome asks to\nconfirm the diff first; pass its `accept` back to replace that skill.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/skills/add",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "accept",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "source",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SkillChangeOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::skills::change",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "path"
+    },
+    {
+      "description": "Remove the skill `name` from the skill source `source`, and so from\nevery machine.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/skills/remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "source",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SkillChangeOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::skills::change",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [

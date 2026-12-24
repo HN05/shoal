@@ -594,8 +594,8 @@ coverage! {
         UnpauseMachine => Planned,
         CaffeinateMachine => Planned,
         ReadKeepAwake => Planned,
-        ListSkills => Planned,
-        ChangeSkill => Planned,
+        ListSkills => Exposed(&["shoal/skills/list"]),
+        ChangeSkill => Exposed(&["shoal/skills/add", "shoal/skills/remove"]),
     }
     Device(DeviceMethod) {
         GatewayClient => Excluded(GATEWAY),

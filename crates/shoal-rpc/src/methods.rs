@@ -19,6 +19,7 @@ pub mod progress;
 pub mod prs;
 pub mod reviews;
 mod selectors;
+pub mod skills;
 pub mod sleep;
 pub mod spaces;
 pub mod subscriptions;
@@ -149,6 +150,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<triggers::Pause>();
     visit.method::<triggers::Resume>();
     visit.method::<triggers::Run>();
+    visit.method::<skills::List>();
+    visit.method::<skills::Add>();
+    visit.method::<skills::Remove>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

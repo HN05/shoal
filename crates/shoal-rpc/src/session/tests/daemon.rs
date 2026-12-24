@@ -16,6 +16,7 @@ mod labels;
 mod prs;
 mod reactions;
 mod reviews;
+mod skills;
 mod triggers;
 
 struct Fixture {
