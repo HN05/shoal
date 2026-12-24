@@ -8,14 +8,18 @@ use shoal_forge_types::items::{
     item::{Item, ItemState},
     link::ItemKind,
 };
-use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::merge_queue::rank;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::polls::{MachinePolls, PollNews},
+    reviews::ReviewTarget,
     status_lines::QueuePlace,
     time::UnixTime,
 };
+use shoal_refs::CommitId;
+use shoal_reviews::store as review_store;
+use shoal_store::transitions::Transition;
 
 use super::forge::{self, AGENT, Pull, Shared, USER, label_event, push_event};
 use crate::daemon::{
@@ -191,9 +195,12 @@ async fn register(manager: &Manager, root: &Path, remote: &Path, host: &str) -> 
     )
     .await;
     let checkout = root.join("repo");
+    // Only the default branch, as a checkout made before the PRs were, so
+    // that a workspace there can take a PR's branch name.
+    let remote = remote.to_str().unwrap();
     git(
         root,
-        &["clone", "--quiet", remote.to_str().unwrap(), "repo"],
+        &["clone", "--quiet", "--single-branch", remote, "repo"],
     );
     let origin = format!("http://{host}/team/repo");
     git(&checkout, &["remote", "set-url", "origin", &origin]);
@@ -417,14 +424,14 @@ async fn a_default_branch_moved_from_outside_replaces_the_batch() {
     );
 }
 
-impl Queue {
-    async fn stopped_alerts(&self) -> usize {
-        let alerts = self.manager.notifications.list(false, 20).await.unwrap();
-        (alerts.iter())
-            .filter(|alert| alert.kind == AlertKind::MergeQueueStopped)
-            .count()
-    }
+async fn stopped_alerts(manager: &Manager) -> usize {
+    let alerts = manager.notifications.list(false, 20).await.unwrap();
+    (alerts.iter())
+        .filter(|alert| alert.kind == AlertKind::MergeQueueStopped)
+        .count()
+}
 
+impl Queue {
     fn set_refuses_marks(&self, refuses: bool) {
         self.state.lock().unwrap().refuses_marks = refuses;
     }
@@ -450,7 +457,7 @@ async fn a_refused_mark_keeps_the_landing_until_the_forge_marks_the_pr() {
     assert_eq!((pull.state, pull.merge_commit.as_deref()), ("open", None));
     let record = queue.remote_ref("refs/shoal/queue/main");
     assert!(record.is_some(), "the landing record went");
-    assert_eq!(queue.stopped_alerts().await, 1);
+    assert_eq!(stopped_alerts(&queue.manager).await, 1);
 
     queue.set_refuses_marks(false);
     queue.drive().await;
@@ -515,28 +522,57 @@ struct Machine {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
     id: MemberId,
+    repository: RepositoryId,
+}
+
+const HUB_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+fn own_id() -> MemberId {
+    MemberId::from("own".to_owned())
 }
 
 impl Queue {
     /// Joins this machine to a network with another one that may drive the
     /// queue too, and has each announce the queue and hear the other.
     async fn network(&self) -> Machine {
+        let other = self.unheard_network().await;
+        self.exchange(&other);
+        other
+    }
+
+    /// Joins this machine and another to a network whose hub has told
+    /// neither of the other yet, and has each drive a round.
+    async fn unheard_network(&self) -> Machine {
         let (root, manager) = manager().await;
-        register(&manager, root.path(), &self.remote, &self._server.host).await;
+        let repository = register(&manager, root.path(), &self.remote, &self._server.host).await;
         let other = Machine {
             _root: root,
             manager,
             id: MemberId::from("other".to_owned()),
+            repository,
         };
-        let own = MemberId::from("own".to_owned());
-        let machines = [(&self.manager, &own), (&other.manager, &other.id)];
-        for (manager, id) in machines {
+        let own = own_id();
+        for (manager, id) in [(&self.manager, &own), (&other.manager, &other.id)] {
+            let member = id.as_str().to_owned();
+            (manager.store)
+                .write(move |tx| {
+                    let hub = ("https://hub.example.com", HUB_KEY);
+                    shoal_hub::test_support::save_membership(tx, &member, &member, hub)
+                })
+                .await
+                .unwrap();
             manager.links.shared_polls().join(id.clone());
-            manager
-                .links
+            (manager.links)
                 .drive_merge_queues(&**manager, Instant::now())
                 .await;
         }
+        other
+    }
+
+    /// Stands in for the hub: each machine hears what both announce now.
+    fn exchange(&self, other: &Machine) {
+        let own = own_id();
+        let machines = [(&self.manager, &own), (&other.manager, &other.id)];
         let roster: Vec<MachinePolls> = (machines.iter())
             .map(|(manager, id)| MachinePolls {
                 machine: (*id).clone(),
@@ -552,38 +588,61 @@ impl Queue {
             let news = PollNews::Roster(roster.clone());
             manager.links.shared_polls().take(news, UnixTime::now());
         }
-        other
     }
+
+    /// The two machines' managers and repositories, the first in rank
+    /// first.
+    fn ranked<'a>(&'a self, other: &'a Machine) -> [(&'a Arc<Manager>, &'a RepositoryId); 2] {
+        let key = format!("{}/team/repo", self._server.host);
+        let drivers = [own_id(), other.id.clone()];
+        let own = (&self.manager, &self.repository);
+        let theirs = (&other.manager, &other.repository);
+        match rank::ranking(&key, &drivers)[0] == &own_id() {
+            true => [own, theirs],
+            false => [theirs, own],
+        }
+    }
+
+    /// Turns on `[review] require_for_merge` on `manager`.
+    async fn require_reviews(&self, manager: &Manager) {
+        self.require_reviews_reading_as(manager, "agent").await;
+    }
+
+    /// Turns on `[review] require_for_merge` on `manager`, whose agent
+    /// account reads with `agent_token`.
+    async fn require_reviews_reading_as(&self, manager: &Manager, agent_token: &str) {
+        let host = &self._server.host;
+        configure(
+            manager,
+            &format!(
+                "[review]\nrequire_for_merge = 'all'\n[machine.forges.\"{host}\"]\n\
+                 type = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"{agent_token}\"\n"
+            ),
+        )
+        .await;
+    }
+}
+
+async fn drive_at(manager: &Arc<Manager>, now: Instant) {
+    manager.links.drive_merge_queues(&**manager, now).await;
 }
 
 #[tokio::test]
 async fn the_next_machine_in_rank_lands_a_batch_after_the_grace_period() {
     let queue = Queue::new().await;
     let other = queue.network().await;
-    let own = MemberId::from("own".to_owned());
-    let key = format!("{}/team/repo", queue._server.host);
-    let drivers = [own.clone(), other.id.clone()];
-    let first_is_own = rank::ranking(&key, &drivers)[0] == &own;
-    let (first, second) = if first_is_own {
-        (&queue.manager, &other.manager)
-    } else {
-        (&other.manager, &queue.manager)
-    };
-    let drive = |manager: &Arc<Manager>, now: Instant| {
-        let manager = manager.clone();
-        async move { manager.links.drive_merge_queues(&*manager, now).await }
-    };
+    let [(first, _), (second, _)] = queue.ranked(&other);
     queue.label(1, USER);
     let start = Instant::now();
 
-    drive(second, start).await;
+    drive_at(second, start).await;
     assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
-    drive(first, start).await;
+    drive_at(first, start).await;
     let tip = queue.queue_tip();
     queue.pass(&tip, "success");
-    drive(second, start).await;
+    drive_at(second, start).await;
     assert_ne!(queue.remote_ref("refs/heads/main"), Some(tip.clone()));
-    drive(second, start + rank::GRACE).await;
+    drive_at(second, start + rank::GRACE).await;
 
     assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
     let pull = queue.pull(1);
@@ -591,4 +650,240 @@ async fn the_next_machine_in_rank_lands_a_batch_after_the_grace_period() {
         pull.merge_commit.is_some() && pull.labels.is_empty(),
         "{pull:?}"
     );
+}
+
+/// Records a review of `workspace` at `head`, finished with nothing found
+/// unless `running`. A review whose reviewer is `workspace` itself reviews
+/// `target` as a top-level reviewer does.
+async fn review(
+    manager: &Manager,
+    workspace: &SpaceId,
+    target: ReviewTarget,
+    reviewer: &SpaceId,
+    head: &str,
+    running: bool,
+) {
+    let (id, reviewer, head) = (workspace.clone(), reviewer.clone(), CommitId::from(head));
+    let write = move |tx: &shoal_store::Write<'_>| {
+        let at = UnixTime::from_seconds;
+        let base = "base".into();
+        let commits = review_store::Commits {
+            head: &head,
+            base: &base,
+        };
+        let agent = "fake".into();
+        let review = review_store::request(tx, &id, &target, (&reviewer, &agent), commits, at(1))?;
+        if !running {
+            let records = crate::daemon::review_service::ReviewRecords;
+            let submitted = review_store::Submitted {
+                commits: None,
+                summary: Some("Fine."),
+                approve: true,
+            };
+            let submitted = review_store::submit(tx, &records, review, &id, &submitted, at(3))?;
+            assert_eq!(submitted, Transition::Moved);
+        }
+        Ok(())
+    };
+    manager.store.write(write).await.unwrap();
+}
+
+impl Queue {
+    /// A workspace on `manager` whose branch PR `number` merges.
+    async fn owner(
+        &self,
+        (manager, repository): (&Arc<Manager>, &RepositoryId),
+        number: u64,
+    ) -> SpaceId {
+        let branch = self.pull(number).branch;
+        let workspace =
+            manager.create_workspace(repository, branch.as_str().into(), None, None, None);
+        workspace.await.unwrap().id
+    }
+
+    fn pull_target(&self, number: u64) -> ReviewTarget {
+        let pull = self.pull(number);
+        let host = &self._server.host;
+        ReviewTarget::Pr {
+            url: format!("http://{host}/team/repo/pulls/{number}")
+                .parse()
+                .unwrap(),
+            head: pull.branch.as_str().into(),
+            base: pull.base.as_str().into(),
+            publish: false,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_pr_its_later_machine_reviewed_joins_the_first_batch() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let [first, second] = queue.ranked(&other);
+    queue.require_reviews(first.0).await;
+    queue.require_reviews(second.0).await;
+    let owner = queue.owner(second, 1).await;
+    review(
+        second.0,
+        &owner,
+        ReviewTarget::Workspace,
+        &SpaceId::from("reviewer"),
+        &queue.pull(1).head,
+        false,
+    )
+    .await;
+    queue.label(1, USER);
+    let start = Instant::now();
+
+    drive_at(first.0, start).await;
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+    drive_at(second.0, start).await;
+    queue.exchange(&other);
+    drive_at(first.0, start).await;
+
+    let files = queue.files_at(&queue.queue_tip());
+    assert!(files.contains("one"), "{files}");
+}
+
+#[tokio::test]
+async fn an_owners_unfinished_review_keeps_a_pr_out_though_a_reviewer_cleared_it() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let [first, second] = queue.ranked(&other);
+    queue.require_reviews(first.0).await;
+    queue.require_reviews(second.0).await;
+    let head = queue.pull(1).head;
+    let owner = queue.owner(second, 1).await;
+    review(
+        second.0,
+        &owner,
+        ReviewTarget::Workspace,
+        &SpaceId::from("reviewer"),
+        &head,
+        true,
+    )
+    .await;
+    let reviewer = queue.owner(first, 2).await;
+    review(
+        first.0,
+        &reviewer,
+        queue.pull_target(1),
+        &reviewer,
+        &head,
+        false,
+    )
+    .await;
+    queue.label(1, USER);
+    let start = Instant::now();
+
+    drive_at(second.0, start).await;
+    queue.exchange(&other);
+    drive_at(first.0, start).await;
+
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+}
+
+#[tokio::test]
+async fn a_machine_of_a_network_takes_no_step_before_it_hears_the_others() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+
+    let other = queue.unheard_network().await;
+    drive_at(&queue.manager, Instant::now()).await;
+    drive_at(&other.manager, Instant::now()).await;
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+
+    queue.exchange(&other);
+    let [(first, _), _] = queue.ranked(&other);
+    drive_at(first, Instant::now()).await;
+    assert!(queue.remote_ref("refs/heads/shoal/queue/main").is_some());
+}
+
+#[tokio::test]
+async fn an_owners_machine_whose_read_failed_keeps_a_reviewers_clearance_from_counting() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let [first, second] = queue.ranked(&other);
+    queue.require_reviews(first.0).await;
+    queue.require_reviews_reading_as(second.0, "broken").await;
+    queue.state.lock().unwrap().failing_token = Some("broken");
+    // Read, the owner's verdict would clear the PR too: only its machine's
+    // failed read keeps the reviewer from deciding.
+    let head = queue.pull(1).head;
+    let owner = queue.owner(second, 1).await;
+    let someone = SpaceId::from("reviewer");
+    review(
+        second.0,
+        &owner,
+        ReviewTarget::Workspace,
+        &someone,
+        &head,
+        false,
+    )
+    .await;
+    let reviewer = queue.owner(first, 2).await;
+    review(
+        first.0,
+        &reviewer,
+        queue.pull_target(1),
+        &reviewer,
+        &head,
+        false,
+    )
+    .await;
+    queue.label(1, USER);
+    let start = Instant::now();
+
+    drive_at(second.0, start).await;
+    queue.exchange(&other);
+    drive_at(first.0, start).await;
+
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+}
+
+#[tokio::test]
+async fn a_member_whose_hub_went_away_lands_a_batch_after_the_last_ranks_wait() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let [(first, _), _] = queue.ranked(&other);
+    queue.label(1, USER);
+    let start = Instant::now();
+    drive_at(first, start).await;
+    let tip = queue.queue_tip();
+    queue.pass(&tip, "success");
+
+    for manager in [&queue.manager, &other.manager] {
+        manager.links.shared_polls().leave();
+    }
+    drive_at(first, start).await;
+    assert_ne!(queue.remote_ref("refs/heads/main"), Some(tip.clone()));
+    // It last heard of one other machine, which would rank last after one
+    // grace period.
+    drive_at(first, start + rank::GRACE).await;
+
+    assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
+}
+
+#[tokio::test]
+async fn a_machine_without_the_login_trusts_the_drivers_it_last_heard_while_the_hub_is_away() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let host = &queue._server.host;
+    configure(
+        &other.manager,
+        &format!("[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nagent_token = \"agent\"\n"),
+    )
+    .await;
+    let start = Instant::now();
+    drive_at(&other.manager, start).await;
+    queue.exchange(&other);
+
+    for manager in [&queue.manager, &other.manager] {
+        manager.links.shared_polls().leave();
+    }
+    for grace_periods in 1..=3 {
+        drive_at(&other.manager, start + rank::GRACE * grace_periods).await;
+    }
+
+    assert_eq!(stopped_alerts(&other.manager).await, 0);
 }

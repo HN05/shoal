@@ -12,7 +12,9 @@ use std::{
 use shoal_forge_types::updates::SnapshotState;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
-    hub::polls::{Follow, MachinePolls, PollNews, PollsReport, ReadOutcome, SharedRead},
+    hub::polls::{
+        Follow, GateAnnouncement, MachinePolls, PollNews, PollsReport, ReadOutcome, SharedRead,
+    },
     time::UnixTime,
 };
 use tokio::{
@@ -54,6 +56,10 @@ struct Polls {
     /// made or took. It outlives the hub's link, so a read that began
     /// before it and arrives once the link opens again is ignored.
     newest: HashMap<String, UnixTime>,
+    /// This machine and the roster the hub last told it, which outlive
+    /// the link, so that a machine cut off knows how many others may wait
+    /// to drive a queue.
+    last_heard: Option<(MemberId, Vec<MachinePolls>)>,
 }
 
 /// A read this machine made, waiting for the hub's link to send it.
@@ -93,6 +99,8 @@ struct Joined {
     own: MemberId,
     /// Every machine's polls, as the hub last told them.
     roster: Vec<MachinePolls>,
+    /// Whether the hub has told the roster since the link opened.
+    heard: bool,
     /// What this machine knows of each item's reads, by its URL.
     reads: HashMap<String, ItemReads>,
     /// When this machine first wanted each item read that it has no whole
@@ -166,6 +174,7 @@ impl SharedPolls {
         self.lock().joined = Some(Joined {
             own,
             roster: Vec::new(),
+            heard: false,
             reads: HashMap::new(),
             wanted: HashMap::new(),
         });
@@ -180,12 +189,19 @@ impl SharedPolls {
     /// Take `news` from the hub, received at `now`.
     pub fn take(&self, news: PollNews, now: UnixTime) {
         let mut polls = self.lock();
-        let Polls { joined, newest } = &mut *polls;
+        let Polls {
+            joined,
+            newest,
+            last_heard,
+        } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
             return;
         };
         match news {
-            PollNews::Roster(roster) => joined.take_roster(roster),
+            PollNews::Roster(roster) => {
+                *last_heard = Some((joined.own.clone(), roster.clone()));
+                joined.take_roster(roster);
+            }
             PollNews::Read { machine, read } => {
                 joined.take_read(machine, read, now, newest);
             }
@@ -226,13 +242,43 @@ impl SharedPolls {
         });
     }
 
+    /// Announce what this machine's reviews say of queued PRs, keeping the
+    /// rest of what it announces.
+    /// None says this machine has not worked them out.
+    pub fn announce_gates(&self, mut gates: Option<GateAnnouncement>) {
+        if let Some(gates) = &mut gates {
+            (gates.verdicts).sort_by(|a, b| (&a.pr, &a.head).cmp(&(&b.pr, &b.head)));
+            gates.unread.sort();
+        }
+        self.announced.send_if_modified(|report| {
+            let changed = report.gates != gates;
+            report.gates = gates;
+            changed
+        });
+    }
+
+    /// What this machine announces of its reviews' verdicts.
+    pub fn own_gates(&self) -> Option<GateAnnouncement> {
+        self.announced.borrow().gates.clone()
+    }
+
+    /// What each machine, this one included, announces of its reviews'
+    /// verdicts; none until the hub's news reaches this machine.
+    pub fn heard_gates(&self) -> Option<Vec<Option<GateAnnouncement>>> {
+        let announced = self.announced.borrow().clone();
+        let state = self.lock();
+        let joined = state.joined.as_ref().filter(|joined| joined.heard)?;
+        let machines = joined.machines(&announced).into_iter();
+        Some(machines.map(|polls| polls.report.gates).collect())
+    }
+
     /// The machines that may drive the merge queue of `repository`, as
     /// [`announce_queues`](Self::announce_queues) names it; none while no
     /// hub's news reaches this machine.
     pub fn queue_drivers(&self, repository: &str) -> Option<QueueDrivers> {
         let announced = self.announced.borrow().clone();
         let state = self.lock();
-        let joined = state.joined.as_ref()?;
+        let joined = state.joined.as_ref().filter(|joined| joined.heard)?;
         let drivers = (joined.machines(&announced).into_iter())
             .filter(|polls| polls.report.queues.iter().any(|queue| queue == repository))
             .map(|polls| polls.machine)
@@ -241,6 +287,20 @@ impl SharedPolls {
             own: joined.own.clone(),
             drivers,
         })
+    }
+
+    /// How many other machines announced that they may drive the queue of
+    /// `repository` in the last roster the hub told this machine, even
+    /// after the link closed.
+    pub fn others_last_heard(&self, repository: &str) -> usize {
+        let state = self.lock();
+        let Some((own, roster)) = &state.last_heard else {
+            return 0;
+        };
+        (roster.iter())
+            .filter(|polls| polls.machine != *own)
+            .filter(|polls| polls.report.queues.iter().any(|queue| queue == repository))
+            .count()
     }
 
     /// Announce that this machine's spaces follow `follows`, keeping the
@@ -269,7 +329,7 @@ impl SharedPolls {
     pub fn share(&self, unsent: Unsent, now: UnixTime) {
         let read = unsent.aged();
         let mut polls = self.lock();
-        let Polls { joined, newest } = &mut *polls;
+        let Polls { joined, newest, .. } = &mut *polls;
         let Some(joined) = joined.as_mut() else {
             if matches!(read.outcome, ReadOutcome::Read { .. }) {
                 note_newest(newest, &read.url, read.began(now));
@@ -374,6 +434,7 @@ impl Joined {
         self.reads.retain(|url, _| followed.contains(url.as_str()));
         self.wanted.retain(|url, _| followed.contains(url.as_str()));
         self.roster = roster;
+        self.heard = true;
     }
 
     /// Take `read`, which `machine` made, received at `now`. A read that began before the item's `newest`

@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::{items::link::LinkKind, updates::SnapshotState};
 use shoal_ids::member_ids::MemberId;
+use shoal_refs::CommitId;
 
 use crate::time::UnixTime;
 
@@ -19,6 +20,42 @@ pub struct PollsReport {
     /// host and path, such as `forge.example/o/r`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queues: Vec<String>,
+    /// What its own workspaces' reviews say of queued PRs, which the
+    /// machines driving a queue that gates merges on reviews decide by;
+    /// none until it has worked them out once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gates: Option<GateAnnouncement>,
+}
+
+/// A machine's verdicts on the queued PRs whose reviews it holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GateAnnouncement {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub verdicts: Vec<GateVerdict>,
+    /// The queues, each by its forge host and path, whose verdicts it
+    /// could not work out at its last round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<String>,
+}
+
+/// Whether reviews on one machine clear a PR's head for a merge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GateVerdict {
+    /// The PR's URL.
+    pub pr: String,
+    pub head: CommitId,
+    pub source: GateSource,
+    pub cleared: bool,
+}
+
+/// Whose reviews a [`GateVerdict`] reads, as `shoal merge` asks them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GateSource {
+    /// The workspace whose branch the PR merges.
+    Owner,
+    /// The top-level reviewer of a PR that no workspace owns there.
+    Reviewer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

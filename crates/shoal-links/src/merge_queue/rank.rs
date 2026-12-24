@@ -40,13 +40,47 @@ pub fn drives(
 /// rank takes over: ten of the driver's rounds.
 pub const GRACE: Duration = Duration::from_secs(300);
 
+/// What this machine has heard of the machines that may drive a queue.
+#[derive(Debug, Clone, Copy)]
+pub enum Hearing<'a> {
+    /// This machine joined no network and drives its own queue.
+    Alone,
+    /// This machine belongs to a network whose news has not reached it,
+    /// as before its link's first roster or while the link is down, and
+    /// last heard of this many other machines that may drive the queue.
+    Unheard {
+        others: usize,
+    },
+    Heard(&'a QueueDrivers),
+}
+
+impl Hearing<'_> {
+    /// Whether another machine drives the queue, as far as this one heard:
+    /// while the hub is away, one it last heard of drives on.
+    pub fn driven_elsewhere(&self) -> bool {
+        match self {
+            Self::Alone => false,
+            Self::Unheard { others } => *others > 0,
+            Self::Heard(rank) => (rank.drivers.iter()).any(|machine| *machine != rank.own),
+        }
+    }
+}
+
 /// Whether this machine takes the queue's next step, which has `waited`
 /// without progress. This machine may drive the queue, so it ranks whether
-/// or not the others have heard it say so yet. Without the hub's news, as
-/// outside any network, a machine drives its own queue.
-pub fn takes_step(repository: &str, rank: Option<&QueueDrivers>, waited: Duration) -> bool {
-    let Some(rank) = rank else {
-        return true;
+/// or not the others have heard it say so yet. A machine of a network that
+/// has not heard the others cannot know its rank, so it waits as the last
+/// in rank would among those it last heard, and at least one grace period:
+/// the queue goes on while the hub is away, never earlier than its rank
+/// would let this machine act.
+pub fn takes_step(repository: &str, hearing: Hearing<'_>, waited: Duration) -> bool {
+    let rank = match hearing {
+        Hearing::Alone => return true,
+        Hearing::Unheard { others } => {
+            let periods = u32::try_from(others.max(1)).unwrap_or(u32::MAX);
+            return waited >= GRACE.saturating_mul(periods);
+        }
+        Hearing::Heard(rank) => rank,
     };
     let mut drivers = rank.drivers.clone();
     if !drivers.contains(&rank.own) {

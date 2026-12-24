@@ -247,7 +247,8 @@ crash repeats the comment rather than drop it. Run no queue on a forge
 that cannot mark a PR merged or tell who added a label at which head;
 tell the user once why. A machine without the user's login leaves the
 queue to others, and tells the user only once no machine has announced
-it for five minutes.
+it for five minutes. While the hub is away, the machines it last heard
+announce it still count.
 
 A queued PR's status line says `in batch` while the batch this machine's
 driver last verified, and has not landed, holds it. A machine that drives
@@ -261,12 +262,37 @@ machine's rounds have decided the same step for five minutes, it takes
 the step if it ranks second, or k-th after k such periods, so the queue
 goes on when its driver stops. Waiting for checks or the forge is no
 step, so a slow check never hands the queue over. Once a machine takes a
-round's first step, it takes the rest of the round. Without the hub's
-news, outside any network or while its link is down, a machine drives
-its own queue. During a takeover, or before the machines hear each
-other, two can take a step at once. Leased pushes let one win, and the
+round's first step, it takes the rest of the round. A machine joined to
+no network drives its own queue. A machine of a network cannot know its
+rank before its link brings the hub's first roster, or while the link is
+down, so it then waits as the last in rank would among the machines it
+last heard, and at least one grace period. A link that drops for a
+moment resets no wait, since the rounds count it. Before the machines
+hear each other's announcements, or while they are cut off, two can take
+a step at once. Leased pushes
+let one win, and the
 [queue model](../../crates/shoal-links/specs/merge_queue.qnt) checks the
 decision on two machines.
+
+With `[review] require_for_merge` on, a PR joins a batch only while the
+reviews `shoal merge` asks clear its head. They live on the machine of
+the PR's workspace, or of its top-level reviewer. So each machine
+announces a verdict on each queued PR whose reviews it holds: the PR,
+its head, whether an owner or a reviewer gave it, and whether it clears
+that head. It works them out whatever its own `[review]` settings say,
+and announces an owner it cannot look up as not cleared. Until its first
+round, and for a queue whose PRs it could not read, it announces its
+verdicts as not worked out, which differs from none. Where its settings
+require a merge review and they stay so for five minutes, it tells the
+user once. Every machine
+decides by one rule: each announced owner must clear the head. Only a PR
+without an announced owner goes by its reviewers, and only once this
+machine has heard every connected machine's verdicts on the queue. A PR
+held back meanwhile keeps its label for a later round. A machine that
+leaves the network takes its verdicts along: its PRs wait for it, while
+a batch that already holds them goes on. One limit remains, as for
+`shoal merge` on the reviewer's machine: while the owner's machine is
+offline, a top-level reviewer's clearance lets its PR in.
 
 `merge_queue::decide` takes a snapshot and settings. Verify recorded
 candidates by rebuilding them from their inputs. Anyone with push access

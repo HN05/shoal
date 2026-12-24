@@ -55,6 +55,7 @@ pub struct Reviews {
     forge_agents: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// Held while a sync pass reads and carries.
     syncing: tokio::sync::Mutex<()>,
+    attested: required::Attested,
 }
 
 impl Reviews {
@@ -73,6 +74,7 @@ impl Reviews {
             forge_reads: Default::default(),
             forge_agents: Default::default(),
             syncing: tokio::sync::Mutex::default(),
+            attested: Default::default(),
         }
     }
 }

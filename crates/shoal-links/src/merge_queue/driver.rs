@@ -9,6 +9,8 @@ mod observe;
 mod problems;
 mod stalls;
 mod steps;
+mod unworked;
+mod verdicts;
 
 use std::{
     path::Path,
@@ -18,7 +20,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use shoal_core::config::resolve::Effective;
-use shoal_daemon_base::{callers::Caller, log, shared_polls::QueueDrivers};
+use shoal_daemon_base::{callers::Caller, log, shared_polls::SharedPolls};
 use shoal_forge::{capability::CapabilityRequests, transport::account::Account};
 use shoal_forge_types::{ForgeRepo, items::item::Current};
 use shoal_git::default_branch::{self, DefaultBranchLookup};
@@ -30,15 +32,15 @@ pub(crate) use batches::Batches;
 pub(crate) use problems::Problems;
 pub(crate) use stalls::Stalls;
 use steps::Taken;
+pub(crate) use unworked::Unworked;
 
 use crate::{
     Links,
     daemon::Daemon,
     merge_queue::{
-        CAPABILITIES, committed::fetched_settings, queued::queued_prs, rank, snapshot::Settings,
-        step::Step,
+        CAPABILITIES, committed::fetched_settings, gate, queued::queued_prs, rank,
+        snapshot::Settings, step::Step,
     },
-    merge_review::pull_owner,
 };
 
 /// The time between rounds over every repository's queue.
@@ -75,9 +77,12 @@ pub(crate) struct Round<'a> {
     daemon: &'a dyn Daemon,
     batches: &'a Batches,
     stalls: &'a Stalls,
+    shared_polls: &'a SharedPolls,
     /// The repository as the machines that may drive its queue name it.
     key: &'a str,
-    rank: Option<&'a QueueDrivers>,
+    rank: rank::Hearing<'a>,
+    /// Whether this machine is a hub or joined one.
+    in_network: bool,
     now: Instant,
     repository: &'a Repository,
     repository_settings: &'a Effective,
@@ -100,10 +105,19 @@ impl Links {
             Ok(repositories) => repositories,
             Err(error) => return log!("merge queues: {error:#}"),
         };
+        let mut gates = Vec::new();
+        for repository in &repositories {
+            let worked = self.merge_gate_verdicts(daemon, repository).await;
+            self.report_unworked(daemon, repository, &worked, now).await;
+            gates.push(worked);
+        }
+        self.shared_polls
+            .announce_gates(verdicts::announcement(gates));
+        let in_network = daemon.hub().in_network().await;
         let mut drivable = Vec::new();
         for repository in repositories {
             let drive = self
-                .drive_merge_queue(daemon, &repository, now, &mut drivable)
+                .drive_merge_queue(daemon, &repository, (now, in_network), &mut drivable)
                 .await;
             self.merge_queue_batches.settle(&repository.id, &drive);
             self.merge_queue_problems
@@ -113,13 +127,13 @@ impl Links {
         self.shared_polls.announce_queues(drivable);
     }
 
-    /// Drives the queue of `repository`, adding it to `drivable` when this
-    /// machine may drive it.
+    /// Drives the queue of `repository` as a round at `now`, adding it to
+    /// `drivable` when this machine may drive it.
     async fn drive_merge_queue(
         &self,
         daemon: &dyn Daemon,
         repository: &Repository,
-        now: Instant,
+        (now, in_network): (Instant, bool),
         drivable: &mut Vec<String>,
     ) -> Result<Drive> {
         let Some(queue) = fetched_settings(&repository.path).await? else {
@@ -127,18 +141,24 @@ impl Links {
         };
         let forge = self.forges.checkout_forge(repository).await?;
         let account = self.forges.user_account();
-        let key = format!("{}/{}", forge.host, forge.path);
-        let rank = self.shared_polls.queue_drivers(&key);
+        let key = queue_key(&forge);
+        let drivers = self.shared_polls.queue_drivers(&key);
+        let rank = match (in_network, &drivers) {
+            (false, _) => rank::Hearing::Alone,
+            (true, Some(drivers)) => rank::Hearing::Heard(drivers),
+            (true, None) => rank::Hearing::Unheard {
+                others: self.shared_polls.others_last_heard(&key),
+            },
+        };
         let standing = Standing {
             login: account.has_login(&forge),
             host: &forge.host,
             missing: (CAPABILITIES.iter())
                 .find_map(|&capability| forge.require(capability).err())
                 .map(|error| error.to_string()),
-            alone_for: self.merge_queue_absences.alone_for(
+            alone_for: (self.merge_queue_absences).alone_for(
                 &repository.id,
-                rank.as_ref()
-                    .is_some_and(|rank| (rank.drivers.iter()).any(|machine| *machine != rank.own)),
+                rank.driven_elsewhere(),
                 now,
             ),
         };
@@ -159,8 +179,10 @@ impl Links {
             daemon,
             batches: &self.merge_queue_batches,
             stalls: &self.merge_queue_stalls,
+            shared_polls: &self.shared_polls,
             key: &key,
-            rank: rank.as_ref(),
+            rank,
+            in_network,
             now,
             repository,
             repository_settings: &settings,
@@ -175,6 +197,12 @@ impl Links {
         };
         round.drive().await
     }
+}
+
+/// The repository as the machines that may drive its queue name it, by
+/// its forge host and path.
+fn queue_key(forge: &ForgeRepo) -> String {
+    format!("{}/{}", forge.host, forge.path)
 }
 
 /// What decides whether this machine may drive a repository's queue.
@@ -247,24 +275,22 @@ impl Round<'_> {
         rank::takes_step(self.key, self.rank, waited)
     }
 
-    /// Whether the gates `shoal merge` applies to the user hold at `head`.
-    async fn gates_hold(&self, pull: &Current, head: &CommitId) -> bool {
+    /// Whether the gates `shoal merge` applies to the user hold at `head`,
+    /// as the reviews every machine announces say.
+    fn gates_hold(&self, pull: &Current, head: &CommitId) -> bool {
         let reviews = self.daemon.reviews();
         if !reviews.merge_review_required(self.repository_settings, Caller::root()) {
             return true;
         }
-        let url = &pull.item.url;
-        let branch = pull.local_head_branch(self.forge);
-        let owner = pull_owner(self.daemon, Some(&self.repository.id), url, branch.as_ref());
-        let owner = match owner.await {
-            Ok(Some(owner)) => Some(owner),
-            Ok(None) => reviews.pull_reviewer(url).await.ok().flatten(),
-            Err(_) => None,
+        let own = self.shared_polls.own_gates();
+        let heard = self.shared_polls.heard_gates();
+        let hearing = match (self.in_network, &heard) {
+            (false, _) => gate::Hearing::Alone(own.as_ref()),
+            (true, Some(all)) => gate::Hearing::Heard(all),
+            (true, None) => gate::Hearing::Unheard(own.as_ref()),
         };
-        match owner {
-            Some(owner) => reviews.require_merge_review(&owner, head).await.is_ok(),
-            None => false,
-        }
+        let verdicts = gate::verdicts(hearing, self.key, &pull.item.url.to_string());
+        gate::holds(&verdicts, head)
     }
 }
 

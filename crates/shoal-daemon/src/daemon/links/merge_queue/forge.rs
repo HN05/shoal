@@ -39,6 +39,9 @@ pub(super) struct State {
     /// Whether the repository disallows marking a PR merged by hand, as
     /// its `allow_manual_merge` setting says.
     pub(super) refuses_marks: bool,
+    /// A token whose API requests the forge fails, as a machine's broken
+    /// login meets.
+    pub(super) failing_token: Option<&'static str>,
 }
 
 pub(super) type Shared = Arc<Mutex<State>>;
@@ -50,6 +53,10 @@ pub(super) fn start(remote: PathBuf, state: Shared) -> Server {
             return git(&remote, request, &rest);
         }
         let mut state = state.lock().unwrap();
+        let authorization = request.header("Authorization").unwrap_or_default();
+        if (state.failing_token).is_some_and(|token| authorization.ends_with(token)) {
+            return (500, Vec::new(), br#"{"message": "Broken"}"#.to_vec());
+        }
         api(&mut state, request).unwrap_or((
             404,
             Vec::new(),

@@ -86,6 +86,7 @@ pub struct Links {
     merge_queue_batches: merge_queue::driver::Batches,
     merge_queue_stalls: merge_queue::driver::Stalls,
     merge_queue_absences: merge_queue::driver::Absences,
+    merge_queue_unworked: merge_queue::driver::Unworked,
 }
 
 impl Links {
@@ -133,6 +134,7 @@ impl Links {
             merge_queue_batches: Default::default(),
             merge_queue_stalls: Default::default(),
             merge_queue_absences: Default::default(),
+            merge_queue_unworked: Default::default(),
         }
     }
 

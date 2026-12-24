@@ -380,9 +380,10 @@ Machines share the reads of the items their spaces link, as
 [shared polls](links.md#shared-polls) says. Each member, and the hub's own
 machine, does three things while its link is open:
 
-- It announces the items it follows, the forge hosts it polls and the
-  [merge queues](links.md#the-driver) it may drive, whole, whenever they
-  change. Its announcement replaces the one before.
+- It announces the items it follows, the forge hosts it polls, the
+  [merge queues](links.md#the-driver) it may drive and its reviews'
+  verdicts on queued PRs, whole, whenever they change. Its announcement
+  replaces the one before.
 - It sends each read it makes.
 - It follows a stream of the hub's news. The hub writes every machine's
   announcements at once and whenever one changes, then each read of an
@@ -394,8 +395,14 @@ the item, adding the time it held the read to its age. A machine whose link
 ends leaves the announcements at once, so it leaves every ranking. A member whose link is
 down polls its own items, as a machine joined to no hub does. Unlike
 [open items](#open-items), no machine reads for the hub: each machine
-computes the item's poller, and each queue's driver, from the
-announcements it holds.
+computes the item's poller, each queue's driver and whether reviews clear
+a queued PR from the announcements it holds. So where merges need a
+review, a PR joins a batch only while its own machine is connected.
+While the hub is away, or before a member's link brings its first
+roster, the member takes a queue's step only once the step has waited
+as long as the last in rank would among the machines it last heard, and
+at least one grace period. The queue goes on, later, and a PR that only
+a top-level reviewer cleared waits for the hub.
 
 ### The user's alerts
 

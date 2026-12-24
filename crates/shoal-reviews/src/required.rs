@@ -17,7 +17,11 @@ use crate::{
 };
 use shoal_daemon_base::callers::{Caller, Requester};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+mod attested;
+
+pub(crate) use attested::Attested;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Gate {
     Pr,
     Ready,
@@ -75,12 +79,24 @@ impl Reviews {
     ) -> Result<()> {
         let reviews = self.oldest_first(workspace).await?;
         let base = series_start(daemon, workspace, &reviews, head).await?;
-        let commits = (&base, head);
-        let whole = whole_attesting(&workspace.path, commits, &reviews).await?;
-        let series = series::by_commit(&workspace.path, commits, unit).await?;
-        match unattested((head, series.as_deref()), &whole, &reviews) {
+        let inputs = attested::Inputs {
+            head: head.clone(),
+            base,
+            unit,
+            reviews,
+        };
+        let refusal = match self.attested.recall(&workspace.id, gate, &inputs) {
+            Some(refusal) => refusal,
+            None => {
+                let refusal = attestation_refusal(&workspace.path, gate, &inputs).await?;
+                let id = workspace.id.clone();
+                (self.attested).remember(id, gate, inputs, refusal.clone());
+                refusal
+            }
+        };
+        match refusal {
             None => Ok(()),
-            Some((attestation, commit)) => bail!(refusal(attestation, gate, commit)),
+            Some(refusal) => bail!(refusal),
         }
     }
 
@@ -92,6 +108,20 @@ impl Reviews {
         reviews.reverse();
         Ok(reviews)
     }
+}
+
+/// Why the reviews leave `inputs.head` unattested, if they do.
+async fn attestation_refusal(
+    worktree: &Path,
+    gate: Gate,
+    inputs: &attested::Inputs,
+) -> Result<Option<String>> {
+    let (head, reviews) = (&inputs.head, &inputs.reviews);
+    let commits = (&inputs.base, head);
+    let whole = whole_attesting(worktree, commits, reviews).await?;
+    let series = series::by_commit(worktree, commits, inputs.unit).await?;
+    let unattested = unattested((head, series.as_deref()), &whole, reviews);
+    Ok(unattested.map(|(attestation, commit)| refusal(attestation, gate, commit)))
 }
 
 pub(crate) async fn series_start(

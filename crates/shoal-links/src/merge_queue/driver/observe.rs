@@ -178,7 +178,7 @@ impl Round<'_> {
             head: head.clone(),
             base: summary.base.clone(),
             draft: summary.draft,
-            gates_hold: self.gates_hold(pull, head).await,
+            gates_hold: self.gates_hold(pull, head),
             label,
             checks: own_checks(&checks),
             message: squash_message(number, &pull.item.title, &pull.body),

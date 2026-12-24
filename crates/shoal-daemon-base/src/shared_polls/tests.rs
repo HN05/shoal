@@ -26,6 +26,7 @@ fn polls(name: &str, follows: Vec<Follow>, hosts: &[&str]) -> MachinePolls {
             follows,
             hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
             queues: Vec::new(),
+            gates: None,
         },
     }
 }
@@ -284,6 +285,8 @@ fn a_queue_ranks_the_machines_that_announce_it() {
     shared.announce_queues(vec![QUEUE.to_owned()]);
     assert_eq!(shared.queue_drivers(QUEUE), None);
     shared.join(machine("a"));
+    // Before the hub's first roster, this machine knows of no other driver.
+    assert_eq!(shared.queue_drivers(QUEUE), None);
     let announcing = |name: &str, queues: &[&str]| MachinePolls {
         machine: machine(name),
         report: PollsReport {
@@ -308,4 +311,77 @@ fn a_queue_ranks_the_machines_that_announce_it() {
         shared.queue_drivers(QUEUE).unwrap().drivers,
         vec![machine("b")]
     );
+}
+
+#[test]
+fn every_machines_gate_verdicts_are_heard_once_the_hub_tells_them() {
+    use shoal_protocol::hub::polls::{GateAnnouncement, GateSource, GateVerdict};
+    let own = GateAnnouncement {
+        verdicts: vec![GateVerdict {
+            pr: "https://forge.example/o/r/pulls/1".to_owned(),
+            head: "abc".into(),
+            source: GateSource::Owner,
+            cleared: true,
+        }],
+        unread: Vec::new(),
+    };
+    let shared = SharedPolls::default();
+    assert_eq!(shared.own_gates(), None);
+    shared.announce_gates(Some(own.clone()));
+    assert_eq!(shared.own_gates(), Some(own.clone()));
+    assert_eq!(shared.heard_gates(), None);
+    shared.join(machine("a"));
+    assert_eq!(shared.heard_gates(), None);
+    let unread = GateAnnouncement {
+        verdicts: Vec::new(),
+        unread: vec!["forge.example/o/r".to_owned()],
+    };
+    let gating = |name: &str, gates: Option<GateAnnouncement>| MachinePolls {
+        machine: machine(name),
+        report: PollsReport {
+            gates,
+            ..PollsReport::default()
+        },
+    };
+    shared.take(
+        PollNews::Roster(vec![
+            gating("b", Some(unread.clone())),
+            gating("c", None),
+            // What the hub last heard of this machine yields to what it announces now.
+            gating("a", None),
+        ]),
+        at(0),
+    );
+    assert_eq!(
+        shared.heard_gates(),
+        Some(vec![Some(unread), None, Some(own)])
+    );
+}
+
+#[test]
+fn the_drivers_last_heard_outlive_the_link() {
+    const QUEUE: &str = "forge.example/o/r";
+    let shared = SharedPolls::default();
+    assert_eq!(shared.others_last_heard(QUEUE), 0);
+    shared.join(machine("a"));
+    let announcing = |name: &str, queues: &[&str]| MachinePolls {
+        machine: machine(name),
+        report: PollsReport {
+            queues: queues.iter().map(|queue| (*queue).to_owned()).collect(),
+            ..PollsReport::default()
+        },
+    };
+    shared.take(
+        PollNews::Roster(vec![
+            announcing("a", &[QUEUE]),
+            announcing("b", &[QUEUE]),
+            announcing("c", &[QUEUE]),
+            announcing("d", &["forge.example/o/other"]),
+        ]),
+        at(0),
+    );
+    shared.leave();
+
+    assert_eq!(shared.queue_drivers(QUEUE), None);
+    assert_eq!(shared.others_last_heard(QUEUE), 2);
 }

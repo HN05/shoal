@@ -1,5 +1,5 @@
 //! How long each repository's queue has had no other machine announced to
-//! drive it, which decides when a machine without the user's login tells
+//! drive it, or last heard of while the hub is away, which decides when a machine without the user's login tells
 //! the user that no machine drives the queue.
 use std::{
     collections::HashMap,

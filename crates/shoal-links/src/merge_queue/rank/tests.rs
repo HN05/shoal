@@ -46,8 +46,44 @@ fn a_machine_that_cannot_drive_never_drives() {
 }
 
 #[test]
-fn a_machine_without_the_hubs_news_drives_its_own_queue() {
-    assert!(takes_step(REPOSITORY, None, Duration::ZERO));
+fn a_machine_in_no_network_drives_its_own_queue() {
+    assert!(takes_step(REPOSITORY, Hearing::Alone, Duration::ZERO));
+}
+
+#[test]
+fn a_machine_cut_off_from_its_network_waits_as_the_last_in_rank() {
+    let unheard = |others| Hearing::Unheard { others };
+    let second = Duration::from_secs(1);
+    assert!(!takes_step(REPOSITORY, unheard(2), GRACE * 2 - second));
+    assert!(takes_step(REPOSITORY, unheard(2), GRACE * 2));
+    // Having heard of nobody, it waits one grace period.
+    for others in [0, 1] {
+        assert!(!takes_step(REPOSITORY, unheard(others), GRACE - second));
+        assert!(takes_step(REPOSITORY, unheard(others), GRACE));
+    }
+}
+
+#[test]
+fn the_machines_last_heard_drive_the_queue_while_the_hub_is_away() {
+    assert!(Hearing::Unheard { others: 1 }.driven_elsewhere());
+    assert!(!Hearing::Unheard { others: 0 }.driven_elsewhere());
+    assert!(!Hearing::Alone.driven_elsewhere());
+}
+
+#[test]
+fn only_another_announced_machine_drives_the_queue_elsewhere() {
+    let own = MemberId::from("a".to_owned());
+    let alone = QueueDrivers {
+        own: own.clone(),
+        drivers: machines(&["a"]),
+    };
+    let shared = QueueDrivers {
+        own,
+        drivers: machines(&["a", "b"]),
+    };
+
+    assert!(!Hearing::Heard(&alone).driven_elsewhere());
+    assert!(Hearing::Heard(&shared).driven_elsewhere());
 }
 
 #[test]
@@ -64,9 +100,13 @@ fn a_machine_ranks_itself_before_the_others_hear_it() {
     let grace_periods = u32::try_from(place.unwrap()).unwrap();
     let before = (GRACE * grace_periods).checked_sub(Duration::from_secs(1));
     if let Some(before) = before {
-        assert!(!takes_step(REPOSITORY, Some(&rank), before));
+        assert!(!takes_step(REPOSITORY, Hearing::Heard(&rank), before));
     }
-    assert!(takes_step(REPOSITORY, Some(&rank), GRACE * grace_periods));
+    assert!(takes_step(
+        REPOSITORY,
+        Hearing::Heard(&rank),
+        GRACE * grace_periods
+    ));
 }
 
 proptest! {

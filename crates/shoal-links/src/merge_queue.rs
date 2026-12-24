@@ -5,6 +5,7 @@ mod comments;
 pub mod committed;
 mod decide;
 pub mod driver;
+pub mod gate;
 pub mod queued;
 pub mod rank;
 pub mod record;
