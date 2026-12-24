@@ -1,14 +1,21 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
+    time::Instant,
 };
 
 use shoal_forge_types::items::{
     item::{Item, ItemState},
     link::ItemKind,
 };
-use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{alerts::AlertKind, status_lines::QueuePlace};
+use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId};
+use shoal_links::merge_queue::rank;
+use shoal_protocol::{
+    alerts::AlertKind,
+    hub::polls::{MachinePolls, PollNews},
+    status_lines::QueuePlace,
+    time::UnixTime,
+};
 
 use super::forge::{self, AGENT, Pull, Shared, USER, label_event, push_event};
 use crate::daemon::{
@@ -56,24 +63,7 @@ impl Queue {
         git(&work, &["push", "--quiet", remote_url, "main"]);
         let state = Shared::default();
         let server = forge::start(remote.clone(), state.clone());
-        let host = server.host.clone();
-        configure(
-            &manager,
-            &format!(
-                "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\
-                 agent_token = \"agent\"\n"
-            ),
-        )
-        .await;
-        let checkout = root.path().join("repo");
-        git(root.path(), &["clone", "--quiet", remote_url, "repo"]);
-        let origin = format!("http://{host}/team/repo");
-        git(&checkout, &["remote", "set-url", "origin", &origin]);
-        let repository = (manager.repositories)
-            .register(checkout.to_str().unwrap().into(), None, None)
-            .await
-            .unwrap()
-            .id;
+        let repository = register(&manager, root.path(), &remote, &server.host).await;
         let queue = Self {
             _root: root,
             _server: server,
@@ -123,7 +113,13 @@ impl Queue {
     }
 
     async fn drive(&self) {
-        self.manager.links.drive_merge_queues(&*self.manager).await;
+        self.drive_at(Instant::now()).await;
+    }
+
+    async fn drive_at(&self, now: Instant) {
+        (self.manager.links)
+            .drive_merge_queues(&*self.manager, now)
+            .await;
     }
 
     fn remote_ref(&self, reference: &str) -> Option<String> {
@@ -181,6 +177,31 @@ impl Queue {
     fn pull(&self, number: u64) -> Pull {
         self.state.lock().unwrap().pulls[&number].clone()
     }
+}
+
+/// Gives `manager` the user's and the agent's logins for the forge at
+/// `host`, and registers a checkout of its `team/repo` under `root`.
+async fn register(manager: &Manager, root: &Path, remote: &Path, host: &str) -> RepositoryId {
+    configure(
+        manager,
+        &format!(
+            "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n\
+             agent_token = \"agent\"\n"
+        ),
+    )
+    .await;
+    let checkout = root.join("repo");
+    git(
+        root,
+        &["clone", "--quiet", remote.to_str().unwrap(), "repo"],
+    );
+    let origin = format!("http://{host}/team/repo");
+    git(&checkout, &["remote", "set-url", "origin", &origin]);
+    (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap()
+        .id
 }
 
 #[tokio::test]
@@ -486,4 +507,88 @@ async fn a_pr_no_review_covers_waits_while_merges_need_one() {
     assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
     let labels = queue.pull(1).labels;
     assert!(labels.contains(&"merge".to_owned()), "{labels:?}");
+}
+
+/// A machine of the queue's network, with its own checkout of the
+/// repository.
+struct Machine {
+    _root: tempfile::TempDir,
+    manager: Arc<Manager>,
+    id: MemberId,
+}
+
+impl Queue {
+    /// Joins this machine to a network with another one that may drive the
+    /// queue too, and has each announce the queue and hear the other.
+    async fn network(&self) -> Machine {
+        let (root, manager) = manager().await;
+        register(&manager, root.path(), &self.remote, &self._server.host).await;
+        let other = Machine {
+            _root: root,
+            manager,
+            id: MemberId::from("other".to_owned()),
+        };
+        let own = MemberId::from("own".to_owned());
+        let machines = [(&self.manager, &own), (&other.manager, &other.id)];
+        for (manager, id) in machines {
+            manager.links.shared_polls().join(id.clone());
+            manager
+                .links
+                .drive_merge_queues(&**manager, Instant::now())
+                .await;
+        }
+        let roster: Vec<MachinePolls> = (machines.iter())
+            .map(|(manager, id)| MachinePolls {
+                machine: (*id).clone(),
+                report: manager
+                    .links
+                    .shared_polls()
+                    .announcements()
+                    .borrow()
+                    .clone(),
+            })
+            .collect();
+        for (manager, _) in machines {
+            let news = PollNews::Roster(roster.clone());
+            manager.links.shared_polls().take(news, UnixTime::now());
+        }
+        other
+    }
+}
+
+#[tokio::test]
+async fn the_next_machine_in_rank_lands_a_batch_after_the_grace_period() {
+    let queue = Queue::new().await;
+    let other = queue.network().await;
+    let own = MemberId::from("own".to_owned());
+    let key = format!("{}/team/repo", queue._server.host);
+    let drivers = [own.clone(), other.id.clone()];
+    let first_is_own = rank::ranking(&key, &drivers)[0] == &own;
+    let (first, second) = if first_is_own {
+        (&queue.manager, &other.manager)
+    } else {
+        (&other.manager, &queue.manager)
+    };
+    let drive = |manager: &Arc<Manager>, now: Instant| {
+        let manager = manager.clone();
+        async move { manager.links.drive_merge_queues(&*manager, now).await }
+    };
+    queue.label(1, USER);
+    let start = Instant::now();
+
+    drive(second, start).await;
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+    drive(first, start).await;
+    let tip = queue.queue_tip();
+    queue.pass(&tip, "success");
+    drive(second, start).await;
+    assert_ne!(queue.remote_ref("refs/heads/main"), Some(tip.clone()));
+    drive(second, start + rank::GRACE).await;
+
+    assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
+    let pull = queue.pull(1);
+    assert!(
+        pull.merge_commit.is_some() && pull.labels.is_empty(),
+        "{pull:?}"
+    );
 }

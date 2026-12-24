@@ -5,8 +5,7 @@ use shoal_ids::member_ids::MemberId;
 
 use super::*;
 
-const REPOSITORY: &str = "https://forge.example/o/r";
-const GRACE: Duration = Duration::from_secs(300);
+const REPOSITORY: &str = "forge.example/o/r";
 
 fn machines(names: &[&str]) -> Vec<MemberId> {
     names
@@ -44,6 +43,30 @@ fn a_machine_that_cannot_drive_never_drives() {
     let drivers = machines(&["a", "b"]);
     let outsider = MemberId::from("z".to_owned());
     assert!(!drives(REPOSITORY, &drivers, &outsider, GRACE * 100, GRACE));
+}
+
+#[test]
+fn a_machine_without_the_hubs_news_drives_its_own_queue() {
+    assert!(takes_step(REPOSITORY, None, Duration::ZERO));
+}
+
+#[test]
+fn a_machine_ranks_itself_before_the_others_hear_it() {
+    let others = machines(&["a", "b"]);
+    let own = MemberId::from("c".to_owned());
+    let mut all = others.clone();
+    all.push(own.clone());
+    let rank = QueueDrivers {
+        own: own.clone(),
+        drivers: others,
+    };
+    let place = (ranking(REPOSITORY, &all).iter()).position(|machine| **machine == own);
+    let grace_periods = u32::try_from(place.unwrap()).unwrap();
+    let before = (GRACE * grace_periods).checked_sub(Duration::from_secs(1));
+    if let Some(before) = before {
+        assert!(!takes_step(REPOSITORY, Some(&rank), before));
+    }
+    assert!(takes_step(REPOSITORY, Some(&rank), GRACE * grace_periods));
 }
 
 proptest! {

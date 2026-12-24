@@ -13,7 +13,11 @@ fn in_flight(repository: &RepositoryId) -> Batches {
 #[test]
 fn a_queue_this_machine_stops_driving_shows_no_batch() {
     let repo = RepositoryId::from("repo");
-    for drive in [Drive::Off, Drive::Stopped("in a network".to_owned())] {
+    for drive in [
+        Drive::Off,
+        Drive::LeftToOthers,
+        Drive::Stopped("the forge lacks checks".to_owned()),
+    ] {
         let batches = in_flight(&repo);
         batches.settle(&repo, &Ok(drive));
         assert!(!batches.lock().contains_key(&repo));
@@ -21,9 +25,13 @@ fn a_queue_this_machine_stops_driving_shows_no_batch() {
 }
 
 #[test]
-fn a_driven_queue_or_a_failed_round_keeps_its_batch() {
+fn a_queue_this_machine_drives_or_observes_keeps_its_batch() {
     let repo = RepositoryId::from("repo");
-    for drive in [Ok(Drive::Driven), Err(anyhow!("the forge timed out"))] {
+    for drive in [
+        Ok(Drive::Driven),
+        Ok(Drive::Standby),
+        Err(anyhow!("the forge timed out")),
+    ] {
         let batches = in_flight(&repo);
         batches.settle(&repo, &drive);
         assert_eq!(batches.lock().get(&repo), Some(&vec![1, 2]));

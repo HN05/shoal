@@ -369,8 +369,10 @@ another approval.
 
 With [the queue enabled](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#the-merge-queue),
 `shoal merge` and `--auto` label the PR and print `PR queued`.
-A machine outside any network drives the queue: it tests batches of
-queued PRs on the default branch and lands those that pass. A PR's status
+A machine with your login drives the queue: it tests batches of queued
+PRs on the default branch and lands those that pass. In a network, one
+such machine drives it, and another takes over when it leaves a step
+undone for five minutes. A PR's status
 line says `queued`, then `in batch` while a batch holds it. A PR that
 leaves the queue unmerged, for instance because its head moved or its
 batch failed, loses its label and gets a comment that says why. Use

@@ -31,11 +31,14 @@ impl Batches {
         self.lock().insert(repository.clone(), verified);
     }
 
-    /// Forgets the batch of a queue this machine no longer drives, which
-    /// then shows its PRs as queued. A failed round keeps it, since the next
+    /// Forgets the batch of a queue this machine no longer drives or
+    /// observes, which then shows its PRs as queued. A failed round keeps it, since the next
     /// round reads it again.
     pub(crate) fn settle(&self, repository: &RepositoryId, drive: &Result<Drive>) {
-        if matches!(drive, Ok(Drive::Off | Drive::Stopped(_))) {
+        if matches!(
+            drive,
+            Ok(Drive::Off | Drive::LeftToOthers | Drive::Stopped(_))
+        ) {
             self.lock().remove(repository);
         }
     }

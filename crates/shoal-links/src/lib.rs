@@ -84,6 +84,8 @@ pub struct Links {
     attested_statuses: head_statuses::AttestedStatuses,
     merge_queue_problems: merge_queue::driver::Problems,
     merge_queue_batches: merge_queue::driver::Batches,
+    merge_queue_stalls: merge_queue::driver::Stalls,
+    merge_queue_absences: merge_queue::driver::Absences,
 }
 
 impl Links {
@@ -129,6 +131,8 @@ impl Links {
             attested_statuses: Default::default(),
             merge_queue_problems: Default::default(),
             merge_queue_batches: Default::default(),
+            merge_queue_stalls: Default::default(),
+            merge_queue_absences: Default::default(),
         }
     }
 
@@ -139,3 +143,12 @@ impl Links {
 
 #[cfg(test)]
 shoal_core::prepare_test_process!();
+
+#[cfg(any(test, feature = "test-support"))]
+impl Links {
+    /// What this machine shares with its network, for tests that stand in
+    /// for the hub.
+    pub fn shared_polls(&self) -> &SharedPolls {
+        &self.shared_polls
+    }
+}

@@ -15,18 +15,18 @@ fn the_user_hears_a_reason_once_and_again_after_the_queue_ran() {
     assert_eq!(news(stopped("no login")).as_deref(), Some("no login"));
     assert_eq!(news(stopped("no login")), None);
     assert_eq!(
-        news(stopped("in a network")).as_deref(),
-        Some("in a network")
+        news(stopped("the forge lacks checks")).as_deref(),
+        Some("the forge lacks checks")
     );
     assert_eq!(news(Drive::Driven), None);
     assert_eq!(
-        news(stopped("in a network")).as_deref(),
-        Some("in a network")
+        news(stopped("the forge lacks checks")).as_deref(),
+        Some("the forge lacks checks")
     );
     assert_eq!(news(Drive::Off), None);
     assert_eq!(
-        news(stopped("in a network")).as_deref(),
-        Some("in a network")
+        news(stopped("the forge lacks checks")).as_deref(),
+        Some("the forge lacks checks")
     );
 }
 

@@ -1762,8 +1762,8 @@ of merging, and a local merge into the default branch is refused. See
 The queue needs a forge that marks a PR merged at a commit and tells who
 added a label and at which head, which Forgejo does, and the repository's
 `allow_manual_merge` setting. A machine drives the queue with the user's
-login for the forge. For now only a machine in no network drives one; a hub
-and its machines leave the queue alone and tell the user so. See
+login for the forge. In a network, one such machine drives it, and another
+takes over when it leaves a step undone for five minutes. See
 [the merge queue](../../../../../../docs/design/links.md#the-merge-queue).
 
 ### Conflicts

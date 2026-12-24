@@ -1,47 +1,52 @@
-use super::{Standing, stop_reason};
+use std::time::Duration;
+
+use super::{Role, Standing, role};
+use crate::merge_queue::rank::GRACE;
 
 fn able() -> Standing<'static> {
     Standing {
-        in_network: false,
         login: true,
         host: "forge.example",
         missing: None,
+        alone_for: Duration::ZERO,
     }
 }
 
 #[test]
-fn a_machine_outside_any_network_with_the_login_and_capabilities_drives() {
-    assert_eq!(stop_reason(&able()), None);
-}
-
-#[test]
-fn a_machine_in_a_network_drives_nothing_whatever_else_holds() {
-    let unable = Standing {
-        in_network: true,
-        login: false,
-        missing: Some("the forge cannot mark PRs merged".to_owned()),
-        ..able()
-    };
-    for standing in [
-        Standing {
-            in_network: true,
+fn a_machine_with_the_login_and_capabilities_drives_whoever_else_may() {
+    for alone_for in [Duration::ZERO, GRACE] {
+        let standing = Standing {
+            alone_for,
             ..able()
-        },
-        unable,
-    ] {
-        let reason = stop_reason(&standing).unwrap();
-        assert!(reason.contains("network"), "{reason}");
+        };
+        assert_eq!(role(&standing), Role::Drive);
     }
 }
 
 #[test]
-fn a_machine_without_the_users_login_names_the_host() {
+fn a_machine_without_the_login_leaves_the_queue_to_others_for_a_grace_period() {
+    // Before the hub's first news, after another machine's restart, or
+    // while another machine is announced.
+    for alone_for in [Duration::ZERO, GRACE - Duration::from_secs(1)] {
+        let standing = Standing {
+            login: false,
+            alone_for,
+            ..able()
+        };
+        assert_eq!(role(&standing), Role::LeaveToOthers);
+    }
+}
+
+#[test]
+fn once_no_machine_drives_for_a_grace_period_the_user_hears_which_host_lacks_a_login() {
     let standing = Standing {
         login: false,
-        missing: Some("the forge cannot mark PRs merged".to_owned()),
+        alone_for: GRACE,
         ..able()
     };
-    let reason = stop_reason(&standing).unwrap();
+    let Role::Stop(reason) = role(&standing) else {
+        panic!("a machine without the login drove");
+    };
     assert!(
         reason.contains("login") && reason.contains("forge.example"),
         "{reason}"
@@ -55,5 +60,5 @@ fn a_forge_without_a_capability_the_queue_needs_says_which() {
         missing: Some(missing.clone()),
         ..able()
     };
-    assert_eq!(stop_reason(&standing), Some(missing));
+    assert_eq!(role(&standing), Role::Stop(missing));
 }

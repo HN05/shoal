@@ -244,15 +244,27 @@ Act with the user's login for every push, mark, label and comment. A PR
 that leaves the queue gets one comment naming the reason, and for a failed
 candidate the check and its run. Comment before removing the label, so a
 crash repeats the comment rather than drop it. Run no queue on a forge
-that cannot mark a PR merged or tell who added a label at which head, or
-on a machine without the user's login; tell the user once why.
+that cannot mark a PR merged or tell who added a label at which head;
+tell the user once why. A machine without the user's login leaves the
+queue to others, and tells the user only once no machine has announced
+it for five minutes.
 
 A queued PR's status line says `in batch` while the batch this machine's
 driver last verified, and has not landed, holds it. A machine that drives
 no queue shows every queued PR as `queued`.
 
-Until machines announce a rank, a hub and its machines drive no queue,
-and only a machine outside any network drives its own. The
+Each machine with the user's login announces the queues it may drive, by
+forge host and path, with its [shared polls](#shared-polls). Every
+machine ranks those machines, itself included, by a stable hash of the
+queue and machine ID. The first in rank takes each step. When a
+machine's rounds have decided the same step for five minutes, it takes
+the step if it ranks second, or k-th after k such periods, so the queue
+goes on when its driver stops. Waiting for checks or the forge is no
+step, so a slow check never hands the queue over. Once a machine takes a
+round's first step, it takes the rest of the round. Without the hub's
+news, outside any network or while its link is down, a machine drives
+its own queue. During a takeover, or before the machines hear each
+other, two can take a step at once. Leased pushes let one win, and the
 [queue model](../../crates/shoal-links/specs/merge_queue.qnt) checks the
 decision on two machines.
 
