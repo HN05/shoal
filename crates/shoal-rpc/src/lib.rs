@@ -13,6 +13,7 @@ pub mod lifecycle;
 pub mod messages;
 pub mod methods;
 pub mod openrpc;
+mod operations;
 pub mod session;
 mod wire;
 
