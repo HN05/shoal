@@ -105,6 +105,12 @@ fn quiet_numbers<'a>(rows: &[&'a HubMember], quiet_since: UnixTime) -> Vec<&'a M
         .collect()
 }
 
+/// The hub's own machine, by its key, unless it was revoked.
+pub fn own(state: &State, own: &PublicKey) -> Option<MemberId> {
+    let member = record::holder(state, own)?;
+    (member.stored.revoked_at.is_none()).then(|| member.id.clone())
+}
+
 pub fn find(state: &State, id: &MemberId, own: &PublicKey) -> Option<Recorded> {
     record::get(state, id).map(|member| recorded(member, own))
 }

@@ -96,16 +96,18 @@ impl Hub {
         connected
     }
 
+    /// Reads the published records, so the hub's answers wait for the
+    /// store's thread only until it records its own machine.
     pub(crate) async fn own_member(&self) -> Result<MemberId> {
         let own = self.hub_identity().await?.public.clone();
+        if let Some(id) = members::own(&self.store.state(), &own) {
+            return Ok(id);
+        }
         let name = crate::process::machine::hostname();
         self.store
             .write(move |tx| {
                 members::record_own(tx, &own, &name)?;
-                members::list(&tx.state(), &own)
-                    .into_iter()
-                    .find(|member| member.hub)
-                    .map(|member| member.id)
+                members::own(&tx.state(), &own)
                     .ok_or_else(|| anyhow::anyhow!("the hub's own machine is not recorded"))
             })
             .await

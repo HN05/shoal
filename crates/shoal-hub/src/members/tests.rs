@@ -86,6 +86,21 @@ fn a_selector_of_digits_selects_by_number_and_never_by_name() {
 }
 
 #[test]
+fn the_hubs_own_machine_is_the_member_of_its_key_until_revoked() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    joined(&mut db, "desk", 2);
+    let hub = joined(&mut db, "hub", 1);
+    let own_of = |db: &mut Connection, byte| {
+        let tx = crate::test_support::write(db).unwrap();
+        own(&tx.state(), &key(byte))
+    };
+    assert_eq!(own_of(&mut db, 1), Some(hub.clone()));
+    assert_eq!(own_of(&mut db, 3), None);
+    revoked_days_ago(&mut db, &hub, 0);
+    assert_eq!(own_of(&mut db, 1), None);
+}
+
+#[test]
 fn the_hubs_own_host_name_of_digits_takes_a_suffix() {
     assert_eq!(own_name("1234"), "1234-1");
 }

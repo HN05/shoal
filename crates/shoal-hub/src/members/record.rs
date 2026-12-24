@@ -134,8 +134,11 @@ pub(crate) fn stored<'a>(state: &'a State, id: &MemberId) -> Option<&'a StoredMe
 }
 
 pub(crate) fn holds(state: &State, key: &PublicKey) -> bool {
-    let holders = state.find::<HubMemberKind>(&BY_KEY, &Key::new(key.to_string()));
-    holders.count() > 0
+    holder(state, key).is_some()
+}
+
+pub(crate) fn holder<'a>(state: &'a State, key: &PublicKey) -> Option<&'a HubMember> {
+    (state.find::<HubMemberKind>(&BY_KEY, &Key::new(key.to_string()))).next()
 }
 
 pub(crate) fn update(
