@@ -16,6 +16,7 @@ use tokio::io::BufReader;
 
 use super::{Mode, link::Link};
 use crate::{
+    client::stalls,
     env,
     fsutil::{FileIdentity, descriptors::set_inherited},
     model::ExecutionPlan,
@@ -200,7 +201,7 @@ pub(super) async fn register_again(
         origin: place.map(Box::new),
     })
     .await?;
-    let answer = tokio::time::timeout(timing::EXECUTION_START_TIMEOUT, link.control())
+    let answer = stalls::timeout(timing::EXECUTION_START_TIMEOUT, link.control())
         .await
         .context("the daemon did not answer the registration")??;
     match answer {

@@ -58,6 +58,7 @@ pub mod skills;
 pub mod sleep;
 pub mod slow_units;
 pub mod spaces;
+pub mod stalls;
 pub mod stopping;
 pub mod subscriptions;
 #[cfg(test)]

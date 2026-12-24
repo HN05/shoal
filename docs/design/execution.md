@@ -17,6 +17,14 @@ stops the command. A detached launcher relies on these bounds when it
 waits for the launch report. Wrapper failures report exit code 1 and a
 bounded error so a failed restore leaves evidence even without a terminal.
 
+These bounds, the wait for the completion acknowledgement and the wait for
+the reply to a `shoal run` command's
+[admission](#commands-that-wait-for-memory) request count only the time
+the waiting process keeps up. A machine stall holds the daemon and the
+waiting process together, so the process leaves out the time it was held
+itself. A daemon that stays silent while the process keeps up still runs
+the bound out.
+
 Keep launch-only values such as the queue slot out of child environments.
 Cache the space number for exit instructions because a stopping daemon
 cannot answer a lookup. The daemon sends renumberings before controls and

@@ -8,7 +8,10 @@ use super::{
     Mode,
     link::{Link, Received},
 };
-use crate::protocol::{Control, ExecutionEvent, timing};
+use crate::{
+    client::stalls,
+    protocol::{Control, ExecutionEvent, timing},
+};
 use shoal_protocol::protocol::ScopeMemory;
 
 #[derive(Debug)]
@@ -88,7 +91,7 @@ pub(super) async fn report_completion(
                 }
             }
         };
-        let acknowledged = timeout(timing::COMPLETION_ACK_TIMEOUT, exchange)
+        let acknowledged = stalls::timeout(timing::COMPLETION_ACK_TIMEOUT, exchange)
             .await
             .context("execution completion acknowledgement timed out")??;
         let Some(complete) = acknowledged else {

@@ -8,7 +8,7 @@ use tokio::{
 };
 
 use super::{Daemon, DaemonWait, answered, connect, reply, request_to, send};
-use crate::clock::timeout;
+use crate::stalls::timeout;
 
 /// [`open_buffered`] with the socket split, so a task can own the receive
 /// half. `limit` bounds the daemon's silence before each frame of its reply.

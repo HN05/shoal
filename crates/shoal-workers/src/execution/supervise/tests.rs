@@ -810,9 +810,31 @@ async fn a_start_the_daemon_keeps_alive_waits_past_the_gap_for_its_acknowledgeme
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_start_a_machine_stall_held_with_its_daemon_waits_for_the_acknowledgement() {
+    let (mut link, mut daemon) = linked();
+    let stall = Duration::from_secs(65);
+    let acknowledging = tokio::spawn(async move {
+        tokio::time::sleep(timing::EXECUTION_KEEPALIVE / 2).await;
+        tokio::time::advance(stall).await;
+        tokio::time::sleep(timing::EXECUTION_KEEPALIVE).await;
+        protocol::write(&mut daemon, &Control::Started)
+            .await
+            .unwrap();
+        daemon
+    });
+    let waiting = tokio::time::Instant::now();
+    let answer = start_answer(&mut link).await.unwrap();
+    assert!(matches!(answer, Control::Started), "{answer:?}");
+    assert!(waiting.elapsed() > stall);
+    acknowledging.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_start_the_daemon_goes_silent_on_fails_naming_what_it_waited_for() {
     let (mut link, _daemon) = linked();
+    let waiting = tokio::time::Instant::now();
     let error = start_answer(&mut link).await.unwrap_err();
+    assert_eq!(waiting.elapsed(), timing::EXECUTION_START_TIMEOUT);
     let message = format!("{error:#}");
     assert!(
         message.contains("did not acknowledge the command's start within 30s"),

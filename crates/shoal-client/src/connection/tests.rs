@@ -371,6 +371,31 @@ async fn a_split_request_waits_through_keepalives_until_the_daemon_goes_quiet() 
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_split_request_a_machine_stall_held_with_its_daemon_waits_for_the_reply() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let limit = Duration::from_secs(30);
+    let stall = 2 * limit;
+    let daemon = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await?;
+        let request: Request = protocol::read(&mut stream).await?;
+        sleep(Duration::from_millis(500)).await;
+        tokio::time::advance(stall).await;
+        sleep(Duration::from_secs(5)).await;
+        protocol::write(&mut stream, &Response::new(request.id, Body::Ok)).await?;
+        anyhow::Ok(stream)
+    });
+    let started = Instant::now();
+    let (_, _, body) = open_split(&paths, DaemonMethod::Status, limit).await?;
+    assert!(matches!(body, Body::Ok), "{body:?}");
+    assert!(started.elapsed() > stall);
+    daemon.await??;
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_request_an_exiting_daemon_held_back_goes_to_the_next_daemon() -> Result<()> {
     supervise(&RecordedOwner);
     let temp = tempfile::tempdir_in("/tmp")?;

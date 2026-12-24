@@ -25,6 +25,7 @@ use super::{
 };
 use crate::{
     caller::Caller,
+    client::stalls,
     env::Environment,
     model::ExecutionPlan,
     paths::Paths,
@@ -359,11 +360,12 @@ async fn register_process(
     Ok(())
 }
 
-/// Fails once it sends nothing for [`timing::EXECUTION_START_TIMEOUT`].
+/// Fails once it sends nothing for [`timing::EXECUTION_START_TIMEOUT`] while
+/// this process keeps up.
 async fn start_answer(link: &mut Link) -> Result<Control> {
     let limit = timing::EXECUTION_START_TIMEOUT;
     loop {
-        let control = timeout(limit, link.control()).await.map_err(|_| {
+        let control = stalls::timeout(limit, link.control()).await.map_err(|_| {
             anyhow::anyhow!(
                 "the daemon did not acknowledge the command's start within {}s; \
                  for an agent, `shoal resume` retries",
