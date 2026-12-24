@@ -30,6 +30,8 @@ struct Options {
     ramped: bool,
     /// Whether a command follows the work of its space before it.
     follow: bool,
+    /// Whether to leave out the runs larger than the critical memory.
+    fitting: bool,
     json: bool,
 }
 
@@ -40,6 +42,8 @@ struct Printed {
     recorded: Waits,
     without_waits: recording::WithoutWaits,
     left_out: recording::LeftOut,
+    /// The runs left out for holding more than the critical memory alone.
+    larger: usize,
     estimates: Estimates,
     /// The replay's figures that say whether a policy serves the user.
     scorecard: Scorecard,
@@ -66,6 +70,11 @@ fn main() -> Result<()> {
     if options.ramped {
         recording.ramp_growth();
     }
+    let larger = if options.fitting {
+        recording.leave_out_larger()
+    } else {
+        0
+    };
     if options.follow {
         recording::follow_spaces(&mut recording.arrivals);
     }
@@ -81,6 +90,7 @@ fn main() -> Result<()> {
             recorded: waits.clone(),
             without_waits,
             left_out,
+            larger,
             estimates: options.estimates,
             scorecard: Scorecard::of(&replayed),
             replay: replayed,
@@ -113,6 +123,12 @@ fn text(printed: &Printed) -> String {
     }
     if left_out.stopped > 0 {
         text += &format!("Left out, stopped by Shoal: {} waits\n", left_out.stopped);
+    }
+    if printed.larger > 0 {
+        text += &format!(
+            "Left out, larger than the critical memory: {} runs\n",
+            printed.larger
+        );
     }
     let estimates = match printed.estimates {
         Estimates::Recorded => "recorded",
@@ -147,6 +163,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut reaction = Reaction::default();
     let mut ramped = false;
     let mut follow = false;
+    let mut fitting = false;
     while let Some(arg) = args.next() {
         let mut value = || args.next().with_context(|| format!("{arg} takes a value"));
         match arg.as_str() {
@@ -189,6 +206,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--tokens" => reaction.tokens = true,
             "--ramped" => ramped = true,
             "--follow" => follow = true,
+            "--fitting" => fitting = true,
             "--json" => json = true,
             other => bail!("unknown option {other}"),
         }
@@ -220,6 +238,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         reaction,
         ramped,
         follow,
+        fitting,
         json,
     })
 }

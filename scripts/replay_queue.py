@@ -48,7 +48,7 @@ def replay_command(copy, options):
         command += ["--paging-mib", str(options.paging_mib)]
     if options.pause_frees is not None:
         command += ["--pause-frees", str(options.pause_frees)]
-    command += [f"--{flag}" for flag in ("tokens", "ramped", "follow") if getattr(options, flag)]
+    command += [f"--{flag}" for flag in ("tokens", "ramped", "follow", "fitting") if getattr(options, flag)]
     if options.json:
         command.append("--json")
     return command
@@ -79,6 +79,9 @@ def add_replay_options(parser):
                         help="the estimates work counts at")
     parser.add_argument("--hours", type=int, default=24,
                         help="how far before the latest recorded start to replay from")
+    parser.add_argument("--fitting", action="store_true",
+                        help="leave out the runs that alone hold more than --critical-gib, "
+                             "which admission by estimates would stop each time they start")
 
 
 def add_policy_option(parser, choices):

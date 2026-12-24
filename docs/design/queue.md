@@ -265,6 +265,10 @@ What the simulated machine cannot show limits what a result means:
   in equal parts.
 - `--follow` moves a space's next command with the one before it. CI jobs
   arrive as recorded, and no agent changes what it runs.
+- By estimates, a run larger than the simulated critical memory stops each
+  time it starts. `--fitting` leaves such runs out under either policy and
+  prints how many, so both are compared on the same runs. Feedback could
+  finish some of them in swap, which the comparison then does not show.
 - A store records no locks, so the [model](#feedback) covers those.
 
 A stop counts as foreseen when the estimates of the running work, without

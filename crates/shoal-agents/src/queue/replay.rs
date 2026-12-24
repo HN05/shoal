@@ -68,6 +68,16 @@ impl Recording {
             arrival.curve = arrival.curve.as_ref().map(|curve| curve.ramped(STEP));
         }
     }
+
+    /// Leave out the runs that alone hold more than the machine's critical
+    /// memory, and return how many. Protection stops such a run each time it
+    /// starts, so its repeats would drown what a policy does with the rest.
+    pub fn leave_out_larger(&mut self) -> usize {
+        let before = self.arrivals.len();
+        let critical = self.memory.critical;
+        (self.arrivals).retain(|arrival| !arrival.is_run() || arrival.peak <= critical);
+        before - self.arrivals.len()
+    }
 }
 
 /// The memory of the simulated machine, which the store does not record.

@@ -49,13 +49,14 @@ class ReplayCommandTests(unittest.TestCase):
     def test_passes_the_policy_and_how_the_machine_answers_only_where_given(self):
         options = replay_queue.parse([
             "state.db", "--memory-gib", "48", "--policy", "feedback", "--delay-seconds", "10",
-            "--paging-mib", "500", "--pause-frees", "0.5", "--tokens", "--follow"])
+            "--paging-mib", "500", "--pause-frees", "0.5", "--tokens", "--follow",
+            "--fitting"])
 
         command = replay_queue.replay_command(Path("copy.db"), options)
 
-        self.assertEqual(command[-10:], [
+        self.assertEqual(command[-11:], [
             "--policy", "feedback", "--delay-seconds", "10", "--paging-mib", "500",
-            "--pause-frees", "0.5", "--tokens", "--follow"])
+            "--pause-frees", "0.5", "--tokens", "--follow", "--fitting"])
 
 
 if __name__ == "__main__":

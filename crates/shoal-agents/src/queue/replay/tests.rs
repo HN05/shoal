@@ -1122,6 +1122,34 @@ fn runs_that_demand_more_than_the_cores_each_slow_by_the_same_share() {
 }
 
 #[test]
+fn leaving_out_a_run_larger_than_the_machine_ends_its_repeats_and_keeps_the_rest() {
+    let builds = vec![
+        build("larger", 0, 21, minutes(10)),
+        build("as large", 0, 20, minutes(10)),
+    ];
+    let mut recording = recording(20, builds);
+    let repeating = replay(&recording, PAST_LIMITS, Estimates::Recorded);
+
+    assert_eq!(recording.leave_out_larger(), 1);
+
+    let report = replay(&recording, PAST_LIMITS, Estimates::Recorded);
+    assert!(repeating.protection.stops() > 1, "{}", repeating.render());
+    assert_eq!(report.protection.stops(), 0, "{}", report.render());
+    assert_eq!(report.waits.by_kind[&WaitKind::Command].count, 1);
+}
+
+#[test]
+fn an_agent_larger_than_the_machine_is_not_left_out() {
+    let agent = Arrival {
+        peak: 21 * GIB,
+        ..launch("agent", 0)
+    };
+    let mut recording = recording(20, vec![agent]);
+
+    assert_eq!(recording.leave_out_larger(), 0);
+}
+
+#[test]
 fn the_report_gives_each_run_s_slowdown_the_cores_used_and_the_time_to_its_end() {
     let builds = vec![
         using(8, build("a", 0, 4, minutes(10))),
