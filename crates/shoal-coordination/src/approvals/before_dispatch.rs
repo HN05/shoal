@@ -11,7 +11,7 @@ impl Coordination {
     pub async fn commit_route_for_test(&self, key: &str, decider: &SpaceId) -> Result<FollowUps> {
         let (key, decider, records) = (key.to_owned(), decider.clone(), self.records.clone());
         let (_, follow_ups) = (self.store)
-            .write(move |tx| routing::route(tx, &*records, &key, &decider, None))
+            .write(move |tx| routing::route(tx, &*records, &key, &decider, None, None))
             .await?;
         Ok(follow_ups)
     }

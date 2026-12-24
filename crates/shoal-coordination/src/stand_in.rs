@@ -280,6 +280,10 @@ impl Fixture {
         self.recorded.0.agents.lock().unwrap().insert(id.clone());
     }
 
+    pub(crate) fn stop_agent(&self, id: &SpaceId) {
+        self.recorded.0.agents.lock().unwrap().remove(id);
+    }
+
     pub(crate) async fn queued(&self, id: &SpaceId) -> Vec<String> {
         let id = id.clone();
         let state = self.store().state();

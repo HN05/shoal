@@ -45,19 +45,29 @@ pub fn waits_for_decision(read: &Read<'_>, id: &SpaceId) -> Result<bool> {
 }
 
 /// Runs in the transaction that ends, saves or removes the space, before a
-/// removal takes the space above it from the tree.
+/// removal takes the space above it from the tree. Each request records
+/// where its walk for a new decider goes on, so that a daemon that starts
+/// after a crash passes it on.
 pub fn release_decided_by(tx: &Write<'_>, id: &SpaceId) -> Result<Released> {
+    let above = shoal_store::parent_records::parent_id(&tx.state(), id)?;
     let mut requests = list_decided(&tx.read(), id)?;
     requests.retain(|request| request.status == DecisionStatus::Pending);
-    for request in &requests {
-        let held = ApprovalRequest {
-            decider: None,
-            ..request.clone()
-        };
-        row::write(tx, &held)?;
+    for request in &mut requests {
+        request.decider = None;
+        request.passage.released_above = Some(above.clone());
+        row::write(tx, request)?;
     }
-    let above = shoal_store::parent_records::parent_id(&tx.state(), id)?;
     Ok(Released { above, requests })
+}
+
+/// The pending requests that a decider released and that have not
+/// passed on since.
+pub fn released(read: &Read<'_>) -> Result<Vec<ApprovalRequest>> {
+    let mut requests = Selected::decided_by(read.state(), &SpaceId::root()).requests(read)?;
+    requests.retain(|request| {
+        request.status == DecisionStatus::Pending && request.passage.released_above.is_some()
+    });
+    Ok(requests)
 }
 
 pub fn drop_worktree_requests(tx: &Write<'_>, id: &SpaceId) -> Result<()> {

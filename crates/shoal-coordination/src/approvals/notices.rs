@@ -78,7 +78,8 @@ pub(super) fn hand_back(tx: &Write<'_>, key: &str, decider: Option<&SpaceId>) ->
     let Some(mut stored) = holding(tx, key, decider)? else {
         return Ok(FollowUps::default());
     };
-    if stored.decider.take().is_some() {
+    let released = stored.passage.released_above.take();
+    if stored.decider.take().is_some() || released.is_some() {
         row::write(tx, &stored)?;
     }
     Ok(ask_user(tx, &stored)?.into())

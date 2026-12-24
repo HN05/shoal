@@ -179,6 +179,10 @@ pub(super) fn records() -> Vec<StoredRequest> {
                         "state": "unjudged", "reason": "the space is gone",
                     })
                 }
+                30 => {
+                    record["acting"] = "coordinator".into();
+                    record["released_above"] = "above".into();
+                }
                 _ => {}
             }
             serde_json::from_value(record).unwrap()
@@ -312,6 +316,7 @@ fn specifications() -> Vec<serde_json::Value> {
             }},
             "agent": "claude",
         }),
+        serde_json::json!({"env": "PORT", "on_conflict": "auto", "preferred": null, "range": [4000, 4100]}),
     ]
 }
 

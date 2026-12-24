@@ -392,6 +392,20 @@ pub struct Released {
     pub requests: Vec<ApprovalRequest>,
 }
 
+/// What the daemon records of a request's way up the tree, which never
+/// leaves the daemon.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Passage {
+    /// The party that acted for the requester when the request was first
+    /// routed: the coordinator of a space without an agent of its own.
+    /// Every later walk for a decider skips it.
+    pub acting: Option<SpaceId>,
+    /// From the release of its decider until it passes on, the party the
+    /// walk for a new decider goes on from. The request waits for space 0
+    /// meanwhile, so a daemon that starts passes it on.
+    pub released_above: Option<SpaceId>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ApprovalRequest {
     /// The number the user decides it by, its space's and its own; reused
@@ -428,6 +442,9 @@ pub struct ApprovalRequest {
     #[serde(skip)]
     #[schemars(skip)]
     pub order: i64,
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub passage: Passage,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub routed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

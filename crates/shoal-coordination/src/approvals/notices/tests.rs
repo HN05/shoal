@@ -88,7 +88,7 @@ async fn routing_queues_the_deciders_alert_without_running_follow_ups() {
         .write(move |tx| {
             let request = sample_for(&owner.id);
             let request = check(tx, request)?.expect("a new request waits");
-            route(tx, &*records, &request.key, &routed, None)
+            route(tx, &*records, &request.key, &routed, None, None)
         })
         .await
         .unwrap();
@@ -110,7 +110,8 @@ async fn a_late_store_error_rolls_the_routing_back_with_its_notice() {
     let failed: Result<FollowUps> = (fixture.store())
         .write(move |tx| {
             let request = check(tx, sample_for(&owner.id))?.expect("a new request waits");
-            let (_, follow_ups) = route(tx, &*records, &request.key, &space("decider"), None)?;
+            let (_, follow_ups) =
+                route(tx, &*records, &request.key, &space("decider"), None, None)?;
             drop(follow_ups);
             bail!("the write failed after routing")
         })
@@ -137,7 +138,7 @@ fn a_decider_elsewhere_has_the_hub_carry_its_announcement_with_a_hand_back() -> 
     owners(&tx)?;
     let records = Bare::default();
     let request = pending_port(&tx, "web")?;
-    let (routed, follow_ups) = route(&tx, &records, &request.key, &space("far"), None)?;
+    let (routed, follow_ups) = route(&tx, &records, &request.key, &space("far"), None, None)?;
     assert_eq!(routed.decider, Some(space("far")));
     assert_eq!(follow_ups, FollowUps::wake(Wake::HubOutbox));
     let events = records.outbox.events();
@@ -159,7 +160,14 @@ fn repeated_announcement_to_space_0_keeps_one_user_notice() -> Result<()> {
     let tx = test_support::write(&mut db)?;
     owners(&tx)?;
     let request = pending_port(&tx, "web")?;
-    let (routed, follow_ups) = route(&tx, &Bare::default(), &request.key, &SpaceId::root(), None)?;
+    let (routed, follow_ups) = route(
+        &tx,
+        &Bare::default(),
+        &request.key,
+        &SpaceId::root(),
+        None,
+        None,
+    )?;
     assert_eq!((routed.decider, follow_ups), (None, user_alerted()));
     let again = announce_again(&tx, &Bare::default(), &stored(&tx, &request))?;
     assert_eq!(again, FollowUps::default());
@@ -173,7 +181,14 @@ fn a_decided_request_is_not_announced_again() -> Result<()> {
     let tx = test_support::write(&mut db)?;
     owners(&tx)?;
     let request = pending_port(&tx, "web")?;
-    let _ = route(&tx, &Bare::default(), &request.key, &space("other"), None)?;
+    let _ = route(
+        &tx,
+        &Bare::default(),
+        &request.key,
+        &space("other"),
+        None,
+        None,
+    )?;
     let routed = stored(&tx, &request);
     decide(&tx, &Bare::default(), &request.key, false)?;
     let again = announce_again(&tx, &Bare::default(), &routed)?;
@@ -189,7 +204,7 @@ fn a_decider_that_refuses_gives_the_request_to_the_user_in_the_same_write() -> R
     owners(&tx)?;
     let request = pending_port(&tx, "web")?;
     let refusing = Refusing(Bare::default());
-    let (routed, follow_ups) = route(&tx, &refusing, &request.key, &space("other"), None)?;
+    let (routed, follow_ups) = route(&tx, &refusing, &request.key, &space("other"), None, None)?;
     assert_eq!((&routed.decider, follow_ups), (&None, user_alerted()));
     assert_eq!(stored(&tx, &request).decider, None);
     assert_eq!(users_notices_of(&tx.state(), &request), 1);
@@ -208,7 +223,7 @@ fn a_decider_elsewhere_without_a_network_gives_the_request_to_the_user() -> Resu
             ..Outbox::default()
         },
     };
-    let (routed, _) = route(&tx, &alone, &request.key, &space("far"), None)?;
+    let (routed, _) = route(&tx, &alone, &request.key, &space("far"), None, None)?;
     assert_eq!(routed.decider, None);
     assert_eq!(users_notices_of(&tx.state(), &request), 1);
     Ok(())
@@ -245,7 +260,14 @@ fn a_withdrawal_retracts_the_user_s_unread_notice_and_tells_no_one_else() -> Res
     let tx = test_support::write(&mut db)?;
     owners(&tx)?;
     let request = pending_port(&tx, "web")?;
-    let _ = route(&tx, &Bare::default(), &request.key, &SpaceId::root(), None)?;
+    let _ = route(
+        &tx,
+        &Bare::default(),
+        &request.key,
+        &SpaceId::root(),
+        None,
+        None,
+    )?;
     let (_, follow_ups) = record_withdrawal(&tx, &Bare::default(), &request)?;
     assert_eq!(follow_ups, FollowUps::default());
     assert!(unread_of(&tx.state(), None).is_empty());
@@ -259,7 +281,7 @@ fn a_withdrawal_tells_the_decider_here_elsewhere_or_else_the_user() -> Result<()
     owners(&tx)?;
     let records = Bare::default();
     let here = pending_port(&tx, "here")?;
-    let _ = route(&tx, &records, &here.key, &space("other"), None)?;
+    let _ = route(&tx, &records, &here.key, &space("other"), None, None)?;
     let (withdrawn, _) = record_withdrawal(&tx, &records, &here)?;
     let decider_has = unread_of(&tx.state(), Some(&space("other")));
     let told = format!("worker: {}", withdrawn.withdrawal_notification());
@@ -268,7 +290,7 @@ fn a_withdrawal_tells_the_decider_here_elsewhere_or_else_the_user() -> Result<()
         "the decider's alerts: {decider_has:?}"
     );
     let far = pending_port(&tx, "far")?;
-    let _ = route(&tx, &records, &far.key, &space("far"), None)?;
+    let _ = route(&tx, &records, &far.key, &space("far"), None, None)?;
     let _ = record_withdrawal(&tx, &records, &far)?;
     let events = records.outbox.events();
     assert_eq!(

@@ -20,6 +20,13 @@ impl Approvals for NoApprovals {
         Absent.pass_past_decider(request)
     }
 
+    fn pass_past_removed_decider<'a>(
+        &'a self,
+        request: &'a ApprovalRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.pass_past_removed_decider(request)
+    }
+
     fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>> {
         Absent.hand_back_refused(refused)
     }
@@ -40,6 +47,13 @@ impl Approvals for HandingBack {
 
     fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Absent.pass_past_decider(request)
+    }
+
+    fn pass_past_removed_decider<'a>(
+        &'a self,
+        request: &'a ApprovalRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Absent.pass_past_removed_decider(request)
     }
 
     fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>> {

@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::{
     alerts::AlertKind,
+    approvals::ApprovalRequest,
     hub::{
-        directory::Directory,
+        directory::{Directory, Listed},
         routing::{Told, ToldAbout, ToldRecord},
     },
     threads::Thread,
@@ -108,12 +109,22 @@ impl Hub {
             now: UnixTime::now(),
             after: Duration::from_secs(settings.escalate_after_minutes * 60),
         };
-        self.escalate_due(daemon, deciders.due(batch)).await
+        self.escalate_due(daemon, &deciders, deciders.due(batch))
+            .await
     }
 
-    async fn escalate_due(&self, daemon: &dyn Daemon, batch: Batch) -> Result<()> {
+    async fn escalate_due(
+        &self,
+        daemon: &dyn Daemon,
+        deciders: &Deciders<'_>,
+        batch: Batch,
+    ) -> Result<()> {
+        let approvals = daemon.approvals();
         for request in batch.requests {
-            daemon.approvals().pass_past_decider(&request).await?;
+            match deciders.lists(&request) {
+                true => approvals.pass_past_decider(&request).await?,
+                false => approvals.pass_past_removed_decider(&request).await?,
+            }
         }
         for waiting in batch.waiting {
             self.pass_thread_on(daemon, &waiting).await?;
@@ -123,9 +134,13 @@ impl Hub {
 
     async fn pass_thread_on(&self, daemon: &dyn Daemon, waiting: &Waiting) -> Result<()> {
         let thread = &waiting.thread;
-        let online = self
+        let online = (self
             .deciders_elsewhere(daemon, &thread.space_id, true)
-            .await;
+            .await)
+            .unwrap_or_else(|error| {
+                log!("hub: thread goes to the user: {error:#}");
+                Vec::new()
+            });
         match online.into_iter().next() {
             Some(above) => {
                 let told = Told {
@@ -212,9 +227,18 @@ impl Deciders<'_> {
         batch
     }
 
+    fn listed(&self, id: &SpaceId) -> Option<&Listed> {
+        (self.directory.spaces.iter()).find(|listed| &listed.space.id == id)
+    }
+
+    /// Whether the directory still lists the decider of `request`, which
+    /// gives the walk past it a place in the tree to start from.
+    fn lists(&self, request: &ApprovalRequest) -> bool {
+        (request.decider.as_ref()).is_some_and(|decider| self.listed(decider).is_some())
+    }
+
     fn unavailable(&self, decider: &SpaceId, created: UnixTime) -> bool {
-        let listed = (self.directory.spaces.iter()).find(|listed| &listed.space.id == decider);
-        let Some(listed) = listed else {
+        let Some(listed) = self.listed(decider) else {
             return true;
         };
         if &listed.machine == self.own {

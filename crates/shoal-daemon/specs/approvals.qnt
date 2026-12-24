@@ -46,6 +46,9 @@ module approvals {
     active: bool,
     routed: bool,
     decider: Decider,
+    // The parent's stop released it to the user, and its record names where
+    // the walk for a new decider goes on, until it passes on.
+    released: bool,
     gate: Gate,
     // The worker of the push its approval started, which its record names,
     // or -1 for none.
@@ -115,6 +118,7 @@ module approvals {
     active: true,
     routed: false,
     decider: UserDecides,
+    released: false,
     gate: NoGate,
     operation: -1,
     approver: Nobody,
@@ -392,15 +396,28 @@ module approvals {
       else rest,
   }
 
-  // `release_decided_by` and `pass_on_from`: the parent's agent stops, and
-  // the requests it had not decided pass on to the user.
+  // `release_decided_by`: the parent's agent stops, and the write gives the
+  // requests it had not decided to the user, each recording that it waits
+  // to pass on.
   action parentStops = all {
     st.parentAgent,
     val released = st.requests.keys().mapBy(k => {
       val r = st.requests.get(k)
-      if (r.status == Pending and r.decider == ParentDecides) { ...r, decider: UserDecides } else r
+      if (r.status == Pending and r.decider == ParentDecides)
+        { ...r, decider: UserDecides, released: true }
+      else r
     })
     st' = { ...st, parentAgent: false, requests: released },
+  }
+
+  // `pass_on_released`, after the commit, or `pass_on_left_released`, from
+  // the daemon's start: the walk goes on from above the parent, which leaves
+  // the user, who stands for every party there, and the routing ends the
+  // record.
+  action releasedPassesOn(k: int): bool = all {
+    pending(st, k),
+    st.requests.get(k).released,
+    st' = change(st, k, { ...routedTo(st.requests.get(k), UserDecides), released: false }),
   }
 
   action parentStarts = all {
@@ -614,6 +631,7 @@ module approvals {
     any {
       agentWithdraws(k),
       announce(k),
+      releasedPassesOn(k),
       parentMachineTakes(k),
       parentMachineRefuses(k),
       parentEscalates(k),
@@ -700,6 +718,11 @@ module approvals {
   val aMoveLeavesNoRequestWithTheOldParent = (st.moved and not(st.passingOn)) implies
     every(st, r => (r.status == Pending and r.routed) implies r.decider != ParentDecides)
 
+  // A released request waits for the user until it passes on, and its pass-on
+  // never takes it back to the parent it left.
+  val aReleasedRequestWaitsAboveItsParent = every(st, r =>
+    (r.status == Pending and r.released) implies r.decider == UserDecides)
+
   val aKnownPushNeedsItsRecord = st.pushing.forall(w => {
     val worker = st.workers.get(w)
     worker.stage != Reserved implies st.requests.get(worker.request).operation == w
@@ -707,6 +730,7 @@ module approvals {
 
   val invariants = and {
     aKnownPushNeedsItsRecord,
+    aReleasedRequestWaitsAboveItsParent,
     aMoveLeavesNoRequestWithTheOldParent,
     approvalUsedOnce,
     usedAtItsCommit,
@@ -932,4 +956,18 @@ module approvals {
       .expect(st.passingOn and st.requests.get(0).decider == ParentDecides)
       .then(movedRequestsPassOn)
       .expect(st.requests.get(0).decider == UserDecides and st.requests.get(0).told == ToldUser and invariants)
+
+  // A stop whose daemon crashes before the requests it released pass on
+  // passes them on at the start, from above the parent.
+  run aReleasedRequestPassesOnAfterARestartTest =
+    initWith(Action, false, true, true)
+      .then(agentAsks)
+      .then(announce(0))
+      .then(parentStops)
+      .then(daemonRestarts)
+      .expect(st.requests.get(0).released and st.requests.get(0).decider == UserDecides)
+      .then(parentStarts)
+      .then(releasedPassesOn(0))
+      .expect(not(st.requests.get(0).released) and st.requests.get(0).decider == UserDecides
+        and st.requests.get(0).told == ToldUser and invariants)
 }

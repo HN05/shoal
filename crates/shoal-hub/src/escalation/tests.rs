@@ -99,6 +99,10 @@ fn a_decider_elsewhere_that_lost_its_agent_or_went_passes_its_requests_on() {
     assert!(unavailable("removed", 990));
     assert!(unavailable("away", 0));
     assert!(!unavailable("away", 500));
+    let routed = |decider: &str| super::candidates::tests::request("request", decider);
+    assert!(deciders.lists(&routed("stopped")));
+    assert!(deciders.lists(&routed("away")));
+    assert!(!deciders.lists(&routed("removed")));
 }
 
 pub(super) fn escalations() -> Vec<Escalated> {

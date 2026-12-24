@@ -29,10 +29,9 @@ fn the_parties_above_end_at_space_0_after_those_elsewhere() -> Result<()> {
     let far = SpaceId::from("far");
     let parties = parties_above(&read(&db), &child, &agents, vec![far.clone()])?;
     assert_eq!(parties, [top.clone(), far, SpaceId::root()]);
-    assert_eq!(
-        deciders(&read(&db), &child, &agents, Vec::new())?,
-        [top, SpaceId::root()]
-    );
+    let found = deciders(&read(&db), &child, &agents, Vec::new())?;
+    assert_eq!(found.parties, [top, SpaceId::root()]);
+    assert_eq!(found.acting, None);
     Ok(())
 }
 
@@ -40,14 +39,20 @@ fn the_parties_above_end_at_space_0_after_those_elsewhere() -> Result<()> {
 fn the_parties_above_its_coordinator_decide_for_a_space_without_an_agent() -> Result<()> {
     let mut db = migrated()?;
     let [top, middle, child] = line(&mut db)?;
-    let agents = TrackedAgents::of(&[top.clone(), middle]);
+    let agents = TrackedAgents::of(&[top.clone(), middle.clone()]);
     assert_eq!(
         deciders(&read(&db), &child, &agents, Vec::new())?,
-        [top.clone(), SpaceId::root()]
+        Deciders {
+            acting: Some(middle),
+            parties: vec![top.clone(), SpaceId::root()],
+        }
     );
     assert_eq!(
         deciders(&read(&db), &top, &TrackedAgents::default(), Vec::new())?,
-        [SpaceId::root()]
+        Deciders {
+            acting: None,
+            parties: vec![SpaceId::root()],
+        }
     );
     Ok(())
 }

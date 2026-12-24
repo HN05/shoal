@@ -122,6 +122,7 @@ dependencies = [
     "shoal-interface-derive",
     "shoal-protocol",
     "shoal-refs",
+    "shoal-retry",
     "shoal-selectors",
     "shoal-store",
     "shoal-text",

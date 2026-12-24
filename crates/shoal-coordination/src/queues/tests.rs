@@ -223,7 +223,7 @@ impl crate::daemon::Hub for SilentHub {
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Alone.deciders_elsewhere(id, online)
     }
 
@@ -231,7 +231,7 @@ impl crate::daemon::Hub for SilentHub {
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Alone.deciders_from_elsewhere(id, online)
     }
 

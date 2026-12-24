@@ -35,10 +35,13 @@ pub enum Wake {
     /// The work on the requests moves left, since some of it could not
     /// finish.
     MovedRequests,
+    /// The work on the requests ended deciders released, since some of it
+    /// could not finish.
+    ReleasedRequests,
 }
 
 impl Wake {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Messages,
         Self::Threads,
         Self::ItemUpdates,
@@ -52,6 +55,7 @@ impl Wake {
         Self::Claims,
         Self::HubOutbox,
         Self::MovedRequests,
+        Self::ReleasedRequests,
     ];
 
     fn bit(self) -> u16 {
@@ -108,6 +112,7 @@ pub struct Signals {
     claims: Counter,
     hub_outbox: Notify,
     moved_requests: Notify,
+    released_requests: Notify,
 }
 
 impl Signals {
@@ -127,6 +132,7 @@ impl Signals {
                 Wake::Claims => self.claims.advance(),
                 Wake::HubOutbox => self.hub_outbox.notify_one(),
                 Wake::MovedRequests => self.moved_requests.notify_one(),
+                Wake::ReleasedRequests => self.released_requests.notify_one(),
             }
         }
     }
@@ -177,6 +183,10 @@ impl Signals {
 
     pub fn moved_requests_woken(&self) -> Notified<'_> {
         self.moved_requests.notified()
+    }
+
+    pub fn released_requests_woken(&self) -> Notified<'_> {
+        self.released_requests.notified()
     }
 
     pub fn watch_claims(&self) -> watch::Receiver<u64> {

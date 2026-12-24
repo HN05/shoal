@@ -4,7 +4,7 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::notices::HandBack;
 
-use super::{ApprovalRequest, Released, notices, routing::PassedFrom};
+use super::{ApprovalRequest, notices, routing::PassedFrom};
 use crate::{
     alerts::NewAlert,
     log,
@@ -45,28 +45,14 @@ impl Coordination {
         }
     }
 
-    /// [`super::release_decided_by`] released `released` in the transaction
-    /// that ended their decider.
-    pub async fn pass_on_released(&self, daemon: &dyn Daemon, released: &Released) {
-        let above = &released.above;
-        for request in &released.requests {
-            (self.pass_on(daemon, request, PassedFrom::Released { above })).await;
-        }
-    }
-
+    /// Give `request` back to the user where it cannot pass on.
     pub(super) async fn pass_on(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
         from: PassedFrom<'_>,
     ) {
-        let passed = async {
-            let _claim = self.claim_announcement(&request.key).await?;
-            let (_, follow_ups) = self.route_among(daemon, request, from, false).await?;
-            self.follow_up(daemon, follow_ups).await;
-            anyhow::Ok(())
-        };
-        let Err(error) = passed.await else {
+        let Err(error) = self.try_pass_on(daemon, request, from).await else {
             return;
         };
         log!(
@@ -75,6 +61,24 @@ impl Coordination {
         );
         let holder = from.holder().and_then(SpaceId::unless_root);
         self.hand_back(daemon, request, holder.as_ref()).await;
+    }
+
+    /// Pass `request` on from where `from` says it waits, unless it was
+    /// decided, withdrawn or passed on meanwhile.
+    pub(super) async fn try_pass_on(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        from: PassedFrom<'_>,
+    ) -> Result<()> {
+        let _claim = self.claim_announcement(&request.key).await?;
+        let stored = self.approval_by_key(&request.key).await?;
+        let Some(held) = stored.filter(|stored| from.holds(stored)) else {
+            return Ok(());
+        };
+        let (_, follow_ups) = self.route_among(daemon, &held, from, false).await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(())
     }
 
     /// Announcement and withdrawal share this claim, so a request is never

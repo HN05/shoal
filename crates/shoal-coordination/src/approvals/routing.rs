@@ -45,12 +45,15 @@ fn needed(
 /// Route the request `key` to `decider` and announce it there. `from`
 /// names the party that passes it on, which must still hold it. Without
 /// one, a request routed already is announced again where it waits.
+/// `acting` names the party that acted for the requester, which the first
+/// routing records.
 pub(super) fn route(
     tx: &Write<'_>,
     records: &dyn Records,
     key: &str,
     decider: &SpaceId,
     from: Option<&SpaceId>,
+    acting: Option<SpaceId>,
 ) -> Result<(ApprovalRequest, FollowUps)> {
     let mut request = by_key(&tx.read(), key)?.context("the approval request no longer exists")?;
     ensure!(
@@ -69,6 +72,10 @@ pub(super) fn route(
     }
     request.decider = decider.clone().unless_root();
     request.routed = true;
+    request.passage.released_above = None;
+    if acting.is_some() {
+        request.passage.acting = acting;
+    }
     row::write(tx, &request)?;
     notices::announce(tx, records, request)
 }
@@ -88,6 +95,14 @@ fn decided_for_staying(db: &Read<'_>, leaving: &[SpaceId]) -> Result<Vec<Approva
 struct Walk {
     start: Start,
     elsewhere: Vec<SpaceId>,
+    acted: Option<SpaceId>,
+}
+
+/// The parties a walk found, nearest first, and the party that acts for a
+/// requester the walk starts from.
+struct Found {
+    parties: Vec<SpaceId>,
+    acting: Option<SpaceId>,
 }
 
 enum Start {
@@ -112,22 +127,33 @@ impl Walk {
             },
             PassedFrom::Released { above } => Start::From(above.clone()),
         };
-        Self { start, elsewhere }
+        let acted = request.passage.acting.clone();
+        Self {
+            start,
+            elsewhere,
+            acted,
+        }
     }
 
-    /// Nearest first, ending with space 0.
-    fn parties(&self, db: &shoal_store::Read<'_>, agents: &TrackedAgents) -> Result<Vec<SpaceId>> {
+    /// Nearest first, ending with space 0, without the party that acted
+    /// for the requester.
+    fn parties(&self, db: &shoal_store::Read<'_>, agents: &TrackedAgents) -> Result<Found> {
         let elsewhere = self.elsewhere.clone();
-        Ok(match &self.start {
-            Start::Requester(requester) => deciders(db, requester, agents, elsewhere)?,
-            Start::Above(decider) => parties_above(db, decider, agents, elsewhere)?,
+        let (mut parties, acting) = match &self.start {
+            Start::Requester(requester) => {
+                let found = deciders(db, requester, agents, elsewhere)?;
+                (found.parties, found.acting)
+            }
+            Start::Above(decider) => (parties_above(db, decider, agents, elsewhere)?, None),
             Start::PastLeaving { requester, leaving } => {
                 let mut parties = parties_above(db, requester, agents, elsewhere)?;
                 parties.retain(|party| party != leaving);
-                parties
+                (parties, None)
             }
-            Start::From(above) => parties_from(db, above, agents, elsewhere)?,
-        })
+            Start::From(above) => (parties_from(db, above, agents, elsewhere)?, None),
+        };
+        parties.retain(|party| Some(party) != self.acted.as_ref());
+        Ok(Found { parties, acting })
     }
 }
 
@@ -140,6 +166,20 @@ pub(super) enum PassedFrom<'a> {
 }
 
 impl<'a> PassedFrom<'a> {
+    /// Whether `stored` still waits where this pass-on takes it from.
+    pub(super) fn holds(self, stored: &ApprovalRequest) -> bool {
+        let held_there = match self {
+            Self::Nobody => true,
+            Self::Decider(decider) | Self::Leaving(decider) => {
+                stored.decider.as_ref() == Some(decider)
+            }
+            Self::Released { above } => {
+                stored.decider.is_none() && stored.passage.released_above.as_ref() == Some(above)
+            }
+        };
+        stored.status == DecisionStatus::Pending && held_there
+    }
+
     pub(super) fn holder(self) -> Option<SpaceId> {
         match self {
             Self::Nobody => None,
@@ -605,6 +645,8 @@ impl Coordination {
         Ok(())
     }
 
+    /// Pass `request` on past its decider on another machine, which went
+    /// offline or lost its agent, to the parties above it.
     pub async fn pass_past_decider(
         &self,
         daemon: &dyn Daemon,
@@ -613,8 +655,30 @@ impl Coordination {
         let Some(decider) = request.decider.clone() else {
             return Ok(());
         };
+        (self.pass_past(daemon, request, PassedFrom::Decider(&decider))).await
+    }
+
+    /// Pass `request` on past its decider on another machine, which the
+    /// hub no longer lists, so the walk goes up from the requester as past
+    /// a decider that leaves.
+    pub async fn pass_past_removed_decider(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+    ) -> Result<()> {
+        let Some(decider) = request.decider.clone() else {
+            return Ok(());
+        };
+        (self.pass_past(daemon, request, PassedFrom::Leaving(&decider))).await
+    }
+
+    async fn pass_past(
+        &self,
+        daemon: &dyn Daemon,
+        request: &ApprovalRequest,
+        from: PassedFrom<'_>,
+    ) -> Result<()> {
         let _claim = self.claim_announcement(&request.key).await?;
-        let from = PassedFrom::Decider(&decider);
         let (_, follow_ups) = self.route_among(daemon, request, from, true).await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
@@ -627,11 +691,20 @@ impl Coordination {
         from: PassedFrom<'_>,
         online: bool,
     ) -> Result<(ApprovalRequest, FollowUps)> {
-        let elsewhere = (self.parties_elsewhere(daemon, request, from, online)).await;
+        let (elsewhere, unanswered) =
+            match self.parties_elsewhere(daemon, request, from, online).await {
+                Ok(parties) => (parties, None),
+                Err(error) => (Vec::new(), Some(error)),
+            };
         let walk = Arc::new(Walk::of(request, from, elsewhere));
         let (agents, read) = (daemon.agents().tracked_agents().await, walk.clone());
-        let parties = self.store.read(move |db| read.parties(db, &agents)).await?;
-        let decider = self.nearest_holder(daemon, request, parties).await?;
+        let found = self.store.read(move |db| read.parties(db, &agents)).await?;
+        let decider = self.nearest_holder(daemon, request, found.parties).await?;
+        // The parties elsewhere come after this machine's, so only a walk
+        // that ends at space 0 needs them.
+        if let Some(error) = unanswered.filter(|_| decider.is_root()) {
+            return Err(error.context("the parties above on other machines are unknown"));
+        }
         // The tree and its agents may have moved on while the permissions
         // were read, as when the decider's chat stopped and released its
         // requests, so the write walks again. A refusal leaves the request
@@ -641,29 +714,44 @@ impl Coordination {
         let (number, records) = (request.number, self.records.clone());
         self.store
             .write(move |tx| {
+                let found = walk.parties(&tx.read(), &agents)?;
                 ensure!(
-                    walk.parties(&tx.read(), &agents)?.contains(&decider),
+                    found.parties.contains(&decider),
                     "approval request {number}: its decider left the spaces above it meanwhile",
                     number = number.approval()
                 );
-                route(tx, &*records, &key, &decider, holder.as_ref())
+                route(tx, &*records, &key, &decider, holder.as_ref(), found.acting)
             })
             .await
     }
 
+    /// A hub that cannot answer leaves a released request with what it
+    /// found on this machine, since it keeps its record to pass on later.
+    /// Other walks go by this machine's spaces.
     async fn parties_elsewhere(
         &self,
         daemon: &dyn Daemon,
         request: &ApprovalRequest,
         from: PassedFrom<'_>,
         online: bool,
-    ) -> Vec<SpaceId> {
+    ) -> Result<Vec<SpaceId>> {
         let hub = daemon.hub();
-        match from {
+        let found = match from {
             PassedFrom::Released { above } if hub.runs_elsewhere(above).await => {
                 hub.deciders_from_elsewhere(above, online).await
             }
             _ => hub.deciders_elsewhere(from.start(request), online).await,
+        };
+        match (found, from) {
+            (Err(error), PassedFrom::Released { .. }) => Err(error),
+            (Err(error), _) => {
+                log!(
+                    "approval {} goes by this machine's spaces: {error:#}",
+                    request.number.approval()
+                );
+                Ok(Vec::new())
+            }
+            (found, _) => found,
         }
     }
 

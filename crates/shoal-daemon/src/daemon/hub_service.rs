@@ -345,6 +345,13 @@ impl Approvals for Manager {
         Box::pin(self.coordination.pass_past_decider(self, request))
     }
 
+    fn pass_past_removed_decider<'a>(
+        &'a self,
+        request: &'a ApprovalRequest,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.coordination.pass_past_removed_decider(self, request))
+    }
+
     fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>> {
         Box::pin(self.coordination.hand_back_refused(self, refused))
     }

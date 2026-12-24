@@ -106,7 +106,11 @@ impl Coordination {
             (Receiver::Elsewhere(_), true) => {
                 // The first space above with an agent on the machines above
                 // acts in it.
-                let above = daemon.hub().deciders_elsewhere(from, false).await;
+                let above =
+                    (daemon.hub().deciders_elsewhere(from, false).await).unwrap_or_else(|error| {
+                        crate::log!("alert goes by this machine's spaces: {error:#}");
+                        Vec::new()
+                    });
                 match above.into_iter().nth(1) {
                     Some(above) => Recipients::Above(above),
                     None => Recipients::Coordinator(SpaceId::root()),

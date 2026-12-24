@@ -119,6 +119,7 @@ fn request(target: Target, specification: Specification) -> ApprovalRequest {
         operation: None,
         gate: None,
         order: 0,
+        passage: Default::default(),
     }
 }
 

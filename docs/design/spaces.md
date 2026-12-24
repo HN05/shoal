@@ -165,6 +165,21 @@ records the decision. If it cannot verify a remote grant, the parent can
 still deny or forward the request. Reroute outstanding decisions when a
 chat stops or a decider disappears.
 
+A request records the coordinator that acted for a requester without an
+agent of its own when it was first routed, and every later walk skips that
+party. The tree alone cannot tell it from a party the requester reaches
+because its own agent stopped since. A decider that ends gives its pending
+requests to space 0 in its own write, which records with each request the
+party above the decider that the walk goes on from. The daemon passes them on
+after commit, and again from its start, so a crash in between leaves none
+with the user that a party above could decide. A request keeps that record
+until it passes on. While the hub cannot answer for the parties above, as
+before its link opens, a party on this machine that may decide the request
+takes it at once. Otherwise the daemon retries with a growing delay, since
+the walk would end at the user. A decider on another machine
+that the hub no longer lists has no place in the tree to walk from, so its
+requests walk up from the requester past it, as past a decider that leaves.
+
 ### A child's lifetime
 
 Idle and merged cleanup wait for the last child to go, including remote

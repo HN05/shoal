@@ -455,6 +455,17 @@ pub async fn run(
         "requests left by moves",
         |manager| async move { manager.spaces.keep_passing_on(&*manager.daemon()).await },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "requests left by ended deciders",
+        |manager| async move {
+            manager
+                .coordination
+                .keep_passing_on_released(&*manager)
+                .await
+        },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });

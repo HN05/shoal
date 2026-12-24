@@ -1323,6 +1323,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "acting": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "active": {
       "type": "boolean"
     },
@@ -1386,6 +1396,16 @@
     },
     "reason": {
       "type": "string"
+    },
+    "released_above": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "repository_id": {
       "anyOf": [

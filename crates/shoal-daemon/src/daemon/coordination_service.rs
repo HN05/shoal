@@ -352,7 +352,7 @@ impl Hub for Manager {
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Box::pin(self.hub.deciders_elsewhere(self, id, online))
     }
 
@@ -360,7 +360,7 @@ impl Hub for Manager {
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
         Box::pin(self.hub.deciders_from_elsewhere(self, id, online))
     }
 

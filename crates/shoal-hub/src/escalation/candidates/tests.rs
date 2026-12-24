@@ -116,7 +116,7 @@ async fn fixture() -> Result<(tempfile::TempDir, Hub, Arc<Inputs>)> {
     Ok((root, hub, inputs))
 }
 
-fn request(key: &str, decider: &str) -> ApprovalRequest {
+pub(in crate::escalation) fn request(key: &str, decider: &str) -> ApprovalRequest {
     let mut request = ApprovalRequest::new(
         &"chat".into(),
         Target::Hold("review".into()),

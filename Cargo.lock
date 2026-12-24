@@ -5051,6 +5051,7 @@ name = "shoal-coordination"
 version = "0.28.11"
 dependencies = [
  "anyhow",
+ "backon",
  "futures-util",
  "proptest",
  "rusqlite",
@@ -5065,6 +5066,7 @@ dependencies = [
  "shoal-interface-derive",
  "shoal-protocol",
  "shoal-refs",
+ "shoal-retry",
  "shoal-selectors",
  "shoal-store",
  "shoal-text",

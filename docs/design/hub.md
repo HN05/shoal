@@ -1172,7 +1172,8 @@ A thread or approval request that waits for a coordinator whose machine is
 offline passes on after `[machine.hub] escalate_after_minutes`. It goes to the
 next party above with an agent on a connected machine, which space 0 ends. An
 approval request whose decider elsewhere lost its agent or is gone passes on
-the same way at once.
+the same way at once. The walk past a decider the directory no longer lists
+starts from the requester, as [past a decider that leaves](spaces.md#approvals).
 
 Each machine watches pending requests, thread turns, space identities and
 escalation records before its first read. A change checks the affected

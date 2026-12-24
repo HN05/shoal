@@ -15,7 +15,7 @@ use shoal_store::{Key, Read, State, Write, kind_ids};
 
 pub mod pending;
 
-use super::{ApprovalRequest, DecisionStatus, GateStep, Specification, Target};
+use super::{ApprovalRequest, DecisionStatus, GateStep, Passage, Specification, Target};
 use crate::{forge::items::reference::ItemRef, item_numbers::ItemNumber, time::UnixTime};
 
 shoal_store::stored_record! {
@@ -150,6 +150,10 @@ pub(crate) struct StoredRequest {
     operation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     gate: Option<StoredGate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    acting: Option<SpaceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    released_above: Option<SpaceId>,
 }
 
 impl StoredRequest {
@@ -180,6 +184,10 @@ impl StoredRequest {
             operation,
             gate,
             order: _,
+            passage: Passage {
+                acting,
+                released_above,
+            },
         } = request.clone();
         let (owner, proposer) = match repository_id {
             Some(_) => (None, Some(space_id)),
@@ -208,6 +216,8 @@ impl StoredRequest {
             warnings,
             operation,
             gate: gate.as_ref().map(StoredGate::of),
+            acting,
+            released_above,
         }
     }
 
@@ -254,6 +264,10 @@ impl StoredRequest {
             operation: self.operation.clone(),
             gate,
             order: self.order,
+            passage: Passage {
+                acting: self.acting.clone(),
+                released_above: self.released_above.clone(),
+            },
         })
     }
 }

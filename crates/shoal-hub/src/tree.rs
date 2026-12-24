@@ -2,7 +2,7 @@ use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use std::collections::HashMap;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use shoal_ids::{member_ids::MemberId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     config::permissions::Permissions,
@@ -114,20 +114,12 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
         online: bool,
-    ) -> Vec<SpaceId> {
-        let found = async {
-            let Some((chain, directory)) = self.chain_above(daemon, id).await? else {
-                return Ok(Vec::new());
-            };
-            anyhow::Ok(with_agents(chain, &directory, online))
-        };
-        match found.await {
-            Ok(deciders) => deciders,
-            Err(error) => {
-                log!("hub: could not read the spaces above {id}: {error:#}");
-                Vec::new()
-            }
-        }
+    ) -> Result<Vec<SpaceId>> {
+        let chain = (self.chain_above(daemon, id).await)
+            .with_context(|| format!("could not read the spaces above {id}"))?;
+        Ok(chain.map_or_else(Vec::new, |(chain, directory)| {
+            with_agents(chain, &directory, online)
+        }))
     }
 
     pub async fn deciders_from_elsewhere(
@@ -135,21 +127,12 @@ impl Hub {
         daemon: &dyn Daemon,
         id: &SpaceId,
         online: bool,
-    ) -> Vec<SpaceId> {
-        let found = async {
-            let Some((_, directory)) = self.hub_directory(daemon).await? else {
-                return Ok(Vec::new());
-            };
-            let chain = chain_from(&directory, id.clone());
-            anyhow::Ok(with_agents(chain, &directory, online))
-        };
-        match found.await {
-            Ok(deciders) => deciders,
-            Err(error) => {
-                log!("hub: could not read the spaces from {id} up: {error:#}");
-                Vec::new()
-            }
-        }
+    ) -> Result<Vec<SpaceId>> {
+        let directory = (self.hub_directory(daemon).await)
+            .with_context(|| format!("could not read the spaces from {id} up"))?;
+        Ok(directory.map_or_else(Vec::new, |(_, directory)| {
+            with_agents(chain_from(&directory, id.clone()), &directory, online)
+        }))
     }
 
     /// Named as a record of `id` names it, so a move or restore keeps it.

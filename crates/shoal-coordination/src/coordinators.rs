@@ -13,6 +13,14 @@ pub fn has_running_agent(db: &Read<'_>, id: &SpaceId, agents: &TrackedAgents) ->
     )
 }
 
+/// The parties that decide what a space requests, nearest first, and the
+/// party that acts for it, which decides none of it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Deciders {
+    pub acting: Option<SpaceId>,
+    pub parties: Vec<SpaceId>,
+}
+
 /// A space without an agent of its own has its coordinator act there, so the
 /// parties above that coordinator decide what it requests.
 pub fn deciders(
@@ -20,12 +28,13 @@ pub fn deciders(
     id: &SpaceId,
     agents: &TrackedAgents,
     elsewhere: Vec<SpaceId>,
-) -> Result<Vec<SpaceId>> {
+) -> Result<Deciders> {
     let mut parties = parties_above(db, id, agents, elsewhere)?;
-    if !has_running_agent(db, id, agents)? && parties.len() > 1 {
-        parties.remove(0);
-    }
-    Ok(parties)
+    let acting = match !has_running_agent(db, id, agents)? && parties.len() > 1 {
+        true => Some(parties.remove(0)),
+        false => None,
+    };
+    Ok(Deciders { acting, parties })
 }
 
 /// Space 0 ends every walk up.

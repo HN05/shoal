@@ -299,6 +299,12 @@ pub trait Approvals: Send + Sync {
 
     fn pass_past_decider<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>>;
 
+    /// Pass `request` on past its decider, which no machine lists any more.
+    fn pass_past_removed_decider<'a>(
+        &'a self,
+        request: &'a ApprovalRequest,
+    ) -> BoxFuture<'a, Result<()>>;
+
     /// Give the request `refused` names back to this machine's user, since
     /// its decider on another machine refused its announcement.
     fn hand_back_refused(&self, refused: HandBack) -> BoxFuture<'_, Result<()>>;

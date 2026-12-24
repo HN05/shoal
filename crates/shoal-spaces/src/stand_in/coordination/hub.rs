@@ -38,16 +38,20 @@ impl shoal_coordination::daemon::Hub for Alone {
         shoal_coordination::daemon::Hub::reaches_elsewhere(&Absent, caller, id, question)
     }
 
-    fn deciders_elsewhere<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Vec<SpaceId>> {
-        Box::pin(async { Default::default() })
+    fn deciders_elsewhere<'a>(
+        &'a self,
+        _: &'a SpaceId,
+        _: bool,
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn deciders_from_elsewhere<'a>(
         &'a self,
         _: &'a SpaceId,
         _: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>> {
-        Box::pin(async { Vec::new() })
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn permissions_elsewhere<'a>(

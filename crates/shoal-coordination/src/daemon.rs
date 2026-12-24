@@ -201,13 +201,13 @@ pub trait Hub: Send + Sync {
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>>;
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>>;
 
     fn deciders_from_elsewhere<'a>(
         &'a self,
         id: &'a SpaceId,
         online: bool,
-    ) -> BoxFuture<'a, Vec<SpaceId>>;
+    ) -> BoxFuture<'a, Result<Vec<SpaceId>>>;
 
     fn permissions_elsewhere<'a>(
         &'a self,
