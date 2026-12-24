@@ -66,10 +66,12 @@ jobs:
           FORGE_API: ${{ github.api_url }}
           FORGE_REPO: ${{ github.repository }}
           FORGE_TOKEN: ${{ github.token }}
+          CHECK: The nightly crates check
+          RERUN: shoal ci run crates.yml --branch main
           ISSUE_MODE: failure
           ISSUE_TITLE: Nightly crates check failed
           ISSUE_LABELS: area/infra,type/bug,ready
         run: |
-          .forgejo/scripts/crates-failure.sh crates.log > failure.md
+          .forgejo/scripts/failure-report.sh crates.log > failure.md
           cat failure.md
           .forgejo/scripts/publish-report.sh failure.md
