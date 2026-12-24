@@ -15,6 +15,10 @@ pub struct PollsReport {
     /// in items' URLs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hosts: Vec<String>,
+    /// The repositories whose merge queue it may drive, each by its forge
+    /// host and path, such as `forge.example/o/r`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queues: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

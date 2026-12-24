@@ -25,6 +25,7 @@ fn polls(name: &str, follows: Vec<Follow>, hosts: &[&str]) -> MachinePolls {
         report: PollsReport {
             follows,
             hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
+            queues: Vec::new(),
         },
     }
 }
@@ -274,4 +275,37 @@ async fn a_read_waiting_to_be_sent_ages_until_it_is_sent() {
     tokio::time::advance(std::time::Duration::from_secs(7)).await;
     let sent = reads.recv().await.unwrap().aged();
     assert_eq!(sent.age_millis, 7_000);
+}
+
+#[test]
+fn a_queue_ranks_the_machines_that_announce_it() {
+    const QUEUE: &str = "forge.example/o/r";
+    let shared = SharedPolls::default();
+    shared.announce_queues(vec![QUEUE.to_owned()]);
+    assert_eq!(shared.queue_drivers(QUEUE), None);
+    shared.join(machine("a"));
+    let announcing = |name: &str, queues: &[&str]| MachinePolls {
+        machine: machine(name),
+        report: PollsReport {
+            queues: queues.iter().map(|queue| (*queue).to_owned()).collect(),
+            ..PollsReport::default()
+        },
+    };
+    shared.take(
+        PollNews::Roster(vec![
+            announcing("b", &[QUEUE]),
+            announcing("c", &["forge.example/o/other"]),
+            // What the hub last heard of this machine yields to what it announces now.
+            announcing("a", &[]),
+        ]),
+        at(0),
+    );
+    let drivers = shared.queue_drivers(QUEUE).unwrap();
+    assert_eq!(drivers.own, machine("a"));
+    assert_eq!(drivers.drivers, vec![machine("b"), machine("a")]);
+    shared.announce_queues(Vec::new());
+    assert_eq!(
+        shared.queue_drivers(QUEUE).unwrap().drivers,
+        vec![machine("b")]
+    );
 }

@@ -380,8 +380,9 @@ Machines share the reads of the items their spaces link, as
 [shared polls](links.md#shared-polls) says. Each member, and the hub's own
 machine, does three things while its link is open:
 
-- It announces the items it follows and the forge hosts it polls, whole,
-  whenever they change. Its announcement replaces the one before.
+- It announces the items it follows, the forge hosts it polls and the
+  [merge queues](links.md#the-driver) it may drive, whole, whenever they
+  change. Its announcement replaces the one before.
 - It sends each read it makes.
 - It follows a stream of the hub's news. The hub writes every machine's
   announcements at once and whenever one changes, then each read of an
@@ -393,7 +394,8 @@ the item, adding the time it held the read to its age. A machine whose link
 ends leaves the announcements at once, so it leaves every ranking. A member whose link is
 down polls its own items, as a machine joined to no hub does. Unlike
 [open items](#open-items), no machine reads for the hub: each machine
-computes the item's poller from the announcements it holds.
+computes the item's poller, and each queue's driver, from the
+announcements it holds.
 
 ### The user's alerts
 

@@ -136,6 +136,13 @@ pub struct Latest {
     pub state: Option<SnapshotState>,
 }
 
+/// The machines that may drive one repository's merge queue.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueueDrivers {
+    pub own: MemberId,
+    pub drivers: Vec<MemberId>,
+}
+
 /// What a machine knows of one item it may read, for its turn to read it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemShare {
@@ -205,6 +212,35 @@ impl SharedPolls {
             report.hosts = hosts;
             changed
         });
+    }
+
+    /// Announce that this machine may drive the merge queues of `queues`,
+    /// keeping the rest of what it announces.
+    pub fn announce_queues(&self, mut queues: Vec<String>) {
+        queues.sort();
+        queues.dedup();
+        self.announced.send_if_modified(|report| {
+            let changed = report.queues != queues;
+            report.queues = queues;
+            changed
+        });
+    }
+
+    /// The machines that may drive the merge queue of `repository`, as
+    /// [`announce_queues`](Self::announce_queues) names it; none while no
+    /// hub's news reaches this machine.
+    pub fn queue_drivers(&self, repository: &str) -> Option<QueueDrivers> {
+        let announced = self.announced.borrow().clone();
+        let state = self.lock();
+        let joined = state.joined.as_ref()?;
+        let drivers = (joined.machines(&announced).into_iter())
+            .filter(|polls| polls.report.queues.iter().any(|queue| queue == repository))
+            .map(|polls| polls.machine)
+            .collect();
+        Some(QueueDrivers {
+            own: joined.own.clone(),
+            drivers,
+        })
     }
 
     /// Announce that this machine's spaces follow `follows`, keeping the

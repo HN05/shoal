@@ -20,6 +20,7 @@ fn follows(urls: &[&str], hosts: &[&str]) -> PollsReport {
             })
             .collect(),
         hosts: hosts.iter().map(|host| (*host).to_owned()).collect(),
+        queues: Vec::new(),
     }
 }
 
