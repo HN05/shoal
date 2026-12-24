@@ -86,6 +86,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<prs::Update>();
     visit.method::<prs::Review>();
     visit.method::<prs::Reviewers>();
+    visit.method::<prs::opening::Open>();
+    visit.method::<prs::opening::Revert>();
     visit.method::<ci::List>();
     visit.method::<ci::Start>();
     visit.method::<ci::acting::ActOnRun>();

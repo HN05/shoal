@@ -78,6 +78,8 @@ fn params(method: &str) -> Value {
             json!({"item": "https://example.com/o/r/issues/1", "reaction": "+1", "space": "s1"})
         }
         "shoal/issues/open" => json!({"title": "Bug", "space": "s1"}),
+        "shoal/prs/open" => json!({"workspace": "s1"}),
+        "shoal/prs/revert" => json!({"pr": "https://example.com/o/r/pull/1", "space": "s1"}),
         "shoal/prs/review" | "shoal/prs/reviewers" => {
             json!({"item": "https://example.com/o/r/pull/1", "space": "s1"})
         }

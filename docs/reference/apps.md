@@ -76,6 +76,10 @@ For a PR you can also change the base, reviewers or draft state.
 - Open an issue with `shoal/issues/open`. Change its blockers with
   `shoal/issues/edit_blockers` and its sub-issues with
   `shoal/issues/edit_sub_issues`.
+- Push a workspace's branch and open its PR with `shoal/prs/open`, and
+  revert a merged PR in a new PR with `shoal/prs/revert`. Each waits for
+  the push and the PR to finish. Where they need approval, the call fails
+  with `approval_pending`.
 - Bring a PR up to date with its base using `shoal/prs/update`.
   Find eligible reviewers with `shoal/prs/reviewers` and submit a
   review with `shoal/prs/review`.
