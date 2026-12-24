@@ -108,7 +108,7 @@ impl Spaces {
         selector: &SpaceSelector,
         session: Option<AgentSessionId>,
     ) -> Result<SessionSource> {
-        let space = self.space(selector).await?.id;
+        let space = self.select_space_id(selector).await?;
         let sessions = self
             .space_sessions(daemon, &SpaceSelector::id(&space))
             .await?;

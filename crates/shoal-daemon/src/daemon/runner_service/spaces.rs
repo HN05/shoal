@@ -33,7 +33,7 @@ impl Spaces for Manager {
         &'a self,
         selector: &'a SpaceSelector,
     ) -> BoxFuture<'a, Result<SpaceId>> {
-        Box::pin(async move { Ok(self.spaces.space(selector).await?.id) })
+        Box::pin(self.spaces.select_space_id(selector))
     }
 }
 

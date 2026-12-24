@@ -55,7 +55,7 @@ impl Coordination {
                 return Ok(chosen(merged(here, elsewhere), unread_only, limit));
             }
             AlertsFor::Space { space } => {
-                let id = daemon.spaces().space(&space).await?.id;
+                let id = daemon.spaces().select_space_id(&space).await?;
                 let here = kept.filter(|(recipient, _)| recipient.as_ref() == Some(&id));
                 return Ok(chosen(
                     here.map(|(_, alert)| alert).collect(),

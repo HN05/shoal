@@ -21,6 +21,14 @@ impl Spaces for StandIn {
         Box::pin(async { space })
     }
 
+    fn select_space_id<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<SpaceId>> {
+        let space = self.selected_space(selector);
+        Box::pin(async { Ok(space?.id) })
+    }
+
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         let space = self.recorded_space(id);
         Box::pin(async { Ok(space) })

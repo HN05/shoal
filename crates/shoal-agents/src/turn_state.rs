@@ -290,14 +290,14 @@ impl Agents {
         let Some(made) = made else {
             return Ok(true);
         };
-        let space = daemon.spaces().space(selector).await?;
+        let id = daemon.spaces().select_space_id(selector).await?;
         // A report a hook still sends, made later, may be recorded already
         // without a mark yet, as across a daemon restart.
-        let sending = hook_reports::sending(&self.paths, &space.id)?;
+        let sending = hook_reports::sending(&self.paths, &id)?;
         if sending.is_some_and(|sending| sending > made) {
             return Ok(false);
         }
-        self.latest_report(&space.id, made).await
+        self.latest_report(&id, made).await
     }
 
     /// The state recorded for the space `selector` names, or `state`, as a
@@ -308,7 +308,7 @@ impl Agents {
         selector: &SpaceSelector,
         state: AgentState,
     ) -> Result<AgentStatus> {
-        let id = daemon.spaces().space(selector).await?.id.to_owned();
+        let id = daemon.spaces().select_space_id(selector).await?;
         let recorded = get(&self.store.state(), &id);
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
@@ -320,8 +320,8 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Claim> {
-        let space = daemon.spaces().space(selector).await?;
-        self.claim_report_order(&space.id).await
+        let space = daemon.spaces().select_space_id(selector).await?;
+        self.claim_report_order(&space).await
     }
 
     /// Record that the agent reporting from `execution` ended a turn and is
@@ -553,15 +553,15 @@ impl Agents {
         ending: TurnEnding,
         made: Option<SystemTime>,
     ) -> Result<Option<AgentStatus>> {
-        let space = daemon.spaces().space(selector).await?;
+        let id = daemon.spaces().select_space_id(selector).await?;
         if let Some(session) = session {
-            (self.record_agent_session(daemon, &space.id, execution.as_ref(), session)).await?;
+            (self.record_agent_session(daemon, &id, execution.as_ref(), session)).await?;
         }
         let made = made.unwrap_or_else(SystemTime::now);
         // A late turn's prompt cache, too, lives from when the turn ended.
         let at = UnixTime::from_system_time(made);
         let report = Report {
-            space: space.id.to_owned(),
+            space: id.to_owned(),
             state,
             execution,
             at,
@@ -574,7 +574,7 @@ impl Agents {
         let (status, follow_ups) = (self.store)
             .write(move |tx| save(tx, &*records, &report))
             .await?;
-        self.report_times.arrived(&space.id, made);
+        self.report_times.arrived(&id, made);
         self.follow_up(daemon, follow_ups).await;
         Ok(status)
     }

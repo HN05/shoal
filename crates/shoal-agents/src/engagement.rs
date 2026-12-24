@@ -452,7 +452,7 @@ impl Agents {
     /// with goes on.
     pub async fn note_interaction(&self, daemon: &dyn Daemon, selector: &SpaceSelector) {
         let recorded = async {
-            let id = daemon.spaces().space(selector).await?.id;
+            let id = daemon.spaces().select_space_id(selector).await?;
             self.record_interaction(&id, UnixTime::now()).await
         };
         if let Err(error) = recorded.await {

@@ -66,7 +66,7 @@ impl Agents {
         execution: ExecutionId,
         limit: Option<UpstreamLimit>,
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
+        daemon.spaces().select_space_id(selector).await?;
         match limit {
             Some(limit) => self.keep_upstream_limit(daemon, execution, limit).await?,
             None => self.forget_upstream_limit(&execution, "its proxy is replaced or gone"),
@@ -86,7 +86,7 @@ impl Agents {
         execution: ExecutionId,
         key: LimitKey,
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
+        daemon.spaces().select_space_id(selector).await?;
         let tool = self.execution_tool(&execution).await?;
         let Some(key) = Key::of(key, tool.clone()) else {
             return Ok(());

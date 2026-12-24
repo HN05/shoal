@@ -54,7 +54,7 @@ impl Manager {
         state: ThreadState,
     ) -> Result<Vec<Thread>> {
         let space = match selector {
-            Some(selector) => Some(self.spaces.space(selector).await?.id),
+            Some(selector) => Some(self.spaces.select_space_id(selector).await?),
             None => None,
         };
         let current = self.view.current().await?;
@@ -88,7 +88,7 @@ impl Manager {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ApprovalRequest>> {
         let space = match selector {
-            Some(selector) => Some(self.spaces.space(selector).await?.id),
+            Some(selector) => Some(self.spaces.select_space_id(selector).await?),
             None => None,
         };
         let current = self.view.current().await?;

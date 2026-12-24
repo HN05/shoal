@@ -21,7 +21,7 @@ impl Agents {
         execution: ExecutionId,
         retry: Option<ProxyRetry>,
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
+        daemon.spaces().select_space_id(selector).await?;
         let mut retries = self.proxy_retries.lock().unwrap();
         match retry {
             Some(retry) => retries.insert(execution, retry),
@@ -41,7 +41,7 @@ impl Agents {
         execution: ExecutionId,
         resets_at: Option<crate::time::UnixTime>,
     ) -> Result<()> {
-        daemon.spaces().space(selector).await?;
+        daemon.spaces().select_space_id(selector).await?;
         self.record_upstream_reset(daemon, execution, resets_at)
             .await
     }

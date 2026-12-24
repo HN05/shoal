@@ -89,7 +89,7 @@ impl Demos {
         launch: String,
         error: String,
     ) -> Result<()> {
-        let workspace = daemon.spaces().space(selector).await?.id;
+        let workspace = daemon.spaces().select_space_id(selector).await?;
         let Some(start) = self.find(&launch) else {
             return Ok(());
         };
@@ -107,7 +107,7 @@ impl Demos {
         launch: String,
         place: Origin,
     ) -> Result<()> {
-        let workspace = daemon.spaces().space(selector).await?.id;
+        let workspace = daemon.spaces().select_space_id(selector).await?;
         (self.store)
             .write(move |tx| match records::find(&tx.state(), &launch) {
                 Some(start) if start.workspace == workspace => {

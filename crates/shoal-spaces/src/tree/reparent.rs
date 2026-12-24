@@ -49,7 +49,7 @@ impl Spaces {
         parent: &SpaceSelector,
         caller: &Caller,
     ) -> Result<Reparented> {
-        let id = self.space(space).await?.id;
+        let id = self.select_space_id(space).await?;
         let parent = self.parent_id(daemon, parent).await?;
         self.reparent(daemon, &id, &parent, &caller.space_id).await
     }

@@ -216,7 +216,7 @@ pub(super) async fn handle(
             access,
             hold,
         } => {
-            let space = manager.spaces.space(&space).await?.id;
+            let space = manager.spaces.select_space_id(&space).await?;
             let worktree = manager.spaces.selected_worktree(&worktree)?.id;
             let set = manager
                 .spaces
@@ -224,7 +224,7 @@ pub(super) async fn handle(
             Body::GivenAccess(Box::new(set.await?))
         }
         SpaceMethod::ReleaseWorktree { space, worktree } => {
-            let space = manager.spaces.space(&space).await?.id;
+            let space = manager.spaces.select_space_id(&space).await?;
             let worktree = manager.spaces.selected_worktree(&worktree)?.id;
             let released = (manager.spaces).release_worktree(&**manager, &space, &worktree);
             Body::ReleasedWorktree(released.await?)

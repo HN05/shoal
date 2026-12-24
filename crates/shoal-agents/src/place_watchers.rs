@@ -31,7 +31,7 @@ impl Agents {
         selector: &SpaceSelector,
         watch: PlaceWatch,
     ) -> Result<()> {
-        let id = daemon.spaces().space(selector).await?.id.clone();
+        let id = daemon.spaces().select_space_id(selector).await?;
         self.store
             .write(move |tx| {
                 record(tx, &id, &watch);

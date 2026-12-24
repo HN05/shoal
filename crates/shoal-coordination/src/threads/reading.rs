@@ -52,7 +52,7 @@ impl Coordination {
         for_user: bool,
     ) -> Result<Listing> {
         let space = match selector {
-            Some(selector) => Some(daemon.spaces().space(selector).await?.id),
+            Some(selector) => Some(daemon.spaces().select_space_id(selector).await?),
             None => None,
         };
         let kept = move |thread: &StoredThread| match state {
@@ -150,7 +150,7 @@ impl Coordination {
     ) -> Result<Thread> {
         let space = match super::inviting::names_user(selector) {
             true => SpaceId::root(),
-            false => daemon.spaces().space(selector).await?.id,
+            false => daemon.spaces().select_space_id(selector).await?,
         };
         let thread = (self.readable_thread(daemon, caller, ThreadNumber::Full(number))).await?;
         let id = thread.id;

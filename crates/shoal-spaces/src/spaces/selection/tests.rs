@@ -190,3 +190,44 @@ async fn a_number_selects_a_workspace_or_a_chat_and_a_command_takes_its_kind() {
     let missing = manager.spaces.space(&number(99.into())).await.unwrap_err();
     assert!(missing.to_string().contains("no space s99"), "{missing}");
 }
+
+#[tokio::test]
+async fn a_space_loaded_alone_is_the_one_a_listing_holds() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let above = manager.chat("above", "chat", None, None).await;
+    manager
+        .chat("below", "chat", Some(&repo), Some(&above.id))
+        .await;
+    manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    let listed = manager.spaces.present_spaces(&*manager).await.unwrap();
+    assert_eq!(listed.len(), 3);
+    for space in listed {
+        let selector = SpaceSelector::Number(space.number);
+        assert_eq!(
+            manager.spaces.select_space_id(&selector).await.unwrap(),
+            space.id
+        );
+        assert_eq!(manager.spaces.space(&selector).await.unwrap(), space);
+    }
+}
+
+#[tokio::test]
+async fn a_missing_space_is_refused_alike_loaded_or_by_its_id_alone() {
+    let manager = Fixture::new().await;
+    for selector in [
+        SpaceSelector::Number(99.into()),
+        SpaceSelector::Number(0.into()),
+    ] {
+        let loaded = manager.spaces.space(&selector).await.unwrap_err();
+        let selected = manager.spaces.select_space_id(&selector).await.unwrap_err();
+        assert_eq!(selected.to_string(), loaded.to_string());
+    }
+}

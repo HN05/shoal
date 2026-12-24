@@ -33,7 +33,7 @@ impl Spaces {
         release_holds: bool,
     ) -> Result<Space> {
         let operation = self.gates.owned_operation().await;
-        let id = self.space(selector).await?.id;
+        let id = self.select_space_id(selector).await?;
         let (checked, passed) = oneshot::channel();
         let daemon = daemon.clone();
         let requester = caller.space_id.clone().unless_root();

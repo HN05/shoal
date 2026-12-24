@@ -117,7 +117,7 @@ impl Agents {
         selector: &SpaceSelector,
         mut origin: Origin,
     ) -> Result<()> {
-        let id = daemon.spaces().space(selector).await?.id.clone();
+        let id = daemon.spaces().select_space_id(selector).await?;
         anyhow::ensure!(
             origin.place.is_some(),
             "a {} place needs its ID to be recorded",
@@ -167,7 +167,7 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<SpacePlaces> {
-        let id = daemon.spaces().space(selector).await?.id.clone();
+        let id = daemon.spaces().select_space_id(selector).await?;
         let executions = self.space_executions(&id).await?;
         let agent_move = self.agent_move(daemon, &id).await?;
         let places = self.owned_places(Some(id)).await?;
@@ -207,17 +207,15 @@ impl Agents {
         selector: &SpaceSelector,
         place: &Origin,
     ) -> Result<PlaceOwnership> {
-        let space = daemon.spaces().space(selector).await?;
+        let id = daemon.spaces().select_space_id(selector).await?;
         if let Some((owner, _)) = self.place_owner(place).await? {
-            return Ok(if owner == space.id {
+            return Ok(if owner == id {
                 PlaceOwnership::Space
             } else {
                 PlaceOwnership::Elsewhere
             });
         }
-        let labelled = self
-            .labels_session(place.host, place.id(), &space.id)
-            .await?;
+        let labelled = self.labels_session(place.host, place.id(), &id).await?;
         Ok(if labelled {
             PlaceOwnership::Space
         } else {

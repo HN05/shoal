@@ -87,11 +87,12 @@ impl Spaces {
         Ok(recorded.map(|(space, stored)| crate::spaces::sessions::with_agent(space, stored)))
     }
 
-    pub async fn space_id(&self, selector: Option<&SpaceSelector>) -> Result<Option<SpaceId>> {
-        Ok(match selector {
-            Some(selector) => Some(self.space(selector).await?.id.clone()),
-            None => None,
-        })
+    /// The ID of the space [`Self::space`] returns, without loading it.
+    pub async fn select_space_id(&self, selector: &SpaceSelector) -> Result<SpaceId> {
+        match self.held_space_id(selector).await? {
+            Some(id) => Ok(id),
+            None => Err(self.missing_space(selector).await),
+        }
     }
 
     pub async fn space_id_anywhere(

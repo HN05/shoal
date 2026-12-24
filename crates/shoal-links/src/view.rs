@@ -129,7 +129,9 @@ async fn viewing_space(
     caller: &Caller,
 ) -> Result<Option<SpaceId>> {
     match &target.context {
-        Some(ItemContext::Space { space, .. }) => Ok(Some(daemon.spaces().space(space).await?.id)),
+        Some(ItemContext::Space { space, .. }) => {
+            Ok(Some(daemon.spaces().select_space_id(space).await?))
+        }
         _ => Ok(caller.space_id.clone().unless_root()),
     }
 }

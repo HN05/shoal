@@ -17,7 +17,7 @@ impl Spaces {
     }
 
     pub async fn claim_space_items(&self, selector: &SpaceSelector) -> Result<(Space, Claim)> {
-        let id = self.space(selector).await?.id;
+        let id = self.select_space_id(selector).await?;
         let guard = self.claims.space_items([&id]).await?;
         Ok((self.space(&SpaceSelector::id(&id)).await?, guard))
     }

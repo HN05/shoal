@@ -390,7 +390,7 @@ impl Spaces {
         selector: &SpaceSelector,
         change: ProgressChange,
     ) -> Result<Option<Progress>> {
-        let id = self.space(selector).await?.id;
+        let id = self.select_space_id(selector).await?;
         self.report_progress(daemon, &id, selector, change).await
     }
 

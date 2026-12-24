@@ -57,7 +57,7 @@ pub(in crate::daemon) async fn named_operation(
     let entry = operation(manager, &named.id, caller).await?;
     let works_in = match space.given_id() {
         Some(id) => *id == entry.workspace,
-        None => manager.spaces.space(space).await?.id == entry.workspace,
+        None => manager.spaces.select_space_id(space).await? == entry.workspace,
     };
     ensure!(
         works_in,

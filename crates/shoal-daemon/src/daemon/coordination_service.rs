@@ -140,6 +140,13 @@ impl Spaces for Manager {
         Box::pin(self.spaces.space(selector))
     }
 
+    fn select_space_id<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<SpaceId>> {
+        Box::pin(self.spaces.select_space_id(selector))
+    }
+
     fn space_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space_by_id(id))
     }

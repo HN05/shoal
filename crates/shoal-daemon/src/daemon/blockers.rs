@@ -83,7 +83,7 @@ impl Manager {
     /// Queue `alert` for the agent of the space `selector` names.
     async fn tell(&self, selector: &SpaceSelector, alert: NewAlert) {
         let sent = async {
-            let id = self.spaces.space(selector).await?.id;
+            let id = self.spaces.select_space_id(selector).await?;
             self.agents.queue_alert(self, &id, alert, false).await
         };
         if let Err(error) = sent.await {

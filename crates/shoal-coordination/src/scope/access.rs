@@ -372,7 +372,7 @@ impl Coordination {
             .with_context(|| format!("queue entry {id} is outside this space's scope"))?;
         let own = match start {
             WorkspaceStart::Workspace(workspace) if entry.kind == QueueKind::Launch => {
-                entry.space_id.as_ref() == Some(&daemon.spaces().space(workspace).await?.id)
+                entry.space_id.as_ref() == Some(&daemon.spaces().select_space_id(workspace).await?)
             }
             _ => false,
         };

@@ -426,7 +426,7 @@ impl Coordination {
         id: i64,
     ) -> Result<Alert> {
         let recipient = match recipient {
-            Some(recipient) => Some(daemon.spaces().space(recipient).await?.id),
+            Some(recipient) => Some(daemon.spaces().select_space_id(recipient).await?),
             None => None,
         };
         if recipient.is_none()

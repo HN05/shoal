@@ -127,10 +127,10 @@ impl Spaces {
         selector: &SpaceSelector,
         lookup: Lookup,
     ) -> Result<Option<anyhow::Error>> {
-        let Ok(space) = self.space(selector).await else {
+        let Ok(id) = self.select_space_id(selector).await else {
             return Ok(None);
         };
-        asking_to_reach(daemon, caller, &space.id, selector, lookup).await
+        asking_to_reach(daemon, caller, &id, selector, lookup).await
     }
 
     /// A refusal as missing tells nothing of the spaces outside the caller's
@@ -270,15 +270,17 @@ impl Spaces {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<Option<Space>> {
-        let spaces = daemon
-            .coordination()
-            .visible_spaces(
-                daemon.coordination_daemon(),
-                caller,
-                Need::Read(Reading::Only),
-            )
+        let Some(id) = super::selection::selected_with_task(&self.store.state(), selector) else {
+            return Ok(None);
+        };
+        let need = Need::Read(Reading::Only);
+        let visible = (daemon.coordination())
+            .visible_space_ids(daemon.coordination_daemon(), caller, need)
             .await?;
-        Ok((spaces.into_iter()).find(|space| selector.selects(&space.id, space.number)))
+        match visible.is_none_or(|visible| visible.contains(&id)) {
+            true => self.find_space(&id).await,
+            false => Ok(None),
+        }
     }
 
     async fn view_below(&self, daemon: &dyn Daemon, caller: &Caller) -> Option<HubView> {

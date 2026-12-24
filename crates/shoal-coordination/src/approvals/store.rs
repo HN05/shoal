@@ -480,7 +480,7 @@ impl Coordination {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ApprovalRequest>> {
         let space = match selector {
-            Some(selector) => Some(daemon.spaces().space(selector).await?.id.clone()),
+            Some(selector) => Some(daemon.spaces().select_space_id(selector).await?),
             None => None,
         };
         self.store

@@ -53,7 +53,7 @@ impl Coordination {
     ) -> Result<Source> {
         let Some(number) = filter.thread else {
             let space = match filter.space {
-                Some(selector) => daemon.spaces().space(&selector).await?.id,
+                Some(selector) => daemon.spaces().select_space_id(&selector).await?,
                 // Space 0, the root, records no edits of its own.
                 None => (caller.space_id.clone().unless_root())
                     .context("name the space whose edits to read")?,

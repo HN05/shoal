@@ -14,6 +14,14 @@ impl Spaces for Recorded {
         Box::pin(async { space })
     }
 
+    fn select_space_id<'a>(
+        &'a self,
+        selector: &'a SpaceSelector,
+    ) -> BoxFuture<'a, Result<SpaceId>> {
+        let space = self.space(selector);
+        Box::pin(async { Ok(space.await?.id) })
+    }
+
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         let space = self.find(id);
         Box::pin(async { Ok(space) })

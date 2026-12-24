@@ -110,7 +110,7 @@ pub(in crate::daemon) async fn confine_access(
     worktree: &mut shoal_protocol::model::WorktreeSelector,
     (access, hold): (shoal_protocol::model::Access, bool),
 ) -> Result<()> {
-    let to = manager.spaces.space(space).await?.id;
+    let to = manager.spaces.select_space_id(space).await?;
     let found = manager.spaces.selected_worktree(worktree)?;
     let message = format!("you cannot give access to {}", found.label());
     (manager.coordination)

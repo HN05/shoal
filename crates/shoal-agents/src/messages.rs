@@ -196,8 +196,8 @@ impl Agents {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
     ) -> Result<Vec<shoal_daemon_base::alerts::Alert>> {
-        let space = daemon.spaces().space(selector).await?;
-        Ok(self.unread_messages(&space.id).await?.alerts)
+        let id = daemon.spaces().select_space_id(selector).await?;
+        Ok(self.unread_messages(&id).await?.alerts)
     }
 
     /// The unread messages of the space `id`, oldest first, and whether one
@@ -239,7 +239,7 @@ impl Agents {
         selector: &SpaceSelector,
         alerts: Vec<MarkedAlert>,
     ) -> Result<()> {
-        let space = daemon.spaces().space(selector).await?.id.clone();
+        let space = daemon.spaces().select_space_id(selector).await?;
         let follow_ups = (self.store)
             .write(move |tx| mark_delivered(tx, &space, alerts))
             .await?;

@@ -56,7 +56,7 @@ impl Demos {
         if let Some(name) = &name {
             validate_name(name)?;
         }
-        let space = daemon.spaces().space(selector).await?.id;
+        let space = daemon.spaces().select_space_id(selector).await?;
         let reach = Reach {
             workspace: Some(space.clone()),
             name: name.clone(),

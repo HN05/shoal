@@ -8,7 +8,6 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::space_records::SpaceRow;
 use shoal_store::{Read, State, Write};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail, ensure};
@@ -378,8 +377,8 @@ pub(crate) fn recorded_chat(
     owner: &Path,
     id: &SpaceId,
 ) -> Result<Option<Space>> {
-    let recorded = recorded(db, records, owner, Rows::Chats { root: Some(id) })?;
-    Ok(recorded.into_iter().find(|chat| chat.id == *id))
+    let recorded = recorded(db, records, owner, Rows::Chat(id))?;
+    Ok(recorded.into_iter().next())
 }
 
 pub(crate) fn built_in_spaces(
@@ -417,6 +416,7 @@ enum Rows<'a> {
     Chats {
         root: Option<&'a SpaceId>,
     },
+    Chat(&'a SpaceId),
     BuiltIn {
         workdir: &'a Path,
     },
@@ -439,25 +439,27 @@ fn recorded_rows(
     owner: &Path,
     rows: Rows<'_>,
 ) -> Result<Vec<Space>> {
-    let reached = match rows {
-        Rows::Chats { root: Some(root) } => Some(super::tree::subtree(db.state(), root)),
-        Rows::Chats { root: None } | Rows::BuiltIn { .. } => None,
-    };
-    let repositories: HashMap<RepositoryId, Repository> = (store::repositories(db.state()))
-        .into_iter()
-        .map(|repository| (repository.id.clone(), repository))
-        .collect();
-    let built_in = matches!(rows, Rows::BuiltIn { .. });
     let state = db.state();
-    let mut spaces: Vec<&SpaceRow> = (shoal_store::spaces::space_rows(state))
-        .filter(|space| space.id.is_built_in() == built_in)
-        .filter(|space| !shoal_store::spaces::is_workspace(state, &space.id))
-        .filter(|space| (reached.as_ref()).is_none_or(|reached| reached.contains(&space.id)))
-        .collect();
+    let mut spaces: Vec<&SpaceRow> = match rows {
+        Rows::Chat(id) => shoal_store::spaces::space(state, id).into_iter().collect(),
+        Rows::Chats { root: Some(root) } => {
+            let reached = super::tree::subtree(state, root);
+            (shoal_store::spaces::space_rows(state))
+                .filter(|space| reached.contains(&space.id))
+                .collect()
+        }
+        Rows::Chats { root: None } | Rows::BuiltIn { .. } => {
+            shoal_store::spaces::space_rows(state).collect()
+        }
+    };
+    let built_in = matches!(rows, Rows::BuiltIn { .. });
+    spaces.retain(|space| {
+        space.id.is_built_in() == built_in && !shoal_store::spaces::is_workspace(state, &space.id)
+    });
     spaces.sort_by_key(|space| (space.record.created_at, space.number));
     (spaces.into_iter())
         .map(|space| {
-            let mut chat = chat(state, space, &repositories, owner, &rows)?;
+            let mut chat = chat(state, space, owner, &rows)?;
             spaces::load_shared(db, &mut chat)?;
             spaces::load_recorded(state, records, &mut chat)?;
             Ok(chat)
@@ -465,19 +467,13 @@ fn recorded_rows(
         .collect()
 }
 
-fn chat(
-    state: &State,
-    space: &SpaceRow,
-    repositories: &HashMap<RepositoryId, Repository>,
-    owner: &Path,
-    rows: &Rows<'_>,
-) -> Result<Space> {
+fn chat(state: &State, space: &SpaceRow, owner: &Path, rows: &Rows<'_>) -> Result<Space> {
     let id = space.id.clone();
     let repository_id = space.repository_id.clone();
     let root_dir = space.root_dir.clone();
-    let repository = (repository_id.as_ref()).and_then(|id| repositories.get(id));
+    let repository = (repository_id.as_ref()).and_then(|id| store::repository(state, id));
     let tmp_dir = match &repository_id {
-        Some(repository_id) => repository.map(|repository| {
+        Some(repository_id) => repository.as_ref().map(|repository| {
             tmp_dirs::Layout::new(&repository.workspaces_dir, repository_id).locate(&id)
         }),
         None => (root_dir.as_deref())
@@ -511,7 +507,7 @@ fn chat(
             Rows::BuiltIn { workdir } => Workdir::RootDir {
                 path: (*workdir).to_owned(),
             },
-            Rows::Chats { .. } => self::workdir(repository, root_dir)?,
+            Rows::Chat(_) | Rows::Chats { .. } => self::workdir(repository.as_ref(), root_dir)?,
         },
         agent: None,
         started_at: stored.created_at,

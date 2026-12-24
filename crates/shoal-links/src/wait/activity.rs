@@ -129,7 +129,7 @@ impl Links {
         selector: &SpaceSelector,
         deliveries: Vec<String>,
     ) -> Result<()> {
-        let id = daemon.spaces().space(selector).await?.id.to_owned();
+        let id = daemon.spaces().select_space_id(selector).await?;
         // Without the item claim: an agent's hook acknowledges within its timeout.
         // One transaction removes exactly the acknowledged deliveries, so
         // whatever a poll or a split queues meanwhile stays pending. A chat's

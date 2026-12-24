@@ -92,7 +92,7 @@ impl Spaces {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<bool> {
-        Ok(self.space(selector).await?.id != caller.space_id)
+        Ok(self.select_space_id(selector).await? != caller.space_id)
     }
 
     pub async fn moves_to_joined_machine(&self, selector: &SpaceSelector) -> Result<bool> {

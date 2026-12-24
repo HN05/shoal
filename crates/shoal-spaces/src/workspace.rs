@@ -225,9 +225,8 @@ pub fn workspaces_within(
     let below = root.map(|root| super::tree::subtree(db.state(), root));
     let mut workspaces = shoal_store::spaces::workspaces_among(db.state(), below.as_deref())?;
     workspaces.sort_by(|a, b| a.name.cmp(&b.name));
-    let repositories = store::repositories(db.state());
     for workspace in &mut workspaces {
-        load_details(db, records, &repositories, workspace)?;
+        load_details(db, records, workspace)?;
     }
     super::spaces::load_states(db, records, &mut workspaces)?;
     Ok(workspaces)
@@ -263,12 +262,7 @@ pub(crate) fn recorded_workspace(
     let Some(mut workspace) = shoal_store::spaces::find_workspace(db.state(), id)? else {
         return Ok(None);
     };
-    load_details(
-        db,
-        records,
-        &store::repositories(db.state()),
-        &mut workspace,
-    )?;
+    load_details(db, records, &mut workspace)?;
     super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;
     Ok(Some(workspace))
 }
@@ -283,12 +277,7 @@ pub(crate) fn recorded_workspace_in(
     else {
         return Ok(None);
     };
-    load_details(
-        db,
-        records,
-        &store::repositories(db.state()),
-        &mut workspace,
-    )?;
+    load_details(db, records, &mut workspace)?;
     super::spaces::load_states(db, records, std::slice::from_mut(&mut workspace))?;
     // A disposable space's policy covers only the worktree it works in: a
     // worktree it holds keeps its work as any worktree does.
@@ -298,14 +287,9 @@ pub(crate) fn recorded_workspace_in(
     Ok(Some(workspace))
 }
 
-fn load_details(
-    db: &Read<'_>,
-    records: &dyn Records,
-    repositories: &[crate::model::Repository],
-    workspace: &mut Workspace,
-) -> Result<()> {
+fn load_details(db: &Read<'_>, records: &dyn Records, workspace: &mut Workspace) -> Result<()> {
     super::spaces::load_shared(db, workspace)?;
-    workspace.tmp_dir = tmp_dir(repositories, workspace);
+    workspace.tmp_dir = tmp_dir(db.state(), workspace);
     stack::load(db.state(), workspace);
     copies::load(db, workspace)?;
     workspace.completion = crate::spaces::done::rows::read(db.state(), &workspace.id);
@@ -319,13 +303,9 @@ pub fn preparation_waits(state: &State, id: &SpaceId) -> Option<crate::model::Pr
     crate::starts::waiting::records::waits(state, id)
 }
 
-fn tmp_dir(
-    repositories: &[crate::model::Repository],
-    workspace: &Workspace,
-) -> Option<std::path::PathBuf> {
-    (repositories.iter())
-        .find(|repository| Some(&repository.id) == Some(workspace.repository_id()))
-        .map(|repository| shoal_core::tmp_dirs::locate(repository, &workspace.id))
+fn tmp_dir(state: &State, workspace: &Workspace) -> Option<std::path::PathBuf> {
+    let repository = store::repository(state, workspace.repository_id())?;
+    Some(shoal_core::tmp_dirs::locate(&repository, &workspace.id))
 }
 
 #[cfg(test)]

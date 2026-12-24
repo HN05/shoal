@@ -21,7 +21,7 @@ impl Coordination {
         selector: &SpaceSelector,
         number: Option<ThreadNumber>,
     ) -> Result<Option<Thread>> {
-        let space = daemon.spaces().space(selector).await?.id;
+        let space = daemon.spaces().select_space_id(selector).await?;
         let read = match number {
             Some(number) => Some(
                 self.receiving_thread(daemon, caller, number, [&space])
@@ -42,7 +42,7 @@ impl Coordination {
         caller: &Caller,
         selector: &SpaceSelector,
     ) -> Result<Option<Thread>> {
-        let space = daemon.spaces().space(selector).await?.id;
+        let space = daemon.spaces().select_space_id(selector).await?;
         match records::current_thread(&self.store.state(), &space) {
             Some(EditThread::Local(id)) => self.thread_by_id(id).await,
             Some(EditThread::Remote(remote)) => {
