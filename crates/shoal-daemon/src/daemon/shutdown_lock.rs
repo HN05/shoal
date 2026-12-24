@@ -7,7 +7,7 @@ use shoal_power::shutdown::{LoginManager, connect};
 use super::{Manager, log, notifications::AlertKind};
 
 pub(super) async fn run(manager: Arc<Manager>) {
-    if let Some(login) = connect().await {
+    if let Some(login) = connect(&manager.host).await {
         hold(&manager, login).await;
         log!("shutdown lock: the login manager stopped announcing shutdowns");
     }

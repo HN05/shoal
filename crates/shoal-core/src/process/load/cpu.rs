@@ -34,7 +34,7 @@ impl CpuTicks {
 }
 
 #[cfg(target_os = "linux")]
-pub fn cpu_ticks() -> Result<CpuTicks> {
+pub(crate) fn cpu_ticks() -> Result<CpuTicks> {
     linux_cpu(&std::fs::read_to_string("/proc/stat").context("read CPU ticks")?)
 }
 
@@ -73,7 +73,7 @@ fn linux_cpu(text: &str) -> Result<CpuTicks> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn cpu_ticks() -> Result<CpuTicks> {
+pub(crate) fn cpu_ticks() -> Result<CpuTicks> {
     let mut info = std::mem::MaybeUninit::<libc::host_cpu_load_info>::zeroed();
     let mut count = libc::HOST_CPU_LOAD_INFO_COUNT;
     // SAFETY: the output buffer and count match HOST_CPU_LOAD_INFO's ABI.

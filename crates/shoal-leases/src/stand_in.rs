@@ -88,6 +88,7 @@ impl Fixture {
             config,
             notifications.clone(),
             records,
+            shoal_core::host_readings::HostReadings::fixed(),
         );
         let recorded = Recorded(Arc::new(State {
             workspace: workspace.clone(),

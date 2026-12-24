@@ -1,6 +1,7 @@
 //! Containers are found by the project name Compose labelled them with, so
 //! no Compose file is read, and by the CI job's space Shoal labelled them
 //! with.
+use shoal_core::host_readings::HostReadings;
 use shoal_daemon_base::containers::{ContainerOwner, ContainerUsage, JobContainerHosts};
 use std::time::Duration;
 
@@ -40,7 +41,7 @@ impl Leases {
             for runtime in ContainerRuntime::ALL {
                 let projects = active.iter().filter(|project| project.runtime == runtime);
                 let projects = projects.cloned().collect();
-                usage.extend(read_runtime(runtime, projects, environment).await);
+                usage.extend(read_runtime(runtime, projects, environment, &self.host).await);
             }
             usage
         };
@@ -87,11 +88,12 @@ async fn read_runtime(
     runtime: ContainerRuntime,
     projects: Vec<ContainerProject>,
     environment: &Environment,
+    host: &HostReadings,
 ) -> Vec<(SpaceId, Result<ContainerUsage>)> {
     if projects.is_empty() {
         return Vec::new();
     }
-    match Engine::reachable(runtime, environment).await {
+    match Engine::reachable(runtime, environment, host).await {
         Some(engine) => api::read(&engine, &projects).await,
         None => commands::read(runtime, projects).await,
     }

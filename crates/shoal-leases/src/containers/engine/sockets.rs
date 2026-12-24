@@ -5,6 +5,7 @@ use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 
 use crate::{env::Environment, fsutil::off_runtime};
+use shoal_core::host_readings::HostReadings;
 use shoal_protocol::containers::ContainerRuntime;
 
 /// The socket the Docker CLI talks to when nothing names another.
@@ -14,24 +15,27 @@ const DOCKER_SOCKET: &str = "/var/run/docker.sock";
 const DEFAULT_CONTEXT: &str = "default";
 
 /// None where the CLI talks to a host only it reaches, such as one over SSH
-/// or TCP.
+/// or TCP. A fixed host has only the sockets that `environment` names, and
+/// none of the machine's defaults.
 pub(super) async fn candidates(
     runtime: ContainerRuntime,
     environment: &Environment,
+    host: &HostReadings,
 ) -> Vec<PathBuf> {
     match runtime {
-        ContainerRuntime::Docker => docker(environment).await.into_iter().collect(),
-        ContainerRuntime::Podman => podman(environment).await,
+        ContainerRuntime::Docker => docker(environment, host).await.into_iter().collect(),
+        ContainerRuntime::Podman => podman(environment, host).await,
     }
 }
 
-async fn docker(environment: &Environment) -> Option<PathBuf> {
+async fn docker(environment: &Environment, host: &HostReadings) -> Option<PathBuf> {
     let config_dir = docker_config_dir(environment);
     let config = match &config_dir {
         Some(dir) => read(dir.join("config.json")).await,
         None => None,
     };
-    let host = match docker_host(environment, config.as_deref()) {
+    let url = match docker_host(environment, config.as_deref()) {
+        DockerHost::Default => return host.read(|| Some(DOCKER_SOCKET.into()), None),
         DockerHost::Url(url) => url,
         DockerHost::Context(name) => {
             let meta = (config_dir?.join("contexts/meta"))
@@ -40,7 +44,7 @@ async fn docker(environment: &Environment) -> Option<PathBuf> {
             context_host(&read(meta).await?)?
         }
     };
-    unix_socket(&host)
+    unix_socket(&url)
 }
 
 /// The Docker CLI's config directory: `DOCKER_CONFIG`, else `~/.docker`.
@@ -56,6 +60,8 @@ fn docker_config_dir(environment: &Environment) -> Option<PathBuf> {
 
 #[derive(Debug, PartialEq)]
 enum DockerHost {
+    /// [`DOCKER_SOCKET`].
+    Default,
     Url(String),
     Context(String),
 }
@@ -72,7 +78,7 @@ fn docker_host(environment: &Environment, config: Option<&str>) -> DockerHost {
     };
     match context {
         Some(context) if context != DEFAULT_CONTEXT => DockerHost::Context(context),
-        _ => DockerHost::Url(format!("unix://{DOCKER_SOCKET}")),
+        _ => DockerHost::Default,
     }
 }
 
@@ -110,11 +116,11 @@ fn context_host(meta: &str) -> Option<String> {
 /// `CONTAINER_HOST`, else Podman's service for this user on Linux, or its
 /// default machine's on macOS. None where `CONTAINER_CONNECTION` names a
 /// connection, which only the CLI reads.
-async fn podman(environment: &Environment) -> Vec<PathBuf> {
-    if let Some(host) = environment.nonempty("CONTAINER_HOST") {
-        return unix_socket(host).into_iter().collect();
+async fn podman(environment: &Environment, host: &HostReadings) -> Vec<PathBuf> {
+    if let Some(url) = environment.nonempty("CONTAINER_HOST") {
+        return unix_socket(url).into_iter().collect();
     }
-    if environment.is_nonempty("CONTAINER_CONNECTION") {
+    if environment.is_nonempty("CONTAINER_CONNECTION") || !host.follows_machine() {
         return Vec::new();
     }
     podman_defaults(environment).await

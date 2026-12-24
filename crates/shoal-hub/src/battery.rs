@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use shoal_daemon_base::host_power::HostPower;
+use shoal_core::host_readings::HostReadings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Power {
@@ -16,13 +16,13 @@ impl Power {
     }
 }
 
-/// A machine whose power `host` ignores has no battery.
-pub(crate) fn present(host: HostPower) -> bool {
+/// A fixed host has no battery.
+pub(crate) fn present(host: &HostReadings) -> bool {
     static PRESENT: OnceLock<bool> = OnceLock::new();
-    host.followed() && *PRESENT.get_or_init(read)
+    host.read(|| *PRESENT.get_or_init(read), false)
 }
 
-pub(crate) fn power(host: HostPower) -> Option<Power> {
+pub(crate) fn power(host: &HostReadings) -> Option<Power> {
     present(host).then(read_power).flatten()
 }
 

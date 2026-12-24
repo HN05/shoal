@@ -1,0 +1,43 @@
+# The places that may read the state of the machine, which
+# `scripts/check_host_readings.py` checks, as a file and what it reads: a path
+# below `/proc` or `/sys`, a socket, or a system interface.
+
+# Readings the daemon takes through `HostReadings`, each with what a test
+# daemon's fixed host answers instead.
+[readings]
+"crates/shoal-core/src/fsutil/disk_space.rs statvfs" = "64 GiB free, or what the test supplies"
+"crates/shoal-core/src/process/load/cpu.rs /proc/stat" = "idle cores"
+"crates/shoal-core/src/process/load/cpu.rs host_statistics" = "idle cores"
+"crates/shoal-core/src/process/load/memory.rs /private/var/vm" = "no room for pauses"
+"crates/shoal-core/src/process/load/memory.rs /proc/meminfo" = "1 PiB, all of it available"
+"crates/shoal-core/src/process/load/memory.rs /proc/pressure/memory" = "no stall"
+"crates/shoal-core/src/process/load/memory.rs /proc/swaps" = "no swap"
+"crates/shoal-core/src/process/load/memory.rs /proc/vmstat" = "no swap"
+"crates/shoal-core/src/process/load/memory.rs host_statistics" = "1 PiB, all of it available"
+"crates/shoal-core/src/process/load/memory.rs sysctl" = "1 PiB, all of it available, without pressure"
+"crates/shoal-hub/src/battery.rs /sys/class/power_supply" = "no battery"
+"crates/shoal-hub/src/battery.rs IOKit" = "no battery"
+"crates/shoal-leases/src/containers/engine/sockets.rs docker.sock" = "no engine but those the test's environment names"
+"crates/shoal-leases/src/containers/engine/sockets.rs podman.sock" = "no engine but those the test's environment names"
+"crates/shoal-power/src/logind.rs zbus" = "no sleep, shutdown or absence"
+"crates/shoal-power/src/presence/iokit.rs IOKit" = "a user who stays"
+"crates/shoal-power/src/presence/logind.rs /proc/bus/input/devices" = "a user who stays"
+"crates/shoal-power/src/presence/logind.rs zbus" = "a user who stays"
+"crates/shoal-power/src/shutdown/logind.rs zbus" = "no shutdown"
+"crates/shoal-power/src/sleep/iokit.rs IOKit" = "no sleep"
+"crates/shoal-power/src/sleep/logind.rs zbus" = "no sleep"
+
+# Uses that read nothing which varies with the machine's state, each with why
+# a test may make them.
+[other]
+"crates/shoal-agents/src/capacity.rs available_parallelism" = "the number of cores, which stays the same however busy they are"
+"crates/shoal-core/src/fsutil/subvolume.rs statfs" = "the type of the filesystem that holds a worktree"
+"crates/shoal-core/src/process/identity/linux.rs /proc" = "the list of processes, whose records say which are Shoal's"
+"crates/shoal-core/src/process/identity/linux.rs /proc/sys/kernel/random/boot_id" = "the boot ID, which marks the processes of this boot"
+"crates/shoal-core/src/process/identity/macos.rs sysctl" = "the records of processes and the boot they run in"
+"crates/shoal-core/src/process/oom.rs /proc" = "the scores and control groups of processes, by their IDs"
+"crates/shoal-core/src/process/oom.rs /sys/fs/cgroup" = "the control groups of the daemon's own processes"
+"crates/shoal-core/src/process/sysctl.rs sysctl" = "the wrapper, whose callers are listed themselves"
+"crates/shoal-core/src/process/work_slice.rs /sys/fs/cgroup" = "the slice of Shoal's own work, which a development build leaves unread"
+"crates/shoal-leases/src/containers/stats/swap.rs /sys/fs/cgroup" = "the control group of a container the test started"
+"crates/shoal-repositories/src/seed/reset/eligibility.rs statvfs" = "the ID of the filesystem, not its free space"

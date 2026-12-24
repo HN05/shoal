@@ -3,8 +3,8 @@ use crate::paths::StateFiles;
 
 use crate::{config::Config, daemon::store::Store, paths::Paths};
 use anyhow::Result;
+use shoal_core::host_readings::HostReadings;
 use shoal_daemon_base::forge_access::ForgeAccess;
-use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -29,8 +29,8 @@ fn acts_on_global_config(paths: &Paths) -> bool {
 
 impl Manager {
     /// The manager of the daemon's state, for a daemon that inherited
-    /// `inherited`, sending HTTP requests directly and ignoring the
-    /// machine's power, with its view kept current, for tests.
+    /// `inherited`, sending HTTP requests directly and reading a fixed host,
+    /// with its view kept current, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open(
         paths: Paths,
@@ -39,8 +39,15 @@ impl Manager {
     ) -> Result<Arc<Self>> {
         let http = shoal_http::Client::new(&shoal_http::Proxies::default())?;
         let python = Arc::default();
-        let manager =
-            Self::open_through(paths, inherited, http, workers, HostPower::Ignored, python).await?;
+        let manager = Self::open_through(
+            paths,
+            inherited,
+            http,
+            workers,
+            HostReadings::fixed(),
+            python,
+        )
+        .await?;
         // Keep the view current after each batch, as a daemon does, so its
         // check runs in every test.
         tokio::spawn(super::view::keep_current_while_held(Arc::downgrade(
@@ -50,22 +57,21 @@ impl Manager {
     }
 
     /// The manager of the daemon's state under `paths`, for a daemon that
-    /// inherited `inherited`, sending its HTTP requests through `http`, with
-    /// its hub treating the machine's battery as `host_power` says, and whose
-    /// agents import the CLI's `python` modules.
+    /// inherited `inherited`, sending its HTTP requests through `http` and
+    /// reading the machine through `host`, and whose agents import the CLI's
+    /// `python` modules.
     pub async fn open_through(
         paths: Paths,
         inherited: shoal_core::env::Environment,
         http: shoal_http::Client,
         workers: Workers,
-        host_power: HostPower,
+        host: HostReadings,
         python: Arc<shoal_core::python::CommandModules>,
     ) -> Result<Arc<Self>> {
         paths.prepare()?;
         let config = Config::load(&paths)?;
-        let disk_reserve = super::disk::Reserve::new(&paths.state);
-        let disk_ready =
-            workers != Workers::Real || disk_reserve.ready(&config.machine.overload.disk);
+        let disk_reserve = super::disk::Reserve::new(&paths.state, host.clone());
+        let disk_ready = disk_reserve.ready(&config.machine.overload.disk);
         let store = Store::open(paths.database(), super::schemas::SCHEMAS).await?;
         let config_state = Arc::new(super::config_state::ConfigState::new(config, inherited));
         let notifications = Arc::new(super::notifications::Notifications::new(store.clone()));
@@ -100,6 +106,7 @@ impl Manager {
             config_state.clone(),
             notifications.clone(),
             Arc::new(super::lease_service::DaemonRecords),
+            host.clone(),
         );
         let hub = Arc::new(shoal_hub::Hub::new(
             store.clone(),
@@ -114,7 +121,7 @@ impl Manager {
             http,
             shared_polls.clone(),
             shared_limits.clone(),
-            host_power,
+            host.clone(),
         ));
         let file_access = Arc::new(super::file_access::FileAccess::default());
         let space_removals = crate::daemon::removing::Removing::default();
@@ -200,6 +207,7 @@ impl Manager {
             } else {
                 crate::sessions::hosts()
             },
+            host.clone(),
         ));
         if !disk_ready {
             agents.agent_queue().stop_for_disk_space();
@@ -277,6 +285,7 @@ impl Manager {
         let manager = Arc::new(Self {
             disk_status: tokio::sync::watch::channel(None).0,
             disk_reserve,
+            host,
             config_state,
             notifications,
             leases,

@@ -136,7 +136,7 @@ pub enum WorkMemory {
 /// `set_aside` is the swap on disk that paused commands hold, which the
 /// work's reading counts as unused: those pages wait for their command's
 /// resume. The machine's needs no such help, since pages in swap leave RAM.
-pub fn memory(
+pub(crate) fn memory(
     levels: &MemoryLevels,
     work: Option<WorkLimit>,
     set_aside: u64,
@@ -190,7 +190,7 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
 
 /// The machine's RAM in bytes, without swap.
 #[cfg(target_os = "linux")]
-pub fn ram() -> Result<u64> {
+pub(crate) fn ram() -> Result<u64> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
     meminfo_bytes(&text, "MemTotal:")
 }
@@ -226,7 +226,7 @@ fn read_stall(path: &std::path::Path) -> Result<Option<Stall>> {
 /// go: none without swap on disk, or off Linux, where Shoal cannot push
 /// another process's memory out.
 #[cfg(target_os = "linux")]
-pub fn disk_swap_free() -> Result<u64> {
+pub(crate) fn disk_swap_free() -> Result<u64> {
     pausable_swap(&read_swaps()?)
 }
 
@@ -266,27 +266,27 @@ fn swaps_to_zram() -> bool {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn disk_swap_free() -> Result<u64> {
+pub(crate) fn disk_swap_free() -> Result<u64> {
     Ok(0)
 }
 
 /// The bytes a pause can push out of RAM now: the free swap on disk on
 /// Linux, as [`disk_swap_free`] reads it.
 #[cfg(target_os = "linux")]
-pub fn pause_room() -> Result<u64> {
+pub(crate) fn pause_room() -> Result<u64> {
     disk_swap_free()
 }
 
 /// The bytes a pause can push out of RAM now: the free space of the volume
 /// macOS adds swap files on as it needs them.
 #[cfg(target_os = "macos")]
-pub fn pause_room() -> Result<u64> {
+pub(crate) fn pause_room() -> Result<u64> {
     let swap_files = std::path::Path::new("/private/var/vm");
     crate::fsutil::disk_space::available_bytes(swap_files).context("read the swap volume's space")
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub fn pause_room() -> Result<u64> {
+pub(crate) fn pause_room() -> Result<u64> {
     Ok(0)
 }
 
@@ -294,12 +294,12 @@ pub fn pause_room() -> Result<u64> {
 /// memory running past admission's plan may fill without failing work:
 /// none without swap on disk, or off Linux. Zram holds its pages in RAM.
 #[cfg(target_os = "linux")]
-pub fn overrun_swap_free() -> Result<u64> {
+pub(crate) fn overrun_swap_free() -> Result<u64> {
     disk_swap_free_in(&read_swaps()?)
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn overrun_swap_free() -> Result<u64> {
+pub(crate) fn overrun_swap_free() -> Result<u64> {
     Ok(0)
 }
 
@@ -506,7 +506,7 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
 
 /// The machine's RAM in bytes, without swap.
 #[cfg(target_os = "macos")]
-pub fn ram() -> Result<u64> {
+pub(crate) fn ram() -> Result<u64> {
     sysctl::read(c"hw.memsize")
 }
 

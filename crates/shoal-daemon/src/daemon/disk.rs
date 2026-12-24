@@ -84,7 +84,7 @@ async fn watch_state(manager: &Manager, incident: tokio::sync::watch::Sender<()>
             continue;
         }
         let state = &manager.paths.state;
-        let free = crate::fsutil::disk_space::available_bytes(state).ok();
+        let free = manager.host.available_bytes(state).ok();
         if failed || free.is_some_and(|free| free < disk.stop_free_bytes()) {
             emergency(
                 manager,
@@ -116,11 +116,9 @@ async fn monitor(manager: &Manager, incidents: tokio::sync::watch::Receiver<()>)
             () = tokio::time::sleep(Duration::from_secs(poll)) => {},
         }
         let _operation = manager.gates.operation().await;
-        let checked = monitor.check(
-            manager,
-            Instant::now(),
-            crate::fsutil::disk_space::available_bytes,
-        );
+        let checked = monitor.check(manager, Instant::now(), |path| {
+            manager.host.available_bytes(path)
+        });
         if let Err(error) = manager.slow_record.pass("disk space", checked).await {
             manager.config_state.publish_disk_reading(None);
             log!("disk space monitor: {error:#}");

@@ -11,7 +11,7 @@ use super::{Manager, log};
 const INTERVAL: Duration = Duration::from_secs(5);
 
 pub(super) async fn run(manager: Arc<Manager>) {
-    if let Some(platform) = connect().await {
+    if let Some(platform) = connect(&manager.host).await {
         follow(&manager, platform).await;
     }
 }

@@ -132,8 +132,8 @@ use daemon_exit::Ending;
 use events::{ShoalEventDetails, ShoalEventKind};
 use notifications::AlertKind;
 use ownership::Ownership;
+use shoal_core::host_readings::HostReadings;
 use shoal_core::python::{CommandModules, GenerateCommands};
-use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::slow_record;
 
 use crate::{
@@ -153,6 +153,7 @@ pub struct Manager {
     pub runner: Arc<shoal_runner::Runner>,
     disk_status: tokio::sync::watch::Sender<Option<crate::model::DiskStatus>>,
     disk_reserve: disk::Reserve,
+    pub host: HostReadings,
     pub config_state: Arc<config_state::ConfigState>,
     pub notifications: Arc<notifications::Notifications>,
     pub leases: shoal_leases::Leases,
@@ -230,7 +231,8 @@ pub async fn run(
         handoff.reap_inherited_children();
     }
     let mut ownership = Ownership::acquire(&paths, managed, handoff)?;
-    disk::Reserve::new(&paths.state).make_startup_room(&paths.state);
+    let host = HostReadings::inherited(&inherited, cfg!(debug_assertions));
+    disk::Reserve::new(&paths.state, host.clone()).make_startup_room(&paths.state);
     crate::executable_link::point(&paths.state)
         .context("point the state directory's shoal link")?;
     let startup = startup::Startup::begin(ownership.listen()?);
@@ -239,8 +241,7 @@ pub async fn run(
     #[cfg(target_os = "linux")]
     oom_scores::lower_own_score(&inherited);
     let http = http_client::from_environment(&inherited)?;
-    let host_power = HostPower::inherited(&inherited, cfg!(debug_assertions));
-    let opened = (&inherited, http.clone(), host_power);
+    let opened = (&inherited, http.clone(), host);
     let manager = start(&startup, &paths, opened, python, &levels).await?;
     // Before anything can remove a space, whose removal waits for its usage.
     manager.usage.serve();
@@ -340,9 +341,7 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "session names", |manager| {
         shoal_agents::session_names::run(manager.agents.clone(), manager)
     });
-    if host_power.followed() {
-        spawn_power_followers(&mut background, &manager);
-    }
+    spawn_power_followers(&mut background, &manager);
     spawn_supervised(&mut background, &manager, "agent queue", |manager| {
         queued_starts::run(manager.agents.clone(), manager)
     });
@@ -597,7 +596,11 @@ pub async fn run(
 async fn start(
     startup: &startup::Startup,
     paths: &Paths,
-    (inherited, http, host_power): (&shoal_core::env::Environment, shoal_http::Client, HostPower),
+    (inherited, http, host): (
+        &shoal_core::env::Environment,
+        shoal_http::Client,
+        HostReadings,
+    ),
     python: GenerateCommands,
     levels: &log::Levels,
 ) -> Result<Arc<Manager>> {
@@ -607,7 +610,7 @@ async fn start(
         inherited.clone(),
         http,
         Workers::Real,
-        host_power,
+        host,
         python,
     );
     let manager = startup.step("opening the state database", opening).await?;

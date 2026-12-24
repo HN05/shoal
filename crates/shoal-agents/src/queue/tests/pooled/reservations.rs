@@ -137,6 +137,7 @@ async fn a_grant_keeps_its_slot_and_waits_out_a_restore_started_during_setup() {
         "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false",
     )
     .await;
+    fixture.agents.host().lag_behind_starts();
     let (workspace, launch) = reserved(&fixture).await;
     let (_, restore) = stopped::queued_restore(&fixture).await;
     let started = UnixTime::now() + Duration::from_secs(3600);
@@ -157,6 +158,7 @@ async fn a_claimed_heavy_chat_waits_out_a_restore_started_while_recording() {
          [modes.solo]\nworktree = false\nrepository = false\n",
     )
     .await;
+    fixture.agents.host().lag_behind_starts();
     let chat = fixture.stopped_chat("solo", "solo", None).await;
     fixture
         .recorded

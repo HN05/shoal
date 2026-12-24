@@ -1,4 +1,5 @@
 use super::*;
+use shoal_core::host_readings::HostReadings;
 
 fn options(options: &[&str]) -> Vec<String> {
     options.iter().map(|option| (*option).to_owned()).collect()
@@ -33,7 +34,12 @@ async fn a_socket_that_accepts_but_never_answers_is_silent() {
             accepted.push(stream);
         }
     });
-    let reach = Engine::reach(ContainerRuntime::Docker, &docker_at(&socket)).await;
+    let reach = Engine::reach(
+        ContainerRuntime::Docker,
+        &docker_at(&socket),
+        &HostReadings::fixed(),
+    )
+    .await;
     assert!(matches!(reach, Reach::Silent));
     held.abort();
 }
@@ -44,9 +50,19 @@ async fn a_socket_nothing_listens_on_or_none_at_all_is_absent() {
     let stale = root.path().join("docker.sock");
     // The socket file stays once its listener goes, as a crashed daemon's.
     drop(std::os::unix::net::UnixListener::bind(&stale).unwrap());
-    let reach = Engine::reach(ContainerRuntime::Docker, &docker_at(&stale)).await;
+    let reach = Engine::reach(
+        ContainerRuntime::Docker,
+        &docker_at(&stale),
+        &HostReadings::fixed(),
+    )
+    .await;
     assert!(matches!(reach, Reach::Absent));
     let missing = root.path().join("missing.sock");
-    let reach = Engine::reach(ContainerRuntime::Docker, &docker_at(&missing)).await;
+    let reach = Engine::reach(
+        ContainerRuntime::Docker,
+        &docker_at(&missing),
+        &HostReadings::fixed(),
+    )
+    .await;
     assert!(matches!(reach, Reach::Absent));
 }

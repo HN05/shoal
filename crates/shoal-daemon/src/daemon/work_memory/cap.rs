@@ -10,9 +10,9 @@ const CAP_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6
 
 /// Keep the work slice's cap at the configured limit, lifting it once the
 /// limit is removed. A development build leaves the slice to the installed
-/// Shoal, as its wrappers do.
+/// Shoal, as its wrappers do, and so does a daemon on a fixed host.
 pub(in crate::daemon) async fn run(manager: std::sync::Arc<Manager>) {
-    if !shoal_core::build::changes_user_files() {
+    if !shoal_core::build::changes_user_files() || !manager.host.follows_machine() {
         return;
     }
     let mut config = manager.config_state.watch();
@@ -21,7 +21,7 @@ pub(in crate::daemon) async fn run(manager: std::sync::Arc<Manager>) {
     let mut check = tokio::time::interval_at(start, CAP_CHECK_INTERVAL);
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        let cap = limit(&config.borrow_and_update()).map(Cap::of);
+        let cap = limit(&config.borrow_and_update(), &manager.host).map(Cap::of);
         let capped = manager
             .slow_record
             .pass("work memory", memory::cap_memory(cap))

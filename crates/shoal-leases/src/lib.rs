@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use shoal_core::host_readings::HostReadings;
 use shoal_core::{config, env, fsutil, hooks, repository, tools};
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::{callers, gates, log, notifications};
@@ -48,6 +49,7 @@ pub struct Leases {
     config: Arc<ConfigState>,
     notifications: Arc<Notifications>,
     records: Arc<dyn Records>,
+    host: HostReadings,
     queues: queue::Queues,
     simulator_idle: Notify,
     containers_started: Notify,
@@ -61,6 +63,7 @@ impl Leases {
         config: Arc<ConfigState>,
         notifications: Arc<Notifications>,
         records: Arc<dyn Records>,
+        host: HostReadings,
     ) -> Self {
         Self {
             store,
@@ -69,6 +72,7 @@ impl Leases {
             config,
             notifications,
             records,
+            host,
             queues: queue::Queues::default(),
             simulator_idle: Notify::new(),
             containers_started: Notify::new(),

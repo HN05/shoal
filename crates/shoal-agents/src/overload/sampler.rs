@@ -17,6 +17,7 @@ use super::{
     pressure_log::PressureLog,
     protection_changed, publish_busy_cpu,
 };
+use shoal_core::host_readings::HostReadings;
 use shoal_protocol::pressure::PressureReading;
 use shoal_schedule::overrun::{self, Margin, Overrun, Response};
 
@@ -268,7 +269,7 @@ impl Sampler {
         let margin = || match native {
             true => (0, Margin::NONE),
             false => {
-                let swap_free = overrun_swap_free();
+                let swap_free = overrun_swap_free(&agents.host);
                 (swap_free, overruns::margin(&config.machine, swap_free))
             }
         };
@@ -361,8 +362,8 @@ impl Sampler {
 
 /// The swap on disk free now, for an overrun's margin; none where that
 /// cannot be read.
-fn overrun_swap_free() -> u64 {
-    load::overrun_swap_free()
+fn overrun_swap_free(host: &HostReadings) -> u64 {
+    host.overrun_swap_free()
         .inspect_err(|error| log!("swap for an overrun's margin: {error:#}"))
         .unwrap_or(0)
 }
@@ -423,10 +424,15 @@ impl Readings {
         let work = daemon.memory().work_limit();
         Self {
             at: UnixTime::now(),
-            memory: memory_reading(settings, work, agents.agent_queue.paused_swap()),
+            memory: memory_reading(
+                &agents.host,
+                settings,
+                work,
+                agents.agent_queue.paused_swap(),
+            ),
             limited: work.is_some(),
             cpu: if settings.cpu.enabled || admission(config) {
-                load::cpu_ticks()
+                agents.host.cpu_ticks()
             } else {
                 Ok(load::CpuTicks::default())
             },
@@ -440,6 +446,7 @@ impl Readings {
 /// with the swap on disk that paused commands hold, `set_aside`, unused;
 /// `None` with memory protection off or a failed reading, which is logged.
 fn memory_reading(
+    host: &HostReadings,
     settings: &crate::config::overload::Overload,
     work: Option<load::WorkLimit>,
     set_aside: u64,
@@ -447,7 +454,7 @@ fn memory_reading(
     if !settings.memory.enabled {
         return None;
     }
-    load::memory(&settings.memory_levels(), work, set_aside)
+    host.memory(&settings.memory_levels(), work, set_aside)
         .inspect_err(|error| log!("memory overload monitor: {error:#}"))
         .ok()
 }

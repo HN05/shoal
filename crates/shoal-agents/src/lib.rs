@@ -2,6 +2,7 @@
 //! restores and protection, and what their hooks report. [`Agents`] holds what
 //! they keep in memory and offers their operations; [`daemon`] is what they
 //! need of the rest of the daemon.
+use shoal_core::host_readings::HostReadings;
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
 use shoal_daemon_base::slow_record::SlowRecord;
@@ -159,8 +160,8 @@ pub struct Agents {
     /// What this machine shares of its upstream limits with the hub's other
     /// machines, and what the hub told of theirs.
     shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
-    /// Where admission reads the free space of filesystems.
-    free_space: capacity::FreeSpace,
+    /// Where admission and overload protection read the machine.
+    host: HostReadings,
     /// The processes that hold this daemon run's claims on saved work.
     claimants: saved_agents::claims::Claimants,
     /// The clients that follow the runs callers handed to runners.
@@ -191,6 +192,7 @@ impl Agents {
         alerts: Arc<dyn daemon::AlertRecords>,
         completions: Arc<dyn daemon::CompletionRecords>,
         session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
+        host: HostReadings,
     ) -> Self {
         Self {
             store,
@@ -228,15 +230,14 @@ impl Agents {
             failed_profiles: Default::default(),
             user_holds: Default::default(),
             shared_limits,
-            free_space: Default::default(),
+            host,
             claimants: Default::default(),
             handed_runs: Default::default(),
         }
     }
 
-    /// Where admission reads the free space of filesystems.
-    pub fn free_space(&self) -> &capacity::FreeSpace {
-        &self.free_space
+    pub fn host(&self) -> &HostReadings {
+        &self.host
     }
 
     /// Forget the order and times of the state reports of the space `id`,

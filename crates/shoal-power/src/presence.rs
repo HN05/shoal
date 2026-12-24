@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_core::host_readings::HostReadings;
 
 #[cfg(target_os = "macos")]
 mod iokit;
@@ -12,11 +13,11 @@ mod readings;
 mod unsupported;
 
 #[cfg(target_os = "linux")]
-pub use logind::connect;
+use logind::{self as platform, Logind as Native};
 #[cfg(target_os = "macos")]
-pub use macos::connect;
+use macos::{self as platform, Mac as Native};
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use unsupported::connect;
+use unsupported::{self as platform, Unsupported as Native};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lid {
@@ -32,6 +33,14 @@ pub trait Platform {
     async fn lid(&mut self) -> Result<Option<Lid>>;
 
     async fn idle(&mut self) -> Result<bool>;
+}
+
+/// None on a fixed host, whose user stays.
+pub async fn connect(host: &HostReadings) -> Option<Native> {
+    match host.follows_machine() {
+        true => platform::connect().await,
+        false => None,
+    }
 }
 
 pub async fn away(platform: &mut impl Platform) -> Result<bool> {

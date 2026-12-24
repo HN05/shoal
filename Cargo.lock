@@ -5566,6 +5566,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-io-kit",
  "rustix",
+ "shoal-core",
  "shoal-daemon-base",
  "tokio",
  "zbus",

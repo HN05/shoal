@@ -27,15 +27,15 @@ use crate::daemon::{
 impl Host for Manager {
     fn clear_of_overload(&self, paths: &[&Path]) -> bool {
         let overload = &self.config().machine.overload;
-        let memory = capacity::read_memory(overload, self, self.agents.agent_queue().paused_swap());
+        let memory = capacity::read_memory(
+            overload,
+            &self.host,
+            self.work_limit(),
+            self.agents.agent_queue().paused_swap(),
+        );
         // Only the state is read, which no reserve changes.
         let reserve = capacity::Reserve::default();
-        let sample = capacity::sample(
-            paths,
-            overload,
-            (&memory, reserve),
-            self.agents.free_space(),
-        );
+        let sample = capacity::sample(paths, overload, (&memory, reserve), &self.host);
         let disk_floor = if overload.warning.enabled {
             overload.warning.disk_free_bytes()
         } else {

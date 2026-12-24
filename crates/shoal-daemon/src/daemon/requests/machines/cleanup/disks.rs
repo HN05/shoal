@@ -1,17 +1,22 @@
 use super::Manager;
-use crate::{config::overload::Overload, fsutil::disk_space::available_bytes};
+use crate::config::overload::Overload;
 use anyhow::Result;
-use shoal_core::fsutil::off_runtime;
+use shoal_core::{fsutil::off_runtime, host_readings::HostReadings};
 use shoal_protocol::cleanup::machine::{Disk, Pressure};
 use std::{collections::HashSet, os::unix::fs::MetadataExt, path::PathBuf};
 
 pub(super) async fn sample(manager: &Manager, paths: Vec<PathBuf>) -> Result<Vec<Disk>> {
     let config = manager.config();
+    let host = manager.host.clone();
     let paths = std::iter::once(manager.paths.state.clone()).chain(paths);
-    off_runtime::run(move || Ok(read(&config.machine.overload, paths))).await
+    off_runtime::run(move || Ok(read(&host, &config.machine.overload, paths))).await
 }
 
-fn read(settings: &Overload, paths: impl Iterator<Item = PathBuf>) -> Vec<Disk> {
+fn read(
+    host: &HostReadings,
+    settings: &Overload,
+    paths: impl Iterator<Item = PathBuf>,
+) -> Vec<Disk> {
     let mut seen = HashSet::new();
     paths
         .filter_map(|path| {
@@ -19,7 +24,7 @@ fn read(settings: &Overload, paths: impl Iterator<Item = PathBuf>) -> Vec<Disk> 
             if device.is_some_and(|id| !seen.insert(id)) {
                 return None;
             }
-            let free_bytes = available_bytes(&path).ok();
+            let free_bytes = host.available_bytes(&path).ok();
             Some(Disk {
                 path,
                 device,

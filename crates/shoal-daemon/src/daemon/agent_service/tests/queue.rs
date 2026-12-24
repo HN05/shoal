@@ -173,9 +173,7 @@ async fn completed_workspaces_and_registered_agents_release_starting_slots() {
 async fn memory_admission_staggers_starts() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
-    // Host disk must not decide this test, and a test daemon reads ample
-    // memory. Memory protection stays on: without it no start is staggered.
-    manager.publish_config(global_config("[machine.overload.disk]\nenabled = false"));
+    manager.host.lag_behind_starts();
     // An idle machine starts the first agent whatever its CPU reads.
     assert!(admitted(&add(&manager, &repo, "first").await));
     // The next waits for the stagger even with room.

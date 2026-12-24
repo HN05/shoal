@@ -34,15 +34,15 @@ pub fn bounded<T>(future: impl Future<Output = T>) -> impl Future<Output = T> {
     }
 }
 
-/// Replace the fixture's global config with `text`, keeping admission off
-/// the host's disk: low disk on the machine running the tests holds a
-/// restore back for as long as it lasts, under any limit.
+/// Replace the fixture's global config with `text`, without disk
+/// protection: no monitor runs here to publish the reading that restores
+/// wait for.
 pub async fn configure_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = false\n").await;
 }
 
 /// [`configure_fixture`] with disk protection on, for the tests that feed
-/// its monitor readings, with admission reading every filesystem as free.
+/// its monitor readings.
 pub async fn configure_disk_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = true\n").await;
 }

@@ -90,7 +90,7 @@ impl Agents {
                 Work::Run(_) => {
                     let runs = runs_in_turn(&freeing[next - 1..]);
                     next += runs.len() - 1;
-                    self.answer_with_runs(daemon, runs, pressure, pressed)
+                    self.answer_with_runs(runs, pressure, pressed)
                 }
                 Work::Demo(execution) => self.restart_demo_for(daemon, execution, pressure).await,
                 // The agent stop starts a new recovery epoch itself.
@@ -164,13 +164,12 @@ impl Agents {
     /// paused or stopped.
     fn answer_with_runs(
         &self,
-        daemon: &dyn Daemon,
         mut runs: Vec<QueueEntryId>,
         pressure: Pressure,
         pressed: Pressed,
     ) -> bool {
         let pause_room = match pauses(pressure, pressed) {
-            true => (self.agent_queue).pause_room(daemon.memory().pause_room()),
+            true => (self.agent_queue).pause_room(self.host.pause_room()),
             false => 0,
         };
         while !runs.is_empty() {

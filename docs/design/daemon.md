@@ -26,6 +26,22 @@ This lets a subsystem build and test without pulling in its providers.
 The generated `Absent` implementation panics on use in tests. Supply a
 stand-in even for an empty answer if the test relies on that answer.
 
+## Host readings
+
+The daemon receives one `HostReadings` at startup and takes memory, load,
+disk space, power, presence, battery and default container engines from it.
+Tests get a fixed host with room for everything, whatever their
+configuration says. A test that needs a reading supplies it. Its memory
+reading never changes, so starts don't wait for it to catch up.
+
+`SHOAL_TEST_FIXED_HOST` gives a daemon process the fixed host. Only debug
+builds heed it. Such a daemon also takes no sleep inhibitor and leaves the
+work slice's memory cap alone, since both act on the machine.
+
+Keep a raw probe behind `HostReadings`. `scripts/check_host_readings.py`
+finds code that reads the host and requires an entry in
+`scripts/host_readings.toml` saying what a fixed host answers.
+
 ## State directory
 
 Keep writable state separate from the executable so upgrades leave it

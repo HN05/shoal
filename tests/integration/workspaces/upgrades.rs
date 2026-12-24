@@ -120,8 +120,7 @@ fn managed_update_completes_active_requests_and_continues_event_streams() {
     fs::write(
         root.path().join(".config/shoal/config.toml"),
         format!(
-            "{}hooks.pre_setup = '{}'\n{}",
-            support::fixture::HOST_INDEPENDENT,
+            "hooks.pre_setup = '{}'\n{}",
             hook.display(),
             support::fixture::STUB_AGENT
         ),

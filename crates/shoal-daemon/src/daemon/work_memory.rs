@@ -3,6 +3,7 @@
 //! work slice on Linux.
 use std::collections::HashMap;
 
+use shoal_core::host_readings::HostReadings;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -13,10 +14,7 @@ use shoal_spaces::workspace_usage::MissedReading;
 use super::{Manager, log};
 use crate::{
     config::{Config, memory_limit::MemoryLimit},
-    process::{
-        self,
-        load::{self, WorkLimit},
-    },
+    process::{self, load::WorkLimit},
 };
 
 impl Manager {
@@ -33,7 +31,7 @@ impl Manager {
     /// counts of it, which protection and admission count as the machine's
     /// memory; none without a limit.
     pub(crate) fn work_limit(&self) -> Option<WorkLimit> {
-        let limit = limit(&self.config())?;
+        let limit = limit(&self.config(), &self.host)?;
         let now = tokio::time::Instant::now();
         let sampled = self
             .spaces
@@ -135,15 +133,15 @@ fn seed_containers_text(manager: &Manager, repositories: &[RepositoryId]) -> Str
 
 /// The bytes `config` limits Shoal's work to on this machine; none without
 /// a limit, or for a share of RAM that cannot be read, which is logged.
-pub(crate) fn limit(config: &Config) -> Option<u64> {
-    in_bytes(config.machine.work_memory_limit().limit?)
+pub(crate) fn limit(config: &Config, host: &HostReadings) -> Option<u64> {
+    in_bytes(config.machine.work_memory_limit().limit?, host)
 }
 
 /// The limit in effect under `config`, as `shoal status` shows it, with
 /// the work slice's cap where it differs.
-pub(crate) fn limit_status(config: &Config) -> WorkMemoryLimit {
+pub(crate) fn limit_status(config: &Config, host: &HostReadings) -> WorkMemoryLimit {
     let effect = config.machine.work_memory_limit();
-    let bytes = effect.limit.and_then(in_bytes);
+    let bytes = (effect.limit).and_then(|limit| in_bytes(limit, host));
     WorkMemoryLimit {
         bytes,
         percent: match effect.limit {
@@ -182,10 +180,10 @@ fn page_size() -> u64 {
 
 /// `limit` in bytes on this machine; none for a share of RAM that cannot be
 /// read, which is logged.
-fn in_bytes(limit: MemoryLimit) -> Option<u64> {
+fn in_bytes(limit: MemoryLimit, host: &HostReadings) -> Option<u64> {
     let ram = match limit {
         MemoryLimit::Bytes(_) => 0,
-        MemoryLimit::Percent(_) => (load::ram())
+        MemoryLimit::Percent(_) => (host.ram())
             .inspect_err(|error| log!("memory limit: {error:#}"))
             .ok()?,
     };

@@ -24,6 +24,7 @@ pub mod file_copies;
 pub mod fsutil;
 mod happy;
 pub mod hooks;
+pub mod host_readings;
 pub mod installed;
 pub mod instructions;
 pub mod item_targets;

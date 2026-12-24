@@ -40,6 +40,7 @@ stale entries.
 | CLI access to config resolution, storage or Git | `cli_decisions.toml` |
 | Mutable globals and environment access outside startup | `process_globals.toml` |
 | Direct libc use, including tests | `libc_uses.toml` |
+| Readings of the machine, with what tests get instead | `host_readings.toml` |
 
 For API changes, check the [protocol version and generated contract](design/apps.md#the-committed-contract).
 The optional [Quint jobs](design/states.md#the-spec) check changed specs,

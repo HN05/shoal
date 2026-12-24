@@ -26,7 +26,11 @@ pub(crate) use lock::Lock;
 use lock::{Wants, wants};
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
-    follow(&agents, &*daemon, inhibitor::platform).await;
+    let inhibitor = match agents.host.follows_machine() {
+        true => inhibitor::platform,
+        false => inhibitor::holding_nothing,
+    };
+    follow(&agents, &*daemon, inhibitor).await;
 }
 
 /// Hold the `inhibitor` as the level in effect and the agents' work ask,

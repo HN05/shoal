@@ -6,10 +6,9 @@ use std::{
 };
 
 use crate::config::overload::Overload;
-use crate::daemon::Memory;
-use crate::fsutil;
 use crate::model::{HeldBy, MissingReading};
 use crate::process::load;
+use shoal_core::host_readings::HostReadings;
 pub use shoal_protocol::executions::STAGGER;
 
 pub use cap::MachineCap;
@@ -42,6 +41,9 @@ pub struct HostSample {
     /// the running builds have yet to use, which they keep, and whether new
     /// builds may take them.
     pub lent: Lent,
+    /// Whether a start shows in the reading only later, so that the next
+    /// one waits: never with memory protection off.
+    pub paced: bool,
 }
 
 /// What swap on disk holds of what the running jobs, commands and seed
@@ -639,17 +641,19 @@ pub enum MemoryRead {
     Read(Box<load::MemoryReading>),
 }
 
-/// Read the memory `memory` reads, with the swap on disk that paused
-/// commands hold, `set_aside`, unused in the work's.
+/// Read the memory of `host`, and that of Shoal's work against its limit
+/// `work`, with the swap on disk that paused commands hold, `set_aside`,
+/// unused in the work's.
 pub fn read_memory(
     settings: &Overload,
-    memory: &(impl Memory + ?Sized),
+    host: &HostReadings,
+    work: Option<load::WorkLimit>,
     set_aside: u64,
 ) -> MemoryRead {
     if !settings.memory.enabled {
         return MemoryRead::Off;
     }
-    match memory.read_memory(&settings.memory_levels(), set_aside) {
+    match host.memory(&settings.memory_levels(), work, set_aside) {
         Ok(reading) => MemoryRead::Read(Box::new(reading)),
         Err(_) => MemoryRead::Failed,
     }
@@ -728,7 +732,7 @@ pub fn sample(
     paths: &[&Path],
     settings: &Overload,
     (memory, reserve): (&MemoryRead, Reserve),
-    free_space: &FreeSpace,
+    host: &HostReadings,
 ) -> HostSample {
     let (outside_room, reserve_short) = match memory {
         MemoryRead::Read(reading) => (
@@ -752,34 +756,11 @@ pub fn sample(
     HostSample {
         memory,
         memory_room,
-        disk: free_space.least(paths, settings),
+        disk: least_disk(host, paths, settings),
         outside_room,
         reserve_short,
         lent,
-    }
-}
-
-/// A reading of a machine with all its memory free, which a test daemon's
-/// admission reads in place of the memory of the machine running it.
-#[cfg(any(test, feature = "test-support"))]
-pub fn ample_memory() -> load::MemoryReading {
-    let memory = load::Memory {
-        total: 1 << 50,
-        available: 1 << 50,
-    };
-    load::MemoryReading {
-        memory,
-        swap: None,
-        stall: None,
-        swap_ins: None,
-        work: None,
-        pressure: load::MemoryPressure {
-            critical: None,
-            stalled: None,
-            warning: false,
-            safe: true,
-        },
-        native: None,
+        paced: settings.memory.enabled && host.lags_behind_starts(),
     }
 }
 
@@ -884,37 +865,12 @@ fn below_warning(total: u64, settings: &Overload) -> u64 {
     warning.try_into().unwrap_or(u64::MAX)
 }
 
-/// Where admission reads each filesystem's free space: on the host, unless
-/// a test fixed it to keep admission off the free space of the machine
-/// running it.
-#[derive(Default)]
-pub struct FreeSpace {
-    #[cfg(any(test, feature = "test-support"))]
-    fixed: std::sync::OnceLock<u64>,
-}
-
-impl FreeSpace {
-    /// Read `free` bytes as every filesystem's free space from now on.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fix(&self, free: u64) {
-        self.fixed.get_or_init(|| free);
-    }
-
-    /// The filesystem with the least free space among those that hold
-    /// `paths`, none with disk protection off.
-    pub fn least(&self, paths: &[&Path], settings: &Overload) -> Option<DiskFree> {
-        match settings.disk.enabled {
-            true => least_free(paths, |path| self.available(path)),
-            false => None,
-        }
-    }
-
-    fn available(&self, path: &Path) -> std::io::Result<u64> {
-        #[cfg(any(test, feature = "test-support"))]
-        if let Some(free) = self.fixed.get() {
-            return Ok(*free);
-        }
-        fsutil::disk_space::available_bytes(path)
+/// The filesystem with the least free space on `host` among those that hold
+/// `paths`, none with disk protection off.
+pub fn least_disk(host: &HostReadings, paths: &[&Path], settings: &Overload) -> Option<DiskFree> {
+    match settings.disk.enabled {
+        true => least_free(paths, |path| host.available_bytes(path)),
+        false => None,
     }
 }
 
@@ -938,13 +894,13 @@ fn least_free(
 
 /// What the readings leave for one more agent's start beside `agents`.
 /// Critical or unavailable memory and low disk hold it, but an idle machine,
-/// where nothing runs or starts, starts one past the disk's warning. With
-/// memory protection off, the stagger does not apply.
+/// where nothing runs or starts, starts one past the disk's warning. The
+/// stagger applies only to a paced sample.
 pub fn agent_room(sample: &HostSample, agents: Agents, settings: &Overload) -> AgentRoom {
     if let Some(held) = held_whatever_runs(sample, settings) {
         return AgentRoom::Held(held);
     }
-    if settings.memory.enabled && agents.newest.is_some_and(|age| age < STAGGER) {
+    if sample.paced && agents.newest.is_some_and(|age| age < STAGGER) {
         return AgentRoom::Staggered;
     }
     if !disk_low(sample.disk.as_ref(), settings) {

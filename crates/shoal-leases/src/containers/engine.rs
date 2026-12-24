@@ -10,6 +10,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use tokio::net::UnixStream;
 
 use crate::env::Environment;
+use shoal_core::host_readings::HostReadings;
 use shoal_daemon_base::containers::RuntimeMode;
 use shoal_protocol::containers::ContainerRuntime;
 
@@ -45,16 +46,21 @@ impl Engine {
     pub(super) async fn reachable(
         runtime: ContainerRuntime,
         environment: &Environment,
+        host: &HostReadings,
     ) -> Option<Self> {
-        match Self::reach(runtime, environment).await {
+        match Self::reach(runtime, environment, host).await {
             Reach::Answers(engine) => Some(engine),
             Reach::Absent | Reach::Silent => None,
         }
     }
 
-    pub(super) async fn reach(runtime: ContainerRuntime, environment: &Environment) -> Reach {
+    pub(super) async fn reach(
+        runtime: ContainerRuntime,
+        environment: &Environment,
+        host: &HostReadings,
+    ) -> Reach {
         let mut silent = false;
-        for socket in sockets::candidates(runtime, environment).await {
+        for socket in sockets::candidates(runtime, environment, host).await {
             let engine = Self { socket };
             match engine.ping().await {
                 Ping::Answers => return Reach::Answers(engine),

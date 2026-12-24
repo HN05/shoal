@@ -7,9 +7,8 @@ fn lagging(root: &Path, reported: &Arc<AtomicU64>) -> Reserve {
     Reserve {
         bytes: 1 << 20,
         preallocate: |_, _| Err(Errno::OPNOTSUPP),
-        available: |_| Ok(u64::MAX),
         allocated_bytes: Arc::new(move |_| reported.load(Ordering::SeqCst)),
-        ..Reserve::new(root)
+        ..Reserve::new(root, HostReadings::fixed())
     }
 }
 
@@ -18,7 +17,8 @@ fn sparse_reserve_waits_for_headroom_then_releases_allocated_blocks() {
     let root = tempfile::tempdir().unwrap();
     let reserve = Reserve {
         bytes: 1 << 20,
-        ..Reserve::new(root.path())
+        allocated_bytes: Arc::new(counted_bytes),
+        ..Reserve::new(root.path(), HostReadings::fixed())
     };
     File::create(&reserve.path)
         .unwrap()
@@ -46,8 +46,7 @@ async fn unsupported_preallocation_allows_admission_after_a_disk_stop() {
     let reserve = Reserve {
         bytes: 1 << 20,
         preallocate: |_, _| Err(Errno::OPNOTSUPP),
-        available: |_| Ok(u64::MAX),
-        ..Reserve::new(&manager.paths.state)
+        ..Reserve::new(&manager.paths.state, HostReadings::fixed())
     };
     let mut monitor = super::super::Monitor {
         reserve: Some(reserve.clone()),
@@ -70,7 +69,7 @@ fn a_full_disk_does_not_trigger_the_write_fallback() {
     let reserve = Reserve {
         bytes: 1 << 20,
         preallocate: |_, _| Err(Errno::NOSPC),
-        ..Reserve::new(root.path())
+        ..Reserve::new(root.path(), HostReadings::fixed())
     };
     let error = reserve.ensure(u64::MAX, 0).unwrap_err();
     assert_eq!(Errno::from_io_error(&error), Some(Errno::NOSPC));
@@ -86,7 +85,8 @@ fn sparse_preallocation_fills_the_reserve_and_reuses_it_without_headroom() {
             file.set_len(bytes).unwrap();
             Ok(())
         },
-        ..Reserve::new(root.path())
+        allocated_bytes: Arc::new(counted_bytes),
+        ..Reserve::new(root.path(), HostReadings::fixed())
     };
     assert!(reserve.ensure(u64::MAX, 0).unwrap());
     let metadata = reserve.path.metadata().unwrap();
@@ -96,11 +96,26 @@ fn sparse_preallocation_fills_the_reserve_and_reuses_it_without_headroom() {
 }
 
 #[test]
+fn a_fixed_host_s_reserve_is_ready_whatever_blocks_the_filesystem_counts() {
+    let root = tempfile::tempdir().unwrap();
+    let reserve = Reserve {
+        preallocate: |file, bytes| {
+            file.set_len(bytes).unwrap();
+            Ok(())
+        },
+        ..Reserve::new(root.path(), HostReadings::fixed())
+    };
+    assert!(reserve.ready(&Disk::default()));
+    let metadata = reserve.path.metadata().unwrap();
+    assert!(counted_bytes(&metadata) < reserve.bytes, "{metadata:?}");
+}
+
+#[test]
 fn final_check_rejects_a_released_reserve() {
     let root = tempfile::tempdir().unwrap();
     let reserve = Reserve {
         bytes: 1 << 20,
-        ..Reserve::new(root.path())
+        ..Reserve::new(root.path(), HostReadings::fixed())
     };
     let file = File::create_new(&reserve.path).unwrap();
     reserve.write_reserve(&file).unwrap();

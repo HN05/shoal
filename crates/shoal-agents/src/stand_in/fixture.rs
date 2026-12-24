@@ -397,5 +397,6 @@ async fn service(
         Arc::new(recorded.clone()),
         Arc::new(recorded.clone()),
         hosts,
+        shoal_core::host_readings::HostReadings::fixed(),
     )
 }

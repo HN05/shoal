@@ -5,7 +5,7 @@ pub mod atomic;
 pub mod copy;
 pub mod current_dir;
 pub mod descriptors;
-pub mod disk_space;
+pub(crate) mod disk_space;
 pub mod embedded;
 pub mod executables;
 pub mod home;

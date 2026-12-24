@@ -10,6 +10,7 @@ fn sample(memory_room: u64) -> HostSample {
         outside_room: None,
         reserve_short: 0,
         lent: Lent::default(),
+        paced: true,
     }
 }
 
@@ -71,7 +72,7 @@ fn the_fullest_filesystem_holds_and_a_failed_read_holds_nothing() {
     );
     let mut settings = Overload::default();
     settings.disk.enabled = false;
-    assert_eq!(FreeSpace::default().least(&paths, &settings), None);
+    assert_eq!(least_disk(&HostReadings::fixed(), &paths, &settings), None);
 }
 
 #[test]
@@ -568,12 +569,31 @@ fn unread_work_admits_nothing() {
 }
 
 #[test]
+fn starts_are_paced_only_where_a_memory_reading_lags_behind_them() {
+    let host = HostReadings::fixed();
+    let mut settings = Overload::default();
+    let paced = |settings: &Overload| {
+        let memory = read_memory(settings, &host, None, 0);
+        super::sample(&[], settings, (&memory, Reserve::default()), &host).paced
+    };
+    assert!(!paced(&settings));
+    host.lag_behind_starts();
+    assert!(paced(&settings));
+    settings.memory.enabled = false;
+    assert!(!paced(&settings));
+}
+
+#[test]
 fn without_memory_readings_no_start_waits_for_the_stagger() {
     let mut settings = Overload::default();
     settings.memory.enabled = false;
     let recent = Agents::count([Activity::Starting(Duration::from_secs(1))]);
+    let unpaced = HostSample {
+        paced: false,
+        ..sample(20 * GIB)
+    };
     assert_eq!(
-        agent_room(&sample(20 * GIB), recent, &settings),
+        agent_room(&unpaced, recent, &settings),
         AgentRoom::Open,
         "a recent start staggers nothing"
     );
@@ -585,7 +605,10 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
     }
     // Disk still holds a start beside running work, but not the first.
     let warning = settings.warning.disk_free_bytes();
-    let low_disk = on_disk(warning - 1, 20 * GIB);
+    let low_disk = HostSample {
+        paced: false,
+        ..on_disk(warning - 1, 20 * GIB)
+    };
     assert_eq!(
         agent_room(&low_disk, recent, &settings),
         AgentRoom::Held(HeldBy::Disk)

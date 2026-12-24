@@ -46,6 +46,11 @@ pub(super) fn platform(lock: Lock) -> &'static [&'static str] {
     }
 }
 
+/// A command that takes no lock, for a daemon on a fixed host.
+pub(super) fn holding_nothing(_: Lock) -> &'static [&'static str] {
+    &["env"]
+}
+
 /// A running inhibitor, which ends once dropped: its input closes and its
 /// process is killed.
 pub(super) struct Inhibitor {

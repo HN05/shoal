@@ -1,9 +1,6 @@
-use super::*;
 #[cfg(target_os = "macos")]
-use {
-    super::fixture::{FORGEJO_HOST, NO_GRACE, UNSETTLED},
-    support::fixture::HOST_INDEPENDENT,
-};
+use super::fixture::{FORGEJO_HOST, NO_GRACE, UNSETTLED};
+use super::*;
 
 #[test]
 fn config_show_reports_effective_values_and_their_layers() {
@@ -182,11 +179,7 @@ fn global_config_changes_reload_a_running_daemon() {
     .unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
     assert!(policy()["default"].is_null());
-    fs::write(
-        &config,
-        format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}{HOST_INDEPENDENT}"),
-    )
-    .unwrap();
+    fs::write(&config, format!("{NO_GRACE}{UNSETTLED}{FORGEJO_HOST}")).unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
     assert!(policy()["default"].is_null());
 }

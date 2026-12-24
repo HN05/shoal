@@ -66,6 +66,7 @@ pub fn isolate<'a>(command: &'a mut Command, root: &Path) -> &'a mut Command {
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env(GIT_CEILING, git_ceilings())
+        .env(shoal_protocol::env::TEST_FIXED_HOST, "1")
         .stdin(std::process::Stdio::null())
 }
 

@@ -17,7 +17,7 @@ const MARGIN: Duration = Duration::from_secs(1);
 const HANDOVER_SHARE: f64 = 0.75;
 
 pub(super) async fn run(manager: Arc<Manager>) {
-    if let Some(events) = connect().await {
+    if let Some(events) = connect(&manager.host).await {
         follow(&manager, events).await;
         log!("sleep lock: the platform stopped announcing sleep");
     }

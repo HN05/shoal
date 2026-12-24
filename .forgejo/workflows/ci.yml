@@ -223,6 +223,9 @@ jobs:
       - name: System calls go through rustix
         run: python3 scripts/check_libc.py
 
+      - name: Test daemons read nothing of their host
+        run: python3 scripts/check_host_readings.py
+
       - name: Specs import only the specs their crates may depend on
         run: python3 scripts/check_spec_imports.py
 

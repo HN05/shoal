@@ -1,7 +1,7 @@
 use super::{Disk, log};
-use crate::fsutil::disk_space::available_bytes;
 use rustix::fs::{FallocateFlags, fallocate};
 use rustix::io::Errno;
+use shoal_core::host_readings::HostReadings;
 use std::{
     fs::{self, File},
     io::{self, Read},
@@ -13,6 +13,8 @@ use std::{
 use tokio::time::Instant;
 
 const BYTES: u64 = 512 << 20;
+/// A fixed host's free space is not the disk's, so its reserve holds little.
+const FIXED_HOST_BYTES: u64 = 4 << 10;
 
 /// ZFS has counted a reserve's blocks seconds after `fsync` returned.
 const BLOCK_COUNT_DEADLINE: Duration = Duration::from_secs(300);
@@ -22,7 +24,7 @@ pub(crate) struct Reserve {
     path: PathBuf,
     bytes: u64,
     preallocate: fn(&File, u64) -> rustix::io::Result<()>,
-    available: fn(&Path) -> io::Result<u64>,
+    host: HostReadings,
     allocated_bytes: Arc<dyn Fn(&fs::Metadata) -> u64 + Send + Sync>,
     written: Arc<Mutex<Option<Written>>>,
 }
@@ -50,6 +52,12 @@ impl Written {
     }
 }
 
+/// The bytes the filesystem counts as allocated to a file, which may lag
+/// behind its data.
+fn counted_bytes(metadata: &fs::Metadata) -> u64 {
+    metadata.blocks() * 512
+}
+
 enum Verdict {
     Allocated,
     Pending(Written),
@@ -58,19 +66,26 @@ enum Verdict {
 }
 
 impl Reserve {
-    pub(crate) fn new(state: &Path) -> Self {
+    /// On a fixed host, a file's length counts as allocated.
+    pub(crate) fn new(state: &Path, host: HostReadings) -> Self {
+        let allocated_bytes: fn(&fs::Metadata) -> u64 =
+            host.read(|| counted_bytes as _, fs::Metadata::len);
         Self {
             path: state.join("state.db.reserve"),
-            bytes: BYTES,
+            bytes: host.read(|| BYTES, FIXED_HOST_BYTES),
             preallocate: |file, bytes| fallocate(file, FallocateFlags::empty(), 0, bytes),
-            available: available_bytes,
-            allocated_bytes: Arc::new(|metadata| metadata.blocks() * 512),
+            host,
+            allocated_bytes: Arc::new(allocated_bytes),
             written: Arc::default(),
         }
     }
 
     pub(crate) fn make_startup_room(&self, state: &Path) {
-        if available_bytes(state).is_ok_and(|free| free < self.bytes) {
+        if self
+            .host
+            .available_bytes(state)
+            .is_ok_and(|free| free < self.bytes)
+        {
             self.release_or_log();
         }
     }
@@ -84,7 +99,7 @@ impl Reserve {
 
     fn maintain(&self, settings: &Disk) -> io::Result<bool> {
         let state = self.path.parent().unwrap();
-        let free = (self.available)(state)?;
+        let free = self.host.available_bytes(state)?;
         if !settings.enabled || free < settings.stop_free_bytes() {
             self.release()?;
             return Ok(!settings.enabled);
@@ -93,7 +108,7 @@ impl Reserve {
         if !self.ensure(free, cleanup)? {
             return Ok(false);
         }
-        Ok((self.available)(state)? >= cleanup)
+        Ok(self.host.available_bytes(state)? >= cleanup)
     }
 
     fn ensure(&self, free: u64, cleanup: u64) -> io::Result<bool> {

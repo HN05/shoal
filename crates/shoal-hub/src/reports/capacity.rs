@@ -68,8 +68,8 @@ impl Hub {
 
     /// Reads the battery first, which may put it at risk.
     async fn measure(&self, daemon: &dyn Daemon, origins: &mut Origins) -> Measurement {
-        let host = self.host_power;
-        let low = off_runtime(move || battery::power(host))
+        let host = self.host.clone();
+        let low = off_runtime(move || battery::power(&host))
             .await
             .is_some_and(|power| power.low());
         self.risk.set(|causes| causes.low_battery = low);

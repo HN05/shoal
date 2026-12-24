@@ -1,7 +1,7 @@
 use shoal_core::test_support::ports::free_port;
 
 use crate::support::{
-    fixture::{Base, HOST_INDEPENDENT, home},
+    fixture::{Base, home},
     wait::{wait_for, wait_until},
 };
 
@@ -68,7 +68,7 @@ fn the_daemon_restarts_its_gateway_and_a_reload_moves_it() {
 
     let second = free_address();
     let file = fixture.root.path().join(".config/shoal/config.toml");
-    fs::write(&file, format!("{HOST_INDEPENDENT}{}", config(second))).unwrap();
+    fs::write(&file, config(second)).unwrap();
     fixture.ok(&["config", "reload"]);
     wait_until("the gateway moves", || answers(second) && !answers(first));
 }

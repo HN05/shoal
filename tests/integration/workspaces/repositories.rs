@@ -296,15 +296,8 @@ fn root_directory_inside_state_or_a_checkout_is_refused() {
         ("~/outer/worktrees", vec![&outer]),
         ("~/missing/../outer/worktrees", vec![&outer]),
     ] {
-        let (load, stub) = (
-            support::fixture::HOST_INDEPENDENT,
-            support::fixture::STUB_AGENT,
-        );
-        fs::write(
-            &config,
-            format!("{load}machine.root_dir = {root:?}\n{stub}"),
-        )
-        .unwrap();
+        let stub = support::fixture::STUB_AGENT;
+        fs::write(&config, format!("machine.root_dir = {root:?}\n{stub}")).unwrap();
         fixture.restart();
         for source in sources {
             let output = fixture.run(&["repo", "add", source]);
@@ -604,8 +597,7 @@ fn configured_root_directory_affects_new_repositories_and_preserves_existing_pat
     fs::write(
         fixture.root.path().join(".config/shoal/config.toml"),
         format!(
-            "{}machine.root_dir = {:?}\n{}",
-            support::fixture::HOST_INDEPENDENT,
+            "machine.root_dir = {:?}\n{}",
             new_root.to_str().unwrap(),
             support::fixture::STUB_AGENT
         ),

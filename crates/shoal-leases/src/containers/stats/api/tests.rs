@@ -1,3 +1,4 @@
+use shoal_core::host_readings::HostReadings;
 use std::{
     path::Path,
     sync::{Arc, Mutex},
@@ -51,7 +52,13 @@ impl StandIn {
     }
 
     async fn engine(&self) -> Engine {
-        (Engine::reachable(ContainerRuntime::Podman, &self.environment).await).unwrap()
+        (Engine::reachable(
+            ContainerRuntime::Podman,
+            &self.environment,
+            &HostReadings::fixed(),
+        )
+        .await)
+            .unwrap()
     }
 
     fn asked(&self) -> Vec<String> {
@@ -260,7 +267,12 @@ fn job_owner() -> shoal_daemon_base::containers::ContainerOwner {
 async fn a_socket_nothing_serves_is_unreachable() {
     let dir = tempfile::tempdir().unwrap();
     let environment = podman_on(&dir.path().join("podman.sock"));
-    let engine = Engine::reachable(ContainerRuntime::Podman, &environment).await;
+    let engine = Engine::reachable(
+        ContainerRuntime::Podman,
+        &environment,
+        &HostReadings::fixed(),
+    )
+    .await;
     assert!(engine.is_none());
 }
 
@@ -303,7 +315,12 @@ async fn a_socket_that_accepts_but_never_answers_is_unreachable() {
             accepted.push(listener.accept().await.unwrap().0);
         }
     });
-    let engine = Engine::reachable(ContainerRuntime::Podman, &podman_on(&socket)).await;
+    let engine = Engine::reachable(
+        ContainerRuntime::Podman,
+        &podman_on(&socket),
+        &HostReadings::fixed(),
+    )
+    .await;
     assert!(engine.is_none());
 }
 

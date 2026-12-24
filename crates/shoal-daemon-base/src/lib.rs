@@ -28,7 +28,6 @@ pub mod foreign_follow_ups;
 pub mod forge_access;
 pub mod frames;
 pub mod gates;
-pub mod host_power;
 pub mod jobs;
 pub mod log;
 pub mod merges;

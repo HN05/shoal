@@ -116,10 +116,6 @@ pub async fn manager_inheriting(
     let manager = Manager::open(paths, inherited, crate::daemon::Workers::Fake)
         .await
         .unwrap();
-    // Admission needs room under the defaults. Disk wait tests raise the
-    // warning threshold above this reading, then restore the defaults.
-    const FREE_BYTES: u64 = 64 << 30;
-    manager.agents.free_space().fix(FREE_BYTES);
     (root, manager)
 }
 

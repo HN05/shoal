@@ -14,7 +14,7 @@ use shoal_core::{
     ai::SkillDirectory,
     config::{Effective, repo::ConfigLayers},
     hooks::HookKind,
-    process::load::{MemoryLevels, MemoryReading, WorkLimit},
+    process::load::WorkLimit,
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -866,21 +866,6 @@ pub trait Memory: Send + Sync {
 
     /// The limit of the agents' work slice, where one applies.
     fn work_limit(&self) -> Option<WorkLimit>;
-
-    /// The memory admission reads against `levels`: the machine's, with
-    /// that of Shoal's work against its limit, the work's with the swap on
-    /// disk that paused commands hold, `set_aside`, unused.
-    fn read_memory(&self, levels: &MemoryLevels, set_aside: u64) -> Result<MemoryReading>;
-
-    /// The free swap on disk, which may hold admission's reserve for
-    /// mispredictions: none beside a zram device, or where it cannot be
-    /// read.
-    fn disk_swap_free(&self) -> u64;
-
-    /// The bytes a pause can push a command's memory out of RAM to: the
-    /// free swap on disk, or on macOS the free space of its swap volume;
-    /// none where it cannot be read.
-    fn pause_room(&self) -> u64;
 }
 
 /// The hub, through which a machine hands its spaces over as its user walks

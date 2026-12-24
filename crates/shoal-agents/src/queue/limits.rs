@@ -70,7 +70,7 @@ pub struct Limits {
     /// room for them.
     pub won: Vec<Won>,
     /// Whether a pass waits for the next reading after a start, as it does
-    /// while memory protection reads memory. Otherwise each start takes its
+    /// where [`capacity::HostSample::paced`]. Otherwise each start takes its
     /// share of the rooms, and the rest of the pass fills what is left.
     pub paced: bool,
     /// The running builds, with when each is predicted to end.
@@ -1486,7 +1486,7 @@ impl Agents {
             budget: capacity::budget(&sample, counted(), overload),
             allowance: planned_overrun(&config.machine, measured.swap, sample.lent.bytes),
             relief: self.agent_queue.relief(cap),
-            paced: overload.memory.enabled,
+            paced: sample.paced,
             cap,
             margin_pool: counted().margin_reserve,
             held_machine: capacity::machine_hold(&sample, &measured.memory, overload),
@@ -1551,15 +1551,19 @@ impl Agents {
     ) -> Result<(Measured, MachineCap, Vec<Activity>)> {
         let paths = self.admission_paths(daemon).await?;
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        let memory =
-            capacity::read_memory(overload, daemon.memory(), self.agent_queue.paused_swap());
+        let memory = capacity::read_memory(
+            overload,
+            &self.host,
+            daemon.memory().work_limit(),
+            self.agent_queue.paused_swap(),
+        );
         let cap = memory.cap(overload);
         let activities: Vec<_> = (activities.into_iter())
             .map(|activity| cap.activity(activity))
             .collect();
         let counted = capacity::Agents::count(activities.iter().copied());
         let swap = SwapCover {
-            free: daemon.memory().disk_swap_free(),
+            free: self.host.disk_swap_free(),
             reserved: Reserved::of(&counted),
         };
         let machine = &self.config.current().machine;
@@ -1571,7 +1575,7 @@ impl Agents {
             },
             outside: outside_memory::margin(&self.store.state(), UnixTime::now()),
         };
-        let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.free_space);
+        let sample = capacity::sample(&paths, overload, (&memory, reserve), &self.host);
         let measured = Measured {
             sample,
             memory,
@@ -1580,8 +1584,8 @@ impl Agents {
         Ok((measured, cap, activities))
     }
 
-    pub(super) fn reserve_swap(&self, daemon: &dyn Daemon) -> u64 {
-        let swap_free = daemon.memory().disk_swap_free();
+    pub(super) fn reserve_swap(&self) -> u64 {
+        let swap_free = self.host.disk_swap_free();
         reserve_swap(&self.config.current().machine, swap_free)
     }
 
@@ -1606,7 +1610,7 @@ impl Agents {
         let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
         let overload = &config.machine.overload;
         Ok(capacity::disk_low(
-            self.free_space.least(&paths, overload).as_ref(),
+            capacity::least_disk(&self.host, &paths, overload).as_ref(),
             overload,
         ))
     }

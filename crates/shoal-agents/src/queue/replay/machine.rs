@@ -976,6 +976,7 @@ impl Machine {
             outside_room: Some(self.memory.work.saturating_sub(outside)),
             reserve_short: reserve.short_of(room),
             lent: reserve.lent_room(room),
+            paced: self.settings.overload.memory.enabled,
         }
     }
 

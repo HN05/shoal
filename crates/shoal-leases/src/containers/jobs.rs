@@ -26,7 +26,9 @@ impl Leases {
     /// starts containers only through the API.
     pub async fn job_runtime(&self) -> Option<JobRuntime> {
         for runtime in self.job_runtimes() {
-            if let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await {
+            if let Some(engine) =
+                Engine::reachable(runtime, self.config.inherited(), &self.host).await
+            {
                 let mode = engine.mode().await;
                 let docker_host = engine.docker_host();
                 return Some(JobRuntime {
@@ -45,7 +47,7 @@ impl Leases {
     pub async fn job_runtime_answer(&self) -> RuntimeAnswer {
         let mut answer = RuntimeAnswer::Absent;
         for runtime in self.job_runtimes() {
-            match Engine::reach(runtime, self.config.inherited()).await {
+            match Engine::reach(runtime, self.config.inherited(), &self.host).await {
                 Reach::Answers(engine) => {
                     let Some(mode) = engine.answered_mode().await else {
                         return RuntimeAnswer::Unanswered;
@@ -110,7 +112,9 @@ impl Leases {
     pub async fn job_container_spaces(&self, owner: &ContainerOwner) -> Vec<(String, SpaceId)> {
         let mut spaces = Vec::new();
         for runtime in ContainerRuntime::ALL {
-            let Some(engine) = Engine::reachable(runtime, self.config.inherited()).await else {
+            let Some(engine) =
+                Engine::reachable(runtime, self.config.inherited(), &self.host).await
+            else {
                 continue;
             };
             match bounded(list(&engine)).await {

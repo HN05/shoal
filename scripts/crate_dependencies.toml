@@ -320,7 +320,7 @@ dependencies = [
 ]
 
 [shoal-power]
-dependencies = ["shoal-daemon-base"]
+dependencies = ["shoal-core", "shoal-daemon-base"]
 
 [shoal-protocol]
 dependencies = [

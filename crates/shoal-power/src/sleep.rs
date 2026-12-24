@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use shoal_core::host_readings::HostReadings;
+
 #[cfg(target_os = "macos")]
 mod iokit;
 #[cfg(target_os = "linux")]
@@ -8,11 +10,11 @@ mod logind;
 mod unsupported;
 
 #[cfg(target_os = "macos")]
-pub use iokit::connect;
+use iokit::{self as platform, IoKit as Native};
 #[cfg(target_os = "linux")]
-pub use logind::connect;
+use logind::{self as platform, Logind as Native};
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub use unsupported::connect;
+use unsupported::{self as platform, Unsupported as Native};
 
 pub enum PowerEvent<H> {
     /// The machine goes to sleep once `hold` drops, or once `allowance`
@@ -32,4 +34,12 @@ pub trait PowerEvents {
     type Hold;
 
     async fn next(&mut self) -> Option<PowerEvent<Self::Hold>>;
+}
+
+/// None on a fixed host, which never sleeps.
+pub async fn connect(host: &HostReadings) -> Option<Native> {
+    match host.follows_machine() {
+        true => platform::connect().await,
+        false => None,
+    }
 }

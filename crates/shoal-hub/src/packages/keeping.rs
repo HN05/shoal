@@ -38,27 +38,6 @@ pub(crate) struct Kept {
     /// deletes one whose record is being written.
     files: tokio::sync::Mutex<()>,
     refusal_alerted: AtomicBool,
-    #[cfg(test)]
-    fixed_free_bytes: std::sync::Mutex<Option<u64>>,
-}
-
-impl Kept {
-    /// Read `free` bytes as the state directory's free space from now on, so
-    /// a test keeps off the free space of the machine running it.
-    #[cfg(test)]
-    pub(crate) fn fix_free_bytes(&self, free: u64) {
-        *self.fixed_free_bytes.lock().unwrap() = Some(free);
-    }
-
-    async fn free_bytes(&self, state: &Path) -> Result<u64> {
-        #[cfg(test)]
-        if let Some(free) = *self.fixed_free_bytes.lock().unwrap() {
-            return Ok(free);
-        }
-        let state = state.to_owned();
-        let read = move || shoal_core::fsutil::disk_space::available_bytes(&state);
-        Ok(tokio::task::spawn_blocking(read).await??)
-    }
 }
 
 /// `built_at` is by the
@@ -78,6 +57,12 @@ pub(crate) struct Continuation {
 }
 
 impl Hub {
+    async fn free_bytes(&self) -> Result<u64> {
+        let (host, state) = (self.host.clone(), self.paths.state.clone());
+        let read = move || host.available_bytes(&state);
+        Ok(tokio::task::spawn_blocking(read).await??)
+    }
+
     pub(crate) async fn keep_package(
         self: &Arc<Self>,
         daemon: &dyn Daemon,
@@ -211,7 +196,7 @@ impl Hub {
 
     pub(super) async fn ensure_package_room(&self, daemon: &dyn Daemon) -> Result<()> {
         let threshold = (self.config.current().machine.overload.warning).disk_free_bytes();
-        let free = self.packages.free_bytes(&self.paths.state).await?;
+        let free = self.free_bytes().await?;
         let alerted = &self.packages.refusal_alerted;
         if free >= threshold {
             alerted.store(false, Ordering::Relaxed);

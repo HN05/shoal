@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use shoal_core::host_readings::HostReadings;
 
 #[cfg(target_os = "linux")]
 mod logind;
@@ -8,9 +9,9 @@ mod logind;
 mod unsupported;
 
 #[cfg(target_os = "linux")]
-pub use logind::connect;
+use logind::{self as platform, Logind as Native};
 #[cfg(not(target_os = "linux"))]
-pub use unsupported::connect;
+use unsupported::{self as platform, Unsupported as Native};
 
 #[expect(
     async_fn_in_trait,
@@ -26,4 +27,12 @@ pub trait LoginManager {
     async fn delay_limit(&self) -> Duration;
 
     async fn announcement(&mut self) -> Option<bool>;
+}
+
+/// None on a fixed host, which never shuts down.
+pub async fn connect(host: &HostReadings) -> Option<Native> {
+    match host.follows_machine() {
+        true => platform::connect().await,
+        false => None,
+    }
 }

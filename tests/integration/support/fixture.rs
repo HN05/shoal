@@ -15,13 +15,6 @@ use crate::support::{
     repository_with,
 };
 
-/// Isolates a test daemon from the host's load, and keeps it from holding
-/// the host awake.
-pub const HOST_INDEPENDENT: &str = "machine.overload.warning.enabled = false\n\
-    machine.overload.memory.enabled = false\n\
-    machine.overload.disk.enabled = false\n\
-    machine.keep_awake = \"off\"\n";
-
 const CHAT_AGENT: &str = "#!/bin/sh\ntrap 'exit 0' TERM\n\
     printf %s \"$SHOAL_SCOPE_TOKEN\" > \"$HOME/scope-$SHOAL_SPACE.tmp\"\n\
     mv \"$HOME/scope-$SHOAL_SPACE.tmp\" \"$HOME/scope-$SHOAL_SPACE\"\n\
@@ -526,11 +519,7 @@ fn drain(mut master: fs::File) -> std::sync::Arc<std::sync::Mutex<Vec<u8>>> {
 
 fn write_global_config(root: &Path, config: &str) {
     fs::create_dir_all(root.join(".config/shoal")).unwrap();
-    fs::write(
-        root.join(".config/shoal/config.toml"),
-        format!("{HOST_INDEPENDENT}{config}"),
-    )
-    .unwrap();
+    fs::write(root.join(".config/shoal/config.toml"), config).unwrap();
 }
 
 fn offline_repository(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {

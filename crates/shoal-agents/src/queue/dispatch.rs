@@ -421,7 +421,7 @@ impl Agents {
             .await?;
         self.record_waits(daemon, &work, &admission, published.is_some())
             .await;
-        self.give_memory_back(daemon, &work, &admission);
+        self.give_memory_back(&work, &admission);
         // The hub granted them, so what they displaced stands as for a
         // granted entry.
         self.agent_queue.claims_admitted(&admission.won);
@@ -610,7 +610,7 @@ impl Agents {
     /// memory back, as `admission` granted its claimants among the entries
     /// of `work`: [`give_back`] decides how, from what each displaced
     /// command holds and the machine's room for paused commands.
-    fn give_memory_back(&self, daemon: &dyn Daemon, work: &WaitingWork, admission: &Admission) {
+    fn give_memory_back(&self, work: &WaitingWork, admission: &Admission) {
         let (displaced, claimants) = (&admission.displaced, &admission.claimants);
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
             .filter_map(|giver| match &giver.work {
@@ -620,7 +620,7 @@ impl Agents {
             .collect();
         let swap = match holds.is_empty() {
             true => 0,
-            false => (self.agent_queue).pause_room(daemon.memory().pause_room()),
+            false => (self.agent_queue).pause_room(self.host.pause_room()),
         };
         let plan = give_back(displaced, &holds, swap, claimants);
         let stops = self.displacements(&work.takers, &plan.stops);
@@ -717,7 +717,7 @@ impl Agents {
         limits.jobs_of_builds = self.jobs_of_builds(sample, &ranked, (jobs.controlled, jobs.bands));
         limits.givers = ranked.givers_in_stop_order;
         let unestimated = limits.budget.map_or(0, |budget| budget.unestimated);
-        limits.timeline = self.timeline(daemon, &jobs.activities, (unestimated, limits.cap), now);
+        limits.timeline = self.timeline(&jobs.activities, (unestimated, limits.cap), now);
         self.keep_passed(&jobs.activities, (unestimated, limits.cap), shedding);
         let occupied: Vec<_> = slots.into_iter().map(|slot| slot.repository).collect();
         Ok(Admission {
@@ -752,7 +752,6 @@ impl Agents {
     /// that holds their margins.
     fn timeline(
         &self,
-        daemon: &dyn Daemon,
         jobs: &[crate::capacity::Activity],
         (unestimated, cap): (u64, MachineCap),
         now: UnixTime,
@@ -763,7 +762,7 @@ impl Agents {
         Timeline {
             now,
             running: commands.chain(jobs).collect(),
-            swap: self.reserve_swap(daemon),
+            swap: self.reserve_swap(),
         }
     }
 

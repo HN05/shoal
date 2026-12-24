@@ -10,7 +10,6 @@ use shoal_daemon_base::{
     claims::Claims,
     config_state::ConfigState,
     gates::Gates,
-    host_power::HostPower,
     notifications::{Coordinators, Notifications},
 };
 use shoal_ids::member_ids::MemberId;
@@ -64,7 +63,7 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
     .await
     .unwrap();
     let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
-    let hub = Arc::new(Hub::new(
+    Arc::new(Hub::new(
         store.clone(),
         signals.clone(),
         Arc::new(Gates::default()),
@@ -77,10 +76,8 @@ pub(crate) async fn hub(root: &tempfile::TempDir, config: Config) -> Arc<Hub> {
         shoal_http::Client::new(&Default::default()).unwrap(),
         Default::default(),
         Default::default(),
-        HostPower::Ignored,
-    ));
-    hub.packages.fix_free_bytes(u64::MAX);
-    hub
+        shoal_core::host_readings::HostReadings::fixed(),
+    ))
 }
 
 pub(crate) fn describe(hub: &Hub, member: &MemberId, agents: &[&str]) {

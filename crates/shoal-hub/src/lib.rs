@@ -1,9 +1,9 @@
 //! The hub role and membership of a hub. See `docs/design/hub.md`.
 use std::sync::Arc;
 
+use shoal_core::host_readings::HostReadings;
 use shoal_core::{agents, config, process, refusal, repository};
 use shoal_daemon_base::alerts::NewAlert;
-use shoal_daemon_base::host_power::HostPower;
 use shoal_daemon_base::slow_record::SlowRecord;
 use shoal_daemon_base::{
     claims::{Claim, ClaimKind, Claims, Wanted},
@@ -123,7 +123,7 @@ pub struct Hub {
     paths: Paths,
     records: Arc<dyn daemon::Records>,
     http: shoal_http::Client,
-    host_power: HostPower,
+    host: HostReadings,
     identity: tokio::sync::OnceCell<Arc<identity::Identity>>,
     codes: pairing::Codes,
     links: links::Links,
@@ -188,7 +188,7 @@ impl Hub {
         http: shoal_http::Client,
         shared_polls: Arc<shoal_daemon_base::shared_polls::SharedPolls>,
         shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
-        host_power: HostPower,
+        host: HostReadings,
     ) -> Self {
         Self {
             store,
@@ -200,7 +200,7 @@ impl Hub {
             paths,
             records,
             http,
-            host_power,
+            host,
             identity: Default::default(),
             codes: Default::default(),
             links: Default::default(),
