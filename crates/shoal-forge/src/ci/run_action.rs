@@ -39,6 +39,8 @@ impl PlannedCancels {
 
 pub(crate) enum RunOperation {
     Post(String),
+    /// A cancel the forge applies to the run's jobs before it answers.
+    CancelAtOnce(String),
     EachFailedJob(fn(JobId) -> String),
 }
 
@@ -113,7 +115,7 @@ impl ForgeRepo {
         failed: bool,
     ) -> Result<RunActed> {
         let jobs = match self.kind().run_operation(run, action, failed)? {
-            RunOperation::Post(endpoint) => {
+            RunOperation::Post(endpoint) | RunOperation::CancelAtOnce(endpoint) => {
                 self.post(account, &endpoint).await?;
                 Vec::new()
             }
@@ -126,6 +128,15 @@ impl ForgeRepo {
             action,
             jobs,
         })
+    }
+
+    /// Where the forge cancels a run's jobs before it answers, a job still
+    /// unfinished after the cancel is one it left to run.
+    pub async fn confirm_cancel(&self, account: &Account, run: &Run) -> Result<()> {
+        match self.kind().run_operation(run, CiAction::Cancel, false)? {
+            RunOperation::CancelAtOnce(_) => self.ensure_cancelled(account, run).await,
+            RunOperation::Post(_) | RunOperation::EachFailedJob(_) => Ok(()),
+        }
     }
 
     /// A rerun also restarts the jobs that need the rerun one, so the jobs are
@@ -151,6 +162,23 @@ impl ForgeRepo {
         ensure!(!rerun.is_empty(), "no job of {} has failed", run.url);
         ensure_restarted(&rerun, &jobs)?;
         Ok(rerun.into_iter().map(|job| job.name).collect())
+    }
+
+    pub(crate) async fn ensure_cancelled(&self, account: &Account, run: &Run) -> Result<()> {
+        let jobs = (self.jobs_of(account, run).await).with_context(|| {
+            format!(
+                "the forge accepted the cancel of {}, but its jobs could not be read",
+                run.url
+            )
+        })?;
+        let unfinished = unfinished(&jobs);
+        ensure!(
+            unfinished.is_empty(),
+            "the forge accepted the cancel of {} but left {} unfinished",
+            run.url,
+            unfinished.join(", ")
+        );
+        Ok(())
     }
 
     async fn pull_head_of(&self, account: &Account, run: &Run) -> Result<Option<CommitId>> {
@@ -187,10 +215,7 @@ impl Rerun {
 /// Shoal's runner cancels the jobs of a run its PR's head moved past as
 /// superseded.
 fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> Result<()> {
-    let unfinished: Vec<&str> = (jobs.iter())
-        .filter(|job| job.state.unfinished())
-        .map(|job| job.name.as_str())
-        .collect();
+    let unfinished = unfinished(jobs);
     ensure!(
         unfinished.is_empty(),
         "{} has not finished: {} still running or waiting; wait for it or cancel it before rerunning its failed jobs",
@@ -214,6 +239,13 @@ fn ensure_failed_rerun(run: &Run, jobs: &[RunJob], head: Option<&CommitId>) -> R
         );
     }
     Ok(())
+}
+
+fn unfinished(jobs: &[RunJob]) -> Vec<&str> {
+    (jobs.iter())
+        .filter(|job| job.state.unfinished())
+        .map(|job| job.name.as_str())
+        .collect()
 }
 
 fn next_failed_job<'a>(jobs: &'a [RunJob], rerun: &[Rerun]) -> Option<&'a RunJob> {

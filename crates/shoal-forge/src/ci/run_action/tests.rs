@@ -35,6 +35,7 @@ fn each_forge_acts_on_a_run_its_own_way() -> Result<()> {
             .run_operation(&run(9), action, failed)?;
         Ok(match operation {
             RunOperation::Post(endpoint) => endpoint,
+            RunOperation::CancelAtOnce(endpoint) => format!("at once {endpoint}"),
             RunOperation::EachFailedJob(endpoint) => format!("each of {}", endpoint(JobId::new(7))),
         })
     };
@@ -73,7 +74,7 @@ fn each_forge_acts_on_a_run_its_own_way() -> Result<()> {
     );
     assert_eq!(
         endpoint(forgejo, CiAction::Cancel, false)?,
-        "actions/runs/9/cancel"
+        "at once actions/runs/9/cancel"
     );
     let job = |remote: &str| -> Result<String> {
         ForgeRepo::parse(remote)?
@@ -300,6 +301,56 @@ async fn forgejo_reruns_each_failed_job_once_skipping_those_a_rerun_restarted() 
         .act_on_run(&account, &run(9), CiAction::Rerun, true)
         .await;
     assert!(rerun.is_err());
+    Ok(())
+}
+
+/// The forge answered the cancel of a run with waiting jobs; `left` is the
+/// status it keeps the second of them at.
+async fn cancel_with_waiting_jobs(left: &'static str) -> Result<()> {
+    use std::sync::{Arc, Mutex};
+
+    use crate::test_support::{Server, agent_on, repo_on};
+    use shoal_forge_types::backends::ForgeKind;
+    let statuses = Arc::new(Mutex::new([
+        ("gate", "success"),
+        ("rust", "waiting"),
+        ("spec", "waiting"),
+    ]));
+    let jobs = statuses.clone();
+    let server = Server::start(move |request| {
+        let mut jobs = jobs.lock().unwrap();
+        if request.line == "POST /api/v1/repos/team/repo/actions/runs/9/cancel" {
+            jobs[1].1 = "cancelled";
+            jobs[2].1 = left;
+            return (204, Vec::new(), Vec::new());
+        }
+        let listed: Vec<_> = (jobs.iter().enumerate())
+            .map(|(index, (name, status))| {
+                json!({"id": index + 1, "name": name, "run_id": 9, "status": status})
+            })
+            .collect();
+        (200, Vec::new(), json!(listed).to_string().into())
+    });
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let run = Run {
+        url: "https://codeberg.org/team/repo/actions/runs/12".into(),
+        state: JobState::Waiting,
+        ..run(9)
+    };
+    let acted = forgejo.act_on_run(&account, &run, CiAction::Cancel, false);
+    assert_eq!(acted.await?.action, CiAction::Cancel);
+    forgejo.confirm_cancel(&account, &run).await
+}
+
+#[tokio::test]
+async fn a_cancel_names_the_waiting_jobs_the_forge_left_unfinished() -> Result<()> {
+    cancel_with_waiting_jobs("cancelled").await?;
+    let error = cancel_with_waiting_jobs("waiting").await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "the forge accepted the cancel of https://codeberg.org/team/repo/actions/runs/12 but left spec unfinished"
+    );
     Ok(())
 }
 

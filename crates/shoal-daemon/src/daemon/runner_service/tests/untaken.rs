@@ -114,3 +114,73 @@ async fn a_runner_that_ran_its_job_counts_its_run_though_no_poll_saw_it_take_it(
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
     assert_eq!(usage_runs(manager).await, 1);
 }
+
+/// Load-stop the claim of job 11, which the forge lists as `listed` with
+/// `log` as its first step's log.
+async fn load_stop(fixture: &Fixture, listed: Value, log: &str) {
+    let manager = &fixture.manager;
+    let workspace = claimed(fixture).await;
+    let ConnectedRunner {
+        mut connection,
+        executing,
+    } = connect_runner(manager, &workspace, false).await;
+    {
+        let mut answers = fixture.answers.lock().unwrap();
+        let job = "GET /api/v1/repos/team/repo/actions/jobs/11";
+        answers.insert(job.into(), listed.to_string());
+        answers.insert(format!("{job}/logs?step=0"), log.into());
+    }
+
+    let stopping = tokio::spawn({
+        let (manager, workspace) = (manager.clone(), workspace.clone());
+        async move {
+            let memory = crate::daemon::overload::Pressure::Memory(
+                shoal_protocol::test_support::pressure::IN_USE,
+            );
+            let stop = JobStop::Overload(memory.load());
+            manager
+                .runner
+                .stop_job_to_rerun(&*manager, &workspace, stop)
+                .await
+        }
+    });
+    let control: Control = read(&mut connection).await;
+    assert!(matches!(&control, Control::Stop { .. }), "{control:?}");
+    let event = ExecutionEvent::Finished {
+        exit_code: 143,
+        error: None,
+        memory: None,
+    };
+    protocol::write(connection.get_mut(), &event).await.unwrap();
+    let control: Control = read(&mut connection).await;
+    assert!(matches!(control, Control::Finished { .. }), "{control:?}");
+    executing.await.unwrap().unwrap();
+    assert!(stopping.await.unwrap().unwrap());
+    assert!(shoal_runner::test_support::stopped_jobs(&manager.store.state()).is_empty());
+}
+
+/// A load stop of a claim whose runner took no job cut nothing off: the job
+/// still waits for any runner, so the stop records no retry that a cancel of
+/// its run would set off, and cancels nothing.
+#[tokio::test]
+async fn a_load_stop_before_its_runner_took_the_job_records_no_retry() {
+    let fixture = fixture(vec![job("h11", 11, 3)], "").await;
+    let waiting = json!({"id": 11, "handle": "h11", "status": "waiting", "task_id": 0});
+    load_stop(&fixture, waiting, "").await;
+    assert!(!cancelled(&fixture, 3) && !cancelled_alone(&fixture));
+    let alerts = alerts(&fixture.manager, AlertKind::RunnerFailed).await;
+    assert!(alerts.is_empty(), "{alerts:?}");
+}
+
+/// A runner holds the job's task, but the forge names none yet, which may be
+/// this machine's runner just after it took the job: the stop guesses
+/// nothing and tells the user it reran nothing.
+#[tokio::test]
+async fn a_load_stop_of_a_task_the_forge_names_no_runner_of_tells_of_no_retry() {
+    let fixture = fixture(vec![job("h11", 11, 3)], "").await;
+    let running = json!({"id": 11, "handle": "h11", "status": "running", "task_id": 40});
+    load_stop(&fixture, running, "").await;
+    let alerts = alerts(&fixture.manager, AlertKind::RunnerFailed).await;
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert!(alerts[0].contains("names no runner"), "{alerts:?}");
+}

@@ -9,14 +9,14 @@ fn a_job_with_a_task_names_its_runner_only_in_its_log() {
     let log = "2026-11-24T12:38:55.1234567Z Runner 4247-b920 (version:v13.2.1) received task 31 of job rust, triggered by event: push\n\
                2026-11-24T12:38:55.2Z workflow prepared\n";
     assert_eq!(log_taker(log), JobTaker::Runner("4247-b920".into()));
-    assert_eq!(log_taker(""), JobTaker::Pending);
-    assert_eq!(log_taker("workflow prepared\n"), JobTaker::Pending);
+    assert_eq!(log_taker(""), JobTaker::Unnamed);
+    assert_eq!(log_taker("workflow prepared\n"), JobTaker::Unnamed);
 }
 
 #[test]
 fn a_job_without_a_task_waits_unless_it_ended() {
     let waiting = json!({"id": 8, "handle": "h1", "status": "waiting", "task_id": 0});
-    assert_eq!(untaken(&waiting, "h1"), Some(JobTaker::Pending));
+    assert_eq!(untaken(&waiting, "h1"), Some(JobTaker::Waiting));
     let cancelled = json!({"id": 8, "handle": "h1", "status": "cancelled", "task_id": 0});
     assert_eq!(untaken(&cancelled, "h1"), Some(JobTaker::Nobody));
 }

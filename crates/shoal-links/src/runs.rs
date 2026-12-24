@@ -127,7 +127,11 @@ impl Links {
         if let Some(commit) = run.pull_head.as_ref().or(run.commit.as_ref()) {
             self.poll_history.changed_commit(forge, commit);
         }
-        acted.with_context(|| format!("could not {action} {}", run.url))
+        let acted = acted.with_context(|| format!("could not {action} {}", run.url))?;
+        if action == CiAction::Cancel {
+            forge.confirm_cancel(account, &run).await?;
+        }
+        Ok(acted)
     }
 
     pub async fn view_ci_run(

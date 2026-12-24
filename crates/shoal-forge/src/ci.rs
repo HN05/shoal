@@ -82,20 +82,26 @@ pub struct Plan {
     pub endpoints: Vec<String>,
     pub checks: Vec<String>,
     pub restarts: Vec<Restart>,
+    /// The runs whose cancel the forge applies before it answers.
+    pub cancels: Vec<RunNumber>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Endpoint {
     pub(crate) path: String,
-    pub(crate) restart: Option<Restart>,
+    pub(crate) effect: Option<Effect>,
+}
+
+/// What the forge shows once it has acted on an endpoint's request.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Effect {
+    Restart(Restart),
+    Cancel(RunNumber),
 }
 
 impl Endpoint {
     pub(crate) fn post(path: String) -> Self {
-        Self {
-            path,
-            restart: None,
-        }
+        Self { path, effect: None }
     }
 }
 
@@ -119,20 +125,23 @@ impl ForgeRepo {
         let jobs = self.ci_jobs(account, head.as_str()).await?;
         let selected = select(&self.kind(), &jobs, action, names)?;
         let (operations, checks) = operations(&self.kind(), &jobs, &selected, action)?;
-        let (mut endpoints, mut restarts) = (Vec::new(), Vec::new());
+        let mut plan = Plan {
+            checks,
+            ..Plan::default()
+        };
         for operation in operations {
             let endpoint = self
                 .kind()
                 .ci_endpoint(self, account, head.as_str(), operation)
                 .await?;
-            push_new(&mut endpoints, endpoint.path);
-            restarts.extend(endpoint.restart);
+            push_new(&mut plan.endpoints, endpoint.path);
+            match endpoint.effect {
+                Some(Effect::Restart(restart)) => plan.restarts.push(restart),
+                Some(Effect::Cancel(run)) => push_new(&mut plan.cancels, run),
+                None => {}
+            }
         }
-        Ok(Plan {
-            endpoints,
-            checks,
-            restarts,
-        })
+        Ok(plan)
     }
 
     pub async fn post_ci(&self, account: &Account, endpoints: &[String]) -> (usize, Result<()>) {
@@ -161,6 +170,15 @@ impl ForgeRepo {
                 .map(|restart| restart.job.clone())
                 .collect();
             ensure_restarted(&rerun, &jobs)?;
+        }
+        Ok(())
+    }
+
+    pub async fn ensure_cancels(&self, account: &Account, runs: &[RunNumber]) -> Result<()> {
+        for number in runs {
+            let url = ItemRef::numbered(self, LinkKind::Ci, number.get())?;
+            let run = self.read_run(account, &url).await?;
+            self.ensure_cancelled(account, &run).await?;
         }
         Ok(())
     }

@@ -225,3 +225,31 @@ async fn a_check_rerun_forgejo_accepts_but_leaves_at_its_attempt_fails() {
             .is_ok()
     );
 }
+
+#[tokio::test]
+async fn a_check_cancel_names_the_jobs_forgejo_left_waiting() {
+    use crate::test_support::{Server, agent_on, repo_on};
+    use serde_json::json;
+    use shoal_forge_types::backends::ForgeKind;
+    let server = Server::start(|request| {
+        let body = if request.line.contains("/runs/9331/jobs") {
+            json!([
+                {"id": 1, "name": "gate", "run_id": 9331, "status": "success"},
+                {"id": 2, "name": "rust", "run_id": 9331, "status": "waiting"},
+                {"id": 3, "name": "spec", "run_id": 9331, "status": "cancelled"}
+            ])
+        } else {
+            json!({"workflow_runs": [{"id": 9331, "index_in_repo": 12,
+                "prettyref": "topic", "workflow_id": "ci.yml", "status": "cancelled"}]})
+        };
+        (200, Vec::new(), body.to_string().into())
+    });
+    let forgejo = repo_on(&server, ForgeKind::Forgejo, "team/repo");
+    let account = agent_on(&server, "agent");
+    let error = (forgejo
+        .ensure_cancels(&account, &[RunNumber::new(12)])
+        .await)
+        .unwrap_err()
+        .to_string();
+    assert!(error.ends_with("but left rust unfinished"), "{error}");
+}

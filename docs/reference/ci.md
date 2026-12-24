@@ -439,7 +439,10 @@ bound runtime.
 `shoal stop` on the job's space, and `shoal ci cancel`, cancel the job's
 run on the forge, which cancels each of its jobs. The forge's runner then stops
 the job, and its space goes. `shoal stop` says which run it asked the
-forge to cancel, in `cancelled_run` with `--json`.
+forge to cancel, in `cancelled_run` with `--json`. On Forgejo, `shoal ci
+cancel` then reads the run's jobs and fails, naming each job the forge left
+running or waiting. The jobs it cancelled leave the queue and the pool at the
+next poll.
 
 `shoal rm` of a running job's space and `shoal daemon stop` cancel the run
 before they stop the runner. A signal to the daemon, a

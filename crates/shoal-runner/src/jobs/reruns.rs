@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use futures_util::{FutureExt as _, future::join_all};
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
@@ -18,7 +18,7 @@ use shoal_protocol::{
     time::UnixTime,
 };
 
-use super::{ClaimedJob, overrun::ended_job};
+use super::{ClaimedJob, overrun::ended_job, untaken::Take};
 use crate::{Runner, daemon::Daemon, log};
 use records::StoppedJob;
 
@@ -65,8 +65,9 @@ impl Runner {
             return Ok(false);
         }
         let taken = self.identified_job(&job).await;
+        let cut_off = taken.as_ref().ok().and_then(Option::as_ref);
         let (stopped, cancelled) =
-            (self.interrupt_job(daemon, &job, taken.as_ref().ok(), cause.clone())).await?;
+            (self.interrupt_job(daemon, &job, cut_off, cause.clone())).await?;
         let end = EndCause::JobRerun {
             cause: Box::new(cause.clone().cause()),
         };
@@ -74,10 +75,10 @@ impl Runner {
         (daemon.stops().stop_job_runner(&job.space_id, end)).await?;
         self.remove_stopped_job_containers(daemon, &job).await;
         let (name, run) = match &taken {
-            Ok(taken) => (taken.name.clone(), taken.run.to_string()),
-            Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
+            Ok(Some(taken)) => (taken.name.clone(), taken.run.to_string()),
+            Ok(None) | Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
         };
-        self.log_job_stop(&job, cause.clone(), rerun_outcome(taken.is_ok(), cancelled));
+        self.log_job_stop(&job, cause.clone(), rerun_outcome(&taken, cancelled));
         if let Err(error) = taken {
             self.alert_not_rerun(&name, cause, &error, &run).await;
         }
@@ -148,9 +149,13 @@ impl Runner {
     pub(super) async fn cancel_job_to_rerun(&self, job: &ClaimedJob, cause: JobStop) -> Result<()> {
         self.mark_job_cut_short(&job.id, cause.clone()).await?;
         let taken = match self.identified_job(job).await {
-            Ok(taken) => taken,
+            Ok(Some(taken)) => taken,
+            Ok(None) => {
+                self.log_job_stop(job, cause, UNTAKEN);
+                return Ok(());
+            }
             Err(error) => {
-                self.log_job_stop(job, cause.clone(), rerun_outcome(false, false));
+                self.log_job_stop(job, cause.clone(), UNKNOWN);
                 let (name, run) = (&job.job.job.name, job.job.run.url.to_string());
                 self.alert_not_rerun(name, cause, &error, &run).await;
                 return Ok(());
@@ -158,7 +163,7 @@ impl Runner {
         };
         self.record_job_rerun(job, &taken, cause.clone()).await?;
         let cancelled = self.cancel_stopping_job(job, &taken).await;
-        self.log_job_stop(job, cause, rerun_outcome(true, cancelled));
+        self.log_job_stop(job, cause, retry_outcome(cancelled));
         Ok(())
     }
 
@@ -173,7 +178,7 @@ impl Runner {
         Ok(running)
     }
 
-    async fn identified_job(&self, job: &ClaimedJob) -> Result<TakenJob> {
+    async fn identified_job(&self, job: &ClaimedJob) -> Result<Option<TakenJob>> {
         tokio::time::timeout(IDENTIFY_LIMIT, self.taken_job(job))
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("its forge did not answer in time")))
@@ -243,10 +248,13 @@ impl Runner {
 
     /// The run and job that `job`'s runner runs. The run is the one the runner
     /// reported, which the claim may not name yet. The job is the claim's,
-    /// where the forge hands the runner that job, or else the one the forge
-    /// says the single-job runner took. A job the forge does not name is an
-    /// error: rerunning a guess could rerun an unrelated failure.
-    async fn taken_job(&self, job: &ClaimedJob) -> Result<TakenJob> {
+    /// where the forge hands the runner that job and says this machine's runner
+    /// took it, or else the one the forge says the single-job runner took. A
+    /// claimed job no runner of ours took is none: it still waits for any
+    /// runner, which a later cancel of its run must not bring back. A job the
+    /// forge does not name is an error: rerunning a guess could rerun an
+    /// unrelated failure.
+    async fn taken_job(&self, job: &ClaimedJob) -> Result<Option<TakenJob>> {
         let forge = self.forges.item_forge(&job.job.run.url).await?;
         let reported = reported_run(&self.job_directory(&job.id))?;
         let run_id = reported.map_or(job.job.job.run, |took| took.run);
@@ -255,25 +263,34 @@ impl Runner {
             false => forge.run_page(run_id)?,
         };
         let Some(runner) = job.runner_id else {
-            return Ok(TakenJob {
+            let take = match job.taken {
+                true => Take::Ours,
+                false => self.claim_take(job).await?,
+            };
+            match take {
+                Take::Ours => {}
+                Take::NotOurs => return Ok(None),
+                Take::Unnamed => bail!("the forge names no runner of the task its job runs as yet"),
+            }
+            return Ok(Some(TakenJob {
                 run,
                 run_id,
                 id: job.job.job.id,
                 handle: job.job.job.handle.clone(),
                 name: job.job.job.name.clone(),
-            });
+            }));
         };
         let taken = (forge
             .runner_job(&self.forges.user_account(), run_id, runner)
             .await)?
             .context("the forge names no job its runner took")?;
-        Ok(TakenJob {
+        Ok(Some(TakenJob {
             run,
             run_id,
             id: taken.id,
             handle: taken.handle,
             name: taken.name,
-        })
+        }))
     }
 
     async fn record_job_rerun(
@@ -317,11 +334,21 @@ fn cut_off_by(cause: JobStop) -> Option<String> {
     }
 }
 
-fn rerun_outcome(known: bool, cancelled: bool) -> &'static str {
-    match (known, cancelled) {
-        (true, true) => "cancelled on its forge, automatic retry pending",
-        (true, false) => "automatic retry pending",
-        (false, _) => "not rerun, since the job it took is unknown",
+const UNTAKEN: &str = "not rerun, since its runner had taken no job";
+const UNKNOWN: &str = "not rerun, since the job it took is unknown";
+
+fn rerun_outcome(taken: &Result<Option<TakenJob>>, cancelled: bool) -> &'static str {
+    match taken {
+        Ok(Some(_)) => retry_outcome(cancelled),
+        Ok(None) => UNTAKEN,
+        Err(_) => UNKNOWN,
+    }
+}
+
+fn retry_outcome(cancelled: bool) -> &'static str {
+    match cancelled {
+        true => "cancelled on its forge, automatic retry pending",
+        false => "automatic retry pending",
     }
 }
 

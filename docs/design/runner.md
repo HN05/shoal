@@ -204,6 +204,9 @@ Serialize retry and hub handoff. Forgejo reuses job IDs, so compare attempt
 handles before retrying or clearing either side's record. A different
 handle means the job already retried. Without a handle only attempt one
 is safe. Recheck after success and keep a still-stopped attempt pending.
+Record a retry only for an attempt this machine's runner took. A claim
+whose runner took no job cut nothing off: the job still waits for any
+runner, and a cancel of its run must not bring it back.
 Other backends wait for run completion. See the [retry model](../../crates/shoal-runner/specs/stopped_jobs.qnt)
 and [retry limits](../reference/load.md#stopped-ci-jobs).
 

@@ -49,6 +49,7 @@ impl Links {
             )
         })?;
         forge.ensure_restarts(&account, &plan.restarts).await?;
+        forge.ensure_cancels(&account, &plan.cancels).await?;
         Ok(CiActed {
             url,
             action,

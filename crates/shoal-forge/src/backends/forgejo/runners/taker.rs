@@ -42,7 +42,7 @@ fn untaken(value: &Value, handle: &str) -> Option<JobTaker> {
     Some(if ended {
         JobTaker::Nobody
     } else {
-        JobTaker::Pending
+        JobTaker::Waiting
     })
 }
 
@@ -56,7 +56,7 @@ fn log_taker(log: &str) -> JobTaker {
     first
         .strip_prefix("Runner ")
         .and_then(|rest| rest.split_once(" (version:"))
-        .map_or(JobTaker::Pending, |(uuid, _)| JobTaker::Runner(uuid.into()))
+        .map_or(JobTaker::Unnamed, |(uuid, _)| JobTaker::Runner(uuid.into()))
 }
 
 #[cfg(test)]

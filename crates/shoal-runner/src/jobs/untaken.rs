@@ -11,6 +11,14 @@ use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
 use shoal_daemon_base::jobs::JobStop;
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Take {
+    Ours,
+    NotOurs,
+    /// A runner holds the job's task, which the forge names no runner of yet.
+    Unnamed,
+}
+
 fn awaits_taker(job: &ClaimedJob, listed: &HashSet<String>) -> bool {
     job.execution_id.is_some() && !listed.contains(&job.job.job.handle) && !job.taken
 }
@@ -52,7 +60,7 @@ impl Runner {
     ) -> Result<bool> {
         let account = self.forges.user_account();
         Ok(match forge.job_taker(&account, &job.job.job).await? {
-            JobTaker::Pending => false,
+            JobTaker::Waiting | JobTaker::Unnamed => false,
             JobTaker::Runner(uuid) if uuid == ours.uuid => {
                 self.record_job_taken(&job.id).await?;
                 false
@@ -96,20 +104,27 @@ impl Runner {
         if job.taken {
             return true;
         }
-        (self.taken_by_ours(job).await).unwrap_or_else(|error| {
-            log!("runner: {}: {error:#}", job.job.job.name);
-            false
-        })
+        match self.claim_take(job).await {
+            Ok(take) => take == Take::Ours,
+            Err(error) => {
+                log!("runner: {}: {error:#}", job.job.job.name);
+                false
+            }
+        }
     }
 
-    async fn taken_by_ours(&self, job: &ClaimedJob) -> Result<bool> {
+    /// Who took the job a machine claimed by handle, by the forge's word.
+    pub(super) async fn claim_take(&self, job: &ClaimedJob) -> Result<Take> {
         let registration = (self.runner_registration(&job.repository_id).await?)
             .context("the repository's runner is no longer registered")?;
         let ours = (registration.runner).context("the repository has no runner of its own")?;
         let forge = self.forges.forge(&registration.forge_repository).await?;
         let account = self.forges.user_account();
-        let taker = forge.job_taker(&account, &job.job.job).await?;
-        Ok(matches!(taker, JobTaker::Runner(uuid) if uuid == ours.uuid))
+        Ok(match forge.job_taker(&account, &job.job.job).await? {
+            JobTaker::Runner(uuid) if uuid == ours.uuid => Take::Ours,
+            JobTaker::Runner(_) | JobTaker::Waiting | JobTaker::Nobody => Take::NotOurs,
+            JobTaker::Unnamed => Take::Unnamed,
+        })
     }
 }
 

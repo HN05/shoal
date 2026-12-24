@@ -125,7 +125,11 @@ pub struct RunnerState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobTaker {
-    Pending,
+    /// No runner has taken the attempt yet.
+    Waiting,
+    /// A runner holds the attempt's task, which the forge names no runner of
+    /// yet.
+    Unnamed,
     Runner(String),
     Nobody,
 }

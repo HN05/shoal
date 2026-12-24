@@ -94,7 +94,9 @@ Check the workspace log. On Forgejo the stopped job normally appears
 cancelled. On Forgejo 17 or newer Shoal can request a retry before the run
 ends. Dependent jobs can restart too. On GitHub the job appears failed
 and retry waits for the run to finish. Shoal checks for an existing retry
-and reports `runner_failed` if still unsuccessful after a day.
+and reports `runner_failed` if still unsuccessful after a day. A stop
+before the machine's runner took its job leaves the job waiting for any
+runner, and Shoal records no retry.
 
 ### OOM scores
 

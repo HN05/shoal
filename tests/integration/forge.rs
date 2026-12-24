@@ -4105,9 +4105,12 @@ fn forgejo_ci_cancels_runs_and_reruns_jobs_from_release_17_as_the_scoped_agent()
             {"context": "lint", "status": "failure", "target_url": "/team/project/actions/runs/2764/jobs/0"}
         ]}},
         "GET repos/team/project/actions/runs?run_number=2765": {"body": {"workflow_runs": [
-            {"id": 9331, "index_in_repo": 2765, "commit_sha": "old"}
+            {"id": 9331, "index_in_repo": 2765, "commit_sha": "old", "status": "running"}
         ]}},
         "POST repos/team/project/actions/runs/9331/cancel": {"status": 204},
+        "GET repos/team/project/actions/runs/9331/jobs": {"body": [
+            {"id": 18344, "name": "rust", "run_id": 9331, "status": "cancelled"}
+        ]},
     });
     fixture.respond(responses.clone());
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
@@ -4422,6 +4425,9 @@ fn a_chat_runs_ci_on_the_default_branch_and_acts_on_its_linked_prs_runs() {
         ]}},
         "GET repos/team/project/actions/runs?run_number=2765": {"body": {"workflow_runs": [run]}},
         "POST repos/team/project/actions/runs/9331/cancel": {"status": 204},
+        "GET repos/team/project/actions/runs/9331/jobs": {"body": [
+            {"id": 18344, "name": "rust", "run_id": 9331, "status": "cancelled"}
+        ]},
         dispatch: {"status": 201, "body": {"id": 9332, "run_number": 2766}},
     }));
 
@@ -5059,6 +5065,9 @@ fn forgejo_ci_run_actions_cancel_by_run_number_and_rerun_from_release_17() {
     fixture.respond(json!({
         "GET repos/team/project/actions/runs?run_number=2765": {"body": run},
         "POST repos/team/project/actions/runs/9331/cancel": {"status": 204},
+        "GET repos/team/project/actions/runs/9331/jobs": {"body": [
+            {"id": 18344, "name": "rust", "run_id": 9331, "status": "cancelled"}
+        ]},
     }));
     let url = format!("{}/actions/runs/2765", fixture.web);
     let cancel = fixture.ok(&["ci", "cancel", &url, "--space", &fixture.id("topic")]);
@@ -5152,6 +5161,9 @@ fn forgejo_workspace_processes_cancel_runs_of_their_own_prs_on_any_head() {
         "GET repos/team/project/pulls/9": {"body": other},
         "GET repos/team/project/pulls/10": {"body": fork},
         "POST repos/team/project/actions/runs/9331/cancel": {"status": 204},
+        "GET repos/team/project/actions/runs/9331/jobs": {"body": [
+            {"id": 18344, "name": "rust", "run_id": 9331, "status": "cancelled"}
+        ]},
     }));
     let exported = fixture.ok(&["internal", "env", &fixture.id("topic")]);
     let scope = exported["SHOAL_SCOPE_TOKEN"].as_str().unwrap();

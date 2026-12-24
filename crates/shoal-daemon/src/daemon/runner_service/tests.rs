@@ -190,6 +190,10 @@ pub(super) async fn fixture_inheriting(
             return (204, Vec::new(), Vec::new());
         } else if line == "GET /api/v1/repos/team/repo/actions/jobs/8" {
             json!({"id": 8, "name": "rust", "run_id": 6, "task_id": 31})
+        } else if line == "GET /api/v1/repos/team/repo/actions/jobs/8/logs?step=0" {
+            // The repository's runner took job 8's task.
+            let log = "Runner runner-uuid (version:v13.2.1) received task 31 of job rust\n";
+            return (200, Vec::new(), log.into());
         } else if line == "POST /api/actions/runner.v1.RunnerService/UpdateTask" {
             json!({"state": {"id": "31", "result": "RESULT_CANCELLED"}})
         } else if line == "POST /api/v1/repos/team/repo/actions/runs/3/cancel"

@@ -140,7 +140,8 @@ impl Runs for Forgejo {
     }
 
     /// Forgejo reruns failed jobs one by one; one run accepts several job reruns
-    /// in a row, also while it runs again.
+    /// in a row, also while it runs again. It cancels a run's jobs in the
+    /// request.
     fn run_operation(&self, run: &Run, action: CiAction, failed: bool) -> Result<RunOperation> {
         let id = run.id;
         Ok(match (action, failed) {
@@ -148,7 +149,9 @@ impl Runs for Forgejo {
             (CiAction::Rerun, true) => {
                 RunOperation::EachFailedJob(|job| format!("actions/jobs/{job}/rerun"))
             }
-            (CiAction::Cancel, _) => RunOperation::Post(format!("actions/runs/{id}/cancel")),
+            (CiAction::Cancel, _) => {
+                RunOperation::CancelAtOnce(format!("actions/runs/{id}/cancel"))
+            }
         })
     }
 }
