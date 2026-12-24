@@ -259,10 +259,10 @@ forge host and path, with its [shared polls](#shared-polls). Every
 machine ranks those machines, itself included, by a stable hash of the
 queue and machine ID. The first in rank takes each step. When a
 machine's rounds have decided the same step for five minutes, it takes
-the step if it ranks second, or k-th after k such periods, so the queue
-goes on when its driver stops. Waiting for checks or the forge is no
-step, so a slow check never hands the queue over. Once a machine takes a
-round's first step, it takes the rest of the round. A machine joined to
+the step if it ranks second, or k-th after k − 1 such periods, so the
+queue goes on when its driver stops. Waiting for checks or the forge is
+no step, so a slow check never hands the queue over. Once a machine
+takes a round's first step, it takes the rest of the round. A machine joined to
 no network drives its own queue. A machine of a network cannot know its
 rank before its link brings the hub's first roster, or while the link is
 down, so it then waits as the last in rank would among the machines it

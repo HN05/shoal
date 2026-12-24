@@ -23,7 +23,7 @@ pub fn ranking<'a>(repository: &str, drivers: &'a [MemberId]) -> Vec<&'a MemberI
 }
 
 /// Whether `own` takes the queue's next step: the k-th machine in rank acts
-/// once the queue made no progress for k grace periods.
+/// once the queue made no progress for k − 1 grace periods.
 pub fn drives(
     repository: &str,
     drivers: &[MemberId],

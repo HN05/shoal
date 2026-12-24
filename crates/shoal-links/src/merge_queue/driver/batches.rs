@@ -32,8 +32,8 @@ impl Batches {
     }
 
     /// Forgets the batch of a queue this machine no longer drives or
-    /// observes, which then shows its PRs as queued. A failed round keeps it, since the next
-    /// round reads it again.
+    /// observes, which then shows its PRs as queued. A failed round keeps
+    /// it, since the next round reads it again.
     pub(crate) fn settle(&self, repository: &RepositoryId, drive: &Result<Drive>) {
         if matches!(
             drive,

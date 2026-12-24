@@ -25,7 +25,7 @@ fn only_the_first_in_rank_drives_while_the_queue_progresses() {
 }
 
 #[test]
-fn the_kth_machine_takes_over_after_k_grace_periods_without_progress() {
+fn the_kth_machine_takes_over_after_k_minus_one_grace_periods_without_progress() {
     let drivers = machines(&["a", "b", "c"]);
     let third = ranking(REPOSITORY, &drivers)[2].clone();
     assert!(!drives(
