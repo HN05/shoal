@@ -59,22 +59,22 @@ fn recorded_origin(recorded: &str) -> Result<Option<Origin>> {
 /// Run Shoal with `args`, which restore an agent that stopped in `stopped`,
 /// for the daemon's worker, which has no terminal: in the session nested
 /// there that waits for it, else in that place, through the host that
-/// recorded it, when it is open and back at its prompt. Returns whether it
-/// ran.
-pub async fn rerun_where_stopped(
+/// recorded it, when it is open and back at its prompt. Returns the place it
+/// ran in.
+pub async fn rerun_where_stopped<'a>(
     (paths, env): (&Paths, &Environment),
     settings: &Effective,
-    stopped: Option<&Origin>,
+    stopped: Option<&'a Origin>,
     args: &[OsString],
-) -> Result<bool> {
+) -> Result<Option<&'a Origin>> {
     for place in rerun_places(stopped, env) {
         if let Some(host) = enabled_host(settings, place.host)
             && rerun_in_host((paths, env), host, place, args).await?
         {
-            return Ok(true);
+            return Ok(Some(place));
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 #[cfg(test)]

@@ -113,7 +113,7 @@ pub async fn open_in_background(
     (cwd, label): (&Path, &str),
     argv: &[OsString],
     env: &[(&str, String)],
-) -> Result<()> {
+) -> Result<Origin> {
     let start = Start {
         state: &paths.state,
         origin: beside.origin,
@@ -126,7 +126,7 @@ pub async fn open_in_background(
         nested_in: None,
         inherited,
     };
-    places.open(&start).await.map(drop)
+    places.open(&start).await
 }
 
 #[cfg(test)]

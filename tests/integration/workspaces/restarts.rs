@@ -1,5 +1,5 @@
 use super::chats::start_test_chat;
-use super::zmx::wait_zmx_sessions_ended;
+use super::zmx::{wait_zmx_sessions_ended, zmx_calls};
 use super::*;
 
 #[test]
@@ -117,6 +117,16 @@ fn restart_restores_a_chat_in_a_new_place() {
     wait_until("chat restored", || home.join("chat-restored").exists());
     let args = fs::read_to_string(home.join("chat-args")).unwrap();
     assert!(args.contains("--resume\nchat-session\n"), "{args}");
+    let calls = zmx_calls(&fixture);
+    let sent = (calls.iter())
+        .find(|call| call.starts_with(&["send".into(), "talk".into()]))
+        .unwrap();
+    let words: Vec<_> = sent[2].split(' ').collect();
+    let ran = words.iter().position(|word| *word == "--ran").unwrap() + 1;
+    assert!(
+        !Path::new(words[ran].trim_matches('\'')).exists(),
+        "{sent:?}"
+    );
     let chats = fixture.ok(&["list", "--chats"]);
     assert_eq!(chats[0]["restore"], Value::Null, "{chats}");
     fixture.ok(&["rm", "--wait", &fixture.id("talk"), "--yes"]);

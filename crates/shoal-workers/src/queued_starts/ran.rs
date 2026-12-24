@@ -9,7 +9,7 @@ use crate::{sessions::Origin, terminal::named};
 const RUNS_WITHIN: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(500);
 
-/// The place worker removes it once it runs.
+/// What the place runs removes it once it holds the queue entry.
 pub(super) struct Ran(tempfile::TempPath);
 
 impl Ran {
@@ -40,7 +40,7 @@ impl Ran {
 }
 
 async fn stalled(place: &Origin) -> anyhow::Error {
-    let never_ran = "its launch never ran in the place Shoal opened for it";
+    let never_ran = "its start never ran in the agent's place";
     let shown = match named(place.host).places() {
         Some(places) => places.stalled_start(place).await,
         None => None,

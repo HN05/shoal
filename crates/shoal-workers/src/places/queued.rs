@@ -67,7 +67,7 @@ pub async fn restore_in_background(
     settings: &Effective,
     workspace: &Workspace,
     args: &[OsString],
-) -> Result<()> {
+) -> Result<Origin> {
     let origin = queued_origin(caller.env)?;
     let repo = groups::Repo::Id(workspace.repository_id().as_str());
     let group = GroupSpace {
@@ -100,16 +100,15 @@ pub async fn restore_in_background(
     .context(NO_QUEUED_HOST)
 }
 
-/// A `restore` records the place as the chat's, as a workspace's restore does.
-pub async fn start_chat(
+/// The restore records the place as the chat's, as a workspace's restore does.
+async fn open_chat(
     caller: Caller<'_>,
     settings: &Effective,
     repository: Option<&Repository>,
     cwd: &Path,
     space: GroupSpace<'_>,
     argv: Vec<OsString>,
-    restore: bool,
-) -> Result<String> {
+) -> Result<Origin> {
     let paths = caller.paths;
     let name = space.name;
     let origin = queued_origin(caller.env)?;
@@ -126,20 +125,16 @@ pub async fn start_chat(
             };
             let beside = Beside::opening(group);
             let mut argv = argv.clone();
-            if restore {
-                let host_name = host.host.name().as_str();
-                argv.extend(["--opened-in".into(), host_name.into()]);
-                if host.closes_when_done {
-                    argv.extend(["--close-in".into(), host_name.into()]);
-                }
+            let host_name = host.host.name().as_str();
+            argv.extend(["--opened-in".into(), host_name.into()]);
+            if host.closes_when_done {
+                argv.extend(["--close-in".into(), host_name.into()]);
             }
             let env = chat_place_env(paths, caller.env)?;
             let process = (&**paths, caller.env);
-            open_in_background(process, places, beside, (cwd, name), &argv, &env).await?;
-            Ok(Some(format!(
-                "Started {name} {}",
-                places.background_place(name)
-            )))
+            open_in_background(process, places, beside, (cwd, name), &argv, &env)
+                .await
+                .map(Some)
         },
     )
     .await?
@@ -151,7 +146,7 @@ pub async fn restore_chat(
     settings: &Effective,
     space: &Space,
     args: &[OsString],
-) -> Result<()> {
+) -> Result<Origin> {
     let paths = caller.paths;
     let records = crate::homes::records(paths, &SpaceSelector::id(&space.id)).await?;
     let home = records.home()?;
@@ -164,19 +159,18 @@ pub async fn restore_chat(
         name: &space.name,
     };
     let argv = shoal_command(paths, args)?;
-    start_chat(caller, settings, repository, home.path(), group, argv, true).await?;
-    Ok(())
+    open_chat(caller, settings, repository, home.path(), group, argv).await
 }
 
 /// The restore closes the place with the workspace when config says so.
-pub async fn start_in_background(
+async fn start_in_background(
     caller: Caller<'_>,
     host: &Configured,
     places: &dyn Places,
     beside: Beside<'_>,
     workspace: &Workspace,
     args: &[OsString],
-) -> Result<()> {
+) -> Result<Origin> {
     let paths = caller.paths;
     let template = host.options.name_template.clone();
     let label = super::naming::workspace_label(paths, template, host.host, workspace).await;

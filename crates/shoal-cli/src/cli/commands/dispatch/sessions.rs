@@ -73,17 +73,12 @@ async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Re
         focus,
         permissions,
         queue_entry,
+        ran,
         opened_in,
         close_in,
     } = args;
     let resumable = async || resume::targets::resumable_ids(ctx).await;
     let targets = ui::space_targets_among(ctx, targets, resumable).await?;
-    if let Some(host) = opened_in {
-        resume::queued::record_place(ctx, host, &targets).await;
-    }
-    if let Some(host) = close_in {
-        resume::queued::close_place_when_done(ctx, host, &targets).await;
-    }
     match queue_entry {
         None => {
             let options = resume::Options {
@@ -94,7 +89,14 @@ async fn resume_agents(ctx: &CommandContext<ResumeArgs>, args: ResumeArgs) -> Re
             };
             resume::run(ctx, targets, options).await
         }
-        Some(entry) => resume::queued::start_entry(ctx, targets, execution, entry).await,
+        Some(entry) => {
+            let place = resume::queued::Place {
+                ran,
+                opened_in,
+                close_in,
+            };
+            resume::queued::start_entry(ctx, targets, execution, entry, place).await
+        }
     }
 }
 

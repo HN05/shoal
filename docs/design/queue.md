@@ -209,6 +209,11 @@ handoff and daemon restart. Match registration and failure to the specific
 start. A detached worker can outlive cancellation and report after a new
 attempt already owns the space.
 
+A host can accept a command that its place never runs. The daemon's worker
+therefore holds the entry until the place reports that it runs the launch or
+restore. Without a report, the worker fails the entry with what the place
+shows. Once a restore runs, it reports its own failures.
+
 The [queue model](../../crates/shoal-agents/specs/queue.qnt) checks launch
 ownership, cancellation, blockers and slots across restarts. Test ranking
 independently over snapshots. The model deliberately leaves order open.

@@ -153,13 +153,17 @@ pub struct ResumeArgs {
     /// daemon's start of a queued restore.
     #[arg(long, hide = true, requires_all = ["execution", "focus"])]
     pub queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
+    /// A file to remove once this place runs the queued restore, by which
+    /// the process that opened the place learns of it.
+    #[arg(long, hide = true, requires = "queue_entry")]
+    pub ran: Option<std::path::PathBuf>,
     /// The host that opened this place in the background for this
     /// resume, which records it as the space's before resuming.
-    #[arg(long, hide = true, requires_all = ["execution", "focus"])]
+    #[arg(long, hide = true, requires = "queue_entry")]
     pub opened_in: Option<HostName>,
     /// The host whose place, opened in the background for this resume,
     /// closes once the space is done.
-    #[arg(long, hide = true, requires_all = ["execution", "focus"])]
+    #[arg(long, hide = true, requires = "queue_entry")]
     pub close_in: Option<HostName>,
 }
 
