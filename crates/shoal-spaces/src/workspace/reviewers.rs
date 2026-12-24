@@ -95,7 +95,7 @@ impl Spaces {
     ) -> Result<(CommitId, CommitId)> {
         let selector = crate::repository::Selector::from(repository);
         let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
-        let base = fetch_pull_branch(&repo.path, "base", &pull.base).await?;
+        let base = fetch_pull_branch(&repo, "base", &pull.base).await?;
         let base = git::resolve_commit(&repo.path, &base, git::run_isolated).await?;
         // Only a fork's head needs the ref the forge serves it under; a
         // branch of this repository is fetched as itself.
@@ -104,7 +104,7 @@ impl Spaces {
                 git::fetch::reference(&repo.path, "origin", reference).await?
             }
             _ => {
-                let head = fetch_pull_branch(&repo.path, "head", &pull.head).await?;
+                let head = fetch_pull_branch(&repo, "head", &pull.head).await?;
                 git::resolve_commit(&repo.path, &head, git::run_isolated).await?
             }
         };

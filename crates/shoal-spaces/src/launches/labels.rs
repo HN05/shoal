@@ -47,6 +47,21 @@ impl Spaces {
         if let Some(labels) = launch.item_labels.clone() {
             return Ok(named_item(launch)?.map(|item| (item, labels)));
         }
+        let repo = daemon
+            .repositories()
+            .repository(crate::repository::Selector::from(repository))
+            .await?;
+        let read = self.read_item_labels(daemon, launch, repository, caller);
+        super::repository::unless_removed(&repo, read).await
+    }
+
+    async fn read_item_labels(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        repository: &RepositoryId,
+        caller: &Caller,
+    ) -> Result<Option<(String, Vec<String>)>> {
         let context = self.launch_read_context(repository, caller).await?;
         if let Some(pull) = launches::named_pull(launch) {
             let pull = (daemon.items().pull_request(&context, &pull, caller)).await?;

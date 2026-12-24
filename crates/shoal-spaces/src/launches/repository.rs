@@ -102,7 +102,7 @@ async fn branch_workspace(
 }
 
 pub async fn ensure_link_in(repo: &Repository, linked: Option<&ForgeRepo>) -> Result<()> {
-    let remote = shoal_git::origin_url(&repo.path)
+    let remote = unless_removed(repo, shoal_git::origin_url(&repo.path))
         .await?
         .context("forge lookup needs an origin remote")?;
     ensure!(
@@ -122,11 +122,24 @@ async fn owning_workspace(
     Ok(launches::on_branch(&workspaces, name, remote.as_ref()).cloned())
 }
 
-/// A start reads its repository's branches before it asks for the workspace,
-/// and `shoal repo rm` may take the checkout meanwhile. A failed read names
-/// the repository by its ID, which a retry of the start or of the removal
-/// accepts.
+/// A failed read names the repository by its ID, which a retry of the start or
+/// of the removal accepts.
 pub async fn read_branches<T>(
+    repo: &Repository,
+    read: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let read = async {
+        read.await.with_context(|| {
+            let name = repo.display_name();
+            format!("read the branches of repository {name} ({})", repo.id)
+        })
+    };
+    unless_removed(repo, read).await
+}
+
+/// A start reads its repository's checkout before it asks for the workspace,
+/// and `shoal repo rm` may take the checkout meanwhile.
+pub async fn unless_removed<T>(
     repo: &Repository,
     read: impl Future<Output = Result<T>>,
 ) -> Result<T> {
@@ -134,19 +147,21 @@ pub async fn read_branches<T>(
         Ok(read) => return Ok(read),
         Err(error) => error,
     };
-    let name = repo.display_name();
-    if !crate::fsutil::off_runtime::try_exists(&repo.path)
+    if crate::fsutil::off_runtime::try_exists(&repo.path)
         .await
         .unwrap_or(true)
     {
-        let message = format!("repository {name} ({}) was removed", repo.id);
-        return Err(crate::refusal::Refusal::new(crate::refusal::Reason::NotFound, message).into());
+        return Err(error);
     }
-    Err(error.context(format!(
-        "read the branches of repository {name} ({})",
+    let message = format!(
+        "repository {} ({}) was removed",
+        repo.display_name(),
         repo.id
-    )))
+    );
+    Err(crate::refusal::Refusal::new(crate::refusal::Reason::NotFound, message).into())
 }
 
+#[cfg(test)]
+pub(in crate::launches) mod fixtures;
 #[cfg(test)]
 mod tests;

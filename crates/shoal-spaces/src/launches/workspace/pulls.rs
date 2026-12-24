@@ -2,6 +2,7 @@ use anyhow::{Context as _, Result};
 use shoal_core::launches::workspace;
 use shoal_refs::BranchName;
 
+use crate::launches::repository::read_branches;
 use crate::{
     forge::PullRequest,
     git,
@@ -28,7 +29,7 @@ pub async fn pull_creation(
     let owned = pull_head_settled(workspaces, repo, &pull, creation);
     if !owned && creation.base.is_none() {
         let base = pull.base.as_str();
-        creation.base = Some(fetch_pull_branch(&repo.path, "base", &base.into()).await?);
+        creation.base = Some(fetch_pull_branch(repo, "base", &base.into()).await?);
     }
     creation.pr = Some(pull.url.into());
     Ok(())
@@ -62,7 +63,7 @@ pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead
         .head_commit
         .clone()
         .with_context(|| format!("{} reports no head commit", pull.number.selector()))?;
-    let base = fetch_pull_branch(&repo.path, "base", &pull.base).await?;
+    let base = fetch_pull_branch(repo, "base", &pull.base).await?;
     Ok(PullHead {
         number: pull.number,
         reference,
@@ -72,13 +73,19 @@ pub async fn fork_head(repo: &Repository, pull: &PullRequest) -> Result<PullHead
 }
 
 pub async fn fetch_pull_branch(
-    path: &std::path::Path,
+    repo: &Repository,
     role: &str,
     branch: &BranchName,
 ) -> Result<String> {
     shoal_refs::check_branch_name(branch.as_str())
         .with_context(|| format!("PR {role} {branch:?} is not a branch name"))?;
-    git::fetch::review_branch(path, branch)
-        .await
-        .with_context(|| format!("could not fetch the PR {role} {branch}"))
+    let fetch = async {
+        git::fetch::review_branch(&repo.path, branch)
+            .await
+            .with_context(|| format!("could not fetch the PR {role} {branch}"))
+    };
+    read_branches(repo, fetch).await
 }
+
+#[cfg(test)]
+mod tests;

@@ -221,7 +221,8 @@ impl Spaces {
         (workspaces, fetches, caller): (&[Workspace], bool, &Caller),
     ) -> Result<()> {
         let context = self.launch_read_context(&repo.id, caller).await?;
-        let pull = daemon.items().pull_request(&context, &pull, caller).await?;
+        let read = daemon.items().pull_request(&context, &pull, caller);
+        let pull = crate::launches::repository::unless_removed(repo, read).await?;
         match fetches {
             true => {
                 crate::launches::workspace::pulls::pull_creation(workspaces, repo, pull, creation)

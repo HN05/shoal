@@ -91,7 +91,7 @@ only when empty. Resume from recorded progress. External worktrees need
 explicit force and the same boundary checks. Automatic recovery cannot
 supply that consent.
 
-A branch or issue start can read branches before it requests a workspace.
+A start can read the repository's checkout before it requests a workspace.
 If removal wins that race and the checkout disappears, report the removed
 repository by ID so the caller can distinguish removal from a Git failure.
 

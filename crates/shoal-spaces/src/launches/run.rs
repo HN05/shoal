@@ -1,6 +1,7 @@
 //! The run is linked to the space once the start has one.
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::launches::repository::{ensure_link_in, read_branches, unless_removed};
 use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::{Launch, StartTarget};
@@ -37,9 +38,10 @@ impl Spaces {
         };
         let repo = self.run_repository(daemon, launch, &input, caller).await?;
         let context = self.run_context(&repo, caller).await?;
-        let run = daemon.items().launch_run(&context, &input, caller).await?;
+        let read = daemon.items().launch_run(&context, &input, caller);
+        let run = unless_removed(&repo, read).await?;
         let url = ItemRef::parse_kind(LinkKind::Ci, &run.url)?;
-        crate::launches::repository::ensure_link_in(&repo, Some(url.repository())).await?;
+        ensure_link_in(&repo, Some(url.repository())).await?;
         let start = match self.mode_opens_worktree(daemon, launch, caller).await? {
             false => RunStart::Unbranched,
             true => {
@@ -150,11 +152,16 @@ fn named_repository(launch: &Launch) -> Option<&String> {
 
 /// None for a tag, which a forge reports in a branch's place.
 async fn pushed_branch(repo: &Repository, run: &Run) -> Result<Option<String>> {
-    let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
+    let default = git::default_branch::resolve(&repo.path, DefaultBranchLookup::Cached);
+    let default = read_branches(repo, default).await?;
     let Some(other) = RunStart::other_ref(run, default.as_str()) else {
         return Ok(None);
     };
     let branch = BranchName::from(other);
-    let pushed = git::remote_has_branch(&repo.path, "origin", &branch).await?;
+    let pushed = git::remote_has_branch(&repo.path, "origin", &branch);
+    let pushed = read_branches(repo, pushed).await?;
     Ok(pushed.then(|| other.to_owned()))
 }
+
+#[cfg(test)]
+mod tests;

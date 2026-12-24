@@ -235,20 +235,20 @@ impl Items for Offline {
 
     fn pull_request<'a>(
         &'a self,
-        context: &'a ItemContext,
-        item: &'a ItemInput,
-        caller: &'a Caller,
+        _: &'a ItemContext,
+        _: &'a ItemInput,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<PullRequest>> {
-        Items::pull_request(&Absent, context, item, caller)
+        Box::pin(async { bail!("the PR cannot be read") })
     }
 
     fn launch_run<'a>(
         &'a self,
-        context: &'a ItemContext,
-        run: &'a ItemInput,
-        caller: &'a Caller,
+        _: &'a ItemContext,
+        _: &'a ItemInput,
+        _: &'a Caller,
     ) -> BoxFuture<'a, Result<Run>> {
-        Items::launch_run(&Absent, context, run, caller)
+        Box::pin(async { bail!("the CI run cannot be read") })
     }
 
     fn list_items<'a>(
