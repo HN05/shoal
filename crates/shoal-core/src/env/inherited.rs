@@ -114,6 +114,12 @@ pub fn own_chat(env: &Environment) -> Option<SpaceId> {
     own_space(env).filter(|_| !env.is_nonempty(WORKSPACE_PATH))
 }
 
+/// The space of a process in a workspace, which holds its scope wherever its
+/// directory has moved.
+pub fn own_workspace(env: &Environment) -> Option<SpaceId> {
+    own_space(env).filter(|_| env.is_nonempty(WORKSPACE_PATH))
+}
+
 pub fn workspace_scope(env: &Environment, scoped: bool) -> bool {
     scoped && own_chat(env).is_none()
 }

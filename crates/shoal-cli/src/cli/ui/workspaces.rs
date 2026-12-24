@@ -149,6 +149,9 @@ async fn own_workspace(ctx: &Context) -> Result<Option<SpaceId>> {
     if scoping == Scoping::Unscoped || crate::env::own_chat(&ctx.env).is_some() {
         return Ok(None);
     }
+    if let Some(own) = crate::env::own_workspace(&ctx.env) {
+        return Ok(Some(own));
+    }
     let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
         .await?
         .into_workspaces();

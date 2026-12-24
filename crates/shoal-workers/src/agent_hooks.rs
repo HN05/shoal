@@ -15,6 +15,7 @@ use anyhow::{Context as _, Result};
 use crate::{
     caller::Caller,
     model::Workspace,
+    scoping::Scoping,
     workspace_context::{self, NoCurrentWorkspace, ScopeOrder},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -32,11 +33,15 @@ async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Resul
 /// Hooks report for the agent's own workspace wherever its shell has moved,
 /// such as into a child workspace.
 async fn own_workspace(caller: Caller<'_>) -> Result<SpaceSelector> {
-    let paths = caller.paths;
-    let workspaces = crate::client::spaces::list(paths, Question::Control)
+    let scoping = caller.workspace_scoping();
+    if scoping == Scoping::Scoped
+        && let Some(own) = crate::env::own_workspace(caller.env)
+    {
+        return Ok(SpaceSelector::Id(own));
+    }
+    let workspaces = crate::client::spaces::list(caller.paths, Question::Control)
         .await?
         .into_workspaces();
-    let scoping = caller.workspace_scoping();
     match workspace_context::current(&workspaces, ScopeOrder::BeforeDirectory, scoping)? {
         Some(workspace) => Ok(SpaceSelector::id(&workspace.id)),
         None => Err(NoCurrentWorkspace.into()),
