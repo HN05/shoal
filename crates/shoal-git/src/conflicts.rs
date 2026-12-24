@@ -41,6 +41,21 @@ pub async fn changed_on_both_sides(
     Ok(changed)
 }
 
+/// The paths `changed_on_both_sides` lists, or none where `target` already
+/// has `head`'s changes, which merging `head` again would not change.
+pub async fn changed_on_both_sides_unless_merged(
+    repo: &Path,
+    head: &str,
+    target: &str,
+    patterns: &[String],
+) -> Result<Vec<String>> {
+    let changed = changed_on_both_sides(repo, head, target, patterns).await?;
+    if changed.is_empty() || crate::status::merged_into(repo, head, target).await? {
+        return Ok(Vec::new());
+    }
+    Ok(changed)
+}
+
 async fn carried(repo: &Path, base: &str, head: &str, target: &str, path: &str) -> Result<bool> {
     let ours = copies::changes(repo, base, head, path).await?;
     let theirs = copies::changes(repo, base, target, path).await?;

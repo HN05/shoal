@@ -1785,7 +1785,8 @@ between_spaces = true # Default: false
 
 `sensitive` lists the files that hold a number each change picks for itself,
 such as a schema migration or a protocol version. It takes paths and globs
-relative to the repository root. See
+relative to the repository root. The merge queue reads the list committed
+at the default branch's commit that a batch builds on. See
 [files changed on both sides](../../../../../../docs/reference/branches.md#files-changed-on-both-sides).
 
 `between_spaces = true` checks the branches of the repository's unfinished

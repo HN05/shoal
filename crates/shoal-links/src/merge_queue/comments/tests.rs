@@ -24,6 +24,36 @@ fn a_failed_candidate_names_the_check_and_its_run() {
     );
 }
 
+#[test]
+fn files_the_default_branch_changed_too_are_named_with_how_to_fix_them() {
+    let files = vec!["crates/version.rs".into(), "migrations/`7`.sql".into()];
+    let ahead = Vec::new();
+    let text = comment(Removal::ChangedOnBothSides { files, ahead }, None);
+    assert_eq!(
+        text,
+        "The merge queue removed the `merge` label: this PR and `main` both changed \
+         `crates/version.rs`, ``migrations/`7`.sql`` since they forked, and the repository lists \
+         those files as holding a number each change picks; update this PR from `main` and pick \
+         a number past theirs. Add the `merge` label again to queue it once that is fixed.\n\n\
+         <!-- shoal:merge-queue -->"
+    );
+}
+
+#[test]
+fn files_prs_ahead_in_the_batch_changed_name_those_prs_to_wait_for() {
+    let files = vec!["crates/version.rs".into()];
+    let ahead = vec![41, 43];
+    let text = comment(Removal::ChangedOnBothSides { files, ahead }, None);
+    assert!(
+        text.contains(
+            "this PR changed `crates/version.rs`, which #41, #43, queued before it, changed too, \
+             and the repository lists those files as holding a number each change picks; once \
+             they land, update this PR from `main` and pick a number past theirs."
+        ),
+        "{text}"
+    );
+}
+
 fn failed_check(failure: Option<JobFailure>) -> FailedCheck {
     FailedCheck {
         name: "ci / rust".into(),

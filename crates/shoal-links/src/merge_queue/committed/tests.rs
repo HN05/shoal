@@ -3,10 +3,12 @@ use std::fs;
 use shoal_core::test_support::{commit, git, repository_with};
 use shoal_forge_types::items::action::MergeMethod;
 
-use super::{committed_settings, fetched_settings};
+use shoal_refs::CommitId;
 
-const QUEUE: &str =
-    "[merge]\nmethod = 'squash'\n[merge.queue]\nenabled = true\nchecks = ['ci / test']\n";
+use super::{committed_settings, fetched_settings, sensitive_at};
+
+const QUEUE: &str = "[merge]\nmethod = 'squash'\n[merge.queue]\nenabled = true\nchecks = ['ci / test']\n\
+     [conflicts]\nsensitive = ['version']\n";
 
 #[tokio::test]
 async fn the_remote_default_branch_decides_the_queue_settings() {
@@ -64,4 +66,18 @@ async fn an_unrecorded_default_branch_is_looked_up_for_a_merge_alone() {
         format!("{unknown:#}").contains("merge queue"),
         "{unknown:#}"
     );
+}
+
+#[tokio::test]
+async fn a_commit_keeps_the_sensitive_files_its_config_lists() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository_with(root.path(), "repo", &[(".shoal.toml", QUEUE)]);
+    let head = |repo| CommitId::from(git(repo, &["rev-parse", "HEAD"]).trim().to_owned());
+    let listed = head(&repo);
+    fs::write(repo.join(".shoal.toml"), "").unwrap();
+    commit(&repo, ".shoal.toml");
+
+    assert_eq!(sensitive_at(&repo, &listed).await.unwrap(), ["version"]);
+    let unlisted = sensitive_at(&repo, &head(&repo)).await.unwrap();
+    assert!(unlisted.is_empty(), "{unlisted:?}");
 }

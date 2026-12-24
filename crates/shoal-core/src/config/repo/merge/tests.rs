@@ -1,6 +1,4 @@
-use crate::config::repo::{committed_merge, parse};
-use shoal_forge_types::items::action::MergeMethod;
-use std::path::Path;
+use crate::config::repo::parse;
 
 const SQUASH: &str = "[merge]\nmethod = 'squash'\n";
 
@@ -52,24 +50,4 @@ fn turning_the_queue_on_needs_a_method_that_replays_each_pr() {
         );
     }
     assert!(parse(&format!("[merge]\nmethod = 'rebase'\n{queue}")).is_ok());
-}
-
-#[test]
-fn a_committed_file_sets_the_queue_over_the_built_in_defaults() {
-    let committed = |text: &str| committed_merge(Path::new(".shoal.toml"), text);
-    let queue = format!("{SQUASH}[merge.queue]\nenabled = true\nchecks = ['ci / test (push)']");
-    let read = committed(&queue).unwrap();
-    assert!(read.queue.enabled);
-    assert_eq!(read.method, Some(MergeMethod::Squash));
-    assert!(!committed("").unwrap().queue.enabled);
-
-    let elsewhere = committed(&format!("[sleep]\nnewer = true\n{queue}")).unwrap();
-    assert!(
-        elsewhere.queue.enabled,
-        "a setting outside [merge] is skipped"
-    );
-    for refused in [format!("{queue}\nnewer = true"), "[merge\n".to_owned()] {
-        let error = committed(&refused).unwrap_err().to_string();
-        assert!(error.contains(".shoal.toml"), "{error}");
-    }
 }

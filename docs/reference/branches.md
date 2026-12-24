@@ -298,6 +298,10 @@ the branch leaves them, or when the target already has HEAD's changes, as
 To fix one, update the branch from the target and pick a number past the
 target's.
 
+The [merge queue](issues.md#through-the-merge-queue) runs this check on each
+PR of a batch, against the default branch with the PRs ahead of it, and
+takes out a PR it finds such a file for.
+
 ### Conflicts between spaces
 
 Enable `conflicts.between_spaces` for early warnings about unfinished

@@ -230,6 +230,15 @@ author, author date and subject through a rebase, and the lines it changes
 unless the rebase resolved a conflict there. The check matches a commit's
 change to the file by all of those.
 
+The [merge queue](links.md#the-driver) runs the same check when it builds a
+batch, with the `[conflicts] sensitive` list committed at the batch's base.
+Each PR is checked against the candidate before it: the default branch's
+head with the PRs ahead of it in the batch replayed. A PR that changed such
+a file on both sides is left out, so two queued PRs that pick one number
+cannot both land. The forge's merge button needs no such check in a queue
+repository, since it merges only a PR that is current with the default
+branch, whose numbers already follow the default branch's.
+
 ### Conflicts between spaces
 
 The optional pair check compares unfinished local branches and the pushed

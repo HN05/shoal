@@ -1,10 +1,7 @@
-use crate::config::options::{self, Options};
+use crate::config::options::Options;
 use shoal_forge_types::items::action::MergeMethod;
 
-use anyhow::{Result, bail};
-use std::path::Path;
-
-use crate::config::recovery::{Source, recover};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, Options)]
@@ -35,34 +32,6 @@ pub struct MergeQueueConfig {
     /// The commit status contexts a batch waits for.
     #[option(default = Vec::new())]
     pub checks: Option<Vec<String>>,
-}
-
-/// The `[merge]` options of the repository config `text` in `file` over the
-/// built-in defaults alone, as a commit of that file sets them for every
-/// machine. A rejected setting outside `[merge]` is skipped, as runtime
-/// readers skip it. One inside, or a file that is no TOML, refuses: the
-/// queue would read as off where the file may turn it on.
-pub fn committed_merge(file: &Path, text: &str) -> Result<Merge> {
-    let mut diagnostics = Vec::new();
-    let mut sources = [Source::new(
-        file.to_owned(),
-        text.to_owned(),
-        &mut diagnostics,
-    )];
-    let parsed = recover(&mut sources, &mut diagnostics, |sources| {
-        sources[0].parse(super::parse)
-    })?;
-    if let Some(rejected) = (diagnostics.iter()).find(|found| concerns_merge(&found.setting)) {
-        bail!("{}", rejected.report());
-    }
-    let mut merge = MergeConfig::built_in();
-    merge.merge(parsed.merge, options::Merge::SameLevel);
-    merge.resolve("merge")
-}
-
-/// A diagnostic without a setting rejects the whole file.
-fn concerns_merge(setting: &[String]) -> bool {
-    setting.first().is_none_or(|table| table == "merge")
 }
 
 impl MergeConfig {

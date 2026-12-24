@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use shoal_core::config::repo::{Merge, WORKTREE_FILES, committed_merge};
+use shoal_core::config::repo::{Committed, Merge, WORKTREE_FILES, committed};
 use shoal_git::default_branch::{self, DefaultBranch, DefaultBranchLookup};
-use shoal_refs::BranchName;
+use shoal_refs::{BranchName, CommitId};
 
 use crate::merge_queue::snapshot::Settings;
 
@@ -43,9 +43,22 @@ async fn settings_at(checkout: &Path, default: &DefaultBranch) -> Result<Option<
         Some(remote) => shoal_git::remote_ref(remote, default.name.as_str()),
         None => shoal_git::local_ref(&default.name),
     };
+    let committed = committed_at(checkout, &commit).await?;
+    Ok(queue_settings(committed.merge, &default.name))
+}
+
+/// The `[conflicts] sensitive` globs that the repository config at `commit`
+/// lists. A candidate reads them at its base, so that rebuilding it from its
+/// inputs gives the same result after the list changed on the default
+/// branch.
+pub async fn sensitive_at(checkout: &Path, commit: &CommitId) -> Result<Vec<String>> {
+    Ok(committed_at(checkout, commit.as_str()).await?.sensitive)
+}
+
+async fn committed_at(checkout: &Path, commit: &str) -> Result<Committed> {
     let mut files = Vec::new();
     for path in WORKTREE_FILES {
-        if let Some(text) = shoal_git::files::at_commit(checkout, &commit, path).await? {
+        if let Some(text) = shoal_git::files::at_commit(checkout, commit, path).await? {
             files.push((path, text));
         }
     }
@@ -54,13 +67,12 @@ async fn settings_at(checkout: &Path, default: &DefaultBranch) -> Result<Option<
         "{commit} has both {}; keep only one repository config",
         WORKTREE_FILES.join(" and ")
     );
-    let merge = match files.pop() {
-        Some((path, text)) => committed_merge(Path::new(path), &text).with_context(|| {
+    match files.pop() {
+        Some((path, text)) => committed(Path::new(path), &text).with_context(|| {
             format!("could not read the merge queue's settings from {path} at {commit}")
-        })?,
-        None => committed_merge(Path::new(""), "")?,
-    };
-    Ok(queue_settings(merge, &default.name))
+        }),
+        None => committed(Path::new(""), ""),
+    }
 }
 
 fn queue_settings(merge: Merge, default_branch: &BranchName) -> Option<QueueSettings> {

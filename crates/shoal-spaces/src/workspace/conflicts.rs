@@ -6,7 +6,7 @@ use shoal_refs::CommitId;
 use crate::{
     git::{
         self,
-        conflicts::{changed_on_both_sides, merge_conflicts},
+        conflicts::{changed_on_both_sides_unless_merged, merge_conflicts},
         default_branch::DefaultBranchLookup,
     },
     model::{ChangedOnBothSides, ConflictCheck, Workspace},
@@ -109,12 +109,16 @@ impl Spaces {
         head: &CommitId,
         target_commit: &CommitId,
     ) -> Result<bool> {
-        let integrated = self
+        let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
+        Ok(self.integrated(workspace, head).await?
+            || git::status::merged_into(&workspace.path, head_rev, target_rev).await?)
+    }
+
+    async fn integrated(&self, workspace: &Workspace, head: &CommitId) -> Result<bool> {
+        Ok(self
             .completion(&workspace.id)
             .await?
-            .is_some_and(|completion| completion.integrated && completion.head == *head);
-        let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
-        Ok(integrated || git::status::merged_into(&workspace.path, head_rev, target_rev).await?)
+            .is_some_and(|completion| completion.integrated && completion.head == *head))
     }
 
     async fn sensitive_changes(
@@ -126,16 +130,11 @@ impl Spaces {
     ) -> Result<Vec<String>> {
         let settings = daemon.settings().workspace_settings(workspace).await?;
         let sensitive = &settings.conflicts.sensitive;
-        let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
-        let files = changed_on_both_sides(&workspace.path, head_rev, target_rev, sensitive).await?;
-        if files.is_empty()
-            || self
-                .conflicts_settled(workspace, head, target_commit)
-                .await?
-        {
+        if sensitive.is_empty() || self.integrated(workspace, head).await? {
             return Ok(Vec::new());
         }
-        Ok(files)
+        let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
+        changed_on_both_sides_unless_merged(&workspace.path, head_rev, target_rev, sensitive).await
     }
 
     async fn conflicts_with(

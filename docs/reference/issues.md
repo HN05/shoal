@@ -375,7 +375,10 @@ such machine drives it, and another takes over when it leaves a step
 undone for five minutes. A PR's status
 line says `queued`, then `in batch` while a batch holds it. A PR that
 leaves the queue unmerged, for instance because its head moved or its
-batch failed, loses its label and gets a comment that says why. Use
+batch failed, loses its label and gets a comment that says why. So does
+a PR that changed a
+[sensitive file](branches.md#files-changed-on-both-sides) that the default
+branch, with the PRs ahead of it in the batch, changed too. Use
 `--cancel-auto` to remove the label even if the PR no longer qualifies.
 
 Only open, non-draft PRs targeting the default branch qualify. Shoal

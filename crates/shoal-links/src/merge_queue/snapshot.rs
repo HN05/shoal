@@ -125,6 +125,15 @@ pub enum Replay {
     Conflicts {
         number: u64,
     },
+    /// The PR and the candidate before it both changed these sensitive
+    /// files since they forked, such as two picks of one version number,
+    /// which Git merges cleanly.
+    ChangedOnBothSides {
+        number: u64,
+        files: Vec<String>,
+        /// The PRs ahead in the batch that changed one of the files.
+        ahead: Vec<u64>,
+    },
     /// The method cannot replay the PR.
     Unreplayable {
         number: u64,

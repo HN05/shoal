@@ -267,6 +267,7 @@ fn reason_of(reason: &Removal) -> Result<spec::Reason> {
         | Removal::Draft
         | Removal::OtherBase
         | Removal::Conflicts
+        | Removal::ChangedOnBothSides { .. }
         | Removal::Unreplayable { .. } => {
             bail!("the spec models no {reason:?}")
         }

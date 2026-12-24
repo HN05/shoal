@@ -1,13 +1,21 @@
 //! Builds the candidates the decision asks for and reads their statuses.
+use std::ops::ControlFlow::{self, Break, Continue};
+use std::path::Path;
+
 use anyhow::{Result, bail};
 use shoal_forge::ci::checks::CheckRequests;
 use shoal_forge_types::{
     ci::{JobState, commit_status::StatusState},
     items::action::MergeMethod,
 };
-use shoal_git::candidate::{self, Batch, PrOutcome, SquashedPr};
+use shoal_git::{
+    candidate::{self, Batch, PrOutcome, SquashedPr},
+    conflicts::{changed_between, changed_on_both_sides_unless_merged},
+};
+use shoal_refs::CommitId;
 
 use crate::merge_queue::{
+    committed::sensitive_at,
     decide,
     driver::{Round, observe::Observed},
     snapshot::{Candidate, CandidateInputs, Replay},
@@ -43,19 +51,11 @@ impl Round<'_> {
         }
         let batch = batch(inputs)?;
         let built = candidate::build(self.checkout, &inputs.base, &batch).await?;
-        let mut lasts = Vec::new();
-        for (pr, outcome) in inputs.prs.iter().zip(built.prs) {
-            match outcome {
-                PrOutcome::Replayed { last, .. } => lasts.push(last),
-                PrOutcome::Conflicted { .. } => {
-                    return Ok(Replay::Conflicts { number: pr.number });
-                }
-                PrOutcome::Unreplayable { cause, .. } => {
-                    let number = pr.number;
-                    return Ok(Replay::Unreplayable { number, cause });
-                }
-            }
-        }
+        let replayed = replayed_prs(self.checkout, inputs, built.prs).await?;
+        let lasts = match replayed {
+            Continue(lasts) => lasts,
+            Break(left_out) => return Ok(left_out),
+        };
         let checks = self.forge.commit_checks(self.account, &built.tip).await?;
         let statuses = (checks.into_iter())
             .map(|check| (check.name, status(check.state)))
@@ -66,6 +66,63 @@ impl Round<'_> {
             statuses,
         })
     }
+}
+
+/// The replayed last commit of each PR of `inputs`, or the replay that
+/// leaves out the first PR the candidate cannot take: one that conflicts, or
+/// that changes a sensitive file the candidate before it changed too, as
+/// `shoal conflicts` finds them. The base's config lists the sensitive
+/// files, so that a record still verifies after its own batch changed the
+/// list.
+async fn replayed_prs(
+    checkout: &Path,
+    inputs: &CandidateInputs,
+    outcomes: Vec<PrOutcome>,
+) -> Result<ControlFlow<Replay, Vec<CommitId>>> {
+    let sensitive = sensitive_at(checkout, &inputs.base).await?;
+    let mut lasts: Vec<CommitId> = Vec::new();
+    for (pr, outcome) in inputs.prs.iter().zip(outcomes) {
+        let number = pr.number;
+        let last = match outcome {
+            PrOutcome::Replayed { last, .. } => last,
+            PrOutcome::Conflicted { .. } => return Ok(Break(Replay::Conflicts { number })),
+            PrOutcome::Unreplayable { cause, .. } => {
+                return Ok(Break(Replay::Unreplayable { number, cause }));
+            }
+        };
+        let before = lasts.last().unwrap_or(&inputs.base);
+        let (head, before) = (pr.head.as_str(), before.as_str());
+        let files = changed_on_both_sides_unless_merged(checkout, head, before, &sensitive).await?;
+        if !files.is_empty() {
+            let ahead = changed_ahead(checkout, inputs, &lasts, &files).await?;
+            return Ok(Break(Replay::ChangedOnBothSides {
+                number,
+                files,
+                ahead,
+            }));
+        }
+        lasts.push(last);
+    }
+    Ok(Continue(lasts))
+}
+
+/// The PRs ahead in the batch, replayed as `lasts`, whose own commits
+/// changed one of `files`.
+async fn changed_ahead(
+    checkout: &Path,
+    inputs: &CandidateInputs,
+    lasts: &[CommitId],
+    files: &[String],
+) -> Result<Vec<u64>> {
+    let mut ahead = Vec::new();
+    let befores = std::iter::once(&inputs.base).chain(lasts);
+    for ((pr, before), last) in inputs.prs.iter().zip(befores).zip(lasts) {
+        let changed = changed_between(checkout, before.as_str(), last.as_str()).await?;
+        if changed.paths.iter().any(|path| files.contains(path)) {
+            ahead.push(pr.number);
+        }
+    }
+    Ok(ahead)
 }
 
 fn batch(inputs: &CandidateInputs) -> Result<Batch> {

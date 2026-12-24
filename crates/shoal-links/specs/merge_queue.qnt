@@ -3,7 +3,8 @@
 // none of a ref it leaves unchanged. So the queue's record is its lock: each
 // push changes it, and `act` applies a step decided on an older snapshot only
 // while the record is as that snapshot read it. The spec leaves out drafts,
-// other bases, replay conflicts and merge gates, which unit tests cover.
+// other bases, replay conflicts, sensitive files changed on both sides and
+// merge gates, which unit tests cover.
 module merge_queue {
   type PrHead = { pr: int, head: int }
 

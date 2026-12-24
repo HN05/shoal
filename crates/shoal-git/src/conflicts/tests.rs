@@ -45,6 +45,43 @@ async fn a_path_the_target_took_from_head_is_not_changed_on_both_sides() {
 }
 
 #[tokio::test]
+async fn a_path_both_sides_changed_is_left_out_once_the_target_has_heads_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    git(&repo, &["switch", "-q", "-c", "branch"]);
+    fs::write(repo.join("bumped"), "8\n").unwrap();
+    commit(&repo, "bumped");
+    fs::write(repo.join("work"), "work\n").unwrap();
+    commit(&repo, "work");
+    git(&repo, &["switch", "-q", "main"]);
+    let patterns = ["bumped".to_owned()];
+    let unless_merged = |target: &'static str| {
+        let repo = repo.clone();
+        let patterns = patterns.clone();
+        async move {
+            super::changed_on_both_sides_unless_merged(&repo, "branch", target, &patterns)
+                .await
+                .unwrap()
+        }
+    };
+    git(&repo, &["switch", "-q", "-c", "other"]);
+    fs::write(repo.join("bumped"), "8\n").unwrap();
+    git(&repo, &["add", "bumped"]);
+    git_with_identity(&repo, &["commit", "-qm", "Bump on its own"]);
+    fs::write(repo.join("tracked"), "other\n").unwrap();
+    commit(&repo, "tracked");
+    assert_eq!(unless_merged("other").await, ["bumped"]);
+
+    git(&repo, &["switch", "-q", "main"]);
+    // A squash merge gives the branch's change a commit of its own.
+    git(&repo, &["merge", "-q", "--squash", "branch"]);
+    git_with_identity(&repo, &["commit", "-qm", "Squashed branch"]);
+    fs::write(repo.join("tracked"), "main\n").unwrap();
+    commit(&repo, "tracked");
+    assert!(unless_merged("main").await.is_empty());
+}
+
+#[tokio::test]
 async fn the_paths_two_commits_differ_in_are_listed_with_those_deleted() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

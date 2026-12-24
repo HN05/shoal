@@ -309,7 +309,13 @@ a batch that already holds them goes on. One limit remains, as for
 offline, a top-level reviewer's clearance lets its PR in.
 
 `merge_queue::decide` takes a snapshot and settings. Verify recorded
-candidates by rebuilding them from their inputs. Anyone with push access
+candidates by rebuilding them from their inputs. A build leaves out the
+first PR that conflicts with the candidate before it, or that changed a
+[sensitive file](git.md#files-changed-on-both-sides) the candidate before
+it changed too. The check reads only commits and the `[conflicts]
+sensitive` list committed at the candidate's base, so every machine leaves
+out the same PR, and a record still verifies after its batch changed the
+list. Anyone with push access
 could forge a record. Finish a verified landing before dropping ineligible
 PRs, continuing a current batch or proposing a replacement. Split failed
 batches to isolate a failing PR. Only land the exact tip whose required

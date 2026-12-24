@@ -56,6 +56,14 @@ pub enum Removal {
     Draft,
     OtherBase,
     Conflicts,
+    /// The PR and the PRs queued before it on the default branch changed
+    /// these sensitive files since they forked.
+    ChangedOnBothSides {
+        files: Vec<String>,
+        /// The PRs ahead in the batch that changed one of the files, which
+        /// the default branch lacks until they land.
+        ahead: Vec<u64>,
+    },
     /// The method cannot replay the PR.
     Unreplayable {
         cause: Unreplayable,

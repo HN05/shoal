@@ -53,6 +53,9 @@ pub fn removal_comment(
         Removal::Conflicts => {
             format!("it conflicts with `{default}` together with the PRs queued before it")
         }
+        Removal::ChangedOnBothSides { files, ahead } => {
+            changed_on_both_sides(default, files, ahead)
+        }
         Removal::Unreplayable {
             cause: Unreplayable::Parentless(commit),
         } => format!("a rebase cannot replay its commit {commit}, which has no parent"),
@@ -107,6 +110,26 @@ fn candidate_failed(
         None => "a gating check".to_owned(),
     };
     format!("this PR on `{default}` alone, as candidate {candidate}, failed {check}")
+}
+
+fn changed_on_both_sides(default: &BranchName, files: &[String], ahead: &[u64]) -> String {
+    let files = (files.iter().map(|file| code(file)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let holds = "and the repository lists those files as holding a number each change picks";
+    if ahead.is_empty() {
+        return format!(
+            "this PR and `{default}` both changed {files} since they forked, {holds}; update \
+             this PR from `{default}` and pick a number past theirs"
+        );
+    }
+    let ahead = (ahead.iter().map(|number| format!("#{number}")))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "this PR changed {files}, which {ahead}, queued before it, changed too, {holds}; once \
+         they land, update this PR from `{default}` and pick a number past theirs"
+    )
 }
 
 /// The failed step, why the job ended where its log does not say, and the

@@ -179,6 +179,19 @@ fn pick_batch(
                     reason: Removal::Conflicts,
                 });
             }
+            Replay::ChangedOnBothSides {
+                number,
+                files,
+                ahead,
+            } => {
+                return Break(Step::RemoveLabel {
+                    number: *number,
+                    reason: Removal::ChangedOnBothSides {
+                        files: files.clone(),
+                        ahead: ahead.clone(),
+                    },
+                });
+            }
             Replay::Unreplayable { number, cause } => {
                 return Break(Step::RemoveLabel {
                     number: *number,

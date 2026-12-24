@@ -255,6 +255,27 @@ fn a_pr_whose_replay_conflicts_leaves_the_queue() {
 }
 
 #[test]
+fn a_pr_that_changes_a_sensitive_file_the_prs_before_it_changed_leaves_the_queue() {
+    let files = vec!["version.rs".to_owned()];
+    let changed = Replay::ChangedOnBothSides {
+        number: 2,
+        files: files.clone(),
+        ahead: vec![1],
+    };
+    let state = snapshot(vec![pr(1), pr(2)]).replayed(&[1, 2], changed);
+    assert_eq!(
+        decide(&state, &settings()),
+        Step::RemoveLabel {
+            number: 2,
+            reason: Removal::ChangedOnBothSides {
+                files,
+                ahead: vec![1]
+            }
+        }
+    );
+}
+
+#[test]
 fn a_pr_the_method_cannot_replay_leaves_the_queue() {
     let unrelated = Replay::Unreplayable {
         number: 2,
