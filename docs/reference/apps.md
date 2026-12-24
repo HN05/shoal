@@ -149,6 +149,16 @@ once, even while paused, and returns each firing's run or the filter
 condition that dropped it. Give a webhook trigger a `body` and `headers` to
 receive.
 
+### Skills
+
+`shoal/skills/list` lists the skill sources and the skills in the AI
+tools' skill directories, of this machine or a joined one. Add a skill to
+a source with `shoal/skills/add` and remove one with `shoal/skills/remove`.
+Where several sources could take the change, the outcome lists them, and
+the call goes through once `source` names one. Where the source holds a
+skill of the added one's name, the outcome shows the diff and an `accept`
+digest. Pass that digest back as `accept` to replace the skill.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
