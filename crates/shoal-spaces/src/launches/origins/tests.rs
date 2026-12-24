@@ -1,3 +1,8 @@
+use shoal_protocol::hub::{
+    Machine,
+    directory::{ListedRepository, RegisteredRepository, RepositoryOrigin},
+};
+
 use super::{Listed, named_elsewhere};
 
 fn listed(name: &str, url: &str) -> Listed {
@@ -53,4 +58,31 @@ fn digits_name_another_machine_s_repository_by_its_number() {
 fn digits_beyond_every_number_name_no_repository_by_its_name() {
     let listed = [listed("4294967296", "https://forge.test/team/app.git")];
     assert!(named_elsewhere("4294967296", &listed).unwrap().is_none());
+}
+
+#[test]
+fn another_machine_s_repository_keeps_the_origin_key_it_is_listed_by() {
+    let url = "https://forge.test/team/app.git";
+    let key = shoal_protocol::repository::url_key(url);
+    let registered = ListedRepository {
+        machine: "desk".into(),
+        repository: RegisteredRepository {
+            id: "r1".into(),
+            number: 1.into(),
+            repository: RepositoryOrigin {
+                origin: Some(key.clone()),
+                url: Some(url.to_owned()),
+                name: "app".to_owned(),
+            },
+            shared: false,
+        },
+    };
+    let desk = Machine {
+        id: "desk".into(),
+        name: "desk".to_owned(),
+    };
+    let listed = [Listed::of(desk, &registered)];
+    assert_eq!(listed[0].origin, Some(key));
+    let by_origin = named_elsewhere("git@forge.test:team/app.git", &listed).unwrap();
+    assert_eq!(by_origin.map(|listed| listed.name.as_str()), Some("app"));
 }

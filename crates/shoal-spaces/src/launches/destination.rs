@@ -313,7 +313,7 @@ fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u6
     let space = &listed.space;
     let in_origin = (space.repository.as_ref())
         .and_then(|repository| repository.origin.as_deref())
-        .is_some_and(|listed| shoal_protocol::repository::url_key(listed) == origin);
+        .is_some_and(|listed| listed == origin);
     let Some(worktree) = space.worktree.as_ref().filter(|_| in_origin) else {
         return false;
     };

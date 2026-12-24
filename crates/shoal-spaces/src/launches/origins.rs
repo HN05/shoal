@@ -5,6 +5,7 @@ use crate::daemon::Daemon;
 use anyhow::{Result, bail};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
+use shoal_protocol::hub::{Machine, directory::ListedRepository};
 use shoal_protocol::launches::{Launch, StartTarget};
 use shoal_protocol::repository::{is_remote_url, url_key};
 use shoal_selectors::Kind;
@@ -23,6 +24,23 @@ pub(super) struct Listed {
     pub shared: bool,
 }
 
+impl Listed {
+    /// The repository `listed` on `machine`, whose origin the listing
+    /// already gives as its key.
+    fn of(machine: Machine, listed: &ListedRepository) -> Self {
+        let repository = &listed.repository.repository;
+        Self {
+            machine: machine.name,
+            machine_id: machine.id,
+            origin: repository.origin.clone(),
+            url: repository.url.clone(),
+            name: repository.name.clone(),
+            number: listed.repository.number,
+            shared: listed.repository.shared,
+        }
+    }
+}
+
 impl Spaces {
     pub(super) async fn listed_elsewhere(
         &self,
@@ -39,17 +57,10 @@ impl Spaces {
         (directory.repositories.iter())
             .filter(|listed| listed.machine != view.machine)
             .filter_map(|listed| {
-                let machine = directory.machine(&listed.machine)?;
-                let repository = &listed.repository.repository;
-                Some(Listed {
-                    machine: machine.name.clone(),
-                    machine_id: machine.id.clone(),
-                    origin: repository.origin.as_deref().map(url_key),
-                    url: repository.url.clone(),
-                    name: repository.name.clone(),
-                    number: listed.repository.number,
-                    shared: listed.repository.shared,
-                })
+                Some(Listed::of(
+                    directory.machine(&listed.machine)?.into(),
+                    listed,
+                ))
             })
             .collect()
     }
