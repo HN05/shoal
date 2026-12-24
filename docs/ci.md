@@ -41,6 +41,7 @@ stale entries.
 | Mutable globals and environment access outside startup | `process_globals.toml` |
 | Direct libc use, including tests | `libc_uses.toml` |
 | Readings of the machine, with what tests get instead | `host_readings.toml` |
+| Plain time limits on waits in tests | `hang_guards.toml` |
 
 For API changes, check the [protocol version and generated contract](design/apps.md#the-committed-contract).
 The optional [Quint jobs](design/states.md#the-spec) check changed specs,
@@ -64,14 +65,28 @@ puts in the repository directory. Where that disk stalls on fsync, the
 machine's local config sets `TMPDIR` in `[env]` to a tmpfs.
 
 A stalled disk or memory pressure can hold every process on a runner for
-minutes. The integration tests' and the daemon tests' shared hang guards leave
-that time out, so a stall delays them but fails no test. So does the time limit
-of the daemon's [file access
-checks](design/repositories.md#stalled-directories) in test builds.
-`shoal-core`'s `test_support::stalls` detects stalls with a probe under
-`TMPDIR`. A test that hangs while the machine keeps up still fails at its
-guard's limit. A guard counts time on Tokio's clock, so a test that pauses the
-clock runs it out as it runs out a timeout.
+minutes. A time limit that counted that time would fail a healthy test, and a
+wait without one would hang until nextest kills the test, with a log that
+names no cause. So every wait in a test that only guards against a hang goes
+through `shoal-core`'s `test_support::stalls`: `guard` takes what the test
+waits for and the future, `receive` a channel, `wait_while` a `Condvar`, and
+`HangGuard` bounds a polling loop. They leave the time the machine stalls
+out, which a probe under `TMPDIR` measures, and a test that hangs while the
+machine keeps up fails after a minute with a panic that names the wait and
+its caller. A wait on a child process that runs guarded waits of its own
+takes a longer limit through `guard_within` or `receive_within`. The time
+limit of the daemon's [file access
+checks](design/repositories.md#stalled-directories) leaves stalls out the same
+way in test builds.
+
+A test of a time limit itself pauses Tokio's clock, which `guard` and
+`HangGuard` count on, while `receive` and `wait_while` block the thread and
+count on the system's clock. A paused clock skips ahead while the test waits
+on blocking work, so a `guard` would run out at once, and a helper that
+paused tests call waits without one. `scripts/check_hang_guards.py` refuses a
+`timeout`, `recv_timeout`, `wait_timeout`, `Instant` deadline, bound on
+`elapsed()` or race with `sleep` in test code outside a paused clock, unless
+`scripts/hang_guards.toml` lists its function with the reason.
 
 Each job runs in a workspace at its commit, with no checkout step. A release
 job whose release commit differs from the workspace's checks that commit out

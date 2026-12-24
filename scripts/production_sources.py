@@ -76,3 +76,23 @@ def production_texts(root, directories):
         modules += found
         texts[path] = text
     return {path: text for path, text in texts.items() if not in_test_code(path, modules)}
+
+
+def test_texts(root, directories):
+    """{path: text} of each Rust source that holds test code, with its
+    production code blanked."""
+    root = Path(root)
+    originals, production, modules = {}, {}, []
+    for path in sources(root, directories):
+        originals[path] = (root / path).read_text()
+        if not in_test_code(path, ()):
+            found, production[path] = test_modules(path, originals[path])
+            modules += found
+    texts = {}
+    for path, text in originals.items():
+        if path not in production or in_test_code(path, modules):
+            texts[path] = text
+        elif production[path] != text:
+            texts[path] = "".join(original if original != kept or original == "\n" else " "
+                                  for original, kept in zip(text, production[path]))
+    return texts

@@ -1,0 +1,18 @@
+# The functions in test code that `scripts/check_hang_guards.py` lets limit a
+# wait by a plain clock, as a file and the function, each with the reason.
+
+[kept]
+"crates/shoal-core/src/test_support/stalls.rs receive_within" = "the stall-aware guard itself, which waits only the responsive time left"
+"crates/shoal-core/src/test_support/stalls.rs wait_while" = "the stall-aware guard itself, which waits only the responsive time left"
+"crates/shoal-core/src/test_support/stalls.rs within" = "the stall-aware guard itself, which waits only the responsive time left"
+"crates/shoal-demos/src/viewers/tests.rs paused_through" = "its `select!` runs on the clock it pauses first"
+"crates/shoal-devices/src/connections/tests.rs expires_within" = "runs on the paused clock of the tests that call it"
+"crates/shoal-gate/src/oneshot/tests.rs escape_the_group" = "caps how long an escaped child outlives the test, which a stall cannot fail"
+"crates/shoal-proxy/src/forward/tests.rs a_retry_gives_up_on_an_outage_another_request_gave_up_on" = "shoal-core depends on shoal-proxy, whose tests cannot use its guard"
+"crates/shoal-proxy/src/forward/tests.rs a_retry_resends_once_another_request_found_the_upstream_back" = "shoal-core depends on shoal-proxy, whose tests cannot use its guard"
+"crates/shoal-subprocess/src/tests.rs deadline_kills_child_even_when_stdin_is_blocked" = "shoal-core depends on shoal-subprocess, whose tests cannot use its guard"
+"tests/integration/support/daemon.rs bound" = "a short look that gives up and goes on, so a stall only ends it early"
+"tests/integration/support/daemon.rs drop" = "a cleanup that gives up and kills, so a stall only ends it early"
+"tests/integration/support/home.rs stop_processes_in" = "a cleanup that gives up and goes on, so a stall only ends it early"
+"tests/integration/support/home.rs wait_while_any_runs" = "a short look that gives up and goes on, so a stall only ends it early"
+"tests/integration/workspaces/rex.rs send_until_shown" = "paces the keys it resends, while `try_wait_for` limits the wait"
