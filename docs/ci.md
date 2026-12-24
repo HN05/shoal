@@ -47,6 +47,11 @@ The optional [Quint jobs](design/states.md#the-spec) check changed specs,
 corpora and importers on PRs, all specs on main and dispatch, and fresh
 random traces on main.
 
+A changed spec is simulated with 20,000 random traces. Each push to main
+simulates every spec with 2,000 new ones, since their PRs ran the full
+simulation. For a full simulation of every spec, dispatch `ci.yml` or run
+`python3 scripts/check_specs.py`.
+
 ## Shoal runners
 
 Enable [the runner](reference/ci.md#runner) on trusted Linux or macOS hosts.

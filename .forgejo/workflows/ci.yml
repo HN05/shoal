@@ -364,7 +364,10 @@ jobs:
           BASE: ${{ steps.checkout.outputs.base }}
           # Where the image keeps Quint's evaluator.
           QUINT_HOME: /usr/local/share/quint
-        run: python3 scripts/check_specs.py --base "$BASE"
+          # A push's specs passed the full simulation in their PR. A dispatch
+          # repeats it for every spec.
+          BRIEF: ${{ github.event_name == 'push' && '--brief' || '' }}
+        run: python3 scripts/check_specs.py --base "$BASE" $BRIEF
 
   spec-fresh:
     name: spec (fresh traces)
