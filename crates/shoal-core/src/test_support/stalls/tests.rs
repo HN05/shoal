@@ -56,3 +56,86 @@ async fn a_paused_clock_runs_a_guard_out_as_it_runs_out_a_timeout() {
     let pending = within(60 * SECOND, std::future::pending::<()>());
     assert_eq!(pending.await, None);
 }
+
+#[tokio::test]
+async fn a_guard_returns_the_output_of_what_it_awaits() {
+    assert_eq!(guard("the answer", async { 7 }).await, 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hung_wait_names_what_it_awaited_and_where() {
+    let line = line!() + 1;
+    let hung = tokio::spawn(guard("the answer", std::future::pending::<()>()));
+    let panic = hung.await.unwrap_err().into_panic();
+    let message = panic.downcast_ref::<String>().unwrap();
+    let expected = format!(
+        "waited 60s for the answer while the machine kept up, at {}:{line}:",
+        file!()
+    );
+    assert!(message.starts_with(&expected), "{message}");
+}
+
+#[test]
+fn a_receive_returns_what_was_sent() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    sender.send(7).unwrap();
+    assert_eq!(receive("the number", &receiver), 7);
+}
+
+#[test]
+fn a_receive_names_what_it_awaited_once_its_sender_is_gone() {
+    let (sender, receiver) = std::sync::mpsc::channel::<()>();
+    drop(sender);
+    let panic = std::panic::catch_unwind(|| receive("the number", &receiver)).unwrap_err();
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert!(
+        message.starts_with("the number never came: its sender is gone, at "),
+        "{message}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_receive_runs_out_while_tokio_s_clock_is_paused() {
+    let (_sender, receiver) = std::sync::mpsc::channel::<()>();
+    let limit = Duration::from_millis(10);
+    let panic =
+        std::panic::catch_unwind(|| receive_within(limit, "the number", &receiver)).unwrap_err();
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert!(
+        message.starts_with("waited 10ms for the number while the machine kept up, at "),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_wait_while_returns_once_its_condition_ends() {
+    let state = std::sync::Arc::new((Mutex::new(false), Condvar::new()));
+    let setter = std::sync::Arc::clone(&state);
+    let set = thread::spawn(move || {
+        *setter.0.lock().unwrap() = true;
+        setter.1.notify_all();
+    });
+    let held = wait_while("the flag", &state.1, state.0.lock().unwrap(), |set| !*set);
+    assert!(*held);
+    drop(held);
+    set.join().unwrap();
+}
+
+#[test]
+fn together_holds_each_caller_until_all_arrive() {
+    let meet = std::sync::Arc::new(together(2));
+    let arrived = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let first = {
+        let (meet, arrived) = (
+            std::sync::Arc::clone(&meet),
+            std::sync::Arc::clone(&arrived),
+        );
+        thread::spawn(move || {
+            meet();
+            arrived.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    };
+    arrived.store(true, std::sync::atomic::Ordering::SeqCst);
+    meet();
+    assert!(first.join().unwrap());
+}

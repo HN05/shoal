@@ -2,13 +2,17 @@
 //! has held renames for minutes, delaying every process alike, so a guard
 //! that counted that time would fail healthy code.
 use std::{
-    fs,
-    future::Future,
+    fmt, fs,
+    future::{Future, IntoFuture},
     path::PathBuf,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError, mpsc},
     thread,
     time::{Duration, Instant},
 };
+
+/// How long a test's wait may take while the machine keeps up. A wait this
+/// long has hung.
+pub const HANG_LIMIT: Duration = Duration::from_secs(60);
 
 const PROBE_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -46,10 +50,140 @@ impl HangGuard {
     }
 }
 
+/// `future`'s output. Once [`HANG_LIMIT`] of responsive time has passed, it
+/// panics, naming `awaited` and the caller, so a hung test says what it
+/// waited for.
+#[track_caller]
+pub fn guard<F: IntoFuture>(
+    awaited: impl fmt::Display,
+    future: F,
+) -> impl Future<Output = F::Output> {
+    guard_within(HANG_LIMIT, awaited, future)
+}
+
+/// [`guard`] with another limit, for a wait on work that runs guarded waits
+/// of its own, such as a test in a child process.
+#[track_caller]
+pub fn guard_within<F: IntoFuture>(
+    limit: Duration,
+    awaited: impl fmt::Display,
+    future: F,
+) -> impl Future<Output = F::Output> {
+    let caller = std::panic::Location::caller();
+    async move {
+        within(limit, future).await.unwrap_or_else(|| {
+            panic!("waited {limit:?} for {awaited} while the machine kept up, at {caller}")
+        })
+    }
+}
+
+/// The next value `receiver` gives. Once [`HANG_LIMIT`] of responsive time
+/// has passed, or the sender is gone, it panics, naming `awaited` and the
+/// caller.
+#[track_caller]
+pub fn receive<T>(awaited: impl fmt::Display, receiver: &mpsc::Receiver<T>) -> T {
+    receive_within(HANG_LIMIT, awaited, receiver)
+}
+
+/// [`receive`] with another limit, for a value that comes only after work
+/// that runs guarded waits of its own.
+#[track_caller]
+pub fn receive_within<T>(
+    limit: Duration,
+    awaited: impl fmt::Display,
+    receiver: &mpsc::Receiver<T>,
+) -> T {
+    let caller = std::panic::Location::caller();
+    let guard = BlockingGuard::start(limit);
+    loop {
+        let remaining = guard.remaining();
+        if remaining.is_zero() {
+            panic!("waited {limit:?} for {awaited} while the machine kept up, at {caller}")
+        }
+        match receiver.recv_timeout(remaining) {
+            Ok(value) => return value,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                panic!("{awaited} never came: its sender is gone, at {caller}")
+            }
+        }
+    }
+}
+
+/// `held` once `condition` no longer holds of it, as `condvar` wakes this
+/// thread. Once [`HANG_LIMIT`] of responsive time has passed, it panics,
+/// naming `awaited` and the caller.
+#[track_caller]
+pub fn wait_while<'a, T>(
+    awaited: impl fmt::Display,
+    condvar: &Condvar,
+    mut held: MutexGuard<'a, T>,
+    mut condition: impl FnMut(&mut T) -> bool,
+) -> MutexGuard<'a, T> {
+    let caller = std::panic::Location::caller();
+    let guard = BlockingGuard::start(HANG_LIMIT);
+    loop {
+        let remaining = guard.remaining();
+        if remaining.is_zero() {
+            panic!("waited {HANG_LIMIT:?} for {awaited} while the machine kept up, at {caller}")
+        }
+        let (next, waited) = condvar
+            .wait_timeout_while(held, remaining, &mut condition)
+            .unwrap_or_else(PoisonError::into_inner);
+        if !waited.timed_out() {
+            return next;
+        }
+        held = next;
+    }
+}
+
+/// A meeting point that holds each of `parts` callers until all have
+/// arrived, so a test can show that work runs at once.
+pub fn together(parts: usize) -> impl Fn() + Send + Sync {
+    let arrivals = std::sync::Arc::new((Mutex::new(0), Condvar::new()));
+    move || {
+        let (count, arrived) = &*arrivals;
+        let mut count = count.lock().unwrap_or_else(PoisonError::into_inner);
+        *count += 1;
+        arrived.notify_all();
+        drop(wait_while(
+            format!("{parts} callers"),
+            arrived,
+            count,
+            |count| *count < parts,
+        ));
+    }
+}
+
+/// A [`HangGuard`] on the system's clock, for a wait that blocks the thread
+/// a paused Tokio clock would need to move.
+struct BlockingGuard {
+    limit: Duration,
+    started: Instant,
+    stalled_before: Duration,
+}
+
+impl BlockingGuard {
+    fn start(limit: Duration) -> Self {
+        let started = Instant::now();
+        Self {
+            limit,
+            started,
+            stalled_before: stalled_by(started),
+        }
+    }
+
+    fn remaining(&self) -> Duration {
+        let now = Instant::now();
+        let stalled = stalled_by(now).saturating_sub(self.stalled_before);
+        remaining(self.limit, now - self.started, stalled)
+    }
+}
+
 /// `future`'s output, or `None` once `limit` of responsive time has passed.
-pub async fn within<F: Future>(limit: Duration, future: F) -> Option<F::Output> {
+pub async fn within<F: IntoFuture>(limit: Duration, future: F) -> Option<F::Output> {
     let guard = HangGuard::start(limit);
-    let mut future = std::pin::pin!(future);
+    let mut future = std::pin::pin!(future.into_future());
     loop {
         let remaining = guard.remaining();
         if remaining.is_zero() {
