@@ -244,7 +244,11 @@ async fn the_hub_keeps_a_space_no_machine_can_take_until_one_connects() {
     keep_on_hub(&hub).await;
     keep_continuing(&hub);
     let desk = member("desk");
-    let _link = hub.links.register(&desk, "desk").unwrap();
+    let refusing = crate::test_support::answering(|_| shoal_protocol::hub::link::Reply::Failed {
+        message: "no room for the space".into(),
+    });
+    let registration = hub.links.register(&desk, "desk").unwrap();
+    registration.serve_calls(refusing.opener.clone());
     let description = Description {
         battery: false,
         availability: AvailabilitySetting::AlwaysOn,

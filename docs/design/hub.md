@@ -643,6 +643,10 @@ While that machine is offline, the hub answers a request for the space's
 status with what the machine last reported, once the caller's scope reaches
 the space. No command is special on the hub.
 
+A reconnected machine counts as connected from the moment the hub admits its
+link, shortly before the hub can call it. A request forwarded in between waits
+until the link serves calls, or fails as offline if the link ends first.
+
 A request that needs the caller's machine is refused for another machine's
 space, naming that machine.
 

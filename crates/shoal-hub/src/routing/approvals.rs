@@ -50,10 +50,7 @@ impl Hub {
         if machine.hub {
             return self.answer_hub_call(daemon, call).await;
         }
-        let calls = self
-            .links
-            .calls(&owner)
-            .ok_or_else(|| super::offline(&machine))?;
+        let calls = (self.link_to(&owner).await).ok_or_else(|| super::offline(&machine))?;
         calls.call(call).await
     }
 

@@ -39,7 +39,7 @@ impl Hub {
         }
         let members = self.local_hub_overview(daemon).await?.members;
         let member = self.starting_member(directory, entry, named, &members)?;
-        let reach = self.reach(member)?;
+        let reach = self.reach(member).await?;
         let space = &entry.task.space;
         let Some(task) = self
             .grant_pooled(
@@ -94,11 +94,11 @@ impl Hub {
     }
 
     /// Refuses an offline machine before the hub grants it anything.
-    fn reach(&self, machine: &Member) -> Result<Reach> {
+    async fn reach(&self, machine: &Member) -> Result<Reach> {
         if machine.hub {
             return Ok(Reach::Own);
         }
-        let Some(calls) = self.links.calls(&machine.id) else {
+        let Some(calls) = self.link_to(&machine.id).await else {
             let message = format!(
                 "machine {} is offline, so it cannot start the space now",
                 machine.name
