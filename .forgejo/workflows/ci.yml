@@ -1,6 +1,7 @@
 # docs/ci.md describes these jobs. release.py names the rust, scripts,
-# musl-tests and macos statuses, and the undraft job the rust and gate ones:
-# keep them in step with the job names.
+# musl-tests and macos statuses, the tested job the rust, scripts, musl-tests
+# and spec ones, and the undraft job the rust and gate ones: keep them in step
+# with the job names.
 #
 # Leaving Forgejo's draft state is a title edit, whose payload carries no
 # previous title. The undraft job runs the checks on an edit only when the
@@ -10,7 +11,8 @@
 # The required jobs take their names from matrices that wait on the gate's
 # output, so Forgejo posts no status for them while the gate is skipped. A
 # skipped status would count as passing: Forgejo ranks `skipped` above
-# `success`.
+# `success`. On `main`, a skipped gate also leaves in place the statuses that
+# the merge queue's run on the same commit posted.
 
 name: ci
 
@@ -18,16 +20,19 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    # The merge queue pushes its candidates to `shoal/queue/main`.
+    branches: [main, 'shoal/queue/**']
   workflow_dispatch:
 
 concurrency:
   # A later edit must not cancel the run that leaving draft started, nor a
-  # later merge the run on main that a release waits for.
+  # later merge the run on main that a release waits for. A new candidate of
+  # the merge queue replaces the one before it.
   group: >-
     ci-${{ (github.event.pull_request.draft && 'draft-') ||
     (github.event.action == 'edited' && 'edited-') ||
-    '' }}${{ (github.event_name == 'push' && github.sha) || github.ref }}
+    '' }}${{ (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/shoal/queue/') &&
+    github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 env:
@@ -67,13 +72,61 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Admits the macos job, which runs on main and dispatches only, and on a
+  # push to main skips the gate where the merge queue's run on the same
+  # commit passed the gating checks.
+  tested:
+    name: tested (main runs only the checks the merge queue has not passed)
+    if: >-
+      github.event_name != 'pull_request' &&
+      !startsWith(github.ref, 'refs/heads/shoal/queue/') &&
+      !startsWith(github.event.head_commit.message, 'chore: prepare release v')
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    outputs:
+      run: ${{ steps.statuses.outputs.run }}
+      macos_checks: build, tests of macOS code
+    steps:
+      - name: Look for the gating checks on the commit
+        id: statuses
+        env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}/commits/${{ github.sha }}/status?limit=50
+          PUSH: ${{ github.event_name == 'push' }}
+          GATING: >-
+            ["ci / rust (fmt, clippy, test) (push)",
+            "ci / scripts (checks, script tests) (push)",
+            "ci / musl-tests (ownership, allocators) (push)",
+            "ci / spec (quint) (push)"]
+        run: |
+          set -o pipefail
+          if [ "$PUSH" != true ]; then
+            echo "A dispatch runs every check"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A failed lookup must not drop the checks: fall through to running them.
+          missing=$(curl -sf --max-time 20 -H "Authorization: token $TOKEN" "$API" | jq -r --argjson gating "$GATING" '
+              $gating - [.statuses[]? | select(.status == "success") | .context] | .[]') \
+            || { echo "status lookup failed; running the checks"; missing=lookup; }
+          if [ -z "$missing" ]; then
+            echo "The merge queue's run passed the gating checks on this commit"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            printf 'Running the checks, which have not passed here:\n%s\n' "$missing"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   gate:
     name: gate
-    needs: undraft
-    # A skipped or failed undraft job leaves `run` empty, which runs the checks.
+    needs: [undraft, tested]
+    # A skipped or failed undraft or tested job leaves `run` empty, which runs
+    # the checks.
     if: >-
       !cancelled() && !github.event.pull_request.draft &&
       needs.undraft.outputs.run != 'false' &&
+      needs.tested.outputs.run != 'false' &&
       !startsWith(github.head_ref, 'release/v') &&
       !startsWith(github.event.head_commit.message, 'chore: prepare release v')
     runs-on: docker
@@ -83,7 +136,7 @@ jobs:
       checks: fmt, clippy, test
       scripts_checks: checks, script tests
       musl_tests_checks: ownership, allocators
-      macos_checks: build, tests of macOS code
+      spec_checks: quint
     steps:
       - name: Admit the checks
         run: echo "running the checks"
@@ -184,6 +237,9 @@ jobs:
         id: checkout
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          # A candidate checks the public API against main's head, which
+          # holds the PRs that landed after the PR's own check.
+          REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
@@ -266,6 +322,7 @@ jobs:
         id: base
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: .forgejo/scripts/fetch-base.sh
@@ -300,13 +357,15 @@ jobs:
             esac
           done 3<<< "$steps"
 
+  # A batch of the merge queue can hold several PRs, so a failure on main
+  # opens an issue rather than fall to one PR's agent.
   macos:
     name: macos
-    needs: gate
-    if: "!cancelled() && github.event_name != 'pull_request'"
+    needs: tested
+    if: "!cancelled()"
     strategy:
       matrix:
-        checks: ["${{ needs.gate.outputs.macos_checks }}"]
+        checks: ["${{ needs.tested.outputs.macos_checks }}"]
     # The Mac's plain Forgejo runner also registers `macos`, and runs no
     # workspace.
     runs-on: [shoal, macos]
@@ -321,6 +380,8 @@ jobs:
       CARGO_BUILD_WARNINGS: deny
       SHOAL_TEST_REX_ARCHIVE: download
       BASE: ${{ github.event.before }}
+      # The main-broken issue quotes the log.
+      CARGO_TERM_COLOR: never
     steps:
       - name: Toolchain
         run: .forgejo/scripts/check-toolchain.sh
@@ -329,25 +390,52 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          steps=$(python3 scripts/macos_checks.py ${BASE:+"$BASE"})
-          if [ -z "$steps" ]; then
-            echo "the change reaches no macOS code: skipping the checks"
-            exit 0
-          fi
-          printf 'steps:\n%s\n' "$steps"
-          while read -r step filter; do
-            case "$step" in
-              check) cargo check --locked --all-targets ;;
-              link) cargo build --locked ;;
-              test) cargo nextest run --locked --profile ci -E "$filter" ;;
-              python) cargo nextest run --locked --profile ci -E "$filter" ;;
-            esac
-          done <<< "$steps"
+          check_macos() {
+            steps=$(python3 scripts/macos_checks.py ${BASE:+"$BASE"})
+            if [ -z "$steps" ]; then
+              echo "the change reaches no macOS code: skipping the checks"
+              return 0
+            fi
+            printf 'steps:\n%s\n' "$steps"
+            while read -r step filter; do
+              echo "==> $step $filter"
+              case "$step" in
+                check) cargo check --locked --all-targets ;;
+                link) cargo build --locked ;;
+                test) cargo nextest run --locked --profile ci -E "$filter" ;;
+                python) cargo nextest run --locked --profile ci -E "$filter" ;;
+              esac
+            done <<< "$steps"
+          }
+          check_macos 2>&1 | tee macos.log
+
+      - name: Open or comment on the main-broken issue
+        if: failure() && github.event_name == 'push'
+        env:
+          # Forgejo's run URL takes the run number, not the internal run id.
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/ci.yml
+          FORGE_API: ${{ github.api_url }}
+          FORGE_REPO: ${{ github.repository }}
+          FORGE_TOKEN: ${{ github.token }}
+          CHECK: The macos job
+          RERUN: shoal ci run ci.yml --branch main
+          ISSUE_MODE: failure
+          ISSUE_TITLE: macos fails on main
+          ISSUE_LABELS: main-broken,area/infra,type/bug,ready
+        run: |
+          .forgejo/scripts/failure-report.sh macos.log > failure.md
+          cat failure.md
+          .forgejo/scripts/publish-report.sh failure.md
 
   # The nightly specs.yml checks every spec, with fresh traces.
   spec:
-    name: spec (quint)
+    name: spec
     needs: gate
+    if: "!cancelled()"
+    strategy:
+      matrix:
+        checks: ["${{ needs.gate.outputs.spec_checks }}"]
     runs-on: docker
     container:
       image: git.henriknordvik.com/hn05/ci-shoal:1.100
@@ -356,6 +444,7 @@ jobs:
         id: checkout
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |

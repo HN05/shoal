@@ -5,16 +5,31 @@ For commands and runner setup, see [CI reference](reference/ci.md).
 
 ## Required checks
 
-[ci.yml](../.forgejo/workflows/ci.yml) checks ready PRs and pushes to main.
-Drafts wait until ready. [Release bumps](design/distribution.md#checks)
-follow a separate validation path.
+[ci.yml](../.forgejo/workflows/ci.yml) checks ready PRs, the
+[merge queue](design/links.md#the-merge-queue)'s candidates on
+`shoal/queue/main` and pushes to main. Drafts wait until ready.
+[Release bumps](design/distribution.md#checks) follow a separate validation
+path.
 
 | Job | What to check when changing it |
 | --- | --- |
-| rust | Format, lint, nextest and doctests. PRs select affected packages. Main runs the full suite. |
+| rust | Format, lint, nextest and doctests. PRs select affected packages. Candidates and main run the full suite. |
 | scripts | Python tests and source checks run even for changes outside Rust packages. |
-| musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, on main, workspace dependencies. |
+| musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, for candidates and main, workspace dependencies. |
+| spec (quint) | [The specs](#the-specs) a change reaches. |
 | macos | Main and manual dispatch only. [Selection](../scripts/macos_checks.py) covers platform builds, linking, tests and Python compatibility. Releases wait for this job too. |
+
+To select what to check, a PR compares with its base and a push to main
+with main's previous head. A candidate compares with main's head, which it
+builds on, and checks everything once main has moved past it. The `tested` job skips the gate on a push to main
+whose commit already has passing `(push)` statuses of rust, scripts,
+musl-tests and spec (quint), as a candidate the queue landed does, so that
+commit runs only macos. A commit that reached main another way, such as
+through the forge's merge button, runs every job, so
+[release.py](../scripts/release.py) finds the statuses it waits for.
+
+A batch of the queue can hold several PRs, so a macos failure on main opens
+or comments on the `main-broken` issue titled `macos fails on main`.
 
 Run `shoal run test-affected` to reproduce PR selection. Keep inputs in
 the package that uses them or its dependencies so
@@ -49,8 +64,7 @@ For API changes, check the [protocol version and generated contract](design/apps
 ### The specs
 
 `spec (quint)` checks the [specs](design/states.md#the-spec), corpora and
-importers a change reaches: a PR's since its base, a push's since main's
-previous head. A dispatch checks every spec. Nightly
+importers a change reaches, or every spec on a dispatch. Nightly
 [specs.yml](../.forgejo/workflows/specs.yml) checks every spec and replays
 fresh random traces of each spec with a corpus. Each of its two jobs opens or
 comments on an issue of its own when it fails. Dispatch it with
