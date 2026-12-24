@@ -25,7 +25,7 @@ use crate::{
 
 mod targets;
 
-pub(crate) use targets::{repo_target, repository_selector};
+pub(crate) use targets::{pr_place, repo_target, repository_selector};
 
 /// What `current` names from the client's working directory and scope.
 pub(crate) async fn resolved<D: Daemon>(

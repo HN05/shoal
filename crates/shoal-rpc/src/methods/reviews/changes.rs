@@ -5,6 +5,7 @@ use shoal_client::{connection::Daemon, reviews};
 use shoal_core::reviews::pending;
 use shoal_protocol::{
     agent::{Agent, ModelChoice},
+    forge::items::link::LinkKind,
     protocol::ErrorCode,
     reviews::{RequestTarget, Review, ReviewRequest},
     space_names::SpaceSelector,
@@ -19,12 +20,21 @@ use crate::{
 
 /// Wake the reviewer of the workspace `space` names, else of the client's
 /// own, for a review of its committed HEAD, or start one with `agent` and
-/// `model`. Its findings arrive as threads.
+/// `model`. With `pr`, it reviews that PR instead, in the workspace that
+/// owns its head branch where one does, reading it in the registered
+/// repository `repository` names, else its URL's, else where the client
+/// runs. Its findings arrive as threads.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     #[serde(default)]
     pub space: Option<SpaceSelector>,
+    /// The PR's URL, its selector such as `pr12`, or `pr.` for the PR of
+    /// the client's working directory.
+    #[serde(default)]
+    pub pr: Option<String>,
+    #[serde(default)]
+    pub repository: Option<String>,
     #[serde(default)]
     pub agent: Option<Agent>,
     #[serde(default)]
@@ -44,9 +54,22 @@ impl Method for Request {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<Review> {
-        let space = current::own_space(context, self.space).await?;
+        let target = match (self.pr, self.space, self.repository) {
+            (Some(_), Some(_), _) => {
+                let message = "name the PR or the space to review, not both".to_owned();
+                return Err(current::invalid(message));
+            }
+            (Some(pr), None, repository) => pr_target(context, &pr, repository).await?,
+            (None, space, None) => RequestTarget::Space {
+                space: current::own_space(context, space).await?,
+            },
+            (None, _, Some(_)) => {
+                let message = "`repository` names a PR's repository; name the PR".to_owned();
+                return Err(current::invalid(message));
+            }
+        };
         let request = ReviewRequest {
-            target: RequestTarget::Space { space },
+            target,
             agent: self.agent,
             model: self.model,
             fresh: false,
@@ -54,6 +77,20 @@ impl Method for Request {
         };
         reviews::request_review(request).send(&context.daemon).await
     }
+}
+
+/// The review of the PR `text` names, read where [`current::pr_place`]
+/// decides; an issue or CI run fails with `invalid_target`.
+async fn pr_target<D: Daemon>(
+    context: &Context<D>,
+    text: &str,
+    repository: Option<String>,
+) -> anyhow::Result<RequestTarget> {
+    let (LinkKind::Pr, item) = current::item_input(context, text).await? else {
+        return Err(current::invalid(format!("{text} names no PR to review")));
+    };
+    let context = current::pr_place(context, repository, &item).await?;
+    Ok(RequestTarget::Pr { context, item })
 }
 
 /// Submit the caller's pending review of the workspace `space` names with

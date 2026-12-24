@@ -129,3 +129,52 @@ pub(crate) async fn repository_selector<D: Daemon>(
     };
     Ok(repository::Selector::Id(id))
 }
+
+/// Where a request reads the PR `item` of the registered repository
+/// `repository` names, else of the one its URL names: from the caller's own
+/// space where that space works in the repository, else from the
+/// repository's checkout, as the CLI decides. A PR the client names by its
+/// number alone is read where the client runs. A PR of no registered
+/// repository fails with `invalid_target`.
+pub(crate) async fn pr_place<D: Daemon>(
+    context: &Context<D>,
+    repository: Option<String>,
+    item: &ItemInput,
+) -> anyhow::Result<ItemContext> {
+    let origins = shoal_git::origins();
+    let checkout = match (repository, item) {
+        (Some(named), _) => match registered(context, &named, &origins).await? {
+            Some((checkout, _)) => checkout,
+            None => return Err(unregistered(&named)),
+        },
+        (None, ItemInput::Url(url)) => {
+            let repos = repositories::list(&context.daemon).await?;
+            match repository::registered_for_item(&repos, url, &origins).await? {
+                Some(checkout) => checkout.clone(),
+                None => return Err(unregistered(&url.to_string())),
+            }
+        }
+        (None, ItemInput::Number(_)) => {
+            let place = unnamed_place(context, Some(item), &origins).await?;
+            return place.ok_or_else(|| {
+                invalid("the client runs in no repository; name the PR's repository".to_owned())
+            });
+        }
+    };
+    let own = match super::here(context).await? {
+        Some(space) => spaces::present_space(&context.daemon, &space, Question::Control).await?,
+        None => None,
+    };
+    Ok(match own {
+        Some(own) if own.repository_id() == Some(&checkout.id) => {
+            ItemContext::space(SpaceSelector::id(&own.id))
+        }
+        _ => ItemContext::Checkout(checkout.id),
+    })
+}
+
+fn unregistered(named: &str) -> anyhow::Error {
+    invalid(format!(
+        "{named} is in no registered repository; register it with `shoal repo add`"
+    ))
+}
