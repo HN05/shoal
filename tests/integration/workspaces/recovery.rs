@@ -1060,22 +1060,30 @@ fn manual_removal_stops_recorded_orphans_before_releasing_resources() {
 #[test]
 fn reconcile_all_reports_each_workspace_independently() {
     let fixture = Fixture::new();
-    fixture.add("healthy");
+    let healthy = fixture.add("healthy");
     let missing = fixture.add("missing");
     fs::remove_dir_all(missing["path"].as_str().unwrap()).unwrap();
     let reports = recovery_report(&fixture, &["--all", "--repair"]);
     let log = fixture.run(&["--json", "log", missing["id"].as_str().unwrap()]);
     let log = String::from_utf8_lossy(&log.stdout);
-    assert_eq!(reports.as_array().unwrap().len(), 2, "{reports}");
-    assert_eq!(reports[0]["workspace"]["name"], "healthy", "{reports}");
-    assert_eq!(reports[0]["workspace"]["state"], "ready", "{reports}");
-    // The daemon's deleted-worktree cleanup may begin removing the workspace
-    // first, which the repair then reports instead of failing it.
-    let issues = reports[1]["issues"].to_string();
-    let failed = reports[1]["workspace"]["state"] == "failed";
+    let reports = reports.as_array().unwrap();
+    let report = |id: &Value| (reports.iter()).find(|report| report["workspace"]["id"] == *id);
+    let healthy = report(&healthy["id"]).unwrap_or_else(|| panic!("{reports:?}"));
+    assert_eq!(healthy["workspace"]["state"], "ready", "{reports:?}");
+    // The daemon's deleted-worktree cleanup may remove the workspace first.
+    // The repair then reports that removal instead of failing the workspace,
+    // or no longer lists it.
+    let Some(missing_report) = report(&missing["id"]) else {
+        assert_eq!(reports.len(), 1, "{reports:?}\n{log}");
+        let status = fixture.run(&["status", missing["id"].as_str().unwrap()]);
+        assert!(names_a_removal(&printed(&status).to_string()), "{log}");
+        return;
+    };
+    assert_eq!(reports.len(), 2, "{reports:?}\n{log}");
+    let failed = missing_report["workspace"]["state"] == "failed";
     assert!(
-        failed || issues.contains("being removed"),
-        "{reports}\n{log}"
+        failed || names_a_removal(&missing_report["issues"].to_string()),
+        "{reports:?}\n{log}"
     );
 }
 

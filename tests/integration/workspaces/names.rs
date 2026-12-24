@@ -401,10 +401,7 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     let removal = fixture.run(&["rm", "--wait", id]);
     if !removal.status.success() {
         let refused = printed(&removal).to_string();
-        assert!(
-            refused.contains("already being removed") || refused.contains("was removed"),
-            "{refused}"
-        );
+        assert!(names_a_removal(&refused), "{refused}");
     }
     crate::support::wait::wait_until("the workspace's removal", || {
         !fixture

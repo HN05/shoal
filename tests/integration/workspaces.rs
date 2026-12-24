@@ -57,8 +57,9 @@ use support::{
 use fixture::{
     AGENT_RUNNING, Fixture, READABLE_SLEEP, SLEEPING_AGENT, UNLIMITED_AGENTS, agent_running, ask,
     commit_file, commit_resource_config, executions, install_fake_agents, lines,
-    link_runner_program, process_running, restored_names, scoped_command, scoped_hook, sessions,
-    set_repository_toml, upstream_remote, wait_for_agent, wait_registered_execution,
+    link_runner_program, names_a_removal, process_running, restored_names, scoped_command,
+    scoped_hook, sessions, set_repository_toml, upstream_remote, wait_for_agent,
+    wait_registered_execution,
 };
 use launch::Launch;
 use serde_json::Value;

@@ -25,6 +25,14 @@ pub(crate) const UNSETTLED: &str = "alerts.settle_seconds = 0\n";
 /// they serve.
 pub(crate) const FORGEJO_HOST: &str = "machine.forges.\"forge.example\".type = \"forgejo\"\n";
 
+/// Whether `message` says that another removal of the space, such as the
+/// daemon's deleted-worktree cleanup, is under way or has finished.
+pub(crate) fn names_a_removal(message: &str) -> bool {
+    ["being removed", "was removed", "no longer exists"]
+        .iter()
+        .any(|removal| message.contains(removal))
+}
+
 /// A long-running command whose environment stays readable once launchd adopts
 /// it. macOS hides an orphaned `sleep`'s environment, which fails concurrent
 /// tests' setup verification.
@@ -214,11 +222,7 @@ impl Fixture {
             return;
         }
         let refusal = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            refusal.contains("already being removed"),
-            "{}",
-            printed(&output)
-        );
+        assert!(names_a_removal(&refusal), "{}", printed(&output));
         wait_until("the daemon's removal", || {
             !self.run(&["status", &id]).status.success()
         });
