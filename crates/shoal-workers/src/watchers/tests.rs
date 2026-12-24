@@ -497,3 +497,13 @@ async fn a_forgotten_record_of_a_place_the_daemon_closes_closes_nothing_more() {
         assert!(host.closed().is_empty());
     }
 }
+
+#[test]
+fn watchers_spread_their_looks_over_an_interval() {
+    let waits: Vec<_> = looks().take(100).collect();
+    assert!(
+        (waits.iter()).all(|wait| (LOOK_INTERVAL..LOOK_INTERVAL * 2).contains(wait)),
+        "{waits:?}"
+    );
+    assert!(waits.iter().any(|wait| *wait != waits[0]), "{waits:?}");
+}

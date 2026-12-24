@@ -249,6 +249,7 @@ where
     F: Future<Output = Result<Option<Lifecycle>>>,
     R: Future<Output = Option<AtRemoval>>,
 {
+    let mut next_look = looks();
     while watching() {
         let at_removal = at_removal().await;
         let lifecycle = match lifecycle().await? {
@@ -271,9 +272,24 @@ where
             }
             break;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(next_look.next().unwrap_or(LOOK_INTERVAL)).await;
     }
     Ok(())
+}
+
+/// The shortest wait between a watcher's looks, which it lengthens by up to
+/// as much again at random. A machine runs a watcher for each agent's place,
+/// and the daemon starts them together, so without the spread they would ask
+/// the daemon at the same moments.
+const LOOK_INTERVAL: Duration = Duration::from_secs(2);
+
+fn looks() -> impl Iterator<Item = Duration> {
+    use backon::BackoffBuilder as _;
+    backon::ConstantBuilder::new()
+        .with_delay(LOOK_INTERVAL)
+        .with_jitter()
+        .without_max_times()
+        .build()
 }
 
 /// How long a watcher waits for a daemon to own its state directory again

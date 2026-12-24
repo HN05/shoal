@@ -269,6 +269,9 @@ Protect operations that would close their own terminal before finishing.
 A close must spare neighboring panes, even when the host would normally
 close a whole tab.
 
+A watcher looks every two to four seconds, at random. A machine runs one
+for each agent's place, so in step they would flood the daemon.
+
 Record the watcher process, origin and any completion it should ignore
 so the daemon can replace a dead watcher. After a protocol mismatch,
 restart through the installation path to pick up the upgrade. Give up
