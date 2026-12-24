@@ -1,6 +1,8 @@
 //! Carries out the decision's step on the forge. Each push expects every ref
 //! it changes as the snapshot read it, so a step decided on an older snapshot
 //! changes nothing, and the next round reads the forge again.
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use shoal_daemon_base::log;
 use shoal_forge::{
@@ -9,7 +11,8 @@ use shoal_forge::{
     items::{action::ActionRequests, merging::MergeRequests},
 };
 use shoal_forge_types::{
-    ci::JobState,
+    capability::Capability,
+    ci::{JobState, job_failure::JobFailure},
     items::{
         action::{Action, Edit},
         item::Current,
@@ -28,6 +31,10 @@ use crate::merge_queue::{
     snapshot::TipRecord,
     step::{Batch, Removal, Step},
 };
+
+/// How long the queue waits for a failed candidate's log before it takes
+/// the PR out without the log's failing step and tests.
+const LOG_READ: Duration = Duration::from_secs(20);
 
 /// What the forge did with a step.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,10 +108,35 @@ impl Round<'_> {
             self.settings.checks.contains(&check.name)
                 && matches!(check.state, JobState::Failed | JobState::Cancelled)
         })?;
+        let failure = self.job_failure(candidate, &failed.name).await;
         Some(FailedCheck {
             name: failed.name,
             target: failed.target,
+            failure,
         })
+    }
+
+    /// How the check `name` failed on `candidate`, as its job's log says.
+    /// A log that cannot be read within [`LOG_READ`] names nothing, so that
+    /// the label comes off without it.
+    async fn job_failure(&self, candidate: &CommitId, name: &str) -> Option<JobFailure> {
+        if !self.forge.supports(Capability::ReadJobLogs) {
+            return None;
+        }
+        let read = self
+            .forge
+            .failed_commit_check_log(self.account, candidate, name);
+        match tokio::time::timeout(LOG_READ, read).await {
+            Ok(Ok(log)) => Some(log.failure),
+            Ok(Err(error)) => {
+                log!("merge queue: the log of {name} on {candidate}: {error:#}");
+                None
+            }
+            Err(_) => {
+                log!("merge queue: the log of {name} on {candidate} took too long");
+                None
+            }
+        }
     }
 
     async fn push_batch(&self, batch: &Batch, observed: &Observed) -> Result<Taken> {

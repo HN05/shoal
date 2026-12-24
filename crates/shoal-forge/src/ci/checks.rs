@@ -45,6 +45,11 @@ pub(crate) trait Checks: Supports {
 
     fn locate_job(&self, repo: &ForgeRepo, target: &str) -> Option<Location>;
 
+    /// The link a reader follows to a check's `target`.
+    fn check_link(&self, _repo: &ForgeRepo, target: &str) -> String {
+        target.into()
+    }
+
     fn short_check_names(&self, _name: &str) -> Vec<String> {
         Vec::new()
     }
@@ -210,7 +215,7 @@ impl ForgeRepo {
             .map(|(name, state, target)| CommitCheck {
                 name,
                 state,
-                target,
+                target: self.kind().check_link(self, &target),
             })
             .collect())
     }

@@ -244,7 +244,7 @@ pub(crate) fn job_ending(log: &str) -> JobEnding {
 }
 
 /// Forgejo links a job by its path on the host.
-fn job_url(repo: &ForgeRepo, target: &str) -> String {
+pub(crate) fn job_url(repo: &ForgeRepo, target: &str) -> String {
     if target.starts_with('/') {
         format!("{}://{}{target}", repo.web_scheme(), repo.host)
     } else {

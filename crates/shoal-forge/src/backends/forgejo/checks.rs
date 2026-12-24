@@ -35,6 +35,10 @@ impl Checks for Forgejo {
         })
     }
 
+    fn check_link(&self, repo: &ForgeRepo, target: &str) -> String {
+        actions::job_url(repo, target)
+    }
+
     fn short_check_names(&self, name: &str) -> Vec<String> {
         actions::short_check_names(name)
     }

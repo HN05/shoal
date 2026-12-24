@@ -1,8 +1,16 @@
 //! What the queue says on a PR it takes out.
+use shoal_forge_types::ci::job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES};
 use shoal_git::candidate::Unreplayable;
 use shoal_refs::{BranchName, CommitId};
 
 use crate::merge_queue::step::Removal;
+
+/// Ends every comment the queue writes, so that the machine of the PR's
+/// space can tell it, together with its author, from anyone else's.
+pub const MARKER: &str = "<!-- shoal:merge-queue -->";
+
+/// The failed tests a comment names; it counts the others.
+const NAMED_TESTS: usize = 5;
 
 /// The failed gating check of a candidate, for the comment on the PR at
 /// fault.
@@ -11,6 +19,8 @@ pub struct FailedCheck {
     pub name: String,
     /// The check's link, such as its run's page.
     pub target: String,
+    /// How its job failed, where its log could be read.
+    pub failure: Option<JobFailure>,
 }
 
 pub struct Queue<'a> {
@@ -48,18 +58,24 @@ pub fn removal_comment(
         } => format!("it shares no history with `{default}`, so a squash cannot replay it"),
         Removal::CandidateFailed { candidate } => candidate_failed(default, candidate, failed),
         Removal::EarlierHeadLanded { commit } => {
-            return format!(
+            return marked(format!(
                 "The merge queue landed this PR's earlier head on `{default}` as {commit}, and its \
                  head moved since, so the queue removed the `{label}` label. Open a new PR for the \
                  commits after it."
-            );
+            ));
         }
     };
     let again = match reason {
         Removal::Closed => String::new(),
         _ => format!(" {again}"),
     };
-    format!("The merge queue removed the `{label}` label: {why}.{again}")
+    marked(format!(
+        "The merge queue removed the `{label}` label: {why}.{again}"
+    ))
+}
+
+fn marked(text: String) -> String {
+    format!("{text}\n\n{MARKER}")
 }
 
 fn candidate_failed(
@@ -68,10 +84,61 @@ fn candidate_failed(
     failed: Option<&FailedCheck>,
 ) -> String {
     let check = match failed {
-        Some(failed) => format!("the check {} ({})", failed.name, failed.target),
+        Some(failed) => {
+            let how = (failed.failure.as_ref()).map_or_else(String::new, failure_clauses);
+            format!("the check {} ({}){how}", code(&failed.name), failed.target)
+        }
         None => "a gating check".to_owned(),
     };
     format!("this PR on `{default}` alone, as candidate {candidate}, failed {check}")
+}
+
+/// The failed step, why the job ended where its log does not say, and the
+/// failed tests, each after a semicolon.
+fn failure_clauses(failure: &JobFailure) -> String {
+    let mut clauses = Vec::new();
+    if let Some(step) = &failure.step {
+        clauses.push(format!("failed step: {}", code(step)));
+    }
+    clauses.extend((failure.ending.and_then(JobEnding::explanation)).map(str::to_owned));
+    let tests = &failure.failed_tests;
+    let mut named: Vec<String> = (tests.names.iter().take(NAMED_TESTS))
+        .map(|name| code(name))
+        .collect();
+    let rest = tests.names.len() - named.len() + tests.unlisted;
+    if rest > 0 {
+        named.push(format!("{rest} more"));
+    }
+    if !named.is_empty() {
+        clauses.push(format!("failed tests: {}", named.join(", ")));
+    }
+    (clauses.iter())
+        .map(|clause| format!("; {clause}"))
+        .collect()
+}
+
+/// `text` from a log as a code span on one line, so that it can neither
+/// mention anyone nor change the comment's Markdown.
+fn code(text: &str) -> String {
+    let text = shoal_text::cut_bytes(text.to_owned(), TEST_NAME_BYTES);
+    let line: String = (text.chars())
+        .map(|character| match character.is_control() {
+            true => ' ',
+            false => character,
+        })
+        .collect();
+    let mut longest = 0;
+    let mut run = 0;
+    for character in line.chars() {
+        run = if character == '`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let fence = "`".repeat(longest + 1);
+    let pad = match line.starts_with('`') || line.ends_with('`') || line.trim().is_empty() {
+        true => " ",
+        false => "",
+    };
+    format!("{fence}{pad}{line}{pad}{fence}")
 }
 
 #[cfg(test)]

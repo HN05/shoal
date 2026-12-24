@@ -1,3 +1,4 @@
+use shoal_forge_types::ci::job_failure::FailedTests;
 use shoal_git::candidate::Unreplayable;
 
 use super::*;
@@ -13,17 +14,101 @@ fn comment(reason: Removal, failed: Option<&FailedCheck>) -> String {
 
 #[test]
 fn a_failed_candidate_names_the_check_and_its_run() {
-    let failed = FailedCheck {
-        name: "ci / rust".into(),
-        target: "https://forge.example/o/r/actions/runs/9".into(),
-    };
+    let failed = failed_check(None);
     let candidate = CommitId::from("c".repeat(40));
     let text = comment(Removal::CandidateFailed { candidate }, Some(&failed));
     assert!(
-        text.contains("ci / rust (https://forge.example/o/r/actions/runs/9)"),
+        text.contains("`ci / rust` (https://forge.example/o/r/actions/runs/9).")
+            && text.contains("again"),
         "{text}"
     );
-    assert!(text.contains("again"), "{text}");
+}
+
+fn failed_check(failure: Option<JobFailure>) -> FailedCheck {
+    FailedCheck {
+        name: "ci / rust".into(),
+        target: "https://forge.example/o/r/actions/runs/9".into(),
+        failure,
+    }
+}
+
+fn candidate_failed(failure: JobFailure) -> String {
+    let candidate = CommitId::from("c".repeat(40));
+    let failed = failed_check(Some(failure));
+    comment(Removal::CandidateFailed { candidate }, Some(&failed))
+}
+
+#[test]
+fn a_failed_candidate_names_its_failed_step_and_tests() {
+    let text = candidate_failed(JobFailure {
+        step: Some("Test".into()),
+        ending: None,
+        failed_tests: FailedTests {
+            names: vec!["queue::lands".into(), "queue::waits".into()],
+            unlisted: 0,
+        },
+    });
+
+    assert!(
+        text.contains(
+            "(https://forge.example/o/r/actions/runs/9); failed step: `Test`; failed tests: \
+             `queue::lands`, `queue::waits`."
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_comment_names_five_failed_tests_and_counts_the_rest() {
+    let names = (1..=7).map(|test| format!("t{test}")).collect();
+    let text = candidate_failed(JobFailure {
+        step: None,
+        ending: None,
+        failed_tests: FailedTests { names, unlisted: 3 },
+    });
+
+    assert!(
+        text.contains("failed tests: `t1`, `t2`, `t3`, `t4`, `t5`, 5 more."),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_job_the_runner_cut_off_says_why_it_ended() {
+    let text = candidate_failed(JobFailure {
+        step: Some("Test".into()),
+        ending: Some(JobEnding::CutOff),
+        failed_tests: FailedTests::default(),
+    });
+    let why = JobEnding::CutOff.explanation().unwrap();
+
+    assert!(
+        text.contains(&format!("failed step: `Test`; {why}.")),
+        "{text}"
+    );
+}
+
+#[test]
+fn names_from_a_log_mention_no_one_and_keep_the_markdown() {
+    assert_eq!(code("@team"), "`@team`");
+    assert_eq!(code("a`b"), "``a`b``");
+    assert_eq!(code("`edge`"), "`` `edge` ``");
+    assert_eq!(code("two\nlines"), "`two lines`");
+    assert_eq!(code(""), "`  `");
+}
+
+#[test]
+fn every_comment_of_the_queue_ends_with_its_marker() {
+    for reason in [
+        Removal::Closed,
+        Removal::Draft,
+        Removal::EarlierHeadLanded {
+            commit: CommitId::from("d".repeat(40)),
+        },
+    ] {
+        let text = comment(reason, None);
+        assert!(text.ends_with(&format!("\n\n{MARKER}")), "{text}");
+    }
 }
 
 #[test]
@@ -59,7 +144,7 @@ fn a_parentless_commit_is_named() {
         format!(
             "The merge queue removed the `merge` label: a rebase cannot replay its commit \
              {commit}, which has no parent. Add the `merge` label again to queue it once that \
-             is fixed."
+             is fixed.\n\n{MARKER}"
         )
     );
 }
@@ -74,7 +159,10 @@ fn a_pr_without_shared_history_is_told_so() {
     );
     assert_eq!(
         text,
-        "The merge queue removed the `merge` label: it shares no history with `main`, so a \
-         squash cannot replay it. Add the `merge` label again to queue it once that is fixed."
+        format!(
+            "The merge queue removed the `merge` label: it shares no history with `main`, so \
+             a squash cannot replay it. Add the `merge` label again to queue it once that is \
+             fixed.\n\n{MARKER}"
+        )
     );
 }

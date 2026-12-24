@@ -241,8 +241,12 @@ the merge review `shoal merge` requires covers its head, and the default
 branch, queue branch, record and PR heads in one fetch.
 
 Act with the user's login for every push, mark, label and comment. A PR
-that leaves the queue gets one comment naming the reason, and for a failed
-candidate the check and its run. Comment before removing the label, so a
+that leaves the queue gets one comment naming the reason, and for a
+failed candidate the check and its run, with the failing step and up to
+five failed tests where the job's log names them. Names from a log go in
+code spans, so they mention no one and keep the comment's Markdown. A
+log the forge does not serve within 20 seconds names nothing, and the
+label comes off without it. Comment before removing the label, so a
 crash repeats the comment rather than drop it. Run no queue on a forge
 that cannot mark a PR merged or tell who added a label at which head;
 tell the user once why. A machine without the user's login leaves the
