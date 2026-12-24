@@ -416,6 +416,8 @@ impl Hub {
         task: &PooledTask,
         error: &anyhow::Error,
     ) -> Result<()> {
+        let space = &task.space;
+        log!("hub: the pooled start of space {space} this machine won failed: {error:#}");
         self.tell_start_failed(daemon, task, error).await?;
         self.confirm_task(daemon, &task.space, false).await?;
         self.forget_claim(&task.space).await
