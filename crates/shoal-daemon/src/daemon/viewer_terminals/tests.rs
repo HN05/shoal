@@ -77,27 +77,48 @@ async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<(
     let pastes = Pastes::from_space(manager.clone(), viewed.id.clone());
     let mut input = ViewerInput::start(terminal.pty.clone(), relayed.into_split().0, pastes);
     let mut keys = FramedWrite::new(viewer, AttachCodec::<ToSession>::default());
-    let mut shown = String::new();
-    let mut show_until = async |shows: &dyn Fn(&str) -> bool| -> Result<()> {
+    // The terminal echoes the keys once `cat` reads them, while a notice
+    // reaches the screen at once, so the two are told apart.
+    let mut shown = Shown::default();
+    let mut show_until = async |shows: &dyn Fn(&Shown) -> bool| -> Result<()> {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
         while !shows(&shown) {
             let next = tokio::time::timeout_at(deadline, terminal.next(&mut input)).await;
             match next.map_err(|_| anyhow::anyhow!("shown so far: {shown:?}"))?? {
-                Some(Step::Show(FromSession::Screen(bytes))) => {
-                    shown.push_str(&String::from_utf8_lossy(&bytes));
-                }
+                Some(Step::Show(FromSession::Screen(bytes))) => shown.add(&bytes),
                 step => anyhow::bail!("shown {shown:?}, then another step: {}", step.is_some()),
             }
         }
         Ok(())
     };
-    show_until(&|shown| shown.contains("raw")).await?;
+    show_until(&|shown| shown.echoed.contains("raw")).await?;
     keys.send(ToSession::PasteFile(file.id)).await?;
     keys.send(ToSession::Keys(b"<after>".to_vec())).await?;
     keys.send(ToSession::PasteFile(file.id + 1)).await?;
     let path = file.path().unwrap().display().to_string();
     let expected = format!("\x1b[200~{path}\x1b[201~<after>");
-    show_until(&|shown| shown.contains(&expected) && shown.contains("not typed")).await?;
+    show_until(&|shown| shown.echoed.contains(&expected) && !shown.notices.is_empty()).await?;
+    let missing = format!("has no attached file {}", file.id + 1);
+    assert!(shown.notices[0].contains(&missing), "{shown:?}");
     input.stop().await;
     Ok(())
+}
+
+/// What a viewer's terminal showed: the terminal's own output, and apart
+/// from it the notices about pasted files.
+#[derive(Debug, Default)]
+struct Shown {
+    echoed: String,
+    notices: Vec<String>,
+}
+
+impl Shown {
+    fn add(&mut self, screen: &[u8]) {
+        let screen = String::from_utf8_lossy(screen);
+        if screen.starts_with(pasting::NOT_TYPED) {
+            self.notices.push(screen.into_owned());
+        } else {
+            self.echoed.push_str(&screen);
+        }
+    }
 }
