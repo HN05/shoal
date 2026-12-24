@@ -1,17 +1,10 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
-use shoal_client::{
-    approvals,
-    connection::Daemon,
-    operations::{Followed, Following},
-};
+use shoal_client::{approvals, connection::Daemon};
 use shoal_protocol::{
-    approvals::{ApprovalRequest, DecisionStatus, Duplicate, ProposalDecision, Undecided},
+    approvals::{ApprovalRequest, DecisionStatus, Duplicate, ProposalDecision},
     forge::conventions::labels::change::LabelColor,
-    protocol::{
-        ErrorCode, RemoteError,
-        operations::{Ended, Failure, OperationRef},
-    },
+    protocol::{ErrorCode, operations::OperationRef},
     space_names::SpaceSelector,
 };
 
@@ -20,6 +13,7 @@ use super::selectors::ApprovalSelector;
 use crate::{
     current,
     declaration::{Declaration, Effect, Method},
+    operations,
     session::Context,
 };
 
@@ -184,27 +178,9 @@ async fn settled(
         return Ok(request);
     }
     let operation = OperationRef::in_space(operation, SpaceSelector::id(&request.space_id));
-    let mut following = Following::open(daemon, operation, 0).await?;
-    loop {
-        match following.next().await? {
-            Followed::Event(_) => {}
-            Followed::Ended(Ended::Succeeded(outcome)) => {
-                return Ok(*Box::<ApprovalRequest>::try_from(*outcome)?);
-            }
-            Followed::Ended(Ended::Failed(failure)) => return Err(failed(failure)),
-        }
-    }
-}
-
-fn failed(failure: Failure) -> anyhow::Error {
-    match failure {
-        Failure::Refused { code, message } => RemoteError { code, message }.into(),
-        Failure::Approval { request } => Undecided(request).into(),
-        failure => anyhow::anyhow!(
-            "{}",
-            failure.message().unwrap_or("the approved operation failed")
-        ),
-    }
+    operations::ended::<Box<ApprovalRequest>>(daemon, operation)
+        .await
+        .map(|request| *request)
 }
 
 /// Pass a request the caller would decide to the next party above that may
