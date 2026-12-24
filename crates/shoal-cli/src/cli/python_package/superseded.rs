@@ -122,6 +122,12 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["release", "resource"], &["shoal/leases/release_resource"]),
     (&["release", "secret"], &["shoal/leases/release_secret"]),
     (&["release", "sim"], &["shoal/leases/release_simulator"]),
+    (&["repo", "add"], &["shoal/repositories/add"]),
+    (&["repo", "ls"], &["shoal/repositories/list"]),
+    (&["repo", "rename"], &["shoal/repositories/rename"]),
+    (&["repo", "share"], &["shoal/repositories/share"]),
+    (&["repo", "sync"], &["shoal/repositories/sync"]),
+    (&["repo", "unshare"], &["shoal/repositories/unshare"]),
     (&["review", "cancel"], &["shoal/reviews/cancel"]),
     (
         &["review", "ls"],

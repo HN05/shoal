@@ -473,6 +473,10 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.demo.screen("tui", lines=20)` | `shoal.rpc.demos.screen("tui", lines=20)` |
 | `shoal.demo.send("tui", "q")` | `shoal.rpc.demos.send_keys("tui", keys="q")` |
 | `shoal.demo.stop("web")` | `shoal.rpc.demos.stop(name="web")` |
+| `shoal.repo.ls()` | `shoal.rpc.repositories.list().entries` |
+| `shoal.repo.add(url, name="web")` | `shoal.rpc.repositories.add(url, name="web")` |
+| `shoal.repo.rename("r3", "web")` | `shoal.rpc.repositories.rename(name="web", repository="r3")` |
+| `shoal.repo.share("r3")`, and `unshare` and `sync` alike | `shoal.rpc.repositories.share(repository="r3")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

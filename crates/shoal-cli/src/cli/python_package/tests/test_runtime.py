@@ -97,9 +97,9 @@ class Calls(unittest.TestCase):
         self.assertEqual(self.argv(), ["branch", "ls", "--pr=12", "--repo=r3", "--json"])
 
     def test_positionals_follow_a_separator(self):
-        self.prints(json.dumps(sample("output/repo/rename")))
-        _runtime.call("repo rename", [], ["-r3", None])
-        self.assertEqual(self.argv(), ["repo", "rename", "--json", "--", "-r3"])
+        self.prints(json.dumps(sample("output/branch/rename")))
+        _runtime.call("branch rename", [], ["-next", None])
+        self.assertEqual(self.argv(), ["branch", "rename", "--json", "--", "-next"])
 
     def test_trailing_values_follow_the_positionals(self):
         self.prints(json.dumps(sample("output/run")))
@@ -144,7 +144,7 @@ class Calls(unittest.TestCase):
 
     def test_a_positional_after_a_missing_one_is_refused(self):
         with self.assertRaises(TypeError):
-            _runtime.call("repo rename", [], [None, "x"])
+            _runtime.call("branch rename", [], [None, "x"])
 
     def test_a_missing_positional_may_come_first_where_the_command_allows(self):
         self.prints(json.dumps(sample("output/branch/rename")))
