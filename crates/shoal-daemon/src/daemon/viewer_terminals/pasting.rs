@@ -12,6 +12,9 @@ use crate::daemon::Manager;
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
+/// How the notice of a file that was not pasted begins.
+pub(super) const NOT_TYPED: &str = "\r\nshoal: the pasted file was not typed: ";
+
 /// The punctuation a shell takes as part of a word.
 const PLAIN: &[u8] = b"/._-+,:@%=";
 
@@ -64,7 +67,7 @@ fn pasted(file: Result<AttachedFile>) -> Pasted {
             Pasted::Typed([PASTE_START, &path, PASTE_END].concat())
         }
         Err(error) => {
-            let line = format!("\r\nshoal: the pasted file was not typed: {error:#}\r\n");
+            let line = format!("{NOT_TYPED}{error:#}\r\n");
             Pasted::Notice(line.into_bytes())
         }
     }
