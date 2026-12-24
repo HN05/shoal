@@ -2427,7 +2427,7 @@ pub(super) async fn refresh_waiting_jobs(manager: &Manager) {
 
 /// The job entries admission admitted.
 pub(super) async fn admitted_jobs(manager: &Manager) -> Vec<QueueEntry> {
-    manager.runner.admitted_jobs(manager).await.unwrap()
+    manager.runner.admitted_jobs(manager).unwrap()
 }
 
 /// Queue the forge's waiting jobs and dispatch the queue, which must

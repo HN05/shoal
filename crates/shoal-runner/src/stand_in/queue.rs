@@ -18,6 +18,10 @@ impl Queue for Recorded {
         Absent.queue_entries()
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        Absent.job_entries()
+    }
+
     fn live_queue_entries(&self) -> BoxFuture<'_, Result<HashSet<QueueEntryId>>> {
         let queue = self.queue.lock().unwrap().clone();
         Box::pin(async move { Ok(queue) })

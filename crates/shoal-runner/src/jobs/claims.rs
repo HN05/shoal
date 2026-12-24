@@ -24,7 +24,7 @@ use shoal_protocol::{
     env,
     model::{QueueEntry, QueuedJob, Workspace},
     paths::MAX_SOCKET_PATH_LEN,
-    state::{QueueKind, QueueState},
+    state::QueueState,
 };
 
 use super::backend::{Backend, Reach, job_backend};
@@ -90,11 +90,10 @@ impl ClaimedSpace {
 }
 
 impl Runner {
-    pub async fn admitted_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
-        Ok((daemon.queue().queue_entries().await?)
-            .into_iter()
-            .filter(|entry| entry.kind == QueueKind::Job && entry.state == QueueState::Starting)
-            .collect())
+    pub fn admitted_jobs(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
+        let mut entries = daemon.queue().job_entries()?;
+        entries.retain(|entry| entry.state == QueueState::Starting);
+        Ok(entries)
     }
 
     /// A job that cannot start is passed over, which the user hears about.

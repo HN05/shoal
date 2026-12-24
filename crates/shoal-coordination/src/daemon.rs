@@ -165,6 +165,9 @@ pub trait Messages: Send + Sync {
 pub trait Queue: Send + Sync {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>>;
 
+    /// Those of CI jobs, without their rank, position, wait and estimate.
+    fn job_entries(&self) -> Result<Vec<QueueEntry>>;
+
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>>;
 
     fn launch_parents(&self, entries: &[QueueEntry]) -> HashMap<QueueEntryId, SpaceId>;

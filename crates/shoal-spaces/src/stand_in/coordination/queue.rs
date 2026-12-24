@@ -14,6 +14,10 @@ impl shoal_coordination::daemon::Queue for Empty {
         Box::pin(async { Ok(Default::default()) })
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        Ok(Vec::new())
+    }
+
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Default::default()) })
     }

@@ -43,6 +43,38 @@ async fn attaching_a_starting_launch_settles_its_workspace() -> anyhow::Result<(
     Ok(())
 }
 
+#[tokio::test]
+async fn the_job_entries_are_those_of_ci_jobs_alone() -> anyhow::Result<()> {
+    use crate::queue::store::seeds;
+    use shoal_store::agent_queue::EntryState;
+    let f = Fixture::new().await;
+    let task = f.workspace("task").await;
+    let served = f.workspace("served").await;
+    let launch = seeds::QueueEntry::new("launch", QueueKind::Launch, EntryState::Queued);
+    let mut job = seeds::QueueEntry::new("job", QueueKind::Job, EntryState::Starting);
+    job.space = Some(task.id.clone());
+    job.job = Some(serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1", "commit": "abc",
+            "trigger": "other"},
+        "space_ids": [&served.id],
+    }))?);
+    (f.agents.store)
+        .write(move |tx| {
+            seeds::queue_entry(tx, &launch)?;
+            seeds::queue_entry(tx, &job)
+        })
+        .await?;
+    let entries = f.agents.job_entries()?;
+    let [entry] = entries.as_slice() else {
+        panic!("one job is queued: {entries:?}");
+    };
+    assert_eq!(entry.space(), Some(&task.id));
+    let job = entry.job.as_ref().expect("the entry's job");
+    assert_eq!(job.space_ids, [served.id]);
+    Ok(())
+}
+
 /// A waiting entry of `kind` in the space `space` that waits as `wait` says.
 fn waiting(id: &str, kind: &str, space: &str, wait: &str) -> crate::model::QueueEntry {
     serde_json::from_value(serde_json::json!({

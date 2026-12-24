@@ -300,6 +300,10 @@ impl Queue for Manager {
         Box::pin(self.agents.queue_entries(self))
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        self.agents.job_entries()
+    }
+
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(self.agents.running_builds(self))
     }

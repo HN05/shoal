@@ -14,6 +14,10 @@ impl Queue for Recorded {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        Ok(Vec::new())
+    }
+
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<RunningBuild>>> {
         Box::pin(async { Ok(Vec::new()) })
     }

@@ -283,6 +283,13 @@ pub fn entries(state: &State) -> Vec<Entry<'_>> {
     joined_all(state, shoal_store::agent_queue::all(state))
 }
 
+/// The entries of CI jobs, in the order they joined the queue.
+pub fn jobs(state: &State) -> Vec<Entry<'_>> {
+    let mut rows = shoal_store::agent_queue::all(state);
+    rows.retain(|row| row.kind() == QueueKind::Job);
+    joined_all(state, rows)
+}
+
 /// The entries that start in `space`, in the order they joined the queue.
 pub fn of_space<'s>(state: &'s State, space: &SpaceId) -> Vec<Entry<'s>> {
     joined_all(state, shoal_store::agent_queue::of_space(state, space))

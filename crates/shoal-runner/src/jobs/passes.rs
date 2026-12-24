@@ -64,7 +64,7 @@ async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
 
 /// A daemon update waits for each claim's task.
 async fn claim_admitted_jobs(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
-    for entry in runner.admitted_jobs(&**daemon).await? {
+    for entry in runner.admitted_jobs(&**daemon)? {
         let Some(claiming) = runner.begin_claim(&entry.id).await? else {
             continue;
         };

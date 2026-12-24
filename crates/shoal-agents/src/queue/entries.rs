@@ -289,6 +289,13 @@ impl Agents {
         Ok(entries)
     }
 
+    /// The entries of CI jobs as they are recorded, without what only
+    /// ranking the queue tells: their rank, position, wait and estimate.
+    pub fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        let state = self.store.state();
+        (record::jobs(&state).into_iter()).map(entry).collect()
+    }
+
     /// The waiting launch or restore of the agent of the space `id`, as
     /// the queue lists it.
     pub async fn agent_queue_entry(

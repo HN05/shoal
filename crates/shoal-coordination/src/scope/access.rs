@@ -247,7 +247,7 @@ impl Coordination {
         let reach = self.reach(daemon, caller, need).await?;
         let mut spaces = daemon.spaces().spaces_within(None).await?;
         if !reach.every_space() {
-            let jobs = job_spaces(daemon, |run| reach.takes(run)).await?;
+            let jobs = job_spaces(daemon, |run| reach.takes(run))?;
             spaces.retain(|space| reach.takes(&space.id) || jobs.contains(&space.id));
         }
         own_subtree_first(&mut spaces, &caller.space_id);
@@ -269,7 +269,7 @@ impl Coordination {
             .filter(|id| reach.takes(id))
             .cloned()
             .collect();
-        let jobs = job_spaces(daemon, |run| ids.contains(run)).await?;
+        let jobs = job_spaces(daemon, |run| ids.contains(run))?;
         ids.extend(jobs);
         Ok(Some(ids))
     }
@@ -462,8 +462,8 @@ impl Coordination {
 
 /// The task spaces themselves sit below the system space, which no scope
 /// reaches.
-async fn job_spaces(daemon: &dyn Daemon, seen: impl Fn(&SpaceId) -> bool) -> Result<Vec<SpaceId>> {
-    let entries = daemon.queue().queue_entries().await?.into_iter();
+fn job_spaces(daemon: &dyn Daemon, seen: impl Fn(&SpaceId) -> bool) -> Result<Vec<SpaceId>> {
+    let entries = daemon.queue().job_entries()?.into_iter();
     Ok(entries
         .filter(|entry| (entry.job.iter().flat_map(|job| &job.space_ids)).any(&seen))
         .filter_map(|entry| entry.space().cloned())

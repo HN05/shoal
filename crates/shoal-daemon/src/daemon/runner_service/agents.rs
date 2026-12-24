@@ -37,6 +37,10 @@ impl Queue for Manager {
         Box::pin(self.agents.queue_entries(self))
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        self.agents.job_entries()
+    }
+
     fn live_queue_entries(&self) -> BoxFuture<'_, Result<HashSet<QueueEntryId>>> {
         Box::pin(async move {
             let entries = self.agents.queue_entries(self).await?;

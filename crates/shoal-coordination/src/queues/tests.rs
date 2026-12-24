@@ -305,6 +305,10 @@ impl crate::daemon::Queue for OneBuild {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        Ok(Vec::new())
+    }
+
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
         let build = serde_json::from_value(serde_json::json!({
             "kind": "command", "repository_id": "repo", "space_id": "work",
@@ -381,6 +385,10 @@ struct AsleepOnly;
 impl crate::daemon::Queue for AsleepOnly {
     fn queue_entries(&self) -> BoxFuture<'_, Result<Vec<QueueEntry>>> {
         Box::pin(async { Ok(vec![asleep("restore", "near")]) })
+    }
+
+    fn job_entries(&self) -> Result<Vec<QueueEntry>> {
+        Ok(Vec::new())
     }
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {

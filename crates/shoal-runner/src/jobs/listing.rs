@@ -60,11 +60,15 @@ impl Runner {
     }
 
     async fn linked_waiting_entries(&self, daemon: &dyn Daemon) -> Result<Vec<QueueEntry>> {
+        let recorded = daemon.queue().job_entries()?;
+        if !recorded
+            .iter()
+            .any(|entry| entry.state == QueueState::Queued)
+        {
+            return Ok(Vec::new());
+        }
         let mut entries = daemon.queue().queue_entries().await?;
         entries.retain(|entry| entry.kind == QueueKind::Job && entry.state == QueueState::Queued);
-        if entries.is_empty() {
-            return Ok(entries);
-        }
         let spaces = daemon.spaces().present_spaces().await?;
         for entry in &mut entries {
             if let (Some(job), Some(repository)) =
