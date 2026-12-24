@@ -11,10 +11,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::{
-    ai::SkillDirectory,
-    config::Effective,
-    hooks::HookKind,
-    process::load::WorkLimit,
+    ai::SkillDirectory, config::Effective, hooks::HookKind, process::load::WorkLimit,
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
