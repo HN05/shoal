@@ -18,6 +18,10 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
 
+# Rerunning a job reruns only the jobs declared after it that need it, and
+# only the first of a matrix's jobs, so declare each job after the jobs it
+# needs and give a needing job no matrix. scripts/test_workflow_reruns.py
+# checks both.
 jobs:
   publish:
     outputs:
@@ -78,80 +82,6 @@ jobs:
           # not report the tag, so Git names the checked-out one.
           tag=$(git describe --exact-match --match 'v[0-9]*' HEAD)
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
-
-  update-tap:
-    needs: [publish, checksums, github-release]
-    runs-on: docker
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - tap: homebrew-tap
-            source: forgejo
-          - tap: homebrew-tap-github
-            source: github
-    container:
-      image: git.henriknordvik.com/hn05/ci-shoal:1.100
-    steps:
-      - name: Check out release
-        env:
-          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
-          FORGEJO_SERVER: ${{ github.server_url }}
-          REPOSITORY: ${{ github.repository }}
-          WORKFLOW_SHA: ${{ github.sha }}
-        # Load from the workflow commit so resuming older tags needs no helper there.
-        run: |
-          set -eu
-          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
-          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
-          sh checkout-release.sh
-          for helper in update-homebrew.py release_metadata.py shoal.rb.template; do
-            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
-          done
-          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/release-targets.txt" -o source/.forgejo/scripts/release-targets.txt
-      - name: Update shared tap
-        env:
-          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          TAP_REPOSITORY: ${{ matrix.tap }}
-          SOURCE_KIND: ${{ matrix.source }}
-          FORGEJO_SERVER: ${{ github.server_url }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -eu
-          test -n "$TAP_TOKEN" || { echo 'Configure HOMEBREW_TAP_TOKEN in Shoal Actions secrets'; exit 1; }
-          # Keep credentials out of remote URLs, Git config files, and arguments.
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="http.${FORGEJO_SERVER%/}/.extraheader"
-          export GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
-          export GIT_TERMINAL_PROMPT=0
-          unset TAP_TOKEN
-          git clone --branch main "${FORGEJO_SERVER%/}/${REPOSITORY%/*}/$TAP_REPOSITORY.git" tap
-          git -C tap config user.name 'Shoal release bot'
-          git -C tap config user.email 'shoal-release@users.noreply.github.com'
-          source_url="${FORGEJO_SERVER%/}/$REPOSITORY.git"
-          if [ "$SOURCE_KIND" = github ]; then
-            source_url="https://github.com/$REPOSITORY.git"
-          fi
-          # Recompute after a rejected push so simultaneous project releases
-          # preserve one another's changes. Never force-push the shared tap.
-          for attempt in 1 2 3; do
-            python3 source/scripts/update-homebrew.py "$RELEASE_TAG" tap --source-url "$source_url"
-            if git -C tap diff --quiet -- Formula/shoal.rb; then
-              exit 0
-            fi
-            git -C tap add Formula/shoal.rb
-            git -C tap commit -m "Update Shoal to $RELEASE_TAG"
-            if git -C tap push origin HEAD:main; then
-              exit 0
-            fi
-            if [ "$attempt" = 3 ]; then
-              exit 1
-            fi
-            git -C tap fetch origin main
-            # This is the disposable CI clone, containing only our failed commit.
-            git -C tap reset --hard origin/main
-          done
 
   linux-binaries:
     needs: publish
@@ -348,3 +278,39 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           python3 source/scripts/publish-assets.py github "$RELEASE_TAG" dist/* \
             --revision "$(git -C source rev-parse HEAD)"
+
+  update-tap:
+    needs: [publish, checksums, github-release]
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    env:
+      RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+      FORGEJO_SERVER: ${{ github.server_url }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Check out release
+        id: checkout
+        env:
+          WORKFLOW_SHA: ${{ github.sha }}
+        # Load from the workflow commit so resuming older tags needs no helper there.
+        run: |
+          set -eu
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/checkout-release.sh" -o checkout-release.sh
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/release_metadata.py" -o release_metadata.py
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/update-tap.sh" -o update-tap.sh
+          sh checkout-release.sh
+          for helper in update-homebrew.py release_metadata.py shoal.rb.template; do
+            curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/scripts/$helper" -o "source/scripts/$helper"
+          done
+          curl -fsS "${FORGEJO_SERVER%/}/$REPOSITORY/raw/commit/$WORKFLOW_SHA/.forgejo/scripts/release-targets.txt" -o source/.forgejo/scripts/release-targets.txt
+      - name: Update the Forgejo tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: sh update-tap.sh homebrew-tap forgejo
+      - name: Update the GitHub tap
+        # Even when the Forgejo tap's update fails.
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: sh update-tap.sh homebrew-tap-github github
