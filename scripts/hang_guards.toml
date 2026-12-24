@@ -10,6 +10,7 @@
 "crates/shoal-gate/src/oneshot/tests.rs escape_the_group" = "caps how long an escaped child outlives the test, which a stall cannot fail"
 "crates/shoal-proxy/src/forward/tests.rs a_retry_gives_up_on_an_outage_another_request_gave_up_on" = "shoal-core depends on shoal-proxy, whose tests cannot use its guard"
 "crates/shoal-proxy/src/forward/tests.rs a_retry_resends_once_another_request_found_the_upstream_back" = "shoal-core depends on shoal-proxy, whose tests cannot use its guard"
+"crates/shoal-store/src/store/benchmark.rs under_disk_load" = "a manual benchmark that measures for a set time, so a stall only leaves it fewer samples"
 "crates/shoal-subprocess/src/tests.rs deadline_kills_child_even_when_stdin_is_blocked" = "shoal-core depends on shoal-subprocess, whose tests cannot use its guard"
 "tests/integration/support/daemon.rs bound" = "a short look that gives up and goes on, so a stall only ends it early"
 "tests/integration/support/daemon.rs drop" = "a cleanup that gives up and kills, so a stall only ends it early"

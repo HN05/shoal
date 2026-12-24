@@ -1,4 +1,5 @@
 //! Opt-in storage benchmark: cargo test --release connection_setup -- --ignored --nocapture
+//! and cargo test --release under_disk_load -- --ignored --nocapture
 use super::*;
 use crate::schema::migrate::migrate;
 use shoal_core::outln;
@@ -6,7 +7,7 @@ use shoal_ids::space_ids::SpaceId;
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::Duration,
@@ -240,5 +241,126 @@ async fn connection_setup() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+const DISK_WRITERS: usize = 4;
+const LOADED_FOR: Duration = Duration::from_secs(20);
+
+/// Writes and syncs files as builds do, until dropped.
+struct DiskLoad {
+    stop: Arc<AtomicBool>,
+    writers: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl DiskLoad {
+    fn start(directory: &Path) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let writers = (0..DISK_WRITERS).map(|writer| {
+            let (path, stop) = (directory.join(format!("load-{writer}")), stop.clone());
+            std::thread::spawn(move || {
+                let chunk = vec![writer as u8; 1 << 20];
+                while !stop.load(Ordering::Relaxed) {
+                    write_synced(&path, &chunk).expect("load the disk");
+                }
+            })
+        });
+        Self {
+            writers: writers.collect(),
+            stop,
+        }
+    }
+}
+
+fn write_synced(path: &Path, chunk: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut file = std::fs::File::create(path)?;
+    for _ in 0..64 {
+        file.write_all(chunk)?;
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
+impl Drop for DiskLoad {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for writer in self.writers.drain(..) {
+            let _ = writer.join();
+        }
+    }
+}
+
+/// Each operation's queue wait and run time.
+type Samples = Vec<(Duration, Duration)>;
+
+async fn sampled<T>(
+    samples: &mut Samples,
+    operation: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    let (result, tally) = profile::within(&None, operation).await;
+    samples.push((tally.total(Kind::StoreQueue), tally.total(Kind::StoreRun)));
+    result
+}
+
+fn report(name: &str, samples: &Samples) {
+    let (queues, runs): (Vec<_>, Vec<_>) = samples.iter().copied().unzip();
+    let totals = samples.iter().map(|(queue, run)| *queue + *run).collect();
+    for (part, mut times) in [("queue", queues), ("run", runs), ("total", totals)] {
+        times.sort_unstable();
+        let at = |percent: usize| times[(times.len() - 1) * percent / 100].as_micros();
+        outln!(
+            "{name},{part},{},{},{},{},{}",
+            times.len(),
+            at(50),
+            at(95),
+            at(99),
+            at(100)
+        );
+    }
+}
+
+/// Paced as a busy daemon's requests are, so the queue holds what a slow
+/// operation holds up rather than a backlog.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "manual release-mode measurement"]
+async fn under_disk_load() -> Result<()> {
+    let temp = tempfile::tempdir_in(std::env::current_dir()?)?;
+    let path = temp.path().join("state.db");
+    let store = Store::open_with(path, &[], Syncs::Kept).await?;
+    let _load = DiskLoad::start(temp.path());
+    let end = Instant::now() + LOADED_FOR;
+    let (mut writers, mut readers) = (tokio::task::JoinSet::new(), tokio::task::JoinSet::new());
+    for _ in 0..4 {
+        let writing = store.clone();
+        writers.spawn(async move {
+            let mut samples = Samples::new();
+            while Instant::now() < end {
+                let append = |tx: &Write<'_>| super::tests::append_event(tx, "benchmark");
+                sampled(&mut samples, writing.write(append)).await?;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Ok::<_, anyhow::Error>(samples)
+        });
+        let reading = store.clone();
+        readers.spawn(async move {
+            let mut samples = Samples::new();
+            while Instant::now() < end {
+                let newest = |read: &Read<'_>| crate::log::last_sequence(read);
+                sampled(&mut samples, reading.read(newest)).await?;
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            Ok::<_, anyhow::Error>(samples)
+        });
+    }
+    outln!("operation,part,count,p50_us,p95_us,p99_us,max_us");
+    for (name, mut tasks) in [("write", writers), ("read", readers)] {
+        let mut samples = Samples::new();
+        while let Some(of_task) = tasks.join_next().await {
+            samples.extend(of_task??);
+        }
+        report(name, &samples);
+    }
+    store.shutdown().await;
     Ok(())
 }
