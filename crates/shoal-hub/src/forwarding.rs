@@ -460,7 +460,7 @@ impl Hub {
             return Ok((self.hub_calls().await?, call));
         }
         let machine = self.hub_machine(&machine.id).await?;
-        let Some(calls) = self.links.calls(&machine.id) else {
+        let Some(calls) = self.link_to(&machine.id).await else {
             return Err(super::routing::offline(&machine).into());
         };
         Ok((calls, Call::ServeStream { request }))

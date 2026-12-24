@@ -130,7 +130,7 @@ impl Hub {
     }
 
     async fn rerun_on(&self, id: &MemberId, job: &CutOffJob) -> Result<CutOffRerun> {
-        let calls = (self.links.calls(id)).ok_or_else(|| anyhow!("machine {id} is offline"))?;
+        let calls = (self.link_to(id).await).ok_or_else(|| anyhow!("machine {id} is offline"))?;
         match calls.call(Call::RerunCutOff { job: job.clone() }).await? {
             Reply::CutOffRerun(rerun) => Ok(rerun),
             reply => Err(unexpected(reply)),

@@ -124,7 +124,7 @@ impl Hub {
         requester: &str,
         asked: &Asked<'_>,
     ) -> Reply {
-        let Some(calls) = self.links.calls(&target.id) else {
+        let Some(calls) = self.link_to(&target.id).await else {
             let message = super::routing::offline(target).to_string();
             return Reply::Unreachable { message };
         };

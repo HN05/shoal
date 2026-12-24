@@ -304,7 +304,7 @@ impl Hub {
             self.answer_hub_call(daemon, call).await?
         } else {
             let calls =
-                (self.links.calls(to)).ok_or_else(|| anyhow!("it is no longer connected"))?;
+                (self.link_to(to).await).ok_or_else(|| anyhow!("it is no longer connected"))?;
             calls.call_within(call, CONTINUE_WITHIN).await?
         };
         match reply {

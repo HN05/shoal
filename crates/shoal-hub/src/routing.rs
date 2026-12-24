@@ -81,9 +81,7 @@ impl Hub {
             self.serve_streamed(daemon, request, answering)?;
             return Ok(Reply::Streaming);
         }
-        let Some(calls) = self.links.calls(&machine.id) else {
-            return Err(offline(machine).into());
-        };
+        let calls = (self.link_to(&machine.id).await).ok_or_else(|| offline(machine))?;
         relay_stream(&calls, request, answering).await?;
         Ok(Reply::Streaming)
     }
@@ -148,13 +146,21 @@ impl Hub {
         if machine.hub {
             return self.answer_hub_call(daemon, held.call).await;
         }
-        if let Some(calls) = self.links.calls(&machine.id) {
+        if !waits {
+            let calls = (self.link_to(&machine.id).await).ok_or_else(|| offline(machine))?;
             return calls.call(held.call).await;
         }
-        if !waits {
-            return Err(offline(machine).into());
+        match self.links.calls(&machine.id) {
+            Some(calls) => calls.call(held.call).await,
+            None => Ok(Reply::Queued(self.hold_for(machine, held).await?)),
         }
-        Ok(Reply::Queued(self.hold_for(machine, held).await?))
+    }
+
+    /// The link of a machine that may take a request now, once it serves
+    /// calls. The hub may revoke the machine during the wait.
+    pub(super) async fn link_to(&self, machine: &MemberId) -> Option<Arc<Calls>> {
+        let calls = self.links.calls_once_serving(machine).await?;
+        crate::members::admitted(&self.store.state(), machine).then_some(calls)
     }
 
     pub(super) async fn hub_machine(&self, id: &MemberId) -> Result<Member> {
