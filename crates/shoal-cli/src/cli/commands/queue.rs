@@ -1,5 +1,6 @@
 mod attach;
 mod changes;
+mod following;
 mod listing;
 mod menu;
 mod selection;

@@ -1,6 +1,8 @@
 use anyhow::{Result, ensure};
 use shoal_selectors::Selector;
+use tokio::sync::OnceCell;
 
+use super::following;
 use super::selection::{self, Waiting};
 use crate::client::output::queue::Granted;
 use crate::client::queue;
@@ -49,39 +51,120 @@ pub(super) async fn start<C: Prints<QueueEntry> + Prints<Granted>>(
     start_target(ctx, target, starting).await
 }
 
-/// Start `target` now, regardless of the limits, as `starting` says.
+/// Start `target` now, regardless of the limits, as `starting` says, where
+/// its work waits once the start reaches it.
 pub(super) async fn start_target<C: Prints<QueueEntry> + Prints<Granted>>(
     ctx: &CommandContext<C>,
     target: QueueTarget,
     starting: Starting,
 ) -> Result<i32> {
     require_scope_token(ctx)?;
-    let listed = match target {
-        QueueTarget::Pooled(pooled) => {
-            ensure!(
-                !starting.attach,
-                "--attach applies to an entry of a machine's queue"
-            );
-            authorize_elsewhere(ctx).await?;
-            return grant_pooled(ctx, pooled, starting.machine).await;
-        }
-        QueueTarget::Entry(listed) => *listed,
+    let starts = Start {
+        ctx,
+        starting,
+        authorized: OnceCell::new(),
     };
-    ensure_no_machine(&starting)?;
-    let machine = listed.elsewhere().map(|machine| machine.id.clone());
-    if machine.is_some() {
-        authorize_elsewhere(ctx).await?;
+    match following::start(&starts, target).await? {
+        Started::Pooled(granted) => {
+            ctx.emit(&granted_text(&granted), granted)?;
+            Ok(0)
+        }
+        Started::Entry { entry, listed } => {
+            ctx.emit(&started_text(&entry), (*entry).clone())?;
+            if starts.starting.attach {
+                return super::attach::started(ctx, &entry, &listed).await;
+            }
+            Ok(0)
+        }
     }
-    if starting.attach {
-        super::attach::require_session(&listed)?;
+}
+
+struct Start<'a> {
+    ctx: &'a Context,
+    starting: Starting,
+    /// Asked once, though the start follows its work to another machine
+    /// or the pool.
+    authorized: OnceCell<()>,
+}
+
+enum Started {
+    Entry {
+        entry: Box<QueueEntry>,
+        listed: Box<MachineEntry>,
+    },
+    Pooled(Granted),
+}
+
+impl following::Starts for Start<'_> {
+    type Started = Started;
+
+    async fn start(&self, target: &QueueTarget) -> Result<Started> {
+        let (ctx, starting) = (self.ctx, &self.starting);
+        let listed = match target {
+            QueueTarget::Pooled(pooled) => {
+                ensure!(
+                    !starting.attach,
+                    "--attach applies to an entry of a machine's queue"
+                );
+                self.authorize_elsewhere().await?;
+                let granted = grant_pooled(ctx, pooled.clone(), starting.machine.clone());
+                return Ok(Started::Pooled(granted.await?));
+            }
+            QueueTarget::Entry(listed) => listed,
+        };
+        ensure_no_machine(starting)?;
+        let machine = listed.elsewhere().map(|machine| machine.id.clone());
+        if machine.is_some() {
+            self.authorize_elsewhere().await?;
+        }
+        if starting.attach {
+            super::attach::require_session(listed)?;
+        }
+        let id = listed.entry.id.to_string();
+        let entry = Box::new(queue::start(&ctx.paths, id, machine).await?);
+        let listed = listed.clone();
+        Ok(Started::Entry { entry, listed })
     }
-    let id = listed.entry.id.to_string();
-    let entry = queue::start(&ctx.paths, id, machine).await?;
-    ctx.emit(&started_text(&entry), entry.clone())?;
-    if starting.attach {
-        return super::attach::started(ctx, &entry, &listed).await;
+
+    async fn work(&self, target: &QueueTarget) -> Option<SpaceSelector> {
+        match target {
+            QueueTarget::Pooled(pooled) => Some(SpaceSelector::Number(pooled.number)),
+            QueueTarget::Entry(listed) => {
+                let space = listed.entry.space_id.as_ref()?;
+                Some(crate::client::spaces::shown(&self.ctx.paths, space).await)
+            }
+        }
     }
-    Ok(0)
+
+    async fn resolve(&self, work: &SpaceSelector) -> Result<QueueTarget> {
+        queue::target(&self.ctx.paths, work.to_string()).await
+    }
+
+    fn unfit(&self, target: &QueueTarget) -> Option<&'static str> {
+        match target {
+            QueueTarget::Pooled(_) if self.starting.attach => Some("--attach"),
+            QueueTarget::Entry(_) if self.starting.machine.is_some() => Some("--machine"),
+            QueueTarget::Pooled(_) | QueueTarget::Entry(_) => None,
+        }
+    }
+}
+
+impl Start<'_> {
+    async fn authorize_elsewhere(&self) -> Result<()> {
+        (self.authorized)
+            .get_or_try_init(|| authorize_elsewhere(self.ctx))
+            .await?;
+        Ok(())
+    }
+}
+
+fn granted_text(granted: &Granted) -> String {
+    format!(
+        "Starting space {} {} on machine {}",
+        Selector::from(granted.number),
+        granted.name,
+        granted.machine
+    )
 }
 
 fn ensure_no_machine(starting: &Starting) -> Result<()> {
@@ -113,27 +196,19 @@ async fn authorize_elsewhere(ctx: &Context) -> Result<()> {
     crate::cli::commands::authorization::authorize_key(ctx, skip_queue).await
 }
 
-async fn grant_pooled<C: Prints<Granted>>(
-    ctx: &CommandContext<C>,
+async fn grant_pooled(
+    ctx: &Context,
     space: PooledEntry,
     machine: Option<MachineSelector>,
-) -> Result<i32> {
+) -> Result<Granted> {
     let selector = SpaceSelector::id(&space.id);
     let answer = queue::grant_pooled(&ctx.paths, selector, machine).await?;
-    let granted = Granted {
+    Ok(Granted {
         machine: (answer.granted_to).unwrap_or_else(|| answer.space.machine.to_string()),
         space: space.id,
         number: space.number,
         name: space.name,
-    };
-    let message = format!(
-        "Starting space {} {} on machine {}",
-        Selector::from(granted.number),
-        granted.name,
-        granted.machine
-    );
-    ctx.emit(&message, granted)?;
-    Ok(0)
+    })
 }
 
 pub(super) async fn cancel<C: Prints<QueueEntry> + Prints<PooledEntry>>(

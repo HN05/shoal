@@ -18,6 +18,7 @@ use crate::daemon::Daemon;
 use crate::daemon::Records;
 use crate::executions::StopRequest;
 use crate::model::QueueEntry;
+use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use shoal_daemon_base::callers::Caller;
@@ -41,9 +42,9 @@ impl Agents {
         selector: &str,
         caller: &Caller,
     ) -> Result<QueueEntry> {
-        self.find_entry(daemon, selector, caller)
-            .await?
-            .with_context(|| format!("{selector} is not in the agent queue"))
+        let entry = self.find_entry(daemon, selector, caller).await?;
+        let absent = || format!("{selector} is not in the agent queue");
+        entry.ok_or_else(|| Refusal::new(Reason::NotFound, absent()).into())
     }
 
     /// The waiting entry `selector` names; `starting` says what to do with

@@ -20,7 +20,8 @@ use crate::{
         test_support::{global_config, manager, repository},
     },
     model::{DiskProblem, DiskStatus, MachineEntry, QueueEntry, QueueTarget, Queues},
-    protocol::{Body, QueueMethod, Response, RetryStart},
+    protocol::{Body, ErrorCode, QueueMethod, Response, RetryStart},
+    refusal::Reason,
     state::QueueKind,
 };
 
@@ -393,7 +394,41 @@ async fn a_selector_that_names_nothing_waiting_is_refused() {
         let refused = target(&manager, selector, Caller::root())
             .await
             .unwrap_err();
+        assert_eq!(Reason::of(&refused), Some(Reason::NotFound), "{selector}");
         let refused = format!("{refused:#}");
         assert!(refused.contains("is not in the agent queue"), "{refused}");
     }
+}
+
+async fn start_on_fedora(code: ErrorCode) -> anyhow::Error {
+    let (_temp, manager) = manager().await;
+    let answer = Body::error(code, "e1 is not in the agent queue");
+    let (_link, _) = join_with_fedora(&manager, answer).await;
+    let method = QueueMethod::QueueStart {
+        entry: "e1".into(),
+        here: false,
+        machine: Some("fedora".into()),
+    };
+    let Err(refused) = super::handle(&manager, method, Caller::root()).await else {
+        panic!("fedora's refusal answered the start");
+    };
+    refused
+}
+
+/// `shoal queue start` follows the work of an entry its machine refuses as
+/// absent, as when the machine gave a CI job back to the hub's pool.
+#[tokio::test]
+async fn an_entry_absent_on_its_machine_is_refused_as_absent_here() {
+    let refused = start_on_fedora(ErrorCode::NotFound).await;
+
+    assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
+    let refused = format!("{refused:#}");
+    assert!(refused.contains("machine fedora"), "{refused}");
+    assert!(
+        refused.contains("e1 is not in the agent queue"),
+        "{refused}"
+    );
+
+    let failed = start_on_fedora(ErrorCode::OperationFailed).await;
+    assert_eq!(Reason::of(&failed), None);
 }

@@ -42,6 +42,13 @@ or restore over surviving processes. Use `--attach` on a terminal for a
 launch or restore. For pooled work use `--machine` to choose an eligible
 machine or let the hub choose. Pooled starts cannot attach this way.
 
+A launch or CI job can move between a machine's queue and the hub's pool
+while the start is on its way, as when a machine gives a job back. The start
+then follows it to where it waits now, up to three times, when the place
+it tried refuses it as absent. Work that left every queue is refused by its
+selector with where it last waited, and work that kept moving with where it
+waits now.
+
 Cancel a waiting or failed launch to remove its entry. Cancelling a
 restore leaves the agent stopped for `shoal resume`. A cancelled command
 exits. Stopping or removing a space cancels the commands waiting there, and

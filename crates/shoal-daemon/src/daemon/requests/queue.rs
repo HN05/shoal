@@ -6,7 +6,7 @@ mod listing;
 use shoal_daemon_base::callers::reach::Reading;
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::Member;
 
@@ -18,7 +18,7 @@ use super::super::{
     target_checks::{Checked, TargetCheck},
 };
 
-use crate::protocol::{Body, Operation, QueueMethod};
+use crate::protocol::{Body, ErrorCode, Operation, QueueMethod, RemoteError};
 use crate::refusal::{Reason, Refusal};
 use crate::state::QueueKind;
 use shoal_agents::queue::commands::{CommandRequest, admit_command};
@@ -272,8 +272,21 @@ async fn on_entry_machine(
     let answer = manager.hub.ask_machine(manager, machine, operation, caller);
     let body = answer
         .await
-        .with_context(|| format!("machine {}", machine.name))?;
+        .map_err(|error| refused_there(machine, error))?;
     Ok(Answer::Body(body))
+}
+
+/// `machine`'s refusal `error`, which keeps saying that the entry it names
+/// is absent there, as its queue may have given the entry's work back to
+/// the hub's pool.
+fn refused_there(machine: &Member, error: anyhow::Error) -> anyhow::Error {
+    let absent = (error.downcast_ref::<RemoteError>())
+        .is_some_and(|remote| remote.code == ErrorCode::NotFound);
+    let error = error.context(format!("machine {}", machine.name));
+    match absent {
+        true => Refusal::wrap(Reason::NotFound, error),
+        false => error,
+    }
 }
 
 impl Checked for QueueMethod {

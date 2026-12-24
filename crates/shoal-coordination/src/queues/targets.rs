@@ -1,4 +1,4 @@
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
@@ -8,7 +8,7 @@ use crate::{
     Coordination,
     daemon::Daemon,
     model::{Located, MachineEntry, QueueTarget, Queues},
-    refusal::Refusal,
+    refusal::{Reason, Refusal},
     scope::Caller,
     state::QueueKind,
 };
@@ -27,12 +27,15 @@ impl Coordination {
         if let Some(target) = listed_target(&queues, selector) {
             return Ok(target);
         }
-        let not_queued = || format!("{selector} is not in the agent queue");
+        let not_queued = || {
+            let message = format!("{selector} is not in the agent queue");
+            anyhow::Error::from(Refusal::new(Reason::NotFound, message))
+        };
         let space = named_space(daemon, selector)
             .await?
-            .with_context(not_queued)?;
+            .ok_or_else(not_queued)?;
         let entry = space_entry(&queues, space.id(), space.number())?;
-        let entry = entry.with_context(not_queued)?;
+        let entry = entry.ok_or_else(not_queued)?;
         Ok(QueueTarget::Entry(Box::new(entry.clone())))
     }
 }
