@@ -105,8 +105,11 @@ A container that ends between the listing and its reading, or that has no
 reading, leaves its project unread for that sample, since a replacement
 may be missing from the listing. A space the runtime no longer lists has
 no containers. Learning, and the rise of an agent's memory, take only
-samples that measured a space's containers. A project that starts while the runtime does not answer stays
-missing until it answers, for at most the stale age.
+samples that measured a space's containers. A space that a sample could not
+measure keeps its agent's baseline, peak and last notice. An agent's call
+that ends on such a sample leaves its next call no baseline, since what the
+agent held then is unknown. A project that starts while the runtime does not
+answer stays missing until it answers, for at most the stale age.
 
 On macOS a space's usage also counts what its processes started with a
 cleared environment, which stopping the space does not reach (see

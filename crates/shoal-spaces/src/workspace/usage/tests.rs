@@ -691,6 +691,44 @@ async fn containers_that_drop_out_together_keep_what_they_hold_and_teach_nothing
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_agent_s_rise_and_its_hourly_limit_outlast_unread_containers() {
+    const GIB: u64 = 1 << 30;
+    let space = SpaceId::from("a");
+    let read = |memory_bytes| -> ContainerReadings {
+        let usage = ContainerUsage {
+            cpu_percent: 0.0,
+            memory_bytes,
+            outlasting_bytes: 0,
+        };
+        Ok(vec![("a".into(), Ok(usage))])
+    };
+    let timed_out = || -> ContainerReadings { Err(anyhow::anyhow!("timed out")) };
+    for running in [true, false] {
+        let mut usages = WorkspaceUsages::default();
+        let start = Instant::now();
+        let mut at = start;
+        let mut call = |readings: Vec<ContainerReadings>| {
+            for containers in readings {
+                at += SAMPLE_INTERVAL;
+                let processes = running.then(|| process(10, 1, "a", 0));
+                usages.record(Ok(sample(at, processes)), containers);
+            }
+            assert!(at.duration_since(start) < crate::agent_peaks::NUDGE_INTERVAL);
+            usages.rise_after_call(&space, at)
+        };
+        assert_eq!(call(vec![read(GIB)]), None);
+        let missed_one = vec![timed_out(), read(5 * GIB)];
+        assert_eq!(call(missed_one), Some(4 * GIB), "running: {running}");
+
+        let past_stale = STALE.as_secs() / SAMPLE_INTERVAL.as_secs() + 1;
+        let mut outage: Vec<_> = (0..past_stale).map(|_| timed_out()).collect();
+        outage.push(read(9 * GIB));
+        assert_eq!(call(outage), None);
+        assert_eq!(call(vec![read(13 * GIB)]), None, "told within the hour");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn one_shot_runs_count_in_the_work_memory_in_the_slice_or_beside_it() {
     let found = [process(30, 1, "a", 0).0, process(31, 1, "a", 0).0];
     let reading = |pid: u32| Ok(Some(process(pid, 1, "a", 0).1.1));

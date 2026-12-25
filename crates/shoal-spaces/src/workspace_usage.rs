@@ -171,10 +171,8 @@ impl WorkspaceUsages {
                     sample.time,
                     previous.is_some(),
                 );
-                // A space's agent memory rises only between measured readings.
-                let agents = (self.usage.iter()).filter(|(id, _)| self.containers.measured(id));
-                (self.peaks)
-                    .observe(agents.map(|(id, usage)| (id.clone(), usage.agent_memory_bytes())));
+                self.peaks
+                    .observe(agent_memory(&self.usage, &self.containers));
                 let complete = self.containers.complete(sample.time);
                 self.latest = Some(sample);
                 (!complete).then_some(missed)
@@ -425,6 +423,22 @@ fn add_containers(
             ContainerReading::Stale { .. } | ContainerReading::Unread => None,
         };
     }
+}
+
+/// What each present space's agent holds, `None` where its containers went
+/// unread. A space whose containers have no usable reading and which runs no
+/// processes has no usage, but is present all the same.
+fn agent_memory(
+    usage: &HashMap<SpaceId, WorkspaceUsage>,
+    containers: &Containers,
+) -> HashMap<SpaceId, Option<u64>> {
+    let present = usage.keys().chain(containers.iter().map(|(id, _)| id));
+    present
+        .map(|id| {
+            let measured = usage.get(id).filter(|_| containers.measured(id));
+            (id.clone(), measured.map(WorkspaceUsage::agent_memory_bytes))
+        })
+        .collect()
 }
 
 /// A direct child is certainly in the reaped time, as far as it reaches. A
