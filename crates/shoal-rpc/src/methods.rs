@@ -17,6 +17,7 @@ pub mod items;
 pub mod labels;
 pub mod leases;
 mod links;
+pub mod network;
 pub mod progress;
 pub mod prs;
 pub mod repositories;
@@ -177,6 +178,14 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<branches::Base>();
     visit.method::<branches::SetBase>();
     visit.method::<branches::ClearBase>();
+    visit.method::<network::Members>();
+    visit.method::<network::Pair>();
+    visit.method::<network::Join>();
+    visit.method::<network::Leave>();
+    visit.method::<network::Rename>();
+    visit.method::<network::Revoke>();
+    visit.method::<network::Devices>();
+    visit.method::<network::RevokeAllDevices>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

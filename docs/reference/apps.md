@@ -199,6 +199,18 @@ differ. These act on the repository `repository` names, a registered one
 by its selector, such as `r3`, or any by OWNER/NAME or URL, from the
 space `space` names. Without either, they act where the client runs.
 
+### Network
+
+`shoal/network/members` lists the hub's listener and the
+[network's](network.md) machines, and `shoal/network/devices` the clients
+that reach Shoal through a gateway, with their devices. Only the user
+changes the network, never an agent: `shoal/network/pair` returns a code that
+another machine passes to `shoal/network/join` as `via`, or `via` names a
+command whose standard input and output reach the hub's daemon.
+`shoal/network/leave` leaves it, `shoal/network/rename` renames a machine
+and `shoal/network/revoke` revokes a machine, client or device.
+`shoal/network/revoke_all_devices` revokes every device.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

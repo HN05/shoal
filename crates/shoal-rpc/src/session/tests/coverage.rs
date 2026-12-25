@@ -157,6 +157,14 @@ fn params(method: &str) -> Value {
         "shoal/branches/rename" => json!({"name": "next", "workspace": "s1"}),
         "shoal/branches/base" | "shoal/branches/clear_base" => json!({"workspace": "s1"}),
         "shoal/branches/set_base" => json!({"base": "web", "workspace": "s1"}),
+        "shoal/network/members"
+        | "shoal/network/pair"
+        | "shoal/network/leave"
+        | "shoal/network/devices"
+        | "shoal/network/revoke_all_devices" => json!({}),
+        "shoal/network/join" => json!({"via": {"command": ["ssh", "hub", "shoal", "relay"]}}),
+        "shoal/network/rename" => json!({"member": "laptop", "name": "desk"}),
+        "shoal/network/revoke" => json!({"target": "laptop"}),
         "shoal/repositories/list" => json!({}),
         "shoal/repositories/add" => json!({"source": "https://example.com/team/web"}),
         "shoal/repositories/rename" => json!({"name": "web", "repository": "r1"}),

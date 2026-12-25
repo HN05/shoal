@@ -569,13 +569,13 @@ coverage! {
         RunTrigger => Exposed(&["shoal/triggers/run"]),
     }
     Hub(HubMethod) {
-        PairHub => Planned,
-        JoinHub => Planned,
-        LeaveHub => Planned,
-        HubMembers => Planned,
+        PairHub => Exposed(&["shoal/network/pair"]),
+        JoinHub => Exposed(&["shoal/network/join"]),
+        LeaveHub => Exposed(&["shoal/network/leave"]),
+        HubMembers => Exposed(&["shoal/network/members"]),
         UpdateHub => Planned,
-        Revoke => Planned,
-        RenameHubMember => Planned,
+        Revoke => Exposed(&["shoal/network/revoke"]),
+        RenameHubMember => Exposed(&["shoal/network/rename"]),
         ServePlacement => Excluded(DAEMONS),
         AnswerPlacement => Excluded(DAEMONS),
     }
@@ -604,8 +604,8 @@ coverage! {
         RenewDevice => Planned,
         RenewConnection => Excluded(GATEWAY),
         SignOutDevice => Planned,
-        ListDevices => Planned,
-        RevokeDevices => Planned,
+        ListDevices => Exposed(&["shoal/network/devices"]),
+        RevokeDevices => Exposed(&["shoal/network/revoke_all_devices"]),
     }
 }
 

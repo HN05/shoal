@@ -2671,6 +2671,49 @@
         ],
         "type": "object"
       },
+      "Client": {
+        "description": "A recorded client: who approved it and when.",
+        "properties": {
+          "approved_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "approved_by": {
+            "description": "The provider's username that approved it at a sign-in.",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ClientId"
+          }
+        },
+        "required": [
+          "id",
+          "approved_by",
+          "approved_at"
+        ],
+        "type": "object"
+      },
+      "ClientDevices": {
+        "description": "A client with its devices, as `shoal network ls --devices` lists it.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/Client"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "ClientId": {
+        "type": "string"
+      },
       "CloseCause": {
         "enum": [
           "completion",
@@ -3508,6 +3551,61 @@
             "type": "object"
           }
         ]
+      },
+      "Device": {
+        "description": "A device: an app install signed in through a client.",
+        "properties": {
+          "account": {
+            "description": "The provider's username it signed in as.",
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientId"
+          },
+          "grant": {
+            "$ref": "#/components/schemas/DeviceGrant"
+          },
+          "id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "last_used": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ],
+            "description": "When it last signed in or renewed its tokens."
+          },
+          "name": {
+            "$ref": "#/components/schemas/DeviceName"
+          },
+          "signed_in_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "account",
+          "grant",
+          "name",
+          "signed_in_at",
+          "last_used"
+        ],
+        "type": "object"
+      },
+      "DeviceGrant": {
+        "enum": [
+          "user"
+        ],
+        "type": "string"
+      },
+      "DeviceId": {
+        "type": "string"
+      },
+      "DeviceName": {
+        "description": "The name an app gives its device at sign-in, such as \"Quay on iPhone\":\none line of at most [`MAX_DEVICE_NAME_CHARS`] characters.",
+        "type": "string"
       },
       "DeviceType": {
         "properties": {
@@ -5179,6 +5277,44 @@
         ],
         "type": "object"
       },
+      "Fetched": {
+        "properties": {
+          "last_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "setting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "machine",
+          "last_at"
+        ],
+        "type": "object"
+      },
+      "FetchedFrom": {
+        "properties": {
+          "last_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "requester": {
+            "type": "string"
+          },
+          "setting": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "requester",
+          "last_at"
+        ],
+        "type": "object"
+      },
       "FileEvent": {
         "description": "A file event as stored: its space may be gone, so its file carries the\nspace's identity in place of its record.",
         "properties": {
@@ -6141,6 +6277,9 @@
         ],
         "type": "string"
       },
+      "HubUrl": {
+        "type": "string"
+      },
       "Identified": {
         "description": "A label with the ID the forge gave it, so a later request can tell a\nchanged or replaced label from the one it read.",
         "properties": {
@@ -6767,6 +6906,38 @@
           "cancelled"
         ],
         "type": "string"
+      },
+      "JoinVia": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/PairingCode"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A command whose standard input and output relay the hub daemon's\nsocket.",
+            "properties": {
+              "command": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "JournaledSpaceEvent": {
         "oneOf": [
@@ -8008,6 +8179,22 @@
           }
         ]
       },
+      "Left": {
+        "properties": {
+          "membership": {
+            "$ref": "#/components/schemas/Membership"
+          },
+          "revoked": {
+            "description": "Whether the hub revoked the credential; one that could not be\nreached still lists the machine until `shoal network revoke` there.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "membership",
+          "revoked"
+        ],
+        "type": "object"
+      },
       "Leftover": {
         "properties": {
           "command": {
@@ -8488,6 +8675,24 @@
         ],
         "type": "object"
       },
+      "Listener": {
+        "description": "The hub's listener: where it listens, which Shoal never encrypts, and the\nURL it advertises.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/HubUrl"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
       "Listing": {
         "properties": {
           "omitted": {
@@ -8621,6 +8826,31 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "MachineStage": {
+        "description": "Where one machine stands in a rollout.",
+        "properties": {
+          "hub": {
+            "description": "Whether it is the hub's own machine.",
+            "type": "boolean"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          }
+        },
+        "required": [
+          "member",
+          "name",
+          "hub",
+          "stage"
         ],
         "type": "object"
       },
@@ -8847,6 +9077,38 @@
         "required": [
           "members",
           "total"
+        ],
+        "type": "object"
+      },
+      "Membership": {
+        "properties": {
+          "joined_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemberNumber"
+              }
+            ],
+            "description": "The number the hub gave this machine; 0 until a welcome says."
+          },
+          "through": {
+            "$ref": "#/components/schemas/Route"
+          }
+        },
+        "required": [
+          "member",
+          "number",
+          "name",
+          "through",
+          "joined_at"
         ],
         "type": "object"
       },
@@ -9163,6 +9425,36 @@
           "critical"
         ],
         "type": "string"
+      },
+      "NetworkRevoked": {
+        "description": "What `shoal network revoke` revoked: a machine's credential, or\ndevices.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Boxed, as it keeps the enum small.",
+            "properties": {
+              "machine": {
+                "$ref": "#/components/schemas/Revoked"
+              }
+            },
+            "required": [
+              "machine"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "devices": {
+                "$ref": "#/components/schemas/RevokedDevices"
+              }
+            },
+            "required": [
+              "devices"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "NewCodeRef": {
         "properties": {
@@ -9667,6 +9959,38 @@
         ],
         "type": "object"
       },
+      "Overview2": {
+        "properties": {
+          "listener": {
+            "$ref": "#/components/schemas/Listener"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array"
+          },
+          "revoked": {
+            "items": {
+              "$ref": "#/components/schemas/RevokedMember"
+            },
+            "type": "array"
+          },
+          "rollout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Rollout"
+              }
+            ],
+            "description": "The rollout the hub records, with each machine's stage."
+          }
+        },
+        "required": [
+          "listener",
+          "members"
+        ],
+        "type": "object"
+      },
       "OwnedItem": {
         "properties": {
           "role": {
@@ -9681,6 +10005,24 @@
           "role"
         ],
         "type": "object"
+      },
+      "Pairing": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/PairingCode"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "PairingCode": {
+        "type": "string"
       },
       "PartyNumber": {
         "properties": {
@@ -11947,6 +12289,27 @@
         ],
         "type": "string"
       },
+      "Renamed": {
+        "properties": {
+          "fetched_from": {
+            "items": {
+              "$ref": "#/components/schemas/FetchedFrom"
+            },
+            "type": "array"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "previous": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous",
+          "member"
+        ],
+        "type": "object"
+      },
       "ReportedSession": {
         "description": "A session an agent of a space reported. Sessions its hooks never\nreported, such as those before a `/clear`, stay unknown.",
         "properties": {
@@ -12963,6 +13326,210 @@
           "team"
         ],
         "type": "object"
+      },
+      "Revoked": {
+        "description": "A member whose credential the hub revoked, with the settings whose\nvalues it fetched from other machines' commands, which it may still\nhold, so they need rotating.",
+        "properties": {
+          "fetched": {
+            "items": {
+              "$ref": "#/components/schemas/Fetched"
+            },
+            "type": "array"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          }
+        },
+        "required": [
+          "member"
+        ],
+        "type": "object"
+      },
+      "RevokedDevices": {
+        "description": "What a revocation took: the client it named, if any, and the devices\nthat went.",
+        "properties": {
+          "client": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Client"
+              }
+            ]
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices"
+        ],
+        "type": "object"
+      },
+      "RevokedMember": {
+        "properties": {
+          "availability": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Classified"
+              }
+            ]
+          },
+          "capacity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Capacity"
+              }
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "exclusive": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Exclusive"
+              }
+            ]
+          },
+          "hub": {
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MemberId"
+          },
+          "joined_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "last_seen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MemberNumber"
+              }
+            ],
+            "description": "The number the hub gave it; 0 where only its ID is known."
+          },
+          "restarting_until": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "revoked_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "speeds": {
+            "additionalProperties": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "unreported": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Unreported"
+              }
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "joined_at",
+          "connected",
+          "hub",
+          "revoked_at"
+        ],
+        "type": "object"
+      },
+      "Rollout": {
+        "description": "The hub's operation that brings its machines to `target`, as\n`docs/design/hub.md` (Rollouts) describes.",
+        "properties": {
+          "end": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StageEnd"
+              }
+            ],
+            "description": "How the stage ended; none while it runs."
+          },
+          "machines": {
+            "description": "Each machine the stage counts, the hub's own first.",
+            "items": {
+              "$ref": "#/components/schemas/MachineStage"
+            },
+            "type": "array"
+          },
+          "schema": {
+            "description": "The version of the state the target writes, once the hub's own\nstage read it.",
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "target": {
+            "description": "The release the hub rolls out.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "started_at",
+          "machines"
+        ],
+        "type": "object"
+      },
+      "Route": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "$ref": "#/components/schemas/HubUrl"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The standard input and output of a command, `[machine.hub] connect`,\nthat relays them to the hub's daemon.",
+            "properties": {
+              "command": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Run": {
         "properties": {
@@ -15188,6 +15755,176 @@
           }
         ],
         "description": "The effective allocation settings a decision binds; a later request with\ndifferent settings cannot reuse the grant. Each kind keeps the JSON shape\nits allocator has always recorded."
+      },
+      "Stage": {
+        "description": "What a machine reports of a rollout's release.",
+        "oneOf": [
+          {
+            "description": "It has not reported yet: it downloads the release, or has yet to\nhear of it.",
+            "properties": {
+              "stage": {
+                "const": "staging",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The release is ready to install.",
+            "properties": {
+              "stage": {
+                "const": "staged",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Homebrew installed Shoal there, and it waits for the user to run\n`brew upgrade`, after which it counts as staged.",
+            "properties": {
+              "stage": {
+                "const": "upgrade",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Downloading or checking the release failed.",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "stage": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage",
+              "error"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It does not follow the hub's release, for the reason `why`.",
+            "properties": {
+              "stage": {
+                "const": "wont_follow",
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage",
+              "why"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The release is older than the state it keeps, at version `state`.",
+            "properties": {
+              "stage": {
+                "const": "cant_read",
+                "type": "string"
+              },
+              "state": {
+                "format": "int64",
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It runs the release, as the hub saw once the switch brought its link\nback. Only the hub records it; no machine reports it.",
+            "properties": {
+              "stage": {
+                "const": "runs",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "StageEnd": {
+        "description": "How a rollout's stage ended.",
+        "oneOf": [
+          {
+            "description": "Every machine that follows reported, or the stage ran out of time,\nand the hub switches to the release.",
+            "properties": {
+              "end": {
+                "const": "switch",
+                "type": "string"
+              }
+            },
+            "required": [
+              "end"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The hub runs the release since `at`, and waits for the machines\nthat follow to run it too.",
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/UnixTime"
+              },
+              "end": {
+                "const": "switched",
+                "type": "string"
+              }
+            },
+            "required": [
+              "end",
+              "at"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The machine `member`, named `name`, reported `stage`, which keeps\nit from taking the release, so no machine switches.",
+            "properties": {
+              "end": {
+                "const": "cancelled",
+                "type": "string"
+              },
+              "member": {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              "name": {
+                "type": "string"
+              },
+              "stage": {
+                "$ref": "#/components/schemas/Stage"
+              }
+            },
+            "required": [
+              "end",
+              "member",
+              "name",
+              "stage"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "StartKind": {
         "enum": [
@@ -26005,6 +26742,283 @@
         }
       },
       "x-shoal-client": "shoal_client::workspaces::set_base",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The hub's listener and the machines of its network.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/members",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Overview2"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::members",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "A code another machine joins this one's network with.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/pair",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Pairing"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::pair",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Join the network of the hub `via` reaches, by the code its pairing\ngave or a command whose standard input and output reach its daemon, as\nthe machine `name`, else after the host.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/join",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "via",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/JoinVia"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Membership"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::join",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "via"
+    },
+    {
+      "description": "Leave the network this machine joined.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/leave",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Left"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::leave",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Rename the machine `member`, by its name or ID, to `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/rename",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "member",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Renamed"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::rename",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "member"
+    },
+    {
+      "description": "Revoke what `target` names: a device by its ID, a client by its origin\nor app ID, else a machine of the network.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/revoke",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/NetworkRevoked"
+        }
+      },
+      "x-shoal-client": "shoal_client::hub::revoke",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "target"
+    },
+    {
+      "description": "The clients that reach Shoal through a gateway, with their devices.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/devices",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/ClientDevices"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::devices::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Revoke every client's devices.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/network/revoke_all_devices",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RevokedDevices"
+        }
+      },
+      "x-shoal-client": "shoal_client::devices::revoke",
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [
