@@ -1,7 +1,6 @@
 use super::*;
 #[cfg(target_os = "linux")]
 use shoal_core::process::{control_group, work_slice};
-use shoal_core::test_support::stalls::guard;
 
 #[tokio::test]
 async fn without_a_launcher_the_step_stays_in_the_parent_group() {
@@ -21,6 +20,8 @@ async fn seed_and_child_charge_the_task_slice_until_scope_drop() {
 
 #[cfg(target_os = "linux")]
 async fn verify_scope(crash: bool) {
+    use shoal_core::test_support::stalls::guard;
+
     let launcher = [
         "systemd-run",
         "--user",

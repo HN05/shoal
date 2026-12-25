@@ -3,7 +3,6 @@ use std::path::Path;
 use shoal_protocol::model::SpaceRef;
 
 use super::*;
-use crate::test_support::stalls::guard;
 
 fn below(parent: &str) -> crate::model::Space {
     let mut space = shoal_protocol::test_support::chat("job", None, "chat", Path::new("/job"));
@@ -77,6 +76,8 @@ async fn without_a_scope_the_hook_runs_at_work_priority_in_the_parent_cgroup() -
 #[ignore = "requires a live systemd user manager and SHOAL_DEV_USER_FILES=1"]
 async fn repository_hook_scope_keeps_a_background_child_after_success() -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    use crate::test_support::stalls::guard;
 
     let root = tempfile::tempdir_in("/tmp")?;
     let workspace =
