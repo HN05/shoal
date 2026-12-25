@@ -8,13 +8,11 @@ use crate::overload::overruns::{self, Overruns, Sample};
 use crate::queue::dispatch::PAUSE_LIMIT;
 use crate::queue::waits::WaitKind;
 
-/// The overruns of memory past its critical level, which the daemon's
-/// overload monitor follows on a monotonic clock that the replay's
-/// simulated clock moves here.
+/// The daemon's overload monitor follows them on a monotonic clock that the
+/// replay's simulated clock moves here.
 #[derive(Debug)]
 pub(super) struct Watch {
     overruns: Overruns,
-    /// The simulated time the clock starts at, and its instant.
     start: (UnixTime, Instant),
 }
 
@@ -26,26 +24,19 @@ impl Watch {
         }
     }
 
-    /// The monotonic instant of the simulated time `now`.
     fn instant(&self, now: UnixTime) -> Instant {
         self.start.1 + now.duration_since(self.start.0)
     }
 }
 
-/// What following memory found this step.
 pub(super) struct Overrunning {
-    /// Whether protection rides the overrun out, stopping nothing.
     pub(super) riding: bool,
-    /// The margin left, none once the ride-out ended.
     pub(super) left: Margin,
 }
 
 impl Machine {
-    /// Follow memory past its critical level as the daemon's overload
-    /// monitor does, which rides an overrun out while its margin lasts and
-    /// the running work frees what runs past the plan within it. Swap on
-    /// disk serves as its only reading of swap, memory never stalls, and no
-    /// slice throttles the work.
+    /// Swap on disk serves as the monitor's only reading of swap, memory never
+    /// stalls, and no slice throttles the work.
     pub(super) fn follow_overrun(&mut self) -> Overrunning {
         let now = (self.overruns.instant(self.now), self.now);
         let judges = self.memory.swap.is_some_and(|swap| swap.judges_overlap);
@@ -89,8 +80,6 @@ impl Machine {
         }
     }
 
-    /// What the overrun decision chooses among the running commands and
-    /// seed builds `ids` to pause or stop, with `margin` left.
     pub(super) fn choose_among(&self, ids: &[QueueEntryId], margin: Margin) -> Response {
         let (runs, others) = self.weighed(ids);
         overrun::choose(&Overrun {
@@ -102,19 +91,16 @@ impl Machine {
         })
     }
 
-    /// How far, in bytes, memory in RAM runs past what admission plans
-    /// for: the memory below the warning threshold. As on the machine, what
-    /// runs past RAM shows in swap, which the overrun's margin counts.
+    /// As on the machine, what runs past RAM shows in swap, which the overrun's
+    /// margin counts.
     pub(super) fn over_plan(&self) -> u64 {
         let in_use = self.in_use();
         let in_ram = self.memory.swap.map_or(in_use, |swap| in_use.min(swap.ram));
         in_ram.saturating_sub(self.memory.work)
     }
 
-    /// The running commands and seed builds of `ids` as the overrun
-    /// decision weighs them, and the predicted ends of the other runs and
-    /// of the running CI jobs. A pause pushes what a command holds to swap,
-    /// so it frees memory only where free swap takes it.
+    /// A pause pushes what a command holds to swap, so it frees memory only
+    /// where free swap takes it.
     fn weighed(&self, ids: &[QueueEntryId]) -> (Vec<Run>, Vec<Ending>) {
         let cap = self.cap();
         let pause_room = self.free_swap().unwrap_or(u64::MAX);
@@ -150,7 +136,6 @@ impl Machine {
     }
 }
 
-/// The predicted end of `run`, none while that is unknown.
 fn ending(run: &Run) -> Option<Ending> {
     Some(Ending {
         ends_in: run.ends_in?,

@@ -1,10 +1,8 @@
 use super::*;
 use crate::queue::replay::report::{Grouped, KeyStops, Overruns, ProtectionStops, Room, Shares};
 
-/// Three GiB-hours, in byte-seconds.
 const THREE_GIB_HOURS: u128 = 3 * 3600 * (1 << 30);
 
-/// Waits of `minutes` at the median and twice that at the 90th percentile.
 fn stats(minutes: u64) -> Stats {
     Stats {
         count: 1,
@@ -14,7 +12,6 @@ fn stats(minutes: u64) -> Stats {
     }
 }
 
-/// A report whose every figure the scorecard reads differs from the rest.
 fn report() -> Report {
     let mut report = Report {
         stops: 1,

@@ -2,8 +2,6 @@ use shoal_daemon_base::run_usage::recorded::Fixture;
 
 use super::*;
 
-/// `recording` under the feedback policy on a machine that answers after ten
-/// seconds.
 fn feedback(recording: Recording) -> Recording {
     Recording {
         policy: Policy::Feedback,
@@ -19,9 +17,6 @@ fn of_test() -> RunKey {
     RunKey::Command(CommandKey::Named("test".into()))
 }
 
-/// The later half of the recorded `test` runs, `gap` seconds apart, on a
-/// machine of 16 cores whose work may use `gib` GiB, after the earlier half
-/// ran.
 fn recorded_tests(gib: u64, gap: i64) -> Recording {
     let runs: Vec<RunUsage> = (Fixture::test_runs().runs.iter())
         .filter(|run| run.whole && !run.oom_killed)
@@ -134,7 +129,6 @@ fn an_agent_starts_beside_builds_that_wait_for_memory() {
     assert!(launches.max < 60, "{}", report.render());
 }
 
-/// The second build reaches 10 GiB while the first holds 9 of 16.
 fn growing_past_the_machine() -> Recording {
     let builds = vec![
         holding(&[9; 6], build("first", 0, 1, minutes(6))),
@@ -172,7 +166,6 @@ fn a_build_frozen_past_the_pause_limit_starts_over() {
     let ends_after = |first: u64| {
         let long = vec![9; first as usize];
         let builds = vec![
-            // Its end shows how fast the machine reacts.
             holding(&[1], build("before", 0, 1, minutes(1))),
             holding(&long, build("first", 120, 1, minutes(first))),
             holding(&[1, 10, 10], build("second", 120, 1, minutes(3))),
@@ -221,7 +214,6 @@ fn a_paused_build_s_pages_leave_ram_and_return_at_the_paging_rate() {
 
     assert_eq!((at_once.pauses, slow.pauses), (1, 1), "{}", slow.render());
     let ended = |report: &Report| report.makespan.expect("work ended");
-    // 10 GiB take 102 seconds to return at 100 MiB a second.
     assert!(
         ended(&slow) >= ended(&at_once) + 100,
         "{}\n{}",
@@ -279,7 +271,6 @@ fn a_command_follows_the_end_of_the_one_before_it_as_far_apart_as_recorded() {
     slowed.arrivals = runs.into();
     slowed.arrivals[0].runs_for = Some(minutes(20));
     let report = replay(&slowed, HORIZON, Estimates::Recorded);
-    // 20 minutes, the 4 between them and the second's one.
     let makespan = report.makespan.expect("both ended");
     assert!(
         (25 * 60..26 * 60).contains(&makespan),
@@ -291,9 +282,6 @@ fn a_command_follows_the_end_of_the_one_before_it_as_far_apart_as_recorded() {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// Every build ends under the feedback policy, or fails as larger than
-    /// the machine, unless the OOM killer or an agent that never ends takes
-    /// its memory.
     #[test]
     fn feedback_leaves_no_build_behind(arrivals in arrivals(), delay in 0u64..60, swap in 0u64..16) {
         let builds: Vec<Arrival> = arrivals.into_iter().filter(Arrival::is_run).collect();

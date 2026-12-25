@@ -3,24 +3,17 @@ use std::time::Duration;
 use shoal_curves::{Curve, FifoUse};
 use shoal_schedule::feedback::growth::Held;
 
-/// The memory and CPU a run used over its recorded run, step by step from
-/// its start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunCurve {
     step: Duration,
-    /// Each step's most bytes; a step nothing read holds what the step
-    /// before it held, and the steps before the first reading hold that
-    /// reading.
+    /// A step nothing read holds what the step before it held, and the steps
+    /// before the first reading hold that reading.
     memory: Vec<u64>,
-    /// None where nothing read its CPU.
     cpu: Option<CpuSteps>,
-    /// Each step's most jobs of a run that took tokens from its jobserver,
-    /// none for other runs.
     jobs: Vec<u32>,
 }
 
-/// Each step's thousandths of a core; a step nothing read takes the mean
-/// of those read.
+/// A step nothing read takes the mean of those read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CpuSteps {
     millicores: Vec<u32>,
@@ -28,7 +21,6 @@ struct CpuSteps {
 }
 
 impl RunCurve {
-    /// What `curve` recorded, none where it read nothing.
     pub fn of(curve: &Curve) -> Option<Self> {
         if curve.step().is_zero() {
             return None;
@@ -55,7 +47,6 @@ impl RunCurve {
         })
     }
 
-    /// What it held in each step.
     pub(super) fn held(&self) -> Held<'_> {
         Held {
             step: self.step,
@@ -63,9 +54,6 @@ impl RunCurve {
         }
     }
 
-    /// The curve with its memory rising evenly over each step to what the
-    /// step held at most, in steps of `step`, rather than at the step's
-    /// start.
     pub(super) fn ramped(&self, step: Duration) -> Self {
         let parts = (self.step.as_millis() / step.as_millis().max(1)) as usize;
         if parts < 2 {
@@ -97,21 +85,16 @@ impl RunCurve {
         }
     }
 
-    /// The jobs it ran `progress` into its recorded run, one for a run that
-    /// took no tokens.
     pub fn jobs_at(&self, progress: Duration) -> u32 {
         self.index(progress, &self.jobs).unwrap_or(1).max(1)
     }
 
-    /// The least bytes it held up to `progress` into its recorded run, which
-    /// it holds whatever jobs it runs.
+    /// It holds that whatever jobs it runs.
     pub fn least_until(&self, progress: Duration) -> Option<u64> {
         let steps = self.steps_until(progress).min(self.memory.len());
         self.memory[..steps].iter().copied().min()
     }
 
-    /// A run that used `millicores` throughout, and memory as its peak
-    /// says.
     #[cfg(test)]
     pub(crate) fn steady(millicores: u32) -> Self {
         Self {
@@ -125,7 +108,6 @@ impl RunCurve {
         }
     }
 
-    /// The run using `millicores` in each of its steps in turn.
     #[cfg(test)]
     pub(crate) fn using(self, millicores: Vec<u32>) -> Self {
         Self {
@@ -134,7 +116,6 @@ impl RunCurve {
         }
     }
 
-    /// A run that used `millicores` at each `step` in turn.
     #[cfg(test)]
     pub(crate) fn of_steps(step: Duration, millicores: Vec<u32>) -> Self {
         Self {
@@ -145,7 +126,6 @@ impl RunCurve {
         }
     }
 
-    /// A run that held `memory` at each `step` in turn and read no CPU.
     #[cfg(test)]
     pub(crate) fn of_memory(step: Duration, memory: Vec<u64>) -> Self {
         Self {
@@ -156,9 +136,8 @@ impl RunCurve {
         }
     }
 
-    /// The curve of a run that ends as its recorded run of `recorded` did,
-    /// but takes `runs_for`: a shorter run skips the curve's start, and a
-    /// longer one begins with its first step for the time it adds.
+    /// A shorter run skips the curve's start, and a longer one begins with its
+    /// first step for the time it adds.
     pub(super) fn ending_alike(&self, recorded: Duration, runs_for: Duration) -> Self {
         let steps = |difference: Duration| {
             let steps = difference.as_millis() / self.step.as_millis();
@@ -179,26 +158,19 @@ impl RunCurve {
         }
     }
 
-    /// The millicores it used `progress` into its recorded run, its mean
-    /// past the curve's end; none where nothing read its CPU.
     pub fn cpu_at(&self, progress: Duration) -> Option<u32> {
         let cpu = self.cpu.as_ref()?;
         Some(self.index(progress, &cpu.millicores).unwrap_or(cpu.mean))
     }
 
-    /// The millicores it used on average, none where nothing read its CPU.
     pub fn mean_cpu(&self) -> Option<u32> {
         self.cpu.as_ref().map(|cpu| cpu.mean)
     }
 
-    /// The bytes it held `progress` into its recorded run, its last step's
-    /// past the curve's end; none where the curve keeps no memory.
     pub fn memory_at(&self, progress: Duration) -> Option<u64> {
         (self.index(progress, &self.memory)).or_else(|| self.memory.last().copied())
     }
 
-    /// The most bytes it held up to `progress` into its recorded run, none
-    /// where the curve keeps no memory.
     pub fn most_until(&self, progress: Duration) -> Option<u64> {
         let steps = self.steps_until(progress).min(self.memory.len());
         self.memory[..steps].iter().copied().max()
@@ -209,19 +181,15 @@ impl RunCurve {
         (usize::try_from(index).ok()).and_then(|index| values.get(index).copied())
     }
 
-    /// How many steps `progress` reaches into, the step it is in included.
     fn steps_until(&self, progress: Duration) -> usize {
         let steps = progress.as_millis() / self.step.as_millis() + 1;
         usize::try_from(steps).unwrap_or(usize::MAX)
     }
 }
 
-/// How a curve's steps change for a run of another length.
 #[derive(Clone, Copy)]
 enum Lengthen {
-    /// Skip this many of the first steps.
     Skip(usize),
-    /// Repeat the first step this many more times.
     Repeat(usize),
 }
 
@@ -238,7 +206,6 @@ impl Lengthen {
 }
 
 impl CpuSteps {
-    /// The steps of `read`, none where none of them was read.
     fn of(read: Vec<Option<u32>>) -> Option<Self> {
         let known: Vec<u64> = read
             .iter()

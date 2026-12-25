@@ -1,6 +1,3 @@
-//! The simulated machine a replay runs: the work that waits and runs, and
-//! one admission pass per step through the daemon's own ranking and
-//! admission, after which the running work shares the cores for the step.
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
@@ -57,40 +54,30 @@ mod swap;
 #[cfg(test)]
 mod tests;
 
-/// Where a piece of work stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// It waits since `since`, to take up where it stopped where it
-    /// `resumes`.
     Waiting {
         since: UnixTime,
         resumes: Option<Resume>,
     },
-    /// It runs since `since`, with `left` of its recorded run to go; none
-    /// where it runs until the replay ends.
     Running {
         since: UnixTime,
         left: Option<Duration>,
     },
-    /// It ran whole from `since` until `ended`.
-    Done { since: UnixTime, ended: UnixTime },
-    /// The policy failed it as larger than the machine.
+    Done {
+        since: UnixTime,
+        ended: UnixTime,
+    },
     TooLarge,
 }
 
-/// Where work that stopped part way takes up again once it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Resume {
-    /// A paused command, with the time it has left.
     Paused(Duration),
-    /// An agent protection stopped, which the daemon restores once readings
-    /// recover, with the time it has left; none where it runs until the
-    /// replay ends.
     Restored(Option<Duration>),
 }
 
 impl State {
-    /// Waiting since `since` to run from the start.
     fn queued(since: UnixTime) -> Self {
         Self::Waiting {
             since,
@@ -99,53 +86,29 @@ impl State {
     }
 }
 
-/// A piece of recorded work and where it stands.
 #[derive(Debug, Clone)]
 struct Work {
     arrival: Arrival,
     state: State,
-    /// Whether it has started, which a later pause or stop leaves as it is.
     started: bool,
-    /// How long it has run since it last started from its beginning, its
-    /// pauses left out.
     ran: Duration,
-    /// What admission counted it at, none while its estimate is unknown,
-    /// as it last joined the queue.
     estimate: Option<Estimate>,
-    /// What the replay read of it from its start until it stops or ends;
-    /// none for an agent and for a run without a curve.
+    /// `None` for an agent and for a run without a curve.
     followed: Option<Followed>,
-    /// What was expected of it as it last started from its beginning, for a
-    /// configured command.
     outlook: Option<CommandOutlook>,
-    /// The bytes an idle machine let it use as its margin gave way, none
-    /// where its whole estimate fit.
     may_use: Option<u64>,
-    /// The exclusive caches it holds from its start until it stops or ends,
-    /// none of those it has a temporary directory for.
+    /// None of those it has a temporary directory for.
     claimed: Vec<String>,
-    /// Whether protection stopped it since it last ran, so it waits for
-    /// healthy readings.
     after_stop: bool,
-    /// Where it stands in the hub's pool, for a pooled start or CI job
-    /// this machine has yet to start.
     claim: Option<Claim>,
-    /// Whether it came from the hub's pool, whose replay counts its wait.
     pooled: bool,
-    /// The bytes of it in swap since a pause.
     swapped: u64,
-    /// The bytes of its pause that have yet to move to swap.
     to_swap: u64,
-    /// The pause or stop decided for it, which has yet to take effect.
     leaving: Option<Leaving>,
-    /// Whether the estimates passed the machine's memory as it last started.
     foreseen: bool,
-    /// How its last start ended.
     before: Before,
-    /// What it held as its tokens were withheld, which leaves it one job.
     withheld: Option<u64>,
     tokens_due: Option<TokensDue>,
-    /// How long it has gone without using the CPU.
     idle_for: Duration,
 }
 
@@ -154,18 +117,14 @@ impl Work {
         self.arrival.agent()
     }
 
-    /// Whether it is a command or seed build, which admission measures.
     fn measured(&self) -> bool {
         matches!(self.arrival.kind, WaitKind::Command | WaitKind::SeedBuild)
     }
 
-    /// The workspace a CI job runs in, which the stop order names it by:
-    /// one of its own, named after its entry.
     fn job_space(&self) -> SpaceId {
         format!("job {}", self.arrival.id).into()
     }
 
-    /// The execution an agent runs as, which the stop order names it by.
     fn execution(&self) -> ExecutionId {
         self.arrival.id.to_string().into()
     }
@@ -174,25 +133,18 @@ impl Work {
         matches!(self.state, State::Waiting { .. })
     }
 
-    /// Whether it waits for admission to start it, or for this machine to
-    /// bid for it: waiting work, but no task whose claim bids already.
     fn admissible(&self) -> bool {
         self.waiting() && !matches!(self.claim, Some(Claim::Bidding { .. }))
     }
 
-    /// Whether its claim holds an agent's slot: a pooled start's, from its
-    /// bid until it starts.
     fn claims_slot(&self) -> bool {
         self.claim.is_some_and(Claim::holds_room) && self.arrival.kind != WaitKind::Job
     }
 
-    /// Whether its claim holds a CI job's room, from its bid until it
-    /// starts.
     fn claims_job(&self) -> bool {
         self.claim.is_some_and(Claim::holds_room) && self.arrival.kind == WaitKind::Job
     }
 
-    /// Whether it waits to take up where it stopped.
     fn resuming(&self) -> bool {
         matches!(
             self.state,
@@ -203,14 +155,10 @@ impl Work {
         )
     }
 
-    /// How long admission predicts it takes from its start, as its
-    /// estimate says, none while that is unknown.
     fn predicted(&self) -> Option<Duration> {
         self.estimate.and_then(|estimate| estimate.runs_for())
     }
 
-    /// How long admission predicts it takes, or for a paused command what
-    /// it has left of that, none once it ran past that.
     fn runs_for(&self) -> Option<Duration> {
         match self.state {
             State::Waiting {
@@ -221,9 +169,6 @@ impl Work {
         }
     }
 
-    /// What admission counts it at now: its estimate, or once it runs
-    /// what its forecast predicts it needs, as the daemon counts a running
-    /// command, seed build or CI job.
     fn counted(&self) -> Option<Estimate> {
         let prediction = (self.followed.as_ref()).and_then(Followed::prediction);
         let estimated = JobCost {
@@ -233,20 +178,15 @@ impl Work {
         estimated.predicted(prediction).estimate
     }
 
-    /// The bytes admission counts it at, none while its estimate is
-    /// unknown.
     fn expected(&self) -> Option<u64> {
         self.counted().map(|estimate| estimate.memory)
     }
 
-    /// The bytes it was admitted at, as its run's record counts them: its
-    /// estimate, or the less an idle machine let it use.
     fn admitted_at(&self) -> Option<u64> {
         let estimate = self.estimate.map(|estimate| estimate.memory);
         estimate.map(|estimate| self.may_use.map_or(estimate, |may| estimate.min(may)))
     }
 
-    /// A job's cost: what admission counts it at.
     fn job_cost(&self) -> JobCost {
         JobCost {
             estimate: self.counted(),
@@ -254,9 +194,6 @@ impl Work {
         }
     }
 
-    /// When the build ends, as the timeline predicts it from its estimate
-    /// and how long it ran, with its estimate counted at no more than
-    /// `cap`, none for other work and for a build that does not run.
     fn running_build(&self, cap: MachineCap) -> Option<timeline::Running> {
         let State::Running { .. } = self.state else {
             return None;
@@ -273,10 +210,8 @@ impl Work {
         })
     }
 
-    /// What its predicted rest leaves beyond what admission counts it at
-    /// under `cap`, in each step from now, while it is a command or seed
-    /// build that runs. Its rest takes its whole margin, as the daemon
-    /// predicts it, and only its count takes the cap.
+    /// Its rest takes its whole margin, as the daemon predicts it, and only its
+    /// count takes the cap.
     fn relief(&self, cap: MachineCap) -> Option<Profile> {
         if !self.measured() || !matches!(self.state, State::Running { .. }) {
             return None;
@@ -294,9 +229,6 @@ impl Work {
         Some(run.relief())
     }
 
-    /// The millicores it demands at its point in its run, while it runs:
-    /// an agent `agent_millicores`, and a run what its curve recorded there.
-    /// A run without a curve loads nothing the store knows of.
     fn demand(&self, agent_millicores: u64) -> u64 {
         match self.state {
             State::Running { .. } => {
@@ -307,9 +239,6 @@ impl Work {
         }
     }
 
-    /// How far into its recorded run a run has come, while it runs or a
-    /// pause holds it; none for an agent and for work that runs until the
-    /// replay ends.
     fn reached(&self) -> Option<Duration> {
         let left = match self.state {
             State::Running { left, .. } => left?,
@@ -322,8 +251,6 @@ impl Work {
         Some(self.arrival.runs_for?.saturating_sub(left))
     }
 
-    /// The bytes it holds now: what its curve recorded where it has come
-    /// to, else its peak.
     fn holds(&self) -> u64 {
         let holds = self.arrival.memory_at(self.reached());
         match self.withheld_jobs() {
@@ -335,13 +262,10 @@ impl Work {
         }
     }
 
-    /// The bytes of it in RAM.
     fn resident(&self) -> u64 {
         self.holds().saturating_sub(self.swapped)
     }
 
-    /// The most bytes it held so far: the most its curve recorded up to
-    /// where it has come to, else its peak.
     fn most_held(&self) -> u64 {
         let curve = self.arrival.curve.as_ref();
         let most = curve
@@ -350,8 +274,6 @@ impl Work {
         most.unwrap_or(self.arrival.peak)
     }
 
-    /// The bytes it holds beyond what admission counted it at, while it
-    /// is a CI job, command or seed build that runs.
     fn overrun(&self) -> Option<u64> {
         if !self.arrival.is_run() || !matches!(self.state, State::Running { .. }) {
             return None;
@@ -361,9 +283,6 @@ impl Work {
         Some(self.holds().saturating_sub(counted)).filter(|over| *over > 0)
     }
 
-    /// The millicores it needs to run at its recorded pace: an agent's
-    /// `agent_millicores`, a run's mean, or a core for a run without a
-    /// curve.
     fn cpu_need(&self, agent_millicores: u64) -> u64 {
         let mean = self.arrival.curve.as_ref().and_then(RunCurve::mean_cpu);
         match (mean, self.agent()) {
@@ -373,16 +292,13 @@ impl Work {
         }
     }
 
-    /// Whether the CPU's share and swap slow it: a run with a curve. An
-    /// agent's end comes from its recorded stop, and a run without a curve
+    /// An agent's end comes from its recorded stop, and a run without a curve
     /// takes its recorded duration.
     fn slows(&self) -> bool {
         let cpu = self.arrival.curve.as_ref().and_then(RunCurve::mean_cpu);
         !self.agent() && cpu.is_some()
     }
 
-    /// Have its forecast follow what it holds and uses where it has come
-    /// to, while it runs, read at how long it has run.
     fn report_reading(&mut self) {
         if !matches!(self.state, State::Running { .. }) {
             return;
@@ -405,7 +321,6 @@ impl Work {
         });
     }
 
-    /// How it ended once it ran whole, as its key's runs keep it.
     fn ended_whole(&mut self) -> Ended {
         let run = (self.followed.take()).map(|followed| followed.end(self.ran));
         let (curve, shortfall) =
@@ -413,8 +328,6 @@ impl Work {
         Ended::Whole { curve, shortfall }
     }
 
-    /// Run it through `step` at `share` of its recorded pace, once its
-    /// pages are back from swap.
     fn progress(&mut self, step: Duration, share: f64) {
         if self.swapped > 0 {
             return;
@@ -444,8 +357,6 @@ impl Work {
         };
     }
 
-    /// How many times its recorded duration it took to run, its waits and
-    /// pauses left out.
     fn slowdown(&self) -> Option<f64> {
         let recorded = self
             .arrival
@@ -454,7 +365,6 @@ impl Work {
         Some(self.ran.as_secs_f64() / recorded.as_secs_f64())
     }
 
-    /// How long it has run at `now`, while it runs.
     fn running_for(&self, now: UnixTime) -> Option<Duration> {
         match self.state {
             State::Running { since, .. } => Some(now.duration_since(since)),
@@ -462,8 +372,6 @@ impl Work {
         }
     }
 
-    /// What it does to measured memory at `now`, as the daemon counts its
-    /// slot or its run; none for a light agent, which holds no slot.
     fn activity(&self, now: UnixTime) -> Option<Activity> {
         if let Some(claim) = self.claim {
             return self.claimed(claim);
@@ -492,10 +400,8 @@ impl Work {
         })
     }
 
-    /// What its `claim` holds of measured memory, as the daemon counts a
-    /// pooled claim: a start's slot, or a job that just started while it
-    /// bids, whose memory is the target set's to make room for once won. An
-    /// offer holds nothing.
+    /// An offer holds nothing. A won job's memory is the target set's to make
+    /// room for.
     fn claimed(&self, claim: Claim) -> Option<Activity> {
         let job = self.arrival.kind == WaitKind::Job;
         Some(match (claim, job) {
@@ -511,7 +417,6 @@ impl Work {
         })
     }
 
-    /// What admission weighs it as while it waits.
     fn weighed(&self) -> limits::Work {
         match (self.claim, self.arrival.kind) {
             (Some(Claim::Offered { .. }), WaitKind::Job) => {
@@ -547,8 +452,7 @@ impl Work {
         }
     }
 
-    /// All a command or seed build uses once it runs: its estimate, and a
-    /// paused one at least what it held as it paused.
+    /// A paused one uses at least what it held as it paused.
     fn footprint(&self) -> Option<Footprint> {
         let estimated = self.counted().as_ref().map(Footprint::of);
         match self.paused() {
@@ -557,7 +461,6 @@ impl Work {
         }
     }
 
-    /// Whether a pause holds it, its memory in swap.
     fn paused(&self) -> bool {
         matches!(
             self.state,
@@ -568,7 +471,6 @@ impl Work {
         )
     }
 
-    /// What it is as the ranking reads it.
     fn ranked_work(&self) -> snapshot::Work {
         let space = self.arrival.space.clone();
         match (self.arrival.kind, space) {
@@ -587,7 +489,6 @@ impl Work {
         }
     }
 
-    /// The cache a seed build warms, as its runs are kept.
     fn warmed(&self) -> Option<&str> {
         match &self.arrival.run.as_ref()?.key {
             RunKey::SeedBuild { cache } => Some(cache),
@@ -596,36 +497,25 @@ impl Work {
     }
 }
 
-/// The work of a replay and the memory it runs in, at one moment.
 pub(super) struct Machine {
     pub(super) now: UnixTime,
     memory: Memory,
     cores: cpu::Cores,
-    /// The daemon's settings under the machine's `load`.
     settings: config::machine::Machine,
     outside: outside::Followed,
-    /// The work that has yet to arrive, the earliest first.
     ahead: VecDeque<Arrival>,
-    /// The work that arrived, in the order it did.
     work: Vec<Work>,
-    /// What the pooled tasks did since the replay last took it.
     pooled_events: Vec<(QueueEntryId, PooledEvent)>,
-    /// The spaces of the work that has arrived, as its latest arrival
-    /// describes each.
     spaces: HashMap<SpaceId, Space>,
     estimator: Estimator,
     tallies: Tallies,
-    /// The overruns past memory's critical level.
     overruns: overrun::Watch,
     overlapping: overlap::Overlapping,
     reaction: Reaction,
-    /// What `Policy::Feedback` learned; none under `Policy::Estimates`.
     learned: Option<Learned>,
-    /// The work that arrives once the work it follows starts or ends.
     following: HashMap<QueueEntryId, Vec<(Duration, Arrival)>>,
 }
 
-/// What one admission pass decided.
 struct Pass {
     admission: Admission,
 }
@@ -659,7 +549,6 @@ impl Machine {
         .holding_followers()
     }
 
-    /// The machine under `policy`, answering as `reaction` says.
     pub(super) fn under(self, policy: Policy, reaction: Reaction) -> Self {
         Self {
             reaction,
@@ -668,7 +557,6 @@ impl Machine {
         }
     }
 
-    /// Hold back the arrivals that follow other work of the replay.
     fn holding_followers(mut self) -> Self {
         let ahead = std::mem::take(&mut self.ahead);
         let known: std::collections::HashSet<QueueEntryId> =
@@ -685,8 +573,6 @@ impl Machine {
         self
     }
 
-    /// Let the work that follows `id` arrive, `id` having started or ended
-    /// at `at`.
     fn release_followers(&mut self, id: &QueueEntryId, at: UnixTime) {
         for (gap, arrival) in self.following.remove(id).unwrap_or_default() {
             let arrival = Arrival {
@@ -698,9 +584,6 @@ impl Machine {
         }
     }
 
-    /// Whether nothing is left to happen: all work arrived, none waits,
-    /// what runs runs until the replay ends, and memory outside Shoal no
-    /// longer changes beside it.
     pub(super) fn settled(&self) -> bool {
         self.ahead.is_empty()
             && (self.work.iter()).all(|work| match work.state {
@@ -711,14 +594,11 @@ impl Machine {
             && !self.outside_changes_beside_work()
     }
 
-    /// Whether memory outside Shoal changes later while work runs, which
-    /// protection may then stop.
     fn outside_changes_beside_work(&self) -> bool {
         let running = (self.work.iter()).any(|work| matches!(work.state, State::Running { .. }));
         running && self.outside.unread()
     }
 
-    /// One admission pass, then `step` of simulated time.
     pub(super) fn step(&mut self, scheduler: &dyn Scheduler, step: Duration) {
         self.arrive();
         self.finish();
@@ -763,7 +643,6 @@ impl Machine {
         self.tallies.report(self.now, left)
     }
 
-    /// Let the work whose time has come join the queue.
     fn arrive(&mut self) {
         while (self.ahead.front()).is_some_and(|arrival| arrival.at <= self.now) {
             let Some(arrival) = self.ahead.pop_front() else {
@@ -774,8 +653,6 @@ impl Machine {
         }
     }
 
-    /// Queue `arrival`, waiting since `since`, with its `claim` of a
-    /// pooled task.
     fn queue(&mut self, arrival: Arrival, since: UnixTime, claim: Option<Claim>) {
         if let (Some(space), false) = (&arrival.space, arrival.kind == WaitKind::Job) {
             let described = describe(&arrival);
@@ -810,7 +687,6 @@ impl Machine {
         });
     }
 
-    /// End the runs whose time has come, each a whole run of its key.
     fn finish(&mut self) {
         let mut ended_runs = Vec::new();
         for work in &mut self.work {
@@ -852,8 +728,6 @@ impl Machine {
         }
     }
 
-    /// Stop each command paused for longer than the daemon lets a pause
-    /// last; it runs again from its start once it fits.
     fn end_long_pauses(&mut self) {
         for work in &mut self.work {
             if work.paused_too_long(self.now) {
@@ -864,8 +738,6 @@ impl Machine {
         }
     }
 
-    /// Run the running work through `step`, each run with a curve at the
-    /// share of its demand the cores give, and count what it used.
     fn advance(&mut self, step: Duration) {
         let demands = self.demands();
         let demand = demands.iter().sum();
@@ -888,15 +760,11 @@ impl Machine {
             .record((self.now, step), used, &self.settings.overload);
     }
 
-    /// The millicores each piece of work demands of the cores.
     fn demands(&self) -> Vec<u64> {
         let agent = self.cores.agent_millicores();
         self.work.iter().map(|work| work.demand(agent)).collect()
     }
 
-    /// Count what the running work used of the cores and memory over
-    /// `step`: each piece `share` of its entry in `demands`, and the peak
-    /// it holds.
     fn count_usage(&mut self, step: Duration, demands: &[u64], share: f64) {
         let capacity = self.cores.capacity();
         let shares = |millicores: u64, bytes: u64| Shares {
@@ -918,8 +786,6 @@ impl Machine {
         self.tallies.used(self.now, step, overall, by_kind);
     }
 
-    /// Count each run that holds more than admission counted it at over
-    /// `step`.
     fn count_overruns(&mut self, step: Duration) {
         for work in &self.work {
             if let Some(over) = work.overrun() {
@@ -928,12 +794,10 @@ impl Machine {
         }
     }
 
-    /// One admission pass over the waiting work, ranked by `scheduler`.
     fn pass(&self, scheduler: &dyn Scheduler) -> Pass {
         self.pass_over(scheduler, |_| true)
     }
 
-    /// One admission pass over the waiting work that `weighed` picks.
     fn pass_over(&self, scheduler: &dyn Scheduler, weighed: impl Fn(&Work) -> bool) -> Pass {
         let snapshot = self.snapshot();
         let (order, ranks) = ranked(scheduler, &snapshot);
@@ -966,8 +830,6 @@ impl Machine {
         Pass { admission }
     }
 
-    /// The heavy agents' slots taken: those of running heavy agents, and
-    /// those pooled starts' claims hold.
     fn slots(&self) -> Vec<Option<RepositoryId>> {
         let running = (self.work.iter())
             .filter(|work| work.agent() && !work.arrival.light)
@@ -976,8 +838,6 @@ impl Machine {
         vec![None; running.count() + claimed.count()]
     }
 
-    /// What the ranking reads: the waiting work, the spaces and the running
-    /// commands, which the stop order reads.
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             entries: self.entries(Work::admissible, |work| match work.state {
@@ -991,8 +851,6 @@ impl Machine {
         }
     }
 
-    /// The work `ranked` picks that has not ended, as the ranking reads it,
-    /// queued since `since`.
     fn entries(
         &self,
         ranked: impl Fn(&Work) -> bool,
@@ -1017,8 +875,7 @@ impl Machine {
             .collect()
     }
 
-    /// The warmings, waiting or running, that `arrival` still awaits. The
-    /// replay knows no commits, so each brings it useful outputs.
+    /// The replay knows no commits, so each brings it useful outputs.
     fn awaited(&self, arrival: &Arrival) -> Vec<AwaitedWarming> {
         let warms = |work: &Work, cache: &str| {
             work.arrival.kind == WaitKind::SeedBuild
@@ -1035,9 +892,6 @@ impl Machine {
             .collect()
     }
 
-    /// The running work the stop order reads: CI jobs, commands and seed
-    /// builds, and agents of a space, all counted as working, since the
-    /// store records no turns.
     fn running(&self) -> Running {
         let now = self.now;
         let runs = (self.work.iter())
@@ -1087,9 +941,6 @@ impl Machine {
         }
     }
 
-    /// The limits of a dynamic machine whose reading is what the running
-    /// work holds, with the commands that give memory back in `stops`'
-    /// order.
     fn limits(&self, stops: &StopOrder) -> Limits {
         let cap = self.cap();
         let activities = self.activities();
@@ -1128,8 +979,6 @@ impl Machine {
         }
     }
 
-    /// The work that runs or waits, as admission counts it under the
-    /// machine's cap.
     fn activities(&self) -> Vec<Activity> {
         let cap = self.cap();
         (self.work.iter())
@@ -1138,9 +987,8 @@ impl Machine {
             .collect()
     }
 
-    /// What the machine reads of its memory: what the running work holds,
-    /// beside memory outside it. The running work's margins that free swap
-    /// holds leave their bytes in RAM, as the daemon counts them.
+    /// The running work's margins that free swap holds leave their bytes in
+    /// RAM, as the daemon counts them.
     fn sample(&self) -> HostSample {
         let in_use = self.in_use();
         let margin = self.outside.margin(self.now);
@@ -1168,8 +1016,6 @@ impl Machine {
         }
     }
 
-    /// The running commands, in `stops`' order, each with what it holds and
-    /// has yet to use, which give their memory back to higher-ranked work.
     fn givers(&self, stops: &StopOrder) -> Vec<Giver> {
         (stops.stops().iter())
             .filter_map(|stop| {
@@ -1191,19 +1037,14 @@ impl Machine {
             .collect()
     }
 
-    /// What admission counts a build at most at: all the machine's work
-    /// may use.
     fn cap(&self) -> MachineCap {
         MachineCap::at(self.memory.work)
     }
 
-    /// The memory in use: what the running work holds, and how far memory
-    /// outside it grew.
     pub(super) fn in_use(&self) -> u64 {
         self.used().saturating_add(self.outside.growth(self.now))
     }
 
-    /// The memory the running and paused work holds in RAM.
     fn used(&self) -> u64 {
         (self.work.iter())
             .filter(|work| matches!(work.state, State::Running { .. }) || work.paused())
@@ -1211,8 +1052,6 @@ impl Machine {
             .fold(0, u64::saturating_add)
     }
 
-    /// Count what held back each waiting entry over `step`, and the memory
-    /// left free while any waited for memory.
     fn account(&mut self, pass: &Pass, step: Duration) {
         let held = &pass.admission.held;
         let admitted = &pass.admission.admitted;
@@ -1249,8 +1088,6 @@ impl Machine {
         self.tallies.cores_beside_waits(cores, step);
     }
 
-    /// Start the work `pass` admitted, and have the commands it displaced
-    /// give their memory back, each pausing where free swap takes it.
     fn apply(&mut self, pass: Pass) {
         let Admission {
             admitted,
@@ -1284,7 +1121,6 @@ impl Machine {
         }
     }
 
-    /// What the running command `id` holds, which a pause pushes to swap.
     fn hold(&self, id: &QueueEntryId) -> Option<CommandHold> {
         let work = self.work.iter().find(|work| work.arrival.id == *id)?;
         work.running_for(self.now)?;
@@ -1298,8 +1134,6 @@ impl Machine {
         self.work.iter_mut().find(|work| work.arrival.id == *id)
     }
 
-    /// Whether the estimates of the running work and of `id`, without their
-    /// margins, pass the machine's memory together.
     fn estimates_pass_the_limit(&self, id: &QueueEntryId) -> bool {
         let reaches = |work: &Work| {
             let expected = work.estimate.map_or(0, |estimate| {
@@ -1315,8 +1149,6 @@ impl Machine {
         running > self.memory.critical
     }
 
-    /// Start the waiting work `id`, or resume it where it stopped, letting
-    /// it use no more than `may_use` where its margin gave way.
     fn start(&mut self, id: &QueueEntryId, may_use: Option<u64>) {
         let now = self.now;
         let instant = self.reaction.paging.is_none();
@@ -1380,7 +1212,6 @@ impl Machine {
         }
     }
 
-    /// Pause the running command `id`, keeping what it has left to run.
     fn pause(&mut self, id: &QueueEntryId, bytes: u64) {
         let now = self.now;
         let Some(work) = self.find(id) else {
@@ -1398,7 +1229,6 @@ impl Machine {
         self.swap_out(id, bytes);
     }
 
-    /// Stop the running command `id`, which runs again from its start.
     fn stop(&mut self, id: &QueueEntryId) {
         let now = self.now;
         let Some(work) = self.find(id) else {
@@ -1411,7 +1241,6 @@ impl Machine {
     }
 }
 
-/// The space `arrival` runs in, as the ranking reads it.
 fn describe(arrival: &Arrival) -> Space {
     Space {
         label: arrival

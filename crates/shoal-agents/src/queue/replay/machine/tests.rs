@@ -8,7 +8,6 @@ use crate::queue::replay::{Estimates, RunOf, STEP, Swap};
 
 const GIB: u64 = 1 << 30;
 
-/// A command estimated at 8 GiB that peaks at 12 GiB, in `state`.
 fn command(state: State) -> Work {
     let arrival = Arrival {
         id: "command".into(),
@@ -75,13 +74,10 @@ fn a_paused_command_weighs_at_least_the_peak_it_holds_beside_outside_memory() {
     assert_eq!(whole(&waiting), Some(8 * GIB));
 }
 
-/// A machine whose work may use 16 GiB on 8 cores, with no work of its
-/// own.
 fn idle_machine() -> Machine {
     idle_machine_under(Load::default(), None)
 }
 
-/// An idle machine under `load`, beside `swap`.
 fn idle_machine_under(load: Load, swap: Option<Swap>) -> Machine {
     let memory = Memory {
         work: 16 * GIB,
@@ -97,7 +93,6 @@ fn idle_machine_under(load: Load, swap: Option<Swap>) -> Machine {
     Machine::new(memory, (cpu, load), Vec::new(), estimator, UnixTime::EPOCH)
 }
 
-/// A machine with `disk` GiB of swap that paused its running command.
 fn after_a_pause(disk: u64) -> Machine {
     let swap = Swap {
         ram: 17 * GIB,
@@ -239,8 +234,6 @@ fn a_machine_bids_for_an_offer_admission_picks_and_starts_it_once_won() {
     );
 }
 
-/// A machine of 16 GiB, critical past 10, that calibrates the estimates of
-/// a CI job whose three earlier runs each held 4 GiB.
 fn calibrating_machine(job: Arrival) -> Machine {
     let memory = Memory {
         work: 16 * GIB,
@@ -329,8 +322,6 @@ fn a_protection_stop_raises_the_estimate_to_what_the_run_held_not_its_peak() {
     );
 }
 
-/// The readings of a run that holds 4 GiB from its tenth minute to its
-/// twelfth and 1 GiB otherwise, at a core, for `minutes`.
 fn later_peak(minutes: u32) -> Vec<shoal_curves::Reading> {
     (1..=minutes * 12)
         .map(|step| shoal_curves::Reading {
@@ -348,11 +339,6 @@ fn later_peak(minutes: u32) -> Vec<shoal_curves::Reading> {
         .collect()
 }
 
-/// A command whose estimate adds 6 GiB for how far its predictions miss,
-/// five minutes into a run that follows its three earlier runs of 20
-/// minutes, each of which held 4 GiB from its tenth minute to its twelfth
-/// and 1 GiB otherwise. Its forecast counts it at 10 GiB: its peak and its
-/// margin.
 fn followed_command() -> Work {
     let curve = |readings: Vec<shoal_curves::Reading>| {
         let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
@@ -407,10 +393,6 @@ fn admission_s_timeline_counts_free_swap_as_room_only_under_loads_that_cover_the
     assert_eq!(timeline_swap(Load::Balanced), 8 * GIB);
 }
 
-/// Capped at 8 GiB, the command counts at 8 GiB, its margin cut to 4.
-/// Its rest holds its whole margin, as the daemon predicts it, and only
-/// its count takes the cap: past its peak it holds 7 GiB of the 8. Past its
-/// predicted end it still keeps the margin it counts at.
 #[test]
 fn a_capped_run_s_relief_takes_its_rest_at_its_whole_margin_and_keeps_its_capped_one() {
     let work = followed_command();

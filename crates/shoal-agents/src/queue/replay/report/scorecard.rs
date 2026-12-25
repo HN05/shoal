@@ -1,6 +1,3 @@
-//! The few figures of a replay that say whether a policy serves the user:
-//! a `full` machine's cores kept busy, CI and other work done soon, and no
-//! work lost to stops, the OOM killer or overruns.
 use std::{collections::BTreeMap, fmt::Write as _};
 
 use serde::Serialize;
@@ -9,57 +6,34 @@ use shoal_protocol::rank::Tier;
 use super::{Report, Stats, duration, gib_hours, name};
 use crate::queue::waits::{WaitKind, WaitReason};
 
-/// A replay's figures that a policy change should improve, or not worsen.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Scorecard {
-    /// The mean share of the cores the work kept busy, none where nothing
-    /// ran: idle cores are wasted on a `full` machine.
     pub cpu_busy: Option<f64>,
-    /// The share of the cores' time left idle while waiting work could
-    /// have used it.
     pub cores_idle_beside_waits: Option<f64>,
-    /// The seconds waiting work spent while idle cores had room for it.
     pub waited_beside_idle_cores: u64,
-    /// Those seconds by the reason that held the work.
     pub held_beside_idle_cores: BTreeMap<WaitReason, u64>,
-    /// The seconds from each CI job's arrival to its end, of the jobs that
-    /// ended.
     pub ci_jobs: Option<Stats>,
     pub waits_by_kind: BTreeMap<WaitKind, Stats>,
-    /// By the tier the work had before it waited, so starving higher-ranked
-    /// work shows.
     pub waits_by_tier: BTreeMap<Tier, Stats>,
-    /// The seconds from each kind of work's arrival to its end, work done
-    /// again included, of the work that ended, and their mean.
     pub to_end_by_kind: BTreeMap<WaitKind, Stats>,
     pub mean_to_end_by_kind: BTreeMap<WaitKind, u64>,
     pub makespan: Option<u64>,
     pub finished: usize,
-    /// The work that never started before the replay ended.
     pub unstarted: usize,
-    /// The CI jobs, commands and seed builds that started and did not end
-    /// before the replay did.
     pub unended: usize,
     pub too_large: usize,
     pub lost: Lost,
-    /// The byte-seconds the running work held past RAM, in swap: the buffer
-    /// that let mispredicted work run on, slower, rather than stop.
     pub in_swap: u128,
 }
 
-/// The work a replay lost and ran again, or put at risk.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct Lost {
-    /// Commands higher-ranked work stopped, or whose pause lasted too long.
     pub stops: usize,
     pub protection_stops: usize,
     pub oom_kills: usize,
     pub pauses: usize,
-    /// The seconds the stopped and killed runs had run.
     pub seconds: u64,
-    /// The stops and kills that heeding the estimates would have avoided.
     pub foreseen: usize,
-    /// The runs that held more than admission counted them at.
     pub overruns: usize,
 }
 
@@ -93,7 +67,6 @@ impl Scorecard {
         }
     }
 
-    /// The scorecard as lines for people to read.
     pub fn render(&self) -> String {
         let mut text = String::new();
         if let Some(busy) = self.cpu_busy {

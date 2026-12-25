@@ -24,7 +24,6 @@ fn test_key() -> RunKey {
     RunKey::Command(CommandKey::Named("test".into()))
 }
 
-/// The wait of `kind` in `space` that started at `start`.
 fn started(kind: WaitKind, space: &str, start: i64) -> Started {
     Started {
         at: at(start),
@@ -48,8 +47,6 @@ fn started(kind: WaitKind, space: &str, start: i64) -> Started {
     }
 }
 
-/// A run of `test` that started at `start` and ran `seconds`, peaking at
-/// `gib` GiB.
 fn run(start: i64, seconds: u64, gib: u64) -> RecordedRun {
     RecordedRun {
         repository: "repo".into(),
@@ -158,8 +155,7 @@ fn a_command_whose_run_the_store_lost_is_left_out() {
     );
 }
 
-/// The replay makes its own stops, so an attempt Shoal stopped is left
-/// to it, while a run the user stopped runs as recorded.
+/// The replay makes its own stops.
 #[test]
 fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
     let stopped = |start, stop| RecordedRun {
@@ -202,8 +198,6 @@ fn a_command_whose_run_shoal_stopped_is_left_to_the_replay() {
     assert_eq!(ran, [Some("user".into())]);
 }
 
-/// The runs that ended before the first arrival set the estimates the
-/// replay starts from; later ones run as the waits they started after.
 #[test]
 fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
     let recorded = Recorded {
@@ -261,7 +255,6 @@ fn origins_ended_before_the_first_arrival_start_the_margin_and_later_ones_its_gr
         outside,
         highest: outside,
     };
-    // The first arrival comes at 2000; the origin of 1500 ends after it.
     let recorded = Recorded {
         waits: vec![started(WaitKind::Command, "work", 2000)],
         runs: vec![run(2010, 300, 5)],
@@ -299,7 +292,6 @@ fn origins_split_at_the_first_arrival_the_recording_keeps() {
         outside,
         highest: outside,
     };
-    // The command queued at 900 lost its run, so the replay starts at 2900.
     let recorded = Recorded {
         waits: vec![
             started(WaitKind::Command, "lost", 1000),
@@ -319,7 +311,6 @@ fn origins_split_at_the_first_arrival_the_recording_keeps() {
     assert_eq!(recording.outside.growth, [(at(2900), 0)]);
 }
 
-/// A run of `key` that started at `start` and ran a minute.
 fn run_of(key: RunKey, start: i64) -> RecordedRun {
     RecordedRun {
         key,

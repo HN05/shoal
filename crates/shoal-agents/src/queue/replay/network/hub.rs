@@ -1,6 +1,3 @@
-//! The hub of a replayed network: it offers each pooled task to the
-//! machines that take it, collects their bids and grants each task as its
-//! arbitration does.
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -24,35 +21,27 @@ use super::{Network, Policy, PooledArrival, entry, seeds};
 use crate::queue::replay::machine::{Bidding, Machine, PooledEvent};
 use crate::queue::waits::WaitKind;
 
-/// The agent every replayed machine launches, by name.
 const AGENT: &str = "agent";
 
-/// The hub's pool as a replay runs it.
 pub(super) struct Hub<'a> {
     network: &'a Network,
     policy: Policy,
-    /// Where each of the network's pooled tasks stands, in its order.
     tasks: Vec<Task>,
-    /// The index of each pooled task, by its entry.
     by_entry: HashMap<QueueEntryId, usize>,
 }
 
-/// Where a pooled task stands.
 #[derive(Debug, Clone, PartialEq)]
 enum Task {
-    /// It has yet to arrive.
     Ahead,
-    /// No machine takes it.
     Untaken,
-    /// It waits for the bids of the machines that take it, by their
-    /// index, whose window opened at the first bid.
     Pooled {
         takers: Vec<usize>,
         window: Option<UnixTime>,
     },
-    /// The hub granted it a machine, where it runs as `granted` says.
-    Granted { machine: usize, granted: Granted },
-    /// It started on a machine at `at`, and ran whole by `ended`.
+    Granted {
+        machine: usize,
+        granted: Granted,
+    },
     Started {
         machine: usize,
         granted: Granted,
@@ -61,14 +50,9 @@ enum Task {
     },
 }
 
-/// What a grant gave a pooled task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Granted {
-    /// The seed delay of its machine as the hub granted it, none where that
-    /// machine could not tell it.
     seed_delay: Option<SeedDelay>,
-    /// How long it runs there, none for an agent that runs until the replay
-    /// ends.
     runs_for: Option<Duration>,
 }
 
@@ -85,14 +69,10 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// Whether every pooled task started or stays where no machine takes
-    /// it.
     pub(super) fn settled(&self) -> bool {
         (self.tasks.iter()).all(|task| matches!(task, Task::Untaken | Task::Started { .. }))
     }
 
-    /// Offer each pooled task that arrives by `now` to the `machines` that
-    /// take it.
     pub(super) fn offer(&mut self, machines: &mut [Machine], now: UnixTime) {
         for (index, pooled) in self.network.pooled.iter().enumerate() {
             if self.tasks[index] != Task::Ahead || pooled.arrival.at > now {
@@ -117,8 +97,6 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// Note the pooled tasks the `machines` started or ended by `now`, and
-    /// arbitrate the bids for the others.
     pub(super) fn follow(&mut self, machines: &mut [Machine], now: UnixTime) {
         for (index, machine) in machines.iter_mut().enumerate() {
             for (id, event) in machine.take_pooled_events() {
@@ -149,7 +127,6 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// The report of the replay that ran `machines`.
     pub(super) fn report(&self, machines: Vec<Machine>) -> NetworkReport {
         let mut started: Vec<Started> = Vec::new();
         let mut pooled_on = vec![0; machines.len()];
@@ -186,9 +163,6 @@ impl<'a> Hub<'a> {
         NetworkReport::of(&started, &unstarted, machines)
     }
 
-    /// Grant the pooled task at `index` to the machine `winner` among its
-    /// `takers`, whose seed is `seed_delay` behind, and have the others
-    /// drop their claims.
     fn grant(
         &mut self,
         machines: &mut [Machine],
@@ -213,8 +187,6 @@ impl<'a> Hub<'a> {
         };
     }
 
-    /// Note that the pooled task `id` did `event` on the machine at
-    /// `index`.
     fn note(&mut self, index: usize, id: &QueueEntryId, event: PooledEvent) {
         let Some(&task) = self.by_entry.get(id) else {
             return;
@@ -238,8 +210,6 @@ impl<'a> Hub<'a> {
         }
     }
 
-    /// How long until each machine's seed of each origin it has holds the
-    /// tip at `now`, none where it cannot tell.
     fn seed_delays(
         &self,
         machines: &[Machine],
@@ -264,8 +234,6 @@ impl<'a> Hub<'a> {
             .collect()
     }
 
-    /// Each machine as placement reads it: its room now, and the seed
-    /// delays of `delays` the policy has it tell.
     fn placed(
         &self,
         machines: &[Machine],
@@ -303,8 +271,6 @@ impl<'a> Hub<'a> {
     }
 }
 
-/// The bids of `takers` for `pooled`, in their order, from the bids each
-/// machine holds and the machines as `placed` describes them.
 fn bids_for(
     pooled: &PooledArrival,
     takers: &[usize],
@@ -326,8 +292,6 @@ fn bids_for(
         .collect()
 }
 
-/// The index of the machine among `takers` that the hub grants `pooled`
-/// to by `bids`, its window open for `elapsed`; none while it waits.
 fn winner(
     pooled: &PooledArrival,
     takers: &[usize],
@@ -354,8 +318,7 @@ fn winner(
     placed.iter().position(|machine| machine.id == member)
 }
 
-/// How long `pooled` runs on a machine whose seed is `seed_delay` behind:
-/// a CI job as long as from a current seed plus that delay, which it
+/// A CI job runs as long as from a current seed plus the delay, which it
 /// rebuilds; a start as its agent ran.
 fn runs_for(pooled: &PooledArrival, seed_delay: Option<SeedDelay>) -> Option<Duration> {
     let behind = seed_delay.map_or(Duration::ZERO, SeedDelay::duration);
@@ -365,9 +328,6 @@ fn runs_for(pooled: &PooledArrival, seed_delay: Option<SeedDelay>) -> Option<Dur
     }
 }
 
-/// What the hub's placement reads of `pooled`: a CI job, disposable and
-/// heavy, or a lasting start in the default mode, which makes a new
-/// worktree from the seed. No machine counts as the caller of either.
 fn request(pooled: &PooledArrival) -> Request {
     let job = pooled.arrival.kind == WaitKind::Job;
     Request {
@@ -386,8 +346,6 @@ fn request(pooled: &PooledArrival) -> Request {
     }
 }
 
-/// What every replayed machine launches: its [`AGENT`], in the default
-/// mode, which starts a heavy agent in a new worktree on a branch.
 fn launches() -> Launches {
     Launches {
         agents: vec![AGENT.to_owned()],
@@ -404,7 +362,6 @@ fn launches() -> Launches {
     }
 }
 
-/// The member the machine named `name` joins the network as.
 fn member(name: &str) -> MemberId {
     MemberId::from(name.to_owned())
 }

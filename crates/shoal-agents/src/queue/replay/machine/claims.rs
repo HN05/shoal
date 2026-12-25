@@ -1,5 +1,3 @@
-//! Which replayed work holds which exclusive caches. Paused work keeps those
-//! it claimed.
 use std::collections::HashSet;
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -16,7 +14,6 @@ use crate::queue::waits::WaitKind;
 type RepositoryCache = (Option<RepositoryId>, String);
 
 impl Work {
-    /// The exclusive caches it holds now.
     fn holds_caches(&self) -> impl Iterator<Item = RepositoryCache> {
         let live = matches!(self.state, State::Running { .. }) || self.paused();
         let caches = live.then_some(&self.claimed).into_iter().flatten();
@@ -31,7 +28,6 @@ impl Work {
         }
     }
 
-    /// The exclusive caches it claims as it starts, none where it resumes.
     fn claims(&self) -> Vec<Need<RepositoryCache>> {
         if self.paused() {
             return Vec::new();
@@ -46,7 +42,6 @@ impl Work {
 }
 
 impl Arrival {
-    /// Whether it waits for the holder of the exclusive cache.
     fn waits_for(&self, (repository, cache): &RepositoryCache) -> bool {
         *repository == self.repository
             && (self.exclusive.iter())
@@ -59,7 +54,6 @@ impl Machine {
         self.work.iter().flat_map(Work::holds_caches).collect()
     }
 
-    /// The work of `ready`, in rank order, that may claim its exclusive caches.
     pub(super) fn claimable<'a>(&self, ready: Vec<&'a Work>) -> Vec<&'a Work> {
         let needs: Vec<_> = ready.iter().map(|work| work.claims()).collect();
         (ready.into_iter().zip(eligible(&self.held_caches(), &needs)))
@@ -68,7 +62,6 @@ impl Machine {
             .collect()
     }
 
-    /// The caches the work `id` holds once it starts now.
     pub(super) fn claim_for(&self, id: &QueueEntryId) -> Vec<String> {
         let Some(work) = self.work.iter().find(|work| work.arrival.id == *id) else {
             return Vec::new();
@@ -84,7 +77,6 @@ impl Machine {
             .collect()
     }
 
-    /// The waits of waiting work for the exclusive caches commands hold.
     pub(super) fn cache_waits(&self) -> Vec<CommandWait> {
         let holders = || {
             self.work
@@ -106,7 +98,6 @@ impl Machine {
             .collect()
     }
 
-    /// The warmings that hold exclusive caches `arrival` waits for.
     pub(super) fn warmings_ahead(&self, arrival: &Arrival) -> Vec<AwaitedWarming> {
         (self.work.iter())
             .filter(|work| work.arrival.id != arrival.id)

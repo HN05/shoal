@@ -1,20 +1,15 @@
-//! Builds that share memory through swap. Each replay runs beside one of a
-//! daemon that does not judge whether that helps, as before.
 use super::*;
 
-/// Two builds of a command that ended after five minutes so far, on sixteen
-/// cores and 20 GiB of RAM. Protection acts past 18 GiB.
+/// Protection acts past 18 GiB.
 struct Shared {
     load: Load,
-    /// What each holds in GiB, and the cores it uses, a minute each.
+    /// The GiB each holds and the cores it uses, a minute each.
     minutes: Vec<(u64, u32)>,
-    /// The share of what they hold that they keep using.
     used_percent: u8,
     disk: u64,
     reaction: Reaction,
 }
 
-/// 6 GiB for four minutes, then `gib` for `lasts`, on four cores throughout.
 fn growing_to(gib: u64, lasts: usize) -> Vec<(u64, u32)> {
     let mut held = vec![(6, 4); 4];
     held.extend(vec![(gib, 4); lasts]);
@@ -77,7 +72,6 @@ impl Shared {
         )
     }
 
-    /// What came of it, with and without judging the overlap.
     fn both(&self) -> (Report, Report) {
         (self.replayed(true), self.replayed(false))
     }
@@ -215,8 +209,8 @@ fn judging_an_overlap_saves_time_or_loses_a_bounded_amount_of_work() {
     assert_eq!(sooner, 12);
 }
 
-/// How many minutes builds hold the most, the GiB of swap, and the share of
-/// their memory they keep using.
+/// The minutes builds hold the most, the GiB of swap, and the share of their
+/// memory they keep using.
 fn cases() -> impl Iterator<Item = (usize, u64, u8)> {
     [2, 6, 18].into_iter().flat_map(|lasts| {
         let disks = [0, 5, 12, 32].into_iter();

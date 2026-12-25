@@ -4,14 +4,11 @@ use shoal_curves::{Cpu, FifoUse, READ_STEP, Reading, Recording};
 
 use super::RunCurve;
 
-/// A curve read at each of `cores`, one reading a step, `None` for a step
-/// whose reading had no CPU.
 fn curve(cores: &[Option<f64>]) -> shoal_curves::Curve {
     let readings: Vec<_> = cores.iter().map(|cores| (1, *cores)).collect();
     curve_of(&readings)
 }
 
-/// A curve of one reading a step, each of its bytes and cores.
 fn curve_of(readings: &[(u64, Option<f64>)]) -> shoal_curves::Curve {
     let mut recording = Recording::new(READ_STEP);
     for (index, (memory, cores)) in readings.iter().enumerate() {

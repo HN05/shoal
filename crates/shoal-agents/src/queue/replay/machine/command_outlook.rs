@@ -1,5 +1,3 @@
-//! What was expected of a configured command as it started, which the
-//! report checks once it ended.
 use shoal_curves::{Curve, Expected, Forecast, Outlook, PROFILE_STEP};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_protocol::runs::CommandKey;
@@ -13,8 +11,6 @@ pub(super) struct CommandOutlook {
 }
 
 impl CommandOutlook {
-    /// What `forecast` expects of `arrival` as it starts; none for other
-    /// work than a configured command and where the run is unfamiliar.
     pub(super) fn of(arrival: &Arrival, forecast: &Forecast) -> Option<Self> {
         let run = arrival.run.as_ref()?;
         let RunKey::Command(CommandKey::Named(_)) = run.key else {
@@ -29,8 +25,6 @@ impl CommandOutlook {
         })
     }
 
-    /// Whether a run that held `curve` passed the high memory expected of
-    /// it in some step; none where nothing read its memory.
     pub(super) fn passed(&self, curve: &Curve) -> Option<bool> {
         let jobs = curve.most_jobs().unwrap_or(1);
         let high = self.expected.demand(jobs).memory.high;

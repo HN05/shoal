@@ -7,13 +7,9 @@ use crate::capacity;
 use crate::config::overload::Overload;
 use crate::queue::replay::Cpu;
 
-/// The simulated machine's cores, and what the work used of them over the
-/// CPU warning's window.
 #[derive(Debug)]
 pub(super) struct Cores {
     cpu: Cpu,
-    /// The millicores the work used over each recent step, by the step's
-    /// start and length, the earliest first, back to the window's start.
     used: VecDeque<(UnixTime, Duration, u64)>,
 }
 
@@ -29,14 +25,11 @@ impl Cores {
         u64::from(self.cpu.agent_millicores)
     }
 
-    /// The millicores all the cores give.
     pub(super) fn capacity(&self) -> u64 {
         u64::from(self.cpu.cores) * 1000
     }
 
-    /// The share of its demand each slowed piece of work gets while the
-    /// running work demands `demand` millicores: all while that fits the
-    /// cores, else the same share for every piece.
+    /// The same share for every piece once the demand passes the cores.
     pub(super) fn share(&self, demand: u64) -> f64 {
         match demand > self.capacity() {
             true => self.capacity() as f64 / demand as f64,
@@ -44,8 +37,6 @@ impl Cores {
         }
     }
 
-    /// Record that the work used `used` millicores over `step` from `at`,
-    /// forgetting the steps a CPU window before its end.
     pub(super) fn record(
         &mut self,
         (at, step): (UnixTime, Duration),
@@ -59,10 +50,8 @@ impl Cores {
         }
     }
 
-    /// What admission reads of the CPU: the share of the cores busy over
-    /// the CPU warning's window, against that warning's level. The replay
-    /// leaves out the work before its first step, so the CPU reads idle
-    /// there.
+    /// The replay leaves out the work before its first step, so the CPU reads
+    /// idle there.
     pub(super) fn reading(&self, overload: &Overload) -> capacity::Cpu {
         let window = Self::window(overload).as_secs_f64().max(1.0);
         let used: f64 = (self.used.iter())
@@ -74,8 +63,6 @@ impl Cores {
         }
     }
 
-    /// The millicores busy on average over the latest `span`, as far back as
-    /// it keeps them.
     pub(super) fn busy_over(&self, span: Duration) -> u64 {
         let mut left = span;
         let (mut used, mut over) = (0.0, 0.0);

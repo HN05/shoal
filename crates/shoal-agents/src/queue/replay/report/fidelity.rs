@@ -1,6 +1,3 @@
-//! How far a replay strays from what the machine recorded: how long each
-//! kind of work waited, and what the work used of the cores and memory
-//! over time, measured as the replay measures its own.
 use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
 
 use serde::Serialize;
@@ -10,20 +7,14 @@ use super::{Report, Shares, Stats, Usage, name, stats};
 use crate::queue::replay::{Arrival, Recording, STEP};
 use crate::queue::waits::WaitKind;
 
-/// How a replay compares with what its machine recorded.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Fidelity {
-    /// The waits of each kind, recorded and replayed.
     pub waits: BTreeMap<WaitKind, Pair<Stats>>,
-    /// The mean shares of the cores and memory the work used.
     pub usage: Pair<Shares>,
-    /// The mean over the hours both cover of each hour's difference
-    /// between the recorded and replayed mean shares, however it leans.
+    /// Over the hours both cover, however each hour leans.
     pub hourly_error: Option<Shares>,
 }
 
-/// A figure as the machine recorded it and as the replay gives it, each
-/// none without work to show it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Pair<T> {
     pub recorded: Option<T>,
@@ -31,8 +22,6 @@ pub struct Pair<T> {
 }
 
 impl Fidelity {
-    /// How `replayed` compares with what the machine recorded of the work
-    /// of `recording`.
     pub fn of(recording: &Recording, replayed: &Report) -> Self {
         let waits = recorded_waits(recording);
         let usage = recorded_usage(recording);
@@ -56,7 +45,6 @@ impl Fidelity {
         }
     }
 
-    /// The comparison as lines for people to read.
     pub fn render(&self) -> String {
         let mut text = String::from("Wait by kind        recorded p50/p90    replayed p50/p90\n");
         let stats = |stats: Option<Stats>| {
@@ -99,9 +87,6 @@ impl Fidelity {
     }
 }
 
-/// How long each kind of the work of `recording` waited on the machine
-/// that recorded it, from its arrival until its recorded start, as a
-/// replay counts the first start of each.
 fn recorded_waits(recording: &Recording) -> BTreeMap<WaitKind, Stats> {
     let mut kinds: BTreeMap<WaitKind, Vec<u64>> = BTreeMap::new();
     for arrival in &recording.arrivals {
@@ -114,11 +99,8 @@ fn recorded_waits(recording: &Recording) -> BTreeMap<WaitKind, Stats> {
     stats(kinds)
 }
 
-/// What the work of `recording` used of the cores and memory as it ran
-/// on the machine that recorded it, from its first arrival: each piece
-/// from its recorded start for its recorded duration, as its curve says,
-/// or until the last of them ends. Memory overall counts how far memory
-/// outside Shoal grew, as a replay counts it.
+/// Memory overall counts how far memory outside Shoal grew, as a replay counts
+/// it.
 fn recorded_usage(recording: &Recording) -> Usage {
     let arrivals = &recording.arrivals;
     let Some(start) = arrivals.iter().map(|arrival| arrival.at).min() else {
@@ -160,14 +142,10 @@ fn recorded_usage(recording: &Recording) -> Usage {
     tally.usage()
 }
 
-/// When `arrival` ended on the machine that recorded it, none where the
-/// store holds no end.
 fn recorded_end(arrival: &Arrival) -> Option<shoal_protocol::time::UnixTime> {
     Some(arrival.started_at + arrival.runs_for?)
 }
 
-/// How far into its recorded run `arrival` was at `now`, none where it had
-/// not started or had ended; work without a recorded end runs until `end`.
 fn reached(
     arrival: &Arrival,
     now: shoal_protocol::time::UnixTime,
@@ -177,7 +155,6 @@ fn reached(
     (arrival.started_at <= now && now < ended).then(|| now.duration_since(arrival.started_at))
 }
 
-/// How far memory outside Shoal grew by `now`, as `growth` records it.
 fn growth(
     growth: &[(shoal_protocol::time::UnixTime, u64)],
     now: shoal_protocol::time::UnixTime,
@@ -187,8 +164,6 @@ fn growth(
         .map_or(0, |(_, grown)| *grown)
 }
 
-/// The mean over the hours both `recorded` and `replayed` cover of each
-/// hour's absolute difference between their mean shares, from minutes.
 fn hourly_error(recorded: &[Shares], replayed: &[Shares]) -> Option<Shares> {
     let hours = |minutes: &[Shares]| -> Vec<Shares> {
         (minutes.chunks(60))

@@ -8,8 +8,6 @@ fn key() -> RunKey {
     RunKey::Command(CommandKey::Named("test".into()))
 }
 
-/// The history of one run that held `memory` in each step, idle throughout,
-/// where nothing read a step without any.
 fn after(memory: &[Option<u64>]) -> RunHistory {
     let mut recording = Recording::new(READ_STEP);
     for (step, memory) in (0..).zip(memory) {
@@ -63,7 +61,6 @@ fn a_step_nothing_read_keeps_its_time() {
     let full = Coverage::default();
     assert_eq!(of.growths.from_start(full), Some(1));
     assert_eq!(of.growths.len(), 5);
-    // The first reading shows no CPU use yet.
     assert_eq!(of.longest_idle, Some(READ_STEP));
 }
 
@@ -89,7 +86,6 @@ fn a_build_whose_key_has_no_run_counts_at_all_the_growth_of_the_others() {
     let grown = |of: &OfKey, coverage| of.growths.from_start(all(coverage));
     assert_eq!(grown(&of, coverage), Some(1));
 
-    // A slower response sees more of the growth.
     learned.responses.record(READ_STEP * 2);
     let (of, coverage) = learned.of(&history, None);
     assert_eq!(grown(&of, coverage), Some(9));

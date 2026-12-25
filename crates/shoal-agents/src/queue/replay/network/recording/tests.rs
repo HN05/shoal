@@ -30,9 +30,6 @@ fn ci_job() -> RunKey {
     }
 }
 
-/// The wait of `kind` in `repository`, of the space `space`, queued at
-/// `queued` and started at `start`, claimed from the pool where `pooled`
-/// says.
 fn started(
     kind: WaitKind,
     (repository, space): (&str, &str),
@@ -62,8 +59,6 @@ fn started(
     }
 }
 
-/// A whole run of `key` in `repository` that started at `start` and ran
-/// `seconds`.
 fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
     RecordedRun {
         repository: repository.into(),
@@ -88,8 +83,6 @@ fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
     }
 }
 
-/// The machine `name`, whose repository `<name>-app` has the origin
-/// [`ORIGIN`], with what its store recorded.
 fn machine(name: &str, recorded: Recorded) -> MachineRecorded {
     MachineRecorded {
         name: name.to_owned(),
@@ -105,9 +98,8 @@ fn machine(name: &str, recorded: Recorded) -> MachineRecorded {
     }
 }
 
-/// A store of a machine that built its seed in ten minutes, took a seed
-/// build of the branch's move twenty minutes before a CI job started, and
-/// ran that job, a pooled start and a launch of its own.
+/// The seed build of the branch's move came twenty minutes before the CI job
+/// started.
 fn ran_pooled_work() -> Recorded {
     Recorded {
         waits: vec![

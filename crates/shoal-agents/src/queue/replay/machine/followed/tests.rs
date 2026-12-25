@@ -4,8 +4,6 @@ use super::*;
 
 const GIB: u64 = 1 << 30;
 
-/// The readings of a run that holds 8 GiB for its first tenth and 1 GiB
-/// after, at a core, over `minutes`.
 fn opening_peak(minutes: u32) -> Vec<Reading> {
     let steps = minutes * 12;
     (1..=steps)

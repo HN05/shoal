@@ -18,9 +18,6 @@ fn minutes(minutes: u64) -> Duration {
     Duration::from_secs(minutes * 60)
 }
 
-/// A machine named `name` whose work may use `gib` GiB on [`CORES`], with
-/// the repository `app` and its CI jobs, whose seed builds ran as
-/// `seed_runs`.
 fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
     let repository = RepositoryId::from(format!("{name}-app"));
     NetworkMachine {
@@ -46,8 +43,6 @@ fn machine(name: &str, gib: u64, seed_runs: Vec<SeedRun>) -> NetworkMachine {
     }
 }
 
-/// A pooled task of `kind` arriving `seconds` in, which holds 4 GiB for
-/// `runs_for` once it starts, `from_current_seed` for a CI job.
 fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArrival {
     let job = kind == WaitKind::Job;
     PooledArrival {
@@ -84,9 +79,9 @@ fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArr
     }
 }
 
-/// Two machines, where the branch moved half an hour before the work: the
-/// small one built its seed since, in 20 minutes, while the large one's seed
-/// is behind and its next build would take as long.
+/// The branch moved half an hour before the work: the small one built its seed
+/// since, in 20 minutes, while the large one's seed is behind and its next
+/// build would take as long.
 fn warm_small_and_stale_large(pooled: Vec<PooledArrival>) -> Network {
     let small = machine("small", 16, vec![SeedRun::ended(at(-1700), at(-500))]);
     let large = machine("large", 64, vec![SeedRun::ended(at(-5000), at(-3800))]);
@@ -202,7 +197,6 @@ fn work_no_machine_takes_stays_in_the_pool_unstarted() {
     assert_eq!(report.jobs.waits, None);
 }
 
-/// The cells of the first row of `table` named `name`.
 fn row<'a>(table: &'a str, name: &str) -> Option<Vec<&'a str>> {
     let line = table.lines().find(|line| line.starts_with(name))?;
     let cells = line[name.len()..].split("  ").map(str::trim);

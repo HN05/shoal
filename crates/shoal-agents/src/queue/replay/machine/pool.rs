@@ -1,6 +1,3 @@
-//! The pooled starts and CI jobs a replayed machine takes part in: the
-//! offers its admission weighs, the claims that hold room while it bids,
-//! and the tasks the hub granted it.
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -15,46 +12,31 @@ use crate::queue::replay::{Arrival, band};
 use crate::queue::room;
 use crate::queue::waits::WaitKind;
 
-/// Where a pooled start or CI job stands on a machine that has yet to
-/// start it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::queue::replay) enum Claim {
-    /// The hub offers it to the `scarcity` machines that take it.
     Offered { scarcity: u32 },
-    /// Admission picked it, and its claim holds its room while the machine
-    /// bids, starting it in free room or only by displacing running work
-    /// as `displaces` says.
     Bidding { scarcity: u32, displaces: bool },
-    /// The hub granted it this machine.
     Won,
 }
 
 impl Claim {
-    /// Whether it holds room for its task: from the bid until the task
-    /// starts.
     pub(super) fn holds_room(self) -> bool {
         matches!(self, Self::Bidding { .. } | Self::Won)
     }
 }
 
-/// What a pooled task did on the machine the hub granted it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::queue::replay) enum PooledEvent {
-    /// It started for the first time.
     Started(UnixTime),
-    /// It ran whole.
     Ended(UnixTime),
 }
 
-/// A machine's bid for a pooled task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::queue::replay) struct Bidding {
     pub(in crate::queue::replay) displaces: bool,
 }
 
 impl Work {
-    /// How many machines take it, as its rank reads it: one for work of
-    /// this machine's own.
     pub(super) fn scarcity(&self) -> u32 {
         match self.claim {
             Some(Claim::Offered { scarcity } | Claim::Bidding { scarcity, .. }) => scarcity,
@@ -64,14 +46,11 @@ impl Work {
 }
 
 impl Machine {
-    /// Queue the pooled task `arrival`, which the hub offers the
-    /// `scarcity` machines that take it, this one among them.
     pub(in crate::queue::replay) fn offer(&mut self, arrival: Arrival, scarcity: u32) {
         let since = self.now;
         self.queue(arrival, since, Some(Claim::Offered { scarcity }));
     }
 
-    /// The pooled tasks this machine bids for, by their entry.
     pub(in crate::queue::replay) fn bids(&self) -> HashMap<QueueEntryId, Bidding> {
         (self.work.iter())
             .filter_map(|work| match work.claim {
@@ -83,9 +62,7 @@ impl Machine {
             .collect()
     }
 
-    /// Record that the hub granted this machine the pooled task `id`, which
-    /// runs for `runs_for` once it starts, none until the replay ends. Its
-    /// curve ends where its recorded run's did, since a seed of another
+    /// Its curve ends where its recorded run's did, since a seed of another
     /// delay changes only the rebuild at its start.
     pub(in crate::queue::replay) fn grant(
         &mut self,
@@ -104,21 +81,16 @@ impl Machine {
         }
     }
 
-    /// Drop the pooled task `id`, which another machine won, freeing the
-    /// room its claim held.
     pub(in crate::queue::replay) fn withdraw(&mut self, id: &QueueEntryId) {
         self.work.retain(|work| work.arrival.id != *id);
     }
 
-    /// What the pooled tasks did here since the last call, by their entry.
     pub(in crate::queue::replay) fn take_pooled_events(
         &mut self,
     ) -> Vec<(QueueEntryId, PooledEvent)> {
         std::mem::take(&mut self.pooled_events)
     }
 
-    /// The runs of `repository`'s seed build that started here: those that
-    /// ran whole, and the one that runs.
     pub(in crate::queue::replay) fn seed_runs(&self, repository: &RepositoryId) -> Vec<SeedRun> {
         (self.work.iter())
             .filter(|work| work.arrival.kind == WaitKind::SeedBuild)
@@ -131,8 +103,6 @@ impl Machine {
             .collect()
     }
 
-    /// What this machine has room for now, as its capacity report says,
-    /// without its repositories.
     pub(in crate::queue::replay) fn capacity(&self) -> Capacity {
         let sample = self.sample();
         let limits = self.limits(&Default::default());
@@ -150,8 +120,6 @@ impl Machine {
         }
     }
 
-    /// Bid for the offered task `id`, of the `scarcity` machines that take
-    /// it, whose claim now holds its room.
     pub(super) fn bid(&mut self, id: &QueueEntryId, scarcity: u32, displaces: bool) {
         if let Some(work) = self.find(id) {
             work.claim = Some(Claim::Bidding {
@@ -161,8 +129,6 @@ impl Machine {
         }
     }
 
-    /// The pooled tasks the hub granted this machine that have yet to
-    /// start, each in the band `ranks` put it in.
     pub(super) fn won(&self, ranks: &HashMap<QueueEntryId, QueueRank>) -> Vec<Won> {
         (self.work.iter())
             .filter(|work| work.claim == Some(Claim::Won))

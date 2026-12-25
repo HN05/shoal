@@ -5,27 +5,20 @@ use serde::Serialize;
 use super::Grouped;
 use crate::queue::waits::WaitKind;
 
-/// How long each point of a [`Series`] covers.
 const INTERVAL: Duration = Duration::from_secs(60);
 
-/// What the work used of the cores and memory over a replay.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Usage {
-    /// On average over the replay.
     pub mean: Grouped<Shares>,
     pub series: Series,
 }
 
-/// The shares of the cores and of the memory the work may use that work
-/// used. Memory counts growth outside Shoal's work overall, and can pass
-/// the whole.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Shares {
     pub cpu: f64,
     pub memory: f64,
 }
 
-/// The mean shares in each interval from the first arrival.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Series {
     pub interval_seconds: u64,
@@ -33,7 +26,6 @@ pub struct Series {
     pub by_kind: BTreeMap<WaitKind, Vec<Shares>>,
 }
 
-/// The share-seconds of the cores and memory that work used.
 #[derive(Debug, Clone, Copy, Default)]
 struct Used {
     cpu: f64,
@@ -47,7 +39,6 @@ impl Used {
         self.memory += shares.memory * seconds;
     }
 
-    /// The mean shares over `seconds`.
     fn mean(self, seconds: f64) -> Shares {
         let mean = |share_seconds: f64| match seconds > 0.0 {
             true => (share_seconds / seconds * 1000.0).round() / 1000.0,
@@ -60,7 +51,6 @@ impl Used {
     }
 }
 
-/// The work's use of one interval, or of the whole replay.
 #[derive(Debug, Clone, Default)]
 struct Span {
     overall: Used,
@@ -77,7 +67,6 @@ impl Span {
     }
 }
 
-/// What the work used, as a replay counts it.
 #[derive(Debug, Default)]
 pub(super) struct UsageTally {
     whole: Span,
@@ -85,8 +74,6 @@ pub(super) struct UsageTally {
 }
 
 impl UsageTally {
-    /// Count `step`, `elapsed` from the start, in which the work used
-    /// `overall`, and each kind its share.
     pub(super) fn count(
         &mut self,
         elapsed: Duration,

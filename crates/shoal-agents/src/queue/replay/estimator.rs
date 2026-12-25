@@ -17,28 +17,21 @@ use crate::capacity::JobCost;
 
 use super::{Arrival, Estimates};
 
-/// The estimates a replay counts work at, and the runs that set them.
 pub(super) struct Estimator {
     estimates: Estimates,
     history: HashMap<RepositoryId, RunHistory>,
-    /// The arrivals that ran, whose runs from now on rerun them.
     ran: HashSet<QueueEntryId>,
 }
 
-/// The request each run of `arrival` belongs to: a stopped arrival runs
-/// again from its start as the same request.
+/// A stopped arrival runs again from its start as the same request.
 fn request(arrival: &Arrival) -> ExecutionId {
     ExecutionId::from(arrival.id.to_string())
 }
 
-/// What the queue recorded `arrival`'s wait at, none while its estimate
-/// was unknown.
 fn recorded(arrival: &Arrival) -> Option<Estimate> {
     JobCost::counted_at(arrival.estimate?).estimate
 }
 
-/// The length of `arrival`'s recorded run as an expected duration without
-/// margin, none for work whose run the store did not record.
 fn recorded_length(arrival: &Arrival) -> Option<ExpectedDuration> {
     arrival.runs_for.map(|runs_for| ExpectedDuration {
         seconds: runs_for.as_secs(),
@@ -48,19 +41,18 @@ fn recorded_length(arrival: &Arrival) -> Option<ExpectedDuration> {
     })
 }
 
-/// How a replayed run ended, as its key's estimate reads it, with how far
-/// it used more than its forecast predicted, none where nothing predicted
-/// it.
 pub(super) enum Ended {
-    /// It ran whole, its readings making `curve`.
     Whole {
         curve: Curve,
         shortfall: Option<u64>,
     },
-    /// Protection stopped it once it had `held` at most.
-    Protection { held: u64, shortfall: Option<u64> },
-    /// The kernel's OOM killer killed it once it had `held` at most.
-    OomKilled { held: u64 },
+    Protection {
+        held: u64,
+        shortfall: Option<u64>,
+    },
+    OomKilled {
+        held: u64,
+    },
 }
 
 impl Estimator {
@@ -72,12 +64,10 @@ impl Estimator {
         }
     }
 
-    /// What admission counts `arrival` at as it joins the queue, none
-    /// while its estimate is unknown. Work without runs of a key keeps
-    /// what the queue recorded, which keeps no margin. A wait records no
-    /// duration, so recorded estimates take the duration calibration
-    /// predicts, and work that calibration does not time takes the length
-    /// of its recorded run.
+    /// Work without runs of a key keeps what the queue recorded, which keeps no
+    /// margin. A wait records no duration, so recorded estimates take the
+    /// duration calibration predicts, and work that calibration does not time
+    /// takes the length of its recorded run.
     pub(super) fn estimate(&self, arrival: &Arrival) -> Option<Estimate> {
         let estimate = match (self.estimates, &arrival.run) {
             (Estimates::Calibrated, Some(_)) => self.calibrated(arrival)?,
@@ -95,8 +85,6 @@ impl Estimator {
         })
     }
 
-    /// What calibration counts `arrival` at as it joins the queue, none
-    /// for work without runs of a key and while its estimate is unknown.
     fn calibrated(&self, arrival: &Arrival) -> Option<Estimate> {
         let run = arrival.run.as_ref()?;
         let request = request(arrival);
@@ -106,14 +94,11 @@ impl Estimator {
             .expected(&run.key, rerun_of)
     }
 
-    /// A forecast of `arrival`'s run, as the daemon makes one as the run
-    /// starts, none for work of no key and in a repository without runs.
     pub(super) fn forecast(&self, arrival: &Arrival) -> Option<Forecast> {
         let run = arrival.run.as_ref()?;
         Some(self.history.get(&run.repository)?.forecast(run.asked()))
     }
 
-    /// The runs of `repository`, none before any ran.
     pub(super) fn runs_of(&self, repository: &RepositoryId) -> Option<&RunHistory> {
         self.history.get(repository)
     }
@@ -122,8 +107,6 @@ impl Estimator {
         self.history.keys()
     }
 
-    /// Keep the run of `arrival`, admitted at `estimate`, that ended at
-    /// `at` after `ran`, as the daemon keeps it.
     pub(super) fn ended(
         &mut self,
         arrival: &Arrival,

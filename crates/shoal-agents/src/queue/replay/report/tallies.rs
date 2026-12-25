@@ -15,53 +15,37 @@ use crate::model::HeldBy;
 use crate::queue::replay::Arrival;
 use crate::queue::waits::{WaitKind, WaitReason};
 
-/// What a replay counts as it runs.
 #[derive(Debug)]
 pub(in crate::queue::replay) struct Tallies {
     start: UnixTime,
     waits: Vec<(Tier, WaitKind, Duration)>,
     held: BTreeMap<WaitReason, Duration>,
-    /// The work a pass booked a start for.
     booked: HashSet<QueueEntryId>,
-    /// The waits of the booked work that started.
     booked_waits: Vec<u64>,
     behind: BTreeMap<Behind, HeldBehind>,
     pub(in crate::queue::replay) finished: usize,
     pub(in crate::queue::replay) pauses: usize,
     pub(in crate::queue::replay) stops: usize,
     pub(in crate::queue::replay) oom_kills: usize,
-    /// The builds that failed as larger than the machine.
     pub(in crate::queue::replay) too_large: usize,
-    /// The time stopped and killed runs had run, which they ran again.
     lost: Duration,
-    /// The stops of runs whose start the estimates spoke against.
     foreseen_stops: usize,
     protection: ProtectionStops,
-    /// The estimates protection stopped each piece of work at.
     stopped_at: HashMap<QueueEntryId, Vec<Option<u64>>>,
-    /// The runs that held more than admission counted them at.
     overran: HashSet<QueueEntryId>,
-    /// The byte-seconds they held beyond it.
     overrun: u128,
     past_ram: u128,
     idle: u128,
     usage: UsageTally,
     room: BTreeMap<WaitKind, Room>,
-    /// How long each reason held work while idle cores had room for it.
     held_beside_idle_cores: BTreeMap<WaitReason, Duration>,
-    /// The millicore-seconds idle cores could have given waiting work, and
-    /// those the cores had in all.
     cores_beside_waits: (u128, u128),
-    /// How long each piece of work that ended took from its arrival.
     completions: Vec<(WaitKind, u64)>,
-    /// How long each run with a curve that ended ran against its recorded
-    /// duration.
     slowdowns: Vec<(WaitKind, f64)>,
     last_end: Option<UnixTime>,
     pub(in crate::queue::replay) command_forecasts: CommandForecasts,
 }
 
-/// What the machine counts of its work once the replay ends.
 #[derive(Debug, Default)]
 pub(in crate::queue::replay) struct Left {
     pub unstarted: usize,
@@ -70,7 +54,6 @@ pub(in crate::queue::replay) struct Left {
 }
 
 impl Tallies {
-    /// Tallies from `start`.
     pub(in crate::queue::replay) fn new(start: UnixTime) -> Self {
         Self {
             start,
@@ -103,14 +86,11 @@ impl Tallies {
         }
     }
 
-    /// Count a stop of work that `ran` for as long, which it runs again,
-    /// and which the estimates had `foreseen` as it started.
     pub(in crate::queue::replay) fn lost(&mut self, ran: Duration, foreseen: bool) {
         self.lost += ran;
         self.foreseen_stops += usize::from(foreseen);
     }
 
-    /// Count protection's stop of `arrival`, counted at `estimate`.
     pub(in crate::queue::replay) fn protection_stop(
         &mut self,
         arrival: &Arrival,
@@ -129,8 +109,6 @@ impl Tallies {
         key.repeated += usize::from(repeated);
     }
 
-    /// Count the run `id` holding `over` bytes beyond what admission
-    /// counted it at for `step`.
     pub(in crate::queue::replay) fn overran(
         &mut self,
         id: &QueueEntryId,
@@ -141,33 +119,24 @@ impl Tallies {
         self.overrun += u128::from(over) * u128::from(step.as_secs());
     }
 
-    /// Count `bytes` the running work and growth outside it held past RAM
-    /// for `step`.
     pub(in crate::queue::replay) fn past_ram(&mut self, bytes: u64, step: Duration) {
         self.past_ram += u128::from(bytes) * u128::from(step.as_secs());
     }
 
-    /// Count the wait of work of a tier and kind that started.
     pub(in crate::queue::replay) fn waited(&mut self, waited: (Tier, WaitKind, Duration)) {
         self.waits.push(waited);
     }
 
-    /// Count `reason` holding back a waiting entry for `step`.
     pub(in crate::queue::replay) fn held(&mut self, reason: WaitReason, step: Duration) {
         *self.held.entry(reason).or_default() += step;
     }
 
-    /// Count the start of `id` after it waited `waited`, where a pass
-    /// booked it.
     pub(in crate::queue::replay) fn started(&mut self, id: &QueueEntryId, waited: Duration) {
         if self.booked.contains(id) {
             self.booked_waits.push(waited.as_secs());
         }
     }
 
-    /// Count `id` held by `held` for `step` at a pass at `now`, while free
-    /// memory had room for it where `with_room`: as work the pass booked,
-    /// or as work behind a booked build.
     pub(in crate::queue::replay) fn held_by(
         &mut self,
         id: &QueueEntryId,
@@ -188,15 +157,10 @@ impl Tallies {
         }
     }
 
-    /// Count `free` bytes left idle for `step` while work waited for
-    /// memory.
     pub(in crate::queue::replay) fn idle(&mut self, free: u64, step: Duration) {
         self.idle += u128::from(free) * u128::from(step.as_secs());
     }
 
-    /// Count `step` that waiting work of `kind`, held by `reason`, spent
-    /// while idle cores had room for it where `cpu`, and free memory where
-    /// `memory`.
     pub(in crate::queue::replay) fn waited_with_room(
         &mut self,
         (kind, reason): (WaitKind, WaitReason),
@@ -212,8 +176,6 @@ impl Tallies {
         room.memory += seconds(memory);
     }
 
-    /// Count, over `step`, the `idle` millicores that waiting work could
-    /// have used of the `capacity` of the cores.
     pub(in crate::queue::replay) fn cores_beside_waits(
         &mut self,
         (idle, capacity): (u64, u64),
@@ -224,8 +186,6 @@ impl Tallies {
         self.cores_beside_waits.1 += u128::from(capacity) * seconds;
     }
 
-    /// Count what the work used of the cores and memory over `step` from
-    /// `at`: `overall`, and each kind's share.
     pub(in crate::queue::replay) fn used(
         &mut self,
         at: UnixTime,
@@ -237,9 +197,6 @@ impl Tallies {
         self.usage.count(elapsed, step, overall, by_kind);
     }
 
-    /// Count the end at `ended` of work of `kind` that arrived at
-    /// `arrived`, which ran `slowdown` times its recorded duration where
-    /// the CPU paced it.
     pub(in crate::queue::replay) fn ended(
         &mut self,
         kind: WaitKind,
@@ -254,7 +211,6 @@ impl Tallies {
         self.last_end = self.last_end.max(Some(ended));
     }
 
-    /// The report of a replay that ended at `end` and left `left`.
     pub(in crate::queue::replay) fn report(self, end: UnixTime, left: Left) -> Report {
         let room = Grouped {
             overall: (!self.room.is_empty()).then(|| self.room.values().copied().sum()),
@@ -299,7 +255,6 @@ impl Tallies {
     }
 }
 
-/// The mean seconds of each kind.
 fn mean_by_kind(completions: &[(WaitKind, u64)]) -> BTreeMap<WaitKind, u64> {
     let mut sums: BTreeMap<WaitKind, (u64, u64)> = BTreeMap::new();
     for (kind, seconds) in completions {

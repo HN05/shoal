@@ -7,15 +7,12 @@ use shoal_schedule::feedback::{Before, stall};
 use super::{Machine, Resume, State, Work};
 use crate::queue::dispatch::PAUSE_LIMIT;
 
-/// A pause or stop decided for running work, and when it takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Leaving {
     due: UnixTime,
     pub(super) how: Leave,
 }
 
-/// Tokens to withhold from running work or return to it, and when that takes
-/// effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct TokensDue {
     pub(super) due: UnixTime,
@@ -24,16 +21,12 @@ pub(super) struct TokensDue {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Leave {
-    /// Pause it and move to swap what the pause frees.
     Pause,
-    /// Pause it and move to swap what its `to_swap` asks for.
     Freeze,
     StopForProtection,
 }
 
 impl Work {
-    /// Wait since `now` to run again from the start, remembering the most it
-    /// held.
     pub(super) fn start_over(&mut self, now: UnixTime) {
         let held = self.most_held().max(self.before.held().unwrap_or(0));
         self.before = Before::Stopped { held };
@@ -47,8 +40,6 @@ impl Work {
         self.idle_for = Duration::ZERO;
     }
 
-    /// How many jobs share the pace and memory it recorded, one of which
-    /// runs while its tokens are withheld.
     pub(super) fn withheld_jobs(&self) -> u32 {
         match self.withheld {
             Some(_) => self.jobs(),
@@ -56,7 +47,6 @@ impl Work {
         }
     }
 
-    /// Withhold or return its tokens where that is due at `now`.
     fn settle_tokens(&mut self, now: UnixTime) {
         let Some(tokens) = self.tokens_due.filter(|tokens| tokens.due <= now) else {
             return;
@@ -65,7 +55,6 @@ impl Work {
         self.withheld = tokens.withheld.then(|| self.holds());
     }
 
-    /// Whether it is paused for longer than the daemon lets a pause last.
     pub(super) fn paused_too_long(&self, now: UnixTime) -> bool {
         match self.state {
             State::Waiting {
@@ -76,14 +65,12 @@ impl Work {
         }
     }
 
-    /// The jobs it runs where it has come to, one where it takes no tokens.
     pub(super) fn jobs(&self) -> u32 {
         let curve = self.arrival.curve.as_ref();
         let jobs = (curve.zip(self.reached())).map(|(curve, reached)| curve.jobs_at(reached));
         jobs.unwrap_or(1)
     }
 
-    /// The least it held so far.
     pub(super) fn least_held(&self) -> u64 {
         let curve = self.arrival.curve.as_ref();
         (curve.zip(self.reached()))
@@ -104,27 +91,21 @@ impl Work {
 }
 
 impl Machine {
-    /// Whether a pause or stop has yet to take effect.
     pub(super) fn leaving(&self) -> bool {
         self.work.iter().any(|work| work.leaving.is_some())
     }
 
-    /// Have the running work at `index` leave as `how` says, once the
-    /// machine reacts.
     pub(super) fn leave(&mut self, index: usize, how: Leave) {
         let due = self.now + self.reaction.delay;
         self.work[index].leaving = Some(Leaving { due, how });
         self.take_effect();
     }
 
-    /// Have the work `id` leave, returning whether the machine has it.
     pub(super) fn leave_by_id(&mut self, id: &QueueEntryId, how: Leave) -> bool {
         let index = self.work.iter().position(|work| work.arrival.id == *id);
         index.inspect(|index| self.leave(*index, how)).is_some()
     }
 
-    /// Carry out what is now due, dropping the pauses and stops whose work
-    /// ended first.
     pub(super) fn take_effect(&mut self) {
         for index in 0..self.work.len() {
             let work = &mut self.work[index];
@@ -142,8 +123,6 @@ impl Machine {
         }
     }
 
-    /// Move at most `bytes` of what the paused `id` holds to swap, as far as
-    /// a pause frees it and swap has room beside what other paused work moves.
     pub(super) fn swap_out(&mut self, id: &QueueEntryId, bytes: u64) {
         let (instant, frees) = (self.reaction.paging.is_none(), self.reaction.pause_frees);
         let moving = (self.work.iter())
@@ -161,8 +140,7 @@ impl Machine {
         }
     }
 
-    /// Move pages between RAM and swap over `step`: those running work needs
-    /// back first, then those of paused work.
+    /// Those running work needs back go first, then those of paused work.
     pub(super) fn move_pages(&mut self, step: Duration) {
         let Some(rate) = self.reaction.paging else {
             return;

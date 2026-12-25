@@ -13,9 +13,6 @@ use crate::queue::replay::estimator::Ended;
 use crate::queue::waits::WaitKind;
 
 impl Machine {
-    /// Answer memory past its critical level as protection does: ride the
-    /// overrun out while it may, else stop the newest running review, else
-    /// pause or stop one piece of work from the stop order.
     pub(super) fn protect(&mut self, scheduler: &dyn Scheduler) {
         let overrun = self.follow_overrun();
         if self.in_use() <= self.memory.critical || overrun.riding || self.leaving() {
@@ -28,10 +25,8 @@ impl Machine {
         self.answer_from_stop_order(scheduler, overrun.left);
     }
 
-    /// Kill the CI job, command or seed build that holds the most, as the
-    /// kernel's OOM killer does once Shoal's scores put runs first, while
-    /// RAM and swap on disk are both full. The run waits again to run from
-    /// its start.
+    /// Acts while RAM and swap on disk are both full, as the kernel's OOM
+    /// killer does once Shoal's scores put runs first.
     pub(super) fn kill_out_of_memory(&mut self) {
         if !self.swap_full() {
             return;
@@ -67,11 +62,9 @@ impl Machine {
         }
     }
 
-    /// Stop the first entry of the stop order whose stop frees memory, as
-    /// the daemon's stop for memory does. Of the commands and seed builds
-    /// of one band that follow one another in the order, the overrun
-    /// decision picks which to pause or stop while memory runs past the
-    /// plan, with `margin` left.
+    /// Of the commands and seed builds of one band that follow one another in
+    /// the order, the overrun decision picks which to pause or stop while
+    /// memory runs past the plan.
     fn answer_from_stop_order(&mut self, scheduler: &dyn Scheduler, margin: Margin) {
         let order = scheduler.stop_order(&self.snapshot());
         let freeing: Vec<&Stop> = (order.stops().iter())
@@ -95,9 +88,6 @@ impl Machine {
         }
     }
 
-    /// Pause or stop the one of the running commands and seed builds `runs`
-    /// that the overrun decision chooses, returning whether one paused or
-    /// stopped, with `margin` left.
     fn answer_with_runs(&mut self, runs: &[QueueEntryId], margin: Margin) -> bool {
         match self.choose_among(runs, margin) {
             Response::Pause(id) => self.leave_by_id(&id, Leave::Pause),
@@ -106,7 +96,6 @@ impl Machine {
         }
     }
 
-    /// The running review that started last.
     pub(super) fn newest_review(&self) -> Option<usize> {
         (self.work.iter().enumerate())
             .filter(|(_, work)| work.arrival.kind == WaitKind::Review)
@@ -118,7 +107,6 @@ impl Machine {
             .map(|(_, index)| index)
     }
 
-    /// The running work `stop` names.
     pub(super) fn stopped_by(&self, stop: &Stop) -> Option<usize> {
         let running = |index: &usize| matches!(self.work[*index].state, State::Running { .. });
         let mut found = (0..self.work.len()).filter(running);
@@ -135,11 +123,10 @@ impl Machine {
         }
     }
 
-    /// Stop the running or paused work at `index` for protection. A CI job, command,
-    /// seed build or review runs again from its start once readings
-    /// recover, and the stop counts towards its key's estimate as its
-    /// lower bound. An agent takes up where it stopped, as the daemon
-    /// restores it.
+    /// A CI job, command, seed build or review runs again from its start once
+    /// readings recover, and the stop counts towards its key's estimate as its
+    /// lower bound. An agent takes up where it stopped, as the daemon restores
+    /// it.
     pub(super) fn stop_for_protection(&mut self, index: usize) {
         let now = self.now;
         let work = &mut self.work[index];
@@ -181,7 +168,6 @@ impl Holdings for Machine {
         Some(work.holds())
     }
 
-    /// What the work running in `space` holds.
     fn space_using(&self, space: &SpaceId) -> Option<u64> {
         let using = (self.work.iter())
             .filter(|work| work.arrival.space.as_ref() == Some(space))
@@ -191,7 +177,6 @@ impl Holdings for Machine {
         Some(using)
     }
 
-    /// Never: a replay runs no demos.
     fn demo_restarted(&self, _: &ExecutionId) -> bool {
         false
     }

@@ -9,17 +9,13 @@ use tokio::time::Instant;
 use super::{Machine, State};
 use crate::overload::overruns::{OverlapSeen, OverrunRecord};
 
-/// What the simulated kernel counts, by which the daemon's own judgement
-/// tells whether the runs gain from sharing memory through swap.
 #[derive(Debug, Default)]
 pub(super) struct Overlapping {
     observer: Observer,
     counts: Flow,
-    /// The CPU time each command and seed build spent.
     spent: HashMap<QueueEntryId, Duration>,
     past_ram: u64,
     seen: Option<Seen>,
-    /// Whether each of the latest measured overlaps hurt.
     hurt: Vec<bool>,
 }
 
@@ -39,7 +35,6 @@ impl Overlapping {
 }
 
 impl Machine {
-    /// Judge at `at` what the runs did over the steps before.
     pub(super) fn judge_overlap(&mut self, at: Instant) -> Option<Seen> {
         let at = at.into_std();
         let runs: Runs = (self.work.iter())
@@ -73,8 +68,6 @@ impl Machine {
         self.overlapping.seen
     }
 
-    /// Count over `step` the CPU time of the runs, each of which demands its
-    /// entry in `demands` and gets `pace` of it, and the pages that moved.
     pub(super) fn count_overlap(&mut self, step: Duration, demands: &[u64], pace: f64) {
         for (work, demand) in self.work.iter().zip(demands) {
             let used = step.mul_f64(*demand as f64 / 1000.0 * pace);

@@ -14,8 +14,6 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
 }
 
-/// A command that arrived at `seconds`, started `waited` later, and ran
-/// for two hours at 4 cores and 8 GiB.
 fn command(name: &str, seconds: i64, waited: i64) -> Arrival {
     Arrival {
         id: name.to_owned().into(),
@@ -39,7 +37,6 @@ fn command(name: &str, seconds: i64, waited: i64) -> Arrival {
     }
 }
 
-/// A machine of 16 cores whose work may use 32 GiB.
 fn recording(arrivals: Vec<Arrival>) -> Recording {
     Recording {
         memory: Memory {
@@ -66,7 +63,6 @@ fn recorded_usage_counts_each_run_from_its_recorded_start() {
 
     let usage = recorded_usage(&recording);
 
-    // a alone for an hour, both for an hour, b alone for an hour.
     let mean = usage.mean.overall.expect("work ran");
     assert!((mean.cpu - 1.0 / 3.0).abs() < 0.01, "{mean:?}");
     assert!((mean.memory - 1.0 / 3.0).abs() < 0.01, "{mean:?}");

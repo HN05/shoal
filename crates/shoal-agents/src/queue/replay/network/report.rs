@@ -1,6 +1,3 @@
-//! What a replay of several machines showed of each placement policy: how
-//! long pooled starts and CI jobs waited, how long the jobs ran, and how
-//! far behind the seed of the machine each went to was.
 use std::{collections::BTreeMap, fmt::Write as _, time::Duration};
 
 use serde::Serialize;
@@ -9,61 +6,41 @@ use super::Policy;
 use crate::queue::replay::report::{Report, Stats, duration};
 use crate::queue::waits::WaitKind;
 
-/// The replays of one network under each policy.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Comparison {
     pub policies: BTreeMap<Policy, NetworkReport>,
 }
 
-/// What a replay of a network showed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct NetworkReport {
     pub starts: PooledStats,
     pub jobs: PooledStats,
-    /// By machine name.
     pub machines: BTreeMap<String, MachineReport>,
 }
 
-/// What a machine of the network did.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct MachineReport {
-    /// The pooled starts and CI jobs it started.
     pub pooled: usize,
-    /// The replay of its own work, beside the pooled work.
     pub own: Report,
 }
 
-/// The pooled starts or CI jobs of a replay, in seconds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct PooledStats {
-    /// From joining the pool until starting on the machine the hub granted.
     pub waits: Option<Stats>,
-    /// How long a CI job took there, from its start until it ran whole,
-    /// stops and runs again included.
     pub runs: Option<Stats>,
-    /// How far behind that machine's seed was as the hub granted it, of the
-    /// work whose machine could tell.
     pub seed_delays: Option<Stats>,
-    /// Those that never started before the replay ended.
     pub unstarted: usize,
-    /// The CI jobs that started but never ran whole before the replay
-    /// ended, whose runs count in no run.
     pub unfinished: usize,
 }
 
-/// A pooled task that started.
 pub(super) struct Started {
     pub(super) kind: WaitKind,
     pub(super) waited: Duration,
     pub(super) seed_delay: Option<Duration>,
-    /// How long it took from its start until it ran whole, none where it
-    /// never did.
     pub(super) ran: Option<Duration>,
 }
 
 impl NetworkReport {
-    /// The report of the pooled tasks that `started` and of the kinds of
-    /// those `unstarted`, with each machine's report.
     pub(super) fn of(
         started: &[Started],
         unstarted: &[WaitKind],
@@ -79,8 +56,6 @@ impl NetworkReport {
 }
 
 impl PooledStats {
-    /// The stats of the tasks of `started` and `unstarted` whose kind
-    /// `counts`.
     fn of(started: &[Started], unstarted: &[WaitKind], counts: impl Fn(WaitKind) -> bool) -> Self {
         let started: Vec<&Started> = started.iter().filter(|task| counts(task.kind)).collect();
         let jobs = |kind: WaitKind| kind == WaitKind::Job;
@@ -105,8 +80,6 @@ impl PooledStats {
         }
     }
 
-    /// Its lines as rows of a table with a column per replay, under
-    /// `name`.
     fn rows(name: &str, each: &[&Self]) -> Vec<(String, Vec<String>)> {
         let count = |stats: &Self| stats.waits.map_or(0, |waits| waits.count);
         let column = |stat: fn(&Self) -> Option<Stats>| {
@@ -139,7 +112,6 @@ impl PooledStats {
 }
 
 impl Comparison {
-    /// The replays side by side, for people to read.
     pub fn render(&self) -> String {
         let reports: Vec<&NetworkReport> = self.policies.values().collect();
         let mut rows = vec![(
@@ -182,7 +154,6 @@ impl Comparison {
     }
 }
 
-/// What a report calls `policy`.
 fn title(policy: Policy) -> &'static str {
     match policy {
         Policy::Balanced => "balanced",
@@ -190,13 +161,11 @@ fn title(policy: Policy) -> &'static str {
     }
 }
 
-/// `stats` as its median, 90th percentile and maximum.
 fn summary(stats: Stats) -> String {
     let [p50, p90, max] = [stats.p50, stats.p90, stats.max].map(duration);
     format!("{p50} / {p90} / {max}")
 }
 
-/// `rows` as a table whose columns line up.
 fn table(rows: &[(String, Vec<String>)]) -> String {
     let first = rows.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
     let columns = rows.iter().map(|(_, cells)| cells.len()).max().unwrap_or(0);

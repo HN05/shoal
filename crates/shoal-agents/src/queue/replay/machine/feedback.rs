@@ -1,5 +1,3 @@
-//! The feedback policy on the simulated machine: what it reads and learns of
-//! the builds, and what its decisions do.
 use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
@@ -27,28 +25,22 @@ use crate::queue::replay::{RunCurve, RunOf, STEP};
 #[cfg(test)]
 mod tests;
 
-/// What the machine learned of its responses and its runs.
 #[derive(Debug, Default)]
 pub(super) struct Learned {
     responses: Responses,
     coverage: Coverage,
     keys: HashMap<(RepositoryId, String), OfKey>,
-    /// What the runs of every key show, for a build whose key has none.
     any: Option<OfKey>,
-    /// When the last action other than a start shows.
     settles: Option<UnixTime>,
-    /// When the coverage last gave way.
     calm_since: Option<UnixTime>,
 }
 
-/// What the runs of a key show, from `runs` runs of its repository.
 #[derive(Debug, Clone)]
 struct OfKey {
     runs: usize,
     response: Duration,
     growths: Growths,
     longest_idle: Option<Duration>,
-    /// The thousandths of a core they used from their start.
     cores: Option<u64>,
 }
 
@@ -57,15 +49,14 @@ impl Learned {
         self.coverage.lost_work();
     }
 
-    /// The response to plan by: the slowest measured, and before any the
-    /// time between two readings, which none is faster than.
+    /// The slowest measured, and before any the time between two readings,
+    /// which none is faster than.
     fn response(&self) -> Duration {
         self.responses.slowest().unwrap_or(STEP)
     }
 
-    /// What the runs of `run` show, and how much of their growth to cover.
-    /// Without any, all that the runs of every key show: nothing says which
-    /// of them it is like.
+    /// Without any, all that the runs of every key show: nothing says which of
+    /// them it is like.
     fn of(&mut self, history: &History<'_>, run: Option<&RunOf>) -> (OfKey, Coverage) {
         match run.and_then(|run| self.of_key(history, run)) {
             Some(own) => (own, self.coverage),
@@ -136,15 +127,11 @@ impl OfKey {
     }
 }
 
-/// The thousandths of a core `curve` used in each step, none where nothing
-/// read it.
 fn millicores(curve: &Curve) -> impl Iterator<Item = Option<u32>> {
     (curve.steps().iter()).map(|step| step.as_ref()?.millicores)
 }
 
 impl Machine {
-    /// One pass of the feedback policy over the builds, and of the daemon's
-    /// admission over the agents.
     pub(super) fn follow_feedback(
         &mut self,
         scheduler: &dyn Scheduler,
@@ -164,8 +151,6 @@ impl Machine {
         }
     }
 
-    /// Record how long the memory of the builds that ended took to leave the
-    /// readings.
     pub(super) fn ends_showed(&mut self, ended: &[QueueEntryId]) {
         let build = ended.iter().any(|id| {
             (self.work.iter()).any(|work| work.arrival.id == *id && work.arrival.is_run())
@@ -175,8 +160,6 @@ impl Machine {
         }
     }
 
-    /// The builds that wait, run or are frozen, in the order of the queue
-    /// down to their first arrival.
     fn builds(&self, scheduler: &dyn Scheduler, learned: &mut Learned) -> Vec<Build> {
         let snapshot = Snapshot {
             entries: self.entries(|work| work.arrival.is_run(), |work| work.arrival.at),
@@ -245,8 +228,6 @@ impl Machine {
         }
     }
 
-    /// Learn from the pass: work lost past the limit raises the coverage,
-    /// and a calm response that held a build back lowers it.
     fn learn(
         &self,
         learned: &mut Learned,
@@ -275,8 +256,6 @@ impl Machine {
         }
     }
 
-    /// The daemon's admission over the agents, which wait for no build, with
-    /// what `decision` holds the builds back for.
     fn agents_pass(&self, scheduler: &dyn Scheduler, decision: &Decision) -> Pass {
         let mut pass = self.pass_over(scheduler, |work| work.agent());
         for (id, hold) in &decision.held {
@@ -307,7 +286,6 @@ impl Machine {
 
     pub(super) fn carry_out(&mut self, scheduler: &dyn Scheduler, action: Action) {
         match action {
-            // The pass started it already.
             Action::Start(_) => {}
             Action::Thaw(id) => self.start(&id, None),
             Action::Freeze(id) => {
@@ -336,7 +314,6 @@ impl Machine {
         }
     }
 
-    /// Take the tokens of `id` back, or return them, once the machine reacts.
     fn withhold(&mut self, id: &QueueEntryId, withheld: bool) {
         let due = self.now + self.reaction.delay;
         if let Some(work) = self.find(id) {
@@ -361,7 +338,6 @@ impl Machine {
         self.release_followers(id, now);
     }
 
-    /// Stop a review, else the first agent of the stop order.
     fn free_outside(&mut self, scheduler: &dyn Scheduler) {
         let order = scheduler.stop_order(&self.snapshot());
         let agent = || {
@@ -404,8 +380,8 @@ impl Work {
         }
     }
 
-    /// What it may grow by within `response`: a run that waits or has yet to
-    /// run that long what its key's runs reached from their start.
+    /// A run that waits or has yet to run that long may reach what its key's
+    /// runs reached from their start.
     fn may_grow(&self, response: Duration, coverage: Coverage, of: &OfKey) -> Option<u64> {
         let from_start = of.growths.from_start(coverage);
         let later = of.growths.later(coverage);
@@ -419,8 +395,6 @@ impl Work {
         }
     }
 
-    /// Whether it waits to run from its start or has yet to run for
-    /// `response`.
     pub(super) fn fresh(&self, response: Duration) -> bool {
         !(self.running() || self.paused()) || self.ran < response
     }
