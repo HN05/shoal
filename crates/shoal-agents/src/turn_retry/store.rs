@@ -1,6 +1,3 @@
-//! How the store keeps each space's turn retry: core's record holds the
-//! execution it retries and whether it was delivered, and the agents'
-//! record the rest, keyed on it.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,9 +14,6 @@ use crate::state::TurnFailure;
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
-    /// A space's turn retry: the failure it retries, its attempt, when it is
-    /// due, the reset it waits past and the key of the upstream limit whose
-    /// lift it waits for. It goes with core's record of the retry.
     pub(crate) RetryKind(StoredSpaceRetry) kind turn_retries {
         const REFERENCES: &'static [Reference<StoredSpaceRetry>] = &[RETRIED];
 
@@ -41,14 +35,12 @@ shoal_store::stored_record! {
         .collect();
 }
 
-/// The agents' record of a retry goes with core's.
 const RETRIED: Reference<StoredSpaceRetry> = Reference::kind::<TurnRetryKind>(
     "retried",
     |stored| Some(Key::new(stored.space_id.as_str())),
     OnRemove::Cascade,
 );
 
-/// A space's retry, as its kind keeps it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSpaceRetry {
     space_id: SpaceId,
@@ -56,8 +48,6 @@ pub(crate) struct StoredSpaceRetry {
     retry: StoredRetry,
 }
 
-/// Retries of each failure, and of an upstream limit's key with a model
-/// and without.
 #[cfg(test)]
 fn retry_samples() -> Vec<StoredRetry> {
     vec![
@@ -118,7 +108,6 @@ fn retry_samples() -> Vec<StoredRetry> {
     ]
 }
 
-/// What a space's retry keeps in its record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StoredRetry {
     pub failure: TurnFailure,
@@ -126,14 +115,10 @@ pub struct StoredRetry {
     pub due_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<UnixTime>,
-    /// The key, of a proxy with its own upstream and key, whose limit ended
-    /// the turn: the retry is due once it lifts, instead of after a backoff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<WaitedKey>,
 }
 
-/// The key of an upstream limit a retry waits for: where a proxy with its
-/// own key sent the refused request, and the model the request named.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitedKey {
     pub account: UpstreamAccount,
@@ -142,8 +127,6 @@ pub struct WaitedKey {
 }
 
 impl StoredRetry {
-    /// It held past the upstream's `reset`, keeping a later due time and
-    /// reset.
     pub fn held_past(self, reset: UnixTime) -> Self {
         Self {
             due_at: self.due_at.max(reset + RESET_MARGIN),
@@ -153,16 +136,13 @@ impl StoredRetry {
     }
 }
 
-/// A space's recorded retry.
 pub struct Recorded {
     pub space: SpaceId,
-    /// The execution whose failed turn it retries.
     pub execution: ExecutionId,
     pub delivered: bool,
     pub retry: StoredRetry,
 }
 
-/// What `state` records of the retry core's record `retried` holds.
 fn recorded_of(state: &State, retried: &StoredTurnRetry) -> Option<Recorded> {
     let stored = state.get::<RetryKind>(&Key::new(retried.space_id.as_str()))?;
     Some(Recorded {
@@ -173,13 +153,10 @@ fn recorded_of(state: &State, retried: &StoredTurnRetry) -> Option<Recorded> {
     })
 }
 
-/// The retry of the space `id`, delivered or not.
 pub fn get(state: &State, id: &SpaceId) -> Option<Recorded> {
     recorded_of(state, turn_retries::get(state, id)?)
 }
 
-/// Each retry not delivered yet, of every space or only those of the
-/// execution `execution`.
 pub fn pending(state: &State, execution: Option<&ExecutionId>) -> Vec<Recorded> {
     let retried: Vec<&StoredTurnRetry> = match execution {
         Some(execution) => turn_retries::of_execution(state, execution).collect(),
@@ -191,8 +168,6 @@ pub fn pending(state: &State, execution: Option<&ExecutionId>) -> Vec<Recorded> 
         .collect()
 }
 
-/// Record `retry` of the failed turn of `execution` as the space `id`'s,
-/// not delivered, in place of the one it had.
 pub fn put(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, retry: StoredRetry) {
     let retried = StoredTurnRetry {
         space_id: id.clone(),
@@ -203,14 +178,11 @@ pub fn put(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, retry: StoredR
     set(tx, id, retry);
 }
 
-/// Keep `retry` as the space `id`'s retry, which stays as delivered as it
-/// was.
 pub fn set(tx: &Write<'_>, id: &SpaceId, retry: StoredRetry) {
     let space_id = id.clone();
     tx.put(&RetryWriter::new(), StoredSpaceRetry { space_id, retry });
 }
 
-/// Record the space `id`'s retry delivered.
 pub fn mark_delivered(tx: &Write<'_>, id: &SpaceId) {
     if let Some(retried) = turn_retries::get(&tx.state(), id) {
         let delivered = StoredTurnRetry {
@@ -221,7 +193,6 @@ pub fn mark_delivered(tx: &Write<'_>, id: &SpaceId) {
     }
 }
 
-/// Drop the space `id`'s retry, or only one `delivered` or not.
 pub fn delete(tx: &Write<'_>, id: &SpaceId, delivered: Option<bool>) {
     let state = tx.state();
     let retried = turn_retries::get(&state, id);
@@ -232,8 +203,7 @@ pub fn delete(tx: &Write<'_>, id: &SpaceId, delivered: Option<bool>) {
     }
 }
 
-/// Drop the retry of the failed turn of `execution`, which ended, unless a
-/// restore of it waits in the queue to deliver it.
+/// A restore of it that waits in the queue delivers the retry.
 pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     if shoal_store::agent_queue::of_execution(&tx.state(), execution).is_none() {
         forget_of_execution(tx, execution, |_| true);
@@ -241,10 +211,8 @@ pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     Ok(())
 }
 
-/// Drop the retry of the failed turn of `execution`, whose restore left the
-/// queue, while it is undelivered and the execution has ended. A delivered
-/// one stays until the turn it started ends, which a restore the daemon
-/// starts runs in a new execution.
+/// A delivered retry stays until the turn it started ends, which a restore the
+/// daemon starts runs in a new execution.
 pub fn restore_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     if !execution_recorded(&tx.state(), execution) {
         forget_of_execution(tx, execution, |retried| !retried.delivered);
@@ -252,12 +220,10 @@ pub fn restore_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<()> {
     Ok(())
 }
 
-/// Whether the store still records the execution `id`.
 fn execution_recorded(state: &State, id: &ExecutionId) -> bool {
     shoal_store::executions::get(state, id).is_some()
 }
 
-/// Forget the retries of the failed turns of `execution` that `forgets`.
 fn forget_of_execution(
     tx: &Write<'_>,
     execution: &ExecutionId,

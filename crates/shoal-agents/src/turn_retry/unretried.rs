@@ -1,6 +1,3 @@
-//! Telling of a failed turn Shoal does not retry: once per execution until
-//! its agent ends a turn normally, so a run of failed turns adds one
-//! notification rather than one each.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -21,7 +18,6 @@ use crate::{
 };
 
 shoal_store::stored_record! {
-    /// The failure that ended an execution's turn Shoal did not retry.
     pub(crate) UnretriedKind(StoredUnretried) kind execution_unretried_turns {
         const REFERENCES: &'static [Reference<StoredUnretried>] = &[kind_references::execution()];
 
@@ -43,7 +39,6 @@ shoal_store::stored_record! {
     .collect();
 }
 
-/// An unretried turn's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredUnretried {
     execution_id: ExecutionId,
@@ -56,17 +51,12 @@ impl OfExecution for StoredUnretried {
     }
 }
 
-/// Why Shoal does not retry a failed turn.
 pub(crate) enum Unretried {
-    /// A retry does not fix the failure.
     Unfixable,
-    /// The agent's tool has `retry` off.
     RetryOff,
 }
 
 impl Unretried {
-    /// Why Shoal does not retry the turn `failure` ended for an agent whose
-    /// tool `retries` or not, or `None` when it does.
     pub(crate) fn of(failure: TurnFailure, retries: bool) -> Option<Self> {
         if !failure.retryable() {
             Some(Self::Unfixable)
@@ -91,9 +81,6 @@ impl Unretried {
     }
 }
 
-/// Drop the space's retry and note that `execution`'s turn `failure` ended
-/// went unretried, together, keeping the latest failure of a run of them.
-/// `alerting` records the first of a run's notice, `message`.
 fn record(
     tx: &Write<'_>,
     alerting: &Alerting,
@@ -119,15 +106,12 @@ fn record(
     alerting.notify_space(tx, (name, space_id), kind, message)
 }
 
-/// The failure that ended the unretried turn of `execution`, until its agent
-/// ends a turn normally.
 pub fn failure(state: &State, execution: &ExecutionId) -> Option<TurnFailure> {
     let unretried = state.get::<UnretriedKind>(&Key::new(execution.as_str()))?;
     Some(unretried.failure)
 }
 
-/// Follow a report of `state` after `previous` from `execution`, for a turn
-/// no failure ended: the agent going idle from a turn ended one that went
+/// The agent going idle from a turn that no failure ended means one went
 /// through, so the next failed turn is told again.
 pub fn follow_state(
     tx: &Write<'_>,
@@ -143,10 +127,6 @@ pub fn follow_state(
 }
 
 impl Agents {
-    /// Drop the space's retry and tell whoever receives `agent`'s events
-    /// that Shoal does not retry the turn `failure` ended in `execution`,
-    /// unless it told of a failed turn of the execution since the agent last
-    /// ended one normally.
     pub(crate) async fn leave_failed_turn(
         &self,
         daemon: &dyn Daemon,

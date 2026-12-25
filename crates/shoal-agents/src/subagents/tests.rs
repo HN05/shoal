@@ -1,7 +1,6 @@
 use super::*;
 use crate::{model::Workspace, stand_in::Fixture, state::AgentState};
 
-/// A workspace whose tracked agent is idle, and the execution it runs in.
 async fn idle_agent(fixture: &Fixture) -> (Workspace, ExecutionId) {
     let workspace = fixture.workspace("idle").await;
     let id = fixture.execution(&workspace, "agent", None).await;
@@ -19,7 +18,6 @@ async fn idle_agent(fixture: &Fixture) -> (Workspace, ExecutionId) {
     (workspace, id)
 }
 
-/// Report `change` to the subagents of `execution` in `workspace` at `at`.
 async fn report(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -39,7 +37,6 @@ async fn report(
     .unwrap();
 }
 
-/// The turn state protection reads for `execution`.
 async fn state(fixture: &Fixture, execution: &ExecutionId) -> AgentState {
     fixture.agents.agent_turns().await.unwrap()[execution].state
 }
@@ -172,8 +169,6 @@ fn subagent(started_at: i64, starts: u32, stops: u32) -> StoredSubagent {
     }
 }
 
-/// A start counts one more and keeps the latest start, and a stop counts
-/// one more, whichever arrives first.
 #[test]
 fn starts_and_stops_count_whichever_arrives_first() {
     let at = |seconds| UnixTime::from_seconds(seconds);
@@ -197,9 +192,6 @@ fn starts_and_stops_count_whichever_arrives_first() {
     assert_eq!((late_report.started_at, late_report.starts), (at(30), 2));
 }
 
-/// A subagent that started more often than it stopped counts until no
-/// start or request of its agent's subagents passed after `since`, and
-/// without any request through the proxy until it stops.
 #[test]
 fn a_running_subagent_counts_until_its_starts_and_requests_are_older_than_since() {
     let since = UnixTime::from_seconds(100);

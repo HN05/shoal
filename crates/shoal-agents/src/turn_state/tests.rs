@@ -9,7 +9,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::seeds;
 use std::sync::Arc;
 
-/// The turn generation the space `id` records.
 async fn turn(fixture: &Fixture, id: &SpaceId) -> i64 {
     store::turn(&fixture.agents.store.state(), id)
 }
@@ -77,7 +76,6 @@ async fn an_interrupt_stays_with_the_execution_whose_turn_it_ended() {
         .end_interrupted_turn(&*fixture.daemon, &selected, Some("first".into())))
     .await
     .unwrap();
-    // A report that says nothing of an interrupt, from another execution.
     (fixture.agents.set_agent_state(
         &*fixture.daemon,
         &selected,
@@ -185,7 +183,6 @@ async fn an_ended_turn_starts_the_prompt_cache_lifetime_until_the_agent_works_ag
         ended.prompt_cache_expires_at,
         Some(ended.since + std::time::Duration::from_secs(3600))
     );
-    // Another idle report, such as an idle prompt's, keeps the expiry.
     let repeated = fixture
         .agents
         .set_agent_state(
@@ -198,7 +195,6 @@ async fn an_ended_turn_starts_the_prompt_cache_lifetime_until_the_agent_works_ag
         .await
         .unwrap();
     assert_eq!(repeated, ended);
-    // Working drops it, and idle without an ended turn knows none.
     for state in [AgentState::Working, AgentState::Idle] {
         let status = fixture
             .agents
@@ -392,8 +388,6 @@ fn idle_recorded(execution: &str, cache: Option<i64>, interrupted: bool) -> Reco
     }
 }
 
-/// A repeated state keeps its start, and the same idle execution its
-/// prompt cache and interrupt.
 #[test]
 fn a_repeated_idle_report_keeps_its_start_cache_and_interrupt() {
     let recorded = idle_recorded("agent", Some(300), true);
@@ -401,8 +395,6 @@ fn a_repeated_idle_report_keeps_its_start_cache_and_interrupt() {
     assert_eq!(next, recorded);
 }
 
-/// An idle report's own cache expiry and interrupt replace the recorded
-/// ones.
 #[test]
 fn an_idle_report_s_cache_and_interrupt_replace_the_recorded_ones() {
     let recorded = idle_recorded("agent", Some(300), true);
@@ -418,8 +410,6 @@ fn an_idle_report_s_cache_and_interrupt_replace_the_recorded_ones() {
     );
 }
 
-/// Another execution's report keeps neither the cache nor the interrupt of
-/// the one before, though an idle state keeps its start.
 #[test]
 fn another_execution_s_report_drops_the_cache_and_interrupt() {
     let recorded = idle_recorded("earlier", Some(300), true);
@@ -436,8 +426,6 @@ fn another_execution_s_report_drops_the_cache_and_interrupt() {
     );
 }
 
-/// A working agent has no prompt cache, and a changed state starts when
-/// it was reported.
 #[test]
 fn a_working_report_starts_anew_without_a_cache() {
     let recorded = idle_recorded("agent", Some(300), false);

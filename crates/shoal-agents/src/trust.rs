@@ -1,7 +1,3 @@
-//! The agents' trust entries for a repository's directories, which its
-//! removal removes and its move carries to the new directories, in the
-//! tools' default configs and wherever the repository's agents kept theirs,
-//! and the locations the daemon keeps for them.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -21,9 +17,6 @@ use shoal_store::kinds::{Index, Kind};
 use shoal_store::{Key, Write};
 
 shoal_store::stored_record! {
-    /// The environment an agent of a repository ran in, whose locations the
-    /// daemon keeps trust entries in. It outlives the repository until its
-    /// removal has edited them.
     pub(crate) EnvironmentKind(StoredEnvironment) kind repository_agent_environments {
         const INDEXES: &'static [Index<StoredEnvironment>] = &[BY_REPOSITORY];
 
@@ -41,13 +34,11 @@ shoal_store::stored_record! {
     }];
 }
 
-/// The environments kept for each repository.
 const BY_REPOSITORY: Index<StoredEnvironment> = Index {
     name: "by_repository",
     key: |kept| Some(Key::new(kept.repository_id.as_str())),
 };
 
-/// Forget the environments kept for the repository `id`.
 fn forget_environments(tx: &Write<'_>, id: &RepositoryId) {
     let state = tx.state();
     for kept in state.find::<EnvironmentKind>(&BY_REPOSITORY, &Key::new(id.as_str())) {
@@ -55,26 +46,19 @@ fn forget_environments(tx: &Write<'_>, id: &RepositoryId) {
     }
 }
 
-/// An environment kept for a repository.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredEnvironment {
     repository_id: RepositoryId,
     environment: BTreeMap<String, String>,
 }
 
-/// What happened to a repository's directories.
 #[derive(Clone)]
 pub enum TrustChange {
-    /// The repository is removed, with the workspaces at these paths.
     Removed(Vec<PathBuf>),
-    /// Its directories moved: each path it had, with the one it has now.
     Moved(Vec<(PathBuf, PathBuf)>),
 }
 
 impl TrustChange {
-    /// Make the change to the trust entries for `repository` in the configs
-    /// under `home` and those of `environments`; each failure comes back as
-    /// a warning.
     fn apply(
         &self,
         home: &Path,
@@ -92,7 +76,6 @@ impl TrustChange {
         }
     }
 
-    /// What the user reads when the change left entries unchanged.
     fn left_behind(&self, repository: &Repository) -> String {
         let name = repository.display_name();
         match self {
@@ -103,12 +86,8 @@ impl TrustChange {
 }
 
 impl Agents {
-    /// Make `change` to the agents' trust entries for `repository`'s
-    /// directories, in the tools' default configs and in those its agents
-    /// ran with; whether it read those, which a removal then forgets.
-    /// Failures go to the log and in an alert to the user, never to the
-    /// caller; a development build leaves the user's own files to the
-    /// installed Shoal.
+    /// Failures go to the log and in an alert to the user, never to the caller.
+    /// A development build leaves the user's own files to the installed Shoal.
     pub async fn update_agent_trust(
         &self,
         daemon: &dyn Daemon,
@@ -132,9 +111,8 @@ impl Agents {
         environments.is_ok()
     }
 
-    /// The kept agent config locations this build may edit: all of them
-    /// where it changes user files, else only those in its home, which is
-    /// not the user's, since an agent there may have inherited the user's
+    /// Where the build may not change user files, only those in its home, which
+    /// is not the user's, since an agent there may have inherited the user's
     /// own config location.
     fn editable_locations(
         &self,
@@ -145,7 +123,6 @@ impl Agents {
         }
         let home = &self.paths.home;
         let canonical_home = std::fs::canonicalize(home).unwrap_or_else(|_| home.clone());
-        // A location the agent never created has no canonical path.
         let in_home = |value: &String| {
             let path = Path::new(value);
             path.starts_with(home)
@@ -155,8 +132,8 @@ impl Agents {
         kept
     }
 
-    /// [`TrustChange::apply`] off the runtime, since it waits for other
-    /// Shoal processes' locks on the config files.
+    /// Off the runtime, since it waits for other Shoal processes' locks on the
+    /// config files.
     async fn edit_trust(
         &self,
         repository: &Repository,
@@ -170,7 +147,6 @@ impl Agents {
             .unwrap_or_else(|error| vec![format!("the trust update ended: {error}")])
     }
 
-    /// Log each of `warnings` and alert the user to them.
     async fn report_trust_left(
         &self,
         daemon: &dyn Daemon,
@@ -197,9 +173,7 @@ impl Agents {
         .await;
     }
 
-    /// [`Self::forget_agent_environments`] for the unregistered
-    /// `repository`, logging a failure, which only keeps records no agent adds
-    /// to again.
+    /// A failure only keeps records no agent adds to again.
     pub async fn forget_agent_environments_logged(&self, repository: &Repository) {
         if let Err(error) = self.forget_agent_environments(&repository.id).await {
             let name = repository.display_name();
@@ -207,10 +181,6 @@ impl Agents {
         }
     }
 
-    /// Keep `environment`, the [`shoal_core::env::AGENT_CONFIG_VARIABLES`] an
-    /// agent of the workspace runs with, for the repository's removal or
-    /// move to update the agent's trust entries where they point. Other
-    /// variables are ignored.
     pub async fn keep_agent_environment(
         &self,
         daemon: &dyn Daemon,
@@ -222,7 +192,6 @@ impl Agents {
             .await
     }
 
-    /// [`Self::keep_agent_environment`] for a chat agent of the repository.
     pub async fn keep_repository_agent_environment(
         &self,
         daemon: &dyn Daemon,
@@ -247,7 +216,6 @@ impl Agents {
             .await
     }
 
-    /// Record `environment` for the repository once.
     async fn store_agent_environment(
         &self,
         repository_id: &RepositoryId,
@@ -265,8 +233,6 @@ impl Agents {
             .await
     }
 
-    /// What [`Self::keep_agent_environment`] kept for the repository with
-    /// `id`, which may be removed already.
     pub async fn agent_environments(
         &self,
         id: &RepositoryId,
@@ -276,8 +242,6 @@ impl Agents {
         Ok(kept.map(|kept| kept.environment.clone()).collect())
     }
 
-    /// Forget what [`Self::keep_agent_environment`] kept for the removed
-    /// repository with `id`, which no agent can add to again.
     async fn forget_agent_environments(&self, id: &RepositoryId) -> Result<()> {
         let id = id.to_owned();
         self.store

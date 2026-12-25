@@ -1,5 +1,3 @@
-//! The turn state agents report from their hooks: a status signal for
-//! integrations that never notifies, completes, or changes cleanup.
 use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::{claims::Claim, signals::Wake};
 use shoal_ids::execution_ids::ExecutionId;
@@ -32,8 +30,6 @@ pub mod store;
 
 use self::store::Recorded;
 
-/// The turn the agent of the space `id` is in, as the space counts them,
-/// and its execution.
 pub fn turn_of(state: &State, id: &SpaceId) -> (Option<i64>, Option<ExecutionId>) {
     let Some(recorded) = store::recorded(state, id) else {
         return (None, None);
@@ -45,28 +41,22 @@ pub fn get(state: &State, id: &SpaceId) -> Option<AgentStatus> {
     store::recorded(state, id).map(|recorded| status(&recorded))
 }
 
-/// Whether an agent Shoal did not launch reports its turn in the space `id`.
 pub fn untracked(state: &State, id: &SpaceId) -> bool {
     untracked_among(state, &Among::new([id])).contains(id)
 }
 
-/// The spaces `among` covers where an agent Shoal did not launch reports
-/// its turn.
 pub fn untracked_among(state: &State, among: &Among) -> HashSet<SpaceId> {
     (reported_untracked(state).into_iter())
         .filter(|space| among.ids().contains(space))
         .collect()
 }
 
-/// The last reported state while an agent can still be in it: one reported
-/// from outside a tracked execution, or from one that runs. An `unknown`
-/// execution may have died with its wrapper or may reattach after a daemon
-/// restart, so its state stays recorded and shows again once it runs.
+/// An `unknown` execution may have died with its wrapper or may reattach after
+/// a daemon restart, so its state stays recorded and shows again once it runs.
 pub fn current(state: &State, id: &SpaceId) -> Option<AgentStatus> {
     current_among(state, &Among::new([id])).remove(id)
 }
 
-/// The states [`current`] reads, of each space `among` covers that has one.
 pub fn current_among(state: &State, among: &Among) -> HashMap<SpaceId, AgentStatus> {
     let current = store::current_among(state, among).into_iter();
     current
@@ -82,17 +72,12 @@ fn status(recorded: &Recorded) -> AgentStatus {
     }
 }
 
-/// A space whose agent is idle.
 pub struct Idle {
     pub space: SpaceId,
-    /// When it went idle.
     pub since: UnixTime,
-    /// The turn generation it is idle in.
     pub turn: i64,
 }
 
-/// The spaces whose agent is idle while it can still be, as [`current`]
-/// reads it.
 pub fn idle(state: &State) -> Vec<Idle> {
     let idle = (store::current(state, None).into_iter())
         .filter(|(_, recorded)| recorded.state == AgentState::Idle)
@@ -104,8 +89,6 @@ pub fn idle(state: &State) -> Vec<Idle> {
     idle.collect()
 }
 
-/// The idle agents, as [`idle`] reads them, whose failed wake no alert told
-/// of, each with its error.
 pub(crate) fn untold_failed_wakes(state: &State) -> Vec<(Idle, String)> {
     (idle(state).into_iter())
         .filter_map(|idle| {
@@ -115,28 +98,21 @@ pub(crate) fn untold_failed_wakes(state: &State) -> Vec<(Idle, String)> {
         .collect()
 }
 
-/// Whether the agent of the space `id` is still idle in the turn generation
-/// `turn`, while it can still be, as [`current`] reads it: no turn started
-/// since and no other execution reported.
 pub fn idle_in(state: &State, id: &SpaceId, turn: i64) -> bool {
     let idle = (store::current(state, Some(id)).iter())
         .any(|(_, recorded)| recorded.state == AgentState::Idle);
     idle && store::turn(state, id) == turn
 }
 
-/// Whether an interrupt ended the last turn of the agent `execution` runs,
-/// which leaves it idle without the hook that ends its other turns.
+/// It leaves the agent idle without the hook that ends its other turns.
 pub fn interrupted(state: &State, execution: &ExecutionId) -> bool {
     store::reported_by(state, execution).is_some_and(|(_, recorded)| recorded.interrupted)
 }
 
-/// The state the agent `execution` runs reported last, while it lasts.
 pub fn reported_by_execution(state: &State, execution: &ExecutionId) -> Option<AgentState> {
     store::reported_by(state, execution).map(|(_, recorded)| recorded.state)
 }
 
-/// The turn state each execution reported last, and whether an interrupt
-/// ended its last turn.
 pub fn reported_turns(state: &State) -> HashMap<ExecutionId, (AgentState, bool)> {
     (store::all(state).into_iter())
         .filter_map(|(_, recorded)| {
@@ -145,15 +121,12 @@ pub fn reported_turns(state: &State) -> HashMap<ExecutionId, (AgentState, bool)>
         .collect()
 }
 
-/// Every space's last reported state.
 pub fn all(state: &State) -> Vec<(SpaceId, AgentState)> {
     (store::all(state).into_iter())
         .map(|(space, recorded)| (space, recorded.state))
         .collect()
 }
 
-/// The spaces whose agent reports its turn state without an execution, as
-/// one Shoal did not launch does.
 pub(crate) fn reported_untracked(state: &State) -> HashSet<SpaceId> {
     (store::all(state).into_iter())
         .filter(|(_, recorded)| recorded.execution.is_none())
@@ -161,19 +134,15 @@ pub(crate) fn reported_untracked(state: &State) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The turn a stopped execution last reported, while its record lasts.
 struct StoppedTurn {
     state: AgentState,
     execution: Option<Execution>,
-    /// Whether its agent ran a subagent.
     subagent: bool,
 }
 
 impl StoppedTurn {
-    /// The turn to keep: an idle one counts as working while its agent ran
-    /// a subagent, or `scan` finds work of the execution outside its
-    /// process group, short of what other executions' `agents` run, as
-    /// protection counts it, since that work may start its next turn.
+    /// Work of the execution outside its process group may start its next turn,
+    /// so an idle turn with any counts as working, as one with a subagent does.
     fn kept(&self, scan: Option<(&Scan, &AgentTrees)>) -> AgentState {
         let in_flight = || {
             self.execution
@@ -191,9 +160,7 @@ impl StoppedTurn {
     }
 }
 
-/// Keep the state execution `id` last reported in the recovery record it
-/// saved, before the state goes with the execution's record, unjudged by a
-/// scan of its processes.
+/// Must run before the state goes with the execution's record.
 pub fn keep_reported_turn(tx: &Write<'_>, id: &ExecutionId) -> Result<FollowUps> {
     let Some(turn) = reported_by(&tx.state(), id)? else {
         return Ok(FollowUps::default());
@@ -213,16 +180,12 @@ fn reported_by(state: &State, id: &ExecutionId) -> Result<Option<StoppedTurn>> {
 }
 
 impl Agents {
-    /// The turn state the agent of `id` reported last, which a stop's
-    /// handoff keeps.
     pub async fn reported_turn(&self, id: &ExecutionId) -> Option<AgentState> {
         reported_by_execution(&self.store.state(), id)
     }
 
-    /// Keep the state execution `id` last reported in the recovery record it
-    /// saved, before the state goes with the execution's record, judged by
-    /// `scan` when its processes were scanned. A failure leaves the turn
-    /// unknown.
+    /// Must run before the state goes with the execution's record. A failure
+    /// leaves the turn unknown.
     pub async fn keep_stopped_turn(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -251,12 +214,9 @@ impl Agents {
         }
     }
 
-    /// Record the state reported from `execution`, which goes with the
-    /// execution's record, and the agent `session` it reports for resuming it.
     /// `made` is when the hook made the report, from which a late report
-    /// counts. A report with `turn_end` ends a turn, as [`Self::end_turn`]
-    /// records it. Repeating the current report writes nothing, since hooks
-    /// repeat it after every tool call, and a repeated state keeps its start.
+    /// counts. Repeating the current report writes nothing, since hooks repeat
+    /// it after every tool call.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the state report, beside the daemon"
@@ -288,10 +248,8 @@ impl Agents {
         }
     }
 
-    /// Whether a report its hook `made` for the space `selector` names is
-    /// newer than every report recorded for it, as one without a time is:
-    /// a report made before one recorded already, which arrives late, is
-    /// left out with all it would change.
+    /// A report made before one recorded already, which arrives late, is left
+    /// out with all it would change.
     async fn newest_report(
         &self,
         daemon: &dyn Daemon,
@@ -311,8 +269,6 @@ impl Agents {
         self.latest_report(&id, made).await
     }
 
-    /// The state recorded for the space `selector` names, or `state`, as a
-    /// report leaves it that is not recorded.
     async fn recorded_status(
         &self,
         daemon: &dyn Daemon,
@@ -324,8 +280,6 @@ impl Agents {
         Ok(recorded.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
 
-    /// Claim the order of the state reports of the space `selector` names
-    /// until the claim drops, as [`Self::claim_report_order`] does.
     pub(crate) async fn report_order(
         &self,
         daemon: &dyn Daemon,
@@ -335,13 +289,7 @@ impl Agents {
         self.claim_report_order(&space).await
     }
 
-    /// Record that the agent reporting from `execution` ended a turn and is
-    /// idle, its prompt cache expiring the lifetime of its AI tool from now,
-    /// and post the turn's final message in the thread it marked, for a
-    /// report made at `made`, as [`Self::record_agent_state`] takes it,
-    /// while the caller claims the space's [`Self::report_order`]. A turn
-    /// that `turn_end` says an interrupt ended is recorded as
-    /// [`Self::end_interrupted_turn`] records one, without its mark.
+    /// The caller claims the space's [`Self::report_order`].
     pub(crate) async fn end_turn(
         &self,
         daemon: &dyn Daemon,
@@ -377,10 +325,6 @@ impl Agents {
             .await
     }
 
-    /// Record that the turn of the agent `execution` runs, which reports
-    /// `session`, ended as `ending` says, for a report made at `made`, as
-    /// [`Self::record_agent_state`] takes it, and ask usage to read the
-    /// turn's responses.
     async fn record_ended_turn(
         &self,
         daemon: &dyn Daemon,
@@ -409,11 +353,8 @@ impl Agents {
         Ok(status)
     }
 
-    /// Record the turn a hook starts with the updates it delivers, a wake
-    /// hook's or a prompt's, for the agent `execution` runs, or a chat's
-    /// agent without one, unless a stop of the agent came first: the hook
-    /// then keeps the update for the agent's restore. Whether the turn
-    /// starts.
+    /// Returns whether the turn starts. Where a stop of the agent came first,
+    /// the hook keeps the update for the agent's restore.
     pub async fn start_woken_turn(
         &self,
         daemon: &dyn Daemon,
@@ -449,9 +390,6 @@ impl Agents {
         Ok(recorded.is_some())
     }
 
-    /// Record that an interrupt ended the turn of the agent reporting from
-    /// `execution`, which leaves it idle without the hook that ends its
-    /// other turns.
     pub async fn end_interrupted_turn(
         &self,
         daemon: &dyn Daemon,
@@ -464,11 +402,7 @@ impl Agents {
         (self.record_interrupted_turn(daemon, selector, reported, interrupt, None)).await
     }
 
-    /// Record that `interrupt` ended the turn of the agent `execution` runs,
-    /// which reports `session` and how long its prompt cache lives in
-    /// `turn_end`, for a report made at `made`, as
-    /// [`Self::record_agent_state`] takes it, while the caller claims the
-    /// space's [`Self::report_order`]. No final message ends such a turn.
+    /// The caller claims the space's [`Self::report_order`].
     async fn record_interrupted_turn(
         &self,
         daemon: &dyn Daemon,
@@ -489,10 +423,6 @@ impl Agents {
             .await
     }
 
-    /// How long the prompt cache of the agent in the space `selector` names
-    /// lives after the turn `turn_end` reports: as its AI tool resolves
-    /// there, or as reported for an agent without one, else the default
-    /// lifetime.
     async fn prompt_cache(
         &self,
         daemon: &dyn Daemon,
@@ -507,8 +437,6 @@ impl Agents {
         }
     }
 
-    /// The AI tool of the agent `execution` runs in the space `selector`
-    /// names, else of the space's agent, as the space's settings resolve it.
     async fn agent_tool(
         &self,
         daemon: &dyn Daemon,
@@ -524,10 +452,7 @@ impl Agents {
         tools.remove(agent.name())
     }
 
-    /// Record `state` as [`Self::report_agent_state`] does, for a report that
-    /// `ending` says how it ends the agent's turn, while the caller claims
-    /// the space's [`Self::report_order`]. A report that arrives late, from
-    /// a hook that could not send it, counts from when it was `made`.
+    /// The caller claims the space's [`Self::report_order`].
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the state report, beside the daemon"
@@ -548,8 +473,6 @@ impl Agents {
         Ok(taken.unwrap_or_else(|| unrecorded(state, UnixTime::now())))
     }
 
-    /// [`Self::record_agent_state`], returning the status the space takes,
-    /// or none when it takes no report, as a chat that stopped.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the state report, beside the daemon"
@@ -590,10 +513,7 @@ impl Agents {
         Ok(status)
     }
 
-    /// Record the agent `session` reported in the space `id` as the session
-    /// of the agent `execution` runs, for resuming it, and as the one a
-    /// handoff to that agent's tool started; a report without an execution
-    /// runs no agent of the space's.
+    /// A report without an execution runs no agent of the space's.
     async fn record_agent_session(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -625,10 +545,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Record the turn `failed` ended as reported from `execution`, as its
-    /// hook `made` the report, which leaves the agent idle and may retry
-    /// the turn. The retry is scheduled
-    /// first, since the agent going idle finishes a delivered one.
+    /// The retry is scheduled first, since the agent going idle finishes a
+    /// delivered one.
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the state report, beside the daemon"
@@ -653,9 +571,7 @@ impl Agents {
             .await
     }
 
-    /// [`Self::report_turn_failure`] for a report made at `made`, as
-    /// [`Self::record_agent_state`] takes it, while the caller claims the
-    /// space's [`Self::report_order`].
+    /// The caller claims the space's [`Self::report_order`].
     #[expect(
         clippy::too_many_arguments,
         reason = "the fields of the state report, beside the daemon"
@@ -687,10 +603,6 @@ impl Agents {
     }
 }
 
-/// How a report ends the agent's turn: whether it ends one, whether a
-/// failure or an interrupt ended it, and how long its prompt cache lives
-/// after it, or whether a wake hook starts the turn it reports. A report
-/// that ends no turn has none of the former.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct TurnEnding {
     woken: bool,
@@ -700,15 +612,14 @@ pub(crate) struct TurnEnding {
     prompt_cache: Option<Duration>,
 }
 
-/// Which interrupt ended the agent's turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Interrupt {
-    /// Shoal's own, which marks the agent so that the wrapper wakes it
-    /// and `shoal resume` continues the turn.
+    /// It marks the agent so that the wrapper wakes it and `shoal resume`
+    /// continues the turn.
     Marked,
-    /// One the agent's hook reported, such as the user's interrupt key. It
-    /// leaves the mark as it was: the user may be typing in the agent's
-    /// terminal, and the hook also reports Shoal's own interrupt.
+    /// Such as the user's interrupt key. It leaves the mark as it was: the user
+    /// may be typing in the agent's terminal, and the hook also reports Shoal's
+    /// own interrupt.
     Reported,
 }
 
@@ -720,10 +631,8 @@ impl TurnEnding {
         }
     }
 
-    /// Whether the agent idles after an interrupt once it reports `state`
-    /// so: a turn that starts or ends says, while a report that the agent
-    /// is still idle, such as Claude Code's notice of a waiting prompt,
-    /// leaves it as it was, as an interrupt the agent's hook reports does.
+    /// A report that the agent is still idle, such as Claude Code's notice of a
+    /// waiting prompt, leaves it as it was.
     fn interrupted_after(self, state: AgentState) -> Option<bool> {
         match self.interrupt {
             Some(Interrupt::Reported) => None,
@@ -733,8 +642,6 @@ impl TurnEnding {
     }
 }
 
-/// The status of a report for a space that takes none, such as a chat
-/// whose agent stopped before the report arrived, which is not recorded.
 fn unrecorded(state: AgentState, now: UnixTime) -> AgentStatus {
     AgentStatus {
         state,
@@ -743,30 +650,21 @@ fn unrecorded(state: AgentState, now: UnixTime) -> AgentStatus {
     }
 }
 
-/// A state report as the store records it.
 struct Report {
     space: SpaceId,
     state: AgentState,
     execution: Option<ExecutionId>,
-    /// When it was made, which is when it arrived unless a hook could not
-    /// send it.
+    /// When it arrived, unless a hook could not send it.
     at: UnixTime,
     prompt_cache_expires_at: Option<UnixTime>,
-    /// Whether a failure ended the agent's turn.
     failed: bool,
-    /// Whether an interrupt ended it, when the report says.
     interrupted: Option<bool>,
-    /// Whether a wake hook starts the turn it reports.
     woken: bool,
 }
 
 impl Report {
-    /// The state the space records once the report replaces `recorded`,
-    /// keeping a repeated state's start. An idle agent's prompt cache
-    /// expires as a turn just ended says, keeps its expiry while the same
-    /// execution stays idle, and has none otherwise. A failed wake lasts as
-    /// long as that. An interrupt stays
-    /// with the execution whose turn it ended.
+    /// An idle agent's prompt cache keeps its expiry while the same execution
+    /// stays idle. An interrupt stays with the execution whose turn it ended.
     fn recorded_over(&self, recorded: Option<&Recorded>) -> Recorded {
         let same = |recorded: &&Recorded| recorded.execution == self.execution;
         let kept_since = recorded.filter(|recorded| recorded.state == self.state);
@@ -792,10 +690,8 @@ impl Report {
         }
     }
 
-    /// Whether the report starts a turn after the space's `previous` one:
-    /// a woken turn, a working agent that was idle or waiting, or the first
-    /// report of another execution, which a decision made for the previous
-    /// one must tell apart too.
+    /// The first report of another execution starts one too, since a decision
+    /// made for the previous one must tell them apart.
     fn starts_turn(&self, previous: Option<&Recorded>) -> bool {
         let Some(previous) = previous else {
             return true;
@@ -806,10 +702,8 @@ impl Report {
     }
 }
 
-/// Record `report` with the turn retries it settles and the sleep a turn it
-/// starts ends, in one transaction: the state it leaves, or `None` when its
-/// space takes no report by then, or its agent no turn since Shoal decided
-/// to stop it. A change wakes the waits for the agent's state.
+/// `None` when its space takes no report by then, or its agent no turn since
+/// Shoal decided to stop it.
 fn save(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -844,8 +738,6 @@ fn save(
     Ok((Some(status), FollowUps::wake_if(changed, Wake::Agents)))
 }
 
-/// Record that the agent `execution` runs in the space `space` started
-/// `session`; the subscriptions that follow its session read it again.
 fn record_handoff_session(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -856,8 +748,6 @@ fn record_handoff_session(
     Ok(FollowUps::wake(Wake::Agents))
 }
 
-/// Whether Shoal decided to stop the agent `report` comes from, whose turn
-/// then waits for its restore.
 fn stopped(state: &State, report: &Report) -> bool {
     match &report.execution {
         Some(execution) => crate::control::stop_recorded(state, execution),
@@ -865,17 +755,13 @@ fn stopped(state: &State, report: &Report) -> bool {
     }
 }
 
-/// Whether the space `id` takes a state report: a workspace, or a chat
-/// whose agent runs. A chat's stop or removal clears its state, so a report
-/// checked against the chat before either would otherwise outlive it.
+/// A chat's stop or removal clears its state, so a report checked against the
+/// chat before either would otherwise outlive it.
 fn takes_report(state: &State, id: &SpaceId) -> bool {
     shoal_store::spaces::is_workspace(state, id)
         || !shoal_store::executions::of_space(state, id).is_empty()
 }
 
-/// Write `report` over the space's last state, `recorded`. A report that
-/// `starts` a turn counts it in the space's turn generation. Returns whether
-/// anything changed.
 fn write_state(
     db: &Write<'_>,
     report: &Report,
@@ -893,7 +779,6 @@ fn write_state(
     Ok(changed)
 }
 
-/// The reports tests make, as a hook's request makes them when it arrives.
 #[cfg(any(test, feature = "test-support"))]
 impl Agents {
     pub async fn set_agent_state(

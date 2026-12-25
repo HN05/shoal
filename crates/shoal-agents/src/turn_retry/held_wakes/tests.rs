@@ -18,8 +18,6 @@ fn retry(failure: TurnFailure, delivered: bool, resets_at: Option<i64>) -> Recor
     }
 }
 
-/// A pending rate-limited retry waits for its known reset until a margin
-/// past it; any other retry waits for none.
 #[test]
 fn a_rate_limited_retry_waits_until_a_margin_past_its_reset() {
     let reset = 1_000;
@@ -42,8 +40,6 @@ fn a_rate_limited_retry_waits_until_a_margin_past_its_reset() {
     ));
 }
 
-/// A pending retry that waits for its key waits until it is due, whatever
-/// reset its error stated.
 #[test]
 fn a_retry_that_waits_for_its_key_waits_until_it_lifts() {
     let mut keyed = retry(TurnFailure::RateLimited, false, Some(5_000));

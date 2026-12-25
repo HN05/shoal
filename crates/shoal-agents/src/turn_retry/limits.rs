@@ -12,18 +12,14 @@ use crate::state::TurnFailure;
 use crate::time::UnixTime;
 use crate::upstream_limits::standing::{Key, Limits, Route};
 
-/// The limit a turn retry waits to lift: its key and when it lifts at the
-/// latest, its named end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waited {
     pub key: WaitedKey,
     pub until: UnixTime,
 }
 
-/// The limit a retry of `execution`'s turn, which ended on `failure`, waits
-/// for at `now`: that of the key its proxy last met, while it stands, when a
-/// limit ended the turn. A proxy that forwards each agent's own login names
-/// no key a lift can be told of, so its turns back off as other failures do.
+/// A proxy that forwards each agent's own login names no key a lift can be told
+/// of, so its turns back off as other failures do.
 pub fn waited(
     limits: &Limits,
     execution: &ExecutionId,
@@ -41,16 +37,14 @@ pub fn waited(
     })
 }
 
-/// Whether a turn that ended on `failure` met a limit, whose key its retry
-/// may wait for. Any other failure, such as a server error while a limit
-/// of another model stands, backs off.
+/// Any other failure backs off, such as a server error while a limit of another
+/// model stands.
 fn ends_on_limit(failure: TurnFailure) -> bool {
     failure == TurnFailure::RateLimited
 }
 
 impl WaitedKey {
-    /// What a retry waits for to wait for a limit of `key`; none for a key
-    /// of an agent's own login, which names no account.
+    /// `None` for a key of an agent's own login, which names no account.
     pub fn of(key: &Key) -> Option<Self> {
         match &key.route {
             Route::Account(account) => Some(Self {
@@ -63,8 +57,6 @@ impl WaitedKey {
 }
 
 impl StoredRetry {
-    /// It waits for `waited` to lift instead of its backoff: until a margin
-    /// past the limit's end, or a lift of its key before that.
     pub fn waiting_for(self, waited: Waited) -> Self {
         Self {
             due_at: waited.until + RESET_MARGIN,
@@ -73,8 +65,6 @@ impl StoredRetry {
         }
     }
 
-    /// It is due at `now`, since its key lifted; a retry due earlier keeps
-    /// its time.
     pub(super) fn lifted(self, now: UnixTime) -> Self {
         Self {
             due_at: self.due_at.min(now),
@@ -83,11 +73,8 @@ impl StoredRetry {
     }
 }
 
-/// What a limit of `key`, standing until `until`, makes of `recorded`, a
-/// pending retry, when it holds it: one that waits for `key`, or the retry
-/// of the turn of `execution`, whose proxy met the limit, recorded before
-/// the limit and so waiting for no key yet. It then waits for `key`, until
-/// past `until` at least.
+/// Also holds the retry of `execution`'s turn recorded before its proxy
+/// reported the limit, which waits for no key yet.
 fn held(
     recorded: &Recorded,
     execution: &ExecutionId,
@@ -109,14 +96,10 @@ fn held(
     })
 }
 
-/// What the lift of `key` at `now` makes of `recorded`, a pending retry,
-/// when it waits for that key.
 fn lifted(recorded: &Recorded, key: &WaitedKey, now: UnixTime) -> Option<StoredRetry> {
     (recorded.retry.limit.as_ref() == Some(key)).then(|| recorded.retry.clone().lifted(now))
 }
 
-/// Hold the pending retries a limit of `key`, which `execution`'s proxy
-/// met, holds until past `until`, as [`held`] decides.
 fn hold(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -126,14 +109,10 @@ fn hold(
     rewrite_pending(tx, |recorded| held(recorded, execution, key, until))
 }
 
-/// Make the pending retries that wait for `key` due at `now`, since it
-/// lifted.
 fn lift(tx: &Write<'_>, key: &WaitedKey, now: UnixTime) -> Result<FollowUps> {
     rewrite_pending(tx, |recorded| lifted(recorded, key, now))
 }
 
-/// Keep what `decide` makes of each pending retry, where it changes one,
-/// waking their delivery to read the new times.
 fn rewrite_pending(
     tx: &Write<'_>,
     decide: impl Fn(&Recorded) -> Option<StoredRetry>,
@@ -150,10 +129,7 @@ fn rewrite_pending(
 }
 
 impl Agents {
-    /// Hold the pending turn retries that a limit of `key`, met by
-    /// `execution`'s proxy until `until`, holds. A key of an agent's own
-    /// login holds none. Failures only log, since the limit holds the queue
-    /// regardless.
+    /// Failures only log, since the limit holds the queue regardless.
     pub(crate) async fn hold_limited_retries(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -174,8 +150,6 @@ impl Agents {
         }
     }
 
-    /// Make the pending turn retries that wait for `key` due now, since it
-    /// lifted. Failures only log, as the lift's other effects go on.
     pub(crate) async fn lift_limited_retries(&self, daemon: &dyn crate::daemon::Daemon, key: &Key) {
         let Some(key) = WaitedKey::of(key) else {
             return;

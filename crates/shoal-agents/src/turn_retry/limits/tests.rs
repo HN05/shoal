@@ -43,7 +43,6 @@ fn waited_key(key: &Key) -> WaitedKey {
     WaitedKey::of(key).unwrap()
 }
 
-/// A pending retry of `execution`'s turn, due at 100, waiting for `limit`.
 fn pending(execution: &str, limit: Option<WaitedKey>) -> Recorded {
     Recorded {
         space: "work".into(),
@@ -59,8 +58,6 @@ fn pending(execution: &str, limit: Option<WaitedKey>) -> Recorded {
     }
 }
 
-/// A retry waits for the limit of the key its execution's proxy last met,
-/// while that stands, until the longest of its limits ends.
 #[test]
 fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
     let mut limits = Limits::default();
@@ -83,8 +80,6 @@ fn a_retry_waits_for_the_standing_limit_its_proxy_last_met() {
     assert_eq!(waited(&limits, &execution, LIMITED, at(2_000)), None);
 }
 
-/// A turn that a limit did not end, such as a server error while a limit
-/// of the key its proxy last met stands, waits for no key.
 #[test]
 fn a_failure_no_limit_caused_waits_for_no_key() {
     let mut limits = Limits::default();
@@ -105,8 +100,6 @@ fn a_failure_no_limit_caused_waits_for_no_key() {
     }
 }
 
-/// A limit of an agent's own login names no key a lift reaches, so its
-/// turns wait for no key.
 #[test]
 fn a_limit_of_an_agents_own_login_holds_no_retry() {
     let mut limits = Limits::default();
@@ -121,8 +114,6 @@ fn a_limit_of_an_agents_own_login_holds_no_retry() {
     assert_eq!(waited(&limits, &execution, LIMITED, at(0)), None);
 }
 
-/// A retry that waits for a key is due a margin past the limit's end,
-/// whatever its backoff said.
 #[test]
 fn a_retry_waiting_for_a_key_is_due_past_its_end() {
     let waited = Waited {
@@ -136,10 +127,6 @@ fn a_retry_waiting_for_a_key_is_due_past_its_end() {
     );
 }
 
-/// A limit of its key holds a retry past the limit's end, and so does the
-/// limit its own execution's proxy met after a limit's failure was
-/// recorded, which gives it the key. It holds no retry of another key or
-/// execution, nor one of a failure no limit caused.
 #[test]
 fn a_limit_holds_the_retries_of_its_key_and_of_its_execution() {
     let (opus, haiku) = (waited_key(&keyed("opus")), waited_key(&keyed("haiku")));
@@ -160,8 +147,6 @@ fn a_limit_holds_the_retries_of_its_key_and_of_its_execution() {
     assert_eq!(held_until(&later), Some((at(5_000), Some(opus))));
 }
 
-/// A lift of its key makes a retry due at once, and keeps an earlier due
-/// time; it leaves the retries of another key and those of none.
 #[test]
 fn a_lift_makes_the_retries_of_its_key_due() {
     let (opus, haiku) = (waited_key(&keyed("opus")), waited_key(&keyed("haiku")));
@@ -173,12 +158,10 @@ fn a_lift_makes_the_retries_of_its_key_due() {
     assert_eq!(due_at(&pending("agent", None), at(40)), None);
 }
 
-/// The key a proxy with its own upstream and key reports for `model`.
 fn gateway(model: &str) -> LimitKey {
     keyed(model).limit_key().unwrap()
 }
 
-/// Two workspaces whose `claude` agents run in the returned executions.
 async fn two_agents() -> (
     crate::stand_in::Fixture,
     [(crate::model::Workspace, ExecutionId); 2],
@@ -198,8 +181,6 @@ fn selector(workspace: &crate::model::Workspace) -> SpaceSelector {
     SpaceSelector::id(&workspace.id)
 }
 
-/// Report that `execution`'s proxy met a rate limit of opus at the
-/// gateway until `until`.
 async fn limit(
     fixture: &crate::stand_in::Fixture,
     (workspace, execution): &(crate::model::Workspace, ExecutionId),
@@ -223,7 +204,6 @@ async fn limit(
         .unwrap();
 }
 
-/// Report that the agent of `execution`'s turn ended on a rate limit.
 async fn fail(
     fixture: &crate::stand_in::Fixture,
     (workspace, execution): &(crate::model::Workspace, ExecutionId),
@@ -242,8 +222,6 @@ async fn fail(
         .unwrap();
 }
 
-/// Report that the upstream answered a request of `key` from `execution`'s
-/// proxy.
 async fn answered(
     fixture: &crate::stand_in::Fixture,
     (workspace, execution): &(crate::model::Workspace, ExecutionId),
@@ -260,7 +238,6 @@ async fn answered(
         .unwrap();
 }
 
-/// When the pending retry of `workspace`'s agent is due.
 async fn due_at(
     fixture: &crate::stand_in::Fixture,
     workspace: &crate::model::Workspace,
@@ -269,7 +246,6 @@ async fn due_at(
     retry.unwrap().due_at
 }
 
-/// Deliver the retries due now, and the messages the limited agent got.
 async fn delivered(
     fixture: &crate::stand_in::Fixture,
     workspace: &crate::model::Workspace,
@@ -288,9 +264,6 @@ async fn delivered(
         .collect()
 }
 
-/// A turn a limit of its key ended waits for that key, not its backoff,
-/// and continues once when another agent's answer of the key lifts it
-/// before its end; an answer of another model leaves it waiting.
 #[tokio::test]
 async fn a_limited_turn_continues_once_when_its_key_lifts() {
     let (fixture, [limited, other]) = two_agents().await;
@@ -306,8 +279,6 @@ async fn a_limited_turn_continues_once_when_its_key_lifts() {
     assert_eq!(delivered(&fixture, &limited.0).await, [continued]);
 }
 
-/// A failure reported before its proxy's limit waits for the limit's key
-/// once the limit arrives.
 #[tokio::test]
 async fn a_failure_before_its_limit_waits_for_the_limits_key() {
     let (fixture, [limited, other]) = two_agents().await;

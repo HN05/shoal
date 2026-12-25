@@ -35,16 +35,12 @@ fn usage_limits_back_off_to_hourly_attempts_without_a_cap() {
     assert_eq!(delay(failure, 10, 0.999_999).as_secs(), 4320);
 }
 
-/// A workspace whose `claude` agent runs in the returned execution, with
-/// `config` as the global config.
 async fn agent(config: &str) -> (Fixture, Workspace, ExecutionId) {
     let fixture = Fixture::with_config(config).await;
     let (workspace, execution) = another_agent(&fixture, "agent").await;
     (fixture, workspace, execution)
 }
 
-/// Another workspace `name` whose `claude` agent runs in the returned
-/// execution.
 async fn another_agent(fixture: &Fixture, name: &str) -> (Workspace, ExecutionId) {
     let workspace = fixture.workspace(name).await;
     let claude = Agent::from("claude");
@@ -94,8 +90,6 @@ async fn report(fixture: &Fixture, workspace: &Workspace, execution: &str, state
         .unwrap();
 }
 
-/// Make the pending retry due now and deliver it.
-/// Deliver every pending retry, however far off it is due.
 async fn deliver_now(fixture: &Fixture) -> Option<UnixTime> {
     fixture
         .agents
@@ -144,7 +138,6 @@ async fn a_failed_turn_retries_by_default_and_asks_the_idle_agent_to_continue() 
         (before + secs(24)..=after + secs(36)).contains(&pending.due_at),
         "{pending:?}"
     );
-    // A second report of the same failure, such as from a proxy, keeps it.
     fail(
         &fixture,
         &workspace,
@@ -153,7 +146,6 @@ async fn a_failed_turn_retries_by_default_and_asks_the_idle_agent_to_continue() 
     )
     .await;
     assert_eq!(retry(&fixture, &workspace).await.unwrap(), pending);
-    // Nothing is delivered before it is due.
     let early = fixture
         .agents
         .deliver_turn_retries(&*fixture.daemon, pending.due_at - secs(1));
@@ -170,7 +162,6 @@ async fn a_failed_turn_retries_by_default_and_asks_the_idle_agent_to_continue() 
     );
     assert!(retry(&fixture, &workspace).await.unwrap().delivered);
 
-    // The turn it starts failing again counts the next attempt.
     report(
         &fixture,
         &workspace,
@@ -189,7 +180,6 @@ async fn a_failed_turn_retries_by_default_and_asks_the_idle_agent_to_continue() 
     let second = retry(&fixture, &workspace).await.unwrap();
     assert_eq!((second.attempt, second.delivered), (2, false));
     deliver_now(&fixture).await;
-    // The turn ending normally finishes it.
     report(
         &fixture,
         &workspace,
@@ -211,7 +201,6 @@ async fn a_new_turn_or_a_busy_agent_cancels_a_retry() {
         TurnFailure::ServerError,
     )
     .await;
-    // The user's prompt starts a turn before the retry is due.
     report(
         &fixture,
         &workspace,
@@ -221,7 +210,6 @@ async fn a_new_turn_or_a_busy_agent_cancels_a_retry() {
     .await;
     assert_eq!(retry(&fixture, &workspace).await, None);
 
-    // An agent that is no longer idle when the retry is due is not asked.
     fail(
         &fixture,
         &workspace,
@@ -278,16 +266,12 @@ async fn a_full_message_queue_defers_only_its_own_retry() {
         .unwrap();
     assert_eq!(messages(&fixture, &open).await.len(), 1);
     assert!(retry(&fixture, &open).await.unwrap().delivered);
-    // The full queue's retry waits the first delay again rather than
-    // retrying at once.
     let deferred = retry(&fixture, &full).await.unwrap();
     assert!(!deferred.delivered);
     assert_eq!(deferred.due_at, at + secs(3600 + 30));
     assert_eq!(next, Some(deferred.due_at));
 }
 
-/// The messages of the turn failures Shoal told of since the last look,
-/// which this look deletes.
 async fn turn_failures(fixture: &Fixture) -> Vec<String> {
     (fixture.agents.store)
         .write(|tx| {
@@ -319,8 +303,6 @@ async fn a_failed_turn_with_retry_off_is_told_once_until_a_turn_goes_through() {
     let told = turn_failures(&fixture).await;
     assert_eq!(told.len(), 1, "{told:?}");
 
-    // Later turns failing, read notification or not, add nothing, and the
-    // agent waiting for the user is no turn that went through.
     for state in [AgentState::Working, AgentState::Waiting] {
         report(&fixture, &workspace, execution.as_str(), state).await;
         fail(
@@ -334,11 +316,9 @@ async fn a_failed_turn_with_retry_off_is_told_once_until_a_turn_goes_through() {
     report(&fixture, &workspace, execution.as_str(), AgentState::Idle).await;
     fail(&fixture, &workspace, execution.as_str(), TurnFailure::Other).await;
     assert_eq!(turn_failures(&fixture).await, Vec::<String>::new());
-    // The space's status names the latest failure of the run.
     let failure = super::unretried::failure(&fixture.agents.store.state(), &execution);
     assert_eq!(failure, Some(TurnFailure::Other));
 
-    // Once a turn ends normally, the next failed one is told again.
     report(
         &fixture,
         &workspace,
@@ -410,7 +390,6 @@ async fn an_outage_is_retried_until_it_ends_without_a_cap() {
     assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 }
 
-/// An attempt at `now`, spread to the middle of its backoff.
 fn at_middle(now: UnixTime) -> Attempt {
     Attempt { now, spread: 0.5 }
 }
@@ -562,7 +541,6 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
     );
     assert!(fixture.recorded.notified.lock().unwrap().is_empty());
 
-    // A transient failure after a long usage limit starts its own backoff.
     fail(
         &fixture,
         &workspace,
@@ -589,16 +567,12 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
     Ok(())
 }
 
-/// A workspace `name` whose `claude` agent runs connected in the returned
-/// execution, and the receiver that keeps its connection open.
 async fn connected(fixture: &Fixture, name: &str) -> (Workspace, ExecutionId, Receiver<bool>) {
     let workspace = fixture.workspace(name).await;
     let (execution, connection) = rerun(fixture, &workspace).await;
     (workspace, execution, connection)
 }
 
-/// A new execution of the connected `claude` agent in `workspace`, as a
-/// restore runs it, and the receiver keeping its connection open.
 async fn rerun(fixture: &Fixture, workspace: &Workspace) -> (ExecutionId, Receiver<bool>) {
     let daemon = &*fixture.daemon;
     let command = crate::executions::ExecutionKind::Command;
@@ -622,13 +596,10 @@ async fn rerun(fixture: &Fixture, workspace: &Workspace) -> (ExecutionId, Receiv
     (started.plan.id, started.stop)
 }
 
-/// The reset `execution`'s proxy reported, as the daemon keeps it.
 async fn stored_reset(fixture: &Fixture, execution: &ExecutionId) -> Option<UnixTime> {
     upstream_reset(&fixture.agents.store.state(), execution)
 }
 
-/// Report that the proxy of `execution` in `workspace` found its upstream
-/// limited until `reset`, or answering again for none.
 async fn upstream(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -642,7 +613,6 @@ async fn upstream(
         .unwrap();
 }
 
-/// End the execution `id`, as once its wrapper leaves without restoring it.
 async fn end_execution(fixture: &Fixture, id: &ExecutionId) {
     let id = id.clone();
     (fixture.agents.store)
@@ -654,15 +624,13 @@ async fn end_execution(fixture: &Fixture, id: &ExecutionId) {
         .unwrap();
 }
 
-/// Disk space left out of a restore's wait, as the restores of agents
-/// asleep while the user is away leave it in their own tests.
+/// Restores would wait for disk space otherwise.
 const DISK_OFF: &str = "[machine.overload.disk]\nenabled = false\n";
 
 #[tokio::test]
 async fn a_rate_limit_retries_after_the_reset_its_error_states() {
     let fixture = Fixture::new().await;
     let (workspace, execution, _connection) = connected(&fixture, "agent").await;
-    // An hour past any backoff of a first attempt.
     let reset = now() + secs(60 * 60);
     let stated = |failure| FailedTurn {
         failure,
@@ -685,7 +653,6 @@ async fn a_rate_limit_retries_after_the_reset_its_error_states() {
 async fn a_reset_further_off_than_a_weekly_limit_holds_no_retry() {
     let fixture = Fixture::new().await;
     let (workspace, execution, _connection) = connected(&fixture, "agent").await;
-    // Milliseconds read as seconds.
     let failed = FailedTurn {
         failure: TurnFailure::RateLimited,
         resets_at: Some(UnixTime::from_seconds(now().seconds() * 1000)),
@@ -702,7 +669,6 @@ async fn a_retry_waits_past_the_reset_the_upstream_named() {
     // Resets far past any clock and long gone, so however slowly the test
     // runs, each wait is the reset's or the backoff's.
     let reset = UnixTime::from_seconds(4_000_000_000_000);
-    // The proxy's report arrives first, as it does for Codex.
     upstream(&fixture, &workspace, &execution, Some(reset)).await;
     fail(
         &fixture,
@@ -715,7 +681,6 @@ async fn a_retry_waits_past_the_reset_the_upstream_named() {
     assert_eq!(pending.due_at, reset + RESET_MARGIN);
     assert_eq!(deliver_now(&fixture).await, None);
 
-    // The agent's own report arrives first, as Claude's may.
     let (other, execution, _other_connection) = connected(&fixture, "other").await;
     fail(
         &fixture,
@@ -732,10 +697,8 @@ async fn a_retry_waits_past_the_reset_the_upstream_named() {
         (held.attempt, held.due_at),
         (early.attempt, reset + RESET_MARGIN)
     );
-    // A reset that has passed holds nothing back.
     upstream(&fixture, &other, &execution, Some(UnixTime::EPOCH)).await;
     assert_eq!(retry(&fixture, &other).await.unwrap().due_at, held.due_at);
-    // Once the upstream answers again, a later failure backs off as its own.
     upstream(&fixture, &other, &execution, None).await;
     assert_eq!(stored_reset(&fixture, &execution).await, None);
     report(&fixture, &other, execution.as_str(), AgentState::Working).await;
@@ -771,7 +734,6 @@ async fn a_lost_connection_keeps_the_reset_and_an_ended_execution_drops_it() {
     let (workspace, execution, _connection) = connected(&fixture, "agent").await;
     let reset = UnixTime::from_seconds(4_000_000_000_000);
     upstream(&fixture, &workspace, &execution, Some(reset)).await;
-    // The wrapper, with its proxy, may reattach.
     let kind = crate::executions::ExecutionKind::Command;
     (fixture
         .agents
@@ -787,7 +749,6 @@ async fn a_lost_connection_keeps_the_reset_and_an_ended_execution_drops_it() {
     assert_eq!(stored_reset(&fixture, &execution).await, None);
 }
 
-/// An execution that ends with no restore of it waiting drops its retry.
 #[tokio::test]
 async fn an_ended_execution_without_a_restore_drops_its_retry() {
     let fixture = Fixture::new().await;
@@ -803,9 +764,6 @@ async fn an_ended_execution_without_a_restore_drops_its_retry() {
     assert_eq!(retry(&fixture, &workspace).await, None);
 }
 
-/// A restore that leaves the queue after its execution ended, such as one
-/// discarded or failed, drops the retry it has not delivered, which nothing
-/// could deliver any longer.
 #[tokio::test]
 async fn a_restore_that_leaves_the_queue_after_its_execution_drops_its_retry() {
     let fixture = Fixture::with_config(DISK_OFF).await;
@@ -834,8 +792,6 @@ async fn a_restore_that_leaves_the_queue_after_its_execution_drops_its_retry() {
     assert_eq!(waits.unwrap(), None);
 }
 
-/// A delivered retry stays when its restore leaves the queue, since the
-/// turn it started runs on in a new execution.
 #[test]
 fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
     use shoal_store::test_support::{migrated_with, seeds, write};
@@ -859,8 +815,6 @@ fn a_restore_that_leaves_the_queue_keeps_a_delivered_retry() {
     assert!(kept.is_some_and(|kept| kept.delivered));
 }
 
-/// A pending retry held past a reset waits a margin past it, keeping a
-/// later due time and the later reset.
 #[test]
 fn a_retry_held_past_a_reset_keeps_the_later_times() {
     let at = UnixTime::from_seconds;
@@ -908,7 +862,6 @@ fn snapshot(delivered: bool, state: Option<(AgentState, &str)>, restored: bool) 
     }
 }
 
-/// A retry is due once its time has come and while it is not delivered.
 #[test]
 fn a_retry_is_due_from_its_time_until_it_is_delivered() {
     let idle = Some((AgentState::Idle, "agent"));
@@ -931,9 +884,6 @@ fn a_retry_is_due_from_its_time_until_it_is_delivered() {
     );
 }
 
-/// A due retry may be delivered to the execution it retries while that
-/// runs the idle agent, or once its restore waits in the queue, and only
-/// while the space's work is unfinished.
 #[test]
 fn a_due_retry_is_deliverable_to_its_idle_execution_or_queued_restore() {
     let at = UnixTime::from_seconds(100);
@@ -962,9 +912,6 @@ fn a_due_retry_is_deliverable_to_its_idle_execution_or_queued_restore() {
     assert!(!deliverable(done));
 }
 
-/// A retry that waits for its key, of an agent stopped while it waits, as
-/// in #4491, is due only once the key lifts or the limit ends, and then
-/// goes to the agent's queued restore.
 #[test]
 fn a_retry_of_an_agent_asleep_for_it_is_due_once_its_key_lifts() {
     let waited = limits::Waited {
@@ -981,9 +928,6 @@ fn a_retry_of_an_agent_asleep_for_it_is_due_once_its_key_lifts() {
     assert!(due_of(&asleep, before).is_some_and(|due| due.deliverable));
 }
 
-/// A retry that waits for a limit's key is due a margin past the limit's
-/// end, not after its backoff, and past a later reset the error stated; one
-/// that waits for none backs off.
 #[test]
 fn a_retry_waits_for_its_limit_instead_of_its_backoff() {
     let at = UnixTime::from_seconds;
@@ -1014,9 +958,6 @@ fn a_retry_waits_for_its_limit_instead_of_its_backoff() {
     assert_eq!((backoff.due_at, backoff.limit), (at(30), None));
 }
 
-/// A failure reported again while its retry waits keeps that attempt and
-/// the key it waits for, even with no limit of the key known now, such as
-/// after a daemon restart.
 #[test]
 fn a_repeated_failure_keeps_the_key_its_pending_retry_waits_for() {
     let at = UnixTime::from_seconds;

@@ -1,8 +1,7 @@
-//! The subagents each tracked agent runs, as its hooks report their starts and
-//! stops. A subagent whose stop never arrives counts until the agent's session
-//! starts again or its execution ends. Once the proxy of its execution has
-//! passed a request of its subagents in the current session, it counts only
-//! until none has for [`LOST_AFTER`].
+//! A subagent whose stop never arrives counts until the agent's session starts
+//! again or its execution ends. Once the proxy of its execution has passed a
+//! request of its subagents in the current session, it counts only until none
+//! has for [`LOST_AFTER`].
 use crate::kind_references::{self, OfExecution};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
@@ -17,18 +16,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Agents, daemon::Daemon, protocol::SubagentChange, time::UnixTime};
 
-/// How long a subagent counts after its start and the last request of its
-/// agent's subagents through the proxy: generous, since a subagent may run
-/// a long tool call without one.
+/// Generous, since a subagent may run a long tool call without a request.
 pub const LOST_AFTER: Duration = Duration::from_secs(60 * 60);
 
-/// The longest subagent ID a hook reports.
 const MAX_AGENT_ID_LEN: usize = 256;
 
 impl Agents {
-    /// Record `change` to the subagents of the agent `execution` runs in
-    /// the space `selector` names, at `now`; a report from no execution
-    /// counts none, since only an execution's agent is put to sleep.
+    /// A report from no execution counts none, since only an execution's agent
+    /// is put to sleep.
     pub async fn report_subagent(
         &self,
         daemon: &dyn Daemon,
@@ -47,8 +42,6 @@ impl Agents {
             .await
     }
 
-    /// Record that a request of the subagents of the agent `execution` runs
-    /// in the space `selector` names passed its proxy at `at`.
     pub async fn report_subagent_request(
         &self,
         daemon: &dyn Daemon,
@@ -63,7 +56,6 @@ impl Agents {
     }
 }
 
-/// Refuse `change` when it names a subagent by an ID too long to record.
 fn check(change: &SubagentChange) -> Result<()> {
     if let SubagentChange::Started { agent_id } | SubagentChange::Stopped { agent_id } = change {
         ensure!(agent_id.len() <= MAX_AGENT_ID_LEN, "subagent ID too long");
@@ -71,11 +63,9 @@ fn check(change: &SubagentChange) -> Result<()> {
     Ok(())
 }
 
-/// Record `change` to the subagents of `execution` at `now`: a start or a
-/// stop counts one more, and a session start stops every one that runs and
-/// forgets the requests the proxy passed before it, since a restore that
-/// starts it may run the agent without that proxy. A change of an execution
-/// no longer recorded records nothing.
+/// A session start stops every subagent and forgets the requests the proxy
+/// passed before it, since a restore that starts it may run the agent without
+/// that proxy.
 fn record(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -105,8 +95,6 @@ fn record(
     Ok(())
 }
 
-/// What the subagent counts after `change` at `now`: a start counts one
-/// more and keeps the latest start, and a stop counts one more.
 fn counted(previous: StoredSubagent, change: &SubagentChange, now: UnixTime) -> StoredSubagent {
     match change {
         SubagentChange::Started { .. } => StoredSubagent {
@@ -122,8 +110,6 @@ fn counted(previous: StoredSubagent, change: &SubagentChange, now: UnixTime) -> 
     }
 }
 
-/// Record that a request of the subagents of `execution`, an execution of
-/// the space `space`, passed its proxy at `at`, unless a later one did.
 fn record_request(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -144,18 +130,14 @@ fn record_request(
     Ok(())
 }
 
-/// The executions whose agent runs a subagent at `now`.
 pub fn running(state: &State, now: UnixTime) -> HashSet<ExecutionId> {
     running_of(state, None, now)
 }
 
-/// Whether the agent of execution `id` runs a subagent at `now`.
 pub fn runs_one(state: &State, id: &ExecutionId, now: UnixTime) -> bool {
     running_of(state, Some(id), now).contains(id)
 }
 
-/// The executions, of all or only `execution`, whose agent runs a subagent
-/// at `now`.
 fn running_of(
     state: &State,
     execution: Option<&ExecutionId>,
@@ -170,8 +152,6 @@ fn running_of(
 }
 
 shoal_store::stored_record! {
-    /// How often a subagent of an execution's agent started and stopped,
-    /// and when it last started.
     pub(crate) SubagentKind(StoredSubagent) kind execution_subagents {
         const REFERENCES: &'static [Reference<StoredSubagent>] = &[kind_references::execution()];
         const INDEXES: &'static [Index<StoredSubagent>] = &[SUBAGENTS_BY_EXECUTION];
@@ -191,7 +171,6 @@ shoal_store::stored_record! {
     }];
 }
 
-/// The subagents of each execution.
 const SUBAGENTS_BY_EXECUTION: Index<StoredSubagent> = Index {
     name: "by_execution",
     key: |subagent| Some(Key::new(subagent.execution_id.as_str())),
@@ -202,8 +181,6 @@ fn subagent_key(execution: &ExecutionId, agent_id: &str) -> Key {
 }
 
 shoal_store::stored_record! {
-    /// When the proxy of an execution last passed a request of its agent's
-    /// subagents.
     pub(crate) RequestKind(StoredRequest) kind execution_subagent_requests {
         const REFERENCES: &'static [Reference<StoredRequest>] = &[kind_references::execution()];
 
@@ -219,7 +196,6 @@ shoal_store::stored_record! {
     }];
 }
 
-/// A subagent's record.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSubagent {
     execution_id: ExecutionId,
@@ -236,8 +212,6 @@ impl OfExecution for StoredSubagent {
 }
 
 impl StoredSubagent {
-    /// The subagent `agent_id` of `execution` before its first start or
-    /// stop, reported at `now`.
     fn unseen(execution: &ExecutionId, agent_id: &str, now: UnixTime) -> Self {
         Self {
             execution_id: execution.clone(),
@@ -248,12 +222,10 @@ impl StoredSubagent {
         }
     }
 
-    /// Whether it started more often than it stopped.
     fn runs(&self) -> bool {
         self.starts > self.stops
     }
 
-    /// It, with every start stopped.
     fn stopped(&self) -> Self {
         Self {
             stops: self.starts,
@@ -261,15 +233,11 @@ impl StoredSubagent {
         }
     }
 
-    /// Whether it counts as running at a time [`LOST_AFTER`] after `since`:
-    /// unless the proxy has passed none of its agent's subagents' requests,
-    /// once `last_request`, it started or one passed since.
     fn counts(&self, last_request: Option<UnixTime>, since: UnixTime) -> bool {
         self.runs() && last_request.is_none_or(|request| self.started_at.max(request) > since)
     }
 }
 
-/// A request's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRequest {
     execution_id: ExecutionId,
@@ -282,7 +250,6 @@ impl OfExecution for StoredRequest {
     }
 }
 
-/// The recorded subagents, of every execution or only `execution`.
 fn subagents<'s>(state: &'s State, execution: Option<&ExecutionId>) -> Vec<&'s StoredSubagent> {
     match execution {
         Some(execution) => {
@@ -295,8 +262,6 @@ fn subagents<'s>(state: &'s State, execution: Option<&ExecutionId>) -> Vec<&'s S
     }
 }
 
-/// When the proxy last passed a request of each execution's subagents, of
-/// every execution or only `execution`.
 fn requests(state: &State, execution: Option<&ExecutionId>) -> HashMap<ExecutionId, UnixTime> {
     (state.all::<RequestKind>())
         .filter(|request| execution.is_none_or(|execution| request.execution_id == *execution))
