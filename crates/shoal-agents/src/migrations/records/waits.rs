@@ -1,5 +1,3 @@
-//! The move into records of the waits of the entries admission started,
-//! numbered in the order their rows were recorded.
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
@@ -9,7 +7,6 @@ use super::Moved;
 
 const KIND: &str = "queue_waits";
 
-/// A wait's key: its number.
 fn by_number(record: &Map<String, Value>) -> Result<Key> {
     let number =
         (record.get("number").and_then(Value::as_i64)).context("a wait without a number")?;
@@ -23,8 +20,6 @@ const WAITS: Moved = Moved {
     space: None,
 };
 
-/// Append their records, before their table goes, from which the kind's
-/// sequence goes on.
 pub(crate) fn move_into_records(db: &Connection) -> Result<()> {
     WAITS.run(db)?;
     let last: i64 = db.query_row(

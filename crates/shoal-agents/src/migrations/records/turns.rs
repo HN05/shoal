@@ -1,6 +1,3 @@
-//! The move into records of what the agents schema keeps of each space's
-//! turns: the rest of its reported state, its turn retry and its turn
-//! count.
 use anyhow::Result;
 use rusqlite::Connection;
 
@@ -27,7 +24,6 @@ const MOVED: &[Moved] = &[
     },
 ];
 
-/// Append their records, before their tables go.
 pub(crate) fn move_into_records(db: &Connection) -> Result<()> {
     MOVED.iter().try_for_each(|moved| moved.run(db))
 }

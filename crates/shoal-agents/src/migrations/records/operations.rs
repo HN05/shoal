@@ -1,13 +1,9 @@
-//! The move of the agents' operations into their operations kind, whose
-//! records keep each row's columns as fields and its IDs going on from the
-//! table's.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, Row};
 use serde_json::{Value, json};
 use shoal_store::operations::OperationId;
 use shoal_store::{kind_ids, kinds::put_moved, operation_kinds};
 
-/// The kind, which takes the table's name.
 const KIND: &str = "agent_operations";
 
 pub(in crate::migrations) fn move_into_records(db: &Connection) -> Result<()> {
@@ -26,7 +22,6 @@ pub(in crate::migrations) fn move_into_records(db: &Connection) -> Result<()> {
     }
 }
 
-/// The operation `row` holds, as its kind's record.
 fn operation(row: &Row<'_>) -> Result<Value> {
     let record: Value = serde_json::from_str(&row.get::<_, String>("record")?)?;
     let mut operation = json!({
@@ -43,9 +38,8 @@ fn operation(row: &Row<'_>) -> Result<Value> {
     Ok(operation)
 }
 
-/// The last ID the table gave, which an operation that finished may have
-/// taken: its `AUTOINCREMENT` never gives it again. None given is 0, which
-/// leaves the kind to number from the start.
+/// The table's `AUTOINCREMENT` never gives an ID again, so an operation that
+/// finished may have taken the last one.
 fn last_given(db: &Connection) -> Result<i64> {
     let given = db.query_row(
         "SELECT coalesce(max(seq),0) FROM sqlite_sequence WHERE name='agent_operations'",

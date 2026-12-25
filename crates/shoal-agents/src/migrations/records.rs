@@ -1,7 +1,5 @@
-//! The Rust of the migrations that move the agents schema's tables into
-//! the store's records. Each builds a record as JSON in the shape its kind
-//! had at that migration, which later changes to the kind's type leave
-//! alone.
+//! Each builds a record as JSON in the shape its kind had at that migration,
+//! which later changes to the kind's type leave alone.
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, Row, types::ValueRef};
 use serde_json::{Map, Value};
@@ -18,22 +16,14 @@ pub(super) mod spaces;
 pub(super) mod turns;
 pub(super) mod waits;
 
-/// A table whose rows become records of a kind.
 struct Moved {
     kind: &'static str,
-    /// The query of its rows. A column named `record` holds a JSON object,
-    /// whose fields the record takes, and one named `record_<field>` the
-    /// JSON of that field. Every other column becomes the field of its name,
-    /// unless it is null.
     rows: &'static str,
-    /// The key of a record.
     key: fn(&Map<String, Value>) -> Result<Key>,
-    /// The field that names the space a record belongs to.
     space: Option<&'static str>,
 }
 
 impl Moved {
-    /// Append a record for each row, before the table goes.
     fn run(&self, db: &Connection) -> Result<()> {
         let mut statement = db.prepare(self.rows)?;
         let columns: Vec<String> = statement.column_names().map(str::to_owned).collect();
@@ -52,7 +42,6 @@ impl Moved {
     }
 }
 
-/// The fields of the record `row` holds, whose columns are `columns`.
 fn fields(row: &Row<'_>, columns: &[String]) -> Result<Map<String, Value>> {
     let mut record = Map::new();
     for (at, column) in columns.iter().enumerate() {
@@ -78,7 +67,6 @@ fn fields(row: &Row<'_>, columns: &[String]) -> Result<Map<String, Value>> {
     Ok(record)
 }
 
-/// The JSON object column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let value: Value = serde_json::from_str(&row.get::<_, String>(at)?)?;
     let Value::Object(object) = value else {
@@ -87,12 +75,10 @@ fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     Ok(object)
 }
 
-/// The text of the field `name` of `record`.
 fn text<'r>(record: &'r Map<String, Value>, name: &str) -> Result<&'r str> {
     (record.get(name).and_then(Value::as_str)).with_context(|| format!("a record without {name}"))
 }
 
-/// The key of a record keyed on its space alone.
 fn by_space(record: &Map<String, Value>) -> Result<Key> {
     Ok(Key::new(text(record, "space_id")?))
 }

@@ -1,7 +1,3 @@
-//! The move into records of what the agents schema keeps of each execution:
-//! its registration, the stop asked of it, its agent's protection stop,
-//! subagents and subagents' last request, and its upstream's reset and
-//! unretried turn.
 use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
@@ -9,12 +5,10 @@ use shoal_store::Key;
 
 use super::{Moved, text};
 
-/// The key of a record keyed on its execution alone.
 fn by_execution(record: &Map<String, Value>) -> Result<Key> {
     Ok(Key::new(text(record, "execution_id")?))
 }
 
-/// A subagent's key: its execution and ID.
 fn subagent(record: &Map<String, Value>) -> Result<Key> {
     Ok(Key::of(&[
         text(record, "execution_id")?,
@@ -22,7 +16,6 @@ fn subagent(record: &Map<String, Value>) -> Result<Key> {
     ]))
 }
 
-/// A table keyed on its execution, whose rows keep a record beside it.
 const fn of_execution(kind: &'static str, rows: &'static str) -> Moved {
     Moved {
         kind,
@@ -62,7 +55,6 @@ const MOVED: &[Moved] = &[
     ),
 ];
 
-/// Append their records, before their tables go.
 pub(crate) fn move_into_records(db: &Connection) -> Result<()> {
     MOVED.iter().try_for_each(|moved| moved.run(db))
 }

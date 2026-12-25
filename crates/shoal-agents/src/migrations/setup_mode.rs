@@ -1,9 +1,6 @@
 use anyhow::{Result, bail};
 use rmpv::Value;
 
-/// Name the `setup` mode of the failed launch `record` as `worker` when it
-/// has a repository, where `repo setup` started it, and as `configure`
-/// when it has none, where `config setup` did.
 pub(super) fn failed_launch(record: &mut Value) -> Result<()> {
     let Value::Map(fields) = record else {
         bail!("a failed launch is no map");

@@ -1,6 +1,3 @@
-//! The move into records of what the agents schema keeps of the queue
-//! beside its entries: each entry's blockers, numbered in the order they
-//! were recorded, and each space's failed launch.
 use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
@@ -8,10 +5,8 @@ use shoal_store::{Key, kind_ids, kinds::put_moved};
 
 use super::{Moved, text};
 
-/// The kind of the blockers, which takes the table's name.
 const BLOCKERS: &str = "agent_queue_blockers";
 
-/// A failed launch's key: its entry's ID.
 fn by_id(record: &Map<String, Value>) -> Result<Key> {
     Ok(Key::new(text(record, "id")?))
 }
@@ -26,14 +21,11 @@ const FAILED_LAUNCHES: Moved = Moved {
     space: Some("space_id"),
 };
 
-/// Append their records, before their tables go.
 pub(crate) fn move_into_records(db: &Connection) -> Result<()> {
     move_blockers(db)?;
     FAILED_LAUNCHES.run(db)
 }
 
-/// Each blocker, numbered in the order its row was recorded, from which
-/// the kind's sequence goes on.
 fn move_blockers(db: &Connection) -> Result<()> {
     let mut statement =
         db.prepare("SELECT entry_id,kind,target FROM agent_queue_blockers ORDER BY rowid")?;

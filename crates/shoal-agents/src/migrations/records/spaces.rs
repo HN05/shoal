@@ -1,6 +1,3 @@
-//! The move into records of what the agents schema keeps of each space
-//! beside its executions: its agent's sleep, timer, engagement, reply times
-//! and OOM kills, and its places with their watchers.
 use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Map, Value};
@@ -8,20 +5,17 @@ use shoal_store::Key;
 
 use super::{Moved, by_space, text};
 
-/// A reply time's key: its number, padded so that keys sort as numbers do.
 fn reply(record: &Map<String, Value>) -> Result<Key> {
     let number = record.get("number").and_then(Value::as_u64).unwrap_or(0);
     Ok(Key::new(format!("{number:020}")))
 }
 
-/// An owned place's key: its host, server and ID.
 fn owned_place(record: &Map<String, Value>) -> Result<Key> {
     let parts = ["origin_host", "server", "origin_place"].map(|name| text(record, name));
     let [host, server, place] = parts;
     Ok(Key::of(&[host?, server?, place?]))
 }
 
-/// A place watcher's key: its workspace and place.
 fn watcher(record: &Map<String, Value>) -> Result<Key> {
     let parts = ["space_id", "host", "server", "place"].map(|name| text(record, name));
     let [space, host, server, place] = parts;
@@ -73,7 +67,6 @@ const MOVED: &[Moved] = &[
     },
 ];
 
-/// Append their records, before their tables go.
 pub(crate) fn move_into_records(db: &Connection) -> Result<()> {
     MOVED.iter().try_for_each(|moved| moved.run(db))
 }

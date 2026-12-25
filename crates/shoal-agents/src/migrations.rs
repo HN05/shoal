@@ -1,7 +1,3 @@
-//! The agents schema: the record kinds and tables of `shoal-agents` that
-//! only it and the daemon use, with the migrations that bring an older
-//! database to this build's version. They live apart from the rest of the subsystem so
-//! that two changes that each add a migration conflict here.
 use crate::queue::store::record::QueuedEntryKind;
 use crate::queue::waits::store::RecordedWaitKind;
 use shoal_store::schema::{FieldChange, FieldEdit, Migration, RecordEdit, Schema, Step};
@@ -44,7 +40,6 @@ mod records;
 mod seed_waits;
 mod setup_mode;
 
-/// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
@@ -95,7 +90,6 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the subsystem's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA, &shoal_daemon_base::SCHEMA];
 
@@ -236,7 +230,6 @@ const MIGRATIONS: &[Migration] = &[
     ),
 ];
 
-/// A caffeine of the level `on`, which became `always`.
 const ALWAYS_AWAKE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
     kind: "machine_caffeine",
     path: &["level"],
@@ -246,8 +239,6 @@ const ALWAYS_AWAKE_RECORDS: &[RecordEdit] = &[RecordEdit::Field {
     },
 }];
 
-/// The load of each stop cause CPU protection recorded, at the top or
-/// within an unrecorded stop or a CI job's rerun, as memory.
 const CPU_STOP_RECORDS: &[RecordEdit] = &[
     memory_load("agent_stops", &["cause", "load"]),
     memory_load("agent_stops", &["cause", "cause", "load"]),
@@ -270,10 +261,8 @@ const fn memory_load(kind: &'static str, path: &'static [&'static str]) -> Recor
     RecordEdit::Field { kind, path, change }
 }
 
-/// The `setup` mode, as `worker` in the records of an agent of a
-/// workspace with a repository, where `repo setup` started it, and as
-/// `configure` in the others, the chats without one that `config setup`
-/// started.
+/// `repo setup` started the mode's agents in workspaces with a repository, and
+/// `config setup` the others, in chats without one.
 const SETUP_MODE_FIELDS: &[FieldEdit] = &[
     FieldEdit::value(
         "queue_entries",
@@ -292,11 +281,9 @@ const SETUP_MODE_FIELDS: &[FieldEdit] = &[
     ),
 ];
 
-/// The `setup` mode in the records the agents schema moved out of its
-/// tables: a failed launch's by the repository it keeps, and saved work's as
-/// `worker`, since it keeps no trace of whether its space has a worktree and
-/// `worker` widens no permission of a workspace's agent, as `configure`
-/// would.
+/// Saved work becomes `worker`, since it keeps no trace of whether its space
+/// has a worktree and `worker` widens no permission of a workspace's agent, as
+/// `configure` would.
 const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     RecordEdit::Rewrite {
         kind: "failed_launches",
@@ -312,8 +299,6 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[
     },
 ];
 
-/// The narrowings of agents and the permission changes of restarts, without
-/// the `user_holds` permission.
 const USER_HOLDS_RECORDS: &[RecordEdit] = &[
     without_key("queue_entries", &["queued", "narrowing", "user_holds"]),
     without_key("failed_launches", &["narrowing", "user_holds"]),
