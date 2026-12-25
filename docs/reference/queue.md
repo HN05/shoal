@@ -301,5 +301,11 @@ Check the source shown beside each in `shoal queue`. A blocker, child,
 thread holder, base workspace or lease holder can inherit rank from the
 work it delays. Chats pass children only an applicable priority.
 
+A command takes the rank of each command blocked on a file lock it holds,
+shown as `blocked on a lock it holds`. Its space keeps its own rank. While a
+probe tests whether a stalled command waits for a paused one, the paused
+one ranks with it as `probing whether it waits on this`. See
+[waits between commands](run.md#waits-between-commands).
+
 CI jobs take rank from linked work. Default branch jobs keep at least
 normal priority. A conflicting job inherits only priority.

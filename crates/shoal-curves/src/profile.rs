@@ -137,6 +137,18 @@ impl Profile {
         self.trimmed()
     }
 
+    /// The profile of a run that holds `holding` until `by` from now, then
+    /// what this one holds, that much later.
+    pub fn deferred(&self, by: Duration, holding: u64) -> Self {
+        let waits = by.as_millis() / PROFILE_STEP.as_millis();
+        let waits = usize::try_from(waits)
+            .unwrap_or(usize::MAX)
+            .min(PROFILE_STEPS);
+        let mut steps = vec![holding; waits];
+        steps.extend(self.steps.iter().copied());
+        Self::new(steps, self.after)
+    }
+
     /// The profile without the last steps that hold what it holds after
     /// them, so profiles that hold the same in every step are equal.
     fn trimmed(mut self) -> Self {

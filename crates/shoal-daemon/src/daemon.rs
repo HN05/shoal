@@ -308,6 +308,9 @@ pub async fn run(
         devices_service::expire,
     );
     spawn_supervised(&mut background, &manager, "gateway", gateway_process::run);
+    spawn_supervised(&mut background, &manager, "command waits", |manager| {
+        shoal_agents::command_waits::run(manager.agents.clone())
+    });
     #[cfg(target_os = "linux")]
     spawn_supervised(&mut background, &manager, "OOM scores", |manager| {
         oom_scores::run(manager.agents.clone(), manager)

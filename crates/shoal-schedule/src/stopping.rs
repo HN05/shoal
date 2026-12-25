@@ -105,6 +105,17 @@ impl StopOrder {
     /// `ranked` orders the spaces of its commands, demos and agents, first to
     /// start first; a space it leaves out ranks last.
     pub fn new(running: &Running, ranked: &[RankedSpace]) -> Self {
+        Self::with_commands(running, ranked, &HashMap::new())
+    }
+
+    /// As [`Self::new`], where each command of `commands` ranks in its
+    /// band there when that is higher than its space's, as a command that
+    /// higher-ranked work waits for does.
+    pub fn with_commands(
+        running: &Running,
+        ranked: &[RankedSpace],
+        commands: &HashMap<QueueEntryId, Band>,
+    ) -> Self {
         let mut jobs: Vec<&RunningJob> = running.jobs.iter().collect();
         jobs.sort_by_key(|job| std::cmp::Reverse(job.started));
         let jobs = jobs.into_iter().map(|job| Stop {
@@ -112,7 +123,7 @@ impl StopOrder {
             work: Work::Job,
             band: None,
         });
-        let ranks = Ranks::new(ranked);
+        let ranks = Ranks::new(ranked, commands);
         let memory = MemoryBelow::new(running);
         let held = lowest_rank_first(running, &ranks, &memory).into_iter();
         Self {
@@ -158,12 +169,15 @@ fn ancestors<'a>(
         .take_while(move |above| seen.insert(*above))
 }
 
-struct Ranks<'a>(HashMap<&'a SpaceId, (Band, usize)>);
+struct Ranks<'a> {
+    spaces: HashMap<&'a SpaceId, (Band, usize)>,
+    commands: &'a HashMap<QueueEntryId, Band>,
+}
 
 impl<'a> Ranks<'a> {
-    fn new(ranked: &'a [RankedSpace]) -> Self {
-        Self(
-            (ranked.iter().enumerate())
+    fn new(ranked: &'a [RankedSpace], commands: &'a HashMap<QueueEntryId, Band>) -> Self {
+        Self {
+            spaces: (ranked.iter().enumerate())
                 .map(|(place, ranked)| {
                     let band = Band::Ranked {
                         priority: ranked.priority,
@@ -172,11 +186,23 @@ impl<'a> Ranks<'a> {
                     (&ranked.space, (band, place))
                 })
                 .collect(),
-        )
+            commands,
+        }
     }
 
     fn of(&self, space: &SpaceId) -> (Band, usize) {
-        (self.0.get(space).copied()).unwrap_or((Band::Unranked, usize::MAX))
+        (self.spaces.get(space).copied()).unwrap_or((Band::Unranked, usize::MAX))
+    }
+
+    /// The rank of the command `id` that serves `space`.
+    fn of_command(&self, id: &QueueEntryId, space: &SpaceId) -> (Band, usize) {
+        let (band, place) = self.of(space);
+        let raised = self
+            .commands
+            .get(id)
+            .copied()
+            .filter(|raised| *raised > band);
+        (raised.unwrap_or(band), place)
     }
 }
 
@@ -285,8 +311,10 @@ impl Held<'_> {
         match self {
             Self::Run(RunningRun { space: None, .. }) => (Band::First, usize::MAX),
             Self::Run(RunningRun {
-                space: Some(space), ..
-            }) => ranks.of(space),
+                id,
+                space: Some(space),
+                ..
+            }) => ranks.of_command(id, space),
             Self::Demo(demo) => ranks.of(&demo.space),
             Self::Agent(agent) => ranks.of(&agent.space),
         }

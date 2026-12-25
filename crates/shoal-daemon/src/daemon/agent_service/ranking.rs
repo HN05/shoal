@@ -31,6 +31,7 @@ impl Manager {
         let jobs = self.runner.waiting_job_spaces(self).await?;
         let pooled = self.pooled_offers().await?;
         let oneshots = self.agents.agent_queue().waiting_oneshots();
+        let command_waits = self.agents.agent_queue().command_waits();
         let leases = self.leases.waiters();
         let repositories = self.repositories.clone();
         let (mut snapshot, labelled, areas) = (self.store)
@@ -49,6 +50,7 @@ impl Manager {
         let priorities = spaces::label_priorities(labelled, &settings);
         spaces::prioritize(&mut snapshot.spaces, priorities);
         areas::place(&mut snapshot, areas, &settings);
+        snapshot.command_waits = command_waits;
         Ok(snapshot)
     }
 
@@ -136,6 +138,7 @@ fn snapshot(
         edges: edges::waits(tx, leases)?,
         occupied: HashMap::new(),
         running: Default::default(),
+        command_waits: Vec::new(),
     })
 }
 

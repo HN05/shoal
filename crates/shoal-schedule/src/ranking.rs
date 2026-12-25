@@ -63,7 +63,8 @@ impl Scheduler for Ranking {
                 tier: rank.tier,
             })
             .collect();
-        StopOrder::new(running, &ranked)
+        let commands = commands::bands(&standing(snapshot), snapshot);
+        StopOrder::with_commands(running, &ranked, &commands)
     }
 }
 
@@ -87,6 +88,7 @@ type Standing = HashMap<Node, QueueRank>;
 
 fn standing(snapshot: &Snapshot) -> Standing {
     let mut standing = own_standing(snapshot);
+    commands::seed(&mut standing, snapshot);
     inherit(&mut standing, snapshot);
     standing
 }
@@ -136,11 +138,13 @@ fn has_priority(node: &Node, snapshot: &Snapshot) -> bool {
 }
 
 fn inherit(standing: &mut Standing, snapshot: &Snapshot) {
+    let waits = commands::edges(snapshot);
     let mut changed = true;
-    // Each pass raises some node, and nothing falls, so the passes end.
+    // Each pass raises some node, and nothing falls, so the passes end,
+    // a cycle of waits included.
     while changed {
         changed = false;
-        for edge in &snapshot.edges {
+        for edge in snapshot.edges.iter().chain(&waits) {
             let Some(carried) = carried(edge, standing, snapshot) else {
                 continue;
             };
@@ -217,7 +221,9 @@ fn label(node: &Node, snapshot: &Snapshot) -> String {
         }
         Node::Entry(id) => (snapshot.entries.iter())
             .find(|entry| entry.id == *id)
-            .map_or_else(|| id.to_string(), |entry| entry.name.clone()),
+            .map(|entry| entry.name.clone())
+            .or_else(|| commands::label(id, snapshot))
+            .unwrap_or_else(|| id.to_string()),
     }
 }
 
@@ -457,6 +463,7 @@ fn first_space(a: (&QueueRank, Option<&Space>), b: (&QueueRank, Option<&Space>))
         .then_with(|| created(a.1).cmp(&created(b.1)))
 }
 
+mod commands;
 mod seeds;
 
 #[cfg(test)]

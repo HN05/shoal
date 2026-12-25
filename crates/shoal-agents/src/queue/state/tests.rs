@@ -399,3 +399,5 @@ fn a_command_signals_as_it_starts_and_stops_waiting() {
     assert!(commands.has_changed().unwrap());
     assert!(queue.waiting_command_spaces().is_empty());
 }
+
+mod command_waits;

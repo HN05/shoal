@@ -50,3 +50,15 @@ fn profiles_that_hold_the_same_in_every_step_are_equal() {
     assert_eq!(Profile::new(vec![3, 5, 5], 5), Profile::new(vec![3], 5));
     assert_eq!(Profile::new(vec![2, 2], 2), Profile::flat(2));
 }
+
+#[test]
+fn a_deferred_profile_holds_what_it_holds_now_until_its_demand_comes_later() {
+    let profile = Profile::new(vec![4, 9], 6);
+    let deferred = profile.deferred(PROFILE_STEP * 2 + PROFILE_STEP / 2, 1);
+    assert_eq!(deferred, Profile::new(vec![1, 1, 4, 9], 6));
+    assert_eq!(profile.deferred(std::time::Duration::ZERO, 1), profile);
+    // A wait past the steps a profile tells apart leaves it what it holds
+    // after them.
+    let long = Profile::flat(5).deferred(PROFILE_STEP * (PROFILE_STEPS as u32 + 1), 1);
+    assert_eq!((long.at(PROFILE_STEPS - 1), long.at(PROFILE_STEPS)), (1, 5));
+}

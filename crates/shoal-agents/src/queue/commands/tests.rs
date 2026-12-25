@@ -929,3 +929,5 @@ fn a_daemon_that_missed_a_command_s_start_counts_its_cpu_from_its_first_report()
     };
     assert_eq!(used, std::time::Duration::from_secs(1));
 }
+
+mod command_waits;

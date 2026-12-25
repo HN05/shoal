@@ -154,8 +154,61 @@ free less than half on average, stop instead. Expire that judgement so
 the machine can try again after conditions change.
 
 Pause only when the platform can reclaim
-memory and the command tolerates suspension. Bound pauses because a frozen
-build may hold a lock the higher-ranked one needs.
+memory and the command tolerates suspension. Bound pauses: a frozen build
+may hold a lock that work no detector sees waits for.
+
+### Waits between commands
+
+A frozen holder can block the command admitted in its place, so neither
+progresses ([#5534](https://git.henriknordvik.com/HN05/shoal/issues/5534)).
+Keep detection apart from the decisions. Detectors report what each look
+saw. [`dependencies`](../../crates/shoal-schedule/src/dependencies.rs)
+keeps the waits and decides what they ask of ranking and admission.
+
+Distinguish observations from inferences. The kernel's lock table names
+the holder and every blocked process, so its waits are confirmed. A stall
+beside a paused command of the same workspace only raises a suspicion.
+Neither low CPU nor a shared workspace proves a dependency.
+
+A confirmed wait propagates rank from waiter to holder through chains and
+cycles, as other dependencies do, but leaves the holder's space as it is.
+Only the blocked phase ranks higher. Count the waiter at what it holds and
+defer the rest of its curve until its holders are predicted to end. Work
+it can do meanwhile still counts as measured. A running waiter behind a
+paused holder gives way first. Its memory serves nothing until the holder
+resumes, and otherwise the holder's resume could not displace work of its
+own band.
+
+A suspicion may inform timing, but never holds anything indefinitely or
+changes rank for good. A probe ranks the paused holder with the waiter so
+admission can resume it, and lasts no longer than the suspicion. Only
+looks that measured both commands' CPU time settle it. A waiter that moves
+corroborates the guess, and the holder keeps the waiter's rank until the
+suspicion lapses. A still waiter proves nothing while its holder works,
+since the holder may release only at the end of that work, so the probe
+goes on. A holder that runs idle beside a still waiter frees nothing, which
+refutes the guess. A probe whose holder never ran settles nothing. Probe
+each waiter's holders one at a time so progress names the holder, and give
+each suspicion one probe. A suspicion lapses after a fixed time and its
+pair rests as long, as it does after a refuted or outlasted probe, so a
+wrong guess cannot keep resuming a command.
+
+Waits live in memory. Every look replaces the waits of each source it
+read, and a source missing from a look ends its waits. A restarted daemon
+therefore sees again only what still holds. A wait ends with either
+command, and a PID counts only while its process keeps the identity the
+scan found, so a reused PID names no command. Commands that wait for each
+other neither yield nor get probes, since resuming one frees none.
+[`command_waits.qnt`](../../crates/shoal-agents/specs/command_waits.qnt)
+checks that the pair always has a way forward across looks, releases,
+cancellation and restarts.
+
+Detection misses waits on locks whose holder exited and left its
+descriptor with a child, waits on lock files a tool polls, and every
+direct wait on macOS. The kernel's table attaches a blocked request to the
+first lock it conflicts with, so an exclusive waiter on a file several
+commands hold shared waits only for one of them until it releases. [Cases](../../crates/shoal-schedule/src/dependencies/cases.rs)
+record the scenarios for booking and replay.
 
 ### Commands that run long
 

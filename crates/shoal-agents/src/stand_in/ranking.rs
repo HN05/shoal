@@ -13,8 +13,9 @@ use crate::{
 
 impl Ranking for Recorded {
     /// The queue's waiting entries and the pooled starts a test offers,
-    /// with no space ranked of its own, nothing waiting on anything, no PR
-    /// conflicting and no seed build, which the stand-in records none of.
+    /// with no space ranked of its own, nothing but commands waiting on
+    /// anything, no PR conflicting and no seed build, which the stand-in
+    /// records none of.
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>> {
         let agents = self.service();
         Box::pin(async move {
@@ -33,6 +34,7 @@ impl Ranking for Recorded {
             let entries = entries.into_iter().chain(pooled).collect();
             Ok(Snapshot {
                 entries,
+                command_waits: agents.agent_queue.command_waits(),
                 ..Snapshot::default()
             })
         })

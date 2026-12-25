@@ -40,3 +40,19 @@ fn clones_read_the_free_space_a_test_supplies() {
     host.set_free_bytes(7);
     assert_eq!(daemon.available_bytes(Path::new("/")).unwrap(), 7);
 }
+
+#[test]
+fn clones_read_the_memory_and_pause_room_a_test_supplies() {
+    let host = HostReadings::fixed();
+    let daemon = host.clone();
+    let memory = Memory {
+        total: 16 << 30,
+        available: 6 << 30,
+    };
+    host.set_memory(memory);
+    host.set_pause_room(4 << 30);
+    let levels = Overload::default().memory_levels();
+    assert_eq!(daemon.memory(&levels, None, 0).unwrap().memory, memory);
+    assert_eq!(daemon.ram().unwrap(), 16 << 30);
+    assert_eq!(daemon.pause_room(), 4 << 30);
+}

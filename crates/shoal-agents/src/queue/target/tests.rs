@@ -708,3 +708,24 @@ fn a_build_s_claim_leaves_a_shortfall_from_before_to_what_is_left() {
     assert_eq!(budget.builds_only(), 3 * GIB);
     assert!(budget.claim_guarded(new, GIB / 2, None).is_err());
 }
+
+/// #5534: Shoal paused doctest, which holds the build directory lock, and
+/// admitted lint, which blocks on it. Doctest's resume ranks with lint, as
+/// its holder, and takes lint's memory, which serves nothing meanwhile.
+#[test]
+fn a_paused_holder_s_resume_takes_the_memory_of_the_command_blocked_on_it() {
+    use crate::queue::givers::yielded;
+    let normal = band(Priority::NORMAL, Tier::New);
+    // Lint only just started, and is predicted to end before doctest would.
+    let lint = Giver {
+        settling: true,
+        ends_in: Some(Duration::from_secs(30)),
+        ..run("lint", normal, 4 * GIB)
+    };
+    let doctest = Some(Duration::from_secs(120));
+    let mut held = budget_of((2 * GIB, 0), vec![lint.clone()]);
+    assert!(held.claim_guarded(normal, 5 * GIB, doctest).is_err());
+    let mut freed = budget_of((2 * GIB, 0), vec![yielded(lint)]);
+    assert_eq!(freed.claim_guarded(normal, 5 * GIB, doctest), Ok(()));
+    assert_eq!(displaced(freed), [Giving::Run("lint".into())]);
+}

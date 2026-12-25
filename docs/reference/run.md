@@ -64,6 +64,29 @@ Set `pause = false` on a configured command that cannot tolerate freezing.
 It can still stop and retry. Use `shoal queue cancel` on a paused entry to
 thaw and stop it without a retry.
 
+### Waits between commands
+
+Two commands can contend for one lock, such as Cargo's build directory
+lock in one workspace. On Linux, Shoal reads the kernel's lock table every
+five seconds and finds each command blocked on a lock another command
+holds. The holder then ranks at least as high as the commands waiting for
+it, so work they outrank cannot pause it. Shoal counts a waiting command
+at the memory it holds until its holders are predicted to end. A command
+blocked on a paused holder gives way first, so the holder resumes, ends and
+releases the lock. The wait ends at the first look that no longer shows
+it, and with either command.
+
+Without a lock table, as on macOS, Shoal only suspects a wait: a command
+used no CPU time while a command of its workspace stayed paused. It then
+probes the guess, ranking the paused command with the stalled one so that
+it resumes. If the stalled command moves, the resumed one keeps that rank
+for the rest of the suspicion. If the resumed command stays idle for 30
+seconds while the stalled one stays still, the guess goes. No suspicion
+lasts longer than five minutes, and the pair then rests as long.
+
+Shoal logs each wait it finds or suspects, each probe and how it ended,
+and commands that wait for each other.
+
 ## Runs apart from their caller
 
 An agent running a command in its own workspace can leave it running

@@ -103,6 +103,8 @@ pub struct AgentQueue {
     passed: StdMutex<overruns::Passed>,
     /// What this machine's pauses freed, by which it offers pauses.
     pause_yields: StdMutex<pause_yields::PauseYields>,
+    /// The waits the detectors found between admitted commands.
+    command_waits: StdMutex<shoal_schedule::dependencies::Graph>,
 }
 
 /// A forge blocker of the pooled start that the hub offers as an entry.
@@ -571,6 +573,13 @@ impl RunningMeasured {
             kept: (self.swapped.saturating_add(self.cached)).saturating_add(self.margin),
             rest: self.rest.as_ref(),
         }
+    }
+
+    /// Let its demand beyond what it holds now wait `by`, as a command
+    /// blocked on another's lock grows only once that one ends.
+    fn defer(&mut self, by: Duration) {
+        let rest = (self.rest.take()).unwrap_or_else(|| Profile::flat(self.counted()));
+        self.rest = Some(rest.deferred(by, self.using));
     }
 
     /// What admission counts it at: what it is expected to use, or holds
@@ -1118,6 +1127,12 @@ impl AgentQueue {
 
     /// The admitted commands and seed builds protection may stop.
     pub fn running_measured(&self) -> Vec<RunningMeasured> {
+        let mut runs = self.measured_runs();
+        self.defer_waiting(&mut runs);
+        runs
+    }
+
+    fn measured_runs(&self) -> Vec<RunningMeasured> {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
             .filter(|(_, run)| run.stop.is_some())
@@ -1650,6 +1665,7 @@ impl Drop for OneShotAdmission<'_> {
             oneshots.arrivals.keep(&run, Instant::now());
         }
         drop(oneshots);
+        (self.queue).forget_command_waits(&oneshot_id(self.number));
         self.queue.commands_changed();
         // A freed slot may let another entry start.
         self.queue.wake();
@@ -1685,6 +1701,7 @@ impl Drop for RestoreLink<'_> {
 }
 
 mod arrivals;
+mod command_waits;
 mod forecasts;
 mod jobs;
 mod long_runs;
@@ -1692,6 +1709,7 @@ mod overruns;
 mod pause_yields;
 mod running;
 pub use arrivals::Place;
+pub use command_waits::AdmittedCommand;
 pub use jobs::{JobRun, JobserverKnown};
 pub use long_runs::LongRun;
 pub use overruns::{Passed, Weighed, job_ending};

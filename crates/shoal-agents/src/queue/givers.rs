@@ -54,6 +54,7 @@ impl Agents {
         let commands: HashMap<_, _> = (self.agent_queue.running_measured().into_iter())
             .filter_map(|run| Some((run.id.clone(), CommandGiver::of(&run.capped(cap))?)))
             .collect();
+        let yielding = self.agent_queue.yielding_commands();
         let mut givers = Vec::new();
         let mut builds = Vec::new();
         let mut build_bands = HashMap::new();
@@ -74,7 +75,11 @@ impl Agents {
                 // A seed build ranks above every space, so nothing takes
                 // its memory.
                 Work::Run(id) if stop.space.is_some() => {
-                    (commands.get(id)).map(|command| command.giver(id, band))
+                    let giver = (commands.get(id)).map(|command| command.giver(id, band));
+                    giver.map(|giver| match yielding.contains(id) {
+                        true => yielded(giver),
+                        false => giver,
+                    })
                 }
                 Work::Agent { execution, .. } => {
                     let idle = (candidates.iter()).find(|idle| idle.execution == *execution);
@@ -176,6 +181,19 @@ pub(crate) struct SleepFacts {
     /// What its own processes hold, which its sleep frees; none where none
     /// were found.
     pub(crate) freed: Option<u64>,
+}
+
+/// The giver of a command blocked behind a paused command, which gives its
+/// memory back before all other work: its memory serves nothing until that
+/// command resumes, which may then take it. No guard keeps it, as it
+/// neither shows its size nor ends meanwhile.
+pub(crate) fn yielded(giver: Giver) -> Giver {
+    Giver {
+        band: Band::Unranked,
+        ends_in: None,
+        settling: false,
+        ..giver
+    }
 }
 
 /// How long a command runs before it has shown its size: until then no

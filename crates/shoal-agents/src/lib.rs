@@ -32,6 +32,7 @@ pub mod away;
 pub mod busy_cpu;
 pub mod caffeine;
 pub mod capacity;
+pub mod command_waits;
 pub mod control;
 pub mod daemon;
 pub mod engagement;

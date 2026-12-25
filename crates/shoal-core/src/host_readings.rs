@@ -34,6 +34,9 @@ enum Source {
 #[derive(Debug)]
 struct FixedHost {
     free_bytes: AtomicU64,
+    total_memory: AtomicU64,
+    available_memory: AtomicU64,
+    pause_room: AtomicU64,
     lags: AtomicBool,
     started: Instant,
 }
@@ -49,14 +52,20 @@ impl FixedHost {
     fn new() -> Self {
         Self {
             free_bytes: AtomicU64::new(Self::FREE_BYTES),
+            total_memory: AtomicU64::new(Self::MEMORY.total),
+            available_memory: AtomicU64::new(Self::MEMORY.available),
+            pause_room: AtomicU64::new(0),
             lags: AtomicBool::new(false),
             started: Instant::now(),
         }
     }
 
-    fn memory() -> MemoryReading {
+    fn memory(&self) -> MemoryReading {
         MemoryReading {
-            memory: Self::MEMORY,
+            memory: Memory {
+                total: self.total_memory.load(Ordering::SeqCst),
+                available: self.available_memory.load(Ordering::SeqCst),
+            },
             swap: None,
             stall: None,
             swap_ins: None,
@@ -104,6 +113,31 @@ impl HostReadings {
         }
     }
 
+    /// Read `memory` as the machine's from now on, which stays safe and
+    /// under no pressure.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_memory(&self, memory: Memory) {
+        let host = self.fixed_host("the machine decides its memory");
+        host.total_memory.store(memory.total, Ordering::SeqCst);
+        host.available_memory
+            .store(memory.available, Ordering::SeqCst);
+    }
+
+    /// Let paused commands push `room` bytes out of RAM from now on.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_pause_room(&self, room: u64) {
+        let host = self.fixed_host("the machine decides its swap");
+        host.pause_room.store(room, Ordering::SeqCst);
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    fn fixed_host(&self, machine: &str) -> &FixedHost {
+        match &self.0 {
+            Source::Machine => panic!("{machine}"),
+            Source::Fixed(host) => host,
+        }
+    }
+
     /// Read memory as a machine does, which shows a start's only later.
     #[cfg(any(test, feature = "test-support"))]
     pub fn lag_behind_starts(&self) {
@@ -145,15 +179,18 @@ impl HostReadings {
         work: Option<WorkLimit>,
         set_aside: u64,
     ) -> Result<MemoryReading> {
-        self.read(
-            || load::memory(levels, work, set_aside),
-            Ok(FixedHost::memory()),
-        )
+        match &self.0 {
+            Source::Machine => load::memory(levels, work, set_aside),
+            Source::Fixed(host) => Ok(host.memory()),
+        }
     }
 
     /// The bytes of RAM, without swap.
     pub fn ram(&self) -> Result<u64> {
-        self.read(load::ram, Ok(FixedHost::MEMORY.total))
+        match &self.0 {
+            Source::Machine => load::ram(),
+            Source::Fixed(host) => Ok(host.total_memory.load(Ordering::SeqCst)),
+        }
     }
 
     /// The free swap on disk, which may hold admission's reserve for
@@ -167,7 +204,10 @@ impl HostReadings {
     /// free swap on disk, or on macOS the free space of its swap volume;
     /// none where it cannot be read.
     pub fn pause_room(&self) -> u64 {
-        self.read(|| load::pause_room().unwrap_or(0), 0)
+        match &self.0 {
+            Source::Machine => load::pause_room().unwrap_or(0),
+            Source::Fixed(host) => host.pause_room.load(Ordering::SeqCst),
+        }
     }
 
     /// The bytes of swap on disk that memory running past admission's plan
