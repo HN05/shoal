@@ -1,5 +1,3 @@
-//! The cancels of agents' turns that the daemon asks of the wrappers that
-//! serve those agents as ACP clients, through each wrapper's connection.
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -11,20 +9,15 @@ use tokio::sync::{mpsc, watch};
 use super::Controls;
 use crate::protocol::Control;
 
-/// The connected executions a cancel reaches.
 #[derive(Default)]
 pub struct TurnCancels(Mutex<HashMap<ExecutionId, mpsc::UnboundedSender<()>>>);
 
 impl TurnCancels {
-    /// Ask the wrapper of `execution` to cancel its agent's turn; whether
-    /// the execution is connected to hear it.
     pub fn cancel(&self, execution: &ExecutionId) -> bool {
         let connected = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         (connected.get(execution)).is_some_and(|cancels| cancels.send(()).is_ok())
     }
 
-    /// Send the cancels asked of `execution` through `controls` until its
-    /// connection `ended`.
     pub(super) async fn forward(
         &self,
         execution: &ExecutionId,
@@ -52,8 +45,7 @@ impl TurnCancels {
         connected.insert(execution.clone(), cancels);
     }
 
-    /// Forget `execution`'s `cancels`, unless a later connection of it
-    /// replaced them.
+    /// A later connection of the execution may have replaced them.
     fn disconnected(&self, execution: &ExecutionId, cancels: &mpsc::UnboundedSender<()>) {
         let mut connected = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if connected
@@ -65,7 +57,6 @@ impl TurnCancels {
     }
 }
 
-/// Once `ended` says the connection ended, or its sender is gone.
 async fn connection_ends(ended: &mut watch::Receiver<bool>) {
     let _ = ended.wait_for(|ended| *ended).await;
 }

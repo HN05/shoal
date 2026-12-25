@@ -5,8 +5,6 @@ use crate::execution_connection::registration::register;
 use crate::execution_connection::tests::context;
 use crate::stand_in::Fixture;
 
-/// A fixture with a workspace whose agent's wrapper registered and exited
-/// with code 1, proven stopped.
 async fn exited_agent() -> (Fixture, SpaceId, Exiting, ExecutionEnd) {
     let fixture = Fixture::new().await;
     let space = fixture.workspace("work").await.id;
@@ -29,8 +27,6 @@ async fn exited_agent() -> (Fixture, SpaceId, Exiting, ExecutionEnd) {
     (fixture, space, exiting, end)
 }
 
-/// Record `exiting`'s end with its completion `end` in one write, running
-/// none of its follow-ups.
 async fn write_end(fixture: &Fixture, exiting: Exiting, end: ExecutionEnd) {
     let agents = &fixture.agents;
     let alerting = agents.alerting().await;
@@ -41,7 +37,6 @@ async fn write_end(fixture: &Fixture, exiting: Exiting, end: ExecutionEnd) {
         .unwrap();
 }
 
-/// The messages of the `AgentExited` alerts the store records about `space`.
 fn exited_alerts(fixture: &Fixture, space: &SpaceId) -> Vec<String> {
     (fixture.user_alerts().into_iter())
         .filter(|(kind, about, _)| *kind == AlertKind::AgentExited && about.as_ref() == Some(space))
@@ -58,8 +53,6 @@ async fn an_agents_exit_commits_its_alert_before_any_follow_up() {
     assert_eq!(exited.len(), 1, "{exited:?}");
 }
 
-/// A restore that failed and queues again alerts in the end's write, and
-/// the agent's exit sends no alert of its own.
 #[tokio::test]
 async fn a_requeued_failed_restore_commits_its_alert_instead_of_the_exit() {
     let (fixture, space, mut exiting, end) = exited_agent().await;

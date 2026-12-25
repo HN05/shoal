@@ -4,7 +4,6 @@ use tokio::sync::oneshot;
 
 use super::*;
 
-/// Counts the keepalives it sends, listening to the first `listened`.
 struct Counting {
     sent: usize,
     listened: usize,

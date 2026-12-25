@@ -1,5 +1,3 @@
-//! What the store holds of a connected execution, which its decisions read
-//! as [`Records`].
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -8,8 +6,6 @@ use shoal_store::State;
 use crate::execution::recovery::{SavedValue, Stage};
 use crate::executions::decide::{Records, SavedStop};
 
-/// What the store holds of execution `id` of the space `space`. What only
-/// the daemon keeps of it, the caller adds.
 pub(super) fn recorded(state: &State, id: &ExecutionId, space: &SpaceId) -> Result<Records> {
     let saved = crate::saved_agents::rows::of_execution(state, id);
     Ok(Records {
@@ -22,9 +18,9 @@ pub(super) fn recorded(state: &State, id: &ExecutionId, space: &SpaceId) -> Resu
     })
 }
 
-/// What `saved` holds of a stop. Only a record at `stopped` shows the
-/// wrapper paused: the daemon saves a `stopping` handoff before its stop,
-/// which may never arrive, and a record from before stages may be either.
+/// Only a record at `stopped` shows the wrapper paused: the daemon saves a
+/// `stopping` handoff before its stop, which may never arrive, and a record
+/// from before stages may be either.
 fn saved_stop(saved: &SavedValue) -> SavedStop {
     match saved {
         SavedValue::Stopped(record) if record.stage == Some(Stage::Stopped) => SavedStop::Paused,

@@ -1,6 +1,3 @@
-//! Recording the child a wrapper reports starting and acknowledging it, with
-//! keepalives meanwhile, so the wrapper waits for a busy daemon instead of
-//! stopping its child.
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -18,41 +15,27 @@ use crate::model::Space;
 use crate::protocol::Control;
 use shoal_daemon_base::events::{AgentEvent, EventKind};
 
-/// The execution whose child started, as its connection knows it.
 pub(super) struct Starting<'a> {
     pub(super) execution_id: &'a ExecutionId,
     pub(super) space: &'a Space,
     pub(super) agent: Option<StartingAgent<'a>>,
-    /// The daemon claimed the record the child restores from until its
-    /// start is recorded.
     pub(super) restored_record: bool,
-    /// Its caller may restore the space's stopped agents, so the start takes
-    /// what it restores that no claim holds.
     pub(super) restores_unclaimed: bool,
-    /// The daemon update hold the connection kept for the start, if any.
     pub(super) update_hold: Option<OwnedRwLockReadGuard<()>>,
 }
 
-/// The tracked agent a started child runs.
 pub(super) struct StartingAgent<'a> {
     pub(super) tracked: &'a TrackedAgent,
-    /// The daemon resumed the stopped agent the child restores.
     pub(super) resumed_here: bool,
-    /// `shoal resume` started the wrapper rather than the agent queue.
     pub(super) unqueued: bool,
-    /// What made the launch, which the agent's start records.
     pub(super) source: Option<LaunchSource>,
 }
 
-/// What recording a start leaves for after its acknowledgement.
 struct Recorded {
     update_hold: OwnedRwLockReadGuard<()>,
-    /// The places the restored agent left, which close once it runs here.
     left: Vec<Origin>,
 }
 
-/// Record the start of `child`, sending the wrapper keepalives over
-/// `controls` until it is recorded, then acknowledge it.
 pub(super) async fn acknowledge(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -72,7 +55,6 @@ pub(super) async fn acknowledge(
     Ok(())
 }
 
-/// Record the start of `child` for the execution `starting` names.
 async fn record(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -118,16 +100,10 @@ async fn record(
     Ok(Recorded { update_hold, left })
 }
 
-/// What a start takes besides the saved agents it restores.
 struct Takes {
     reopen: bool,
-    /// The record its waiting wrapper restored from.
     restored_record: bool,
-    /// The permissions its agent runs with, which what it restores must
-    /// still have.
     narrowing: Option<shoal_protocol::config::permissions::PermissionsConfig>,
-    /// It takes what it restores that no claim holds, which its caller may
-    /// restore.
     unclaimed: bool,
     session: Option<SessionStart>,
 }
@@ -137,9 +113,8 @@ struct SessionStart {
     account: Option<shoal_protocol::usage::Account>,
 }
 
-/// Record `child` as the child of `execution`, in the transaction that
-/// takes what it restores in `space`, as `docs/design/agent-lifecycle.md`
-/// says: a crash leaves either both or neither.
+/// One transaction takes what the child restores with it: a crash leaves either
+/// both or neither.
 async fn record_child(
     daemon: &dyn Daemon,
     agents: &Agents,
@@ -212,8 +187,6 @@ async fn record_child(
     Ok(())
 }
 
-/// Record that `agent` started in `space` as the child of execution
-/// `execution_id`.
 async fn record_agent_start(
     agents: &Agents,
     daemon: &dyn Daemon,

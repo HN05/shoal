@@ -1,7 +1,3 @@
-//! The connection's loop: it reads each event, has
-//! [`decide`](crate::executions::decide::decide) decide it over what the
-//! execution's records hold, and runs the steps the decision returns,
-//! whose results arrive as the next events.
 mod steps;
 
 use std::collections::VecDeque;
@@ -25,14 +21,12 @@ use crate::protocol::ExecutionEvent;
 
 type Pending<'a, T> = Option<Pin<Box<dyn Future<Output = T> + Send + 'a>>>;
 
-/// What the loop reads and changes besides the execution.
 pub(super) struct Relay<'a> {
     pub(super) agents: &'a Agents,
     pub(super) daemon: &'a dyn Daemon,
     pub(super) controls: &'a Controls,
     pub(super) wants_reports: &'a watch::Sender<bool>,
     pub(super) incoming: &'a mut mpsc::Receiver<Result<ExecutionEvent>>,
-    /// What holds back a daemon update.
     pub(super) hold: &'a mut Option<OwnedRwLockReadGuard<()>>,
 }
 
@@ -41,8 +35,6 @@ pub(super) struct LastEvent {
     pub(super) timing: Timing,
 }
 
-/// Decide each event of `execution` and run its steps until the wrapper
-/// reports its exit or detaches for a daemon shutdown.
 pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result<LastEvent> {
     let Relay {
         agents,
@@ -98,7 +90,6 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
     }
 }
 
-/// What runs a decision's steps.
 struct Steps<'s, 'a> {
     agents: &'a Agents,
     daemon: &'a dyn Daemon,
@@ -167,9 +158,7 @@ fn duplicate_disk_stop(phase: &decide::Phase, records: &Records) -> bool {
             .is_some_and(|stop| matches!(stop.cause, EndCause::DiskSpace { .. }))
 }
 
-/// Have `records` hold the disk stop `protection` that the relay sends
-/// agents before protection records it, as a full disk may refuse that
-/// record.
+/// A full disk may refuse protection's record of the disk stop.
 pub(super) fn apply_disk_stop(records: &mut Records, protection: crate::model::Protection) {
     if records.stop_request().is_some() || records.restarting() {
         return;
@@ -258,7 +247,6 @@ impl<'a> Sources<'a> {
     }
 }
 
-/// What `slot` waits on, or nothing.
 async fn pending<T>(slot: &mut Pending<'_, T>) -> T {
     match slot {
         Some(future) => future.await,
@@ -266,7 +254,6 @@ async fn pending<T>(slot: &mut Pending<'_, T>) -> T {
     }
 }
 
-/// The future of `task`.
 fn started_task<'a>(
     restore: Restore<'a>,
     task: Task,
@@ -280,10 +267,8 @@ fn started_task<'a>(
     }
 }
 
-/// The records of execution `id` of the space `space` as `event` arrives.
 /// A wrapper that reported its child waits for the start's acknowledgement
-/// under a time limit, so the read for that start sends it keepalives, as
-/// recording the start does.
+/// under a time limit, so the read for that start sends it keepalives.
 async fn records_for(
     agents: &Agents,
     controls: &Controls,

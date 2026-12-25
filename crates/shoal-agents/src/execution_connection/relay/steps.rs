@@ -15,7 +15,6 @@ use crate::saved_agents::pauses::Halt;
 use crate::saved_agents::saving::PausedAgent;
 
 impl Steps<'_, '_> {
-    /// Run `step`, returning the result it reports.
     pub(super) async fn run(&mut self, step: Step) -> Result<Option<Event>> {
         let (agents, daemon, restore) = (self.agents, self.daemon, self.restore);
         let id = restore.execution_id;
@@ -123,7 +122,6 @@ impl Steps<'_, '_> {
         })
     }
 
-    /// Keep the command `argv` a pause stopped for `shoal resume`.
     async fn keep_command(
         &self,
         argv: Vec<String>,
@@ -140,12 +138,10 @@ impl Steps<'_, '_> {
         Event::CommandKept(kept)
     }
 
-    /// Record that the agent stopped as its wrapper's `pause` reports.
     async fn record_pause(&self, paused: RecordedPause) {
         pause::record_pause(self.agents, self.daemon, self.execution, paused).await;
     }
 
-    /// Save the paused agent for what `halt` paused it for.
     async fn save_agent(&self, halt: &Halt, environment: BTreeMap<String, String>) -> Event {
         let Some(tracked) = &self.execution.agent else {
             return Event::AgentSaved(Err("the execution runs no agent to save".into()));
@@ -166,7 +162,6 @@ impl Steps<'_, '_> {
         )
     }
 
-    /// What resumes the waiting agent in this wrapper.
     fn resumes(&self) -> Resumes<'_> {
         Resumes {
             restore: self.restore,
@@ -176,8 +171,6 @@ impl Steps<'_, '_> {
         }
     }
 
-    /// Resume the waiting agent as `resumed` says, which then runs under
-    /// the narrowing it gives.
     async fn resume(&mut self, resumed: decide::Resumed) -> Result<()> {
         let decide::Resumed {
             ports,
@@ -207,7 +200,6 @@ impl Steps<'_, '_> {
         }
     }
 
-    /// Record the start of `child` and acknowledge it, with the update hold.
     async fn acknowledge(
         &mut self,
         child: StartedChild,
@@ -233,8 +225,6 @@ impl Steps<'_, '_> {
         Event::Acknowledged(acknowledged.await.map_err(text))
     }
 
-    /// Plan the wrapper's registration again from `origin`, keeping the
-    /// skill directory its agent's tool reads under the new plan.
     async fn register_again(
         &mut self,
         origin: Option<Box<shoal_terminal::sessions::Origin>>,
@@ -258,7 +248,6 @@ impl Steps<'_, '_> {
     }
 }
 
-/// The text a decision reads of `error`.
 fn text(error: anyhow::Error) -> String {
     format!("{error:#}")
 }

@@ -14,8 +14,6 @@ use crate::time::UnixTime;
 use shoal_protocol::sleep::WakeTimer;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A fixture with a workspace whose agent's wrapper registered, its tool
-/// resuming sessions when `resume`.
 async fn connected_agent(resume: bool) -> (Fixture, SpaceId, Connected) {
     let fixture = Fixture::new().await;
     let space = fixture.workspace("work").await.id;
@@ -39,8 +37,6 @@ fn load() -> Protection {
     ))
 }
 
-/// Record the stop of `execution`'s agent for `protection`, as protection
-/// does before it delivers it.
 async fn record_stop(fixture: &Fixture, execution: &Connected, protection: &Protection) {
     let recorded = fixture
         .agents
@@ -52,7 +48,6 @@ async fn record_load_stop(fixture: &Fixture, execution: &Connected) {
     record_stop(fixture, execution, &load()).await;
 }
 
-/// The wrapper of `execution` reports that its agent paused for load.
 async fn pause(fixture: &Fixture, execution: &Connected) {
     let paused = RecordedPause {
         reported: None,
@@ -62,7 +57,6 @@ async fn pause(fixture: &Fixture, execution: &Connected) {
     record_pause(&fixture.agents, &*fixture.daemon, execution, paused).await;
 }
 
-/// The messages of the `AgentStopped` alerts the store records about `space`.
 fn stopped_alerts(fixture: &Fixture, space: &SpaceId) -> Vec<String> {
     (fixture.user_alerts().into_iter())
         .filter(|(kind, about, _)| {
@@ -72,7 +66,6 @@ fn stopped_alerts(fixture: &Fixture, space: &SpaceId) -> Vec<String> {
         .collect()
 }
 
-/// The one `AgentStopped` alert about `space`.
 fn stopped_alert(fixture: &Fixture, space: &SpaceId) -> String {
     let stopped = stopped_alerts(fixture, space);
     assert_eq!(stopped.len(), 1, "{stopped:?}");
@@ -84,7 +77,6 @@ async fn a_protection_stops_pause_commits_its_alert_once() {
     let (fixture, space, execution) = connected_agent(true).await;
     record_load_stop(&fixture, &execution).await;
     pause(&fixture, &execution).await;
-    // A wrapper that reattached to the next daemon reports its pause again.
     pause(&fixture, &execution).await;
 
     let alert = stopped_alert(&fixture, &space);
@@ -114,7 +106,6 @@ fn critical_disk() -> Protection {
     }
 }
 
-/// The agent of `execution` reports that it is idle between turns.
 async fn idles(fixture: &Fixture, space: &SpaceId, execution: &Connected) {
     let selector = SpaceSelector::id(space);
     let reported = fixture.agents.set_agent_state(
@@ -127,7 +118,6 @@ async fn idles(fixture: &Fixture, space: &SpaceId, execution: &Connected) {
     reported.await.unwrap();
 }
 
-/// The space `space` waits on its wake timer.
 async fn waits(fixture: &Fixture, space: &SpaceId) {
     let (space, timer) = (
         space.clone(),
@@ -240,8 +230,6 @@ async fn an_idle_stop_in_a_waiting_space_alerts_no_one() {
     assert_eq!(stopped_alerts(&fixture, &space), Vec::<String>::new());
 }
 
-/// An agent that restored and took no turn counts a message as its first
-/// turn's while it runs, and a stop tells of the missed turn and ends that.
 #[tokio::test]
 async fn an_idle_stop_tells_of_a_turn_its_restore_missed_and_forgets_it() {
     let (fixture, space, execution) = connected_agent(true).await;

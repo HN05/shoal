@@ -6,7 +6,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::refusals::{self, Refusal};
 
-/// The error a refused registration answers with.
 fn refusal(registered: Result<Registered, Box<Body>>) -> String {
     match registered.map(drop).unwrap_err().as_ref() {
         Body::Error { message, .. } => message.clone(),
@@ -20,7 +19,6 @@ async fn a_chat_runs_its_one_agent_and_no_commands() {
     let repo = fixture.repository().await;
     let chat = fixture.chat_in("talk", "chat", Some(&repo)).await;
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
-    // Stopped, so the wrapper below registers its agent.
     agents.end_executions(daemon, &chat).await;
 
     let command = refusal(register(agents, daemon, context(&chat, None)).await);
@@ -33,8 +31,6 @@ async fn a_chat_runs_its_one_agent_and_no_commands() {
     assert!(second.contains("already runs its agent"), "{second}");
 }
 
-/// A workspace that runs no agent, whose queued launch of claude starts
-/// when `queued`, with the launch's entry.
 async fn awaiting_agent(fixture: &Fixture, queued: bool) -> (SpaceId, Option<QueueEntryId>) {
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let workspace = fixture.workspace("queued").await;
@@ -50,8 +46,6 @@ async fn awaiting_agent(fixture: &Fixture, queued: bool) -> (SpaceId, Option<Que
     (workspace.id, Some(entry))
 }
 
-/// The registration of claude in `space`, which the starting `entry`
-/// launches, if any.
 fn agent_context(space: &SpaceId, entry: Option<&QueueEntryId>) -> ExecutionContext {
     ExecutionContext {
         queue_entry: entry.cloned(),
@@ -59,8 +53,6 @@ fn agent_context(space: &SpaceId, entry: Option<&QueueEntryId>) -> ExecutionCont
     }
 }
 
-/// The kinds of the state records that the registration of an agent
-/// writes, queued when `queued`.
 async fn kinds_an_agent_registration_writes(queued: bool) -> &'static [&'static str] {
     let fixture = Fixture::new().await;
     let (space, entry) = awaiting_agent(&fixture, queued).await;
@@ -77,9 +69,6 @@ async fn kinds_an_agent_registration_writes(queued: bool) -> &'static [&'static 
     kinds.map(|kind| &*kind.leak()).collect::<Vec<_>>().leak()
 }
 
-/// Register an agent, queued when `queued`, while the store refuses each
-/// kind it writes in turn: the agent runs, without its entry, or neither
-/// its execution is recorded nor its entry gone.
 async fn refuse_each_write_of_an_agent_registration(queued: bool) {
     let kinds = kinds_an_agent_registration_writes(queued).await;
     assert!(kinds.contains(&"executions"), "{kinds:?}");
@@ -140,7 +129,6 @@ async fn a_lasting_refusal_leaves_the_untracked_execution_unconnected() {
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let (space, entry) = awaiting_agent(&fixture, true).await;
     let entry = entry.unwrap();
-    // The agent's entry goes, and so would its untracked execution.
     let full = Refusal::of(&["agent_queue", "executions"], "disk full");
     let full = full.only(refusals::Changes::Removals);
     full.impose_in(&agents.store).await.unwrap();

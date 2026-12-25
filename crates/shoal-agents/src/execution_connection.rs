@@ -1,7 +1,3 @@
-//! Long-lived execution connections: the daemon side of the wrapper protocol.
-//! Once [`registration`] registers the execution, the wrapper reports its
-//! child and completion; the daemon relays stop and recovery controls and
-//! records the outcome.
 use crate::follow_ups::{Call, FollowUps};
 use shoal_daemon_base::slow_record::Unit;
 use shoal_ids::execution_ids::ExecutionId;
@@ -55,86 +51,56 @@ pub struct ExecutionContext {
     pub agent: Option<TrackedAgent>,
     pub recover: bool,
     pub reattach: bool,
-    /// It runs a CI job the daemon's runner claimed.
     pub job: bool,
-    /// The job runs under a jobserver its wrapper holds.
     pub jobserver: bool,
     pub shoal_run: bool,
-    /// What holds the exclusive caches its command named.
     pub cache_claim: Option<shoal_ids::cache_claim_ids::CacheClaimId>,
-    /// It pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
-    /// The starting queue entry whose slot this agent takes over.
     pub queue_entry: Option<shoal_ids::queue_entry_ids::QueueEntryId>,
-    /// The demo the command runs.
     pub demo: Option<shoal_protocol::demos::Launch>,
-    /// Where the wrapper runs in a terminal host.
     pub origin: Option<shoal_terminal::sessions::Origin>,
-    /// How a merge runs.
     pub merge: Option<crate::model::MergeOptions>,
-    /// The caller starting the execution.
     pub caller: Caller,
 }
 
-/// An execution whose wrapper holds this connection.
 pub struct Connected {
     id: ExecutionId,
     kind: ExecutionKind,
-    /// The tier its command runs in, which a plan it registers again for
-    /// keeps.
+    /// A plan the wrapper registers again for keeps it.
     tier: Tier,
     space: Space,
     agent: Option<TrackedAgent>,
     recover: bool,
-    /// The wrapper keeps its command running when the daemon shuts down.
     reattach: bool,
-    /// The wrapper took over no agent queue entry, so `shoal resume` started
-    /// it rather than the daemon, and the agent it restores works on the
-    /// assignment again.
+    /// `shoal resume` started the wrapper rather than the daemon, so the agent
+    /// it restores works on the assignment again.
     unqueued: bool,
-    /// The wrapper reads [`Control::RestoreWaits`].
     hears_restore_waits: bool,
-    /// The wrapper restores its agent under the narrowing a
-    /// [`Control::Resume`] gives.
     takes_narrowing: bool,
-    /// The wrapper's terminal reads the space's status reports.
     reports_status: bool,
-    /// What the wrapper knows of its space's number.
     numbering: Numbering,
-    /// Its caller may restore the space's stopped agents, so its start takes
-    /// what it restores that no claim holds, as once a daemon restart
-    /// released its resume's claim.
+    /// Its start takes what it restores that no claim holds, as once a daemon
+    /// restart released its resume's claim.
     restores_unclaimed: bool,
-    /// Where the connection stands, as its decisions leave it.
     connection: Connection,
-    /// The wrapper reattached waiting for its agent's restore, whose wait
-    /// this connection continues, after what the previous daemon kept of
-    /// its pause.
+    /// The wrapper reattached waiting for its agent's restore.
     continues_wait: Option<crate::executions::decide::EarlierPause>,
     stop: watch::Receiver<bool>,
-    /// What the execution changes in the merge records once it ends.
     records: Option<RecordChange>,
-    /// What made the launch whose queue entry the agent took over, which
-    /// its start records.
     source: Option<LaunchSource>,
-    /// The skill directory the agent's tool read under this daemon's latest
-    /// plan, which a resume starts it with again; none for a wrapper that
-    /// reattached, whose plan an earlier daemon gave.
     skills: Option<SkillDirectory>,
-    /// The grants admission makes the jobserver of its CI job.
     job_grants: Option<job_tokens::Grants>,
 }
 
-/// How the wrapper's connection ended.
 enum Ended {
-    /// The wrapper reported its exit, which ends its agent for a stop when
-    /// `stopped`.
-    Finished { exit: Exit, stopped: bool },
+    Finished {
+        exit: Exit,
+        stopped: bool,
+    },
     /// The daemon is shutting down and the wrapper will reattach.
     Detached,
 }
 
-/// Register the wrapper's execution, then serve it until completion.
 pub async fn execute(
     mut stream: UnixStream,
     request_id: u64,
@@ -170,11 +136,8 @@ pub async fn execute(
     serve(stream, &agents, &*daemon, execution, None, operation).await
 }
 
-/// Restore a wrapper's connection after a daemon restart, then serve it like
-/// any other, sending it only the controls the
-/// protocol its request's `envelope` names reads. A refusal tells the wrapper
-/// to stop its command. A reattachment the daemon cannot decide closes the
-/// connection unanswered, which wrappers of every release try again.
+/// Sends only the controls that the protocol its request's `envelope` names
+/// reads. A refusal tells the wrapper to stop its command.
 pub async fn reattach(
     mut stream: UnixStream,
     envelope: Envelope,
@@ -236,7 +199,6 @@ pub async fn reattach(
         }),
         recover: request.recover,
         reattach: true,
-        // Its agent started before the daemon restarted.
         unqueued: false,
         hears_restore_waits: envelope.protocol >= protocol::RESTORE_WAITS,
         takes_narrowing: envelope.protocol >= protocol::RESUME_NARROWING,
@@ -244,7 +206,6 @@ pub async fn reattach(
         numbering: request
             .space_number
             .map_or(Numbering::Unheard, Numbering::Known),
-        // Its start was recorded before the daemon restarted.
         restores_unclaimed: false,
         connection,
         continues_wait: waiting,
@@ -252,7 +213,6 @@ pub async fn reattach(
         records: None,
         source: None,
         skills: None,
-        // Its first report of its tokens says it runs a jobserver.
         job_grants: None,
     };
     serve(
@@ -266,9 +226,7 @@ pub async fn reattach(
     .await
 }
 
-/// Relay controls and events after `response`, unless the caller already sent
-/// it, until the wrapper reports completion or disconnects, then record the
-/// outcome. A wrapper reattaches only while its child runs with the daemon's
+/// A wrapper reattaches only while its child runs with the daemon's
 /// acknowledgement or while it waits to restore its agent. So the
 /// registration's `operation` holds back a daemon update until the child runs,
 /// and an overload stop or a reattachment while waiting holds it back until the
@@ -381,7 +339,6 @@ async fn complete(
     finish::finish(agents, daemon, execution, controls, outcome, operation).await
 }
 
-/// What the relay reads and changes besides the execution.
 struct Relaying<'a> {
     agents: &'a Agents,
     daemon: &'a dyn Daemon,
@@ -390,9 +347,6 @@ struct Relaying<'a> {
     hold: &'a mut Option<OwnedRwLockReadGuard<()>>,
 }
 
-/// Relay as [`relay::relay`] does, with the space's status reports going
-/// out beside it once the wrapper says its terminal reads them, until the
-/// relay ends.
 async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> Result<LastEvent> {
     let Relaying {
         agents,
@@ -432,9 +386,6 @@ async fn relay_reporting(relaying: Relaying<'_>, execution: &mut Connected) -> R
     result
 }
 
-/// The plan of execution `id` of the space `space_id`, whose wrapper
-/// registers again from `place` in `tier`, or why it may not, with the skill
-/// directory its agent's tool reads under that plan.
 async fn register_again(
     agents: &Agents,
     daemon: &dyn Daemon,

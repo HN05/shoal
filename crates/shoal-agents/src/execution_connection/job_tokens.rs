@@ -1,5 +1,3 @@
-//! A CI job's jobserver over its execution's connection: the wrapper
-//! reports its tokens, and the grants admission makes go back to it.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::runs::Tokens;
 use tokio::sync::mpsc;
@@ -9,7 +7,6 @@ use crate::queue::state::JobserverKnown;
 
 pub(super) type Grants = mpsc::UnboundedReceiver<u32>;
 
-/// The grants of the CI job in `space`, which admission makes from now on.
 pub(super) fn run_job(agents: &Agents, space: &SpaceId, known: JobserverKnown) -> Grants {
     let (sender, grants) = mpsc::unbounded_channel();
     (agents.agent_queue).run_job(space, known, move |tokens| {
@@ -18,9 +15,8 @@ pub(super) fn run_job(agents: &Agents, space: &SpaceId, known: JobserverKnown) -
     grants
 }
 
-/// Tell admission that the CI job in `space` holds `tokens`. A wrapper the
-/// daemon did not register, as one that reattached after a restart, runs
-/// its job under the jobserver it reports.
+/// A wrapper that reattached after a restart runs its job under the jobserver
+/// it reports.
 pub(super) fn report(
     agents: &Agents,
     space: &SpaceId,
@@ -35,7 +31,6 @@ pub(super) fn report(
     }
 }
 
-/// The next grant, never without a jobserver.
 pub(super) async fn next_grant(grants: &mut Option<Grants>) -> Option<u32> {
     match grants {
         Some(grants) => grants.recv().await,

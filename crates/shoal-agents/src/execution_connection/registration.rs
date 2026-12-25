@@ -1,5 +1,3 @@
-//! Registering a wrapper's execution: the checks and reservations before its
-//! command may run, and forgetting a registration its wrapper never received.
 use crate::follow_ups::{Call, FollowUps};
 use std::sync::Arc;
 
@@ -24,17 +22,13 @@ use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
 use shoal_protocol::executions::TrackedAgent;
 
-/// An execution the daemon registered, with the plan its wrapper runs.
 pub struct Registered {
     pub execution: Connected,
     pub plan: ExecutionPlan,
-    /// Kept until the execution ends.
     pub git_guard: Option<Gate>,
 }
 
-/// Install Shoal's skills for the AI tool `agent` launches, under the
-/// settings of `space` and with the environment `plan` gives its command;
-/// the skill directory the tool reads, if it receives skills.
+/// Returns the skill directory the tool reads, if it receives skills.
 async fn install_skills(
     daemon: &dyn Daemon,
     agent: &TrackedAgent,
@@ -53,7 +47,7 @@ async fn install_skills(
     }
 }
 
-/// Register the execution `context` asks for, or the body that refuses it.
+/// An error is the body that refuses it.
 pub async fn register(
     agents: &Arc<Agents>,
     daemon: &dyn Daemon,
@@ -203,10 +197,8 @@ pub async fn register(
         recover,
         reattach,
         unqueued: takes_entry.is_none(),
-        // Registration requires this daemon's protocol.
         hears_restore_waits: true,
         takes_narrowing: true,
-        // Its child's start says whether it does.
         reports_status: false,
         numbering: crate::executions::decide::Numbering::Known(plan.space.number),
         restores_unclaimed,
@@ -225,9 +217,6 @@ pub async fn register(
     })
 }
 
-/// Forget the execution of `plan`, whose agent the store refused to track,
-/// so its wrapper runs nothing and a queue entry that started it fails with
-/// the wrapper's report.
 async fn forget_untracked(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -239,10 +228,9 @@ async fn forget_untracked(
     }
 }
 
-/// Restart the watches of `space`, whose agent begins a new session, before
-/// the agent runs: what its items held by then is history, which its first
-/// message points it to. A `stop` meanwhile ends the restart, so the
-/// connection relays it; the agent it stops needs no watches.
+/// What the space's items held before the agent's new session is history, which
+/// its first message points it to. A `stop` meanwhile ends the restart, so the
+/// connection relays it.
 async fn restart_watches(
     daemon: &dyn Daemon,
     space: &crate::model::Space,
@@ -253,15 +241,12 @@ async fn restart_watches(
     }
 }
 
-/// Whether the daemon forgets `execution` when its wrapper never received
-/// the registration, rather than recording a disconnected wrapper. Setup
-/// and merge run nothing before the wrapper has their plan; a command may track an agent or a demo, whose disconnect has its own path.
+/// Setup and merge run nothing before the wrapper has their plan. A command may
+/// track an agent or a demo, whose disconnect has its own path.
 pub fn cancels_undelivered(execution: &Connected) -> bool {
     execution.kind != ExecutionKind::Command
 }
 
-/// Forget the registered `execution`, whose wrapper left before it received
-/// its plan, so its command never ran.
 pub async fn cancel(agents: &Agents, daemon: &dyn Daemon, execution: Connected) -> Result<()> {
     log!(
         "{} execution {} in {} was not delivered: its wrapper left before the daemon registered it",

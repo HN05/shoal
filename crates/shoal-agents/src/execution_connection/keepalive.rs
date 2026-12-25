@@ -1,5 +1,4 @@
-//! Keepalives that tell a wrapper the daemon is still at work on what the
-//! wrapper waits for, so a busy daemon is not taken for a hung one.
+//! A wrapper would otherwise take a busy daemon for a hung one.
 use std::future::Future;
 
 use tokio::{net::UnixStream, time::Instant};
@@ -7,14 +6,10 @@ use tokio::{net::UnixStream, time::Instant};
 use super::Controls;
 use crate::protocol::{self, Body, Control, Response, timing};
 
-/// What sends a wrapper keepalives.
 pub trait Keepalive: Send {
-    /// Send the wrapper one keepalive, returning whether it still listened.
     fn keepalive(&mut self) -> impl Future<Output = bool> + Send;
 }
 
-/// The keepalives of the wrapper's request `request_id`, while the daemon
-/// prepares the reply to it.
 pub struct Replying<'a> {
     pub stream: &'a mut UnixStream,
     pub request_id: u64,
@@ -27,17 +22,13 @@ impl Keepalive for Replying<'_> {
     }
 }
 
-/// The keepalives of a connected execution, between its other controls.
 impl Keepalive for &Controls {
     async fn keepalive(&mut self) -> bool {
         self.send(&Control::Keepalive).await.is_ok()
     }
 }
 
-/// Run `work`, sending the wrapper a keepalive each
-/// [`timing::EXECUTION_KEEPALIVE`] until it ends or the wrapper no longer
-/// listens. Returns what `work` returned and whether the wrapper still
-/// listened to the last keepalive.
+/// Returns also whether the wrapper still listened to the last keepalive.
 pub async fn keeping_alive<T>(
     work: impl Future<Output = T>,
     mut keepalives: impl Keepalive,

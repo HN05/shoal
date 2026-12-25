@@ -20,43 +20,30 @@ use crate::model::{Protection, Space};
 use crate::protocol::ScopeMemory;
 use crate::saved_agents::pauses::Ending;
 
-/// What a wrapper's pause reported, with the cause of the stop the daemon
-/// sent it, if any.
 pub(super) struct RecordedPause {
     pub(super) reported: Option<ScopeMemory>,
     pub(super) ended: Option<Ending>,
     pub(super) sent: Option<EndCause>,
 }
 
-/// The paused execution, as its pause's write names it.
 struct Paused {
     space: Space,
     execution: ExecutionId,
     agent: Agent,
-    /// Whether the agent's tool resumes a session.
     resume: bool,
 }
 
-/// What the pause's write reads before it begins, from outside the store,
-/// with what it records the alert through.
 struct ReadFirst {
-    /// The stop the daemon asked of the tracked agent that the store could
-    /// not record.
     tracked: Option<Option<StopRequest>>,
-    /// The disk stop the relay sends agents before protection records it,
-    /// between turns for an agent that was idle and ran no subagent.
     disk: Option<Protection>,
-    /// The space waits on something that restores an asleep agent.
     waits: bool,
     recovery: bool,
     alerting: Alerting,
     records: std::sync::Arc<dyn Records>,
 }
 
-/// Record that the agent of `execution` stopped as its wrapper's `pause`
-/// reports, with the alert of the protection stop the pause ends. The
-/// signal that ended its session stopped it whatever the daemon sent, and
-/// an OOM kill counts toward its backoff.
+/// The signal that ended the agent's session stopped it whatever the daemon
+/// sent, and an OOM kill counts toward its backoff.
 pub(super) async fn record_pause(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -96,9 +83,8 @@ pub(super) async fn record_pause(
     }
 }
 
-/// What the pause of `execution` reads outside its write. What the space
-/// waits on, read only for a stop between turns, counts as nothing when it
-/// cannot be read, so the alert goes.
+/// What the space waits on counts as nothing when it cannot be read, so the
+/// alert goes.
 async fn read_first(agents: &Agents, daemon: &dyn Daemon, execution: &Connected) -> ReadFirst {
     let (space, id) = (&execution.space.id, &execution.id);
     let tracked = (agents.executions)
@@ -123,8 +109,6 @@ async fn read_first(agents: &Agents, daemon: &dyn Daemon, execution: &Connected)
     }
 }
 
-/// The disk stop signalled to the agents, as protection would stop the
-/// agent of `id` for it in the turn protection reads.
 async fn signalled_disk_stop(agents: &Agents, id: &ExecutionId) -> Option<Protection> {
     let signalled = agents.agent_queue.disk_stops().borrow().clone()?;
     let turns = agents.protection_turns().await;
@@ -132,8 +116,6 @@ async fn signalled_disk_stop(agents: &Agents, id: &ExecutionId) -> Option<Protec
     Some(control::restored_after(&signalled, turn))
 }
 
-/// Whether an update already waits for the asleep agent of `space`, or the
-/// space waits on something that brings one.
 async fn restored_by_waiting(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -143,10 +125,8 @@ async fn restored_by_waiting(
         || agents.space_waits(daemon, space).await?)
 }
 
-/// Record the alert of the protection stop that `paused` ends, the disk
-/// stop the relay sends included, unless a pause recorded it already. A
-/// stop the store could not record has no record to mark, and alerts with
-/// the one pause it asks for.
+/// A stop the store could not record has no record to mark, and alerts with the
+/// one pause it asks for.
 fn alert_stop(tx: &Write<'_>, first: &ReadFirst, paused: &Paused) -> Result<FollowUps> {
     let (space, id) = (&paused.space, &paused.execution);
     let mut records = decide::Records {
@@ -192,8 +172,6 @@ fn alert_stop(tx: &Write<'_>, first: &ReadFirst, paused: &Paused) -> Result<Foll
     Ok(told.and(alerting.notify(tx, news)?))
 }
 
-/// Whether a stop for `cause` relieved this machine's memory or disk, which
-/// makes it news of the machine too.
 fn protects_machine(cause: &EndCause) -> bool {
     matches!(
         cause,

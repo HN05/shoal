@@ -1,7 +1,3 @@
-//! The operations of a stopped wrapper's wait for its restore, which
-//! [`crate::executions::decide`] chooses step by step: proving the agent's
-//! processes stopped, its place in the agent queue and its admission, a
-//! restart's settlement and the agent's resume.
 use crate::execution::recovery::RecordExt as _;
 use anyhow::{Context, Result};
 use shoal_ids::execution_ids::ExecutionId;
@@ -19,8 +15,6 @@ use crate::execution::recovery;
 use crate::executions::decide::{Event, Failure, Resumed, Settled};
 use crate::log;
 
-/// The stopped agent of `execution_id` in the space `workspace_id`, whose
-/// wrapper waits for its restore.
 #[derive(Clone, Copy)]
 pub struct Restore<'a> {
     pub agents: &'a Agents,
@@ -30,7 +24,6 @@ pub struct Restore<'a> {
 }
 
 impl Restore<'_> {
-    /// Check that the agent's processes stopped, probing for `patience`.
     pub async fn prove(self, patience: Duration) -> Event {
         let proven = (self.agents)
             .pause_agent_execution(self.daemon, self.execution_id, self.workspace_id, patience)
@@ -38,15 +31,12 @@ impl Restore<'_> {
         Event::Proven(proven.map_err(failure))
     }
 
-    /// Tell the user, and a restart's requests, what `issue` holds the
-    /// restore back for.
     pub async fn notify_waits(self, issue: &str) {
         (self.agents)
             .notify_restore_waits(self.daemon, self.execution_id, issue)
             .await;
     }
 
-    /// Every process the agent left has stopped writing.
     pub async fn checkpoint(self) {
         self.daemon
             .checkpoints()
@@ -54,8 +44,6 @@ impl Restore<'_> {
             .await;
     }
 
-    /// Whether `shoal done` leaves the restore after `protection` nothing to
-    /// do.
     pub async fn done_cancels(self, protection: &Protection) -> Event {
         let done = (self.agents)
             .done_cancels_restore(self.daemon, self.workspace_id, protection)
@@ -63,8 +51,8 @@ impl Restore<'_> {
         Event::DoneChecked(done.map_err(failure))
     }
 
-    /// Take a place in the agent queue as the agent stops, so restores and
-    /// launches start in the order they arrived.
+    /// Takes the place as the agent stops, so restores and launches start in
+    /// the order they arrived.
     pub async fn queue(self) -> Event {
         let queued = (self.agents)
             .queue_agent_restore(self.daemon, self.execution_id)
@@ -72,8 +60,6 @@ impl Restore<'_> {
         Event::Queued(queued.map_err(failure))
     }
 
-    /// Wait until the agent queue hands the restore to this wrapper over its
-    /// link.
     pub async fn admit(self) -> Event {
         let link = self.agents.agent_queue.link_restore(self.execution_id);
         let admitted = (self.agents)
@@ -82,8 +68,6 @@ impl Restore<'_> {
         Event::Admitted(admitted.map_err(failure))
     }
 
-    /// How the restart starts the agent again, once the space it restores
-    /// in is verified.
     pub async fn settle(self) -> Event {
         let settled = async {
             (self.agents)
@@ -98,9 +82,7 @@ impl Restore<'_> {
         Event::Settled(settled.await.map_err(failure))
     }
 
-    /// Finish the wrapper of a restarted agent, keeping its record with
-    /// `change` made to its permissions, which a new wrapper restores once
-    /// this one finished.
+    /// A new wrapper restores the record once this one finished.
     pub async fn hand_over(self, change: Option<PermissionChange>) -> Event {
         let handed = self
             .agents
@@ -108,10 +90,8 @@ impl Restore<'_> {
         Event::HandedOver(handed.await.map_err(failure))
     }
 
-    /// Start the waiting restore of the agent, which the user woke in its
-    /// place; its admission then resumes the wrapper. Whether the wake is
-    /// settled: `false` while the agent still stops, and a failure is
-    /// logged.
+    /// The restore's admission resumes the wrapper. The wake is not settled
+    /// while the agent still stops.
     pub async fn wake(self) -> Event {
         let woken = (self.agents)
             .wake_waiting_restore(self.daemon, self.execution_id)
@@ -124,7 +104,6 @@ impl Restore<'_> {
     }
 }
 
-/// An effect's failure, as a decision reads it.
 pub fn failure(error: anyhow::Error) -> Failure {
     Failure {
         waits_out: waits_out(&error),
@@ -132,9 +111,8 @@ pub fn failure(error: anyhow::Error) -> Failure {
     }
 }
 
-/// Whether `error` comes from what a protection stop's restore waits out,
-/// a full disk or exhausted memory, such as a store that cannot write while
-/// free disk space is low, which the restore outlives by trying again.
+/// A full disk or exhausted memory, such as a store that cannot write while
+/// free disk space is low. The restore outlives them by trying again.
 fn waits_out(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         if let Some(rusqlite::Error::SqliteFailure(failure, _)) = cause.downcast_ref() {
@@ -152,9 +130,8 @@ fn waits_out(error: &anyhow::Error) -> bool {
     })
 }
 
-/// A protection stop without automatic recovery still ends what the agent
-/// left running outside its process group, so `shoal resume` can restore
-/// it.
+/// Without automatic recovery, `shoal resume` can restore the agent only once
+/// what it left running outside its process group ended.
 pub async fn stop_survivors(restore: Restore<'_>) {
     match (restore.agents)
         .pause_agent_execution(
@@ -173,16 +150,14 @@ pub async fn stop_survivors(restore: Restore<'_>) {
     }
 }
 
-/// Release the claim a resume of the agent of `execution_id` in its wrapper
-/// took on its record, once that restore did not start.
 pub async fn release_restore(agents: &Agents, execution_id: &ExecutionId) {
     if let Err(error) = agents.release_tracked(execution_id).await {
         log!("claim of a restore that did not start not released: {error:#}");
     }
 }
 
-/// Resolves once a reload disables overload recovery, so a waiting agent
-/// finishes with its restore record instead of waiting for load to recover.
+/// The waiting agent then finishes with its restore record instead of waiting
+/// for load to recover.
 pub async fn recovery_disabled(agents: &Agents) {
     let mut config = agents.config.watch();
     if config
@@ -194,22 +169,15 @@ pub async fn recovery_disabled(agents: &Agents) {
     }
 }
 
-/// What resumes the stopped agent of `restore`, which its wrapper runs
-/// under `runs_under`, restoring it under another narrowing when
-/// `takes_narrowing`.
 #[derive(Clone, Copy)]
 pub struct Resumes<'a> {
     pub restore: Restore<'a>,
     pub runs_under: Option<PermissionsConfig>,
     pub takes_narrowing: bool,
-    /// The skill directory the agent's tool reads where the wrapper starts
-    /// it again, when this daemon gave its plan.
     pub skills: Option<&'a SkillDirectory>,
 }
 
 impl Resumes<'_> {
-    /// Give the restarted agent the restart's `change` to its permissions,
-    /// and resume it in place.
     pub async fn restarted(self, change: Option<PermissionChange>) -> Event {
         let (agents, execution_id) = (self.restore.agents, self.restore.execution_id);
         let resumed = async {
@@ -221,14 +189,10 @@ impl Resumes<'_> {
         Event::Resumed(resumed.await.map_err(failure))
     }
 
-    /// Resume the agent whose restore the agent queue `admitted`.
     pub async fn admitted(self, admitted: AdmittedRestore) -> Event {
         Event::Resumed(self.resume(Some(admitted)).await.map_err(failure))
     }
 
-    /// Resume the stopped agent with the workspace's ports, under the
-    /// narrowing its saved record gives it, unless a stop cancelled its
-    /// restore. `admitted` names an automatic restore.
     async fn resume(self, admitted: Option<AdmittedRestore>) -> Result<Option<Resumed>> {
         let Restore {
             agents,
@@ -260,11 +224,9 @@ impl Resumes<'_> {
         }))
     }
 
-    /// The narrowing the agent's saved record gives it when that differs
-    /// from the one it ran with, which only a wrapper that `takes_narrowing`
-    /// restores it under, as an older one leaves it to a new wrapper, and
-    /// the record as its restore reads it, which this claims until the
-    /// agent starts. An agent that saved nothing restores from its launch.
+    /// Set only when it differs from the narrowing the agent ran with. An older
+    /// wrapper, which does not take one, leaves the restore to a new wrapper.
+    /// The record stays claimed until the agent starts.
     async fn saved_narrowing(self) -> Result<SavedNarrowing> {
         let Restore {
             agents,
@@ -304,7 +266,6 @@ impl Resumes<'_> {
     }
 }
 
-/// What [`Resumes::saved_narrowing`] returns.
 type SavedNarrowing = (
     Option<PermissionsConfig>,
     Option<Box<recovery::LastSession>>,
