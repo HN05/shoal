@@ -4,7 +4,6 @@ use shoal_daemon_base::callers::Caller;
 
 use crate::stand_in::Fixture;
 
-/// A workspace's ID, with the execution its agent runs in.
 async fn workspace(fixture: &Fixture) -> (SpaceId, ExecutionId) {
     let workspace = fixture.workspace("agent").await;
     let execution = fixture.execution(&workspace, "agent", None).await;
@@ -15,7 +14,6 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-/// End a turn of the agent of `id` at `seconds`.
 async fn end_turn(fixture: &Fixture, id: &SpaceId, seconds: i64) {
     let id = id.to_owned();
     fixture
@@ -42,7 +40,6 @@ async fn engagement(fixture: &Fixture, id: &SpaceId) -> Engagement {
     get(&fixture.agents.store.state(), id)
 }
 
-/// The reply times the store keeps, in the order they were recorded.
 async fn replies(fixture: &Fixture) -> Vec<u64> {
     let state = fixture.agents.store.state();
     state
@@ -58,12 +55,10 @@ async fn the_user_stays_engaged_until_a_turn_passes_without_them() {
     end_turn(&fixture, &id, 100).await;
     assert!(!engagement(&fixture, &id).await.engaged());
 
-    // The user's prompt starts the next turn.
     interact_at(&fixture, &id, 110).await;
     end_turn(&fixture, &id, 200).await;
     assert!(engagement(&fixture, &id).await.engaged());
 
-    // An update starts a turn the user does not interact with.
     end_turn(&fixture, &id, 300).await;
     assert!(!engagement(&fixture, &id).await.engaged());
 
@@ -81,7 +76,6 @@ async fn only_the_first_interaction_after_an_engaged_turn_gives_a_reply_time() {
     interact_at(&fixture, &id, 140).await;
     assert_eq!(replies(&fixture).await, [30]);
 
-    // A turn the user was not engaged with gives none.
     end_turn(&fixture, &id, 200).await;
     end_turn(&fixture, &id, 300).await;
     interact_at(&fixture, &id, 400).await;
@@ -249,8 +243,6 @@ async fn a_message_the_user_sends_every_agent_counts_for_each_it_reached() {
     assert!(engagement(&fixture, &id).await.interacted_at.is_some());
 }
 
-/// The average reply counts each reply at most `cap`, and none without
-/// replies.
 #[test]
 fn the_average_reply_caps_each_reply() {
     let secs = Duration::from_secs;
@@ -265,7 +257,6 @@ fn the_average_reply_caps_each_reply() {
     );
 }
 
-/// An interaction recorded after a later one keeps the later time.
 #[test]
 fn an_earlier_interaction_leaves_a_later_one() {
     let engagement = Engagement::default().interacted(at(200));
@@ -273,7 +264,6 @@ fn an_earlier_interaction_leaves_a_later_one() {
     assert_eq!(engagement.interacted(at(300)).interacted_at, Some(at(300)));
 }
 
-/// A turn's end keeps the end of the turn before it.
 #[test]
 fn a_turn_s_end_keeps_the_end_before_it() {
     let engagement = Engagement::default()

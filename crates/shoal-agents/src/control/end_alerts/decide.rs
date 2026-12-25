@@ -1,6 +1,3 @@
-//! Whether an agent's stop or exit alerts its coordinator, or the user
-//! without one, and what the alert says, decided from values its caller
-//! read. `docs/reference/alerts.md` says which stops and exits alert.
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceNumber;
@@ -13,42 +10,29 @@ use crate::control::ProtectionExt as _;
 use crate::first_turns::SinceRestore;
 use crate::model::Protection;
 
-/// What the space of an agent that stopped or exited records then.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SpaceState {
-    /// Its work is done, so its agent has nothing left to do.
     pub done: bool,
-    /// It waits on something that restores an asleep agent, such as an open
-    /// PR it watches or a space below it with an agent.
     pub waits: bool,
     pub since_restore: SinceRestore,
 }
 
-/// An agent's stop or exit.
 pub enum End<'a> {
     Stop(Stop<'a>),
     Exit(Exit<'a>),
 }
 
-/// What a protection stop ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// `shoal restart`, which starts the agent again at once.
     Restart,
-    /// Its turn ended while its space was blocked, which the space's
-    /// blocked notice already told.
+    /// The space's blocked notice already told.
     Blocked,
-    /// Its turn failed, and it waits for the retry.
     TurnRetry,
-    /// It was idle between turns, with nothing to do until an update.
     BetweenTurns,
-    /// It was in a turn, which load or disk space cut off.
     MidTurn,
 }
 
 impl Stopped {
-    /// What a stop for `cause` ended, of an agent stopped `between_turns`
-    /// or in a turn.
     pub fn of(cause: &EndCause, between_turns: bool) -> Self {
         match cause {
             EndCause::Restart => Self::Restart,
@@ -61,23 +45,15 @@ impl Stopped {
     }
 }
 
-/// How a stopped agent comes back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Restore {
-    /// On its own, once what its stop waits for arrives.
     Automatic,
-    /// Only by `shoal resume`: the store could not record its stop.
     Unrecorded,
-    /// Only by hand: its AI tool has no resume command.
     NoResumeCommand,
-    /// Only by `shoal resume`: `[overload.recovery]` is off for a load stop.
     RecoveryDisabled,
 }
 
 impl Restore {
-    /// How an agent whose recorded stop is `protection` comes back: by
-    /// itself when its tool can `resume` a session or Shoal put it to sleep,
-    /// and, for a stop that follows it, the overload policy's `recovery` is on.
     pub fn of(protection: &Protection, resume: bool, recovery: bool) -> Self {
         if !resume && protection.cause != EndCause::IdleSleep {
             Self::NoResumeCommand
@@ -89,11 +65,9 @@ impl Restore {
     }
 }
 
-/// A protection stop of an agent.
 pub struct Stop<'a> {
     pub agent: &'a Agent,
     pub execution: &'a ExecutionId,
-    /// What the alert selects the space by.
     pub space: &'a SpaceSelector,
     pub protection: &'a Protection,
     pub stopped: Stopped,
@@ -101,43 +75,31 @@ pub struct Stop<'a> {
     pub handoff_saved: bool,
 }
 
-/// The end of an agent's execution.
 pub struct Exit<'a> {
     pub agent: &'a Agent,
     pub space: SpaceNumber,
-    /// Whether its space has a worktree.
     pub worktree: bool,
-    /// `None` when the agent disconnected without reporting one.
     pub exit_code: Option<i32>,
-    /// Whether its processes are proven stopped.
     pub complete: bool,
-    /// What the kernel's OOM killer killed in its scope.
     pub oom_kills: u64,
-    /// The protection stop it ended after, if one did.
     pub stop: Option<StopEnd<'a>>,
-    /// A removal Shoal announces asked it to stop.
     pub announced_removal: bool,
 }
 
-/// The protection stop an execution ended after.
 pub struct StopEnd<'a> {
     pub execution: &'a ExecutionId,
     pub cause: &'a EndCause,
-    /// Why Shoal cancelled its automatic restore on its own, if it did.
     pub restore_cancelled: Option<&'a EndCause>,
-    /// Whether its recovery record is saved, which `shoal resume` restores.
     pub recovery_record: bool,
 }
 
-/// An alert to send.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Alert {
     pub kind: AlertKind,
     pub message: String,
 }
 
-/// The alert that `end`, in a space in `state`, sends, if any. Once the
-/// space is done its agent has nothing left to do, and the space's log
+/// Once the space is done its agent has nothing left to do, and the space's log
 /// records every end, so none alerts.
 pub fn alert(end: &End<'_>, state: SpaceState) -> Option<Alert> {
     if state.done {
@@ -149,10 +111,9 @@ pub fn alert(end: &End<'_>, state: SpaceState) -> Option<Alert> {
     }
 }
 
-/// A stop alerts unless Shoal undoes it on its own: an agent that restores
-/// automatically and waits for a turn retry, or was idle in a space that
-/// waits on something, unless its last restore should have started a turn and
-/// did not. A restart and a blocked space never alert.
+/// Shoal undoes on its own the stop of an agent that restores automatically and
+/// waits for a turn retry, or was idle in a space that waits on something. One
+/// whose last restore should have started a turn and did not still alerts.
 fn stop_alert(stop: &Stop<'_>, state: SpaceState) -> Option<Alert> {
     let quiet = match stop.stopped {
         Stopped::Restart | Stopped::Blocked => true,
@@ -203,7 +164,6 @@ fn stop_text(stop: &Stop<'_>, state: SpaceState) -> String {
     )
 }
 
-/// How an agent that stopped idle, in a space in `state`, ended.
 fn idle_text(state: SpaceState) -> &'static str {
     match (state.since_restore, state.waits) {
         (SinceRestore::Turned, _) => "stopped idle with nothing that will restore it",
@@ -214,9 +174,8 @@ fn idle_text(state: SpaceState) -> &'static str {
     }
 }
 
-/// An exit alerts, but a clean one in a space without a worktree, whose
-/// agent the user talks to and saw end, and one a removal Shoal announces
-/// asked for.
+/// The user talks to the agent of a space without a worktree and saw it end
+/// cleanly.
 fn exit_alert(exit: &Exit<'_>) -> Option<Alert> {
     let clean = exit.stop.is_none() && exit.complete && exit.exit_code.is_some();
     if exit.announced_removal || (clean && exit.oom_kills == 0 && !exit.worktree) {
@@ -252,7 +211,6 @@ fn exit_text(exit: &Exit<'_>) -> String {
     }
 }
 
-/// What an exit after the protection `stop` says.
 fn stopped_text(exit: &Exit<'_>, stop: &StopEnd<'_>) -> String {
     let Exit { agent, space, .. } = exit;
     let status = exit.exit_code.map_or_else(

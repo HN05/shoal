@@ -23,14 +23,8 @@ impl Change {
 }
 
 impl Agents {
-    /// Track `agent`, which a wrapper registers to run as `id` in `space`
-    /// and which restores its record when `recover`. An agent that the queue
-    /// entry `entry` started takes the entry over and continues the restart
-    /// whose start the entry is, in the transaction that records the agent.
-    /// That happens under the space's restart decision claim, so a request
-    /// decides on the agent's restarts before the agent is tracked and its
-    /// restart follows it, or after. A refused transaction tracks nothing.
-    /// Returns what made the entry's launch.
+    /// The restart decision claim makes a request decide on the agent's restarts
+    /// before the agent is tracked and its restart follows it, or after.
     pub async fn track_registered_agent(
         &self,
         daemon: &dyn Daemon,

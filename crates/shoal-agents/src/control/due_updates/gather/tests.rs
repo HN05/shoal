@@ -25,7 +25,6 @@ fn space() -> SpaceId {
     "space".into()
 }
 
-/// A job named `name` of run `run`, started by `trigger`, for `spaces`.
 fn job(run: u64, name: &str, trigger: Trigger, spaces: Vec<SpaceId>) -> KnownJob {
     let job = QueuedJob {
         job: serde_json::from_value(serde_json::json!({
@@ -98,8 +97,6 @@ fn branch_runs_and_other_spaces_runs_are_left_out() {
 
 const NOW: UnixTime = UnixTime::from_seconds(20_000);
 
-/// A `shoal run` command of `space` that waits to start, or, with
-/// `resume`, a paused one that waits to resume.
 fn waiting_command(id: &str, space: &str, resume: bool) -> WaitingOneShot {
     WaitingOneShot {
         id: id.into(),
@@ -138,14 +135,12 @@ fn only_the_spaces_queued_commands_predict_ends_and_a_resume_none() {
     assert_eq!(ends, [Some(NOW + Duration::from_secs(120))]);
 }
 
-/// A job of the space whose runner handle is `handle`.
 fn queued_job(handle: &str) -> QueuedJob {
     let mut known = job(1, handle, pull(), vec![space()]);
     known.job.job.handle = handle.into();
     known.job
 }
 
-/// The ID of the job entry whose handle is `handle`, waiting or admitted.
 fn entry_of(state: &shoal_store::State, handle: &str) -> QueueEntryId {
     let entries = [QueueState::Queued, QueueState::Starting]
         .into_iter()

@@ -1,5 +1,3 @@
-//! Properties of the stop order `shoal-schedule` decides, which lives
-//! below `shoal-core`'s property-test configuration, so they run here.
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -19,7 +17,6 @@ fn space(at: usize) -> SpaceId {
     format!("space-{at}").into()
 }
 
-/// The ranks of the spaces, in start order, each at a priority and tier.
 fn ranked() -> impl Strategy<Value = Vec<RankedSpace>> {
     let rank = (
         select(vec![Priority::LOW, Priority::NORMAL, Priority::URGENT]),
@@ -36,8 +33,6 @@ fn ranked() -> impl Strategy<Value = Vec<RankedSpace>> {
     })
 }
 
-/// Running work in the spaces, one agent at most in each, idle or working
-/// and with or without a memory reading, with commands, demos and jobs.
 fn running() -> impl Strategy<Value = Running> {
     let agent = (
         proptest::option::of(any::<bool>()),
@@ -86,8 +81,6 @@ fn running() -> impl Strategy<Value = Running> {
     })
 }
 
-/// The parents of a forest of the spaces: each below one before it, or
-/// none.
 fn parents() -> impl Strategy<Value = HashMap<SpaceId, SpaceId>> {
     let picks = proptest::option::of(any::<prop::sample::Index>());
     proptest::collection::vec(picks, SPACES).prop_map(|picks| {
@@ -97,8 +90,6 @@ fn parents() -> impl Strategy<Value = HashMap<SpaceId, SpaceId>> {
     })
 }
 
-/// How much a stop of `stop` loses, least first, as the order ranks it
-/// within one priority and tier.
 fn loss(stop: &Stop, idle: &HashSet<String>) -> u8 {
     match &stop.work {
         Work::Agent { execution, .. } if idle.contains(execution.as_str()) => 0,
@@ -112,9 +103,6 @@ fn loss(stop: &Stop, idle: &HashSet<String>) -> u8 {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Without a tree, the order holds every piece of work once, the
-    /// lowest priority and tier first, the least loss first within one,
-    /// and CI jobs last.
     #[test]
     fn work_stops_lowest_rank_first_then_least_loss_and_jobs_last(
         running in running(),
@@ -145,7 +133,6 @@ proptest! {
         }
     }
 
-    /// Every agent stops after each agent running below it.
     #[test]
     fn an_agent_stops_after_the_agents_below_it(
         running in running(),

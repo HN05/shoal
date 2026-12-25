@@ -8,14 +8,10 @@ use crate::state::{AgentState, Sleep};
 use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource, ExpectedDuration};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A time once the wait of an agent the user is not engaged with has
-/// passed, whose wait is seconds.
 fn later() -> UnixTime {
     UnixTime::now() + Duration::from_secs(60)
 }
 
-/// An idle chat whose agent runs in `mode`, in the fixture's repository
-/// with a heavy chat mode `pair`, and its agent's execution.
 async fn idle_chat(fixture: &Fixture, mode: &str) -> (SpaceId, StartedExecution) {
     let repo = fixture.repository().await;
     fixture.configure_repository(&repo.id, "[modes.pair]\nworktree = false\n");
@@ -29,7 +25,6 @@ async fn idle_chat(fixture: &Fixture, mode: &str) -> (SpaceId, StartedExecution)
     (chat, execution)
 }
 
-/// A heavy chat's idle agent sleeps as a workspace's does.
 #[tokio::test]
 async fn a_heavy_chats_idle_agent_sleeps() {
     let fixture = Fixture::new().await;
@@ -42,7 +37,6 @@ async fn a_heavy_chats_idle_agent_sleeps() {
     assert!(*execution.stop.borrow());
 }
 
-/// A light chat's idle agent keeps running.
 #[tokio::test]
 async fn a_light_chats_idle_agent_keeps_running() {
     let fixture = Fixture::new().await;
@@ -55,8 +49,6 @@ async fn a_light_chats_idle_agent_keeps_running() {
     assert!(!*execution.stop.borrow());
 }
 
-/// A `shoal run` command of the space `space`, admitted now and expected to
-/// take `runs_for`.
 fn running_command<'a>(
     fixture: &'a Fixture,
     space: &SpaceId,
@@ -92,7 +84,6 @@ fn running_command<'a>(
     admission
 }
 
-/// An idle agent whose command ends within the hold keeps running.
 #[tokio::test]
 async fn an_idle_agent_whose_command_ends_soon_keeps_running() {
     let fixture = Fixture::new().await;
@@ -106,7 +97,6 @@ async fn an_idle_agent_whose_command_ends_soon_keeps_running() {
     assert!(!*execution.stop.borrow());
 }
 
-/// An idle agent whose command ends after the hold sleeps.
 #[tokio::test]
 async fn an_idle_agent_whose_command_ends_later_sleeps() {
     let fixture = Fixture::new().await;
@@ -120,7 +110,6 @@ async fn an_idle_agent_whose_command_ends_later_sleeps() {
     assert!(*execution.stop.borrow());
 }
 
-/// An idle agent that ran `shoal sleep` sleeps whatever its command.
 #[tokio::test]
 async fn an_idle_agent_that_asked_to_sleep_sleeps_beside_a_command_ending_soon() {
     let fixture = Fixture::new().await;

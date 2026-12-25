@@ -11,7 +11,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A tracked agent `name` in `workspace`.
 async fn agent(fixture: &Arc<Fixture>, workspace: &Workspace, name: &str) -> ExecutionId {
     let id = fixture
         .agents
@@ -45,7 +44,6 @@ async fn workspace(fixture: &Arc<Fixture>, name: &str) -> Workspace {
     fixture.workspace(name).await
 }
 
-/// The turn state and interruption of the workspace's only agent.
 async fn turn(fixture: &Arc<Fixture>, workspace: &Workspace) -> (Option<AgentState>, bool) {
     let agents = fixture
         .agents
@@ -91,7 +89,6 @@ async fn an_interrupt_leaves_the_agent_idle_until_a_turn_starts_or_ends() {
     );
     assert!(fixture.agents.turn_interrupted(&id).await);
 
-    // Claude Code's notice of a waiting prompt reports idle again.
     report(AgentState::Idle).await.unwrap();
     assert!(fixture.agents.turn_interrupted(&id).await);
     report(AgentState::Working).await.unwrap();
@@ -153,7 +150,6 @@ async fn an_interrupt_names_a_chats_agent_as_it_is_listed() {
         .unwrap_err();
 }
 
-/// A tracked Claude Code agent in `workspace`, running in `place`.
 async fn placed_agent(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -194,7 +190,6 @@ async fn placed_agent(
     id
 }
 
-/// Report the agent `id` of `workspace` working on a turn.
 async fn working(fixture: &Arc<Fixture>, workspace: &Workspace, id: &ExecutionId) {
     (fixture.agents)
         .set_agent_state(
@@ -302,8 +297,6 @@ fn thread(item: u32) -> shoal_protocol::item_numbers::ItemNumber {
     }
 }
 
-/// A placed agent working in `workspace` for the thread `s3/t7`;
-/// the turn it is in, which an interrupt for it expects.
 async fn working_for_thread(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -322,7 +315,6 @@ async fn working_for_thread(
     )
 }
 
-/// Interrupt the turns of `workspace` that `expected` names.
 async fn interrupt_expected(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,

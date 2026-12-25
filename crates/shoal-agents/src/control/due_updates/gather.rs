@@ -17,8 +17,6 @@ use crate::model::{EntryWait, QueuedJob};
 use crate::queue::state::{OneShotWork, PauseState, WaitingOneShot};
 use crate::state::QueueState;
 
-/// A CI job of this machine's runner, by the ID of its queue entry, with
-/// when its runner started; none while it waits or starts.
 #[derive(Debug, Clone)]
 pub struct RunnerJob {
     pub entry: QueueEntryId,
@@ -28,8 +26,6 @@ pub struct RunnerJob {
 }
 
 impl Agents {
-    /// Whether an update the space `id` waits for is predicted soon enough
-    /// at `now` to keep its idle agent running.
     pub(crate) async fn update_holds_sleep(
         &self,
         daemon: &dyn Daemon,
@@ -46,8 +42,6 @@ impl Agents {
         Ok(holds_sleep(asked_to_sleep, &arrivals, now))
     }
 
-    /// When each `shoal run` command of the space `id` is predicted to end,
-    /// running or queued.
     fn command_ends(&self, id: &SpaceId, now: UnixTime) -> Vec<Option<UnixTime>> {
         let running = (self.agent_queue.running_measured().into_iter())
             .filter(|run| run.space.as_ref() == Some(id))
@@ -62,9 +56,6 @@ impl Agents {
     }
 }
 
-/// When each queued `shoal run` command of the space `id` among `waiting`
-/// ends, as the wait `wait_of` gives says. A paused command's resume
-/// predicts nothing, as its run does.
 fn queued_command_ends(
     id: &SpaceId,
     waiting: Vec<WaitingOneShot>,
@@ -82,18 +73,13 @@ fn queued_command_ends(
         .collect()
 }
 
-/// A CI job this machine knows.
 #[derive(Debug, Clone)]
 struct KnownJob {
     repository: RepositoryId,
     job: QueuedJob,
-    /// When it started or is predicted to start, none while that is
-    /// unknown.
     starts: Option<UnixTime>,
 }
 
-/// When each CI run of a PR the space `id` links is predicted to end, from
-/// its `jobs` this machine knows.
 fn ci_run_ends(
     state: &State,
     id: &SpaceId,
@@ -109,8 +95,6 @@ fn ci_run_ends(
         .collect()
 }
 
-/// The jobs among `jobs` of each CI run of a PR the space `id` links, each
-/// taking what `runs_for` says.
 fn pr_runs(
     id: &SpaceId,
     jobs: &[KnownJob],
@@ -129,10 +113,6 @@ fn pr_runs(
     runs
 }
 
-/// The CI jobs this machine knows at `now`, with their starts: the
-/// `claimed` ones, which start now until their runner launches, and the
-/// entries in its queue, as [`queued_job_start`] says from the wait
-/// `wait_of` gives.
 fn known_jobs(
     state: &State,
     claimed: Vec<RunnerJob>,

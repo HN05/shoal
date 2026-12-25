@@ -1,6 +1,3 @@
-//! Putting idle agents to sleep, each saved as protection saves it so that an
-//! update restores it. `docs/design/agent-lifecycle.md` says which agents sleep
-//! and when.
 use crate::control::ProtectionExt;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -17,22 +14,15 @@ use crate::messages::WakingUnread;
 use crate::queue::wake::BlockedStop;
 use crate::time::UnixTime;
 
-/// A connected idle agent.
 pub struct Candidate {
     pub execution: ExecutionId,
     pub workspace_id: SpaceId,
     pub workspace: SpaceName,
-    /// Whether it is light, so that only its space's blocking stops it.
     pub light: bool,
-    /// The idle turn it was found in.
     pub turn: Turn,
-    /// When the user had last interacted with it as it was found.
     pub interacted_at: Option<UnixTime>,
 }
 
-/// An agent to put to sleep, the idle turn it was chosen in, and when the
-/// user had last interacted with it then, which a later interaction makes
-/// stale.
 pub struct Chosen {
     pub protection: Protection,
     pub turn: Turn,
@@ -40,20 +30,15 @@ pub struct Chosen {
 }
 
 impl Chosen {
-    /// The user's interaction as it was chosen, which a later one makes
-    /// stale and so keeps the agent from its stop.
+    /// A later interaction makes the choice stale and so keeps the agent from
+    /// its stop.
     fn kept_by(&self) -> super::stops::Interacted {
         super::stops::Interacted(self.interacted_at)
     }
 }
 
 impl Agents {
-    /// Put to sleep, at `now`, each idle agent whose space is blocked, each
-    /// heavy one whose wait for the user has passed, and those that make room
-    /// for queued work. A failure in one space does not skip the others.
     pub async fn stop_idle_agents(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<()> {
-        // The process scan that tells agents with work in flight waits until
-        // some agent would stop.
         let turns = self.reported_turns().await?;
         let candidates = self.idle_candidates(daemon, &turns).await?;
         let mut chosen = HashMap::new();
@@ -83,15 +68,12 @@ impl Agents {
             let turns = self.agent_turns().await?;
             self.stop_idle(daemon, turns, chosen).await;
         }
-        // Only once the sleeps were asked for: a sweep that fails first
-        // leaves the displacements to the next.
         if let Some(displaced) = displaced {
             self.agent_queue.acknowledge_displaced(&displaced);
         }
         failed.into_result()
     }
 
-    /// The running agents with a restore command that `turns` shows idle.
     pub(crate) async fn idle_candidates(
         &self,
         daemon: &dyn Daemon,
@@ -121,9 +103,6 @@ impl Agents {
             .await)
     }
 
-    /// Why the `candidate` agent sleeps at `now`, if it does: its space is
-    /// blocked and neither an alert nor an engaged user waits for it; or,
-    /// for a heavy agent in a space nothing blocks, its idle sleep is due.
     async fn idle_stop(
         &self,
         daemon: &dyn Daemon,
@@ -145,9 +124,6 @@ impl Agents {
         }))
     }
 
-    /// Whether the heavy `candidate` agent sleeps at `now` for being idle:
-    /// its wait for the user has passed, and no update it waits for is due
-    /// soon.
     async fn idle_sleep_due(
         &self,
         daemon: &dyn Daemon,
@@ -165,10 +141,6 @@ impl Agents {
         Ok(!self.update_holds_sleep(daemon, id, now).await?)
     }
 
-    /// What the idle `candidate` agent does at `now` while its space is
-    /// blocked, by whether it is, whether an alert that wakes the agent is
-    /// unread, Shoal's notices included, and whether a user engaged with it
-    /// still waits for it.
     async fn blocked_stop(
         &self,
         daemon: &dyn Daemon,
@@ -187,10 +159,9 @@ impl Agents {
         ))
     }
 
-    /// Have each of the `chosen` agents whose turn retry waits sleep for
-    /// the limit or failure the retry waits out, so its stop names it and
-    /// what wakes it, unless its space is blocked, whose clearing restores
-    /// it. A retry that cannot be read leaves the stop as it was.
+    /// Its stop then names the limit or failure the retry waits out and what
+    /// wakes the agent. A blocked space's clearing restores its agent instead.
+    /// A retry that cannot be read leaves the stop as it was.
     async fn sleep_for_waiting_retries(
         &self,
         candidates: &[Candidate],
@@ -214,9 +185,8 @@ impl Agents {
         }
     }
 
-    /// Stop the `chosen` agents that `turns` still shows idle, with no work in
-    /// flight outside their process group, in the turn they were chosen in. One
-    /// the user interacted with since stays running.
+    /// An agent stops only in the turn it was chosen in. One the user
+    /// interacted with since stays running.
     pub async fn stop_idle(
         &self,
         daemon: &dyn Daemon,
@@ -244,9 +214,6 @@ impl Agents {
         }
     }
 
-    /// Leave the agent `agent`, stopped because its space is blocked, a
-    /// message its restore finds waiting, so the restore starts its turn
-    /// whatever cleared the space.
     async fn leave_blocked_message(
         &self,
         daemon: &dyn crate::daemon::Daemon,

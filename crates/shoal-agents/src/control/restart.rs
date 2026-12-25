@@ -1,5 +1,3 @@
-//! `shoal restart` in the daemon: each step of an agent's restart, which its
-//! record keeps. `docs/design/agent-lifecycle.md` says how a restart runs.
 use crate::control::ProtectionExt;
 use anyhow::{Context, Result, anyhow, ensure};
 use shoal_ids::execution_ids::ExecutionId;
@@ -28,15 +26,11 @@ use shoal_terminal::sessions::Origin;
 pub mod renewal;
 use crate::Agents;
 
-/// The protection stop of an agent, with what a message selects its space
-/// by.
 type AgentStop = (Protection, SpaceSelector);
 
 impl Agents {
-    /// Every connected agent, every execution whose wrapper is gone, which
-    /// may have run one, every agent whose wrapper reattaches before this
-    /// daemon tracks it again, and every agent a restart starts in a new
-    /// wrapper, by the execution it ran as; connected commands are left out.
+    /// Lists every execution whose wrapper is gone, since it may have run an
+    /// agent.
     pub async fn running_agents(&self) -> Result<Vec<RunningAgent>> {
         // Before the records, so an agent tracked meanwhile shows with what
         // its tracking left recorded, such as a stop a reattach forgot.
@@ -56,17 +50,14 @@ impl Agents {
             .with_agents(|agents| {
                 let mut listed: Vec<RunningAgent> = executions
                     .into_iter()
-                    // Listed below as the restart left it.
                     .filter(|execution| !renewing.contains(&execution.id))
                     .filter_map(|execution| {
                         let agent = agents.get(&execution.id);
-                        // Its record names the agent of a reattaching wrapper.
                         let command = agent.is_none() && execution.agent.is_none();
                         if command && connections.is_connected(&execution.id) {
                             return None;
                         }
                         Some(RunningAgent {
-                            // Named as `--agent` and recovery records name it.
                             agent: agent.map(|agent| agent.name.normalized()),
                             restorable: agent.is_some_and(|agent| agent.recover),
                             state: agent.and(reported.get(&execution.id).map(|turn| turn.0)),
@@ -96,10 +87,6 @@ impl Agents {
             .await)
     }
 
-    /// Restart the agent of `execution`, `in_place` or in a new wrapper,
-    /// returning once it runs again, with the place of the wrapper that runs
-    /// it when that runs in a terminal host. The agent starts again with
-    /// `change` made to the permissions it was given.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn restart_agent(
         &self,
@@ -128,14 +115,8 @@ impl Agents {
         crate::restarts::answers::restarted(answer.answers()?).await
     }
 
-    /// Restart the agent that runs as the execution of `recorded`, which
-    /// `claim` carries out and `waiter` waits for, or have the restart under
-    /// way take the request,
-    /// unless it settled how it starts the agent already. The restart of
-    /// `generation`, which the daemon kept for it, begins, or else a new
-    /// record. It is recorded as begun before the agent's wrapper hears of
-    /// it, so a wrapper that reattaches to a later daemon continues it; one
-    /// that does not begin ends again.
+    /// Records the restart as begun before the agent's wrapper hears of it, so
+    /// a wrapper that reattaches to a later daemon continues it.
     pub async fn request_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -168,7 +149,6 @@ impl Agents {
         };
         match (self.stop_for_restart(daemon, id, stopped, connection.as_ref())).await {
             Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
-            // The restart waits to begin again, and the request with it.
             Ok(Delivery::Reconnected) => {
                 self.reset_undelivered(daemon, id, attempt).await;
                 Ok(Requested::Answers(answer))
@@ -188,11 +168,10 @@ impl Agents {
         }
     }
 
-    /// Stop the agent of `id`, which the protection stop `stopped` stopped
-    /// if any, for its restart, saving its handoff first, so a wrapper that
-    /// dies stopping the agent leaves it for `shoal resume`. Only the
-    /// `connection` the restart was recorded for receives the stop: a
-    /// wrapper that reconnected since reset the restart, or will.
+    /// Saves the agent's handoff first, so a wrapper that dies stopping the
+    /// agent leaves it for `shoal resume`. Only the `connection` the restart
+    /// was recorded for receives the stop: a wrapper that reconnected since
+    /// reset the restart, or will.
     pub(crate) async fn stop_for_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -225,9 +204,6 @@ impl Agents {
         sent
     }
 
-    /// Save the record of the agent of `id`, which `stopped` stopped and
-    /// last reported `turn`, before a restart stops it, unless it saved one
-    /// already or nothing resumes its session. Whether it saved one.
     async fn save_restart_handoff(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -262,8 +238,6 @@ impl Agents {
         saved.await.context("save the agent's recovery record")
     }
 
-    /// Discard the record a restart of `id` saved before a stop it never
-    /// sent.
     async fn discard_restart_handoff(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         let id = id.clone();
         let discarded = (self.write_saved(daemon, move |tx| {
@@ -275,8 +249,6 @@ impl Agents {
         }
     }
 
-    /// The protection stop of the agent `id`, if any, with what a refusal
-    /// to restart it selects its space by.
     async fn agent_stop(&self, id: &ExecutionId) -> Option<AgentStop> {
         let protection = self.agent_overload(id).await?;
         let space = (self.executions)
@@ -285,9 +257,6 @@ impl Agents {
         Some((protection, self.shown_space(&space)))
     }
 
-    /// The restart under way of the agent that runs as `id`, or ran as it
-    /// before a new wrapper took it over. One the store cannot read is
-    /// logged, and reads as none.
     pub async fn restart_under_way(&self, id: &ExecutionId) -> Option<UnderWay> {
         let read = record::under_way(&self.store.state(), id);
         read.unwrap_or_else(|error| {
@@ -296,22 +265,17 @@ impl Agents {
         })
     }
 
-    /// Whether the restart under way of `id` is at one of `states`.
     async fn restart_at(&self, id: &ExecutionId, states: &[RestartState]) -> bool {
         (self.restart_under_way(id).await)
             .is_some_and(|under_way| states.contains(&under_way.state))
     }
 
-    /// Whether a restart stops the agent of `id`, or stopped it and has not
-    /// resumed it yet; after the resume, a record left behind belongs to
-    /// the wrapper that restores it.
+    /// After the resume, a record left behind belongs to the wrapper that
+    /// restores it.
     pub async fn restart_requested(&self, id: &ExecutionId) -> bool {
         (self.restart_at(id, &[RestartState::Begun, RestartState::Settled])).await
     }
 
-    /// Continue the restart of the agent of `id`, whose wrapper reattached
-    /// waiting for the restart's restore: as the restart the daemon recorded
-    /// and began says, or else in a new wrapper.
     pub async fn continue_reattached_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -333,10 +297,9 @@ impl Agents {
         }
     }
 
-    /// The attempt of the restart under way of the agent of `id`, which a
-    /// wrapper that reattaches reads before its connection is published, so
-    /// its reset leaves a restart begun, or begun again, on that connection
-    /// alone. One the store cannot read is logged, and reads as none.
+    /// A wrapper that reattaches reads the attempt before its connection is
+    /// published, so its reset leaves a restart begun, or begun again, on that
+    /// connection alone.
     pub async fn restart_attempt(&self, id: &ExecutionId) -> Option<Attempt> {
         let read = record::under_way_attempt(&self.store.state(), id);
         read.unwrap_or_else(|error| {
@@ -345,11 +308,9 @@ impl Agents {
         })
     }
 
-    /// Let `attempt` of the restart the daemon began for the agent of `id`
-    /// in the space `space` begin again, as its wrapper reattached still
-    /// running the agent, without the stop the previous connection was
-    /// sent. Under the space's decision claim, so no request decides on the
-    /// space's restarts meanwhile.
+    /// The previous connection never delivered the stop to the wrapper, which
+    /// still runs the agent. Holds the space's decision claim, so no request
+    /// decides on the space's restarts meanwhile.
     pub async fn restart_undelivered(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -366,8 +327,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::restart_undelivered`] for a caller that holds the space's
-    /// decision claim.
     async fn reset_undelivered(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -383,17 +342,15 @@ impl Agents {
         }
     }
 
-    /// Whether something stops the tracked agent of `id`, such as a restart
-    /// or `shoal stop`, which a turn that starts now would not outlast.
+    /// A turn that starts now would not outlast such a stop.
     pub async fn agent_stopping(&self, id: &ExecutionId) -> bool {
         (self.executions.with_agent(id, |agent| !agent.running()))
             .await
             .unwrap_or(false)
     }
 
-    /// Settle how the restart of `id` starts the agent again, which a newer
-    /// request no longer changes, returning whether in its wrapper, and
-    /// what it changes in the permissions the agent was given.
+    /// Returns whether the agent starts in its wrapper. A newer request no
+    /// longer changes how it starts.
     pub async fn settle_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -408,8 +365,6 @@ impl Agents {
         Ok((restart.in_place, restart.change))
     }
 
-    /// What the restart under way of the agent of `id` changes in the
-    /// permissions it was given.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn restart_change(
         &self,
@@ -418,18 +373,12 @@ impl Agents {
         self.restart_under_way(id).await?.restart.change
     }
 
-    /// Whether a restart of the agent of `id` is under way, in its wrapper
-    /// or for a new one.
     pub async fn restarting(&self, id: &ExecutionId) -> bool {
         self.restart_under_way(id).await.is_some()
     }
 
-    /// Leave the restart of `id`, whose agent's processes stopped, to a new
-    /// wrapper, which starts the agent once this one finished, with
-    /// `change`, which the restart makes to the permissions it was given and
-    /// its wrapper's record takes now. The restart lists the agent from now
-    /// on, while the execution is still recorded, so something always shows
-    /// the agent to a stop.
+    /// Lists the agent under the restart while the execution is still recorded,
+    /// so something always shows the agent to a stop.
     pub async fn hand_over_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -457,8 +406,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Make `change`, which the restart of the agent of `id` makes to the
-    /// permissions it was given, in the record it restores from.
     pub async fn give_restart_change(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -479,14 +426,12 @@ impl Agents {
         .context("give the restarted agent its permissions")
     }
 
-    /// Whether a new wrapper starts the agent of `id` again for its restart.
     pub async fn restart_continues_elsewhere(&self, id: &ExecutionId) -> bool {
         self.restart_at(id, &[RestartState::Renewing]).await
     }
 
-    /// The wrapper of `id` started its child: once a restart resumed the
-    /// agent, that child is the restarted agent, which runs in the
-    /// wrapper's place.
+    /// Once a restart resumed the agent, the wrapper's child is the restarted
+    /// agent.
     pub async fn agent_started(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         if !self.restart_at(id, &[RestartState::Resumed]).await {
             return;
@@ -498,9 +443,6 @@ impl Agents {
         .await;
     }
 
-    /// The place the wrapper of `id` registered in a terminal host; none
-    /// when it runs outside one or its record cannot be read, which only
-    /// leaves the place out of what reads it, such as a restart's report.
     pub async fn execution_place(&self, id: &ExecutionId) -> Option<Origin> {
         let execution = id.to_owned();
         match shoal_store::find_execution(&self.store.state(), &execution) {
@@ -512,7 +454,6 @@ impl Agents {
         }
     }
 
-    /// The restart of `id` ends without the agent running again.
     pub async fn fail_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -526,10 +467,9 @@ impl Agents {
         .await;
     }
 
-    /// The restart of `id` waits for the stopped agent's processes to exit
-    /// because of `issue`, which may last until the user ends them. Its
-    /// requests are answered with that now, and later ones at once, while the
-    /// restart continues.
+    /// The processes may last until the user ends them, so the restart's
+    /// requests are answered with the issue now, and later ones at once, while
+    /// the restart continues.
     pub async fn restart_waits(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -543,8 +483,6 @@ impl Agents {
         .await;
     }
 
-    /// Record a step of the restart of `id` with `step`; a failure is
-    /// logged, and leaves the restart where its record says it stands.
     async fn restart_step(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -560,29 +498,20 @@ impl Agents {
     }
 }
 
-/// Whether a restart's stop reached the connection it was recorded for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Delivery {
     Sent,
-    /// The agent's wrapper reconnected, so the stop was not sent.
     Reconnected,
 }
 
-/// What a request for an agent's restart began.
 pub enum Requested {
-    /// The agent restarts, alone or with the restart under way, answering
-    /// once it runs again, which [`restarted`](crate::restarts::answers::restarted)
-    /// reads.
     Answers(Receiver),
-    /// The restart under way settled how it starts the agent already, which
-    /// runs again before another restart can begin, with those the request
-    /// adopted, which wait for the restart the caller keeps.
+    /// The restart under way settled how it starts the agent already, so
+    /// another can begin only once the agent runs again.
     Settled(Adopted),
 }
 
 impl Requested {
-    /// What answers once the agent runs again, refusing a restart that has
-    /// to wait for the one under way.
     #[cfg(any(test, feature = "test-support"))]
     pub fn answers(self) -> Result<Receiver> {
         match self {
@@ -592,9 +521,6 @@ impl Requested {
     }
 }
 
-/// A restart that continues after its request was answered, once the
-/// stopped agent's remaining processes exit, which the issue it holds keeps
-/// from being proven.
 #[derive(Debug)]
 pub struct RestartWaits(pub String);
 

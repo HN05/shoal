@@ -1,5 +1,3 @@
-//! The session a new agent starts from a fork of: the one a space's agent
-//! continues, which its hooks keep for `shoal resume`.
 use anyhow::{Result, bail};
 
 use crate::Agents;
@@ -11,9 +9,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// The session of the agent in `selector` that a fork starts from: that
-    /// of the agent execution `caller` runs there, else of the space's only
-    /// agent.
     pub async fn agent_session(
         &self,
         daemon: &dyn Daemon,
@@ -34,8 +29,6 @@ impl Agents {
         Ok(AgentSession { agent, session })
     }
 
-    /// The execution and name of the agent in `space` that a fork starts
-    /// from, refusing to choose between several.
     async fn forked_agent(
         &self,
         space: &Space,
@@ -47,7 +40,6 @@ impl Agents {
                 agents
                     .iter()
                     .filter(|(_, agent)| agent.workspace_id == space.id)
-                    // Named as `--agent` and recovery records name it.
                     .map(|(id, agent)| (id.clone(), agent.name.normalized()))
                     .collect()
             })

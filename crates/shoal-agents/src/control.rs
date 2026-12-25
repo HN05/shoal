@@ -1,7 +1,5 @@
-//! Control of tracked agents: their stops for protection, their restores and
-//! their ended sessions. What the daemon tracks of a connected agent stays in
-//! memory, so a daemon restart never turns an unknown execution into an
-//! automatic signal target.
+//! What the daemon tracks of a connected agent stays in memory, so a daemon
+//! restart never turns an unknown execution into an automatic signal target.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent_ends::EndCause;
@@ -49,41 +47,29 @@ pub use restart::RestartWaits;
 pub use stops::recorded as stop_recorded;
 use tracking::Change;
 
-/// Operations on the client type [`Protection`] that only the `shoal` command uses.
 pub trait ProtectionExt {
-    /// Memory pressure.
     fn load(pressure: Pressure) -> Self;
 
-    /// `shoal restart`, whose wrapper restores the agent once its processes
-    /// stop. Wrappers handle it as any protection stop they restore.
+    /// Wrappers handle a restart's and an idle stop's protection as any stop
+    /// they restore.
     fn restart() -> Self;
 
     fn is_restart(&self) -> bool;
 
-    /// An idle stop for `cause`, whose restore waits for what `cause` names
-    /// between turns. Wrappers handle it as any protection stop they
-    /// restore.
     fn idle(cause: EndCause) -> Self;
 
-    /// An idle agent whose turn retry waits for `failure` to pass, which
-    /// Shoal puts to sleep until the retry's message restores it.
     fn retrying(failure: TurnFailure) -> Self;
 
-    /// Whether Shoal stopped the agent between turns, idle, blocked or
-    /// waiting to retry its turn, not for load.
     fn is_idle(&self) -> bool;
 
-    /// Whether Shoal stopped the agent for its blocked space.
     fn is_blocked(&self) -> bool;
 
-    /// Whether `[overload.recovery]` decides its restore, as for a stop that
-    /// load or disk space caused; idle stops restore whatever it says.
     fn follows_overload_recovery(&self) -> bool;
 
-    /// Whether a done assignment cancels its restore. An idle stop's restore
-    /// waits for an update all the same, since the agent ran until Shoal
-    /// stopped it; a blocked one's would only restore an agent with nothing
-    /// left to do, since `shoal done` removes the blockers.
+    /// An idle stop's restore waits for an update even once the assignment is
+    /// done, since the agent ran until Shoal stopped it. A blocked one's would
+    /// only restore an agent with nothing left to do, since `shoal done`
+    /// removes the blockers.
     fn ends_with_assignment(&self) -> bool;
 }
 
@@ -144,45 +130,34 @@ impl ProtectionExt for Protection {
     }
 }
 
-/// The agent a request comes from.
 pub struct CallerAgent {
     pub execution: ExecutionId,
     pub name: crate::agent::Agent,
-    /// The space its execution runs in.
     pub space_id: SpaceId,
 }
 
 pub struct Agent {
     name: crate::agent::Agent,
-    /// The model and effort it runs with, which its recovery records keep.
     model: ModelChoice,
-    /// The mode it started in, which its recovery records keep.
     mode: crate::config::modes::ModeName,
-    /// The `--permission` narrowing it started with, which its recovery
-    /// records keep.
     narrowing: crate::config::permissions::PermissionsConfig,
     workspace: SpaceName,
     pub workspace_id: SpaceId,
     started: Instant,
     recover: bool,
     stop: watch::Sender<bool>,
-    /// The release its wrapper runs.
     pub(crate) wrapper: crate::outdated_wrappers::WrapperRelease,
-    /// When Shoal last started typing into its terminal, which makes the
-    /// keys it reads then Shoal's, not the user's.
     pub typed_at: Option<crate::time::UnixTime>,
-    /// The stop asked of it that the store could not record, as on a full
-    /// disk, which its wrapper hears all the same. A restart forgets it.
+    /// The store could not record this stop, as on a full disk, but the agent's
+    /// wrapper hears it all the same. A restart forgets it.
     pub unrecorded_stop: Option<crate::executions::StopRequest>,
 }
 
 impl Agent {
-    /// How long it has run.
     pub fn running_for(&self) -> std::time::Duration {
         self.started.elapsed()
     }
 
-    /// Its name with the model and effort it runs with.
     pub fn tracked(&self) -> TrackedAgent {
         TrackedAgent {
             name: self.name.clone(),
@@ -193,8 +168,6 @@ impl Agent {
         }
     }
 
-    /// Refuse another stop of the agent: protection `stopped` it and it
-    /// waits for its restore, or a stop of it is in progress.
     fn ensure_not_stopped(
         &self,
         stopped: Option<&(Protection, SpaceSelector)>,
@@ -211,21 +184,15 @@ impl Agent {
         Ok(())
     }
 
-    /// Whether a restart can resume its session.
     pub(crate) fn resumable(&self) -> bool {
         self.recover
     }
 
-    /// Whether the agent is connected and nothing is stopping it.
     pub(crate) fn running(&self) -> bool {
         !self.stop.is_closed() && !*self.stop.borrow()
     }
 }
 
-/// Forget the reported session of `agent`, which ran as `execution` in the
-/// space `space`, first keeping it, with the `turn` it ended in, as one of
-/// the space's last sessions, for `shoal resume` to continue, as `session`
-/// says.
 pub fn end_agent_session(
     tx: &shoal_store::Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
@@ -260,10 +227,6 @@ pub fn end_agent_session(
 }
 
 impl Agents {
-    /// What follows the exit of the agent of `space`: a workspace keeps a
-    /// checkpoint of its worktree once the agent's processes are proven
-    /// `complete`, the space runs its exit hook, then cleanup looks at it
-    /// again.
     pub async fn post_agent_exit(
         &self,
         daemon: &dyn Daemon,
@@ -294,8 +257,7 @@ impl Agents {
             )
             .await;
         }
-        // A completion or forge transition may have happened while the agent
-        // was running. Retry cleanup once the exit hook is finished.
+        // The agent ran until now, which kept its space from cleanup.
         self.follow_up(daemon, FollowUps::wake(Wake::Cleanup)).await;
     }
 
@@ -329,8 +291,6 @@ impl Agents {
         .await;
     }
 
-    /// Keep the recorded `tracked` in memory as the agent of the connected
-    /// execution `id`, as [`Self::track_agent`] does.
     #[expect(
         clippy::too_many_arguments,
         reason = "the agent and the space it runs in, beside the daemon"
@@ -373,10 +333,7 @@ impl Agents {
         self.follow_up(daemon, FollowUps::wake(Wake::Agents)).await;
     }
 
-    /// Track `name` as the agent of the execution `id` in `space`, named
-    /// `space_name`, as its wrapper's registration does, without the
-    /// connection that would stop it. It runs while the caller holds the
-    /// receiver of its stop, which this returns.
+    /// The agent runs while the caller holds the returned receiver of its stop.
     #[cfg(test)]
     pub(crate) async fn track_unconnected(
         &self,
@@ -407,9 +364,6 @@ impl Agents {
         stopped
     }
 
-    /// Have the tracked agent of `id` run under `narrowing`, which its
-    /// restore in the wrapper that waited for it gives it, and record it as
-    /// a new wrapper's start records it.
     pub async fn give_agent_narrowing(
         &self,
         daemon: &dyn Daemon,
@@ -428,11 +382,6 @@ impl Agents {
         }
     }
 
-    /// Prove that a protection-stopped agent ended, then forget its stopped
-    /// child; its leases stay its space's agent's. Identity-verified
-    /// processes it left outside its process group, such as background
-    /// shell commands, are stopped as `shoal stop` stops them; the waiting
-    /// wrapper is not a target. Reports what survives when `patience` passes without proof.
     pub async fn pause_agent_execution(
         &self,
         daemon: &dyn Daemon,
@@ -464,12 +413,10 @@ impl Agents {
         Ok(Pause::Paused)
     }
 
-    /// Stop what a command or agent that reported its exit left running
-    /// outside its process group, such as background shell commands, so
-    /// nothing outlives it. An agent's turn is kept first, while that work
-    /// still shows whether it was in flight. A completion scan decides
-    /// whether anything survived: the scan this takes, which it returns,
-    /// when it finds nothing of the execution left, and otherwise a later one.
+    /// An agent's turn is kept first, while the work it left running still
+    /// shows whether it was in flight. Returns the scan this takes when that
+    /// finds nothing of the execution left, since otherwise only a later one
+    /// decides.
     pub async fn stop_exited_processes(
         &self,
         daemon: &dyn Daemon,
@@ -493,8 +440,6 @@ impl Agents {
         })
     }
 
-    /// Stop the execution's verified survivors and report what keeps its
-    /// processes from being proven stopped, if anything does.
     async fn stop_agent_survivors(
         &self,
         daemon: &dyn Daemon,
@@ -525,7 +470,6 @@ impl Agents {
             .then(|| "its launch identity is incomplete".into())
     }
 
-    /// Scan for the execution's processes and combine the evidence.
     async fn inspect_processes(
         &self,
         daemon: &dyn Daemon,
@@ -535,7 +479,6 @@ impl Agents {
         self.inspect_execution(daemon, record, &scan).await
     }
 
-    /// Scan for the execution's processes.
     async fn scan_processes(
         &self,
         record: &crate::model::Execution,
@@ -544,8 +487,6 @@ impl Agents {
         self.inventories.scan(ids).await
     }
 
-    /// Tell the user why a protection-stopped agent's automatic restore waits
-    /// beyond healthy readings, and a waiting `shoal restart` of it.
     pub async fn notify_restore_waits(&self, daemon: &dyn Daemon, id: &ExecutionId, issue: &str) {
         let Some((name, workspace, workspace_id)) = self
             .executions
@@ -568,10 +509,8 @@ impl Agents {
         self.restart_waits(daemon, id, issue).await;
     }
 
-    /// Resume the stopped agent `id`, which `admitted` names when its
-    /// automatic restore admitted it, unless the system is shutting down:
-    /// under the queue gate, so a shutdown that begins meanwhile finds it
-    /// running.
+    /// Runs under the queue gate, so a shutdown that begins meanwhile finds the
+    /// agent running.
     pub async fn resume_agent_execution(
         &self,
         daemon: &dyn Daemon,
@@ -591,7 +530,6 @@ impl Agents {
         };
         let restarting = self.restart_requested(id).await;
         if restarting {
-            // Its wrapper resumes it in place with the restart's options.
             self.resume_restarted(daemon, id).await?;
         } else if protected {
             self.forget_resumed_stop(id).await?;
@@ -620,7 +558,6 @@ impl Agents {
         let Some((name, (workspace, workspace_id), restarting)) = resumed else {
             return Ok(false);
         };
-        // `shoal restart` reports its own restarts.
         if restarting {
             return Ok(true);
         }
@@ -642,7 +579,6 @@ impl Agents {
         Ok(true)
     }
 
-    /// Queue the automatic restore of the protection-stopped agent `id`.
     pub async fn queue_agent_restore(
         &self,
         daemon: &dyn Daemon,
@@ -656,8 +592,6 @@ impl Agents {
         self.queue_restore(daemon, id, &name, &workspace_id).await
     }
 
-    /// Wait until the agent queue hands the restore to the wrapper of `link`
-    /// and the admission holds through the checks of its workspace.
     pub async fn admit_agent_restore(
         &self,
         daemon: &dyn Daemon,
@@ -675,9 +609,7 @@ impl Agents {
         }
     }
 
-    /// Check that the space `id` can take an agent's restore: a workspace
-    /// is ready and still the recorded worktree, so a replaced one never
-    /// receives the agent, and a chat's directory is there.
+    /// A replaced worktree never receives the agent.
     pub async fn verify_restore_space(
         &self,
         daemon: &dyn Daemon,
@@ -704,8 +636,7 @@ impl Agents {
         }
     }
 
-    /// Check that an admitted restore's workspace is ready and verified. A
-    /// stop or reload since healthy readings admitted it revokes it, since
+    /// A stop or reload since healthy readings admitted it revokes it, since
     /// they no longer hold, and returns it to its place; an update's admission
     /// holds.
     pub async fn confirm_restore(
@@ -727,10 +658,9 @@ impl Agents {
         Ok(current)
     }
 
-    /// Each tracked agent's execution, workspace and load, with the memory
-    /// its workspace used at the latest usage sample. One whose wrapper
-    /// waits over its link to restore it, every process of it proven
-    /// stopped, runs nothing; until that proof its load may still show.
+    /// An agent whose wrapper waits over its link to restore it, every process
+    /// of it proven stopped, runs nothing. Until that proof its load may still
+    /// show.
     pub async fn agent_executions(
         &self,
         daemon: &dyn Daemon,
@@ -772,8 +702,6 @@ impl Agents {
             .collect()
     }
 
-    /// The agent a request from `caller` comes from: the one its execution
-    /// runs, else the one whose process tree registered it.
     pub async fn caller_agent(
         &self,
         caller: &shoal_daemon_base::callers::Caller,
@@ -786,9 +714,8 @@ impl Agents {
             .await
     }
 
-    /// The agent execution `id` runs: tracked while connected, else as its
-    /// record names it, as when a command it ran reattaches first after a
-    /// restart.
+    /// Read from the record when the agent is not tracked, as when a command it
+    /// ran reattaches first after a restart.
     async fn execution_agent(&self, id: &ExecutionId) -> Option<CallerAgent> {
         let tracked = self
             .executions
@@ -800,14 +727,11 @@ impl Agents {
         };
         Some(CallerAgent {
             execution: id.to_owned(),
-            // Named as `--agent` and recovery records name it.
             name: name.normalized(),
             space_id,
         })
     }
 
-    /// The agent and space the record of execution `id` names, if it ran
-    /// one.
     async fn recorded_agent(&self, id: &ExecutionId) -> Option<(crate::agent::Agent, SpaceId)> {
         let recorded = shoal_store::find_execution(&self.store.state(), id);
         let recorded = recorded.map(|execution| {
@@ -819,14 +743,12 @@ impl Agents {
         })
     }
 
-    /// The name of the connected agent that `execution` runs.
     pub async fn agent_name(&self, execution: &ExecutionId) -> Option<crate::agent::Agent> {
         self.executions
             .with_agent(execution, |agent| agent.name.clone())
             .await
     }
 
-    /// Workspaces with a connected agent that is not being stopped.
     pub async fn running_agent_workspaces(&self) -> Vec<SpaceId> {
         let mut workspaces: Vec<_> = self
             .executions
@@ -843,17 +765,13 @@ impl Agents {
         workspaces
     }
 
-    /// Spaces with a recorded agent execution, connected or not, such as
-    /// one whose wrapper waits to reattach after a daemon restart.
     pub async fn recorded_agent_spaces(&self) -> anyhow::Result<HashSet<SpaceId>> {
         let agents = shoal_store::agent_executions(&self.store.state());
         Ok(agents.into_keys().collect())
     }
 
-    /// Stop the agent of `stop`, which `order`, read by `turns`, holds, for
-    /// `pressure`, after every agent below it. It tries once: an agent
-    /// picked idle that started a turn since changes its place in the
-    /// whole stop order, which its caller reads again.
+    /// Tries once: an agent picked idle that started a turn since changes its
+    /// place in the whole stop order, which the caller reads again.
     pub async fn stop_agent_for_overload(
         &self,
         daemon: &dyn Daemon,
@@ -878,8 +796,6 @@ impl Agents {
         outcome
     }
 
-    /// Stop every running agent, since any of them may be writing, each
-    /// after the agents below it.
     pub async fn stop_agents_for_disk_space(
         &self,
         daemon: &dyn Daemon,
@@ -899,8 +815,6 @@ impl Agents {
             .await
     }
 
-    /// The agents' turns as protection reads them; without them every agent
-    /// counts as working, as one without hooks does.
     pub async fn protection_turns(&self) -> HashMap<ExecutionId, Turn> {
         self.agent_turns().await.unwrap_or_else(|error| {
             log!("agent turns unavailable to protection: {error:#}");
@@ -908,10 +822,9 @@ impl Agents {
         })
     }
 
-    /// Stop the agents `select` picks by `turns`. One picked idle stops only
-    /// while no turn started since `turns` were read, so `select` picks
-    /// again by the turns read then, a few times at most. An agent that does
-    /// not stop keeps every agent above it running.
+    /// One picked idle stops only while no turn started since `turns` were
+    /// read, so `select` picks again by the turns read then, a few times at
+    /// most. An agent that does not stop keeps every agent above it running.
     pub async fn stop_agents_by_turn(
         &self,
         daemon: &dyn Daemon,
@@ -932,8 +845,6 @@ impl Agents {
         stopped
     }
 
-    /// Stop the agents `select` picks by `turns` once, returning those that
-    /// stopped and whether one picked idle started a turn since.
     async fn stop_chosen(
         &self,
         daemon: &dyn Daemon,
@@ -946,10 +857,7 @@ impl Agents {
             .await
     }
 
-    /// Stop the agents of `chosen`, which `order` holds, in turn, returning
-    /// those that stopped and whether one picked idle by `turns` started a
-    /// turn since. An agent that does not stop keeps every agent above it
-    /// running.
+    /// An agent that does not stop keeps every agent above it running.
     async fn stop_agents_in(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -960,7 +868,6 @@ impl Agents {
     ) -> (Vec<StoppedAgent>, bool) {
         let mut stopped = Vec::new();
         let mut raced = false;
-        // The spaces whose agent did not stop, which keep those above.
         let mut kept: Vec<&SpaceId> = Vec::new();
         for stop in chosen {
             let (Some(id), Some(space)) = (stop.agent(), &stop.space) else {
@@ -981,15 +888,12 @@ impl Agents {
         (stopped, raced)
     }
 
-    /// Start a new recovery epoch after protection `stopped` agents.
     fn settle_stops(&self, stopped: &[StoppedAgent]) {
         if !stopped.is_empty() {
             self.overload_recovery.reset();
         }
     }
 
-    /// The stop order by `turns`, and the agents of it `select` picks, in
-    /// the order they stop.
     async fn choose_stops(
         &self,
         daemon: &dyn Daemon,
@@ -1011,11 +915,11 @@ impl Agents {
         (order, stops)
     }
 
-    /// Stop the agent of `id`, chosen in `turn`, for `protection`: save the
-    /// recovery handoff, then record the stop and deliver it. A stop recorded or
-    /// delivered meanwhile keeps the agent from this one, and so does a turn
-    /// that started since one chosen idle, or for a stop the user keeps
-    /// the agent from, their interaction with it since it was `interacted`.
+    /// Saves the recovery handoff, then records the stop and delivers it. A
+    /// stop recorded or delivered meanwhile keeps the agent from this one, and
+    /// so does a turn that started since one chosen idle, or for a stop the
+    /// user keeps the agent from, their interaction with it since it was
+    /// `interacted`.
     pub async fn protect(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1062,9 +966,6 @@ impl Agents {
         }
     }
 
-    /// Stop the `stopped` agent, whose stop the store could not record, as
-    /// `shoal stop` does, saving its session for `shoal resume` instead of
-    /// an automatic restore.
     async fn stop_unrecorded(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1098,7 +999,6 @@ impl Agents {
         }
     }
 
-    /// How a stop for `protection` in `turn` stops the tracked agent of `id`.
     async fn stop_target(
         &self,
         id: &ExecutionId,
@@ -1116,12 +1016,9 @@ impl Agents {
             .await
     }
 
-    /// Record that `protection` stops the agent of `id`, chosen `between`
-    /// turns when given, and deliver the stop with its `handoff`, forgetting
-    /// the record when it cannot be delivered. Only the stop recorded saves
-    /// a handoff, so one that loses leaves the winner's. The runs of its
-    /// space outlive the clients it ran to follow them, and a delivered
-    /// stop sends it the results it missed.
+    /// Only the stop recorded saves a handoff, so one that loses leaves the
+    /// winner's. The runs of its space outlive the clients it ran to follow
+    /// them, and a delivered stop sends it the results it missed.
     async fn decide_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1147,9 +1044,6 @@ impl Agents {
         delivered
     }
 
-    /// Whether `shoal done` finished the workspace's assignment, which leaves
-    /// an agent `protection` stopped nothing to do, so its restore waits for
-    /// `shoal resume`.
     pub async fn done_cancels_restore(
         &self,
         daemon: &dyn Daemon,
@@ -1165,48 +1059,36 @@ impl Agents {
     }
 }
 
-/// How many times protection picks agents to stop again after a turn
-/// started in one it picked idle.
 pub(crate) const PROTECTION_CHOICES: usize = 3;
 
-/// What one attempt to stop an agent for load came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentStop {
     Stopped,
-    /// The agent picked idle started a turn, which moves it in the order.
     Raced,
-    /// The agent did not stop, such as one another stop took first.
     NotStopped,
 }
 
 #[derive(Clone, Copy)]
 pub enum Select {
-    /// The first agent of the stop order whose stop frees memory, with the
-    /// agents below it.
     One,
     All,
 }
 
-/// The automatic restore of an agent that the agent queue admitted for
-/// `grant`, whose wrapper waited out `protection`. The wait holds the stop
-/// it restores after, which the store may have failed to record.
+/// The wait holds the stop it restores after, which the store may have failed
+/// to record.
 pub struct AdmittedRestore {
     pub grant: Grant,
     pub protection: Protection,
 }
 
-/// An agent asked to stop for protection.
 pub struct StoppedAgent {
     pub id: ExecutionId,
     pub name: crate::agent::Agent,
     pub workspace: SpaceName,
     workspace_id: SpaceId,
-    /// What its automatic restore waits for.
     protection: Protection,
 }
 
-/// The `protection` an agent stopped in `turn` restores after: one stopped
-/// between turns has nothing to do until what its cause names then.
 pub(crate) fn restored_after(protection: &Protection, turn: Option<AgentState>) -> Protection {
     Protection {
         between_turns: protection.between_turns || turn == Some(AgentState::Idle),
@@ -1214,16 +1096,12 @@ pub(crate) fn restored_after(protection: &Protection, turn: Option<AgentState>) 
     }
 }
 
-/// What a paused agent's process check concluded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pause {
     Paused,
-    /// Processes survive, or the evidence cannot prove that none do.
     Unproven(String),
 }
 
-/// Probe until it finds nothing preventing proof or `patience` passes, and
-/// return the last issue it reported.
 async fn await_process_proof<F>(patience: Duration, mut probe: impl FnMut() -> F) -> Option<String>
 where
     F: std::future::Future<Output = Option<String>>,

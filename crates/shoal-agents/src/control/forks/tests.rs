@@ -9,7 +9,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A tracked agent `name` in `workspace`, reporting `session` when given.
 async fn agent(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -51,7 +50,6 @@ async fn agent(
     id
 }
 
-/// Why a fork from `workspace` is refused, when the refusal gives a reason.
 async fn refused(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -95,7 +93,6 @@ async fn a_fork_starts_from_the_callers_agent_or_the_only_one() {
 
     let own = agent(&fixture, &workspace, "happy claude", Some("s2")).await;
     assert_eq!(refused(&fixture, &workspace, None).await, Some(None));
-    // A caller outside the workspace's agents chooses none of them.
     let elsewhere = ExecutionId::from("elsewhere");
     assert_eq!(
         refused(&fixture, &workspace, Some(&elsewhere)).await,

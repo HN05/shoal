@@ -22,8 +22,6 @@ async fn workspace(fixture: &Arc<Fixture>) -> Workspace {
     fixture.workspace("agents").await
 }
 
-/// Ask to restart the agent of `workspace` that runs as `id`, `in_place`
-/// with `change`, as a request the daemon took does.
 async fn request(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -117,7 +115,6 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
         .agents
         .detach_execution(&*fixture.daemon, &gone.plan.id)
         .await;
-    // A report from the agent is its own state, unlike one from a command.
     fixture
         .agents
         .set_agent_state(
@@ -159,7 +156,6 @@ async fn agents_list_connected_agents_and_executions_whose_wrapper_is_gone() {
             },
         ]
     );
-    // A connected command is not an agent to restart.
     assert!(
         agents
             .iter()
@@ -241,9 +237,7 @@ async fn restart_refuses_agents_it_cannot_restore_without_stopping_them() {
         .await
         .unwrap_err();
     assert!(!*custom.stop.borrow());
-    // A refused restart saves no handoff.
     assert!(fixture.agents.saved_record(&custom.plan.id).await.is_none());
-    // The agent waits for its restore, which is no stop in progress.
     let refused = fixture
         .agents
         .restart_agent(&*fixture.daemon, &stopped.plan.id, true, None)
@@ -301,18 +295,14 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
         .await
         .unwrap();
     assert!(fixture.agents.restart_requested(&id).await);
-    // The handoff is saved before the stop reaches the wrapper.
     let handoff = fixture.agents.saved_record(&id).await.unwrap();
     assert_eq!(handoff.stage, Some(recovery::Stage::Stopping));
     assert_eq!(
         handoff.cause,
         Some(shoal_protocol::agent_ends::EndCause::Restart)
     );
-    // A first start that registers only now is not the fixture agent, so
-    // the wrapper still receives the restart's stop.
     fixture.agents.agent_started(&*fixture.daemon, &id).await;
     assert!(fixture.agents.restart_requested(&id).await);
-    // The restore resumes the agent without the queue, and its start answers.
     assert!(
         fixture
             .agents
@@ -324,7 +314,6 @@ async fn a_restart_answers_once_the_agent_runs_again_or_with_why_not() {
     assert!(!fixture.agents.restart_requested(&id).await);
     assert!(fixture.agents.restarting(&id).await);
     fixture.agents.agent_started(&*fixture.daemon, &id).await;
-    // It answers with the place of the wrapper that runs the agent.
     assert_eq!(restarting.await.unwrap().unwrap(), Some(place));
     assert!(!fixture.agents.restarting(&id).await);
     assert!(
@@ -398,7 +387,6 @@ async fn a_restart_waiting_for_processes_answers_at_once_and_still_resumes() {
     let error = restarting.await.unwrap().unwrap_err();
     assert!(error.downcast_ref::<RestartWaits>().is_some());
     assert!(format!("{error}").contains(issue), "{error}");
-    // The restart goes on, and its start no longer has a request to answer.
     assert!(fixture.agents.restart_requested(&id).await);
     assert!(
         fixture
@@ -442,11 +430,9 @@ async fn a_second_request_joins_the_restart_in_progress() {
     guard("the stop request", stop.wait_for(|stopping| *stopping))
         .await
         .unwrap();
-    // Registered before the agent starts again, which answers it.
     let second = (request(&fixture, &workspace, &id, true, None).await)
         .answers()
         .unwrap();
-    // The agent's start answers both, and leaves it running.
     assert!(
         fixture
             .agents
@@ -558,7 +544,6 @@ async fn a_request_joining_a_waiting_restart_is_answered_with_what_it_waits_for_
         .notify_restore_waits(&*fixture.daemon, &id, "PID 7 survives")
         .await;
     restarting.await.unwrap().unwrap_err();
-    // Other processes keep it waiting now.
     fixture
         .agents
         .restart_waits(&*fixture.daemon, &id, "PID 8 survives")
@@ -599,12 +584,10 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     };
     let first = change(&["push=propose", "issue_open=propose"]);
     request(&fixture, &workspace, &id, false, first).await;
-    // The newer request wins on a key both set, and on how it restarts.
     let joined = request(&fixture, &workspace, &id, true, change(&["push=direct"]));
     assert!(matches!(joined.await, Requested::Answers(_)));
     let merged = change(&["issue_open=propose", "push=direct"]);
     assert_eq!(fixture.agents.restart_change(&id).await, merged);
-    // Once the wrapper settled it, a newer request waits for the agent to run.
     let settled = fixture
         .agents
         .settle_restart(&*fixture.daemon, &id)
@@ -615,9 +598,6 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     assert!(matches!(later, Requested::Settled(_)));
 }
 
-/// Hand the restart of the agent `id` runs over to a new wrapper, as its
-/// wrapper does once the agent's processes stopped, and end its execution.
-/// Returns the pending restart.
 async fn hand_over(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
@@ -645,8 +625,6 @@ async fn hand_over(
         .hand_over_restart(&*fixture.daemon, id, change)
         .await
         .unwrap();
-    // A stop sees the restart before the execution's record goes, so no
-    // moment shows it neither.
     let renewing = (fixture.agents.store)
         .read(|db| crate::restarts::record::renewing_spaces(db.state()))
         .await
@@ -661,14 +639,12 @@ async fn hand_over(
     restarting
 }
 
-/// How the restart `restarting` ended; the limit is a hang guard only.
 async fn answered(
     restarting: tokio::task::JoinHandle<anyhow::Result<Option<Origin>>>,
 ) -> anyhow::Result<Option<Origin>> {
     guard("the restart's answer", restarting).await.unwrap()
 }
 
-/// The restores waiting in the agent queue for `execution`.
 async fn restores_of(fixture: &Fixture, execution: &str) -> usize {
     let entries = fixture
         .agents
@@ -681,9 +657,6 @@ async fn restores_of(fixture: &Fixture, execution: &str) -> usize {
         .count()
 }
 
-/// A stop cancels a restart between its wrappers, whether it comes before
-/// the restart records the new wrapper's start or after, and leaves the
-/// agent's record for `shoal resume`.
 #[tokio::test]
 async fn a_stop_cancels_a_restart_between_its_wrappers() {
     let fixture = Arc::new(Fixture::new().await);
@@ -703,8 +676,6 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
     let before = first.plan.id.clone();
 
     let restarting = hand_over(&fixture, &workspace, &first).await;
-    // `shoal stop --all` selects the workspace, though no execution or
-    // queue entry runs or starts the agent now.
     let cancel = crate::protocol::QueuedLaunches::Cancel;
     let targets = fixture.agents.stop_targets(daemon, cancel).await.unwrap();
     assert!(targets.iter().any(|target| target.id == workspace.id));
@@ -747,8 +718,6 @@ async fn a_stop_cancels_a_restart_between_its_wrappers() {
     }
 }
 
-/// A wrapper whose end the daemon could not verify may reattach, so its
-/// restart keeps its options for it.
 #[tokio::test]
 async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
     let fixture = Arc::new(Fixture::new().await);
@@ -784,9 +753,6 @@ async fn an_unverified_end_keeps_the_restart_for_the_wrapper_that_reattaches() {
     assert!(kept.restart.in_place);
 }
 
-/// A wrapper that reattaches still waiting to restore the agent never
-/// received the resume the restart recorded, so the restart settles again
-/// with its options and still answers its request.
 #[tokio::test]
 async fn a_resume_that_never_reached_the_wrapper_settles_the_restart_again() {
     let fixture = Arc::new(Fixture::new().await);
@@ -840,8 +806,6 @@ async fn a_resume_that_never_reached_the_wrapper_settles_the_restart_again() {
     crate::restarts::answers::restarted(answer).await.unwrap();
 }
 
-/// A restart whose wrapper finished for a new one, but whose end the daemon
-/// could not verify, stays for that wrapper's report or reconciliation.
 #[tokio::test]
 async fn a_hand_over_whose_end_is_unverified_keeps_the_restart() {
     let fixture = Arc::new(Fixture::new().await);
@@ -879,8 +843,6 @@ async fn a_hand_over_whose_end_is_unverified_keeps_the_restart() {
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
 
-/// A request for an agent between its wrappers is kept for later: the
-/// restart under way, which a new wrapper carries on, settled already.
 #[tokio::test]
 async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
     let fixture = Arc::new(Fixture::new().await);
@@ -923,9 +885,8 @@ async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
     newer.abort();
 }
 
-/// The new wrapper's queue entry and the restart's record of it are written
-/// in one transaction: a start the record refuses, as another start
-/// carries the restart on, queues nothing.
+/// A start the record refuses, as another start carries the restart on, queues
+/// nothing.
 #[tokio::test]
 async fn a_new_wrapper_is_queued_only_with_the_start_its_restart_records() {
     let fixture = Arc::new(Fixture::new().await);
@@ -964,9 +925,6 @@ async fn a_new_wrapper_is_queued_only_with_the_start_its_restart_records() {
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
 
-/// Two paths start the new wrapper of one restart, as the finishing
-/// connection and a starting daemon may: the second finds the first's
-/// start recorded and queues nothing, and the restart goes on.
 #[tokio::test]
 async fn a_second_start_of_a_new_wrapper_leaves_the_first() {
     let fixture = Arc::new(Fixture::new().await);
@@ -996,12 +954,6 @@ async fn a_second_start_of_a_new_wrapper_leaves_the_first() {
     assert!(fixture.agents.restart_continues_elsewhere(&id).await);
 }
 
-/// A restart's new wrapper registers its agent only once no request
-/// decides on the space's restarts, so a decision never sees the new agent
-/// before its restart follows it.
-/// A new wrapper's registration of the agent of `workspace`, whose restart
-/// in that new wrapper started from the queue: the new execution and the
-/// queue entry that started it.
 async fn renewing(fixture: &Arc<Fixture>, workspace: &Workspace) -> (ExecutionId, QueueEntryId) {
     let daemon = &*fixture.daemon;
     let space = fixture.space(&workspace.id);
@@ -1057,8 +1009,6 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
     );
 }
 
-/// The kinds of the state records that tracking a new wrapper's agent
-/// writes as it continues the restart.
 async fn kinds_a_renewed_agent_writes() -> &'static [&'static str] {
     let fixture = Arc::new(Fixture::new().await);
     let workspace = workspace(&fixture).await;

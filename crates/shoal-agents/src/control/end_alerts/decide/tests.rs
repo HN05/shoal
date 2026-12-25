@@ -26,8 +26,6 @@ fn done() -> SpaceState {
     }
 }
 
-/// The alert of a stop for `protection` that ended `stopped`, restoring
-/// as `restore` says, in a space in `state`.
 fn stop_alert(
     protection: &Protection,
     stopped: Stopped,
@@ -47,7 +45,6 @@ fn stop_alert(
     alert(&End::Stop(stop), state)
 }
 
-/// The message of the stop alert, which must go.
 fn stop_message(
     protection: &Protection,
     stopped: Stopped,
@@ -250,8 +247,6 @@ fn no_stop_of_a_done_space_alerts() {
     assert_eq!(sent, None);
 }
 
-/// An exit with `exit_code` from a space with a worktree or without, as
-/// `worktree` says, its processes proven stopped as `complete` says.
 fn exit(worktree: bool, exit_code: Option<i32>, complete: bool) -> Exit<'static> {
     static AGENT: std::sync::LazyLock<Agent> = std::sync::LazyLock::new(agent);
     Exit {
@@ -266,7 +261,6 @@ fn exit(worktree: bool, exit_code: Option<i32>, complete: bool) -> Exit<'static>
     }
 }
 
-/// The message of the exit alert, which must go.
 fn exit_message(exit: Exit<'_>, state: SpaceState) -> String {
     let sent = alert(&End::Exit(exit), state).expect("the exit alerts");
     assert_eq!(sent.kind, AlertKind::AgentExited);

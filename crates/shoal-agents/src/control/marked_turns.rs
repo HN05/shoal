@@ -1,5 +1,3 @@
-//! The turn an agent marks, as one whose final message goes out once it
-//! ends: the turn of the execution it runs as, a chat's as a workspace's.
 use anyhow::{Context, Result};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -7,8 +5,6 @@ use crate::Agents;
 use crate::model::Space;
 
 impl Agents {
-    /// The execution `execution` whose turn an agent of `space` marks, with
-    /// that agent, refusing an execution that runs no agent of the space.
     pub async fn agent_turn(
         &self,
         space: &Space,

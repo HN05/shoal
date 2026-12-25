@@ -1,8 +1,5 @@
-//! Interrupted turns. The daemon of the machine an agent runs on types its
-//! interrupt key into its place, or has the wrapper of an agent that speaks
-//! ACP cancel its turn. An interrupt ends the turn without the hook that
-//! ends its other turns, so the daemon records that turn's end and whether
-//! the agent idles after it.
+//! An interrupt ends the turn without the hook that ends its other turns, so
+//! the daemon records that turn's end and whether the agent idles after it.
 use anyhow::{Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -16,8 +13,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 mod decide;
 
-/// The turn an interrupt is for: the turn its agent was in, as the space
-/// counts them, and the canonical number of the thread the agent worked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExpectedTurn {
     pub thread: ItemNumber,
@@ -25,9 +20,6 @@ pub struct ExpectedTurn {
 }
 
 impl Agents {
-    /// The agents connected in the space `selector` names, a workspace's or
-    /// a running chat's, with the turns they reported and the places they
-    /// run in.
     pub async fn space_agents(
         &self,
         daemon: &dyn Daemon,
@@ -39,8 +31,6 @@ impl Agents {
             .collect())
     }
 
-    /// Refuse, naming each, when Shoal cannot interrupt every running turn
-    /// of the space `selector` names, without acting.
     pub async fn check_interrupt(
         &self,
         daemon: &dyn Daemon,
@@ -50,11 +40,6 @@ impl Agents {
         decide::refuse_any(&turns)
     }
 
-    /// Cancel every running turn of the space `selector` names: type each
-    /// agent's interrupt key into its place, or have its ACP client cancel
-    /// it, then record the interrupt. One that fails does not keep the
-    /// others from it. With `expected`, refuse unless the space's agent
-    /// still runs that turn for that thread.
     pub async fn interrupt_turns(
         &self,
         daemon: &dyn Daemon,
@@ -73,7 +58,6 @@ impl Agents {
         Ok(InterruptedTurns { turns: interrupted })
     }
 
-    /// Interrupt `turn` as it was decided, or tell why Shoal could not.
     async fn interrupt_one(
         &self,
         daemon: &dyn Daemon,
@@ -93,8 +77,6 @@ impl Agents {
         }
     }
 
-    /// The space `selector` names, with how to interrupt each running turn
-    /// of its agents.
     async fn running_turns(
         &self,
         daemon: &dyn Daemon,
@@ -107,8 +89,6 @@ impl Agents {
         Ok((space, turns))
     }
 
-    /// Refuse an interrupt for `expected` unless the agent of `space` still
-    /// runs that turn for that thread, as one snapshot of the records says.
     fn ensure_expected(&self, space: &Space, expected: &ExpectedTurn) -> Result<()> {
         let state = self.store.state();
         let current = Current {
@@ -136,8 +116,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Have the wrapper of `execution`, the ACP client of its agent, cancel
-    /// the agent's turn, then record the interrupt.
     async fn cancel_turn(
         &self,
         daemon: &dyn Daemon,
@@ -152,9 +130,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Record that an interrupt ended the turn of the agent `execution`
-    /// runs, as [`Self::space_agents`] lists it, in the space `selector`
-    /// names.
     pub async fn interrupt_turn(
         &self,
         daemon: &dyn Daemon,
@@ -174,8 +149,6 @@ impl Agents {
         (self.end_interrupted_turn(daemon, &SpaceSelector::id(&space.id), Some(execution))).await
     }
 
-    /// Whether the agent of `execution` idles after an interrupt ended its
-    /// last turn.
     pub async fn turn_interrupted(&self, execution: &ExecutionId) -> bool {
         crate::turn_state::interrupted(&self.store.state(), execution)
     }

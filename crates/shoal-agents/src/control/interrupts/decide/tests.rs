@@ -35,7 +35,6 @@ fn only_a_working_or_waiting_agent_runs_a_turn() {
         Some(AgentState::Working),
         Some(AgentState::Waiting),
         Some(AgentState::Idle),
-        // A daemon restart forgets the turn until the agent reports again.
         None,
     ];
     let agents: Vec<_> = (states.iter())
@@ -157,7 +156,6 @@ fn an_expected_turn_holds_only_while_its_agent_runs_it_for_its_thread() {
             },
             false,
         ),
-        // A daemon restart forgets the turn until the agent reports again.
         (
             Current {
                 state: None,

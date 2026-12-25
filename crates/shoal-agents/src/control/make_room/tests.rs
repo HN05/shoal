@@ -52,10 +52,8 @@ fn a_displacement_stands_on_granted_work_or_all_the_waiting_work() {
     let claimants = [QueueEntryId::from("review"), QueueEntryId::from("command")];
     let none = HashSet::new();
     assert!(claim_stands(&claimants, (&none, &|_| true)));
-    // The command was cancelled: the review may fit without the agent.
     let review_lives = |id: &QueueEntryId| id.as_str() == "review";
     assert!(!claim_stands(&claimants, (&none, &review_lives)));
-    // The review was granted, and never claims again.
     let granted = HashSet::from([QueueEntryId::from("review")]);
     assert!(claim_stands(&claimants, (&granted, &review_lives)));
     assert!(!claim_stands(&[], (&none, &|_| true)));

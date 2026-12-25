@@ -1,5 +1,3 @@
-//! Which turns of a space an interrupt takes, and how Shoal interrupts each:
-//! pure decisions over the space's agents and settings.
 use anyhow::{Result, ensure};
 use shoal_core::config::Effective;
 use shoal_ids::execution_ids::ExecutionId;
@@ -12,7 +10,6 @@ use super::ExpectedTurn;
 use crate::model::RunningAgent;
 use crate::state::AgentState;
 
-/// A running turn, with how to interrupt it or why Shoal cannot.
 #[derive(Debug, PartialEq)]
 pub(super) struct Turn {
     pub execution: ExecutionId,
@@ -20,26 +17,18 @@ pub(super) struct Turn {
     pub interruption: Result<Interruption, String>,
 }
 
-/// How Shoal interrupts a turn.
 #[derive(Debug, PartialEq)]
 pub(super) enum Interruption {
-    /// Type the agent's interrupt key into its place.
     Keys(Keystrokes),
-    /// Have the agent's wrapper, its ACP client, cancel the turn.
     Cancel,
 }
 
-/// The key that interrupts an agent's turn, and the place it goes to.
 #[derive(Debug, PartialEq)]
 pub(super) struct Keystrokes {
-    /// The place the agent runs in, or the session nested there.
     pub place: Origin,
     pub key: String,
 }
 
-/// The turns of `agents`, those of the space `space`, that run, each with
-/// how its integration under `settings` takes an interrupt. An agent whose
-/// turn Shoal has not heard of since a daemon restart runs none.
 pub(super) fn running_turns(
     space: &SpaceName,
     agents: &[RunningAgent],
@@ -58,7 +47,6 @@ pub(super) fn running_turns(
         .collect()
 }
 
-/// A turn waits for the user while it asks a question or for permission.
 fn runs_turn(state: Option<AgentState>) -> bool {
     matches!(state, Some(AgentState::Working | AgentState::Waiting))
 }
@@ -84,18 +72,13 @@ fn interruption(
     }))
 }
 
-/// What the records say the agent of a space works on now.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Current {
     pub state: Option<AgentState>,
-    /// The turn the agent is in, as its space counts them.
     pub turn: Option<i64>,
-    /// The canonical number of the thread the agent works for.
     pub thread: Option<ItemNumber>,
 }
 
-/// Refuse an interrupt for `expected` unless the agent of the space
-/// `space`, which works on `current`, still runs that turn for that thread.
 pub(super) fn ensure_expected(
     space: &SpaceName,
     expected: &ExpectedTurn,
@@ -113,7 +96,6 @@ pub(super) fn ensure_expected(
     ))
 }
 
-/// Refuse, naming each, when Shoal cannot interrupt one of `turns`.
 pub(super) fn refuse_any(turns: &[Turn]) -> Result<()> {
     let refusals: Vec<&str> = (turns.iter())
         .filter_map(|turn| turn.interruption.as_ref().err())

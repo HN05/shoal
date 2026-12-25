@@ -1,5 +1,3 @@
-//! The keys each tracked agent reads from its terminal, which are the user's
-//! interaction with it unless Shoal typed them.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -9,19 +7,14 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::time::UnixTime;
 
-/// How long after Shoal starts typing into an agent's terminal a key the
-/// agent reads is Shoal's: the access time a report gives is the second the
-/// read moved it to, which follows the typing at once. A read of Shoal's
-/// keys that left it unchanged reports nothing, so a later key is the
-/// user's.
+/// The access time a report gives is the second the read moved it to, which
+/// follows the typing at once. A read of Shoal's keys that left it unchanged
+/// reports nothing, so a later key is the user's.
 const TYPED_FOR: Duration = Duration::from_secs(2);
 
 impl Agents {
-    /// Record that the agent `execution` runs in the space `selector` names
-    /// read a key at `at`. The first read reported after Shoal started typing
-    /// is Shoal's when it came within [`TYPED_FOR`]; every other read is the
-    /// user's interaction. A report for an agent the daemon does not track
-    /// there changes nothing.
+    /// The first read reported after Shoal started typing is Shoal's when it
+    /// came within [`TYPED_FOR`]. Every other read is the user's interaction.
     pub async fn report_input(
         &self,
         daemon: &dyn Daemon,
@@ -45,8 +38,6 @@ impl Agents {
         }
     }
 
-    /// Record that Shoal types into the terminal of the agent `execution`
-    /// runs in the space `selector` names now.
     pub async fn report_typing(
         &self,
         daemon: &dyn Daemon,

@@ -1,5 +1,3 @@
-//! The running work the stop order reads, from what the daemon records now. A
-//! part that cannot be read is left out and logged, so the rest still stops.
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_schedule::stopping::{
     Running, RunningAgent, RunningDemo, RunningJob, RunningRun, StopOrder,
@@ -12,8 +10,6 @@ use crate::log;
 use crate::turns::Turn;
 
 impl Agents {
-    /// The running work in the order it stops, its agents idle or working
-    /// as `turns` say.
     pub async fn stop_order(
         &self,
         daemon: &dyn Daemon,
@@ -30,7 +26,6 @@ impl Agents {
         self.order_stops(daemon, running).await
     }
 
-    /// The claimed CI jobs whose runner's execution runs.
     async fn running_jobs(&self, daemon: &dyn Daemon) -> Vec<RunningJob> {
         daemon.jobs().running_jobs().await.unwrap_or_else(|error| {
             log!("CI jobs unavailable to the stop order: {error:#}");
@@ -38,7 +33,6 @@ impl Agents {
         })
     }
 
-    /// The admitted commands and seed builds protection may stop.
     fn running_runs(&self) -> Vec<RunningRun> {
         (self.agent_queue.running_measured().into_iter())
             .map(|run| RunningRun {
@@ -61,8 +55,6 @@ impl Agents {
             })
     }
 
-    /// The connected agents nothing is stopping, a workspace's or a chat's,
-    /// with their memory; without the modes every agent counts as heavy.
     async fn stoppable_agents(
         &self,
         daemon: &dyn Daemon,
@@ -98,9 +90,6 @@ impl Agents {
         running
     }
 
-    /// The spaces of the agents the daemon records but cannot reach, such
-    /// as one whose wrapper has yet to reconnect after a daemon restart,
-    /// short of those protection stopped; without the records none.
     async fn unreachable_agent_spaces(&self) -> HashSet<SpaceId> {
         let state = self.store.state();
         let stopped = crate::control::stops::all(&state);
@@ -124,8 +113,6 @@ impl Agents {
             .collect()
     }
 
-    /// The parent of each space that has one; without them every agent
-    /// counts as a leaf.
     async fn space_parents(&self) -> HashMap<SpaceId, SpaceId> {
         let records = self.records.clone();
         (self
@@ -139,8 +126,6 @@ impl Agents {
     }
 }
 
-/// What the agent of `space` holds itself, without the space's commands,
-/// at the space's latest usage sample.
 pub fn agent_memory(daemon: &dyn Daemon, space: &SpaceId) -> Option<u64> {
     let usage = daemon.spaces().workspace_usage(space)?;
     Some(usage.agent_memory_bytes())

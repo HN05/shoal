@@ -8,8 +8,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Two workspaces, the first with a tracked agent, and the execution that
-/// agent runs in.
 async fn agent(fixture: &Arc<Fixture>) -> (Workspace, Workspace, ExecutionId) {
     let workspace = fixture.workspace("agent").await;
     let other = fixture.workspace("other").await;
@@ -83,7 +81,6 @@ async fn only_the_first_key_read_after_shoal_types_is_shoals() {
         .unwrap();
     assert_eq!(interacted_at(&fixture, &workspace).await, None);
 
-    // The user types right after it.
     let user = typed + Duration::from_secs(1);
     fixture
         .agents
