@@ -567,6 +567,7 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.read("s3")` | `shoal.rpc.spaces.read(["s3"])` |
 | `shoal.unread("s3")` | `shoal.rpc.spaces.unread(["s3"])` |
 | `shoal.checkpoint(name="kept")` | `shoal.rpc.checkpoints.take(name="kept")` |
+| `shoal.caffeinate("work", for_="2h")` | `shoal.rpc.machines.caffeinate("work", until=int(time.time()) + 7200)` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

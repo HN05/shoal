@@ -40,6 +40,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/branches/delete_merged",
         ],
     ),
+    (&["caffeinate"], &["shoal/machines/caffeinate"]),
     (&["checkpoint"], &["shoal/checkpoints/take"]),
     (&["ci", "approve"], &["shoal/ci/approve"]),
     (
@@ -113,6 +114,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["network", "revoke"],
         &["shoal/network/revoke", "shoal/network/revoke_all_devices"],
     ),
+    (&["pause"], &["shoal/machines/pause"]),
     (&["pr", "close"], &["shoal/items/close"]),
     (&["pr", "edit"], &["shoal/items/edit"]),
     (&["pr", "ls"], &["shoal/items/list"]),
@@ -194,6 +196,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["trigger", "resume"], &["shoal/triggers/resume"]),
     (&["trigger", "run"], &["shoal/triggers/run"]),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
+    (&["unpause"], &["shoal/machines/unpause"]),
     (&["unread"], &["shoal/spaces/unread"]),
 ];
 
