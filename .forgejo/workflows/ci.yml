@@ -1,7 +1,7 @@
 # docs/ci.md describes these jobs. release.py names the rust, scripts,
-# musl-tests and macos statuses, the tested job the rust, scripts, musl-tests
-# and spec ones, and the undraft job the rust and gate ones: keep them in step
-# with the job names.
+# musl-tests and macos statuses, the tested job and .shoal.toml's
+# [merge.queue] checks the rust, scripts, musl-tests and spec ones, and the
+# undraft job the rust and gate ones: keep them in step with the job names.
 #
 # Leaving Forgejo's draft state is a title edit, whose payload carries no
 # previous title. The undraft job runs the checks on an edit only when the

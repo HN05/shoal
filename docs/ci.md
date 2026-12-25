@@ -75,6 +75,21 @@ check itself simulates every other spec with 2,000. The nightly run, a
 dispatch of `ci.yml` and `python3 scripts/check_specs.py` simulate every spec
 in full.
 
+## The merge queue
+
+PRs land through the merge queue that [.shoal.toml](../.shoal.toml) turns
+on. The owner queues a PR with `shoal merge`, which labels it `merge`. A
+candidate lands once its rust, scripts, musl-tests and spec (quint) statuses
+pass, as `[merge.queue] checks` names them. No agent watches main's runs:
+macos and the [nightly workflows](#other-workflows) open issues for the
+failures they find.
+
+The queue reads `checks` from main, so a candidate that renames a gating
+check posts a status the queue never sees, and waits forever. Land such a
+rename, with its change to `checks`, through the forge's merge button.
+[test_merge_queue_checks.py](../scripts/test_merge_queue_checks.py) keeps
+the names in step.
+
 ## Shoal runners
 
 Enable [the runner](reference/ci.md#runner) on trusted Linux or macOS hosts.

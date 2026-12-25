@@ -18,11 +18,22 @@ generate = ["cargo", "run", "--quiet", "--package", "shoal-generate", "--"]
 [setup]
 presets = ["cargo"]
 
-[pr]
-watch_merge_runs = true
-
 [ci]
 cancel_on_conflict = true
+
+[merge]
+method = "rebase"
+
+# PRs land through the queue (docs/ci.md#the-merge-queue). ci.yml's tested
+# job names the same checks, and skips them on main where they passed.
+[merge.queue]
+enabled = true
+checks = [
+  "ci / rust (fmt, clippy, test) (push)",
+  "ci / scripts (checks, script tests) (push)",
+  "ci / musl-tests (ownership, allocators) (push)",
+  "ci / spec (quint) (push)",
+]
 
 [review]
 unit = "commit"

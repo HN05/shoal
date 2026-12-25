@@ -147,8 +147,8 @@ resolved. Use the [PR template](.forgejo/pull_request_template.md), one
 `Closes #n` line per fix and only classification labels at opening.
 
 Watch reviews, conflicts and CI. Run `shoal ready` once CI and `shoal/review`
-pass on the current head. Leave merging to the user. Wait for the merge commit's
-`ci.yml` on main to pass before running `shoal done`.
+pass on the current head. Leave merging to the user, who queues the PR for the
+[merge queue](docs/ci.md#the-merge-queue). Run `shoal done` once it merges.
 
 ### Terminal recordings
 
@@ -171,9 +171,9 @@ For unrelated work, run
 `shoal progress --add-blocker <issue> --reason "main is broken"`.
 Rebase and rerun when the issue closes.
 
-If your merge fails on main, link the shared issue with
-`shoal link i<n> assigned` and open a fix PR. Wait for the issue to close
-before marking work done. Close redundant fix PRs.
+When your PR leaves the merge queue unmerged, its comment says why. Rebase
+on a conflict, fix a failed check or treat an unrelated failure as above,
+then run `shoal ready` again.
 
 ## Coordinating
 
