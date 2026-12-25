@@ -1,4 +1,3 @@
-//! Events of a connected execution that does not wait for its restore.
 use super::*;
 use crate::control::ProtectionExt as _;
 use crate::saved_agents::pauses::Halt;
@@ -49,7 +48,6 @@ fn a_protection_stop_restores_the_agent_while_the_policy_recovers() {
         ),
         "{decision:?}"
     );
-    // An update waits for the restore.
     assert!(
         matches!(decision.steps[0], Step::Hold(Hold::TryTake)),
         "{decision:?}"
@@ -216,8 +214,8 @@ fn a_stop_that_keeps_the_place_tells_the_wrapper_whether_it_saves_or_not() {
     );
 }
 
-/// #4702: the wrapper's command had exited, so it ignored the stop and
-/// saved nothing for it.
+/// #4702: the wrapper's command had exited, so it ignored the stop and saved
+/// nothing for it.
 #[test]
 fn an_exit_that_crosses_a_saving_stop_is_the_agents_own() {
     let decision = on(stopping(AskedStop::Saving, false), &records(), exit(0));
@@ -271,7 +269,6 @@ fn a_reattached_exit_is_a_stop_no_request_records_once_the_agent_was_saved_for_i
         let decision = on(at(Phase::Running { prior: reattached }), &unpaused, exit(0));
         assert!(!stopped(&decision), "{decision:?}");
     }
-    // A wrapper this daemon started saves its agent only on this connection.
     let decision = on(at(Phase::Running { prior: None }), &saved, exit(0));
     assert!(!stopped(&decision), "{decision:?}");
 }
@@ -366,7 +363,6 @@ fn a_refused_request_stops_the_command_for_its_refusal() {
             error: "the space went".into()
         })
     );
-    // Its exit is then the refusal's.
     let decision = on(decision.connection, &records(), exit(1));
     assert!(stopped(&decision), "{decision:?}");
 }
@@ -532,8 +528,6 @@ fn an_unsaved_agent_ends_the_connection() {
     assert_eq!(decision.end, Some(End::Failed("disk full".into())));
 }
 
-/// The previous daemon recorded the pause as it saved the agent, so the
-/// space's log keeps one stop, with the cause that daemon sent.
 #[test]
 fn a_wrapper_that_reattached_waiting_continues_its_wait_without_recording_or_saving_again() {
     let connection = Connection::reattached(None, true, true);
@@ -548,8 +542,6 @@ fn a_wrapper_that_reattached_waiting_continues_its_wait_without_recording_or_sav
     );
 }
 
-/// The previous daemon went before it heard the pause its stop saved, so
-/// the reattached wrapper's connection records it, without saving again.
 #[test]
 fn a_wrapper_that_reattached_waiting_records_the_pause_the_previous_daemon_did_not_hear() {
     let connection = Connection::reattached(None, true, true);

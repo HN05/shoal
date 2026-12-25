@@ -18,7 +18,6 @@ fn shoals_own_git_operations_run_as_the_daemon() {
 #[test]
 fn an_agent_runs_above_its_work() {
     assert_eq!(tier(ExecutionKind::Command, true, false), Tier::Agent);
-    // A CI job, a demo or a `shoal run` command.
     assert_eq!(tier(ExecutionKind::Command, false, false), Tier::Work);
     assert_eq!(tier(ExecutionKind::Setup, false, false), Tier::Work);
 }

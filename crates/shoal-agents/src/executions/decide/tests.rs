@@ -11,8 +11,6 @@ mod properties;
 mod renumbering;
 mod waiting;
 
-/// An agent's wrapper of this release, which reattaches and restores its
-/// agent.
 fn agent() -> Execution {
     Execution {
         kind: ExecutionKind::Command,
@@ -23,8 +21,6 @@ fn agent() -> Execution {
     }
 }
 
-/// What a tracked agent's records hold without any stop, under a policy
-/// that recovers what load stopped.
 fn records() -> Records {
     Records {
         tracked: Some(None),
@@ -33,7 +29,6 @@ fn records() -> Records {
     }
 }
 
-/// Records that hold `request`.
 fn stopped_for(request: StopRequest) -> Records {
     Records {
         stop: Some(request),
@@ -41,7 +36,6 @@ fn stopped_for(request: StopRequest) -> Records {
     }
 }
 
-/// Records that hold a memory protection stop.
 fn protected() -> Records {
     Records {
         protection: Some(memory()),
@@ -49,7 +43,6 @@ fn protected() -> Records {
     }
 }
 
-/// Records of a restart that begun.
 fn restarting() -> Records {
     Records {
         restart: Some(RestartState::Begun),
@@ -78,21 +71,16 @@ fn running() -> Connection {
     at(Phase::Running { prior: None })
 }
 
-/// A connection whose daemon resumed its agent, from the record it claimed
-/// when `restored_record`, before the restored child started.
 fn resumed(restored_record: bool) -> Connection {
     let mut connection = at(Phase::Starting);
     connection.ending.resuming = Some(Resuming { restored_record });
     connection
 }
 
-/// What `event` does to `connection` of an [`agent`] with `records`.
 fn on(connection: Connection, records: &Records, event: Event) -> Decision {
     decide(&agent(), connection, records, event)
 }
 
-/// The controls a decision sends, whether its loss ends the connection or
-/// not.
 fn sent(decision: &Decision) -> Vec<&Control> {
     (decision.steps.iter())
         .filter_map(|step| match step {
@@ -102,7 +90,6 @@ fn sent(decision: &Decision) -> Vec<&Control> {
         .collect()
 }
 
-/// The single control a decision sends.
 fn only_sent(decision: &Decision) -> &Control {
     match sent(decision)[..] {
         [control] => control,
@@ -118,8 +105,6 @@ fn exit(code: i32) -> Event {
     }
 }
 
-/// Whether a decision ends the connection with the wrapper's exit as a
-/// stop's.
 fn stopped(decision: &Decision) -> bool {
     match &decision.end {
         Some(End::Finished { stopped, .. }) => *stopped,
@@ -133,12 +118,10 @@ fn a_run_restored_after_a_pause_reports_its_own_memory_alone() {
         oom_kills: 2,
         peak: 1 << 30,
     });
-    // A pause's report stays for an end that reports nothing more.
     let mut paused = ReportedMemory::default();
     paused.paused(killed);
     paused.finished(None);
     assert_eq!(paused.last(), killed);
-    // A restored run's end reports its own, here none, not the pause's.
     let mut restored = ReportedMemory::default();
     restored.paused(killed);
     restored.started();
@@ -170,7 +153,6 @@ fn a_reattached_wrapper_carries_the_stop_the_previous_daemon_asked() {
     assert_eq!(stopped.phase, Phase::Running { prior });
     assert_eq!(stopped.ending.stop_cause, Some(EndCause::UserStop));
 
-    // A removal saves the session of an agent alone.
     let removal = StopRequest::requested(EndCause::UserStop, Save::RemovedAgents);
     let command = Connection::reattached(Some(removal), false, false);
     let prior = Some(AskedStop::NotSaving);
@@ -186,10 +168,8 @@ fn a_failed_resume_is_one_whose_restored_child_never_started() {
 #[test]
 fn a_saving_stop_ends_the_agent_only_once_it_was_saved() {
     assert!(ends_for_stop(AskedStop::Saving, true));
-    // The command had already exited, so the wrapper ignored the stop.
     assert!(!ends_for_stop(AskedStop::Saving, false));
     assert!(ends_for_stop(AskedStop::NotSaving, false));
-    // The wrapper paused as its own session ended.
     assert!(ends_for_stop(AskedStop::None, true));
     assert!(!ends_for_stop(AskedStop::None, false));
 }

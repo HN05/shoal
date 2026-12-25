@@ -6,9 +6,8 @@ use super::*;
 
 mod stopping;
 
-/// A process waiting in a group of its own, marked as `execution`'s when
-/// given. It runs this test binary, whose environment the scan can read where
-/// a system binary's may be hidden.
+/// Runs this test binary, whose environment the scan can read where a system
+/// binary's may be hidden.
 fn background_process(execution: Option<&str>) -> tokio::process::Child {
     let mut command = shoal_core::test_support::marked_child();
     command.env_clear().env("SHOAL_TEST_PROCESS", "1");
@@ -18,8 +17,6 @@ fn background_process(execution: Option<&str>) -> tokio::process::Child {
     shoal_core::test_support::spawn_marked_child(command.process_group(0))
 }
 
-/// The reattachment of the execution `started`, whose wrapper is this
-/// process, naming that process as its child.
 fn reattach(started: &StartedExecution, wrapper: &process::Identity) -> Reattach {
     Reattach {
         narrowing: Default::default(),
@@ -40,8 +37,6 @@ fn reattach(started: &StartedExecution, wrapper: &process::Identity) -> Reattach
     }
 }
 
-/// A demo's wrapper between runs names its exited child, which the daemon
-/// may already have forgotten when it went away before answering.
 #[tokio::test]
 async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
     let fixture = Fixture::new().await;
@@ -62,7 +57,6 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
     let request = reattach(&started, &wrapper);
     drop(started);
     fixture.agents.detach_execution(&*fixture.daemon, &id).await;
-    // The daemon released the exited child, then went away before answering.
     let forget = id.clone();
     (fixture.agents.store)
         .write(move |db| {
@@ -94,7 +88,6 @@ async fn setup_executions_cannot_reattach() {
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("execution").await;
-    // Copying ignored files is a setup of its own.
     let configured = "setup.copy_ignored = true\n";
     fixture.configure_repository(workspace.repository_id(), configured);
     let wrapper = process::capture(std::process::id()).unwrap().unwrap();
@@ -123,8 +116,6 @@ async fn setup_executions_cannot_reattach() {
     );
 }
 
-/// The turn the record of an idle agent keeps once its exit stops a
-/// command it started, which runs `background` work of its own.
 async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
     let fixture = Fixture::new().await;
     let daemon = &*fixture.daemon;
@@ -145,8 +136,6 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
         .set_agent_state(daemon, &selector, AgentState::Idle, Some(id.clone()), None)
         .await
         .unwrap();
-    // A signal stop saved the agent, which leaves a background command
-    // it started running in a process group of its own.
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     (fixture
         .agents
@@ -155,7 +144,6 @@ async fn turn_kept_after_exit(background: bool) -> Option<AgentState> {
     .unwrap();
     let mut command = background_process(background.then_some(id.as_str()));
 
-    // The agent's exit stops that command before the execution ends.
     fixture.agents.stop_exited_processes(daemon, &id).await;
     command.kill().await.unwrap();
     command.wait().await.unwrap();
@@ -192,10 +180,8 @@ async fn setup_releases_git_gate_after_registration_and_on_preparation_failure()
             Caller::root(),
         )
     };
-    // Nothing is set up, so its preparation fails.
     assert!(begin().await.is_err());
     assert!(gate.try_lock().is_ok());
-    // Copying ignored files is a setup of its own.
     let configured = "setup.copy_ignored = true\n";
     fixture.configure_repository(workspace.repository_id(), configured);
     let started = begin().await.unwrap();
@@ -237,9 +223,6 @@ async fn a_forgotten_execution_tells_the_demos_it_ends() {
     assert_eq!(ended, [execution]);
 }
 
-/// An agent tracked in its execution wakes what watches this machine's
-/// agents, such as the hub's measurement of its capacity; registering the
-/// execution alone does not.
 #[tokio::test]
 async fn a_tracked_agent_wakes_what_watches_agents() {
     let fixture = Fixture::new().await;

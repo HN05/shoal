@@ -1,4 +1,3 @@
-//! Persist verified execution completion and setup readiness in one transaction.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -24,9 +23,8 @@ pub struct Completed {
 }
 
 impl Agents {
-    /// Record that the connected execution `id` reached `step` of its
-    /// reported exit. A failure is logged, and the completion goes on: the
-    /// step only says how far it got.
+    /// A failure is only logged, and the completion goes on: the step only says
+    /// how far it got.
     pub async fn record_completion_step(&self, id: &ExecutionId, step: ExecutionState) {
         let record_id = id.to_owned();
         let recorded = (self.store)
@@ -37,9 +35,6 @@ impl Agents {
         }
     }
 
-    /// Record the end of execution `id` of `kind`, which exited with
-    /// `exit_code`, verified unless `issue` names what keeps its processes
-    /// from being proven stopped.
     pub async fn record_execution_completion(
         &self,
         id: &ExecutionId,
@@ -55,8 +50,6 @@ impl Agents {
             .await
     }
 
-    /// The end of execution `id` of `kind`, which exited with `exit_code`,
-    /// for [`record_completion`] to record.
     pub fn execution_end(
         &self,
         id: &ExecutionId,
@@ -73,11 +66,9 @@ impl Agents {
         }
     }
 
-    /// Forget execution `id` of `kind`, whose wrapper never received its
-    /// plan, so its command never ran. A setup leaves its preparing workspace
-    /// failed with that, rather than with a setup failure. When the store
-    /// refuses that, the execution still loses its connection and the agent
-    /// it tracks, and its record waits for the next daemon to reconcile it.
+    /// A setup leaves its preparing workspace failed as not started, rather than
+    /// with a setup failure. When the store refuses the end, the record waits
+    /// for the next daemon to reconcile it.
     pub async fn cancel_execution(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -152,21 +143,16 @@ fn delete_execution(
     Ok(effects)
 }
 
-/// The end of an execution, as its completion records it.
 pub struct ExecutionEnd {
     id: ExecutionId,
     kind: ExecutionKind,
     exit_code: Option<i32>,
-    /// What keeps its processes from being proven stopped, if anything does.
     issue: Option<String>,
-    /// The session hosts whose demo sessions its demo may have opened.
     hosts: Vec<shoal_terminal::sessions::HostName>,
 }
 
-/// Record `end`: a verified end forgets the execution, with the demo it ran
-/// and the requests its chat's user decided, and an unverified one keeps it
-/// as unknown. The turn its agent reported last goes into the recovery
-/// record its stop saved first.
+/// An unverified end keeps the execution as unknown. The turn its agent
+/// reported last goes into the recovery record its stop saved first.
 pub fn record_completion(
     tx: &Write<'_>,
     (records, failures): (&dyn Records, &Failures),
@@ -211,8 +197,7 @@ pub fn record_completion(
     })
 }
 
-/// Persist setup readiness and its diagnostic only for the preparing worktree
-/// this execution runs in; verification failure never readies it.
+/// Verification failure never readies the worktree.
 fn record_setup_result(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -236,7 +221,6 @@ fn record_setup_result(
     }
 }
 
-/// Fail the preparing worktree of setup execution `id`, which never ran.
 fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &ExecutionId) -> Result<()> {
     match execution_worktree(&tx.state(), id) {
         Some(worktree) => records
@@ -246,7 +230,6 @@ fn record_setup_not_started(tx: &Write<'_>, records: &dyn Records, id: &Executio
     }
 }
 
-/// The worktree execution `id` runs in, while it is recorded.
 fn execution_worktree(state: &State, id: &ExecutionId) -> Option<WorktreeId> {
     shoal_store::executions::get(state, id)?
         .details
@@ -254,13 +237,10 @@ fn execution_worktree(state: &State, id: &ExecutionId) -> Option<WorktreeId> {
         .clone()
 }
 
-/// Why a workspace whose setup never ran is failed.
 const SETUP_NOT_STARTED: &str =
     "setup did not start: its wrapper left before the daemon registered it; retry with shoal setup";
 
-/// Release the requests the space of execution `id` decides when the user
-/// attends that space, a chat, and the execution ran its agent: without
-/// it no one is there to decide them.
+/// Without the chat's one agent no one is there to decide its requests.
 fn release_attended_decisions(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -274,8 +254,6 @@ fn release_attended_decisions(
     }
 }
 
-/// Record the end of agent execution `id` for its space, returning the
-/// space; none for another execution.
 fn record_agent_end(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -288,7 +266,6 @@ fn record_agent_end(
     Ok(space)
 }
 
-/// The space whose agent execution `id` runs; none for another execution.
 pub fn agent_execution_space(state: &State, id: &ExecutionId) -> Result<Option<SpaceId>> {
     let execution = shoal_store::find_execution(state, id)?;
     Ok(execution
@@ -296,11 +273,8 @@ pub fn agent_execution_space(state: &State, id: &ExecutionId) -> Result<Option<S
         .map(|execution| execution.space_id))
 }
 
-/// Retain unverified executions for recovery; only verified completion deletes
-/// the record, together with any demo it owns and the claim its restore
-/// held, and a restart under way that no new wrapper continues. An unverified
-/// end keeps the restart for the wrapper that reattaches. It wakes the
-/// reconciliation of stopped agents, and an agent's end what watches agents.
+/// An unverified end keeps the record for recovery, and its restart for the
+/// wrapper that reattaches.
 fn record_execution_end(
     tx: &Write<'_>,
     id: &ExecutionId,

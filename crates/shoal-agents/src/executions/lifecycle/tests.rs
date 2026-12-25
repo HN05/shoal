@@ -2,12 +2,10 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 
 use super::*;
 
-/// Record execution `id` in `state`.
 fn recorded(db: &Write<'_>, id: &str, state: ExecutionState) {
     seeds::bare_execution(db, id, &"space".into(), state).unwrap();
 }
 
-/// The state execution `id` holds; none once it is forgotten.
 fn state(db: &Write<'_>, id: &str) -> Option<ExecutionState> {
     records::state(&db.state(), &id.into())
 }

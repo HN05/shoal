@@ -6,8 +6,6 @@ fn number(n: u32) -> SpaceNumber {
     SpaceNumber::new(n)
 }
 
-/// A control the wrapper prints a line after, followed by a step that
-/// sends none.
 fn answer() -> Vec<Step> {
     vec![Step::Log("saved".into()), Step::Send(Control::CommandKept)]
 }
@@ -37,7 +35,6 @@ fn a_wrapper_that_reads_no_renumbering_hears_none() {
     assert_eq!(steps.len(), 2, "{steps:?}");
 }
 
-/// A step for each of `sends`, which sends a control where it is true.
 fn steps_of(sends: &[bool]) -> Vec<Step> {
     (sends.iter())
         .map(|sends| match sends {
@@ -54,8 +51,6 @@ fn numbers() -> impl Strategy<Value = SpaceNumber> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Every control the wrapper receives follows the space's current
-    /// number, which it hears at most once, and the steps keep their order.
     #[test]
     fn every_control_follows_the_current_number(
         known in numbers(),

@@ -1,5 +1,3 @@
-//! What an event does to a connected execution that does not wait for its
-//! agent's restore.
 use shoal_protocol::executions::Restorer;
 
 use super::connection::{Connection, Execution, Phase, Stop};
@@ -97,8 +95,8 @@ pub(super) fn decide(
     }
 }
 
-/// Stop a running execution as its records ask; an execution that stops
-/// already, or has not started, hears the stop once it runs.
+/// An execution that stops already, or has not started, hears the stop once it
+/// runs.
 fn stop(execution: &Execution, connection: Connection, records: &Records) -> Decision {
     let Phase::Running { prior } = connection.phase else {
         return Decision::stay(connection);
@@ -133,8 +131,6 @@ fn stop(execution: &Execution, connection: Connection, records: &Records) -> Dec
     }
 }
 
-/// Acknowledge the child the wrapper started, which a resume of the agent
-/// here restores.
 fn started(connection: Connection, child: StartedChild) -> Decision {
     let Connection { phase, mut ending } = connection;
     ending.started = true;
@@ -157,11 +153,10 @@ fn started(connection: Connection, child: StartedChild) -> Decision {
     })
 }
 
-/// Record the wrapper's pause and save its agent, unless the wrapper
-/// reattached after the previous daemon saved it, which leaves to record
-/// only a pause that daemon had not heard, its `earlier` pause. A wrapper
-/// whose own session ended pauses unasked, which stops the agent as a
-/// requested pause does.
+/// A wrapper that reattached after the previous daemon saved its agent leaves
+/// to record only a pause that daemon had not heard, its `earlier` pause. One
+/// whose own session ended pauses unasked, which stops the agent as a requested
+/// pause does.
 fn paused(
     execution: &Execution,
     connection: Connection,
@@ -207,8 +202,6 @@ fn paused(
     after_pause(execution, pausing, records, recovering)
 }
 
-/// Wait for the paused agent's restore when the wrapper restores it, or
-/// else let it finish once a protection stop's survivors stopped.
 fn after_pause(
     execution: &Execution,
     mut paused: Decision,
@@ -225,7 +218,6 @@ fn after_pause(
     }
 }
 
-/// Refuse the wrapper's request for `error`, which stops its command.
 fn refuse(connection: Connection, error: String) -> Decision {
     let (control, cause) = stops::refusal(error);
     let mut ending = connection.ending;
@@ -239,10 +231,9 @@ fn refuse(connection: Connection, error: String) -> Decision {
     Decision::stay(Connection { phase, ending }).send(control)
 }
 
-/// Whether the wrapper's exit in `phase` ends its agent for a stop, as
-/// [`ends_for_stop`] says: the wrapper saved its agent here once it paused,
-/// and a reattached wrapper's once its records show the agent saved as
-/// stopped, for whichever stop reached it.
+/// The wrapper saved its agent here once it paused, and a reattached wrapper's
+/// once its records show the agent saved as stopped, for whichever stop reached
+/// it.
 fn ends_for_a_stop(phase: &Phase, records: &Records) -> bool {
     let (asked, prior, saved_here) = match phase {
         Phase::Saving | Phase::Paused | Phase::Waiting(_) => (AskedStop::None, false, true),

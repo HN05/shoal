@@ -1,5 +1,3 @@
-//! Registering and tracking executions. Terminal I/O stays in the execution
-//! wrapper.
 pub mod completion;
 pub mod decide;
 pub mod homes;
@@ -67,8 +65,6 @@ pub mod stop_requests;
 pub use completion::agent_execution_space;
 pub use reservation::Reserved;
 
-/// The worktree an execution runs in, with its lifecycle generation when the
-/// start first looked at it.
 #[derive(Clone, Debug)]
 pub struct FirstLook {
     pub worktree: WorktreeId,
@@ -79,29 +75,20 @@ pub use state::{Connections, Executions};
 pub use stopping::StopPolicy;
 pub use stopping::{Save, SpaceStop, StopRequest, UnprovenStop};
 
-/// A restored connection for a wrapper whose command kept running.
 #[derive(Debug)]
 pub struct ReattachedExecution {
     pub space: Space,
     pub stop: watch::Receiver<bool>,
-    /// The stop the previous daemon asked of it, which its connection
-    /// resumes.
     pub stopping: Option<StopRequest>,
-    /// What the previous daemon kept of the pause of a wrapper that waits
-    /// to restore its agent.
     pub waiting: Option<decide::EarlierPause>,
 }
 
-/// Why a reattaching wrapper gets no connection. A refusal is made
-/// explicitly; an error that `?` converts leaves the reattachment
-/// undecided.
+/// An error that `?` converts leaves the reattachment undecided.
 #[derive(Debug)]
 pub enum ReattachFailure {
-    /// The request names no execution of that wrapper: its record, scope
-    /// token or identities do not match. The wrapper stops its command.
+    /// The wrapper stops its command.
     Refused(anyhow::Error),
-    /// The daemon could not decide, as when its store refuses a write. The
-    /// wrapper keeps its command and tries again.
+    /// The wrapper keeps its command and tries again.
     Undecided(anyhow::Error),
 }
 
@@ -117,7 +104,6 @@ impl ReattachFailure {
     }
 }
 
-/// Refuse the reattachment for `reason` unless `check` holds.
 pub fn refuse_unless(check: bool, reason: &'static str) -> Result<(), ReattachFailure> {
     match check {
         true => Ok(()),
@@ -125,14 +111,10 @@ pub fn refuse_unless(check: bool, reason: &'static str) -> Result<(), ReattachFa
     }
 }
 
-/// What a reattaching wrapper's execution record gives its connection.
 struct Reattachment {
     space: SpaceId,
-    /// The agent execution whose process tree registered it.
     agent_execution: Option<ExecutionId>,
     narrowing: crate::config::permissions::PermissionsConfig,
-    /// The phase it is in again: stopping when the previous daemon asked it
-    /// to stop.
     phase: ExecutionState,
 }
 
@@ -140,33 +122,21 @@ struct Reattachment {
 #[derive(Debug)]
 pub struct StartedExecution {
     pub plan: ExecutionPlan,
-    /// The space it runs in, as the registration read it.
     pub space: Space,
     pub stop: watch::Receiver<bool>,
     pub _git_guard: Option<Gate>,
 }
 
-/// What a wrapper asks of its execution besides its kind.
 #[derive(Default)]
 pub struct ExecutionRequest {
-    /// The demo the command runs.
     pub demo: Option<Launch>,
-    /// Where it runs in a terminal host.
     pub place: Option<ExecutionPlace>,
-    /// How a merge runs.
     pub merge: Option<crate::model::MergeOptions>,
-    /// Whether it runs a tracked agent, as a chat's one execution does.
     pub agent: bool,
-    /// Whether it runs a CI job the daemon's runner claimed, as the
-    /// runner's wrapper says.
     pub job: bool,
-    /// Whether it pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
-    /// Whether its wrapper stops instead of reattaching when the daemon
-    /// exits.
     pub stops_with_daemon: bool,
     pub shoal_run: bool,
-    /// What holds the exclusive caches its command named.
     pub cache_claim: Option<CacheClaimId>,
     pub worktree: Option<WorktreeId>,
 }
@@ -182,20 +152,16 @@ struct PreparedExecution {
     resources: Option<ResourceClaim>,
 }
 
-/// The record a new execution persists at registration.
 #[derive(Clone)]
 struct ExecutionRecord {
     id: ExecutionId,
     kind: ExecutionKind,
-    /// Whether it runs a tracked agent.
     agent: bool,
     parent_execution: Option<ExecutionId>,
-    /// The agent execution whose process tree registers it.
     agent_execution: Option<ExecutionId>,
     wrapper: Option<Identity>,
     demo: Option<Launch>,
     place: Option<ExecutionPlace>,
-    /// Its wrapper stops instead of reattaching when the daemon exits.
     stops_with_daemon: bool,
     shoal_run: bool,
     cache_claim: Option<CacheClaimId>,
@@ -203,24 +169,19 @@ struct ExecutionRecord {
 }
 
 impl ExecutionRecord {
-    /// Whether its start waits out a lifecycle operation that passes. A
-    /// tracked agent's does not: its registration holds the agent queue's
+    /// A tracked agent's does not: its registration holds the agent queue's
     /// admission, which a stop of its workspace needs.
     fn waits_out_reservations(&self) -> bool {
         self.kind != ExecutionKind::Setup && !self.agent
     }
 }
 
-/// The directories a space's processes use: a workspace's repository's
-/// caches and the space's temporary directory.
 pub struct ProcessDirectories {
     caches: CacheDirectories,
     tmp_dir: Option<PathBuf>,
 }
 
 impl ProcessDirectories {
-    /// The directories of `workspace`'s processes, its private copies of
-    /// the copy caches and those of `claim` among them, created when missing.
     fn prepare(
         repository: &Repository,
         (caches, claim): (&BTreeMap<String, Cache>, Option<&Claim>),
@@ -233,9 +194,6 @@ impl ProcessDirectories {
         })
     }
 
-    /// The directories of a chat's processes: its repository's shared
-    /// caches, created when missing, none without one, and `tmp_dir`. A
-    /// chat has no worktree to keep private copies for.
     fn of_chat(
         repository: Option<&Repository>,
         caches: (&BTreeMap<String, Cache>, Option<&Claim>),
@@ -270,9 +228,8 @@ struct RegisteredExecution {
     stop: watch::Receiver<bool>,
 }
 
-/// Operations on the client type [`ExecutionKind`] that only the daemon uses.
+/// Only the daemon uses these operations on the client type [`ExecutionKind`].
 pub trait ExecutionKindExt {
-    /// Apply the kind's lifecycle checks in the registration transaction.
     fn reserve(
         self,
         tx: &Write<'_>,
@@ -318,8 +275,6 @@ impl ExecutionKindExt for ExecutionKind {
 }
 
 impl Agents {
-    /// Register an execution and issue its scope token. The returned receiver
-    /// fires when the workspace asks its commands to stop.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn begin_execution(
         &self,
@@ -333,9 +288,6 @@ impl Agents {
             .await
     }
 
-    /// Register an execution and issue its scope token, recording the demo it
-    /// runs with it. The returned receiver fires when the workspace asks its
-    /// commands to stop.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn begin_execution_running(
         &self,
@@ -361,9 +313,6 @@ impl Agents {
         .await
     }
 
-    /// Register the execution of an agent in the space `selector` names, a
-    /// workspace's or a chat's, with its scope token, as its wrapper does
-    /// before it tracks the agent.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn begin_agent_execution(
         &self,
@@ -386,8 +335,6 @@ impl Agents {
         .await
     }
 
-    /// End every execution of the space `id` as exited, as their wrappers
-    /// report when they exit.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn end_executions(&self, daemon: &dyn Daemon, id: &SpaceId) {
         let executions: Vec<_> = (shoal_store::executions::of_space(&self.store.state(), id)
@@ -399,9 +346,8 @@ impl Agents {
         }
     }
 
-    /// End execution `id` as its wrapper does once its command exits: the
-    /// process group it recorded ends, then it reports the exit, which the
-    /// space's log records for an agent.
+    /// The process group the execution recorded ends before the exit is
+    /// reported.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn end_test_execution(&self, daemon: &dyn Daemon, id: ExecutionId) {
         use rustix::process::{Pid, Signal, kill_process_group};
@@ -435,10 +381,9 @@ impl Agents {
             .unwrap();
     }
 
-    /// Register an execution and issue its scope token, recording the demo it
-    /// runs, which takes over the lease its preset acquired, and the place it
-    /// runs at with it; a demo whose lease ended meanwhile is refused. The
-    /// returned receiver fires when the workspace asks its commands to stop.
+    /// The demo takes over the lease its preset acquired, and is refused when
+    /// that lease ended meanwhile. The returned receiver fires when the
+    /// workspace asks its commands to stop.
     pub async fn begin_execution_placed(
         &self,
         daemon: &dyn Daemon,
@@ -520,7 +465,6 @@ impl Agents {
                 ports: registered.ports,
                 environment: registered.environment,
                 merge,
-                // Only the runner the daemon launched, not a step's command.
                 reports_signals: job && daemon.jobs().runs_job(&space_id).await,
                 tier,
             },
@@ -530,10 +474,9 @@ impl Agents {
         })
     }
 
-    /// Give the demo `launch` of the execution `id` in the space `space` the
-    /// leases its preset took. When they ended since, as with the agent that
-    /// took them, its start fails with why, and the execution is forgotten:
-    /// its wrapper runs nothing before its registration answers.
+    /// The leases may have ended since the preset took them, as with the agent
+    /// that took them. The execution is then forgotten: its wrapper runs
+    /// nothing before its registration answers.
     async fn give_demo_its_leases(
         &self,
         daemon: &dyn Daemon,
@@ -556,11 +499,9 @@ impl Agents {
         Err(error)
     }
 
-    /// Prepare `record` in the space `selector` names and record it there,
-    /// waiting out a lifecycle operation that holds the workspace for a
-    /// while, such as an update an agent's start makes, and preparing it
-    /// again for the workspace that operation leaves, also when one came and
-    /// went while it registered.
+    /// Prepares again once an operation that held the workspace for a while
+    /// ends, such as an update an agent's start makes, also when one came and
+    /// went while the record registered.
     async fn register_unreserved(
         &self,
         daemon: &dyn Daemon,
@@ -595,9 +536,6 @@ impl Agents {
         }
     }
 
-    /// The worktree `record` runs in, with its lifecycle generation at the
-    /// start's first look, once no lifecycle operation that passes holds it
-    /// where `record` waits those out.
     async fn first_look(
         &self,
         daemon: &dyn Daemon,
@@ -615,8 +553,7 @@ impl Agents {
         })
     }
 
-    /// Wait until no lifecycle operation that passes holds the worktree,
-    /// while the daemon accepts registrations: its own stop holds
+    /// Waits only while the daemon accepts registrations: its own stop holds
     /// workspaces until the work it stops ends.
     pub(crate) async fn await_unreserved(
         &self,
@@ -631,11 +568,8 @@ impl Agents {
         }
     }
 
-    /// Whether a lifecycle operation that passes refused the registration
-    /// that failed with `error`: one its transaction found, one that holds
-    /// the worktree the start `looked` at now, or one that began and ended
-    /// after that look, any of which may have left the worktree unverifiable
-    /// meanwhile.
+    /// An operation that began and ended after the start `looked` may have
+    /// left the worktree unverifiable meanwhile.
     pub async fn reservation_refused(
         &self,
         daemon: &dyn Daemon,
@@ -656,8 +590,6 @@ impl Agents {
         lifecycles.reserved_since(worktree, Some(*generation)).await
     }
 
-    /// Record `record` as an execution of the space `space_id`, with what
-    /// its plan reads from the space.
     async fn register_execution(
         &self,
         daemon: &dyn Daemon,
@@ -696,9 +628,6 @@ impl Agents {
         })
     }
 
-    /// Reserve the execution's lifecycle, insert its running record and read
-    /// its scope token and what its plan takes from `home` in one
-    /// transaction, returning the space with that.
     async fn persist_execution(
         &self,
         record: ExecutionRecord,
@@ -767,7 +696,6 @@ impl Agents {
         kind: ExecutionKind,
         pre_setup: Option<&Path>,
     ) -> Result<()> {
-        // Only a workspace's setup has a pre-setup hook.
         let (Some(command), Some(workspace)) = (pre_setup, registered.space.to_workspace()) else {
             return Ok(());
         };
@@ -796,8 +724,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Prepare `record` in the space `selector` names, returning that space
-    /// with the start's first look at the worktree it runs in.
     async fn prepare_execution(
         &self,
         daemon: &dyn Daemon,
@@ -825,16 +751,11 @@ impl Agents {
                     .await?;
                 (workspace.id, Some(seen), preparation)
             }
-            // A chat runs only its agent, which its registration checks, with
-            // nothing to prepare.
             Err(chat) => (chat.id, None, PreparedExecution::default()),
         };
         Ok(preparation)
     }
 
-    /// The workspace `record` runs in: the worktree it names as the space
-    /// `selector` reaches it, else the space's own, or the space itself
-    /// when it is no workspace.
     async fn execution_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -856,8 +777,8 @@ impl Agents {
         spaces.prepared_workspace(&space, worktree).await.map(Ok)
     }
 
-    /// The space `selector` names. The user, whom no selector names as a
-    /// space, runs an execution only in a `worktree` they have access to.
+    /// The user, whom no selector names as a space, runs an execution only in a
+    /// `worktree` they have access to.
     pub(crate) async fn space_running(
         &self,
         daemon: &dyn Daemon,
@@ -915,11 +836,10 @@ impl Agents {
             .await
     }
 
-    /// Forget the exited child of an execution whose wrapper starts another,
-    /// once what it left running is proven stopped, as a paused agent's is,
-    /// and the space the next run starts in is still where it was recorded.
-    /// Unproven survivors keep the child's identity, so the next run cannot
-    /// register over the evidence.
+    /// What the exited child left running must be proven stopped, and the space
+    /// the next run starts in must still be where it was recorded. Unproven
+    /// survivors keep the child's identity, so the next run cannot register
+    /// over the evidence.
     pub async fn release_exited_child(
         &self,
         daemon: &dyn Daemon,
@@ -938,10 +858,10 @@ impl Agents {
         self.execution_home(daemon, space).await.map(drop)
     }
 
-    /// Close an execution. `exit_code` is `None` when the wrapper disconnected
-    /// without reporting; such executions stay recorded as unknown. Returns
-    /// whether the command's processes are verifiably gone. The reporting
-    /// wrapper remains alive until its completion acknowledgement.
+    /// `exit_code` is `None` when the wrapper disconnected without reporting;
+    /// such executions stay recorded as unknown. Returns whether the command's
+    /// processes are verifiably gone. The reporting wrapper remains alive until
+    /// its completion acknowledgement.
     pub async fn finish_execution(
         &self,
         daemon: &dyn Daemon,
@@ -956,10 +876,8 @@ impl Agents {
             .await
     }
 
-    /// What keeps the processes of execution `id`, which reported
-    /// `exit_code`, from being proven stopped, if anything does, decided
-    /// from `cleared`, where given: a scan taken since the command reported
-    /// its exit that found nothing of it left, and stopped nothing.
+    /// `cleared` is a scan taken since the command reported its exit that found
+    /// nothing of it left, and stopped nothing.
     pub async fn verify_execution_end(
         &self,
         daemon: &dyn Daemon,
@@ -977,14 +895,10 @@ impl Agents {
         self.execution_completion_issue(daemon, id, scan).await
     }
 
-    /// Scan for the processes of the execution `id`, which reported its exit.
     async fn completion_scan(&self, id: &ExecutionId) -> Result<Result<process::Scan>> {
-        // Daemon-side reservations can be registered without a wrapper while
-        // a command is prepared. There is no process ownership to reconcile
-        // in that state, and a whole-process scan on macOS can observe an
-        // unrelated process whose environment is disappearing. Skip that
-        // inventory until a wrapper, child, or process group has been
-        // recorded.
+        // Before a wrapper, child or process group is recorded there is no
+        // process ownership to reconcile, and a whole-process scan on macOS can
+        // observe an unrelated process whose environment is disappearing.
         let needs_scan =
             shoal_store::find_execution(&self.store.state(), id)?.is_none_or(|execution| {
                 execution.wrapper.is_some()
@@ -1011,9 +925,7 @@ impl Agents {
             .await
     }
 
-    /// Record the end of execution `id`, verified unless `issue` names what
-    /// keeps its processes from being proven stopped, and follow it up.
-    /// Returns whether it was verified.
+    /// Returns whether the end was verified.
     async fn complete_execution(
         &self,
         daemon: &dyn Daemon,
@@ -1030,9 +942,7 @@ impl Agents {
         Ok(complete)
     }
 
-    /// Before the end of execution `id` is recorded, release its leases
-    /// once its processes are proven stopped, so a demo that replaces it
-    /// waits for them.
+    /// A demo that replaces the execution waits for its leases.
     pub async fn prepare_completion(&self, daemon: &dyn Daemon, id: &ExecutionId, complete: bool) {
         if complete {
             daemon.leases().release_execution_leases(id).await;
@@ -1054,9 +964,8 @@ impl Agents {
             .await;
     }
 
-    /// Restore the connection of a wrapper that kept its command running while
-    /// the daemon was away. The record, the scope token issued at launch and
-    /// the wrapper and child identities must all match.
+    /// The record, the scope token issued at launch and the wrapper and child
+    /// identities must all match.
     pub async fn reattach_execution(
         &self,
         daemon: &dyn Daemon,
@@ -1092,7 +1001,6 @@ impl Agents {
             }
             Some(_) => Some(self.record_unheard_pause(daemon, &request.execution).await),
         };
-        // A stopped agent stays stopped until its restore.
         let stop = connections
             .connect(
                 &request.execution,
@@ -1167,9 +1075,7 @@ impl Agents {
         })
     }
 
-    /// Check a reattaching wrapper against its execution record and the scope
-    /// token issued at launch, then mark the execution connected again. The
-    /// caller holds the connections lock until it connects the wrapper, so
+    /// The caller holds the connections lock until it connects the wrapper, so
     /// no other wrapper connects in between.
     async fn authorize_reattachment(
         &self,
@@ -1181,8 +1087,8 @@ impl Agents {
             .await?
     }
 
-    /// A reattaching wrapper still runs its command, so a stop the previous
-    /// daemon saved but never delivered no longer describes the agent.
+    /// A stop the previous daemon saved but never delivered no longer describes
+    /// the agent, whose wrapper still runs its command.
     async fn discard_undelivered_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1207,10 +1113,8 @@ impl Agents {
         }
     }
 
-    /// A reattaching wrapper holds its agent paused, though the previous
-    /// daemon may have gone before it heard the pause: the record the stop
-    /// saved then shows the agent stopped, so no update waits for it, and
-    /// the connection records the pause the previous daemon did not.
+    /// The previous daemon may have gone before it heard the pause. Until the
+    /// record shows the agent stopped, an update waits for it.
     async fn record_unheard_pause(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -1230,17 +1134,13 @@ impl Agents {
         }
     }
 
-    /// Drop a wrapper's connection without recording completion, so its
-    /// execution awaits reattachment.
     pub async fn detach_execution(&self, daemon: &dyn crate::daemon::Daemon, id: &ExecutionId) {
         if self.executions.disconnect(id).await {
             self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
     }
 
-    /// Drop the connection of `id`, whose end the store did not record, and
-    /// leave its execution to reconciliation rather than to a wrapper that
-    /// may never report the end again.
+    /// The wrapper may never report the end again, so reconciliation takes it.
     pub async fn leave_unrecorded(&self, daemon: &dyn Daemon, id: &ExecutionId) {
         log!("the end of execution {id} was not recorded; reconciliation takes it over");
         let connections = self.executions.connections().await;
@@ -1277,19 +1177,16 @@ impl Agents {
         )
     }
 
-    /// The record of the execution `id`, while it exists.
     pub async fn execution(&self, id: &ExecutionId) -> Result<Option<Execution>> {
         let id = id.to_owned();
         shoal_store::find_execution(&self.store.state(), &id)
     }
 
-    /// The scope token the commands of the execution `id` act under.
     pub async fn execution_scope_token(&self, id: &ExecutionId) -> Result<ScopeToken> {
         let registration = registrations::get(&self.store.state(), id);
         (registration.scope_token).context("the execution has no scope token")
     }
 
-    /// Combine the process evidence of `execution` from `scan`.
     pub async fn inspect_execution(
         &self,
         daemon: &dyn Daemon,
@@ -1307,19 +1204,14 @@ impl Agents {
         Processes::inspect(execution, &directory, scan, &agents).await
     }
 
-    /// The wrappers of the executions that run agents, each of which owns
-    /// its agent wherever the process that started it runs.
     pub async fn agent_wrappers(&self) -> Result<Vec<process::Identity>> {
         Ok(shoal_store::agent_wrappers(&self.store.state()))
     }
 
-    /// What the agents of executions run now, which is theirs wherever the
-    /// process that started them runs.
     pub async fn agent_trees(&self) -> Result<process::AgentTrees> {
         process::AgentTrees::of(&self.agent_wrappers().await?).await
     }
 
-    /// Delete an execution record whose processes the caller proved stopped.
     pub async fn forget_execution(&self, daemon: &dyn Daemon, id: &ExecutionId) -> Result<()> {
         // A demo's viewer spawning meanwhile waits, then finds no record to
         // join and stops itself.
@@ -1335,8 +1227,6 @@ impl Agents {
     }
 }
 
-/// The executions, with their spaces, other than `own`, which a setup in
-/// their space leaves running, of the space `space` or of every space.
 pub fn other_executions(
     state: &State,
     space: Option<&SpaceId>,
@@ -1349,8 +1239,6 @@ pub fn other_executions(
         .collect()
 }
 
-/// The executions other than `own` that run in the worktree `worktree`,
-/// which a setup there leaves running.
 fn executions_in(
     state: &State,
     worktree: &WorktreeId,
@@ -1363,8 +1251,6 @@ fn executions_in(
         .collect()
 }
 
-/// Delete the executions of the space `id`, and the queue entries that
-/// restore or opened them, as its kind changes under it.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     for execution in shoal_store::executions(&tx.state(), id)? {
         lifecycle::forget(tx, &execution.id, None)?;
@@ -1376,7 +1262,6 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Delete the executions of the space `id` that run no agent.
 pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     let commands = shoal_store::executions(&tx.state(), id)?.into_iter();
     for command in commands.filter(|execution| execution.agent.is_none()) {
@@ -1385,7 +1270,6 @@ pub fn forget_commands(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The recorded executions that run an agent.
 pub fn agent_executions(state: &State) -> Result<Vec<Execution>> {
     let executions = shoal_store::all_executions(state)?.into_iter();
     Ok(executions
@@ -1393,15 +1277,12 @@ pub fn agent_executions(state: &State) -> Result<Vec<Execution>> {
         .collect())
 }
 
-/// The executions of the space `id` that run an agent, other than those
-/// whose restore waits in the queue, which run none yet.
+/// Leaves out those whose restore waits in the queue, which run no agent yet.
 pub fn running_agents(state: &State, id: &SpaceId) -> Result<Vec<ExecutionId>> {
     let agents = unrestored_agents(state, &Among::new([id]))?.into_iter();
     Ok(agents.map(|execution| execution.id).collect())
 }
 
-/// The states of the executions [`running_agents`] lists, of each space
-/// `among` covers that has any.
 pub fn agent_states(
     state: &State,
     among: &Among,
@@ -1416,7 +1297,6 @@ pub fn agent_states(
     Ok(states)
 }
 
-/// The executions [`running_agents`] lists, of the spaces `among` covers.
 fn unrestored_agents(state: &State, among: &Among) -> Result<Vec<Execution>> {
     let restoring: HashSet<&ExecutionId> = (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.state == shoal_store::agent_queue::EntryState::Queued)
@@ -1427,13 +1307,10 @@ fn unrestored_agents(state: &State, among: &Among) -> Result<Vec<Execution>> {
         .collect())
 }
 
-/// The agent execution `id` runs, when it runs one.
 pub fn execution_agent(state: &State, id: &ExecutionId) -> Option<crate::agent::Agent> {
     records::get(state, id).and_then(|record| record.agent)
 }
 
-/// Check `request` against the execution record and the scope token
-/// issued at launch in `tx`, and mark the execution connected again.
 fn check_reattachment(tx: &Write<'_>, request: &Reattach) -> Result<Reattachment, ReattachFailure> {
     let Some(execution) = shoal_store::find_execution(&tx.state(), &request.execution)? else {
         return Err(ReattachFailure::refused("execution record is missing"));
@@ -1463,8 +1340,6 @@ fn check_reattachment(tx: &Write<'_>, request: &Reattach) -> Result<Reattachment
     })
 }
 
-/// Whether a reattaching wrapper is the one the record names. One awaiting a
-/// restore also matches once the daemon has forgotten its stopped child.
 fn reattaching_identity_matches(execution: &Execution, request: &Reattach) -> bool {
     let child_matches =
         execution.child == request.child && execution.group_id == Some(request.group_id);
@@ -1476,8 +1351,6 @@ fn reattaching_identity_matches(execution: &Execution, request: &Reattach) -> bo
     execution.wrapper.as_ref() == Some(&request.wrapper) && (child_matches || child_forgotten)
 }
 
-/// Record `child`, leading the process group `group_id`, as the child of
-/// the execution `id`, which registered none yet.
 pub(crate) fn record_child(
     tx: &Write<'_>,
     records: &dyn crate::daemon::Records,

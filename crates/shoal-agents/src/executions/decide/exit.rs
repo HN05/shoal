@@ -1,7 +1,3 @@
-//! What an execution's end leaves, once its wrapper reported it or its
-//! connection failed: whether its agent stopped, exited or failed its
-//! restore, and which records and follow-ups that end makes. The
-//! connection's `finish` applies it in one transaction.
 use shoal_protocol::agent_ends::EndCause;
 
 use super::connection::{Ending, Execution};
@@ -10,29 +6,20 @@ use super::records::Records;
 use crate::executions::ExecutionKind;
 use crate::restarts::steps::RestartState;
 
-/// How the connection ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reported<'a> {
-    /// The wrapper reported `exit`, which ends its agent for a stop when
-    /// `stopped`.
     Exit { exit: &'a Exit, stopped: bool },
-    /// The connection failed before the wrapper reported its exit.
     Lost,
 }
 
-/// What the daemon does before it records the end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Preparation {
-    /// Stop what the command left running before the scan that verifies
-    /// its end.
     pub stop_survivors: bool,
-    /// Hold the agent queue's admission while the end is recorded, since
-    /// it may queue the agent's failed restore again.
+    /// The end may queue the agent's failed restore again, which needs the
+    /// queue's admission.
     pub admission: bool,
 }
 
-/// What the end of `execution`, which `reported` ended at `ending`, needs
-/// before its record.
 pub fn preparation(execution: &Execution, ending: &Ending, reported: Reported<'_>) -> Preparation {
     let exited = matches!(reported, Reported::Exit { .. });
     Preparation {
@@ -42,106 +29,69 @@ pub fn preparation(execution: &Execution, ending: &Ending, reported: Reported<'_
     }
 }
 
-/// What the execution's records held as its end was recorded, read in that
-/// transaction before it changes them.
+/// Read in the transaction that records the end, before it changes them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ExitRecords {
     pub records: Records,
-    /// `shoal done` recorded the space's work complete.
     pub space_done: bool,
-    /// The space takes a queued restore: a ready workspace or a chat.
+    /// A ready workspace or a chat takes a queued restore.
     pub takes_restore: bool,
 }
 
-/// What the end of an execution records and does.
 #[must_use]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExitDecision {
-    /// Take the agent's restore out of the agent queue: its wrapper
-    /// finished.
     pub end_restore: bool,
-    /// Forget the handoff a stop saved, which the agent never took.
     pub discard_handoff: bool,
-    /// What becomes of the agent's reported session.
     pub session: Option<Session>,
-    /// Release the claim the restore in this wrapper took on the agent's
-    /// record, since the restore never started.
     pub release_restore: bool,
-    /// The restore in this wrapper failed: record that, and queue it again
-    /// when `requeue`.
     pub restore_failed: Option<FailedRestore>,
-    /// The agent's stop or exit, which the space's log records and an
-    /// alert may report.
     pub end: Option<AgentEnd>,
-    /// Acknowledge the wrapper's report, telling it whether its processes
-    /// are proven stopped.
+    /// Whether its processes are proven stopped.
     pub acknowledge: Option<bool>,
-    /// Start the agent in a new wrapper for its restart, which goes on only
-    /// once its old wrapper's end is `finished`, verified.
+    /// Whether the old wrapper's end is `finished`, verified, which the restart
+    /// waits for.
     pub renew: Option<bool>,
-    /// Checkpoint the workspace and run the space's exit hook.
     pub post_exit: bool,
 }
 
-/// What becomes of an agent's reported session as its execution ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Session {
-    /// Keep it as one of the space's last sessions, for `shoal resume`.
     KeepLast,
-    /// Forget it.
     Forget,
 }
 
-/// A restore in the wrapper that ended before its agent started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FailedRestore {
-    /// The wrapper's exit code and error.
     pub exit: Exit,
-    /// Queue the restore again: its record stays, its space takes it, the
-    /// execution's record is gone and no restart starts the agent instead.
+    /// The restore's record stays, its space takes it, the execution's record
+    /// is gone and no restart starts the agent instead.
     pub requeue: bool,
 }
 
-/// How an agent ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentEnd {
     pub kind: EndKind,
-    /// The exit code the wrapper reported, which the alert reads even for
-    /// a stop.
     pub code: Option<i32>,
-    /// Whether its processes are proven stopped.
     pub complete: bool,
-    /// What the kernel's OOM killer killed in its scope.
     pub oom_kills: u64,
-    /// The protection stop it ended after, whose restore it awaited.
     pub stop: Option<ProtectionEnd>,
-    /// A removal Shoal announces asked it to stop, whether it ended for that
-    /// stop or exited before the stop reached it.
     pub announced_removal: bool,
 }
 
-/// Whether an agent stopped or exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndKind {
-    /// A stop ended it, for `cause`, and its event records no exit code.
     Stopped { cause: Option<EndCause> },
-    /// It exited on its own with `code`, none when the connection failed.
     Exited { code: Option<i32> },
 }
 
-/// The protection stop an agent ended after.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProtectionEnd {
     pub cause: EndCause,
-    /// Why Shoal cancelled its automatic restore on its own, if it did.
     pub restore_cancelled: Option<EndCause>,
-    /// Its recovery record stays, which `shoal resume` restores.
     pub recovery_record: bool,
 }
 
-/// What the end of `execution`, which `reported` ended at `ending`, records
-/// and does, once the scan found its processes `complete`, gone, or not,
-/// and given what `records` held.
 pub fn exit(
     execution: &Execution,
     ending: &Ending,

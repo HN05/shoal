@@ -1,5 +1,3 @@
-//! The end of an execution: each way an agent ends, and the rules every end
-//! keeps.
 use super::properties::records_of;
 use super::*;
 use crate::executions::decide::exit::{
@@ -12,8 +10,6 @@ fn ended(code: i32) -> Exit {
     Exit { code, error: None }
 }
 
-/// What `records` held of an agent whose space's work is unfinished, in a
-/// space that takes a queued restore.
 fn held(records: Records) -> ExitRecords {
     ExitRecords {
         records,
@@ -22,7 +18,6 @@ fn held(records: Records) -> ExitRecords {
     }
 }
 
-/// An ending whose wrapper ran its child.
 fn started() -> Ending {
     Ending {
         started: true,
@@ -30,8 +25,6 @@ fn started() -> Ending {
     }
 }
 
-/// An ending whose daemon resumed the agent here, whose restored child never
-/// started.
 fn resuming() -> Ending {
     Ending {
         resuming: Some(Resuming {
@@ -41,8 +34,6 @@ fn resuming() -> Ending {
     }
 }
 
-/// The end of an [`agent`] that reported `exit`, a stop's when `stopped`,
-/// with its processes proven stopped.
 fn finished(ending: &Ending, end: &Exit, stopped: bool, records: &ExitRecords) -> ExitDecision {
     let reported = Reported::Exit { exit: end, stopped };
     exit(&agent(), ending, reported, true, records)
@@ -84,7 +75,6 @@ fn an_agent_a_stop_ended_records_the_stops_cause_and_no_session() {
     let end = decision.end.unwrap();
     let cause = Some(EndCause::UserStop);
     assert_eq!(end.kind, EndKind::Stopped { cause });
-    // Its alert still reads the reported code.
     assert_eq!(end.code, Some(0));
 }
 
@@ -116,7 +106,6 @@ fn a_failed_restore_with_its_record_queues_again_instead_of_ending_the_agent() {
         code: 127,
         error: Some("no binary".into()),
     };
-    // A handoff holds the agent as a pause's record does.
     for saved in [SavedStop::Paused, SavedStop::Handoff] {
         let saved = Records { saved, ..records() };
         let decision = finished(&resuming(), &exit, false, &held(saved));
@@ -127,7 +116,6 @@ fn a_failed_restore_with_its_record_queues_again_instead_of_ending_the_agent() {
         assert_eq!(decision.restore_failed, Some(requeued));
         assert!(decision.release_restore);
         assert_eq!(decision.end, None);
-        // It never ran, so it keeps no session of its own.
         assert_eq!(decision.session, Some(Session::Forget));
     }
 }
@@ -165,7 +153,6 @@ fn a_restart_that_continues_in_a_new_wrapper_ends_nothing() {
     assert_eq!(decision.end, None);
     assert_eq!(decision.renew, Some(true));
     assert!(!decision.post_exit);
-    // An unverified end leaves the restart to the wrapper that reattaches.
     let reported = Reported::Exit {
         exit: &ended(0),
         stopped: true,
@@ -196,7 +183,6 @@ fn an_unclaimed_handoff_of_a_protection_stop_goes_once_the_end_is_verified() {
         restore_cancelled: Some(EndCause::UserStop),
         recovery_record: false,
     };
-    // Its own exit keeps its session in place of the recovery record.
     assert_eq!(decision.session, Some(Session::KeepLast));
     assert_eq!(decision.end.unwrap().stop, Some(stop));
 }
@@ -242,7 +228,6 @@ fn a_lost_connection_records_an_exit_without_a_code_and_acknowledges_nothing() {
     assert_eq!(decision.end, Some(end));
     assert_eq!(decision.session, None);
     assert_eq!(decision.acknowledge, None);
-    // Its wrapper may reattach, so its restore keeps its place.
     assert!(!decision.end_restore);
     assert!(decision.post_exit);
 }
@@ -332,9 +317,6 @@ fn endings() -> impl Strategy<Value = Ending> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// An agent's end is recorded one way only: as its stop or exit, as a
-    /// failed restore the queue takes again, or as a restart that goes on
-    /// in a new wrapper.
     #[test]
     fn an_agents_end_is_recorded_one_way(
         ending in endings(),
@@ -354,9 +336,6 @@ proptest::proptest! {
         prop_assert_eq!(decision.post_exit, decision.renew.is_none());
     }
 
-    /// Only a reported end is acknowledged, keeps a session or ends the
-    /// agent's restore, and a session stays only for an exit of the
-    /// agent's own, in a space whose work is unfinished.
     #[test]
     fn only_a_reported_own_exit_keeps_a_session(
         ending in endings(),
@@ -383,8 +362,6 @@ proptest::proptest! {
         prop_assert_eq!(decision.end_restore, reported);
     }
 
-    /// A handoff goes only with a verified end, and only one the agent
-    /// never took.
     #[test]
     fn a_handoff_goes_only_with_a_verified_end_the_agent_never_took(
         ending in endings(),

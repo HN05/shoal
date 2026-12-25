@@ -34,7 +34,6 @@ async fn a_resumed_agent_installs_skills_where_it_launched_whatever_changed_sinc
         path: fixture.root.path().join("launched/skills"),
         homes: vec![fixture.root.path().join("launched")],
     };
-    // The tool's profile moved its config while the agent was paused.
     fixture.configure("[agents.profiles.claude]\nenv = { CLAUDE_CONFIG_DIR = '/changed' }\n");
     let agent = Agent::unchecked("claude".to_owned());
     (fixture.agents)

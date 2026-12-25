@@ -1,7 +1,4 @@
-//! What an event does to a wrapper that waits for its agent's restore:
-//! until its processes are proven stopped and the agent queue admits the
-//! restore, or only for the proof after `shoal restart`. Failed ownership
-//! checks never authorize a replacement process.
+//! Failed ownership checks never authorize a replacement process.
 use std::time::Duration;
 
 use shoal_protocol::agent_ends::EndCause;
@@ -18,19 +15,14 @@ use crate::control::{Pause, ProtectionExt as _};
 use crate::protocol::Control;
 use crate::protocol::timing::PROCESS_PROOF_TIMEOUT;
 
-/// How often a waiting restore checks again for survivors it could not stop.
 const SURVIVOR_POLL_INTERVAL: Duration = Duration::from_secs(5);
 
-/// How long a restore that what it waits out set back waits before it
-/// tries again.
 const SETBACK_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
-/// How soon a wake that came while the agent still stopped tries again.
 const WAKE_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Wait for the restore of the agent `paused` leaves, which a restart in
-/// progress or a protection stop restores. A stop request cancelled one
-/// that neither restores.
+/// A stop request cancelled a restore that neither a restart nor a protection
+/// stop makes.
 pub(super) fn enter(execution: &Execution, paused: Decision, records: &Records) -> Decision {
     // An update waits for the restore; other shutdowns hand the wait to
     // the next daemon.
@@ -112,7 +104,6 @@ pub(super) fn decide(
         | Event::Settled(_)
         | Event::Resumed(_)
         | Event::HandedOver(_)
-        // A waiting wrapper neither releases a child nor registers again.
         | Event::ChildReleased(_)
         | Event::Reregistered(_) => match &connection.phase {
             Phase::Waiting(Wait::Restart(step)) => {
@@ -128,8 +119,6 @@ pub(super) fn decide(
     }
 }
 
-/// What the result `event` does to the restore of an agent `shoal restart`
-/// stopped, at `step`.
 fn restart(
     execution: &Execution,
     connection: Connection,
@@ -180,8 +169,6 @@ fn restart(
     }
 }
 
-/// What the result `event` does to the restore of an agent protection
-/// stopped, as `recovery` stands.
 fn recover(
     execution: &Execution,
     connection: Connection,
@@ -255,7 +242,6 @@ fn recover(
     }
 }
 
-/// Wait at `wait`.
 fn stepped(mut waiting: Decision, wait: Wait) -> Decision {
     waiting.connection.phase = Phase::Waiting(wait);
     waiting
@@ -265,12 +251,11 @@ fn prove(patience: Duration) -> Step {
     Step::Prove { patience }
 }
 
-/// Wait at `admitting` until the agent queue admits the restore, once
-/// every process the agent left has stopped writing. The wait may last
+/// Every process the agent left has stopped writing by now. The wait may last
 /// indefinitely, such as for an update or for a heavy slot a machine never
-/// frees, so it lets a daemon update through, which hands the wait to the
-/// next daemon as other shutdowns do, and takes the hold back before the
-/// agent resumes.
+/// frees, so it lets a daemon update through, which hands the wait to the next
+/// daemon as other shutdowns do, and takes the hold back before the agent
+/// resumes.
 fn admit(waiting: Decision, admitting: Wait) -> Decision {
     stepped(waiting, admitting)
         .then(Step::Checkpoint)
@@ -278,9 +263,7 @@ fn admit(waiting: Decision, admitting: Wait) -> Decision {
         .waiting_on(Task::Admit)
 }
 
-/// The restore must not start beside the processes `issue` names, which
-/// survived: tell the user and the wrapper's terminal once what it waits
-/// for, and look again.
+/// The restore must not start beside the processes `issue` names.
 fn survivors_found(execution: &Execution, surviving: Decision, issue: String) -> Decision {
     let notified = surviving.then(Step::NotifyRestoreWaits {
         issue: issue.clone(),
@@ -292,16 +275,12 @@ fn survivors_found(execution: &Execution, surviving: Decision, issue: String) ->
     told.waiting_on(Task::Sleep(SURVIVOR_POLL_INTERVAL))
 }
 
-/// Tell a restart's requests what `issue` holds its restore back for now,
-/// and look again.
 fn survivors_remain(surviving: Decision, issue: String) -> Decision {
     (surviving)
         .then(Step::RestartWaits { issue })
         .waiting_on(Task::Sleep(SURVIVOR_POLL_INTERVAL))
 }
 
-/// Resume the agent as `resumed` says, unless a stop cancelled its restore
-/// first.
 fn resume(
     execution: &Execution,
     waiting: Decision,
@@ -321,8 +300,7 @@ fn resume(
     resuming.then(Step::Resume(resumed))
 }
 
-/// Try again after a setback the restore waits out, logging each kind once
-/// rather than on every attempt while it lasts, or else cancel the restore.
+/// Logs each kind of setback once rather than on every attempt while it lasts.
 fn set_back(
     execution: &Execution,
     waiting: Decision,
@@ -348,7 +326,6 @@ fn set_back(
     stepped(logged, Wait::Recovery(setback)).waiting_on(Task::Sleep(SETBACK_RETRY_INTERVAL))
 }
 
-/// Cancel the restore for `failure`.
 fn restore_failed(
     execution: &Execution,
     waiting: Decision,
@@ -365,10 +342,9 @@ fn restore_failed(
     cancelled(execution, logged, records, Cancel::because(cause))
 }
 
-/// End the wait as `cancel` says. A restart that a stop someone requested
-/// did not cancel, and that no new wrapper carries on, fails. A wrapper
-/// that outlives the daemon's shutdown detaches, and the next daemon
-/// continues the wait once it reattaches.
+/// A restart that a stop someone requested did not cancel, and that no new
+/// wrapper carries on, fails. A wrapper that outlives the daemon's shutdown
+/// detaches, and the next daemon continues the wait once it reattaches.
 fn cancelled(
     execution: &Execution,
     waiting: Decision,

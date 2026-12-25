@@ -1,5 +1,3 @@
-//! Shoal's skills for an agent that starts again in place, which a restore
-//! or a wrapper's new registration does without a launch's.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use anyhow::Result;
@@ -14,8 +12,6 @@ use crate::fsutil::off_runtime;
 use crate::log;
 
 impl Agents {
-    /// Install Shoal's skills for `agent` before it starts again in `home`
-    /// with `environment`; the skill directory its tool reads there.
     pub(crate) async fn install_skills_in(
         &self,
         daemon: &dyn Daemon,
@@ -27,9 +23,6 @@ impl Agents {
         (skills.install_skills(agent, home.settings(), environment)).await
     }
 
-    /// Install Shoal's skills for the agent of execution `id`, if it runs
-    /// one, before it resumes in the space `space_id`, as
-    /// [`Self::install_restarted_skills`] does.
     pub(crate) async fn install_resumed_skills(
         &self,
         daemon: &dyn Daemon,
@@ -42,10 +35,8 @@ impl Agents {
         }
     }
 
-    /// Install Shoal's skills for `agent` before it starts again in the
-    /// space `space_id`: in `launched`, the directory its tool read under
-    /// this daemon's latest plan, whatever changed in the config since, else
-    /// where a launch there reads them now.
+    /// Uses `launched`, the directory the agent's tool read under this daemon's
+    /// latest plan, whatever changed in the config since.
     async fn install_restarted_skills(
         &self,
         daemon: &dyn Daemon,
@@ -59,8 +50,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::install_skills_in`] for `agent` in the space `space_id`, with
-    /// the environment a registration there gives its processes.
     async fn install_space_skills(&self, daemon: &dyn Daemon, agent: &Agent, space_id: &SpaceId) {
         let started = async {
             let home = self.execution_home(daemon, space_id).await?;
@@ -74,8 +63,6 @@ impl Agents {
         }
     }
 
-    /// `home` with the environment it gives its processes: its `[env]`
-    /// with its ports and directories.
     async fn process_environment(&self, home: Home) -> Result<(Home, BTreeMap<String, OsString>)> {
         let caches = home.caches();
         let (state, records) = (self.store.state(), self.records.clone());

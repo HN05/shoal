@@ -1,4 +1,3 @@
-//! Events of a wrapper that waits for its agent's restore.
 use super::*;
 use crate::control::Pause;
 use crate::queue::Grant;
@@ -37,8 +36,6 @@ fn resumed() -> Resumed {
     }
 }
 
-/// Whether `decision` cancels the restore for `cause`, letting the wrapper
-/// finish, with `cause` as Shoal's own reason.
 fn cancels_for(decision: &Decision, cause: &EndCause) -> bool {
     decision.connection.phase == Phase::Paused
         && decision.task == Slot::Clear
@@ -76,7 +73,6 @@ fn a_proven_stop_checks_the_assignment_then_queues_the_restore() {
     let decision = on(decision.connection, &protected(), Event::Queued(Ok(())));
     assert_eq!(*recovery_step(&decision), RecoveryStep::Admitting);
     assert_eq!(decision.task, Slot::Set(Task::Admit));
-    // The admission may wait indefinitely, so it lets an update through.
     assert!(
         matches!(
             decision.steps[..],
@@ -190,7 +186,6 @@ fn a_resume_a_stop_got_ahead_of_is_cancelled_for_that_stop() {
         ),
         "{decision:?}"
     );
-    // Someone asked for the stop, who knows of it.
     assert_eq!(decision.connection.ending.restore_cancelled, None);
 }
 
@@ -467,7 +462,6 @@ fn a_restart_resumes_in_place_or_hands_the_agent_over() {
         matches!(decision.steps[..], [Step::HandOver { .. }]),
         "{decision:?}"
     );
-    // The new wrapper carries the restart on, so it does not fail.
     let decision = on(
         decision.connection,
         &restarting(),
@@ -493,7 +487,6 @@ fn a_restart_whose_restore_failed_fails() {
         &restarting(),
         Event::Settled(Err(failure(true))),
     );
-    // A restart outlives no setback: it fails at once.
     assert!(
         matches!(
             &decision.steps[..],

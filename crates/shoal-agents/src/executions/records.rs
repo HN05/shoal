@@ -1,6 +1,3 @@
-//! The records of executions, which shoal-agents alone writes: each
-//! changes by reading its record, changing it and writing it back in one
-//! transaction.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::executions::{self, RecordedExecution};
@@ -9,8 +6,6 @@ use shoal_store::{ExecutionWriter, Key, State, StoredExecution, Write, kind_ids}
 
 use crate::state::ExecutionState;
 
-/// Record the running execution `id` of the space `space_id`, keeping
-/// `details`, after the executions recorded before it.
 pub fn insert(tx: &Write<'_>, (id, space_id): (&ExecutionId, &SpaceId), details: StoredExecution) {
     let writer = ExecutionWriter::new();
     let execution = RecordedExecution {
@@ -23,14 +18,10 @@ pub fn insert(tx: &Write<'_>, (id, space_id): (&ExecutionId, &SpaceId), details:
     tx.put(&writer, execution);
 }
 
-/// What the execution `id` keeps beside its space and state, while it
-/// exists.
 pub fn get(state: &State, id: &ExecutionId) -> Option<StoredExecution> {
     executions::get(state, id).map(|execution| execution.details.clone())
 }
 
-/// Change the record of the execution `id` as `change` does, while it
-/// exists. Whether it exists.
 pub fn update(tx: &Write<'_>, id: &ExecutionId, change: impl FnOnce(&mut StoredExecution)) -> bool {
     let Some(mut execution) = executions::get(&tx.state(), id).cloned() else {
         return false;
@@ -40,7 +31,6 @@ pub fn update(tx: &Write<'_>, id: &ExecutionId, change: impl FnOnce(&mut StoredE
     true
 }
 
-/// Move the execution `id` to `to` while it is in one of `from`.
 pub fn transition(
     tx: &Write<'_>,
     id: &ExecutionId,
@@ -63,8 +53,6 @@ pub fn transition(
     Transition::Moved
 }
 
-/// Forget the execution `id` while it is in `state`, or in any state for
-/// none. Whether it was recorded so.
 pub fn remove(tx: &Write<'_>, id: &ExecutionId, state: Option<ExecutionState>) -> bool {
     let recorded = executions::get(&tx.state(), id)
         .is_some_and(|execution| state.is_none_or(|state| execution.state == state));
@@ -74,12 +62,10 @@ pub fn remove(tx: &Write<'_>, id: &ExecutionId, state: Option<ExecutionState>) -
     recorded
 }
 
-/// The state of the execution `id`; none once it is forgotten.
 pub fn state(state: &State, id: &ExecutionId) -> Option<ExecutionState> {
     executions::get(state, id).map(|execution| execution.state)
 }
 
-/// The executions in a connected state.
 pub fn connected(state: &State) -> Vec<ExecutionId> {
     (executions::all(state).into_iter())
         .filter(|execution| execution.state.connected())

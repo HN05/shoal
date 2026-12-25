@@ -1,6 +1,5 @@
-//! The stop the daemon asked of an execution, recorded with its stopping
-//! phase so that a daemon restart reads it, and kept until the execution's
-//! record goes.
+//! Recorded with the execution's stopping phase so that a daemon restart reads
+//! it, and kept until the execution's record goes.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::stops::{HandoverHold, Save, StopRequest};
@@ -12,7 +11,6 @@ use shoal_store::{Key, State, Write};
 use crate::kind_references::{self, OfExecution};
 
 shoal_store::stored_record! {
-    /// Why the daemon asked an execution to stop, and what the stop saves.
     pub(crate) StopRequestKind(StoredStopRequest) kind execution_stop_requests {
         const REFERENCES: &'static [Reference<StoredStopRequest>] =
             &[kind_references::execution()];
@@ -26,7 +24,6 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// A stop request's record: its execution and its [`StopRequest`].
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredStopRequest {
     execution_id: ExecutionId,
@@ -38,7 +35,6 @@ pub(crate) struct StoredStopRequest {
     announced: bool,
 }
 
-/// What a stop saves for `shoal resume`, as [`Save`] names it.
 #[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum StoredSave {
@@ -96,8 +92,6 @@ impl StoredStopRequest {
     }
 }
 
-/// Record `request` as the stop asked of execution `id`, replacing an
-/// earlier one.
 pub(super) fn put(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) {
     tx.put(
         &StopRequestWriter::new(),
@@ -105,7 +99,6 @@ pub(super) fn put(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) {
     );
 }
 
-/// The stop the daemon asked of execution `id`, if it asked one.
 pub fn get(state: &State, id: &ExecutionId) -> Option<StopRequest> {
     let request = state.get::<StopRequestKind>(&Key::new(id.as_str()))?;
     Some(request.request())

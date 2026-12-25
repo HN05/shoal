@@ -3,9 +3,6 @@ use shoal_store::test_support::{migrated_with, seeds, write_with};
 use super::*;
 use crate::state::ExecutionState;
 
-/// The rows the pin stores: each kind of save, a stop within the
-/// hand-overs, one that keeps the agent's place, a stop for each cause and an
-/// announced removal's.
 pub(super) fn samples() -> Vec<StoredStopRequest> {
     let mut requests = vec![
         StopRequest::manual(),

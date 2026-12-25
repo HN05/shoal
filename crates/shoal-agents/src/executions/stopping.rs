@@ -1,5 +1,3 @@
-//! Stopping executions: the stop policy and requests, and the operations
-//! that stop a workspace's executions, connected or disconnected.
 use super::{Connections, lifecycle, registrations, stop_requests};
 use crate::Agents;
 use crate::follow_ups::{Call, FollowUps};
@@ -31,19 +29,14 @@ use shoal_daemon_base::jobs::JobStop;
 use shoal_daemon_base::stops::HandoverHold;
 pub use shoal_daemon_base::stops::{Save, StopPolicy, StopRequest};
 
-/// What a `shoal stop` of a space asks beyond stopping its agents.
 pub struct SpaceStop {
-    /// Count executions whose launch identity was never recorded as ended
-    /// once nothing of them is visible, as the caller confirmed.
+    /// The caller confirmed that such an execution ended, once nothing of it is
+    /// visible.
     pub acknowledge_unproven: bool,
-    /// What becomes of the launches that wait to start there.
     pub launches: QueuedLaunches,
-    /// What becomes of its processes Shoal does not track.
     pub processes: UntrackedProcesses,
 }
 
-/// The spaces `shoal stop --all` stops whatever their restore requests,
-/// and what else it reads of each space.
 pub struct StopCandidates {
     targets: HashSet<SpaceId>,
     converting: HashSet<SpaceId>,
@@ -51,8 +44,6 @@ pub struct StopCandidates {
 }
 
 impl StopCandidates {
-    /// Whether `shoal stop --all` stops `space`, with the restore requests
-    /// `state` records for it.
     pub fn stops(&self, state: &shoal_store::State, space: &Space) -> bool {
         let id = &space.id;
         let requested = || !crate::saved_agents::rows::restore_requests(state, id).is_empty();
@@ -65,8 +56,6 @@ impl StopCandidates {
     }
 }
 
-/// The workspaces with a connected execution. One whose wrapper is gone is
-/// left for `shoal stop <workspace>` rather than failing every bulk stop.
 fn running_workspaces(state: &shoal_store::State) -> HashSet<SpaceId> {
     (shoal_store::executions::all(state).into_iter())
         .filter(|execution| execution.state.connected())
@@ -74,9 +63,6 @@ fn running_workspaces(state: &shoal_store::State) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// A disconnected execution with nothing of it visible whose launch identity
-/// Shoal never recorded, so it cannot prove the execution ended. The user may
-/// check and confirm that it did.
 #[derive(Debug)]
 pub struct UnprovenStop {
     pub execution: ExecutionId,
@@ -94,7 +80,6 @@ impl std::fmt::Display for UnprovenStop {
 
 impl std::error::Error for UnprovenStop {}
 
-/// The process IDs of `processes`, for a message.
 fn pids<'a>(processes: impl IntoIterator<Item = &'a Identity>) -> String {
     processes
         .into_iter()
@@ -103,15 +88,12 @@ fn pids<'a>(processes: impl IntoIterator<Item = &'a Identity>) -> String {
         .join(", ")
 }
 
-/// Whether a workspace stop ends agents that protection already stopped,
-/// cancelling their automatic restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Protected {
     Stop,
     Keep,
 }
 
-/// How a stop ends a space's executions and what it keeps of them.
 #[derive(Clone, Copy)]
 struct Stopping<'a> {
     request: &'a StopRequest,
@@ -120,33 +102,23 @@ struct Stopping<'a> {
     keep: Keep,
 }
 
-/// What a stop keeps of the agents it stopped.
 #[derive(Clone, Copy)]
 enum Keep {
-    /// Their recovery records, as the stop saved them.
     Records,
-    /// Last sessions, which stay down until `shoal resume`, cancelling
-    /// the waiting and starting launches as `launches` says.
     LastSessions { launches: QueuedLaunches },
 }
 
 impl Keep {
-    /// Whether an agent a conversion restarts stays down too, whatever
-    /// carries the conversion on.
     fn holds_conversion(self) -> bool {
         matches!(self, Self::LastSessions { .. })
     }
 }
 
 impl Agents {
-    /// The spaces `shoal stop --all` stops: the settled spaces with a running
-    /// execution or a stopped agent whose restore is requested or queued. When
-    /// the stop cancels `launches`, also the spaces a launch waits or starts in,
-    /// the spaces where a command waits to run, and the workspaces whose
-    /// preparation waits unstopped. The queue gate keeps
-    /// restores and launches from moving between the queue and their agents
-    /// meanwhile. One snapshot covers executions and restore requests, so a stop
-    /// that saves a request before ending its execution cannot escape both checks.
+    /// The queue gate keeps restores and launches from moving between the queue
+    /// and their agents meanwhile. One snapshot covers executions and restore
+    /// requests, so a stop that saves a request before ending its execution
+    /// cannot escape both checks.
     pub async fn stop_targets(
         &self,
         daemon: &dyn Daemon,
@@ -156,8 +128,6 @@ impl Agents {
         self.stop_targets_now(daemon, launches).await
     }
 
-    /// The spaces [`Self::stop_targets`] selects, read without the queue
-    /// gate.
     async fn stop_targets_now(
         &self,
         daemon: &dyn Daemon,
@@ -171,10 +141,9 @@ impl Agents {
             .collect())
     }
 
-    /// What tells which spaces [`Self::stop_targets`] selects, read
-    /// without the queue gate, as a report that a later one corrects reads
-    /// them: a restore or launch moving between the queue and its agent
-    /// meanwhile may leave its space out.
+    /// Read without the queue gate, for a report that a later one corrects: a
+    /// restore or launch moving between the queue and its agent meanwhile may
+    /// leave its space out.
     pub fn stop_candidates(&self, launches: QueuedLaunches) -> Result<StopCandidates> {
         let state = self.store.state();
         let mut targets = running_workspaces(&state);
@@ -196,8 +165,6 @@ impl Agents {
         })
     }
 
-    /// Stop every execution of the space `selector` names, cancelling its
-    /// agents' waiting restores.
     pub async fn stop_space(
         &self,
         daemon: &dyn Daemon,
@@ -216,8 +183,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Refuse a stop of `workspace` while another lifecycle operation holds
-    /// it. One whose preparation waits runs nothing, so its stop only
+    /// A workspace whose preparation waits runs nothing, so its stop only
     /// cancels the agent waiting there.
     pub async fn check_stop(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         match workspace.preparation_waits {
@@ -226,13 +192,9 @@ impl Agents {
         }
     }
 
-    /// Stop as [`Manager::stop_space`] does at the user's request, then keep
-    /// the stopped agents as last sessions, which stay down until something
-    /// resumes them. With `acknowledge_unproven`, executions whose launch
-    /// identity was never recorded count as ended once nothing of them is
-    /// visible, because the caller confirmed it. Returns the launches
-    /// it cancelled as `launches` says. A CI job's workspace cancels the job's
-    /// run on the forge instead, whose runner then stops it.
+    /// Executions whose launch identity was never recorded count as ended with
+    /// `acknowledge_unproven` once nothing of them is visible, because the
+    /// caller confirmed it.
     pub async fn stop_space_manually(
         &self,
         daemon: &dyn Daemon,
@@ -268,10 +230,6 @@ impl Agents {
         })
     }
 
-    /// Stop `selector`'s space as `shoal stop` asks: its agents and commands,
-    /// as [`Self::stop_space_manually`] does, then its untracked processes
-    /// where `stop` says, reporting whether the stop saved work for
-    /// `shoal restore`. A CI job's workspace has its run cancelled instead.
     pub async fn stop_space_at_request(
         &self,
         daemon: &dyn Daemon,
@@ -296,8 +254,6 @@ impl Agents {
         Ok(stopped)
     }
 
-    /// Stop executions other than agents that protection already stopped,
-    /// saving records as `shoal stop` does.
     pub async fn stop_unprotected(
         &self,
         daemon: &dyn Daemon,
@@ -308,9 +264,6 @@ impl Agents {
         self.stop_keeping_restores(daemon, selector, request).await
     }
 
-    /// Stop executions other than agents that protection already stopped
-    /// for `request`, keeping their restores and those the stopped agents
-    /// request.
     pub async fn stop_keeping_restores(
         &self,
         daemon: &dyn Daemon,
@@ -329,11 +282,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Stop the executions of the space `selector` names and `keep` what
-    /// they saved: a workspace's under one reservation of its lifecycle, so
-    /// no execution registers meanwhile and no other stop keeps the saved
-    /// agents first, while a chat runs only its agent. Returns the waiting
-    /// launches `keep` cancels.
+    /// Stops a workspace's executions under one reservation of its lifecycle,
+    /// so no execution registers meanwhile and no other stop keeps the saved
+    /// agents first.
     async fn stop_space_executions(
         &self,
         daemon: &dyn Daemon,
@@ -372,8 +323,6 @@ impl Agents {
         stopped
     }
 
-    /// Claim the hand-over of the space `id` for a stop, once no conversion
-    /// makes a worktree there.
     async fn claim_stop(&self, daemon: &dyn Daemon, id: &SpaceId, keep: Keep) -> Result<Handovers> {
         let holds = keep.holds_conversion();
         loop {
@@ -386,7 +335,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::stop_space_executions`] of `space`, within its hand-over.
     async fn stop_claimed_space(
         &self,
         daemon: &dyn Daemon,
@@ -417,8 +365,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::stop_space_executions`] of `workspace`, under the reservation
-    /// of its lifecycle.
     async fn stop_workspace_executions(
         &self,
         daemon: &dyn Daemon,
@@ -475,8 +421,6 @@ impl Agents {
         result
     }
 
-    /// Cancel the launches waiting or starting in the space `id` where `keep`
-    /// says so, returning them.
     async fn cancel_launches(
         &self,
         daemon: &dyn Daemon,
@@ -495,15 +439,11 @@ impl Agents {
         }
     }
 
-    /// Cancel the commands waiting to run in the space `id`, which run in no
-    /// execution a stop reaches.
     fn cancel_waiting_commands(&self, id: &SpaceId) {
         (self.agent_queue).cancel_waiting_in(id, "its space was stopped");
     }
 
-    /// Stop the workspace `id` while its preparation waits, where nothing
-    /// runs, cancelling the launches waiting there where `keep` says so and
-    /// returning them; `None` once its preparation no longer waits.
+    /// `None` once the preparation no longer waits.
     async fn stop_waiting(
         &self,
         daemon: &dyn Daemon,
@@ -530,8 +470,6 @@ impl Agents {
         }
     }
 
-    /// Stop the executions of the space `id` as `stopping` says and keep
-    /// what they saved, returning the launches it cancels.
     async fn stop_and_keep(
         &self,
         daemon: &dyn Daemon,
@@ -564,13 +502,9 @@ impl Agents {
         Ok(cancelled)
     }
 
-    /// Before the daemon exits, ask every connected execution to stop. Wrappers
-    /// that can reattach detach instead, keeping their commands running or
-    /// their wait for an agent's restore. The rest stop as `shoal stop` does,
-    /// so a restart leaves resumable records instead of disconnected
-    /// executions. Requests already accepted cannot register afterwards, and
-    /// wrappers that miss the bound are left for the startup audit. Returns the
-    /// spaces of the executions that stopped.
+    /// Wrappers that can reattach detach, keeping their commands running. The
+    /// rest stop as `shoal stop` does, which leaves resumable records. The
+    /// startup audit handles wrappers that miss the bound.
     pub async fn stop_for_shutdown(&self, daemon: &dyn crate::daemon::Daemon) -> HashSet<SpaceId> {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
         let request = StopRequest {
@@ -584,10 +518,8 @@ impl Agents {
         stopping
     }
 
-    /// Refuse new registrations and ask every connected execution to stop:
-    /// one whose wrapper stops with the daemon for `request`, recorded as
-    /// any stop is, and the rest to detach, which leaves the next daemon no
-    /// stop to resume. Returns the spaces of those that stop.
+    /// Recorded as any stop is for one whose wrapper stops with the daemon. The
+    /// rest detach, which leaves the next daemon no stop to resume.
     async fn ask_to_stop_for_shutdown(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -610,10 +542,8 @@ impl Agents {
         stopping.into_values().collect()
     }
 
-    /// The spaces of the connected executions a daemon exit would cut off:
-    /// a wrapper that stops with the daemon instead of reattaching, and one
-    /// whose agent a stop asked it to pause that it has not paused yet, so
-    /// an update waits for the agent's restore.
+    /// A wrapper that has not paused its agent yet for a stop cuts it off too,
+    /// so an update waits for the agent's restore.
     pub async fn spaces_an_exit_cuts_off(&self) -> Result<HashSet<SpaceId>> {
         let state = self.store.state();
         let stopping = registrations::stopping_with_daemon(&state).into_values();
@@ -621,9 +551,7 @@ impl Agents {
         Ok(stopping.chain(pausing).collect())
     }
 
-    /// Ask the connected wrapper of `id` to stop for `request`, recording
-    /// the request with its stopping phase before the wrapper hears of it.
-    /// The request cancels a restart of its agent. Returns whether the
+    /// Records the request before the wrapper hears of it. Returns whether the
     /// execution ends, so a stop waits for its end.
     pub async fn request_stop(
         &self,
@@ -651,9 +579,6 @@ impl Agents {
         Ok(ends)
     }
 
-    /// The stop the daemon asked of execution `id`, if it asked one: the
-    /// one recorded, else one its agent keeps since the store could not
-    /// record it.
     pub async fn stop_request(&self, id: &ExecutionId) -> Option<StopRequest> {
         match stop_requests::get(&self.store.state(), id) {
             Some(request) => Some(request),
@@ -715,9 +640,9 @@ impl Agents {
         self.forget_execution(daemon, &execution.id).await
     }
 
-    /// The processes of `execution` now. What runs below another
-    /// execution's agent wrapper, such as the agent a `start --here` among
-    /// them runs, is that agent's, though it carries this execution's marker.
+    /// What runs below another execution's agent wrapper, such as the agent a
+    /// `start --here` among them runs, is that agent's, though it carries this
+    /// execution's marker.
     async fn execution_processes(
         &self,
         daemon: &dyn Daemon,
@@ -729,9 +654,8 @@ impl Agents {
         self.inspect_execution(daemon, execution, &scan).await
     }
 
-    /// Fail while processes use the worktree the execution `id` ran in: an
-    /// acknowledgement that an unprovable execution ended cannot cover a
-    /// visible process. A chat's directory is another's, which it does not
+    /// An acknowledgement that an unprovable execution ended cannot cover a
+    /// visible process. A chat's directory is another's, which this does not
     /// tell apart.
     async fn ensure_worktree_unused(&self, id: &ExecutionId) -> Result<()> {
         let Some(path) = self.recorded_worktree_path(id) else {
@@ -750,7 +674,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Ask connected wrappers to stop and signal disconnected survivors.
     pub async fn stop_executions(
         &self,
         daemon: &dyn Daemon,
@@ -762,8 +685,7 @@ impl Agents {
             .await
     }
 
-    /// Wrappers decide what to save; setup and merge save nothing. The
-    /// agent of a chat that became the workspace `id` is handed over first.
+    /// The agent of a chat that became the workspace `id` is handed over first.
     async fn stop_executions_keeping(
         &self,
         daemon: &dyn Daemon,
@@ -779,8 +701,6 @@ impl Agents {
             .await
     }
 
-    /// Stop the agent of the chat that became the workspace `id`, which a
-    /// conversion hands over, an execution of the space it ran in.
     pub async fn stop_space_agent_executions(
         &self,
         daemon: &dyn Daemon,
@@ -791,7 +711,6 @@ impl Agents {
         (self.stop_recorded_executions(daemon, id, policy, request, Protected::Stop)).await
     }
 
-    /// [`Self::stop_executions_keeping`] of the executions recorded now.
     async fn stop_recorded_executions(
         &self,
         daemon: &dyn Daemon,
@@ -820,10 +739,6 @@ impl Agents {
                     waiting.push(execution);
                 }
             }
-            // Registration and notifications are coordinated under the map lock.
-            // Native scans and TERM/KILL waits must not block other workspaces'
-            // launches or completion acknowledgements. This workspace's lifecycle
-            // reservation already prevents new executions here.
             drop(connections);
             for execution in disconnected {
                 self.stop_disconnected(daemon, &execution, policy).await?;
@@ -844,8 +759,6 @@ impl Agents {
         }
     }
 
-    /// Wait until the execution `id` of the space `space`, whose wrapper
-    /// was asked to stop, ends, as a space's stop waits for its executions.
     pub async fn await_execution_end(&self, space: &SpaceId, id: &ExecutionId) -> Result<()> {
         let deadline = Instant::now() + timing::WORKSPACE_STOP_TIMEOUT;
         loop {
@@ -862,10 +775,9 @@ impl Agents {
         }
     }
 
-    /// Ask the connected wrapper of `id` to stop for `request`, cancelling
-    /// its agent's automatic restore, unless `protected` keeps an agent that
-    /// protection stopped waiting for its restore. Returns whether the
-    /// execution ends, so the stop waits for its end.
+    /// `protected` keeps an agent that protection stopped waiting for its
+    /// restore. Returns whether the execution ends, so the stop waits for its
+    /// end.
     async fn stop_connected(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -884,8 +796,6 @@ impl Agents {
     }
 }
 
-/// How far a connected execution got towards stopping, so a stop that timed
-/// out names the step it waited on.
 fn stop_progress(execution: &Execution) -> String {
     let step = match execution.state {
         ExecutionState::Finished => "command exited, completion not recorded yet",

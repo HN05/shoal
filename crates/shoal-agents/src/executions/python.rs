@@ -3,9 +3,8 @@ use crate::fsutil::off_runtime;
 use crate::log;
 
 impl Agents {
-    /// Install the Python package an agent imports, as this release gives
-    /// it, before the agent starts or starts again, whatever removed or
-    /// changed it since.
+    /// Runs before every start and restart, since anything may have removed or
+    /// changed the package.
     pub(crate) async fn install_python(&self) {
         let state = self.paths.state.clone();
         let commands = self.python.clone();

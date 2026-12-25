@@ -1,7 +1,3 @@
-//! What each event of a connected execution does: one pure decision over
-//! where its connection stands, what its records hold and the event, which
-//! the connection in `execution_connection` applies. See
-//! `docs/design/agent-lifecycle.md` (Execution phases).
 mod connected;
 mod connection;
 mod events;
@@ -22,8 +18,6 @@ pub use records::{Records, SavedStop};
 pub use renumbering::Numbering;
 pub use stops::{AskedStop, Cancel, ends_for_stop};
 
-/// What `event` does to the connected `execution`, which stands at
-/// `connection`, given what its `records` hold as the event arrives.
 pub fn decide(
     execution: &Execution,
     connection: Connection,

@@ -1,4 +1,3 @@
-//! Rules that hold for every phase, record and event.
 use super::*;
 use crate::control::Pause;
 use crate::queue::Grant;
@@ -125,8 +124,7 @@ fn phases() -> impl Strategy<Value = Phase> {
     ]
 }
 
-/// The events these rules cover, by number, since an event holds what no
-/// strategy clones.
+/// By number, since an event holds what no strategy clones.
 const EVENTS: u8 = 23;
 
 fn event(number: u8) -> Event {
@@ -166,13 +164,10 @@ fn event(number: u8) -> Event {
     }
 }
 
-/// Whether the wrapper saved its agent on this connection in `phase`.
 fn saved_here(phase: &Phase) -> bool {
     matches!(phase, Phase::Saving | Phase::Paused | Phase::Waiting(_))
 }
 
-/// The stop asked in `phase`, if any, and whether its wrapper reattached,
-/// so it may have saved its agent before this connection.
 fn asked_in(phase: &Phase) -> (AskedStop, bool) {
     match phase {
         Phase::Running { prior } => (prior.unwrap_or(AskedStop::None), prior.is_some()),
@@ -184,9 +179,8 @@ fn asked_in(phase: &Phase) -> (AskedStop, bool) {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A wrapper's exit is a stop's only once its agent was saved for one,
-    /// or for a stop that saves nothing: a wrapper whose command had
-    /// already exited ignores a stop and keeps its session (#4702).
+    /// A wrapper whose command had already exited ignores a stop and keeps its
+    /// session (#4702).
     #[test]
     fn an_exit_is_a_stops_only_once_the_agent_was_saved_for_it(
         execution in executions(),
@@ -207,8 +201,6 @@ proptest::proptest! {
         }
     }
 
-    /// Only a running child or a waiting wrapper hears a stop: one that
-    /// has not started, or stops already, hears it once it runs.
     #[test]
     fn only_a_running_or_waiting_wrapper_hears_a_stop(
         execution in executions(),
@@ -223,8 +215,6 @@ proptest::proptest! {
         prop_assert_eq!(decision.connection, connection);
     }
 
-    /// A stop restores the agent only for an execution that recovers, or a
-    /// restart, and holds back an update while it does.
     #[test]
     fn a_stop_restores_only_an_agent_that_recovers_or_restarts(
         execution in executions(),
@@ -240,8 +230,6 @@ proptest::proptest! {
         }
     }
 
-    /// A shutdown detaches every running wrapper that reattaches, whatever
-    /// its records ask.
     #[test]
     fn a_shutdown_detaches_a_wrapper_that_reattaches(
         execution in executions(),
@@ -253,8 +241,6 @@ proptest::proptest! {
         prop_assert_eq!(decision.end, Some(End::Detached));
     }
 
-    /// A decision that ends the wait leaves nothing of it running, and
-    /// tells the wrapper unless it ends the connection.
     #[test]
     fn an_ended_wait_leaves_nothing_running_and_tells_the_wrapper(
         execution in executions(),
@@ -273,9 +259,6 @@ proptest::proptest! {
         }
     }
 
-    /// Only the restored child's start ends a resume of the agent here, so
-    /// a wrapper that ends before it fails the restore, whatever came
-    /// between.
     #[test]
     fn a_resume_lasts_until_its_child_starts(
         execution in executions(),
@@ -290,8 +273,6 @@ proptest::proptest! {
         prop_assert!(decision.connection.resuming(), "{decision:?}");
     }
 
-    /// A wait's step changes only for a result of that step, or for what
-    /// cancels the wait.
     #[test]
     fn a_wait_ignores_results_of_other_steps(
         execution in executions(),

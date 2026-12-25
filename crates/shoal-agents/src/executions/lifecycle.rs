@@ -1,7 +1,5 @@
-//! Where an execution's record stands: running while a wrapper reports for
-//! it, stopping once the daemon asked it to stop, then through the steps
-//! that record its reported exit, and unknown while no wrapper reports for
-//! it and the daemon cannot tell whether it runs.
+//! An execution is unknown while no wrapper reports for it and the daemon
+//! cannot tell whether it runs.
 use anyhow::{Context, Result, bail};
 use shoal_daemon_base::stops::StopRequest;
 use shoal_ids::execution_ids::ExecutionId;
@@ -14,10 +12,7 @@ use decide::Stop;
 
 pub mod decide;
 
-/// Mark execution `id` connected again, as its wrapper reattaches:
-/// stopping when the daemon recorded a stop request for it, else running.
-/// A wrapper that reconnects to the daemon it left finds the phase it was
-/// in. Returns that phase.
+/// A wrapper that reconnects to the daemon it left finds the phase it was in.
 pub fn mark_reattached(tx: &Write<'_>, id: &ExecutionId) -> Result<ExecutionState> {
     use ExecutionState::Unknown;
     let phase = decide::reattached(stop_requests::get(&tx.state(), id).is_some());
@@ -29,10 +24,8 @@ pub fn mark_reattached(tx: &Write<'_>, id: &ExecutionId) -> Result<ExecutionStat
     }
 }
 
-/// Record that the daemon asks the connected execution `id` to stop for
-/// `request`, which replaces a request asked before. An execution whose
-/// wrapper already reported its exit records none. Returns whether the
-/// execution is ending, so its stop waits for its end.
+/// An execution whose wrapper already reported its exit records none. Returns
+/// whether the execution is ending, so its stop waits for its end.
 pub fn record_stop(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) -> Result<bool> {
     use ExecutionState::{Running, Stopping};
     let phase = records::state(&tx.state(), id);
@@ -51,10 +44,7 @@ pub fn record_stop(tx: &Write<'_>, id: &ExecutionId, request: &StopRequest) -> R
     }
 }
 
-/// Move the connected execution `id` on to the completion step `step` of
-/// its reported exit: finished, stopping its survivors or verifying. A
-/// connection that failed goes straight to verifying. One already forgotten
-/// needs nothing more.
+/// An execution already forgotten needs nothing more.
 pub fn record_completion_step(
     tx: &Write<'_>,
     id: &ExecutionId,
@@ -69,8 +59,6 @@ pub fn record_completion_step(
     }
 }
 
-/// Mark execution `id` of unknown state, as its end could not be verified.
-/// One already unknown or forgotten needs nothing more.
 pub fn mark_unknown(tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
     use ExecutionState::Unknown;
     let connected = connected_phases();
@@ -80,9 +68,8 @@ pub fn mark_unknown(tx: &Write<'_>, id: &ExecutionId) -> Result<()> {
     }
 }
 
-/// Mark the executions a stopped daemon left connected as of unknown
-/// state, which the next one resolves once it sees whether they still
-/// run. Their stop requests stay for the wrappers that reattach.
+/// The next daemon resolves them once it sees whether they still run. Their
+/// stop requests stay for the wrappers that reattach.
 pub fn interrupt_connected(tx: &Write<'_>) -> Result<()> {
     for id in &records::connected(&tx.state()) {
         mark_unknown(tx, id)?;
@@ -90,9 +77,8 @@ pub fn interrupt_connected(tx: &Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Forget the execution `id`, which ended, while it is in `state`, or in
-/// any state for none, with the retry of its failed turn that no restore
-/// waits to deliver. Returns whether it was recorded.
+/// Also forgets the retry of its failed turn that no restore waits to deliver.
+/// Returns whether it was recorded.
 pub fn forget(tx: &Write<'_>, id: &ExecutionId, state: Option<ExecutionState>) -> Result<bool> {
     let forgotten = records::remove(tx, id, state);
     if forgotten {
@@ -101,7 +87,6 @@ pub fn forget(tx: &Write<'_>, id: &ExecutionId, state: Option<ExecutionState>) -
     Ok(forgotten)
 }
 
-/// Every phase in which a wrapper reports for the execution.
 fn connected_phases() -> Vec<ExecutionState> {
     (ExecutionState::ALL.iter().copied())
         .filter(|state| state.connected())

@@ -1,6 +1,3 @@
-//! A running execution's wrapper registers again after continuing from the
-//! installed binary: it gets a new plan and records what its registration
-//! records.
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
@@ -20,10 +17,6 @@ use crate::model::ExecutionPlan;
 use crate::places::ExecutionPlace;
 
 impl Agents {
-    /// The plan of execution `id` of the space `space_id` for its wrapper,
-    /// which registers again where it runs now, at `place`, in `tier`, with
-    /// the skill directory its agent's tool reads under it. What the plan
-    /// takes from the space is read again, as for a new execution.
     pub async fn reregister_execution(
         &self,
         daemon: &dyn Daemon,
@@ -71,9 +64,8 @@ impl Agents {
     }
 }
 
-/// Record `place` for execution `id` and read its scope token and what its
-/// plan takes from `home`, in one transaction, as
-/// [`Manager::persist_execution`] does for a new one.
+/// Runs in one transaction, as [`crate::Agents::persist_execution`] does for a
+/// new execution.
 fn register_again(
     tx: &Write<'_>,
     id: &ExecutionId,

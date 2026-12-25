@@ -19,7 +19,6 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
             Caller::root(),
         )
         .await?;
-    // Pause only after fixture setup, which uses real subprocesses.
     tokio::time::pause();
     let request = StopRequest::manual();
     let stopping = fixture.agents.stop_executions(
@@ -35,8 +34,8 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
         changed = running.stop.wait_for(|stop| *stop) => { changed?; }
     }
 
-    // A connected wrapper may spend its grace stopping the child, then the
-    // completion budget awaiting the daemon's survivor cleanup and inventories.
+    // The wrapper may spend its grace stopping the child, then the daemon its
+    // completion budget.
     tokio::time::advance(timing::EXECUTION_STOP_GRACE + timing::COMPLETION_ACK_TIMEOUT).await;
     tokio::select! {
         biased;
@@ -61,8 +60,6 @@ async fn stopping_allows_the_child_stop_and_completion_budgets() -> Result<()> {
     Ok(())
 }
 
-/// Register a command in `workspace` whose wrapper stops with the daemon
-/// when `stops_with_daemon`, else reattaches.
 async fn command(
     fixture: &Fixture,
     workspace: &SpaceId,

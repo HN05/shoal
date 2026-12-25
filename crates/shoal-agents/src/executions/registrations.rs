@@ -1,7 +1,3 @@
-//! What an execution registered with that only shoal-agents reads: the scope
-//! token a command reattaches with, the agent execution that ran it, whether
-//! its wrapper stops with the daemon, and the executions its agent ran as
-//! before restarts started it in new wrappers.
 use std::collections::HashMap;
 
 use schemars::JsonSchema;
@@ -16,7 +12,6 @@ use crate::kind_references::{self, OfExecution};
 use crate::state::ExecutionState;
 
 shoal_store::stored_record! {
-    /// What an execution registered with, kept while it is recorded.
     pub(crate) RegistrationKind(StoredRegistration) kind execution_registrations {
         const REFERENCES: &'static [Reference<StoredRegistration>] =
             &[kind_references::execution()];
@@ -35,7 +30,6 @@ shoal_store::stored_record! {
         .collect();
 }
 
-/// A registration's record: its execution and what it registered with.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRegistration {
     execution_id: ExecutionId,
@@ -49,7 +43,6 @@ impl OfExecution for StoredRegistration {
     }
 }
 
-/// Registrations that take every part of their shape.
 #[cfg(test)]
 fn registrations() -> Vec<Registration> {
     vec![
@@ -74,35 +67,27 @@ fn registrations() -> Vec<Registration> {
     ]
 }
 
-/// What an execution registered with beside its record.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Registration {
     /// The token a command reattaches with: setup and merge hold daemon
     /// gates that a restart releases, so they keep none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_token: Option<ScopeToken>,
-    /// The agent execution that ran the command.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_execution: Option<ExecutionId>,
-    /// Its wrapper stops instead of reattaching when the daemon exits, so
-    /// an exit waits for it while it is connected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stops_with_daemon: bool,
-    /// The executions its agent ran as before restarts started it in new
-    /// wrappers, the earliest first.
+    /// The earliest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub restarted_from: Vec<ExecutionId>,
 }
 
-/// Record `registration` for the execution `id`, unless it keeps nothing.
 pub fn record(tx: &Write<'_>, id: &ExecutionId, registration: Registration) {
     if registration != Registration::default() {
         put(tx, id, registration);
     }
 }
 
-/// Record that the agent of the execution `id` ran as `restarted_from`
-/// before restarts started it in new wrappers.
 pub fn record_restarted_from(tx: &Write<'_>, id: &ExecutionId, restarted_from: Vec<ExecutionId>) {
     let registration = Registration {
         restarted_from,
@@ -120,8 +105,6 @@ fn put(tx: &Write<'_>, id: &ExecutionId, registration: Registration) {
     tx.put(&RegistrationWriter::new(), stored);
 }
 
-/// The executions each recorded agent execution ran as before restarts
-/// started its agent in new wrappers, for those a restart started.
 pub fn restarted_from(state: &State) -> HashMap<ExecutionId, Vec<ExecutionId>> {
     (state.all::<RegistrationKind>())
         .filter(|stored| !stored.registration.restarted_from.is_empty())
@@ -132,15 +115,12 @@ pub fn restarted_from(state: &State) -> HashMap<ExecutionId, Vec<ExecutionId>> {
         .collect()
 }
 
-/// What the execution `id` registered with.
 pub fn get(state: &State, id: &ExecutionId) -> Registration {
     (state.get::<RegistrationKind>(&Key::new(id.as_str())))
         .map(|stored| stored.registration.clone())
         .unwrap_or_default()
 }
 
-/// The executions in a connected phase whose wrapper stops with the
-/// daemon, with their spaces.
 pub fn stopping_with_daemon(state: &State) -> HashMap<ExecutionId, SpaceId> {
     let registered = state.all::<RegistrationKind>();
     (registered.filter(|stored| stored.registration.stops_with_daemon))
