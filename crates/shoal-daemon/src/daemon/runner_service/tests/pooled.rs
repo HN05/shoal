@@ -9,6 +9,7 @@ use shoal_protocol::{
 use shoal_runner::jobs::ClaimedHere;
 
 use super::*;
+use shoal_protocol::repository::OriginKey;
 
 /// The job `handle` of run 1, which runs on `labels`.
 fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
@@ -20,7 +21,7 @@ fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
 }
 
 /// The origin other machines know the fixture's repository by.
-async fn origin(fixture: &Fixture) -> String {
+async fn origin(fixture: &Fixture) -> OriginKey {
     let repositories = &fixture.manager.repositories;
     let repository = repositories.repository(&fixture.repository).await;
     repository.unwrap().origin_key().unwrap()
@@ -159,7 +160,8 @@ async fn the_runner_runs_a_job_whose_labels_it_has_whatever_its_room() {
     assert!(runs(queued("h1", &["shoal"])).await, "a full permit pool");
     assert!(!runs(queued("h2", &["gpu"])).await, "a label it lacks");
     let job = queued("h3", &["shoal"]);
-    let elsewhere = (manager.runner).runs_pooled_job(&**manager, "elsewhere", &job);
+    let elsewhere = OriginKey::of("elsewhere");
+    let elsewhere = (manager.runner).runs_pooled_job(&**manager, &elsewhere, &job);
     assert!(!elsewhere.await.unwrap(), "a repository this machine lacks");
 }
 

@@ -286,7 +286,8 @@ pub struct Member {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capacity: Option<crate::placement::snapshot::Capacity>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub speeds: std::collections::BTreeMap<String, crate::placement::speeds::Speed>,
+    pub speeds:
+        std::collections::BTreeMap<crate::repository::OriginKey, crate::placement::speeds::Speed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclusive: Option<crate::placement::snapshot::Exclusive>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -154,11 +154,10 @@ impl SpaceSummary {
 /// each machine gives it, with the name its machine shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryOrigin {
-    /// The key [`crate::repository::url_key`] gives its origin remote's URL,
-    /// which `shoal move` matches repositories by; none for a checkout
-    /// without one.
+    /// The key of the origin its machine recorded, which `shoal move` matches
+    /// repositories by; none for a checkout without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<String>,
+    pub origin: Option<crate::repository::OriginKey>,
     /// The URL its origin remote is fetched from, which a machine without
     /// the repository clones.
     #[serde(default, skip_serializing_if = "Option::is_none")]

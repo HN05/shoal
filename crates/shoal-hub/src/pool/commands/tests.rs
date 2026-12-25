@@ -1,5 +1,6 @@
 use serde_json::json;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     hub::{
         Member,
@@ -102,7 +103,7 @@ fn job() -> PooledTask {
 fn keep(tx: &shoal_store::Write<'_>, task: &PooledTask) {
     keep_job(tx, task, UnixTime::from_seconds(10)).unwrap();
     let key = JobKey {
-        origin: "forge.example/team/repo".into(),
+        origin: OriginKey::of("forge.example/team/repo"),
         handle: "h1".into(),
     };
     let pooled = PooledJob {
@@ -152,7 +153,11 @@ fn a_pooled_ci_job_takes_its_status_and_removal_but_no_rename() {
     let removed = answer(&tx, &hub(), space, remove()).unwrap();
     assert!(matches!(removed, Body::RemovalResult(result) if result.removed));
     assert!(entries(&tx.state()).is_empty());
-    let gone = jobs::gone(&tx, "forge.example/team/repo", UnixTime::from_seconds(20));
+    let gone = jobs::gone(
+        &tx,
+        &OriginKey::of("forge.example/team/repo"),
+        UnixTime::from_seconds(20),
+    );
     assert!(
         gone.contains("h1"),
         "the pool remembers the job it took out"

@@ -19,7 +19,7 @@ pub(super) fn copy<S: Kind>(
     revision: i64,
 ) -> Result<Copy<S>> {
     Ok(sharing::Copy {
-        key: key.parse()?,
+        key: S::stored_key(key)?,
         value: decode::<S>(value)?,
         revision,
     })

@@ -1,5 +1,6 @@
 use crate::daemon::scope::Caller;
 use anyhow::Result;
+use shoal_protocol::repository::OriginKey;
 use shoal_store::agent_queue::EntryState;
 use std::sync::{Arc, Mutex};
 
@@ -102,7 +103,7 @@ async fn join_with_fedora(
             id: "shoal".into(),
             number: 1.into(),
             repository: RepositoryOrigin {
-                origin: Some("example.com/shoal".into()),
+                origin: Some(OriginKey::of("example.com/shoal")),
                 url: None,
                 name: "shoal".into(),
             },

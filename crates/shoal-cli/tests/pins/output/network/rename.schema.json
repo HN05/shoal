@@ -202,7 +202,7 @@
         },
         "repositories": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/OriginKey"
           },
           "type": "array"
         }
@@ -381,6 +381,9 @@
       ],
       "type": "object"
     },
+    "OriginKey": {
+      "type": "string"
+    },
     "Registered": {
       "properties": {
         "agents": {
@@ -405,7 +408,7 @@
           "type": "array"
         },
         "origin": {
-          "type": "string"
+          "$ref": "#/$defs/OriginKey"
         },
         "seed_delay": {
           "anyOf": [

@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use std::cmp::Reverse;
 
 use shoal_protocol::placement::{
@@ -135,7 +136,7 @@ fn fit(request: &Request, machine: &Machine, room: bool) -> Option<Stage<Fit>> {
 
 /// Avoids a machine where heavy work of a repository it alone serves waits
 /// now, since no other machine can take that work.
-fn exclusive_waiting(origin: Option<&str>, machine: &Machine) -> Stage<bool> {
+fn exclusive_waiting(origin: Option<&OriginKey>, machine: &Machine) -> Stage<bool> {
     let exclusive = &machine.exclusive;
     let avoided = exclusive.demand.heavy_waiting > 0 && exclusive.leaves_out(origin);
     (avoided, None)
@@ -160,7 +161,7 @@ fn caller(request: &Request, machine: &Machine) -> Stage<bool> {
 /// there, ranks a machine later the more the repositories it alone serves
 /// kept it busy over the [`DEMAND_WINDOW`], by steps of
 /// [`DEMAND_STEP_PERCENT`], so it keeps room for them.
-fn exclusive_demand(origin: Option<&str>, machine: &Machine) -> Stage<u64> {
+fn exclusive_demand(origin: Option<&OriginKey>, machine: &Machine) -> Stage<u64> {
     let exclusive = &machine.exclusive;
     if !exclusive.leaves_out(origin) {
         return (0, None);

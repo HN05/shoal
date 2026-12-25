@@ -10,7 +10,9 @@ pub(super) fn issues() -> Vec<super::StoredPooledIssue> {
     vec![super::StoredPooledIssue {
         space_id: SpaceId::from("2c1b8e0e-7a8a-4d0e-9a51-55f3c1bd7a10"),
         url: "https://forge.example/team/repo/issues/12".to_owned(),
-        origin: Some("forge.example/team/repo".to_owned()),
+        origin: Some(shoal_protocol::repository::OriginKey::stored(
+            "forge.example/team/repo",
+        )),
         assignee: Some("Octocat".to_owned()),
         granted: true,
     }]

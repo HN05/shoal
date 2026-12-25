@@ -4541,6 +4541,9 @@
       ],
       "type": "object"
     },
+    "OriginKey": {
+      "type": "string"
+    },
     "OtherRepositories": {
       "enum": [
         "deny",
@@ -6130,9 +6133,13 @@
           "type": "string"
         },
         "origin": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginKey"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "url": {

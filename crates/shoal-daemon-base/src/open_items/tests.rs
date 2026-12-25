@@ -111,7 +111,11 @@ async fn a_failed_read_keeps_the_last_items() {
     guard("the followed items' change", following.changed())
         .await
         .unwrap();
-    let sink = Sink(lists.lists.lock().unwrap()[&url_key(ORIGIN)].items.clone());
+    let sink = Sink(
+        lists.lists.lock().unwrap()[&OriginKey::of(ORIGIN)]
+            .items
+            .clone(),
+    );
     sink.failed("no user_token for github.com".into());
     guard("the followed items' change", following.changed())
         .await

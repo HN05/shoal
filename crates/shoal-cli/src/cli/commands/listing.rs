@@ -15,7 +15,7 @@ pub(super) struct ListFilter {
     repository: Option<RepositoryId>,
     /// The origin of the filter's repository, which tells it on the other
     /// machines.
-    origin: Option<String>,
+    origin: Option<shoal_protocol::repository::OriginKey>,
     statuses: Vec<ListStatus>,
 }
 

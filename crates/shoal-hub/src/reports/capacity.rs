@@ -6,6 +6,7 @@ use anyhow::Result;
 
 use shoal_daemon_base::run_usage::{MedianDuration, median_durations};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     hub::placement::{Unreportable, Unreported},
     model::Repository,
@@ -104,7 +105,7 @@ impl Hub {
         Ok(by_repository(medians, &origins))
     }
 
-    async fn demand_by_origin(&self, daemon: &dyn Daemon) -> Result<BTreeMap<String, Demand>> {
+    async fn demand_by_origin(&self, daemon: &dyn Daemon) -> Result<BTreeMap<OriginKey, Demand>> {
         let origins = by_origin(&daemon.registrations().repositories().await?);
         let mut demand = BTreeMap::new();
         for (id, asked) in daemon.queue().repository_demand().await? {
@@ -123,9 +124,9 @@ impl Hub {
     async fn seed_delays_by_origin(
         &self,
         daemon: &dyn Daemon,
-    ) -> Result<BTreeMap<String, SeedDelay>> {
+    ) -> Result<BTreeMap<OriginKey, SeedDelay>> {
         let origins = by_origin(&daemon.registrations().repositories().await?);
-        let mut delays: BTreeMap<String, SeedDelay> = BTreeMap::new();
+        let mut delays: BTreeMap<OriginKey, SeedDelay> = BTreeMap::new();
         for (id, origin) in origins {
             let Some(delay) = self.seed_delay(daemon, &id) else {
                 continue;
@@ -157,7 +158,7 @@ impl Measured {
     }
 }
 
-fn by_origin(repositories: &[Repository]) -> BTreeMap<RepositoryId, String> {
+fn by_origin(repositories: &[Repository]) -> BTreeMap<RepositoryId, OriginKey> {
     let mut by_origin = BTreeMap::new();
     for repository in repositories {
         if let Some(origin) = origin_of(repository).origin {
@@ -170,7 +171,7 @@ fn by_origin(repositories: &[Repository]) -> BTreeMap<RepositoryId, String> {
 /// A repository without an origin matches no other machine's.
 fn by_repository(
     medians: Vec<MedianDuration>,
-    origins: &BTreeMap<RepositoryId, String>,
+    origins: &BTreeMap<RepositoryId, OriginKey>,
 ) -> Medians {
     let mut by_origin = Medians::default();
     for median in medians {

@@ -12,10 +12,10 @@ use shoal_protocol::{
     alerts::AlertKind,
     hub::{
         PublicKey,
-        shared_repositories::Origin,
         sharing::{Copies, Edits},
     },
     model::Repository,
+    repository::OriginKey,
 };
 
 use super::values::SharedValue;
@@ -34,11 +34,11 @@ pub(crate) struct SharedRepositoryConfigs;
 #[derive(Default)]
 pub(crate) struct RepositoryConfigs {
     sharing: Sharing,
-    joining: std::sync::Mutex<BTreeSet<Origin>>,
+    joining: std::sync::Mutex<BTreeSet<OriginKey>>,
 }
 
 impl Kind for SharedRepositoryConfigs {
-    type Key = Origin;
+    type Key = OriginKey;
     type Value = String;
 
     const NAME: &'static str = "repository config";
@@ -59,6 +59,10 @@ impl Kind for SharedRepositoryConfigs {
 
     fn sharing(hub: &Hub) -> &Sharing {
         &hub.shared_repository_configs.sharing
+    }
+
+    fn stored_key(text: &str) -> Result<OriginKey> {
+        Ok(OriginKey::stored(text))
     }
 
     fn edits(edits: Vec<Edit<Self>>) -> Edits {
@@ -116,7 +120,7 @@ impl Kind for SharedRepositoryConfigs {
 }
 
 impl RepositoryConfigs {
-    fn wait_for_copies(&self, origin: &Origin) {
+    fn wait_for_copies(&self, origin: &OriginKey) {
         self.joining.lock().unwrap().insert(origin.clone());
         self.sharing.reread();
     }
@@ -128,12 +132,15 @@ impl RepositoryConfigs {
     }
 }
 
-fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<Repository>> {
-    let mut shared = BTreeMap::<Origin, Vec<Repository>>::new();
+fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<OriginKey, Vec<Repository>> {
+    let mut shared = BTreeMap::<OriginKey, Vec<Repository>>::new();
     for repository in repositories {
         let url = (repository.shared_url.clone()).or_else(|| repository.origin.clone());
         if let Some(url) = url {
-            shared.entry(Origin::of(&url)).or_default().push(repository);
+            shared
+                .entry(OriginKey::of(&url))
+                .or_default()
+                .push(repository);
         }
     }
     shared
@@ -145,11 +152,11 @@ fn shared_registrations(repositories: Vec<Repository>) -> BTreeMap<Origin, Vec<R
 async fn repository_configs(
     daemon: &dyn Daemon,
     agreed: &Agreed<SharedRepositoryConfigs>,
-    joining: &BTreeSet<Origin>,
+    joining: &BTreeSet<OriginKey>,
 ) -> Result<Items<SharedRepositoryConfigs>> {
     let mut shared = shared_registrations(daemon.registrations().repositories().await?);
     shared.retain(|origin, _| !joining.contains(origin));
-    let agreed_value = |origin: &Origin| agreed.get(origin).and_then(|copy| copy.value.clone());
+    let agreed_value = |origin: &OriginKey| agreed.get(origin).and_then(|copy| copy.value.clone());
     let mut items: Items<SharedRepositoryConfigs> = (agreed.keys())
         .filter(|origin| !shared.contains_key(*origin))
         .filter_map(|origin| Some((origin.clone(), agreed_value(origin)?)))
@@ -187,7 +194,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &RepositoryId,
-        origin: &Origin,
+        origin: &OriginKey,
     ) {
         if let Err(error) = self.take_agreed_repository_config(daemon, id, origin).await {
             log!("hub: could not give a shared repository the hub's shared config: {error:#}");
@@ -198,7 +205,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         id: &RepositoryId,
-        origin: &Origin,
+        origin: &OriginKey,
     ) -> Result<()> {
         let Some(key) = self.sharing_hub_key(daemon).await? else {
             return Ok(());

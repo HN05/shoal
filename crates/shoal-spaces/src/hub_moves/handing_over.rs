@@ -50,7 +50,11 @@ impl Spaces {
         })
     }
 
-    async fn handover_origin(&self, daemon: &dyn Daemon, space: &Space) -> Result<Option<String>> {
+    async fn handover_origin(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+    ) -> Result<Option<crate::repository::OriginKey>> {
         let Some(id) = space.repository_id() else {
             return Ok(None);
         };

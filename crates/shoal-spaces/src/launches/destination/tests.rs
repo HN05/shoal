@@ -50,7 +50,7 @@ fn a_copy_a_fork_and_blockers_need_no_machine_of_their_own() {
     assert_eq!(needs_here(&on_ref, Caller::root()), None);
 }
 
-fn listed(key: &str, branch: &str, issues: &[&str]) -> Listed {
+fn listed(key: &shoal_protocol::repository::OriginKey, branch: &str, issues: &[&str]) -> Listed {
     let assigned: Vec<_> = (issues.iter())
         .map(|url| serde_json::json!({"url": url, "role": "assigned"}))
         .collect();
@@ -61,7 +61,7 @@ fn listed(key: &str, branch: &str, issues: &[&str]) -> Listed {
         "number": 9,
         "name": "work",
         "repository": RepositoryOrigin {
-            origin: Some(key.to_owned()),
+            origin: Some(key.clone()),
             url: None,
             name: "app".to_owned(),
         },
@@ -75,14 +75,14 @@ fn listed(key: &str, branch: &str, issues: &[&str]) -> Listed {
 #[test]
 fn a_start_reopens_another_machine_s_workspace_on_its_branch_or_issue() {
     let origin = "https://forge.test/team/app.git";
-    let key = shoal_protocol::repository::url_key(origin);
+    let key = shoal_protocol::repository::OriginKey::of(origin);
     let issue = "https://forge.test/team/app/issues/12";
     let space = listed(&key, "topic", &[issue]);
     assert!(reopens(&space, &key, Some("topic"), None));
     assert!(reopens(&space, &key, None, Some(12)));
     assert!(!reopens(&space, &key, Some("topic/child"), Some(13)));
     assert!(!reopens(&space, &key, Some("fresh"), Some(12)));
-    let other = shoal_protocol::repository::url_key("https://forge.test/team/lib.git");
+    let other = shoal_protocol::repository::OriginKey::of("https://forge.test/team/lib.git");
     assert!(!reopens(&space, &other, Some("topic"), Some(12)));
 }
 

@@ -196,7 +196,7 @@ pub struct LeftPool {
     pub name: SpaceName,
     pub logins: Vec<(String, String)>,
     pub issues: Vec<ItemRef>,
-    pub origin: Option<String>,
+    pub origin: Option<shoal_protocol::repository::OriginKey>,
 }
 
 #[interface]
@@ -486,7 +486,11 @@ pub enum PooledStart {
 
 #[interface]
 pub trait PooledJobs: Send + Sync {
-    fn runs_job<'a>(&'a self, origin: &'a str, job: &'a QueuedJob) -> BoxFuture<'a, Result<bool>>;
+    fn runs_job<'a>(
+        &'a self,
+        origin: &'a shoal_protocol::repository::OriginKey,
+        job: &'a QueuedJob,
+    ) -> BoxFuture<'a, Result<bool>>;
 
     fn queue_claimed_job<'a>(&'a self, task: &'a PooledTask)
     -> BoxFuture<'a, Result<QueueEntryId>>;

@@ -7,7 +7,7 @@ use shoal_protocol::{
         directory::{Listed, RepositoryOrigin},
     },
     model::Located,
-    repository::url_key,
+    repository::OriginKey,
     space_names::SpaceSelector,
 };
 
@@ -52,7 +52,7 @@ async fn another_machine_s_space_fetches_into_the_registration_whose_record_hold
         "number": 9,
         "name": "work",
         "repository": RepositoryOrigin {
-            origin: Some(url_key(RECORDED)),
+            origin: Some(OriginKey::of(RECORDED)),
             url: None,
             name: "repo".to_owned(),
         },

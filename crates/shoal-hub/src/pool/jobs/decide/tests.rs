@@ -4,6 +4,7 @@ use shoal_protocol::hub::{
     pool::{HeardRevision, JobReport, LocalJob, ReportedJob},
 };
 use shoal_protocol::model::RunnerLabels;
+use shoal_protocol::repository::OriginKey;
 
 use super::*;
 use crate::pool::jobs::records::RunLinks;
@@ -33,7 +34,7 @@ fn report(after: u64, polled: &[&str], handles: &[&str]) -> JobReport {
         .collect();
     JobReport {
         repository: RepositoryOrigin {
-            origin: Some("forge.example/team/repo".into()),
+            origin: Some(OriginKey::of("forge.example/team/repo")),
             url: None,
             name: "repo".into(),
         },

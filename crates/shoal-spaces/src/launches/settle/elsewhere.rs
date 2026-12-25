@@ -226,15 +226,14 @@ impl Spaces {
         dialogue: &Dialogue,
         caller: &Caller,
     ) -> Result<Settles> {
-        let key = shoal_protocol::repository::url_key(url);
+        let key = shoal_protocol::repository::OriginKey::of(url);
         let listed = self.listed_elsewhere(daemon, caller).await;
         let machines = daemon.machines().joined_machines().await?;
         let registering = (machines.into_iter()).find(|machine| {
             machine.connected
                 && !dialogue.skipped.contains(&machine.id)
                 && (listed.iter()).any(|listed| {
-                    listed.machine_id == machine.id
-                        && listed.origin.as_deref() == Some(key.as_str())
+                    listed.machine_id == machine.id && listed.origin.as_ref() == Some(&key)
                 })
         });
         match registering {
@@ -264,7 +263,7 @@ impl Spaces {
             return Ok(request);
         };
         if let Some(mut request) = request {
-            request.origin = Some(shoal_protocol::repository::url_key(&url));
+            request.origin = Some(shoal_protocol::repository::OriginKey::of(&url));
             request.origin_elsewhere = elsewhere;
             return Ok(Some(request));
         }

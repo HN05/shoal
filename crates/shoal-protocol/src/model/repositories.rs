@@ -31,8 +31,8 @@ pub struct Repository {
 impl Repository {
     /// What matches it with other machines' registrations of the same
     /// origin; none matches no other.
-    pub fn origin_key(&self) -> Option<String> {
-        self.origin.as_deref().map(crate::repository::url_key)
+    pub fn origin_key(&self) -> Option<crate::repository::OriginKey> {
+        self.origin.as_deref().map(crate::repository::OriginKey::of)
     }
 
     pub fn display_name(&self) -> &str {

@@ -10,10 +10,11 @@ use shoal_protocol::{
     alerts::AlertKind,
     hub::{
         PublicKey,
-        shared_repositories::{Origin, SharedRepository},
+        shared_repositories::SharedRepository,
         sharing::{Copies, Edits},
     },
     model::Repository,
+    repository::OriginKey,
 };
 
 use super::values::SharedValue;
@@ -36,7 +37,7 @@ pub(crate) struct Repositories {
 }
 
 impl Kind for SharedRepositories {
-    type Key = Origin;
+    type Key = OriginKey;
     type Value = SharedRepository;
 
     const NAME: &'static str = "repository";
@@ -55,6 +56,10 @@ impl Kind for SharedRepositories {
 
     fn sharing(hub: &Hub) -> &Sharing {
         &hub.shared_repositories.sharing
+    }
+
+    fn stored_key(text: &str) -> Result<OriginKey> {
+        Ok(OriginKey::stored(text))
     }
 
     fn edits(edits: Vec<Edit<Self>>) -> Edits {
@@ -116,7 +121,7 @@ pub(crate) fn shared(
     (repositories.iter())
         .filter_map(|repository| {
             let url = repository.shared_url.as_ref()?;
-            let origin = Origin::of(url);
+            let origin = OriginKey::of(url);
             let agreed = agreed.get(&origin).and_then(|copy| copy.value.clone());
             let value = agreed.unwrap_or_else(|| SharedRepository {
                 url: url.clone(),
@@ -139,7 +144,7 @@ pub(crate) async fn applying(
     repositories: &[Repository],
 ) -> Applying {
     let of_origin = |repository: &&Repository| {
-        (repository.shared_url.as_deref()).is_some_and(|url| Origin::of(url) == copy.key)
+        (repository.shared_url.as_deref()).is_some_and(|url| OriginKey::of(url) == copy.key)
     };
     let shared: Vec<RepositoryId> = (repositories.iter())
         .filter(of_origin)
@@ -151,7 +156,7 @@ pub(crate) async fn applying(
     if !shared.is_empty() {
         return Applying::Share(shared, Some(value.url.clone()));
     }
-    match shoal_core::repository::with_origin(repositories, copy.key.as_str()) {
+    match shoal_core::repository::with_origin(repositories, &copy.key) {
         Some(registered) => Applying::Join(registered.id.clone(), value.url.clone()),
         None => Applying::Clone,
     }
@@ -243,7 +248,7 @@ impl Hub {
         });
     }
 
-    async fn register_shared(&self, daemon: &Arc<dyn Daemon>, key: &PublicKey, origin: Origin) {
+    async fn register_shared(&self, daemon: &Arc<dyn Daemon>, key: &PublicKey, origin: OriginKey) {
         let cloning = &self.shared_repositories.cloning;
         let Some(SharedRepository { url, name }) = cloning.newest(&origin) else {
             cloning.end(&origin);
@@ -314,7 +319,7 @@ impl Hub {
 }
 
 #[derive(Default)]
-struct Cloning(std::sync::Mutex<HashMap<Origin, Copy<SharedRepositories>>>);
+struct Cloning(std::sync::Mutex<HashMap<OriginKey, Copy<SharedRepositories>>>);
 
 impl Cloning {
     fn start(&self, copy: Copy<SharedRepositories>) -> bool {
@@ -322,12 +327,12 @@ impl Cloning {
         cloning.insert(copy.key.clone(), copy).is_none()
     }
 
-    fn newest(&self, origin: &Origin) -> Option<SharedRepository> {
+    fn newest(&self, origin: &OriginKey) -> Option<SharedRepository> {
         let cloning = self.0.lock().unwrap();
         cloning.get(origin).and_then(|copy| copy.value.clone())
     }
 
-    fn end(&self, origin: &Origin) -> Option<Copy<SharedRepositories>> {
+    fn end(&self, origin: &OriginKey) -> Option<Copy<SharedRepositories>> {
         self.0.lock().unwrap().remove(origin)
     }
 }

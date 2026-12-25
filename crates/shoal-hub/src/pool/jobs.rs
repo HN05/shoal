@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -179,7 +180,7 @@ fn merge_report(
     now: UnixTime,
 ) -> Result<MergedJobs> {
     let revision = crate::directory::next_revision(tx)?;
-    let origin = (report.repository.origin.as_deref())
+    let origin = (report.repository.origin.as_ref())
         .context("a repository whose jobs the pool keeps has an origin")?;
     let state = tx.state();
     let entries = super::records::entries(&state);
@@ -212,7 +213,12 @@ fn merge_report(
     })
 }
 
-fn give_bounds(tx: &Write<'_>, origin: &str, report: &JobReport, now: UnixTime) -> Result<()> {
+fn give_bounds(
+    tx: &Write<'_>,
+    origin: &OriginKey,
+    report: &JobReport,
+    now: UnixTime,
+) -> Result<()> {
     let bounds = bounds::current(tx, now);
     let state = tx.state();
     let rows = records::of_origin(&state, origin);

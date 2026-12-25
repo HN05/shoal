@@ -265,7 +265,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<PlacedIn> {
         if let Some(url) = self.origin_elsewhere(daemon, launch, caller).await? {
-            let origin = shoal_protocol::repository::url_key(&url);
+            let origin = shoal_protocol::repository::OriginKey::of(&url);
             return Ok(PlacedIn::Repository { id: None, origin });
         }
         let found = self.found_repository(daemon, launch, caller).await?;
@@ -314,7 +314,7 @@ enum PlacedIn {
     Outside,
     Repository {
         id: Option<RepositoryId>,
-        origin: String,
+        origin: shoal_protocol::repository::OriginKey,
     },
 }
 

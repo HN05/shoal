@@ -51,6 +51,10 @@ impl Kind for SharedFiles {
         &hub.shared_files.sharing
     }
 
+    fn stored_key(text: &str) -> anyhow::Result<FileName> {
+        text.parse()
+    }
+
     fn edits(edits: Vec<Edit<Self>>) -> Edits {
         Edits::Files(edits)
     }

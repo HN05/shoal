@@ -7,13 +7,14 @@ use shoal_protocol::placement::{
         Machine, Mode, Registered, Request, SeedDelay, Snapshot, Weight,
     },
 };
+use shoal_protocol::repository::OriginKey;
 
 const ORIGIN: &str = "example.com/owner/repo";
 
 fn request(heavy: bool) -> Request {
     let mode = if heavy { "heavy" } else { "light" };
     Request {
-        origin: Some(ORIGIN.into()),
+        origin: Some(OriginKey::of(ORIGIN)),
         base: None,
         agent: Some(AgentStart {
             agent: Some("claude".into()),
@@ -46,7 +47,7 @@ fn machine(id: &str, always_on: bool, capacity: Capacity) -> Machine {
 
 fn registered(agents: &[&str]) -> Registered {
     Registered {
-        origin: ORIGIN.into(),
+        origin: OriginKey::of(ORIGIN),
         launches: launches(agents),
         ..Registered::default()
     }
@@ -602,7 +603,7 @@ fn a_start_skips_a_paused_machine_even_while_its_user_is_away() {
 fn serving_alone(machine: Machine, demand: Demand) -> Machine {
     Machine {
         exclusive: Exclusive {
-            repositories: vec!["example.com/owner/app".into()],
+            repositories: vec![OriginKey::of("example.com/owner/app")],
             demand,
         },
         ..machine
@@ -643,13 +644,13 @@ fn work_of_another_repository_avoids_a_machine_whose_exclusive_work_waits() {
     );
     // Its own repository's work is no other repository's.
     let own = Request {
-        origin: Some("example.com/owner/app".into()),
+        origin: Some(OriginKey::of("example.com/owner/app")),
         ..request(true)
     };
     let mac = Machine {
         capacity: (mac.capacity).map(|capacity| Capacity {
             repositories: vec![Registered {
-                origin: "example.com/owner/app".into(),
+                origin: OriginKey::of("example.com/owner/app"),
                 ..registered(&["claude"])
             }],
             ..capacity
@@ -745,7 +746,7 @@ fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
 fn a_start_outside_its_checkouts_repository_spares_the_machine_that_alone_serves_it() {
     let mac = Machine {
         exclusive: Exclusive {
-            repositories: vec![ORIGIN.into()],
+            repositories: vec![OriginKey::of(ORIGIN)],
             demand: demand(0, 1),
         },
         ..machine("mac", true, capacity(1, 64, 0))

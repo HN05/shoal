@@ -123,6 +123,9 @@
       "minimum": 0,
       "type": "integer"
     },
+    "OriginKey": {
+      "type": "string"
+    },
     "RefWorktree": {
       "properties": {
         "branch": {
@@ -144,9 +147,13 @@
           "type": "string"
         },
         "origin": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginKey"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "url": {

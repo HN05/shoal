@@ -1,6 +1,6 @@
 use shoal_core::test_support::{commit, git};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{hub::directory::UnfinishedBranch, repository::url_key};
+use shoal_protocol::{hub::directory::UnfinishedBranch, repository::OriginKey};
 
 use super::{Listed, Unfinished, with_heads};
 use crate::stand_in::Fixture;
@@ -11,7 +11,7 @@ const RENAMED: &str = "https://forge.example/team/renamed.git";
 fn listed(origin: &str, branch: &str) -> Listed {
     let branch = branch.parse().unwrap();
     Listed {
-        origin: url_key(origin),
+        origin: OriginKey::of(origin),
         workspace: Unfinished {
             id: SpaceId::generate(),
             number: 7.into(),

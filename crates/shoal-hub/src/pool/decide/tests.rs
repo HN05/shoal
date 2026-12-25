@@ -1,4 +1,5 @@
 use shoal_protocol::model::RunnerLabels;
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     hub::{
         Member,
@@ -118,7 +119,7 @@ fn a_claim_of_a_space_handed_over_starts_its_agents_once_nothing_keeps_it() {
 fn machine(id: &str, registered: bool) -> Machine {
     let repositories = match registered {
         true => vec![Registered {
-            origin: "example.com/owner/repo".into(),
+            origin: origin(),
             ..Registered::default()
         }],
         false => Vec::new(),
@@ -247,11 +248,13 @@ fn job_entry(space: &str, labels: &[&str]) -> PoolEntry {
     .unwrap();
     let mut job_entry = entry(space, false);
     job_entry.task.work = PooledWork::CiJob { job: Box::new(job) };
-    job_entry.task.request.origin = Some(ORIGIN.into());
+    job_entry.task.request.origin = Some(origin());
     job_entry
 }
 
-const ORIGIN: &str = "example.com/owner/repo";
+fn origin() -> OriginKey {
+    OriginKey::of("example.com/owner/repo")
+}
 
 fn polled(machines: &[(&str, &[&str])]) -> Labels {
     let mut labels = Labels::default();
@@ -260,7 +263,7 @@ fn polled(machines: &[(&str, &[&str])]) -> Labels {
             names: polled.iter().map(|label| (*label).to_owned()).collect(),
             workspace_containers: false,
         };
-        labels.keep(&(*machine).to_owned().into(), ORIGIN, polled);
+        labels.keep(&(*machine).to_owned().into(), &origin(), polled);
     }
     labels
 }

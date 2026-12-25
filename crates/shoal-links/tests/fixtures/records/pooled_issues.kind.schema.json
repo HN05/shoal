@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "OriginKey": {
+      "type": "string"
+    },
     "SpaceId": {
       "type": "string"
     }
@@ -16,9 +19,13 @@
       "type": "boolean"
     },
     "origin": {
-      "type": [
-        "string",
-        "null"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OriginKey"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "space_id": {

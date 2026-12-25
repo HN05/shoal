@@ -208,7 +208,7 @@ async fn a_chat_without_a_repository_decides_a_remote_action_in_the_local_checko
         };
         let call = Call::ActionApproval {
             proposal,
-            origin: Some(shoal_protocol::repository::url_key(url)),
+            origin: Some(shoal_protocol::repository::OriginKey::of(url)),
         };
         shoal_hub::test_support::answer_hub_call(&manager.hub, &*manager, call)
     };

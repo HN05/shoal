@@ -23,7 +23,7 @@ pub fn open_modes(snapshot: &Snapshot, policy: Policy) -> Vec<Mode> {
         let Some(capacity) = machine.capacity.as_ref() else {
             continue;
         };
-        for mode in offered(start, capacity.launches_in(request.origin.as_deref())) {
+        for mode in offered(start, capacity.launches_in(request.origin.as_ref())) {
             let known = open.iter().any(|seen| seen.name == mode.name);
             if !known && fits_in(request, start, mode, machine) {
                 open.push(mode.clone());

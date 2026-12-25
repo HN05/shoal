@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     model::Repository,
     placement::snapshot::{Demand, Registered, SEED_DELAY_STEP, SeedProgress},
@@ -14,7 +15,7 @@ fn busy(seconds: u64) -> Capacity {
     };
     Capacity {
         repositories: vec![Registered {
-            origin: "example.com/owner/repo".into(),
+            origin: OriginKey::of("example.com/owner/repo"),
             launches: Default::default(),
             demand,
             seed_delay: None,
@@ -143,7 +144,7 @@ async fn a_machine_reports_the_shortest_seed_delay_of_each_origin_it_can_tell() 
     // No run of the site's seed build tells how long it takes.
     daemon.seed_stands(&"site".into(), SeedProgress::Behind);
     let delays = hub.seed_delays_by_origin(&daemon).await.unwrap();
-    let origin = shoal_protocol::repository::url_key;
+    let origin = shoal_protocol::repository::OriginKey::of;
     let expected = BTreeMap::from([(origin(app), SeedDelay::new(Duration::ZERO))]);
     assert_eq!(delays, expected);
 }

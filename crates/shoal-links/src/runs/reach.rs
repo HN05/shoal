@@ -103,14 +103,14 @@ async fn branch_elsewhere_in_reach(
 
 fn workspaces_on_branch<'a>(
     directory: &'a Directory,
-    origin: &'a str,
+    origin: &'a shoal_protocol::repository::OriginKey,
     branch: &'a str,
 ) -> impl Iterator<Item = &'a SpaceId> {
     (directory.spaces.iter())
         .map(|listed| &listed.space)
         .filter(move |space| {
             let repository = space.repository.as_ref();
-            repository.and_then(|repository| repository.origin.as_deref()) == Some(origin)
+            repository.and_then(|repository| repository.origin.as_ref()) == Some(origin)
         })
         .filter(move |space| {
             let own = space

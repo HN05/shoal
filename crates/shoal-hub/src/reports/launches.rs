@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, ffi::OsString};
 use anyhow::Result;
 use shoal_core::config::modes;
 use shoal_protocol::placement::snapshot::{Launches, Registered};
+use shoal_protocol::repository::OriginKey;
 
 use super::summaries::origin_of;
 use crate::{Hub, config::Effective, daemon::Daemon};
@@ -15,7 +16,7 @@ pub(super) struct Launchable {
 
 struct Settings {
     global: Effective,
-    repositories: Vec<(String, Option<Effective>)>,
+    repositories: Vec<(OriginKey, Option<Effective>)>,
 }
 
 impl Hub {
@@ -50,13 +51,13 @@ impl Hub {
 }
 
 fn launchable_by(settings: &Settings, path: &OsString) -> Launchable {
-    let mut by_origin: BTreeMap<&str, Vec<&Effective>> = BTreeMap::new();
+    let mut by_origin: BTreeMap<&OriginKey, Vec<&Effective>> = BTreeMap::new();
     for (origin, settings) in &settings.repositories {
         by_origin.entry(origin).or_default().extend(settings);
     }
     let repositories = (by_origin.into_iter())
         .map(|(origin, settings)| Registered {
-            origin: origin.to_owned(),
+            origin: origin.clone(),
             launches: launches_under(&settings, path),
             ..Registered::default()
         })

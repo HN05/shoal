@@ -240,7 +240,7 @@ impl Hub {
     ) -> Result<(Snapshot, u32)> {
         let members = self.local_hub_overview(daemon).await?.members;
         let request = &entry.task.request;
-        let origin = request.origin.as_deref();
+        let origin = request.origin.as_ref();
         let joined = self.last_reported(&members, origin);
         let labels = self.runner_labels.current();
         let connected = placed_machines(members.iter(), origin).into_iter();

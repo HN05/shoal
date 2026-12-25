@@ -29,7 +29,7 @@ pub(super) struct Own {
 
 pub(super) struct Listed {
     workspace: Unfinished,
-    origin: String,
+    origin: shoal_protocol::repository::OriginKey,
 }
 
 pub(super) struct Side {

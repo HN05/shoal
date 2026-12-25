@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::hub::{numbering::Revision, pool::JobKey};
+use shoal_protocol::repository::OriginKey;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -39,13 +40,13 @@ shoal_store::stored_record! {
         const INDEXES: &'static [Index<GoneJob>] = &[GONE_OF];
 
         fn key(gone: &GoneJob) -> Key {
-            Key::of(&[&gone.origin, &gone.handle])
+            Key::of(&[gone.origin.as_str(), &gone.handle])
         }
     }
     schema = crate::SCHEMA;
     writer = GoneJobWriter;
     samples = vec![GoneJob {
-        origin: "forge.example/team/repo".to_owned(),
+        origin: OriginKey::stored("forge.example/team/repo"),
         handle: "h0".to_owned(),
         removed_at: UnixTime::from_seconds(1_700_000_000),
     }];
@@ -53,7 +54,7 @@ shoal_store::stored_record! {
 
 const BY_HANDLE: Index<StoredJob> = Index {
     name: "by_handle",
-    key: |stored| Some(Key::of(&[&stored.origin, &stored.handle])),
+    key: |stored| Some(Key::of(&[stored.origin.as_str(), &stored.handle])),
 };
 
 const JOBS_OF: Index<StoredJob> = Index {
@@ -69,7 +70,7 @@ const GONE_OF: Index<GoneJob> = Index {
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredJob {
     space_id: SpaceId,
-    origin: String,
+    origin: OriginKey,
     handle: String,
     #[serde(flatten)]
     job: PooledJob,
@@ -96,7 +97,7 @@ pub(crate) struct RunLinks {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct GoneJob {
-    origin: String,
+    origin: OriginKey,
     handle: String,
     removed_at: UnixTime,
 }
@@ -143,8 +144,8 @@ pub(crate) fn set(tx: &Write<'_>, space: &SpaceId, job: PooledJob) {
     tx.put(&PooledJobWriter::new(), stored);
 }
 
-pub(crate) fn of_origin(state: &State, origin: &str) -> Vec<JobRow> {
-    let jobs = state.find::<PooledJobKind>(&JOBS_OF, &Key::new(origin));
+pub(crate) fn of_origin(state: &State, origin: &OriginKey) -> Vec<JobRow> {
+    let jobs = state.find::<PooledJobKind>(&JOBS_OF, &Key::new(origin.as_str()));
     jobs.map(StoredJob::row).collect()
 }
 
@@ -177,14 +178,17 @@ pub(crate) fn replace(tx: &Write<'_>, space: &SpaceId) {
     crate::pool::records::remove(tx, space);
 }
 
-pub(crate) fn gone(tx: &Write<'_>, origin: &str, now: UnixTime) -> HashSet<String> {
+pub(crate) fn gone(tx: &Write<'_>, origin: &OriginKey, now: UnixTime) -> HashSet<String> {
     let state = tx.state();
     let mut gone = HashSet::new();
-    for job in state.find::<GoneJobKind>(&GONE_OF, &Key::new(origin)) {
+    for job in state.find::<GoneJobKind>(&GONE_OF, &Key::new(origin.as_str())) {
         if decide::remembered(job.removed_at, now) {
             gone.insert(job.handle.clone());
         } else {
-            tx.remove(&GoneJobWriter::new(), &Key::of(&[&job.origin, &job.handle]));
+            tx.remove(
+                &GoneJobWriter::new(),
+                &Key::of(&[job.origin.as_str(), &job.handle]),
+            );
         }
     }
     gone

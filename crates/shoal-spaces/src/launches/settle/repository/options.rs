@@ -13,7 +13,7 @@ pub(super) struct RepositoryOptions {
 
 pub(super) struct Registered {
     pub repository: Repository,
-    pub origin: Option<String>,
+    pub origin: Option<shoal_protocol::repository::OriginKey>,
 }
 
 pub(super) fn repository_options(

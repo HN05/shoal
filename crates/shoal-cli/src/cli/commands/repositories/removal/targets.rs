@@ -5,7 +5,7 @@ use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::{
     hub::{MachineSelector, Member, directory::HubView, repository_listing::RepositoryElsewhere},
     model::Repository,
-    repository::url_key,
+    repository::OriginKey,
 };
 use shoal_selectors::Kind;
 
@@ -41,7 +41,7 @@ pub(super) enum Target {
 
 pub(super) struct Registered<'a> {
     pub here: Option<&'a Repository>,
-    pub here_origin: Option<String>,
+    pub here_origin: Option<OriginKey>,
     pub elsewhere: &'a [RepositoryElsewhere],
     /// The hub's view of its machines; none on a machine in no hub.
     pub view: Option<&'a HubView>,
@@ -65,7 +65,7 @@ pub(super) fn resolve(
     let selected: Vec<&RepositoryElsewhere> = (registered.elsewhere.iter())
         .filter(|other| names(other, named))
         .collect();
-    let origins: Vec<&str> = (registered.here_origin.as_deref().into_iter())
+    let origins: Vec<&OriginKey> = (registered.here_origin.as_ref().into_iter())
         .chain(selected.iter().filter_map(|other| origin(other)))
         .collect();
     let targets = match machines {
@@ -116,7 +116,7 @@ fn on_machine(
     machine: &MachineSelector,
     named: &str,
     registered: &Registered,
-    origins: &[&str],
+    origins: &[&OriginKey],
 ) -> Result<Target> {
     let MachineSelector::Named(machine) = machine else {
         return here(named, registered);
@@ -142,7 +142,7 @@ fn on_machine(
     }
 }
 
-fn everywhere(named: &str, registered: &Registered, origins: &[&str]) -> Result<Vec<Target>> {
+fn everywhere(named: &str, registered: &Registered, origins: &[&OriginKey]) -> Result<Vec<Target>> {
     let mut targets: Vec<Target> = registered
         .here
         .cloned()
@@ -169,7 +169,7 @@ fn of_machine(
     member: &Member,
     named: &str,
     elsewhere: &[RepositoryElsewhere],
-    origins: &[&str],
+    origins: &[&OriginKey],
 ) -> Result<Option<RepositoryElsewhere>> {
     let its: Vec<&RepositoryElsewhere> = (elsewhere.iter())
         .filter(|other| other.machine_id == member.id.as_str())
@@ -211,11 +211,11 @@ fn names(other: &RepositoryElsewhere, named: &str) -> bool {
     }
     other.registered.id.as_str() == named
         || other.name() == named
-        || origin(other).is_some_and(|origin| origin == url_key(named))
+        || origin(other).is_some_and(|origin| *origin == OriginKey::of(named))
 }
 
-fn origin(other: &RepositoryElsewhere) -> Option<&str> {
-    other.registered.repository.origin.as_deref()
+fn origin(other: &RepositoryElsewhere) -> Option<&OriginKey> {
+    other.registered.repository.origin.as_ref()
 }
 
 fn same_machine(a: &Target, b: &Target) -> bool {

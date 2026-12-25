@@ -19,6 +19,7 @@ use shoal_protocol::{
         snapshot::{Capacity, Exclusive, Machine, Mode, Request, Snapshot},
         speeds::{Medians, Speed},
     },
+    repository::OriginKey,
 };
 use shoal_schedule::placement::{Balanced, Local, Placer, fitting::Fits, open_modes, pool, speeds};
 use tokio::{sync::watch, time::Instant};
@@ -130,7 +131,7 @@ impl Capacities {
     fn speeds<'a>(
         &self,
         members: impl Iterator<Item = (&'a MemberId, Option<u64>)>,
-    ) -> HashMap<MemberId, BTreeMap<String, Speed>> {
+    ) -> HashMap<MemberId, BTreeMap<OriginKey, Speed>> {
         let reported = self.reported.lock().unwrap();
         let medians: Vec<(&MemberId, &Medians)> = (members)
             .filter_map(|(member, link)| Some((member, on_link(&reported.medians, member, link)?)))
@@ -269,7 +270,7 @@ impl Hub {
                 request: request.clone(),
                 machines: placed_machines(
                     members.iter().filter(|member| eligible(member)),
-                    request.origin.as_deref(),
+                    request.origin.as_ref(),
                 ),
             };
             let undescribed = (snapshot.machines.iter()).any(|machine| machine.capacity.is_none());
@@ -326,7 +327,11 @@ impl Hub {
 }
 
 impl Hub {
-    pub(crate) fn last_reported(&self, members: &[Member], origin: Option<&str>) -> Vec<Machine> {
+    pub(crate) fn last_reported(
+        &self,
+        members: &[Member],
+        origin: Option<&OriginKey>,
+    ) -> Vec<Machine> {
         let joined = (members.iter()).map(|member| Member {
             connected: true,
             capacity: self.capacities.last(&member.id),
@@ -385,7 +390,7 @@ fn among(placement: Placement, snapshot: &Snapshot) -> Result<Placement, Unanswe
 
 pub(crate) fn placed_machines<'a>(
     members: impl Iterator<Item = &'a Member>,
-    origin: Option<&str>,
+    origin: Option<&OriginKey>,
 ) -> Vec<Machine> {
     members
         .filter(|member| member.connected)
@@ -436,7 +441,10 @@ fn described(request: &Request) -> String {
     };
     format!(
         "{work} in {}",
-        request.origin.as_deref().unwrap_or("no repository")
+        request
+            .origin
+            .as_ref()
+            .map_or("no repository", OriginKey::as_str)
     )
 }
 

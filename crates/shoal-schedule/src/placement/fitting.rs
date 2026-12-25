@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     config::modes::ModeName,
     placement::{
@@ -13,7 +14,7 @@ pub struct Fitting<'a> {
     pub weight: Weight,
     /// The origin of the repository it starts in there; none where its mode
     /// starts without one, so that repository's work is not its own.
-    pub origin: Option<&'a str>,
+    pub origin: Option<&'a OriginKey>,
     /// Whether it starts from that repository's seed there: a CI job, or a
     /// start whose mode makes a new worktree there and copies no other
     /// worktree's files.
@@ -109,7 +110,7 @@ fn registered_fitting<'a>(
             repository_on(request, machine)?;
             Ok(Fitting {
                 weight: Weight::Heavy,
-                origin: request.origin.as_deref(),
+                origin: request.origin.as_ref(),
                 seeded: true,
             })
         }
@@ -129,7 +130,7 @@ fn agent_fitting<'a>(
     machine: &Machine,
     capacity: &Capacity,
 ) -> Result<Fitting<'a>, SkippedBy> {
-    let origin = request.origin.as_deref();
+    let origin = request.origin.as_ref();
     let launches = capacity.launches_in(origin);
     let chosen = mode_in(start, launches).filter(|chosen| chosen.fits(start.fit));
     let in_repository = (chosen.as_ref()).map_or(origin.is_some(), Chosen::in_repository);
@@ -159,7 +160,7 @@ fn agent_fitting<'a>(
 /// machines register it; a start without one has it nowhere.
 fn repository_on(request: &Request, machine: &Machine) -> Result<(), SkippedBy> {
     let found_here = machine.id == request.caller && !request.origin_elsewhere;
-    let has = match request.origin.as_deref() {
+    let has = match request.origin.as_ref() {
         Some(origin) => found_here || machine.has_repository(origin),
         None => false,
     };

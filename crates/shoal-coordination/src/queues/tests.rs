@@ -53,7 +53,7 @@ fn registered(machine: &str, id: &str, origin: &str) -> ListedRepository {
             id: id.into(),
             number: 1.into(),
             repository: RepositoryOrigin {
-                origin: Some(origin.into()),
+                origin: Some(shoal_protocol::repository::OriginKey::stored(origin)),
                 url: None,
                 name: origin.into(),
             },
@@ -85,7 +85,9 @@ fn this_machine_s_entries_come_first_and_others_name_their_repository_by_origin(
     let listed: Vec<_> = (queues.entries.iter())
         .map(|listed| {
             let machine = listed.machine.as_ref().map(|machine| machine.name.as_str());
-            let origin = (listed.repository.as_ref()).and_then(|repo| repo.origin.as_deref());
+            let origin = (listed.repository.as_ref())
+                .and_then(|repo| repo.origin.as_ref())
+                .map(|origin| origin.as_str());
             (listed.entry.id.to_string(), machine, listed.here, origin)
         })
         .collect();

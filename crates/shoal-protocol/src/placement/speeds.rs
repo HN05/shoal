@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// duration in seconds of each run key's whole runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
-pub struct Medians(pub BTreeMap<String, Runs>);
+pub struct Medians(pub BTreeMap<crate::repository::OriginKey, Runs>);
 
 /// The median duration in seconds of each run key's whole runs.
 pub type Runs = BTreeMap<String, u64>;

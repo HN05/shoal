@@ -86,10 +86,13 @@ fn desk_keys(
     let ids: Vec<_> = (checkouts.iter())
         .map(|(id, ..)| RepositoryId::from((*id).to_owned()))
         .collect();
-    let checkouts: Vec<_> = (checkouts.iter().zip(&ids))
-        .map(|((id, origin, number), repository)| Checkout {
+    let origins: Vec<Option<OriginKey>> = (checkouts.iter())
+        .map(|(_, origin, _)| origin.map(OriginKey::stored))
+        .collect();
+    let checkouts: Vec<_> = (checkouts.iter().zip(ids.iter().zip(&origins)))
+        .map(|((id, _, number), (repository, origin))| Checkout {
             repository,
-            origin: *origin,
+            origin: origin.as_ref(),
             number: RepositoryNumber::new(*number),
             given: (given.iter())
                 .find(|(given, _)| given == id)

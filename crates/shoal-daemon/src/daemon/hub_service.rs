@@ -476,7 +476,7 @@ impl shoal_hub::daemon::CutOffJobs for Manager {
 impl shoal_hub::daemon::PooledJobs for Manager {
     fn runs_job<'a>(
         &'a self,
-        origin: &'a str,
+        origin: &'a shoal_protocol::repository::OriginKey,
         job: &'a crate::model::QueuedJob,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.runner.runs_pooled_job(self, origin, job))

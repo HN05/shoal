@@ -68,7 +68,7 @@ impl Hub {
         let Some(job) = offer.task.job() else {
             return Ok(true);
         };
-        match offer.task.request.origin.as_deref() {
+        match offer.task.request.origin.as_ref() {
             Some(origin) => daemon.pooled_jobs().runs_job(origin, job).await,
             None => Ok(false),
         }

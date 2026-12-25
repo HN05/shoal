@@ -1,6 +1,9 @@
 //! Sharing a registered repository with the other machines of the hub.
 use anyhow::Result;
-use shoal_protocol::{hub::shared_repositories::Origin, model::Repository, repository::Selector};
+use shoal_protocol::{
+    model::Repository,
+    repository::{OriginKey, Selector},
+};
 
 use super::Manager;
 
@@ -31,7 +34,7 @@ impl Manager {
         let Some(url) = &repository.shared_url else {
             return;
         };
-        let origin = Origin::of(url);
+        let origin = OriginKey::of(url);
         (self.hub)
             .shared_registration_joined(self, &repository.id, &origin)
             .await;

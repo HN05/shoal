@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use shoal_protocol::repository::url_key;
+use shoal_protocol::repository::OriginKey;
 
 use crate::stand_in::{Registered, StandIn};
 
@@ -13,12 +13,12 @@ async fn a_clone_whose_remote_changed_matches_by_the_origin_its_record_holds() {
         repository: repository.clone(),
         local_config: None,
     }]);
-    let new = url_key("https://forge.example/team/new");
+    let new = OriginKey::of("https://forge.example/team/new");
     let origin = super::repository_origin(&daemon, &repository.id).await;
     assert_eq!(origin.unwrap(), Some(new.clone()));
     let found = super::registered_by_origin(&daemon, &new).await;
     assert_eq!(found.unwrap(), Some(repository.id));
-    let old = url_key("https://forge.example/team/old");
+    let old = OriginKey::of("https://forge.example/team/old");
     let found = super::registered_by_origin(&daemon, &old).await;
     assert_eq!(found.unwrap(), None);
 }

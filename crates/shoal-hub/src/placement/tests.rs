@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use shoal_protocol::repository::OriginKey;
+
 use shoal_protocol::{
     hub::{
         Member,
@@ -19,7 +21,9 @@ use shoal_schedule::placement::{Balanced, Placer};
 
 use super::{among, logged, placed_machines, with_exclusive};
 
-const ORIGIN: &str = "example.com/owner/repo";
+fn origin() -> OriginKey {
+    OriginKey::of("example.com/owner/repo")
+}
 
 fn snapshot() -> Snapshot {
     let machine = |id: &str| Machine {
@@ -35,7 +39,7 @@ fn snapshot() -> Snapshot {
     };
     Snapshot {
         request: Request {
-            origin: Some(ORIGIN.into()),
+            origin: Some(origin()),
             base: None,
             agent: Some(AgentStart {
                 agent: Some("claude".into()),
@@ -309,7 +313,7 @@ fn member(id: &str) -> Member {
 
 fn build_medians(seconds: u64) -> Medians {
     let runs = BTreeMap::from([(r#"ci_job ["ci.yml","build"]"#.to_owned(), seconds)]);
-    Medians(BTreeMap::from([(ORIGIN.to_owned(), runs)]))
+    Medians(BTreeMap::from([(origin(), runs)]))
 }
 
 #[tokio::test]
@@ -323,7 +327,7 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
     let hub = stand_in::hub(&root, Config::default()).await;
     let capacity = Capacity {
         repositories: vec![Registered {
-            origin: ORIGIN.into(),
+            origin: origin(),
             launches: stand_in::launching(&["claude"]),
             ..Registered::default()
         }],
@@ -341,15 +345,12 @@ async fn a_heavy_start_goes_to_the_machine_faster_at_its_repository_and_a_light_
         (hub.capacities).keep(reported, &whole, Some(capacity.clone()), medians);
     }
     hub.with_capacity(&mut members);
-    assert_eq!(
-        members[0].speeds,
-        BTreeMap::from([(ORIGIN.to_owned(), 200)])
-    );
+    assert_eq!(members[0].speeds, BTreeMap::from([(origin(), 200)]));
     let chosen = |heavy| {
         let mut request = snapshot().request;
         let mode = if heavy { "worker" } else { "plan" };
         (request.agent.iter_mut()).for_each(|start| start.mode = Some(mode.into()));
-        let machines = placed_machines(members.iter(), request.origin.as_deref());
+        let machines = placed_machines(members.iter(), request.origin.as_ref());
         let placement = Balanced.place(&Snapshot { request, machines });
         placement.chosen().map(|placed| placed.machine.to_string())
     };
@@ -368,7 +369,7 @@ fn serving(id: &str, at_risk: bool, repositories: &[&str]) -> Member {
             at_risk,
             repositories: (repositories.iter())
                 .map(|origin| Registered {
-                    origin: origin.to_string(),
+                    origin: OriginKey::of(origin),
                     demand: busy,
                     ..Registered::default()
                 })
@@ -387,7 +388,7 @@ fn only_other_machines_not_at_risk_share_a_machine_s_repositories() {
         serving("laptop", false, &["app", "web"]),
     ];
     with_exclusive(&mut members);
-    let exclusive: Vec<(Vec<String>, u64)> = (members.iter())
+    let exclusive: Vec<(Vec<OriginKey>, u64)> = (members.iter())
         .map(|member| {
             let exclusive = member.exclusive.clone().unwrap();
             (exclusive.repositories, exclusive.demand.busy_seconds)
@@ -396,9 +397,9 @@ fn only_other_machines_not_at_risk_share_a_machine_s_repositories() {
     assert_eq!(
         exclusive,
         [
-            (vec!["lib".to_owned()], 60),
+            (vec![OriginKey::of("lib")], 60),
             (vec![], 0),
-            (vec!["web".to_owned()], 60),
+            (vec![OriginKey::of("web")], 60),
         ]
     );
 }
@@ -427,7 +428,7 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
         launches.modes.extend(modes);
         let capacity = Capacity {
             repositories: vec![Registered {
-                origin: ORIGIN.into(),
+                origin: origin(),
                 launches,
                 ..Registered::default()
             }],

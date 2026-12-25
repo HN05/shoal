@@ -42,7 +42,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         proposal: ActionProposal,
-        origin: Option<String>,
+        origin: Option<shoal_protocol::repository::OriginKey>,
     ) -> Result<Reply> {
         let owner = requester_machine(&self.store.state(), &proposal.requester)?;
         let machine = self.hub_machine(&owner).await?;
@@ -61,7 +61,7 @@ impl Hub {
         &self,
         daemon: &dyn Daemon,
         mut proposal: ActionProposal,
-        origin: Option<String>,
+        origin: Option<shoal_protocol::repository::OriginKey>,
     ) -> Result<Reply> {
         let local = match origin {
             Some(origin) => crate::origins::registered_by_origin(daemon, &origin).await?,

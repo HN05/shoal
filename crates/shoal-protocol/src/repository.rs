@@ -124,10 +124,41 @@ pub fn is_remote_url(source: &str) -> bool {
     RemoteUrl::parse(source).is_some_and(|remote| remote.host.is_some() && remote.path.is_some())
 }
 
-pub fn url_key(url: &str) -> String {
-    RemoteUrl::parse(url)
-        .map(|remote| remote.registration_key())
-        .unwrap_or_else(|| url.to_owned())
+/// What matches registrations of the same repository across machines: the
+/// key of its origin remote's URL, which transports and credentials don't
+/// change. Machines match a repository only by the origin each recorded,
+/// never by a checkout's remote read on the spot. A key comes from
+/// [`Self::of`] a URL, or as is from a record or message that holds one,
+/// since keying a key again can change it.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct OriginKey(String);
+
+impl OriginKey {
+    pub fn of(url: &str) -> Self {
+        Self(
+            RemoteUrl::parse(url)
+                .map(|remote| remote.registration_key())
+                .unwrap_or_else(|| url.to_owned()),
+        )
+    }
+
+    /// The key a stored record or a sharing kind names, as is.
+    pub fn stored(key: &str) -> Self {
+        Self(key.to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for OriginKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 #[cfg(test)]

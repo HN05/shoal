@@ -58,7 +58,7 @@ impl Origins {
     }
 
     pub async fn identity(&self, source: &str) -> Result<Option<String>> {
-        Ok(self.source_url(source).await?.map(|url| url_key(&url)))
+        Ok((self.source_url(source).await?).map(|url| OriginKey::of(&url).to_string()))
     }
 
     /// A request must answer even while a checkout's volume stopped answering,
@@ -346,14 +346,14 @@ async fn find_by_origin_path<'a>(
 
 /// The registration whose recorded origin has the key `origin`, as other
 /// machines' reports and requests name it.
-pub fn with_origin<'a>(repos: &'a [Repository], origin: &str) -> Option<&'a Repository> {
-    (repos.iter()).find(|repo| repo.origin_key().as_deref() == Some(origin))
+pub fn with_origin<'a>(repos: &'a [Repository], origin: &OriginKey) -> Option<&'a Repository> {
+    (repos.iter()).find(|repo| repo.origin_key().as_ref() == Some(origin))
 }
 
 /// The registration whose recorded origin is the remote URL `url`, for a
 /// checkout whose source names another place.
 pub fn with_recorded_origin<'a>(repos: &'a [Repository], url: &str) -> Option<&'a Repository> {
-    is_remote_url(url).then(|| with_origin(repos, &url_key(url)))?
+    is_remote_url(url).then(|| with_origin(repos, &OriginKey::of(url)))?
 }
 
 pub async fn registered_for_item<'a>(

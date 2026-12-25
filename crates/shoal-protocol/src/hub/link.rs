@@ -744,7 +744,7 @@ pub enum Call {
     /// never queue this call for later delivery.
     ActionApproval {
         proposal: ActionProposal,
-        origin: Option<String>,
+        origin: Option<crate::repository::OriginKey>,
     },
     /// A member waits for the hub to commit every recipient before it retires this notice.
     SubmitNotice {

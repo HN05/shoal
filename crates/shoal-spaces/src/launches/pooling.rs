@@ -180,7 +180,7 @@ impl Spaces {
             name,
             parent,
             repository: Some(RepositoryOrigin {
-                origin: Some(shoal_protocol::repository::url_key(&origin)),
+                origin: Some(shoal_protocol::repository::OriginKey::of(&origin)),
                 url: Some(origin),
                 name: repository.display_name().to_owned(),
             }),

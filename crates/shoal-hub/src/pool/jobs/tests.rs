@@ -10,6 +10,7 @@ use shoal_protocol::hub::{
     pool::{JobLowerBound, JobReport, LocalJob, ReportedJob},
 };
 use shoal_protocol::model::RunnerLabels;
+use shoal_protocol::repository::OriginKey;
 use shoal_store::Write;
 
 use super::{bounds, confirm, merge_report, records, unclaim};
@@ -41,7 +42,7 @@ fn job(handle: &str) -> ReportedJob {
 fn report(after: u64, jobs: Vec<ReportedJob>) -> JobReport {
     JobReport {
         repository: RepositoryOrigin {
-            origin: Some("forge.example/team/repo".into()),
+            origin: Some(OriginKey::of("forge.example/team/repo")),
             url: None,
             name: "repo".into(),
         },
@@ -68,7 +69,7 @@ fn pooled(tx: &Write<'_>) -> Vec<(String, SpaceNumber)> {
 }
 
 fn space_of(tx: &Write<'_>, handle: &str) -> SpaceId {
-    let rows = records::of_origin(&tx.state(), "forge.example/team/repo");
+    let rows = records::of_origin(&tx.state(), &OriginKey::of("forge.example/team/repo"));
     let row = rows.into_iter().find(|row| row.key.handle == handle);
     row.unwrap().space
 }

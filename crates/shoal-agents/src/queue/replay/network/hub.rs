@@ -14,6 +14,7 @@ use shoal_protocol::{
             Registered, Request, SeedDelay, Snapshot, Weight,
         },
     },
+    repository::OriginKey,
     time::UnixTime,
 };
 use shoal_schedule::placement::pool::{Arbitration, Bid, arbitrate, arbitrate_job};
@@ -274,7 +275,7 @@ impl<'a> Hub<'a> {
             .map(|(machine, delays)| Capacity {
                 repositories: (delays.iter())
                     .map(|(origin, delay)| Registered {
-                        origin: origin.clone(),
+                        origin: OriginKey::of(origin),
                         launches: launches(),
                         seed_delay: delay.filter(|_| self.policy == Policy::Balanced),
                         ..Registered::default()
@@ -313,7 +314,8 @@ fn bids_for(
         .filter_map(|&taker| {
             let bidding = bids[taker].get(entry(pooled))?;
             let capacity = placed[taker].capacity.clone()?;
-            let seed_delay = (capacity.registered(&pooled.origin)).and_then(|r| r.seed_delay);
+            let origin = OriginKey::of(&pooled.origin);
+            let seed_delay = (capacity.registered(&origin)).and_then(|r| r.seed_delay);
             Some(Bid {
                 machine: placed[taker].id.clone(),
                 capacity,
@@ -369,7 +371,7 @@ fn runs_for(pooled: &PooledArrival, seed_delay: Option<SeedDelay>) -> Option<Dur
 fn request(pooled: &PooledArrival) -> Request {
     let job = pooled.arrival.kind == WaitKind::Job;
     Request {
-        origin: Some(pooled.origin.clone()),
+        origin: Some(OriginKey::of(&pooled.origin)),
         base: None,
         agent: (!job).then(AgentStart::default),
         lifetime: match job {

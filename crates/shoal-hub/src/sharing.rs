@@ -3,7 +3,6 @@ use std::{
     collections::BTreeMap,
     convert::Infallible,
     fmt,
-    str::FromStr,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
@@ -34,13 +33,16 @@ mod values;
 const LOOK_EVERY: Duration = Duration::from_secs(10);
 
 pub(crate) trait Kind: Sized + Send + Sync + 'static {
-    type Key: Clone + Ord + fmt::Debug + fmt::Display + FromStr<Err = anyhow::Error> + Send + Sync;
+    type Key: Clone + Ord + fmt::Debug + fmt::Display + Send + Sync;
     type Value: Clone + PartialEq + fmt::Debug + Serialize + DeserializeOwned + Send + Sync;
 
     const NAME: &'static str;
     const STORED_NAME: &'static str = Self::NAME;
 
     fn sharing(hub: &Hub) -> &Sharing;
+
+    /// The key a stored copy names.
+    fn stored_key(text: &str) -> Result<Self::Key>;
 
     fn edits(edits: Vec<Edit<Self>>) -> Edits;
 

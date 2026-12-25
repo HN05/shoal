@@ -69,7 +69,7 @@ async fn registered_for(daemon: &dyn Daemon, located: &Located) -> Result<Option
         }
         Located::Elsewhere { space, .. } => {
             let listed = space.space.repository.as_ref();
-            let Some(origin) = listed.and_then(|repository| repository.origin.as_deref()) else {
+            let Some(origin) = listed.and_then(|repository| repository.origin.as_ref()) else {
                 return Ok(None);
             };
             let repositories = daemon.repositories().all().await?;

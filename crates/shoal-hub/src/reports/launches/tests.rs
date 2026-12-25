@@ -35,7 +35,7 @@ async fn a_machine_launches_an_agent_its_repositorys_config_defines_only_there()
     ]);
     let launchable = hub.launchable(&daemon).await.unwrap();
     let launches = |url: &str| {
-        let origin = shoal_protocol::repository::url_key(url);
+        let origin = shoal_protocol::repository::OriginKey::of(url);
         let registered = launchable.repositories.iter().find(|r| r.origin == origin);
         registered
             .unwrap()

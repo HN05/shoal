@@ -3,6 +3,7 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, spa
 use shoal_protocol::{
     hub::pool::PooledTask,
     model::{QueuedJob, Repository},
+    repository::OriginKey,
     state::QueueState,
 };
 
@@ -26,7 +27,7 @@ impl Runner {
     pub async fn runs_pooled_job(
         &self,
         daemon: &dyn Daemon,
-        origin: &str,
+        origin: &OriginKey,
         job: &QueuedJob,
     ) -> Result<bool> {
         let Some(repository) = repository_of(daemon, origin).await? else {
@@ -74,8 +75,8 @@ impl Runner {
         task: &PooledTask,
     ) -> Result<(Option<RepositoryId>, QueuedJob)> {
         let mut job = task.job().context("the pooled task is a CI job")?.clone();
-        let origin = (task.request.origin.as_deref())
-            .context("a pooled job names its repository's origin")?;
+        let origin =
+            (task.request.origin.as_ref()).context("a pooled job names its repository's origin")?;
         let Some(repository) = repository_of(daemon, origin).await? else {
             return Ok((None, job));
         };
@@ -157,7 +158,10 @@ impl Runner {
     }
 }
 
-pub(super) async fn repository_of(daemon: &dyn Daemon, origin: &str) -> Result<Option<Repository>> {
+pub(super) async fn repository_of(
+    daemon: &dyn Daemon,
+    origin: &OriginKey,
+) -> Result<Option<Repository>> {
     let repositories = daemon.repositories().repositories().await?;
     Ok(shoal_core::repository::with_origin(&repositories, origin).cloned())
 }

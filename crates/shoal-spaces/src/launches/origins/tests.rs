@@ -9,7 +9,7 @@ fn listed(name: &str, url: &str) -> Listed {
     Listed {
         machine: "desk".to_owned(),
         machine_id: "desk".into(),
-        origin: Some(shoal_protocol::repository::url_key(url)),
+        origin: Some(shoal_protocol::repository::OriginKey::of(url)),
         url: Some(url.to_owned()),
         name: name.to_owned(),
         number: 1.into(),
@@ -63,7 +63,7 @@ fn digits_beyond_every_number_name_no_repository_by_its_name() {
 #[test]
 fn another_machine_s_repository_keeps_the_origin_key_it_is_listed_by() {
     let url = "https://forge.test/team/app.git";
-    let key = shoal_protocol::repository::url_key(url);
+    let key = shoal_protocol::repository::OriginKey::of(url);
     let registered = ListedRepository {
         machine: "desk".into(),
         repository: RegisteredRepository {

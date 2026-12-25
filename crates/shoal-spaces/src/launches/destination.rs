@@ -300,19 +300,24 @@ impl Spaces {
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
-    ) -> Option<String> {
+    ) -> Option<shoal_protocol::repository::OriginKey> {
         if let Ok(Some(url)) = self.origin_elsewhere(daemon, launch, caller).await {
-            return Some(shoal_protocol::repository::url_key(&url));
+            return Some(shoal_protocol::repository::OriginKey::of(&url));
         }
         let found = self.found_repository(daemon, launch, caller).await.ok()??;
         found.origin_key()
     }
 }
 
-fn reopens(listed: &Listed, origin: &str, branch: Option<&str>, issue: Option<u64>) -> bool {
+fn reopens(
+    listed: &Listed,
+    origin: &shoal_protocol::repository::OriginKey,
+    branch: Option<&str>,
+    issue: Option<u64>,
+) -> bool {
     let space = &listed.space;
     let in_origin = (space.repository.as_ref())
-        .and_then(|repository| repository.origin.as_deref())
+        .and_then(|repository| repository.origin.as_ref())
         .is_some_and(|listed| listed == origin);
     let Some(worktree) = space.worktree.as_ref().filter(|_| in_origin) else {
         return false;

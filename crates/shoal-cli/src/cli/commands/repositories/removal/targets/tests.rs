@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use shoal_protocol::repository::OriginKey;
 
 fn named(machine: &str) -> MachineSelector {
     MachineSelector::Named(machine.into())
@@ -71,7 +72,7 @@ fn registered<'a>(
 ) -> Registered<'a> {
     Registered {
         here,
-        here_origin: here.map(|_| "forge/web".to_owned()),
+        here_origin: here.map(|_| OriginKey::of("forge/web")),
         elsewhere,
         view: Some(view),
     }

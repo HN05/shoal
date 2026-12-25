@@ -7,6 +7,7 @@ use crate::{
     sharing::{To, copies},
     stand_in::{self, Registered, StandIn},
 };
+use shoal_protocol::repository::OriginKey;
 
 const APP: &str = "https://example.test/team/app.git";
 const OTHER: &str = "https://example.test/team/other.git";
@@ -48,7 +49,7 @@ fn registered(
 
 fn copy(url: &str, text: Option<&str>, revision: i64) -> Copy<SharedRepositoryConfigs> {
     sharing::Copy {
-        key: Origin::of(url),
+        key: OriginKey::of(url),
         value: text.map(Into::into),
         revision,
     }
@@ -97,15 +98,16 @@ async fn an_absent_registration_is_no_edit() {
     let registrations = vec![];
     let (hub, daemon) = hub(&root, registrations).await;
     let agreed =
-        Agreed::<SharedRepositoryConfigs>::from([(Origin::of(APP), copy(APP, Some(VALID), 4))]);
+        Agreed::<SharedRepositoryConfigs>::from([(OriginKey::of(APP), copy(APP, Some(VALID), 4))]);
     let items = repository_configs(&*daemon, &agreed, &BTreeSet::new())
         .await
         .unwrap();
     assert_eq!(
         items,
-        Items::<SharedRepositoryConfigs>::from([(Origin::of(APP), VALID.to_owned())])
+        Items::<SharedRepositoryConfigs>::from([(OriginKey::of(APP), VALID.to_owned())])
     );
-    let removed = Agreed::<SharedRepositoryConfigs>::from([(Origin::of(APP), copy(APP, None, 5))]);
+    let removed =
+        Agreed::<SharedRepositoryConfigs>::from([(OriginKey::of(APP), copy(APP, None, 5))]);
     assert_eq!(
         repository_configs(&*daemon, &removed, &BTreeSet::new())
             .await
@@ -164,7 +166,7 @@ async fn a_copy_one_registration_cannot_take_comes_again_without_holding_back_th
     let app = RepositoryId::from("app");
     stand_in.refuse_writes(&app, true);
     let edits = [APP, OTHER].map(|url| sharing::Edit {
-        key: Origin::of(url),
+        key: OriginKey::of(url),
         value: Some(VALID.to_owned()),
     });
     let edits = edits.to_vec();
@@ -209,7 +211,7 @@ async fn a_registration_that_comes_to_be_shared_takes_the_hub_s_copy() {
             .share_repository_as(&id, Some(url.into()))
             .await
             .unwrap();
-        (hub.shared_registration_joined(&*daemon, &id, &Origin::of(url))).await;
+        (hub.shared_registration_joined(&*daemon, &id, &OriginKey::of(url))).await;
     }
     assert_eq!(
         repository_configs_of(&stand_in),
@@ -242,7 +244,7 @@ async fn a_registration_shared_without_a_copy_goes_only_once_the_hub_s_copies_ar
         .share_repository_as(&id, Some(APP.into()))
         .await
         .unwrap();
-    (hub.shared_registration_joined(&*daemon, &id, &Origin::of(APP))).await;
+    (hub.shared_registration_joined(&*daemon, &id, &OriginKey::of(APP))).await;
     round().await.unwrap();
     assert_eq!(hub_copies(&hub).await, []);
     round().await.unwrap();

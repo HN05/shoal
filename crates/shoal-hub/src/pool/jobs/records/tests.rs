@@ -8,7 +8,7 @@ use super::{PooledJob, RunLinks, StoredJob};
 pub(super) fn jobs() -> Vec<StoredJob> {
     let job = |space: &str, handle: &str, job| StoredJob {
         space_id: SpaceId::from(space.to_owned()),
-        origin: "forge.example/team/repo".to_owned(),
+        origin: shoal_protocol::repository::OriginKey::stored("forge.example/team/repo"),
         handle: handle.to_owned(),
         job,
     };

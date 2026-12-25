@@ -181,7 +181,7 @@ async fn named_here(here: &[Repository], named: String, machines: Machines) -> R
 /// ID there and here by its origin, which the `machines` a removal names
 /// match it by; with none named, it acts on that machine alone.
 fn picked(here: &[Repository], other: RepositoryElsewhere, machines: Machines) -> Named<'_> {
-    let origin = other.registered.repository.origin.as_deref();
+    let origin = other.registered.repository.origin.as_ref();
     let local = origin.and_then(|origin| repository::with_origin(here, origin));
     let machines = match machines {
         Machines::Found => Machines::Named(vec![MachineSelector::Named(other.machine_id.clone())]),

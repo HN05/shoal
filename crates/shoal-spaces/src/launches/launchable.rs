@@ -19,8 +19,8 @@ impl Spaces {
         let Some(agent) = &launch.agent else {
             return Ok(());
         };
-        let origin = origin.map(shoal_protocol::repository::url_key);
-        let (origin, agent) = (origin.as_deref(), agent.name());
+        let origin = origin.map(shoal_protocol::repository::OriginKey::of);
+        let (origin, agent) = (origin.as_ref(), agent.name());
         if listed(machine, origin).is_none_or(|agents| agents.iter().any(|name| name == agent)) {
             return Ok(());
         }
@@ -29,11 +29,19 @@ impl Spaces {
     }
 }
 
-fn listed<'a>(machine: &'a Member, origin: Option<&str>) -> Option<&'a [String]> {
+fn listed<'a>(
+    machine: &'a Member,
+    origin: Option<&shoal_protocol::repository::OriginKey>,
+) -> Option<&'a [String]> {
     (machine.capacity.as_ref()).and_then(|capacity| capacity.agents_in(origin))
 }
 
-fn refusal(machine: &Member, machines: &[Member], origin: Option<&str>, agent: &str) -> String {
+fn refusal(
+    machine: &Member,
+    machines: &[Member],
+    origin: Option<&shoal_protocol::repository::OriginKey>,
+    agent: &str,
+) -> String {
     let launching: Vec<&str> = (machines.iter())
         .filter(|other| other.connected && other.id != machine.id)
         .filter(|other| {

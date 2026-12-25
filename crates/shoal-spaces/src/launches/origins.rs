@@ -7,7 +7,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::hub::{Machine, directory::ListedRepository};
 use shoal_protocol::launches::{Launch, StartTarget};
-use shoal_protocol::repository::{is_remote_url, url_key};
+use shoal_protocol::repository::{OriginKey, is_remote_url};
 use shoal_selectors::Kind;
 
 use crate::repository::NotRegistered;
@@ -17,7 +17,7 @@ use crate::scope::Caller;
 pub(super) struct Listed {
     pub machine: String,
     pub machine_id: MemberId,
-    pub origin: Option<String>,
+    pub origin: Option<shoal_protocol::repository::OriginKey>,
     pub url: Option<String>,
     pub name: String,
     pub number: RepositoryNumber,
@@ -112,13 +112,13 @@ pub(super) fn named_repository(launch: &Launch) -> Option<&str> {
 /// A name that several origins carry names none of them, so the start names one
 /// by its origin.
 pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<Option<&'a Listed>> {
-    let key = url_key(named);
+    let key = OriginKey::of(named);
     // Digits too many for a number name none, rather than a name.
     let digits = Kind::Repository.digits(named);
     let number = digits.and_then(|digits| digits.parse::<RepositoryNumber>().ok());
     let names = |listed: &Listed| match digits {
         Some(_) => Some(listed.number) == number,
-        None => listed.name == named || listed.origin.as_deref() == Some(key.as_str()),
+        None => listed.name == named || listed.origin.as_ref() == Some(&key),
     };
     let named: Vec<&Listed> = (listed.iter())
         .filter(|listed| listed.url.is_some() && names(listed))
@@ -127,8 +127,8 @@ pub(super) fn named_elsewhere<'a>(named: &str, listed: &'a [Listed]) -> Result<O
         .iter()
         .filter_map(|listed| listed.url.as_deref())
         .collect();
-    urls.sort_by_key(|url| url_key(url));
-    urls.dedup_by_key(|url| url_key(url));
+    urls.sort_by_key(|url| OriginKey::of(url));
+    urls.dedup_by_key(|url| OriginKey::of(url));
     if let [_, _, ..] = urls.as_slice() {
         bail!(
             "multiple repositories on other machines share that name ({}). Specify the repository's origin URL",

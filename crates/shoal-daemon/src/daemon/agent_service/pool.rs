@@ -30,7 +30,7 @@ impl Manager {
         let mut pooled = Vec::new();
         for offer in offers {
             let task = offer.task;
-            let repository = (task.request.origin.as_deref())
+            let repository = (task.request.origin.as_ref())
                 .and_then(|origin| shoal_core::repository::with_origin(&repositories, origin));
             let job = task.job().cloned();
             let blockers = offered_blockers(&task);

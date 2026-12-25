@@ -7,6 +7,7 @@ use shoal_daemon_base::{
 use shoal_forge::items::assignment::AssignmentRequests;
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{alerts::AlertKind, hub::pool::CarriedLogin, space_names::SpaceName};
 
 use super::{Left, of_issue, of_space, record_assignee, take_on, ungranted};
@@ -24,7 +25,7 @@ impl Links {
             let Ok(url) = issue.url.parse::<ItemRef>() else {
                 continue;
             };
-            let assign = match self.pooled_settings(daemon, issue.origin.as_deref()).await {
+            let assign = match self.pooled_settings(daemon, issue.origin.as_ref()).await {
                 Ok(settings) => settings.issue.assign,
                 Err(error) => {
                     warnings.push(unassigned(&url, &error));
@@ -57,7 +58,7 @@ impl Links {
             origin,
         } = left;
         let mut warnings = self.release_assignees(dropped).await;
-        match self.pooled_settings(daemon, origin.as_deref()).await {
+        match self.pooled_settings(daemon, origin.as_ref()).await {
             Ok(settings) if !settings.issue.assign.agent() => {}
             Ok(_) => {
                 for url in &issues {
@@ -90,9 +91,7 @@ impl Links {
         url: &ItemRef,
     ) -> Result<bool> {
         for issue in of_issue(&self.store.state(), url.url()) {
-            let settings = self
-                .pooled_settings(daemon, issue.origin.as_deref())
-                .await?;
+            let settings = self.pooled_settings(daemon, issue.origin.as_ref()).await?;
             if settings.issue.assign.agent() {
                 return Ok(true);
             }
@@ -128,7 +127,7 @@ impl Links {
     async fn pooled_settings(
         &self,
         daemon: &dyn Daemon,
-        origin: Option<&str>,
+        origin: Option<&OriginKey>,
     ) -> Result<Effective> {
         let repository = match origin {
             Some(origin) => registered(daemon, origin).await?,
@@ -151,7 +150,7 @@ impl Links {
 
 async fn registered(
     daemon: &dyn Daemon,
-    origin: &str,
+    origin: &OriginKey,
 ) -> Result<Option<shoal_ids::repository_ids::RepositoryId>> {
     let repositories = daemon.repositories().repositories().await?;
     let repository = shoal_core::repository::with_origin(&repositories, origin);

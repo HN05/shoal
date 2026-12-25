@@ -85,7 +85,7 @@ impl Hub {
             named = decide::following_machine(&followed, named, directory)
                 .map_err(|message| Refusal::new(Reason::NotReady, message))?;
         }
-        let machines = placed_machines(members.iter(), entry.task.request.origin.as_deref());
+        let machines = placed_machines(members.iter(), entry.task.request.origin.as_ref());
         let labels = self.runner_labels.current();
         let machine = decide::starting_machine(&entry.task, &machines, (named, &labels))
             .map_err(|message| Refusal::new(Reason::NotReady, message))?;

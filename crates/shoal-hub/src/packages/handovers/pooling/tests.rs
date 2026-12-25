@@ -1,4 +1,5 @@
 use serde_json::json;
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     placement::snapshot::{AgentStart, Lifetime, Request},
     priority::Priority,
@@ -27,7 +28,7 @@ fn listed(fields: serde_json::Value) -> Listed {
 fn start(origin: Option<&str>) -> PackageStart {
     PackageStart {
         request: Request {
-            origin: origin.map(str::to_owned),
+            origin: origin.map(OriginKey::of),
             base: None,
             agent: Some(AgentStart {
                 agent: Some("claude".into()),

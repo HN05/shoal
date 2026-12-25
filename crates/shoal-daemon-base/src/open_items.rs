@@ -9,7 +9,7 @@ use std::{
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::{
-    forge::items::item::Item, open_items::OpenItems, repository::url_key, time::UnixTime,
+    forge::items::item::Item, open_items::OpenItems, repository::OriginKey, time::UnixTime,
 };
 use tokio::{sync::watch, task::AbortHandle};
 
@@ -25,7 +25,7 @@ pub trait Feed: Send + Sync {
 /// origin's key, with who follows them.
 #[derive(Default)]
 pub struct OpenItemLists {
-    lists: Mutex<HashMap<String, List>>,
+    lists: Mutex<HashMap<OriginKey, List>>,
 }
 
 struct List {
@@ -40,7 +40,7 @@ impl OpenItemLists {
     /// The first follower starts `feed`, which runs until the last one
     /// goes; a later follower first sees what the last feed left.
     pub fn follow(self: &Arc<Self>, origin: &str, feed: Arc<dyn Feed>) -> Following {
-        let key = url_key(origin);
+        let key = OriginKey::of(origin);
         let mut lists = self.lists.lock().unwrap();
         let list = lists.entry(key.clone()).or_insert_with(|| List {
             items: watch::Sender::new(OpenItems::default()),
@@ -61,7 +61,7 @@ impl OpenItemLists {
     }
 
     /// Count off a follower of `key`, stopping its feed once none is left.
-    fn unfollow(&self, key: &str) {
+    fn unfollow(&self, key: &OriginKey) {
         let mut lists = self.lists.lock().unwrap();
         let Some(list) = lists.get_mut(key) else {
             return;
@@ -79,7 +79,7 @@ impl OpenItemLists {
 pub struct Following {
     lists: Arc<OpenItemLists>,
     items: watch::Receiver<OpenItems>,
-    key: String,
+    key: OriginKey,
 }
 
 impl Following {

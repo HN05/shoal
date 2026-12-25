@@ -243,7 +243,7 @@ pub fn pooled_task(
         issues: Vec::new(),
         planning: None,
         request: Request {
-            origin: Some("example.com/owner/repo".into()),
+            origin: Some(crate::repository::OriginKey::of("example.com/owner/repo")),
             base: None,
             agent: None,
             lifetime: Lifetime::Lasting,

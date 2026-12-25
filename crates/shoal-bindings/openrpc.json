@@ -4883,7 +4883,7 @@
           },
           "repositories": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/OriginKey"
             },
             "type": "array"
           }
@@ -9481,6 +9481,10 @@
         ],
         "type": "object"
       },
+      "OriginKey": {
+        "description": "What matches registrations of the same repository across machines: the\nkey of its origin remote's URL, which transports and credentials don't\nchange. Machines match a repository only by the origin each recorded,\nnever by a checkout's remote read on the spot. A key comes from\n[`Self::of`] a URL, or as is from a record or message that holds one,\nsince keying a key again can change it.",
+        "type": "string"
+      },
       "OtherRepositories": {
         "enum": [
           "deny",
@@ -11747,7 +11751,7 @@
             "type": "array"
           },
           "origin": {
-            "type": "string"
+            "$ref": "#/components/schemas/OriginKey"
           },
           "seed_delay": {
             "allOf": [
@@ -11962,8 +11966,12 @@
             "description": "Its number: in a machine's report, the one the machine gives it; in\nthe hub's directory, the one the hub gave it."
           },
           "origin": {
-            "description": "The key [`crate::repository::url_key`] gives its origin remote's URL,\nwhich `shoal move` matches repositories by; none for a checkout\nwithout one.",
-            "type": "string"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OriginKey"
+              }
+            ],
+            "description": "The key of the origin its machine recorded, which `shoal move` matches\nrepositories by; none for a checkout without one."
           },
           "shared": {
             "type": "boolean"
@@ -12038,8 +12046,12 @@
             "type": "string"
           },
           "origin": {
-            "description": "The key [`crate::repository::url_key`] gives its origin remote's URL,\nwhich `shoal move` matches repositories by; none for a checkout\nwithout one.",
-            "type": "string"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OriginKey"
+              }
+            ],
+            "description": "The key of the origin its machine recorded, which `shoal move` matches\nrepositories by; none for a checkout without one."
           },
           "url": {
             "description": "The URL its origin remote is fetched from, which a machine without\nthe repository clones.",

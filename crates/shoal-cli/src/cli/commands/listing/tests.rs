@@ -1,9 +1,10 @@
 use super::*;
+use shoal_protocol::repository::OriginKey;
 
 fn filter(repository: Option<&str>, origin: Option<&str>) -> ListFilter {
     ListFilter {
         repository: repository.map(Into::into),
-        origin: origin.map(Into::into),
+        origin: origin.map(OriginKey::of),
         statuses: Vec::new(),
     }
 }
@@ -26,7 +27,7 @@ fn listed(here: bool, repository: &str, origin: Option<&str>) -> MachineEntry {
         machine: None,
         here,
         repository: (!here).then(|| RepositoryOrigin {
-            origin: origin.map(Into::into),
+            origin: origin.map(OriginKey::of),
             url: None,
             name: repository.into(),
         }),
@@ -55,7 +56,7 @@ fn a_repository_filter_keeps_pooled_starts_of_its_origin_alone() {
         name: "pooled".parse().unwrap(),
         task: None,
         repository: Some(RepositoryOrigin {
-            origin: Some(origin.into()),
+            origin: Some(OriginKey::of(origin)),
             url: None,
             name: "repo".into(),
         }),
@@ -91,7 +92,7 @@ fn a_repository_filter_keeps_the_running_builds_of_its_repository_alone() {
     let elsewhere = |id: &str, origin: Option<&str>| RunningBuild {
         elsewhere: true,
         repository: origin.map(|origin| RepositoryOrigin {
-            origin: Some(origin.into()),
+            origin: Some(OriginKey::of(origin)),
             url: None,
             name: "shoal".into(),
         }),

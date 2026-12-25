@@ -7,6 +7,7 @@ use crate::pool::{
     records,
 };
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     hub::directory::{Claimed, RepositoryOrigin},
     priority::Priority,
@@ -23,7 +24,7 @@ fn start() -> PooledTask {
     task.repository = Some(RepositoryOrigin {
         name: "app".into(),
         url: Some("https://forge.example/team/app.git".into()),
-        origin: Some("forge.example/team/app".into()),
+        origin: Some(OriginKey::of("forge.example/team/app")),
     });
     let PooledWork::Start { launch, .. } = &mut task.work else {
         unreachable!()

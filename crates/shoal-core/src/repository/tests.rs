@@ -122,18 +122,21 @@ fn hosts_drop_credentials_and_paths() {
 
 #[test]
 fn equivalent_transports_match_without_conflating_hosts_paths_or_ports() {
-    let key = url_key("https://example.com/team/Repo.git");
-    assert_eq!(key, url_key("git@EXAMPLE.com:team/Repo.git"));
-    assert_eq!(key, url_key("ssh://git@example.com/team/Repo/"));
+    let key = OriginKey::of("https://example.com/team/Repo.git");
+    assert_eq!(key, OriginKey::of("git@EXAMPLE.com:team/Repo.git"));
+    assert_eq!(key, OriginKey::of("ssh://git@example.com/team/Repo/"));
     for other in [
         "https://other.com/team/Repo.git",
         "https://example.com/other/Repo.git",
         "https://example.com/team/repo.git",
         "ssh://git@example.com:2222/team/Repo.git",
     ] {
-        assert_ne!(key, url_key(other));
+        assert_ne!(key, OriginKey::of(other));
     }
-    assert_ne!(url_key("file:///repo.git"), url_key("file:///repo"));
+    assert_ne!(
+        OriginKey::of("file:///repo.git"),
+        OriginKey::of("file:///repo")
+    );
 }
 
 #[tokio::test]
@@ -194,7 +197,8 @@ fn another_machine_s_origin_names_the_registration_whose_record_holds_it() {
     kept.origin = Some("https://example.test/team/kept".into());
     let unread = repository("unread", "/tmp/unread", None);
     let repositories = [moved, kept, unread];
-    let found = |url: &str| with_origin(&repositories, &url_key(url)).map(|repo| repo.id.as_str());
+    let found =
+        |url: &str| with_origin(&repositories, &OriginKey::of(url)).map(|repo| repo.id.as_str());
     assert_eq!(found("https://example.test/team/renamed"), Some("moved"));
     assert_eq!(found("https://example.test/team/moved"), None);
     assert_eq!(found("https://example.test/team/kept"), Some("kept"));

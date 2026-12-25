@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     config::modes::ModeName,
     placement::{
@@ -42,7 +43,7 @@ fn machine(id: &str, modes: Vec<Mode>) -> Machine {
         always_on: true,
         capacity: Some(Capacity {
             repositories: vec![Registered {
-                origin: ORIGIN.into(),
+                origin: OriginKey::of(ORIGIN),
                 launches: launches(modes),
                 ..Registered::default()
             }],
@@ -56,7 +57,7 @@ fn machine(id: &str, modes: Vec<Mode>) -> Machine {
 
 fn request(start: AgentStart) -> Request {
     Request {
-        origin: Some(ORIGIN.into()),
+        origin: Some(OriginKey::of(ORIGIN)),
         base: None,
         agent: Some(start),
         lifetime: Lifetime::Lasting,
@@ -190,7 +191,7 @@ fn a_start_in_a_repository_goes_only_where_the_repository_is() {
         capacity.launches.modes.push(notes);
     }
     let named = |name: &str, origin: Option<&str>| Request {
-        origin: origin.map(Into::into),
+        origin: origin.map(OriginKey::of),
         ..request(AgentStart {
             mode: Some(name.into()),
             ..AgentStart::default()

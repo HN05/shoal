@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::pool::CarriedLogin;
+use shoal_protocol::{hub::pool::CarriedLogin, repository::OriginKey};
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
@@ -45,7 +45,7 @@ pub(crate) struct StoredPooledIssue {
     url: String,
     /// The key machines match repositories by, whose config here settles the
     /// start's assignees.
-    origin: Option<String>,
+    origin: Option<OriginKey>,
     assignee: Option<String>,
     /// The hub's grant carries the user's logins Shoal added, so Shoal adds
     /// none from then on.
@@ -60,10 +60,10 @@ fn key(id: &SpaceId, url: &str) -> Key {
 pub struct Left {
     pub dropped: Vec<Dropped>,
     pub issues: Vec<ItemRef>,
-    pub origin: Option<String>,
+    pub origin: Option<OriginKey>,
 }
 
-pub fn pool(tx: &Write<'_>, space: &SpaceId, issues: &[ItemRef], origin: Option<&str>) {
+pub fn pool(tx: &Write<'_>, space: &SpaceId, issues: &[ItemRef], origin: Option<&OriginKey>) {
     for url in issues {
         if tx
             .state()
@@ -75,7 +75,7 @@ pub fn pool(tx: &Write<'_>, space: &SpaceId, issues: &[ItemRef], origin: Option<
         let issue = StoredPooledIssue {
             space_id: space.clone(),
             url: url.url().to_owned(),
-            origin: origin.map(str::to_owned),
+            origin: origin.cloned(),
             assignee: None,
             granted: false,
         };

@@ -273,7 +273,7 @@ impl BlockerEdits {
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
 pub struct JobKey {
-    pub origin: String,
+    pub origin: crate::repository::OriginKey,
     pub handle: String,
 }
 

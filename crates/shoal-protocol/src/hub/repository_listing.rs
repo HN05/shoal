@@ -2,7 +2,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::directory::{HubView, RegisteredRepository};
-use crate::{model::Repository, repository::by_origin::Grouped};
+use crate::{
+    model::Repository,
+    repository::{OriginKey, by_origin::Grouped},
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct RepositoryElsewhere {
@@ -20,7 +23,7 @@ impl RepositoryElsewhere {
     pub fn source(&self) -> &str {
         let repository = &self.registered.repository;
         (repository.url.as_deref())
-            .or(repository.origin.as_deref())
+            .or(repository.origin.as_ref().map(OriginKey::as_str))
             .unwrap_or(&repository.name)
     }
 }

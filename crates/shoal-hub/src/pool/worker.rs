@@ -557,7 +557,7 @@ impl Hub {
 }
 
 async fn runs_granted_job(daemon: &dyn Daemon, task: &PooledTask) -> Result<bool> {
-    match (task.request.origin.as_deref(), task.job()) {
+    match (task.request.origin.as_ref(), task.job()) {
         (Some(origin), Some(job)) => daemon.pooled_jobs().runs_job(origin, job).await,
         _ => Ok(false),
     }

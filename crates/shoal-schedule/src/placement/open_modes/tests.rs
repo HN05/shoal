@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
     config::modes::ModeName,
     placement::{
@@ -42,7 +43,7 @@ fn machine(id: &str, agent: &str, modes: Vec<Mode>, capacity: Capacity) -> Machi
         always_on: true,
         capacity: Some(Capacity {
             repositories: vec![Registered {
-                origin: ORIGIN.into(),
+                origin: OriginKey::of(ORIGIN),
                 launches: Launches {
                     agents: vec![agent.into()],
                     default_agent: Some(agent.into()),
@@ -60,7 +61,7 @@ fn machine(id: &str, agent: &str, modes: Vec<Mode>, capacity: Capacity) -> Machi
 
 fn request(mode: Option<&str>, labels: &[&str]) -> Request {
     Request {
-        origin: Some(ORIGIN.into()),
+        origin: Some(OriginKey::of(ORIGIN)),
         base: None,
         agent: Some(AgentStart {
             agent: Some("claude".into()),

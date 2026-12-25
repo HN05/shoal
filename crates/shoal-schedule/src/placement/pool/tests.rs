@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use std::time::Duration;
 
 use super::{Arbitration, Bid, WINDOW, arbitrate, arbitrate_job, pools, scarcity};
@@ -15,7 +16,7 @@ fn snapshot(heavy: bool, lifetime: Lifetime, machines: Vec<Machine>) -> Snapshot
     let mode = if heavy { "heavy" } else { "light" };
     Snapshot {
         request: Request {
-            origin: Some(ORIGIN.into()),
+            origin: Some(OriginKey::of(ORIGIN)),
             base: None,
             agent: Some(AgentStart {
                 agent: Some("claude".into()),
@@ -59,7 +60,7 @@ fn machine(id: &str, heavy_free: u32, heavy_waiting: u32) -> Machine {
         always_on: true,
         capacity: Some(Capacity {
             repositories: vec![Registered {
-                origin: ORIGIN.into(),
+                origin: OriginKey::of(ORIGIN),
                 launches: launches(),
                 ..Registered::default()
             }],
@@ -127,7 +128,7 @@ fn bid(machine: &Machine) -> Bid {
         capacity: machine.capacity.clone().unwrap(),
         displaces: false,
         seed_delay: (machine.capacity.as_ref())
-            .and_then(|capacity| capacity.registered(ORIGIN))
+            .and_then(|capacity| capacity.registered(&OriginKey::of(ORIGIN)))
             .and_then(|registered| registered.seed_delay),
     }
 }

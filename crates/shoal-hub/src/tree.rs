@@ -16,7 +16,7 @@ use shoal_protocol::{
 
 use crate::{Hub, daemon::Daemon, log};
 use shoal_core::launches::SpaceRepository;
-use shoal_core::repository::{ChildRepository, url_key};
+use shoal_core::repository::{ChildRepository, OriginKey};
 
 impl Hub {
     pub async fn reached_through_elsewhere(
@@ -199,7 +199,7 @@ impl Hub {
                 crate::origins::repository_origin(daemon, id).await?
             }
             ChildRepository::Local(None) => None,
-            ChildRepository::ToClone(origin) => Some(url_key(origin)),
+            ChildRepository::ToClone(origin) => Some(OriginKey::of(origin)),
         };
         let any_repository = summary.worktree.is_none() && summary.repository.is_none();
         let same = match (&summary.repository, &origin) {
@@ -316,7 +316,11 @@ impl Hub {
         )
     }
 
-    async fn origin_elsewhere(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Option<String>> {
+    async fn origin_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Option<shoal_protocol::repository::OriginKey>> {
         let repository = self.listed_repository(daemon, id).await?;
         Ok(repository.and_then(|repository| repository.origin))
     }

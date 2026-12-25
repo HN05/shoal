@@ -4,7 +4,7 @@ use super::*;
 fn registered(id: &str, origin: Option<&str>) -> Registered {
     Registered {
         repository: repository(id),
-        origin: origin.map(shoal_protocol::repository::url_key),
+        origin: origin.map(shoal_protocol::repository::OriginKey::of),
     }
 }
 
@@ -12,7 +12,7 @@ fn listed(machine: &str, url: &str) -> Listed {
     Listed {
         machine: machine.to_owned(),
         machine_id: machine.into(),
-        origin: Some(shoal_protocol::repository::url_key(url)),
+        origin: Some(shoal_protocol::repository::OriginKey::of(url)),
         url: Some(url.to_owned()),
         name: url
             .rsplit('/')

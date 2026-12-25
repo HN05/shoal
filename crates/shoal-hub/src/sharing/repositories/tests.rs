@@ -30,7 +30,7 @@ fn app(url: &str, name: &str) -> SharedRepository {
 
 fn copy(value: Option<SharedRepository>, revision: i64) -> Copy<SharedRepositories> {
     sharing::Copy {
-        key: Origin::of(URL),
+        key: OriginKey::of(URL),
         value,
         revision,
     }
@@ -44,12 +44,15 @@ fn a_shared_registration_is_an_item_as_the_hub_last_agreed_on_it() {
         repository("other", "/checkouts/other", None),
     ];
     let items = shared(&repositories, &BTreeMap::new());
-    assert_eq!(items, BTreeMap::from([(Origin::of(URL), app(ssh, "app"))]));
-    let agreed = BTreeMap::from([(Origin::of(URL), copy(Some(app(URL, "desk-app")), 3))]);
+    assert_eq!(
+        items,
+        BTreeMap::from([(OriginKey::of(URL), app(ssh, "app"))])
+    );
+    let agreed = BTreeMap::from([(OriginKey::of(URL), copy(Some(app(URL, "desk-app")), 3))]);
     let items = shared(&repositories, &agreed);
     assert_eq!(
         items,
-        BTreeMap::from([(Origin::of(URL), app(URL, "desk-app"))])
+        BTreeMap::from([(OriginKey::of(URL), app(URL, "desk-app"))])
     );
 }
 

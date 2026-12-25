@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use shoal_ids::member_ids::MemberId;
 
+use shoal_protocol::repository::OriginKey;
+
 use super::{Medians, speeds};
 
 const ORIGIN: &str = "example.com/owner/repo";
@@ -10,7 +12,7 @@ fn medians(runs: &[(&str, u64)]) -> Medians {
     let runs = (runs.iter())
         .map(|(key, seconds)| ((*key).to_owned(), *seconds))
         .collect();
-    Medians(BTreeMap::from([(ORIGIN.to_owned(), runs)]))
+    Medians(BTreeMap::from([(OriginKey::of(ORIGIN), runs)]))
 }
 
 fn speeds_of(machines: &[(&str, Medians)]) -> Vec<(String, Option<u32>)> {
@@ -20,7 +22,9 @@ fn speeds_of(machines: &[(&str, Medians)]) -> Vec<(String, Option<u32>)> {
     let speeds = speeds(ids.iter().map(|(id, medians)| (id, *medians)));
     (ids.iter())
         .map(|(id, _)| {
-            let speed = speeds.get(id).and_then(|speeds| speeds.get(ORIGIN));
+            let speed = speeds
+                .get(id)
+                .and_then(|speeds| speeds.get(&OriginKey::of(ORIGIN)));
             (id.to_string(), speed.copied())
         })
         .collect()

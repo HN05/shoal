@@ -116,7 +116,7 @@ async fn a_scope_reaches_the_branches_of_its_workspaces_on_other_machines() {
             "machine": "fedora", "id": id, "number": 27, "name": id, "status": "working",
             "parent": parent, "reported_at": 0,
             "worktree": {"branch": branch},
-            "repository": {"origin": shoal_protocol::repository::url_key(url), "name": "app"},
+            "repository": {"origin": shoal_protocol::repository::OriginKey::of(url), "name": "app"},
         });
         serde_json::from_value::<Listed>(listed).unwrap()
     };

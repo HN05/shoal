@@ -358,7 +358,7 @@ pub(super) fn takes_bids(entry: &PoolEntry) -> bool {
 /// The machine's room decides nothing: its admission does.
 pub(super) fn takes(task: &PooledTask, machine: &Machine, labels: &Labels) -> bool {
     let polled = |job: &QueuedJob| {
-        (task.request.origin.as_deref())
+        (task.request.origin.as_ref())
             .is_some_and(|origin| labels.cover(&machine.id, origin, &job.job.labels))
     };
     let elsewhere = task.handover().is_none_or(|(from, _)| from != &machine.id);

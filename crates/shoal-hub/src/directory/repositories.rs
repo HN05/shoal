@@ -206,7 +206,7 @@ fn keys(
     let checkouts: Vec<_> = (repositories.iter())
         .map(|repository| Checkout {
             repository: &repository.id,
-            origin: repository.repository.origin.as_deref(),
+            origin: repository.repository.origin.as_ref(),
             number: repository.number,
             given: given.get(&repository.id).copied(),
         })

@@ -189,12 +189,12 @@ pub fn takes_part(snapshot: &Snapshot, bid: &Bid) -> bool {
 /// neither.
 fn with_bids(snapshot: &Snapshot, bids: &[Bid]) -> Snapshot {
     let mut snapshot = snapshot.clone();
-    let origin = snapshot.request.origin.as_deref();
+    let origin = snapshot.request.origin.as_ref();
     for machine in &mut snapshot.machines {
         if let Some(bid) = bids.iter().find(|bid| bid.machine == machine.id) {
             let mut reported = machine.capacity.take().unwrap_or_default();
             let registered = (reported.repositories.iter_mut())
-                .find(|registered| Some(registered.origin.as_str()) == origin);
+                .find(|registered| Some(&registered.origin) == origin);
             if let Some(registered) = registered {
                 registered.seed_delay = bid.seed_delay;
             }

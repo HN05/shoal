@@ -236,7 +236,7 @@ impl Spaces {
             return Ok(None);
         };
         let repositories = daemon.repositories().all().await?;
-        let key = shoal_protocol::repository::url_key(&origin);
+        let key = shoal_protocol::repository::OriginKey::of(&origin);
         let Some(repository) = crate::repository::with_origin(&repositories, &key) else {
             return Ok(carried.tracked_config);
         };
@@ -258,7 +258,7 @@ impl Spaces {
         );
         if let Some(origin) = carried.origin {
             let repositories = daemon.repositories().all().await?;
-            let key = shoal_protocol::repository::url_key(&origin);
+            let key = shoal_protocol::repository::OriginKey::of(&origin);
             let repository = match crate::repository::with_origin(&repositories, &key) {
                 Some(registered) => registered.clone(),
                 None => {

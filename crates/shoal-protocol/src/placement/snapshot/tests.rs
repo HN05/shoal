@@ -1,10 +1,11 @@
 use super::{AgentStart, Capacity, Demand, Exclusive, Lifetime, Registered, Request};
+use crate::repository::OriginKey;
 
 fn serving(repositories: &[(&str, Demand)]) -> Capacity {
     Capacity {
         repositories: (repositories.iter())
             .map(|(origin, demand)| Registered {
-                origin: origin.to_string(),
+                origin: OriginKey::of(origin),
                 demand: *demand,
                 ..Registered::default()
             })
@@ -27,13 +28,16 @@ fn a_machine_alone_serves_the_repositories_no_other_has_with_their_demand() {
     ]);
     let others = [serving(&[("lib", none)]), serving(&[("web", none)])];
     let exclusive = Exclusive::among(&mac, &others);
-    assert_eq!(exclusive.repositories, ["app", "tool"]);
+    assert_eq!(
+        exclusive.repositories,
+        [OriginKey::of("app"), OriginKey::of("tool")]
+    );
     assert_eq!(exclusive.demand, busy(605, 3));
 }
 
 fn job() -> Request {
     Request {
-        origin: Some("example.com/owner/repo".into()),
+        origin: Some(OriginKey::of("example.com/owner/repo")),
         base: None,
         agent: None,
         lifetime: Lifetime::Disposable,

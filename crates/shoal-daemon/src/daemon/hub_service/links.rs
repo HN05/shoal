@@ -56,12 +56,7 @@ impl GrantedAssignees for Manager {
 
 impl LinkRecords for HubRecords {
     fn pool_issues(&self, tx: &Write<'_>, task: &PooledTask) -> Result<()> {
-        pooled::pool(
-            tx,
-            &task.space,
-            &task.issues,
-            task.request.origin.as_deref(),
-        );
+        pooled::pool(tx, &task.space, &task.issues, task.request.origin.as_ref());
         Ok(())
     }
 

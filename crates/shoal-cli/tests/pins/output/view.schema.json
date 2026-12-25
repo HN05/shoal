@@ -7266,6 +7266,9 @@
       ],
       "type": "object"
     },
+    "OriginKey": {
+      "type": "string"
+    },
     "OtherRepositories": {
       "enum": [
         "deny",
@@ -9088,7 +9091,7 @@
           "type": "array"
         },
         "origin": {
-          "type": "string"
+          "$ref": "#/$defs/OriginKey"
         },
         "seed_delay": {
           "anyOf": [

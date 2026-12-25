@@ -23,7 +23,7 @@ fn another_machines_workspace_matches_by_origin_and_branch() {
         ],
         ..Default::default()
     };
-    let found: Vec<_> =
-        workspaces_on_branch(&directory, "remote:forge/team/shoal", "topic").collect();
+    let origin = shoal_protocol::repository::OriginKey::stored("remote:forge/team/shoal");
+    let found: Vec<_> = workspaces_on_branch(&directory, &origin, "topic").collect();
     assert_eq!(found, [&SpaceId::from("same".to_owned())]);
 }

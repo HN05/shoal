@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use schemars::JsonSchema;
@@ -21,7 +22,7 @@ pub(super) enum Key {
 
 pub(super) struct Checkout<'a> {
     pub repository: &'a RepositoryId,
-    pub origin: Option<&'a str>,
+    pub origin: Option<&'a OriginKey>,
     pub number: RepositoryNumber,
     /// The machine may not have had this number when it reported.
     pub given: Option<RepositoryNumber>,
@@ -39,13 +40,15 @@ pub(super) fn keys(
     checkouts: &[Checkout<'_>],
 ) -> Vec<Key> {
     let holds_origin = |checkout: &Checkout<'_>, number: Option<RepositoryNumber>| {
-        let origin = checkout.origin.map(|origin| Key::Origin(origin.to_owned()));
+        let origin = checkout
+            .origin
+            .map(|origin| Key::Origin(origin.to_string()));
         number.is_some() && origin.and_then(|origin| held.get(&origin).copied()) == number
     };
     let given = (checkouts.iter()).filter(|checkout| holds_origin(checkout, checkout.given));
     let reported =
         (checkouts.iter()).filter(|checkout| holds_origin(checkout, Some(checkout.number)));
-    let mut standing: HashMap<&str, &RepositoryId> = HashMap::new();
+    let mut standing: HashMap<&OriginKey, &RepositoryId> = HashMap::new();
     for checkout in given.chain(reported).chain(checkouts) {
         if let Some(origin) = checkout.origin {
             standing.entry(origin).or_insert(checkout.repository);
@@ -54,7 +57,7 @@ pub(super) fn keys(
     (checkouts.iter())
         .map(|checkout| match checkout.origin {
             Some(origin) if standing.get(origin) == Some(&checkout.repository) => {
-                Key::Origin(origin.to_owned())
+                Key::Origin(origin.to_string())
             }
             _ => Key::Lone {
                 member: member.clone(),

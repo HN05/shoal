@@ -207,7 +207,7 @@ impl Spaces {
     ) -> Result<Option<RepositoryId>> {
         if let Some(origin) = carried_origin(launch) {
             let repositories = daemon.repositories().all().await?;
-            let key = shoal_protocol::repository::url_key(origin);
+            let key = shoal_protocol::repository::OriginKey::of(origin);
             let found = crate::repository::with_origin(&repositories, &key);
             return Ok(found.map(|repository| repository.id.clone()));
         }

@@ -1,3 +1,4 @@
+use shoal_protocol::repository::OriginKey;
 use std::collections::{BTreeMap, HashMap};
 
 use shoal_ids::member_ids::MemberId;
@@ -12,20 +13,20 @@ const SHORTEST: u64 = 10;
 /// and has no speed at a repository where it shares none.
 pub fn speeds<'a>(
     medians: impl IntoIterator<Item = (&'a MemberId, &'a Medians)>,
-) -> HashMap<MemberId, BTreeMap<String, Speed>> {
-    let mut speeds: HashMap<MemberId, BTreeMap<String, Speed>> = HashMap::new();
+) -> HashMap<MemberId, BTreeMap<OriginKey, Speed>> {
+    let mut speeds: HashMap<MemberId, BTreeMap<OriginKey, Speed>> = HashMap::new();
     for (origin, machines) in by_origin(medians) {
         for (machine, speed) in speeds_among(&machines) {
             speeds
                 .entry(machine.clone())
                 .or_default()
-                .insert(origin.into(), speed);
+                .insert(origin.clone(), speed);
         }
     }
     speeds
 }
 
-type ByOrigin<'a> = BTreeMap<&'a str, Vec<(&'a MemberId, &'a Runs)>>;
+type ByOrigin<'a> = BTreeMap<&'a OriginKey, Vec<(&'a MemberId, &'a Runs)>>;
 
 fn by_origin<'a>(medians: impl IntoIterator<Item = (&'a MemberId, &'a Medians)>) -> ByOrigin<'a> {
     let mut by_origin = ByOrigin::new();

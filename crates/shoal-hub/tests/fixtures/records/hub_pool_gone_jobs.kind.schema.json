@@ -1,5 +1,8 @@
 {
   "$defs": {
+    "OriginKey": {
+      "type": "string"
+    },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
@@ -11,7 +14,7 @@
       "type": "string"
     },
     "origin": {
-      "type": "string"
+      "$ref": "#/$defs/OriginKey"
     },
     "removed_at": {
       "$ref": "#/$defs/UnixTime"

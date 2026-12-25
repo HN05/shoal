@@ -107,7 +107,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Option<RepositoryId>> {
         let repositories = daemon.repositories().all().await?;
-        let key = crate::repository::url_key(origin);
+        let key = crate::repository::OriginKey::of(origin);
         let selector = match crate::repository::with_origin(&repositories, &key) {
             Some(recorded) => crate::repository::Selector::from(&recorded.id),
             None => crate::repository::named(origin.to_owned())?,

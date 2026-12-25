@@ -3,7 +3,10 @@ use shoal_protocol::placement::snapshot::{Lifetime, Request};
 
 /// Disposable, since nothing keeps a job once it ends, and heavy, as the
 /// agent queue never counts a job light.
-pub(crate) fn job_request(origin: String, caller: MemberId) -> Request {
+pub(crate) fn job_request(
+    origin: shoal_protocol::repository::OriginKey,
+    caller: MemberId,
+) -> Request {
     Request {
         origin: Some(origin),
         base: None,

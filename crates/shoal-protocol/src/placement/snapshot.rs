@@ -7,6 +7,7 @@ use shoal_states::states;
 use shoal_time::UnixTime;
 
 use super::speeds::Speed;
+use crate::repository::OriginKey;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
@@ -17,7 +18,7 @@ pub struct Snapshot {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Request {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<String>,
+    pub origin: Option<OriginKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
     /// The agent it starts; none for a CI job, which starts none and is
@@ -151,7 +152,7 @@ pub struct Capacity {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Registered {
-    pub origin: String,
+    pub origin: OriginKey,
     #[serde(flatten)]
     pub launches: Launches,
     #[serde(default, skip_serializing_if = "Demand::is_none")]
@@ -279,7 +280,7 @@ impl std::ops::AddAssign for Demand {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Exclusive {
-    pub repositories: Vec<String>,
+    pub repositories: Vec<OriginKey>,
     #[serde(flatten)]
     pub demand: Demand,
 }
@@ -306,24 +307,24 @@ impl Exclusive {
         self.repositories.is_empty()
     }
 
-    pub fn leaves_out(&self, origin: Option<&str>) -> bool {
+    pub fn leaves_out(&self, origin: Option<&OriginKey>) -> bool {
         origin.is_none_or(|origin| !self.repositories.iter().any(|served| served == origin))
     }
 }
 
 impl Capacity {
-    pub fn registered(&self, origin: &str) -> Option<&Registered> {
-        (self.repositories.iter()).find(|registered| registered.origin == origin)
+    pub fn registered(&self, origin: &OriginKey) -> Option<&Registered> {
+        (self.repositories.iter()).find(|registered| &registered.origin == origin)
     }
 
     /// A repository it has not reported, as the caller's may be, goes by
     /// what a launch outside one starts.
-    pub fn launches_in(&self, origin: Option<&str>) -> &Launches {
+    pub fn launches_in(&self, origin: Option<&OriginKey>) -> &Launches {
         let registered = origin.and_then(|origin| self.registered(origin));
         registered.map_or(&self.launches, |registered| &registered.launches)
     }
 
-    pub fn agents_in(&self, origin: Option<&str>) -> Option<&[String]> {
+    pub fn agents_in(&self, origin: Option<&OriginKey>) -> Option<&[String]> {
         match origin {
             Some(origin) => (self.registered(origin)).map(|r| &r.launches.agents[..]),
             None => Some(&self.launches.agents),
@@ -332,7 +333,7 @@ impl Capacity {
 }
 
 impl Machine {
-    pub fn has_repository(&self, origin: &str) -> bool {
+    pub fn has_repository(&self, origin: &OriginKey) -> bool {
         (self.capacity.iter()).any(|capacity| capacity.registered(origin).is_some())
     }
 }

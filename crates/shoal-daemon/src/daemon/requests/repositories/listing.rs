@@ -8,7 +8,7 @@ use shoal_protocol::{
         repository_listing::{RepositoryElsewhere, RepositoryListing},
     },
     model::Repository,
-    repository::by_origin::by_origin,
+    repository::{OriginKey, by_origin::by_origin},
 };
 
 use super::super::super::{Manager, scope::Caller};
@@ -35,7 +35,7 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
 }
 
 /// This machine's repositories, each with the key of its recorded origin.
-fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
+fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<OriginKey>)> {
     (here.into_iter())
         .map(|repository| {
             let key = repository.origin_key();
@@ -46,7 +46,7 @@ fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<String>)> {
 
 /// The other machines' repositories in `view`, each with the key of its
 /// origin, which their machines report already keyed.
-fn keyed_elsewhere(view: Option<&HubView>) -> Vec<(RepositoryElsewhere, Option<String>)> {
+fn keyed_elsewhere(view: Option<&HubView>) -> Vec<(RepositoryElsewhere, Option<OriginKey>)> {
     (view.iter())
         .flat_map(|view| view.repositories_elsewhere())
         .map(|other| {
