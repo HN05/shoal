@@ -21,6 +21,10 @@ fn params(method: &str) -> Value {
         "shoal/spaces/read" | "shoal/spaces/unread" => json!({"spaces": ["s1"], "space": "s1"}),
         "shoal/checkpoints/take" | "shoal/checkpoints/list" => json!({"workspace": "s1"}),
         "shoal/checkpoints/restore" => json!({"checkpoint": "1", "workspace": "s1"}),
+        "shoal/machines/pause" | "shoal/machines/unpause" | "shoal/machines/keep_awake_level" => {
+            json!({})
+        }
+        "shoal/machines/caffeinate" => json!({"level": "work"}),
         "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
             json!({"space": "s1"})
         }

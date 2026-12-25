@@ -1553,6 +1553,47 @@
         ],
         "type": "object"
       },
+      "Caffeine": {
+        "properties": {
+          "ends": {
+            "$ref": "#/components/schemas/CaffeineEnd"
+          },
+          "level": {
+            "$ref": "#/components/schemas/KeepAwake"
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "since",
+          "level",
+          "ends"
+        ],
+        "type": "object"
+      },
+      "CaffeineEnd": {
+        "oneOf": [
+          {
+            "enum": [
+              "next_wake"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            },
+            "required": [
+              "at"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Capabilities": {
         "properties": {
           "capabilities": {
@@ -7968,6 +8009,34 @@
         ],
         "type": "object"
       },
+      "KeepAwake": {
+        "enum": [
+          "off",
+          "handover",
+          "finish",
+          "work",
+          "always"
+        ],
+        "type": "string"
+      },
+      "KeepAwakeState": {
+        "properties": {
+          "caffeine": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Caffeine"
+              }
+            ]
+          },
+          "configured": {
+            "$ref": "#/components/schemas/KeepAwake"
+          }
+        },
+        "required": [
+          "configured"
+        ],
+        "type": "object"
+      },
       "KeptKind": {
         "enum": [
           "simulator",
@@ -10250,6 +10319,17 @@
           "space_number",
           "item",
           "selector"
+        ],
+        "type": "object"
+      },
+      "Paused": {
+        "properties": {
+          "since": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "since"
         ],
         "type": "object"
       },
@@ -17178,6 +17258,18 @@
         ],
         "type": "object"
       },
+      "Unpaused": {
+        "properties": {
+          "paused_since": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Unrecordable": {
         "oneOf": [
           {
@@ -18711,6 +18803,179 @@
         }
       },
       "x-shoal-target": "checkpoint"
+    },
+    {
+      "description": "Pause a machine: its work stops, with an alert naming where each space\nwent, and it admits no new work until it unpauses.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/machines/pause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Paused"
+        }
+      },
+      "x-shoal-client": "shoal_client::pause::pause",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Unpause a machine: it admits work again and restores the agents the\npause stopped there. `paused_since` is absent when it was not paused.\nIt refuses with `not_ready` until the pause has handed its spaces over.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/machines/unpause",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Unpaused"
+        }
+      },
+      "x-shoal-client": "shoal_client::pause::unpause",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied",
+          "not_ready"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Put the keep-awake `level` in effect on a machine, whatever its config\nsays, until `until`, else until it next wakes.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/machines/caffeinate",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "level",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/KeepAwake"
+          }
+        },
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "until",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Caffeine"
+        }
+      },
+      "x-shoal-client": "shoal_client::caffeine::caffeinate",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "level"
+    },
+    {
+      "description": "A machine's configured keep-awake level, with the caffeine in effect\nover it, if any.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/machines/keep_awake_level",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/KeepAwakeState"
+        }
+      },
+      "x-shoal-client": "shoal_client::caffeine::keep_awake",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",
@@ -26234,7 +26499,7 @@
       "x-shoal-target": "name"
     },
     {
-      "description": "The skill sources and the skills in the AI tools' skill directories, of\nthis machine or of the joined machine `machine` names by its number,\nname or ID.",
+      "description": "The skill sources and the skills in the AI tools' skill directories, of\nthis machine, which `m.` also names, or of the joined machine `machine`\nnames by its number, name or ID.",
       "errors": [
         {
           "code": 1,

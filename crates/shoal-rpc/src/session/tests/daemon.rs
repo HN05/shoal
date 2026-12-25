@@ -17,6 +17,7 @@ mod demos;
 mod files;
 mod forge;
 mod labels;
+mod machines;
 mod network;
 mod prs;
 mod reactions;

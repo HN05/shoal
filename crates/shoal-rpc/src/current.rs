@@ -133,6 +133,13 @@ pub(crate) async fn own_space<D: Daemon>(
     .await
 }
 
+/// The joined machine `named` names by its number, name or ID, else this
+/// one, which `m.` also names.
+pub(crate) fn machine(named: Option<String>) -> Option<String> {
+    let selector = named?.parse::<shoal_protocol::hub::MachineSelector>();
+    selector.unwrap_or_else(|never| match never {}).named()
+}
+
 /// The issue, PR or CI run `text` names and its kind, as an item request
 /// takes it: a selector without its repository, such as `i7`, by its
 /// number in the repository the request acts in, and any other selector,

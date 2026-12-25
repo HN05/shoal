@@ -590,10 +590,10 @@ coverage! {
     Machine(MachineMethod) {
         CleanMachine => Planned,
         SelectMachine => Planned,
-        PauseMachine => Planned,
-        UnpauseMachine => Planned,
-        CaffeinateMachine => Planned,
-        ReadKeepAwake => Planned,
+        PauseMachine => Exposed(&["shoal/machines/pause"]),
+        UnpauseMachine => Exposed(&["shoal/machines/unpause"]),
+        CaffeinateMachine => Exposed(&["shoal/machines/caffeinate"]),
+        ReadKeepAwake => Exposed(&["shoal/machines/keep_awake_level"]),
         ListSkills => Exposed(&["shoal/skills/list"]),
         ChangeSkill => Exposed(&["shoal/skills/add", "shoal/skills/remove"]),
     }

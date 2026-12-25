@@ -12,6 +12,7 @@ use shoal_protocol::{
 };
 
 use crate::{
+    current,
     declaration::{Declaration, Effect, Method},
     files,
     session::Context,
@@ -20,8 +21,8 @@ use crate::{
 const ERRORS: &[ErrorCode] = &[ErrorCode::ScopeDenied];
 
 /// The skill sources and the skills in the AI tools' skill directories, of
-/// this machine or of the joined machine `machine` names by its number,
-/// name or ID.
+/// this machine, which `m.` also names, or of the joined machine `machine`
+/// names by its number, name or ID.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct List {
@@ -42,7 +43,7 @@ impl Method for List {
         self,
         context: &Context<D>,
     ) -> anyhow::Result<SkillListing> {
-        skills::list(&context.daemon, self.machine).await
+        skills::list(&context.daemon, current::machine(self.machine)).await
     }
 }
 

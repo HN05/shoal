@@ -240,6 +240,16 @@ checkpoints, oldest first, and `shoal/checkpoints/restore` returns the
 workspace to one, keeping the state before it in another. Each acts on
 the workspace `workspace` names, else on the caller's own.
 
+### Machines
+
+`shoal/machines/pause` stops a machine's work and admits no new work
+until `shoal/machines/unpause`, which refuses with `not_ready` until the
+pause has handed its spaces over. `shoal/machines/caffeinate` puts a
+keep-awake level in effect over the config until `until`, else until the
+machine next wakes, and `shoal/machines/keep_awake_level` shows the level
+in effect. Each acts on the joined machine `machine` names by its number,
+name or ID, else on this one, which `m.` also names.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

@@ -19,6 +19,7 @@ pub mod items;
 pub mod labels;
 pub mod leases;
 mod links;
+pub mod machines;
 pub mod network;
 pub mod progress;
 pub mod prs;
@@ -48,6 +49,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<checkpoints::Take>();
     visit.method::<checkpoints::List>();
     visit.method::<checkpoints::Restore>();
+    visit.method::<machines::Pause>();
+    visit.method::<machines::Unpause>();
+    visit.method::<machines::Caffeinate>();
+    visit.method::<machines::KeepAwakeLevel>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();
