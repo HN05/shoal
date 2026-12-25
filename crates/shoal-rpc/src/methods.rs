@@ -26,6 +26,7 @@ pub mod reviews;
 mod selectors;
 pub mod skills;
 pub mod sleep;
+pub mod space_edits;
 pub mod spaces;
 pub mod subscriptions;
 pub mod threads;
@@ -39,6 +40,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<spaces::Resolve>();
     visit.method::<spaces::ResolveSet>();
     visit.method::<spaces::ResolveCurrent>();
+    visit.method::<space_edits::Set>();
+    visit.method::<space_edits::Reparent>();
+    visit.method::<space_edits::Read>();
+    visit.method::<space_edits::Unread>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();

@@ -22,6 +22,7 @@ mod reactions;
 mod repositories;
 mod reviews;
 mod skills;
+mod space_edits;
 mod triggers;
 
 struct Fixture {

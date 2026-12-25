@@ -290,6 +290,35 @@
       "AgentSessionId": {
         "type": "string"
       },
+      "AgentSettingsChange": {
+        "description": "A change of a space's own agent settings.",
+        "oneOf": [
+          {
+            "enum": [
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Set the keys it gives, keeping the others.",
+            "properties": {
+              "set": {
+                "$ref": "#/components/schemas/SpaceAgentSettings"
+              }
+            },
+            "required": [
+              "set"
+            ],
+            "type": "object"
+          },
+          {
+            "const": "defaults",
+            "description": "Drop both, so the space follows its mode's.",
+            "type": "string"
+          }
+        ]
+      },
       "AgentStage": {
         "description": "A sleep and a stop carry their cause, which [`SleepReason`] and\n[`StopCause`](super::StopCause) map onto the spec's.",
         "oneOf": [
@@ -471,6 +500,27 @@
           "since"
         ],
         "type": "object"
+      },
+      "AgentTier": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Agent"
+          },
+          {
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "type": "array"
+          }
+        ],
+        "description": "Profiles of equal standing, which launches spread across. Config writes\na tier of one profile as its name alone."
+      },
+      "AgentTiers": {
+        "description": "Tiers of profiles, best first. A launch that names no agent takes a\nprofile of the highest tier that has one available.",
+        "items": {
+          "$ref": "#/components/schemas/AgentTier"
+        },
+        "type": "array"
       },
       "Alert": {
         "properties": {
@@ -11382,6 +11432,14 @@
         ],
         "type": "object"
       },
+      "ProfileSwitch": {
+        "enum": [
+          "any",
+          "harness",
+          "off"
+        ],
+        "type": "string"
+      },
       "Progress": {
         "properties": {
           "blockers": {
@@ -12058,6 +12116,17 @@
         ],
         "type": "string"
       },
+      "Reads": {
+        "properties": {
+          "reader": {
+            "$ref": "#/components/schemas/Space"
+          }
+        },
+        "required": [
+          "reader"
+        ],
+        "type": "object"
+      },
       "ReadyOutcome": {
         "description": "The daemon sends the reply as a list so that it pages like every other\nlist.",
         "oneOf": [
@@ -12405,6 +12474,29 @@
         "required": [
           "previous",
           "member"
+        ],
+        "type": "object"
+      },
+      "Reparented": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/components/schemas/SpaceRef"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceRef"
+          },
+          "to": {
+            "$ref": "#/components/schemas/SpaceRef"
+          }
+        },
+        "required": [
+          "space",
+          "from",
+          "to",
+          "changed"
         ],
         "type": "object"
       },
@@ -15461,6 +15553,59 @@
         ],
         "type": "object"
       },
+      "SpaceAgentSettings": {
+        "description": "The agent settings a space has of its own, over its mode's.",
+        "properties": {
+          "switch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfileSwitch"
+              }
+            ]
+          },
+          "tiers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentTiers"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SpaceEdit": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "previous_name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceName"
+              }
+            ]
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name"
+        ],
+        "type": "object"
+      },
       "SpaceHold": {
         "properties": {
           "created_at": {
@@ -17778,7 +17923,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.31"
+    "version": "0.32"
   },
   "methods": [
     {
@@ -18081,6 +18226,257 @@
         }
       },
       "x-shoal-target": "current"
+    },
+    {
+      "description": "Rename a space, set its priority, add or remove its labels, or change\nits own agent settings; the space `space`, else the caller's own. Its\nblockers change through `shoal/progress/add_blocker` and\n`remove_blocker`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/set",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "add_labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "agent_settings",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSettingsChange"
+              }
+            ],
+            "default": "unchanged"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceName"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "remove_labels",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/SpaceEdit"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::set_space",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Move the space `space`, with the spaces below it, below `parent`, or to\nthe top level for space `0`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/reparent",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "parent",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SpaceSelector"
+          }
+        },
+        {
+          "name": "space",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SpaceSelector"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Reparented"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::reparent_space",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "Let the space `space`, else the caller's own, read the worktrees of\n`spaces`, so it sees their changes while they work.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/read",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "spaces",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Reads"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::read",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "spaces"
+    },
+    {
+      "description": "Stop the space `space`, else the caller's own, reading the worktrees of\n`spaces`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/unread",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "spaces",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceSelector"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Reads"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::unread",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "spaces"
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",

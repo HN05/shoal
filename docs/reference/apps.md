@@ -221,6 +221,17 @@ command whose standard input and output reach the hub's daemon.
 and `shoal/network/revoke` revokes a machine, client or device.
 `shoal/network/revoke_all_devices` revokes every device.
 
+### Spaces
+
+`shoal/spaces/set` renames a space, sets its priority, adds or removes
+its labels, or changes its own agent settings. With `agent_settings`
+`defaults`, the space follows its mode's settings again. Its blockers
+change through `shoal/progress/add_blocker` and `remove_blocker`.
+`shoal/spaces/read` lets a space read the worktrees of `spaces`, and
+`shoal/spaces/unread` stops it. Each acts on the space `space` names,
+else on the caller's own. `shoal/spaces/reparent` moves a space, with
+the spaces below it, below `parent`, or to the top level for `0`.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.
