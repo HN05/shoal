@@ -493,15 +493,15 @@ async fn containers_add_to_their_workspaces_usage_unless_unreadable() {
     assert_eq!(usage("b").cpu_percent, Some(5.0));
     assert_eq!(usage("b").memory_bytes, 4096);
     assert_eq!(usage("b").processes, 0);
-    assert_eq!(usage("c").memory_bytes, 1024);
-    assert_eq!(usage("c").cpu_percent, Some(0.0));
+    assert_eq!(usage("c").memory_bytes, 1024, "its processes alone");
+    assert_eq!(usage("c").cpu_percent, None);
 
     let latest = later + SAMPLE_INTERVAL;
     let unread = Err(anyhow::anyhow!("no answer"));
     usages.record(Ok(sample(latest, processes())), unread);
     let usage = usages.get(&SpaceId::from("a"), latest).unwrap();
-    assert_eq!(usage.memory_bytes, 1024);
-    assert_eq!(usage.cpu_percent, Some(0.0));
+    assert_eq!(usage.memory_bytes, 1024 + 4096);
+    assert_eq!(usage.cpu_percent, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -534,6 +534,88 @@ async fn a_sample_missing_containers_gives_no_work_memory() {
     assert_eq!(readings(Err(anyhow::anyhow!("timed out"))), None);
     let failed = vec![("a".into(), Err(anyhow::anyhow!("no such project")))];
     assert_eq!(readings(Ok(failed)), None);
+}
+
+/// Four `spec (quint)` CI jobs on desktop on 24 December 2026, whose
+/// containers `docker stats` showed holding 1.2 to 6.7 GiB, showed 0 GiB
+/// held at once, each counted at its whole estimate, while their runtime
+/// took longer than [`CONTAINER_READ_LIMIT`] to answer. The middle two
+/// jobs' bytes are made up.
+#[tokio::test(start_paused = true)]
+async fn containers_that_drop_out_together_keep_what_they_hold_and_teach_nothing() {
+    const GIB: u64 = 1 << 30;
+    let jobs = ["q1", "q2", "q3", "q4"].map(SpaceId::from);
+    let held = |gib: [f64; 4]| gib.map(|gib| (gib * GIB as f64) as u64);
+    let read = |held: [u64; 4]| -> ContainerReadings {
+        Ok((jobs.iter().zip(held))
+            .map(|(job, memory_bytes)| {
+                let usage = ContainerUsage {
+                    cpu_percent: 100.0,
+                    memory_bytes,
+                    outlasting_bytes: 0,
+                };
+                (job.clone(), Ok(usage))
+            })
+            .collect())
+    };
+    let timed_out = || -> ContainerReadings {
+        Err(anyhow::anyhow!(
+            "the container runtime did not answer within 8 seconds"
+        ))
+    };
+    let runners = || {
+        let pids = (10..).zip(["q1", "q2", "q3", "q4"]);
+        pids.map(|(pid, job)| process(pid, 1, job, 0))
+    };
+    let mut usages = WorkspaceUsages::default();
+    let mut step = |at: Instant, containers: ContainerReadings| {
+        let missed = usages.record(Ok(sample(at, runners())), containers);
+        let held =
+            (jobs.clone()).map(|job| usages.containers(&job, at).map(|held| held.memory_bytes));
+        let learned = jobs.clone().map(|job| {
+            let sampled = usages.sampled(&job, at);
+            sampled.map(|sampled| sampled.usage.memory_bytes)
+        });
+        let rises = jobs.clone().map(|job| usages.rise_after_call(&job, at));
+        let work = usages.memory(at).map(|work| work.all);
+        (missed.is_some(), held, learned, rises, work)
+    };
+    let before = held([6.7, 4.0, 2.4, 1.2]);
+    let start = Instant::now();
+    step(start, read(before));
+
+    let dropped = start + SAMPLE_INTERVAL;
+    let (alerted, held_then, learned, rises, work) = step(dropped, timed_out());
+    assert!(!alerted, "the latest reads still count");
+    assert_eq!(held_then, before.map(Some));
+    assert_eq!(learned, [None; 4], "a gap is not use");
+    assert_eq!(rises, [None; 4]);
+    assert_eq!(work, Some(before.iter().sum::<u64>() + 4 * 1024));
+
+    let after = held([6.9, 4.2, 2.3, 1.3]);
+    let recovered = dropped + SAMPLE_INTERVAL;
+    let (alerted, held_then, learned, rises, _) = step(recovered, read(after));
+    assert!(!alerted);
+    assert_eq!(held_then, after.map(Some));
+    assert_eq!(learned, after.map(|bytes| Some(bytes + 1024)));
+    assert_eq!(rises, [None; 4], "the agents' memory did not rise");
+
+    let (mut at, mut alerted) = (recovered, false);
+    while at.duration_since(recovered) <= STALE {
+        at += SAMPLE_INTERVAL;
+        (alerted, ..) = step(at, timed_out());
+    }
+    let (_, held_then, learned, _, work) = step(at, timed_out());
+    assert!(alerted, "a reading past stale leaves the work unread");
+    assert_eq!(held_then, [None; 4]);
+    assert_eq!(learned, [None; 4]);
+    assert_eq!(work, None);
+    let ranked = (jobs.clone()).map(|job| usages.get(&job, at).map(|usage| usage.memory_bytes));
+    assert_eq!(
+        ranked,
+        [Some(1024); 4],
+        "protection still ranks their processes"
+    );
 }
 
 #[tokio::test(start_paused = true)]

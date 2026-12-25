@@ -94,11 +94,19 @@ containers reported by the runtime. Separate admitted commands from their
 agent when learning baseline memory. Summing process resident sizes can
 count shared pages repeatedly, so avoid promising that much room at exit.
 
-A missed container reading is a gap, not zero use. A project counts as
-empty only when the runtime lists no containers for it. A container that
-ends between the listing and its reading, or that has no reading, leaves
-its project unread for that sample, since a replacement may be missing
-from the listing.
+A missed container reading is a gap, not zero use. When the runtime does
+not answer, or cannot read one project, each space keeps its latest read
+until the usage sample's stale age. Until then its job holds what its
+containers last held and the work's memory stays known. Past it, or before
+any read, the space counts its processes alone with its CPU use unknown, so
+protection still ranks its agent, and the work's memory is unknown. A
+project counts as empty only when the runtime lists no containers for it.
+A container that ends between the listing and its reading, or that has no
+reading, leaves its project unread for that sample, since a replacement
+may be missing from the listing. A space the runtime no longer lists has
+no containers. Learning, and the rise of an agent's memory, take only
+samples that measured a space's containers. A project that starts while the runtime does not answer stays
+missing until it answers, for at most the stale age.
 
 ## Warnings
 

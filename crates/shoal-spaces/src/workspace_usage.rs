@@ -33,6 +33,11 @@ const _: () = assert!(
 
 pub type ContainerReadings = Result<Vec<(SpaceId, Result<ContainerUsage>)>>;
 
+mod containers;
+
+pub use containers::ContainerReading;
+use containers::Containers;
+
 #[derive(Debug)]
 pub enum MissedReading {
     Runtime(String),
@@ -131,21 +136,22 @@ impl Sample {
 pub struct WorkspaceUsages {
     latest: Option<Sample>,
     usage: HashMap<SpaceId, WorkspaceUsage>,
-    containers: HashMap<SpaceId, ContainerUsage>,
+    containers: Containers,
     /// Counted time of ended processes that their reaper's reaped time does not
     /// show yet, per live ancestor that may reap them. A parent read just
     /// before it reaped a child gone by its own read shows the child's time one
     /// sample later.
     pending: HashMap<Identity, Vec<Counted>>,
     unread_containers: HashSet<SpaceId>,
-    containers_unreadable: bool,
-    containers_complete: bool,
+    /// Since when the container runtime has not answered.
+    containers_unreadable: Option<Instant>,
     peaks: AgentPeaks,
 }
 
 impl WorkspaceUsages {
     /// A failed or late sample forgets the previous one, so no CPU use spans a
-    /// gap in what was measured.
+    /// gap in what was measured. The missed readings are returned while
+    /// they leave the work's memory unknown.
     pub fn record(
         &mut self,
         sample: Result<Sample>,
@@ -158,14 +164,20 @@ impl WorkspaceUsages {
                     .take()
                     .filter(|previous| sample.time.duration_since(previous.time) <= STALE);
                 self.usage = usage(previous.as_ref(), &sample, &mut self.pending);
-                let (containers, missed) = self.read_containers(containers);
-                self.containers = containers.iter().cloned().collect();
-                add_containers(&mut self.usage, containers, previous.is_some());
-                let agents = self.usage.iter();
+                let missed = self.read_containers(containers, sample.time);
+                add_containers(
+                    &mut self.usage,
+                    &self.containers,
+                    sample.time,
+                    previous.is_some(),
+                );
+                // A space's agent memory rises only between measured readings.
+                let agents = (self.usage.iter()).filter(|(id, _)| self.containers.measured(id));
                 (self.peaks)
                     .observe(agents.map(|(id, usage)| (id.clone(), usage.agent_memory_bytes())));
+                let complete = self.containers.complete(sample.time);
                 self.latest = Some(sample);
-                (!self.containers_complete).then_some(missed)
+                (!complete).then_some(missed)
             }
             Err(error) => {
                 // Log once per gap: a platform without readings would repeat
@@ -174,47 +186,48 @@ impl WorkspaceUsages {
                     log!("workspace usage: {error:#}");
                 }
                 self.usage.clear();
-                self.containers.clear();
+                self.read_containers(containers, Instant::now());
                 None
             }
         }
     }
 
-    fn read_containers(
-        &mut self,
-        readings: ContainerReadings,
-    ) -> (Vec<(SpaceId, ContainerUsage)>, Vec<MissedReading>) {
-        self.containers_complete = false;
-        let readings = match readings {
-            Ok(readings) => readings,
-            Err(error) => {
-                if !std::mem::replace(&mut self.containers_unreadable, true) {
-                    log!("container usage: {error:#}");
-                }
-                return (
-                    Vec::new(),
-                    vec![MissedReading::Runtime(format!("{error:#}"))],
-                );
+    /// Logs each gap in the readings once, as it begins and as it ends.
+    fn read_containers(&mut self, readings: ContainerReadings, at: Instant) -> Vec<MissedReading> {
+        let missed = self.containers.follow(readings, at);
+        let runtime = missed.iter().find_map(|missed| match missed {
+            MissedReading::Runtime(error) => Some(error),
+            MissedReading::Workspace(..) => None,
+        });
+        match (runtime, self.containers_unreadable) {
+            (Some(error), None) => {
+                log!("container usage: {error}");
+                self.containers_unreadable = Some(at);
             }
-        };
-        self.containers_unreadable = false;
-        self.containers_complete = readings.iter().all(|(_, reading)| reading.is_ok());
-        let (mut read, mut missed) = (Vec::new(), Vec::new());
-        for (workspace, reading) in readings {
-            match reading {
-                Ok(usage) => {
-                    self.unread_containers.remove(&workspace);
-                    read.push((workspace, usage));
-                }
-                Err(error) => {
-                    if self.unread_containers.insert(workspace.clone()) {
-                        log!("container usage of {workspace}: {error:#}");
-                    }
-                    missed.push(MissedReading::Workspace(workspace, format!("{error:#}")));
-                }
+            (None, Some(since)) => {
+                let gap = at.duration_since(since).as_secs();
+                log!("container usage: the runtime answered again after {gap} s");
+                self.containers_unreadable = None;
             }
+            (Some(_), Some(_)) | (None, None) => {}
         }
-        (read, missed)
+        if runtime.is_some() {
+            return missed;
+        }
+        let unread: HashSet<SpaceId> = (missed.iter())
+            .filter_map(|missed| match missed {
+                MissedReading::Workspace(space, error) => Some((space, error)),
+                MissedReading::Runtime(_) => None,
+            })
+            .map(|(space, error)| {
+                if !self.unread_containers.contains(space) {
+                    log!("container usage of {space}: {error}");
+                }
+                space.clone()
+            })
+            .collect();
+        self.unread_containers = unread;
+        missed
     }
 
     pub fn tracked(&self) -> Vec<(SpaceId, Identity)> {
@@ -227,11 +240,11 @@ impl WorkspaceUsages {
         })
     }
 
-    /// None when a container's reading failed, since the sample then misses
-    /// what those containers hold.
+    /// None while a space's containers have gone unread for longer than
+    /// [`STALE`], since the sample then misses what they hold.
     pub fn memory(&self, now: Instant) -> Option<SampledWork> {
         let latest = self.latest.as_ref()?;
-        if now.duration_since(latest.time) > STALE || !self.containers_complete {
+        if now.duration_since(latest.time) > STALE || !self.containers.complete(now) {
             return None;
         }
         let spaces = (self.usage.values()).fold(0u64, |total, usage| {
@@ -250,12 +263,11 @@ impl WorkspaceUsages {
         self.peaks.rise_after_call(space, now)
     }
 
+    /// What `id`'s containers hold: their latest read through a gap until it
+    /// is [`STALE`]. None without containers or while they are unread.
     pub fn containers(&self, id: &SpaceId, now: Instant) -> Option<ContainerUsage> {
-        let latest = self.latest.as_ref()?;
-        if now.duration_since(latest.time) > STALE {
-            return None;
-        }
-        self.containers.get(id).copied()
+        self.fresh(now)?;
+        self.containers.get(id)?.usable(now)
     }
 
     pub fn get(&self, id: &SpaceId, now: Instant) -> Option<WorkspaceUsage> {
@@ -263,8 +275,13 @@ impl WorkspaceUsages {
         self.usage.get(id).cloned()
     }
 
+    /// None unless the latest sample measured all of `id`, so that what
+    /// learns from it never learns a gap in a reading as use.
     pub fn sampled(&self, id: &SpaceId, now: Instant) -> Option<Sampled> {
         let latest = self.fresh(now)?;
+        if !self.containers.measured(id) {
+            return None;
+        }
         Some(Sampled {
             usage: self.usage.get(id)?.clone(),
             programs: latest.programs.get(id).cloned().unwrap_or_default(),
@@ -382,17 +399,31 @@ fn command_processes(current: &Sample) -> HashSet<u32> {
     below
 }
 
+/// A space whose containers went unread counts its processes alone, so
+/// protection still ranks it, and its CPU use is unknown. One whose reading is
+/// stale counts the containers' latest memory, and its CPU use is unknown too.
 fn add_containers(
     usage: &mut HashMap<SpaceId, WorkspaceUsage>,
-    containers: Vec<(SpaceId, ContainerUsage)>,
+    containers: &Containers,
+    at: Instant,
     measured: bool,
 ) {
-    for (workspace, containers) in containers {
-        let entry = usage.entry(workspace).or_default();
-        entry.memory_bytes = entry.memory_bytes.saturating_add(containers.memory_bytes);
-        if measured {
-            entry.cpu_percent = Some(entry.cpu_percent.unwrap_or(0.0) + containers.cpu_percent);
-        }
+    for (workspace, reading) in containers.iter() {
+        let Some(read) = reading.usable(at) else {
+            if let Some(processes) = usage.get_mut(workspace) {
+                processes.cpu_percent = None;
+            }
+            continue;
+        };
+        let entry = usage.entry(workspace.clone()).or_default();
+        entry.memory_bytes = entry.memory_bytes.saturating_add(read.memory_bytes);
+        entry.cpu_percent = match reading {
+            ContainerReading::Measured { .. } if measured => {
+                Some(entry.cpu_percent.unwrap_or(0.0) + read.cpu_percent)
+            }
+            ContainerReading::Measured { .. } => entry.cpu_percent,
+            ContainerReading::Stale { .. } | ContainerReading::Unread => None,
+        };
     }
 }
 
