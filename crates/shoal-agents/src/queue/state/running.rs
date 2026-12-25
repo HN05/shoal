@@ -1,16 +1,12 @@
-//! The admitted commands and seed builds, with what admission reserves for
-//! each, which `shoal queue` lists.
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{byte_counts::ByteCount, model::Reservation, time::UnixTime};
 
 use super::{AgentQueue, Measured, OneShot, OneShotWork, oneshot_id};
 use crate::capacity::MachineCap;
 
-/// An admitted command or seed build, with what admission reserves for it.
 pub struct RunningOneShot {
     pub id: QueueEntryId,
     pub repository: RepositoryId,
-    /// The space whose work it serves; none for a seed build.
     pub serving: Option<SpaceId>,
     pub measured: Measured,
     pub requested_at: UnixTime,
@@ -18,18 +14,13 @@ pub struct RunningOneShot {
     pub reservation: Reservation,
 }
 
-/// How an admission pass counted builds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counting {
-    /// What the machine's work may use in all.
     pub cap: MachineCap,
-    /// What a build without an estimate counts at.
     pub unestimated: u64,
 }
 
 impl Counting {
-    /// What admission reserves for a build it counts at `expected`, none
-    /// while unknown, which holds `holds` now.
     pub fn reserves(self, expected: Option<u64>, holds: u64) -> u64 {
         let expected = match expected {
             Some(expected) => self.cap.memory(expected),

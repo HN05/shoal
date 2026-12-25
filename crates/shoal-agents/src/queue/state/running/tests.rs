@@ -5,7 +5,6 @@ use super::*;
 
 const GIB: u64 = 1 << 30;
 
-/// A running command estimated at `estimate` bytes, holding 1 GiB.
 fn running<'a>(queue: &'a AgentQueue, estimate: Option<u64>) -> super::super::OneShotAdmission<'a> {
     let measured = Measured {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),

@@ -70,8 +70,6 @@ fn runs_outside_the_candidates_count_by_their_predicted_ends() {
     assert_eq!(others, [ending(2, 1), ending(4, 6)]);
 }
 
-/// A CI job predicted to take 10 minutes, 4 of them gone, reserving 8 GiB
-/// and holding `memory`, `outlasting` of it in swap and page cache.
 fn job(memory: Option<u64>, outlasting: Option<u64>) -> Activity {
     use shoal_protocol::runs::{EstimateSource, ExpectedDuration};
     let mut cost = shoal_daemon_base::jobs::JobCost::counted_at(8 * GIB);

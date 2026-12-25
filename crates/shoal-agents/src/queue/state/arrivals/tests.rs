@@ -11,8 +11,6 @@ fn space() -> SpaceId {
     "space".into()
 }
 
-/// A request of `shoal run test` in `space`, after queue entry 7, which
-/// registers as `execution`.
 fn command_run<'a>(queue: &'a AgentQueue, execution: &str) -> super::super::OneShotAdmission<'a> {
     let serving = Serving {
         space: space(),
@@ -24,8 +22,6 @@ fn command_run<'a>(queue: &'a AgentQueue, execution: &str) -> super::super::OneS
     admission
 }
 
-/// The run after the stop of a run that waited at `place`, which registers
-/// as `execution`.
 fn run_in_place<'a>(
     queue: &'a AgentQueue,
     place: Place,

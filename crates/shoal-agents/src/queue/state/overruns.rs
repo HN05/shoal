@@ -1,7 +1,5 @@
-//! The running work as the overrun decision weighs it: each command's and
-//! seed build's pause and stop, read live, and what the latest admission
-//! pass found of the rest, which protection's thread cannot read itself.
-//! `docs/design/protection.md` gives the rule under Overruns.
+//! Each command's and seed build's pause and stop are read live. The latest
+//! admission pass found the rest, which protection's thread cannot read itself.
 use std::time::{Duration, Instant};
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -13,42 +11,29 @@ use crate::queue::target::{CommandHold, swap_takes};
 use crate::queue::timeline::Running;
 use crate::queued_starts::SWEEP_INTERVAL;
 
-/// How long what an admission pass found stands. A dispatcher pass that
-/// admits nothing skips admission, and protection must not ride an overrun
-/// out on ends no pass refreshes.
+/// A dispatcher pass that admits nothing skips admission, and protection must
+/// not ride an overrun out on ends no pass refreshes.
 const PASSED_LASTS: Duration = SWEEP_INTERVAL.saturating_mul(2);
 
-/// What the latest admission pass found of the running work that is no
-/// command or seed build.
 #[derive(Debug, Clone, Default)]
 pub struct Passed {
-    /// When the pass read it.
     pub at: Option<Instant>,
-    /// The CI jobs' predicted ends, from then.
     pub jobs: Vec<Ending>,
-    /// Whether a build gave back jobserver tokens beyond its grant then.
     pub shedding: bool,
 }
 
-/// The running work as the overrun decision weighs it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Weighed {
     pub runs: Vec<Run>,
-    /// The CI jobs' predicted ends from now.
     pub jobs: Vec<Ending>,
     pub shedding: bool,
 }
 
 impl AgentQueue {
-    /// Keep what an admission pass found of the running work that is no
-    /// command or seed build.
     pub fn keep_passed(&self, passed: Passed) {
         *self.passed.lock().unwrap() = passed;
     }
 
-    /// The running work as the overrun decision weighs it at `now`, where
-    /// the machine has `pause_room` bytes of room for paused commands, none
-    /// where a pause frees no memory.
     pub fn weighed(&self, now: Instant, pause_room: u64) -> Weighed {
         let passed = standing(self.passed.lock().unwrap().clone(), now);
         let runs = (self.running_measured().into_iter())
@@ -65,9 +50,8 @@ impl AgentQueue {
     }
 }
 
-/// `run`, which holds `hold`, as the overrun decision weighs it, where the
-/// machine has `pause_room` bytes of room for paused commands. Its active page
-/// cache outlasts it, so neither its stop nor its pause counts that.
+/// Its active page cache outlasts it, so neither its stop nor its pause counts
+/// that.
 fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_room: u64) -> Run {
     let frees = hold.resident.saturating_sub(run.cached);
     let pauses = hold.pausable && swap_takes(hold.resident, pause_room);
@@ -85,11 +69,9 @@ fn weighed_run(run: RunningMeasured, hold: CommandHold, pause_room: u64) -> Run 
     }
 }
 
-/// When the running CI job of `activity` is predicted to end, counted at
-/// `unestimated` without an estimate, and the RAM its end frees: what it holds
-/// beyond its swap and active page cache. A bid holds none yet, and a job
-/// frees none where its memory, or how much of it outlasts the job, cannot
-/// be read, as for a job outside a scope.
+/// The RAM its end frees leaves out its swap and active page cache. A bid holds
+/// none yet, and a job frees none where its memory, or how much of it outlasts
+/// the job, cannot be read, as for a job outside a scope.
 pub fn job_ending(activity: &Activity, unestimated: u64) -> Option<Ending> {
     let Activity::Job {
         memory: Some(using),
@@ -104,7 +86,6 @@ pub fn job_ending(activity: &Activity, unestimated: u64) -> Option<Ending> {
     (frees > 0).then_some(Ending { ends_in, frees })
 }
 
-/// `passed` while it stands at `now`, else nothing.
 fn standing(passed: Passed, now: Instant) -> Passed {
     let stands = (passed.at).is_some_and(|at| now.saturating_duration_since(at) <= PASSED_LASTS);
     match stands {
@@ -113,8 +94,7 @@ fn standing(passed: Passed, now: Instant) -> Passed {
     }
 }
 
-/// The CI jobs' ends `passed` predicted, as far as they are from `now`;
-/// none of those it predicted ended since, which ran past their end.
+/// Leaves out those it predicted ended since, which ran past their end.
 fn aged(passed: &Passed, now: Instant) -> Vec<Ending> {
     let since = (passed.at).map_or(std::time::Duration::ZERO, |at| {
         now.saturating_duration_since(at)
@@ -130,8 +110,6 @@ fn aged(passed: &Passed, now: Instant) -> Vec<Ending> {
 }
 
 impl Weighed {
-    /// The runs among `ids`, as candidates, and the predicted ends of the
-    /// other running work.
     pub fn among(self, ids: &[QueueEntryId]) -> (Vec<Run>, Vec<Ending>) {
         let (runs, others): (Vec<Run>, Vec<Run>) =
             (self.runs.into_iter()).partition(|run| ids.contains(&run.id));

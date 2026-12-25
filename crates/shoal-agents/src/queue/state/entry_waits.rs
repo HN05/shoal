@@ -25,9 +25,6 @@ impl EntryWaits {
         self.held(id)
     }
 
-    /// These waits, with what `previous` saw for each of the `kept_out`
-    /// entries, which this pass left out, so a held entry stays listed as
-    /// held while its caller keeps it.
     fn keeping(mut self, previous: &Self, kept_out: &[QueueEntryId]) -> Self {
         for id in kept_out {
             if let Some(seen) = previous.waits.get(id) {

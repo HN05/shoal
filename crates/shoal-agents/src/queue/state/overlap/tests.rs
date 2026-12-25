@@ -8,7 +8,6 @@ use shoal_protocol::runs::CommandKey;
 use super::super::{Measured, MeasuredKind};
 use super::*;
 
-/// The steps of a build that uses 4 cores.
 fn reading(step: u32) -> Reading {
     Reading {
         at: READ_STEP * step,
@@ -26,7 +25,6 @@ fn curve() -> Curve {
     recording.curve()
 }
 
-/// A forecast from `earlier` that followed a run through a minute.
 fn followed(earlier: &[Curve]) -> Forecast {
     let runs: Vec<Earlier<'_>> = (earlier.iter())
         .map(|curve| Earlier {

@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 
 const GIB: u64 = 1 << 30;
 
-/// The footprint of a run expected to use `bytes`, without a margin.
 fn certain(bytes: u64) -> Footprint {
     Footprint {
         whole: bytes,
@@ -12,8 +11,6 @@ fn certain(bytes: u64) -> Footprint {
     }
 }
 
-/// An admitted command of `expected` bytes, holding `using` bytes, whose
-/// pauses and resumes `pausings` records.
 fn admitted_command(
     queue: &AgentQueue,
     expected: u64,
@@ -28,7 +25,6 @@ fn admitted_command(
     (admission, pausings)
 }
 
-/// A command of `expected` bytes waiting for admission.
 fn waiting_command(queue: &AgentQueue, expected: u64) -> OneShotAdmission<'_> {
     let estimate = shoal_protocol::runs::Estimate {
         memory: expected,
@@ -93,7 +89,6 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     assert!(queue.waiting_oneshots().is_empty());
     let reclaiming = queue.running_measured()[0].pause;
     assert!(matches!(reclaiming, PauseState::Reclaiming { .. }));
-    // The reclaim's end carries its readings, which count with it.
     admission.reclaimed(GIB, 5 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.id, id);
@@ -104,11 +99,9 @@ fn a_paused_command_waits_to_resume_at_what_it_has_yet_to_use() {
     assert!(admitted.paused);
     assert_eq!(queue.paused_swap(), 5 * GIB);
 
-    // One that holds more in swap than its estimate leaves resumes for that.
     admission.using(GIB, 9 * GIB);
     let [waiting] = queue.waiting_oneshots().try_into().ok().unwrap();
     assert_eq!(waiting.weight, Some(9 * GIB));
-    // All it uses is what it holds, in RAM and swap, past its estimate.
     assert_eq!(waiting.footprint, Some(certain(10 * GIB)));
 
     assert_eq!(queue.admit_oneshot(&id), Some(true));
@@ -176,8 +169,6 @@ fn a_run_keeps_its_estimate_each_pause_and_what_stopped_it() {
     );
 }
 
-/// A protection stop past what an idle machine let the run use then
-/// raises its estimate, so it does not start again where it was stopped.
 #[test]
 fn a_run_admitted_as_its_margin_gave_way_keeps_the_room_it_had_as_its_estimate() {
     let queue = AgentQueue::default();
@@ -237,7 +228,6 @@ fn a_pause_stops_once_it_lasts_what_its_keys_runs_survived() {
 fn a_running_command_pushes_only_what_stays_in_ram_to_swap() {
     let queue = AgentQueue::default();
     let (admission, _) = admitted_command(&queue, 8 * GIB, 0);
-    // Its working set counts what it swapped out already.
     admission.using(8 * GIB, 4 * GIB);
     let hold = |resident, pausable| Some(CommandHold { resident, pausable });
     assert_eq!(queue.measured_hold(&admission.id()), hold(4 * GIB, true));
@@ -272,8 +262,6 @@ fn a_command_paused_past_the_limit_stops() {
     let (admission, _) = admitted_command(&queue, 8 * GIB, 6 * GIB);
     let id = admission.id();
     assert!(queue.pause_measured(&id, "higher-ranked work"));
-    // Still reclaiming, it is paused all the same, which the dispatcher
-    // finds work in.
     assert!(queue.any_paused());
     let pauses = queue.long_pauses(Instant::now());
     assert!(queue.end_pauses(pauses, "too long").is_empty());
@@ -300,7 +288,6 @@ fn a_displacement_waits_for_the_idle_sweep_whatever_later_passes_find() {
     let passes = vec![vec![job.clone()], vec![review]];
     assert_eq!(seen.agents.get(&ExecutionId::from("idle")), Some(&passes));
     assert_eq!(seen.admitted, [job].into());
-    // A sweep that failed acknowledges nothing, so the next reads it all.
     assert_eq!(queue.displaced_agents(), seen);
     queue.acknowledge_displaced(&seen);
     assert_eq!(queue.displaced_agents(), Displaced::default());
@@ -334,7 +321,6 @@ fn a_pause_leaves_its_reclaim_only_on_the_report() {
     assert!(reclaiming.paused());
     assert_eq!(reclaiming.reclaimed(), PauseState::Paused { since });
     assert_eq!(reclaiming.since(), Some(since));
-    // A report without a pause changes nothing.
     assert_eq!(PauseState::Running.reclaimed(), PauseState::Running);
     assert!(!PauseState::Running.paused());
 }
@@ -367,8 +353,6 @@ fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
     assert_eq!(queue.admit_oneshot(&waiting.id()), Some(true));
 }
 
-/// What admission let a CI job start with waits for its runner's claim,
-/// which takes it once.
 #[test]
 fn a_granted_job_s_admission_waits_for_its_claim_to_take_it() {
     use shoal_daemon_base::jobs::AdmittedJob;

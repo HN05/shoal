@@ -27,8 +27,6 @@ fn a_command_runs_long_past_three_times_and_five_minutes_beyond_its_expected_dur
     }
 }
 
-/// An admitted run of `kind`, serving the space `space` where it names one,
-/// expected to take `expected`, which runs until its admission drops.
 fn admitted<'a>(
     queue: &'a AgentQueue,
     kind: MeasuredKind,
@@ -64,8 +62,6 @@ fn admitted<'a>(
     admission
 }
 
-/// An admitted `shoal run test` of the space `space`, expected to take
-/// `expected`.
 fn admitted_command<'a>(
     queue: &'a AgentQueue,
     space: &str,

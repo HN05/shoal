@@ -1,5 +1,3 @@
-//! The jobserver of each admitted command and running CI job, and the jobs
-//! a command's tools took as it started, as the daemon keeps them.
 use std::time::{Duration, Instant};
 
 use shoal_daemon_base::run_usage::predicted;
@@ -15,10 +13,8 @@ use crate::queue::concurrency::{
 
 type SendGrant = Box<dyn Fn(u32) + Send + Sync>;
 
-/// Whether the daemon knows that the command's wrapper runs a jobserver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobserverKnown {
-    /// The daemon's admission told the wrapper to make one.
     Offered,
     /// A restarted daemon learns it only from the wrapper's report.
     OnceReported,
@@ -86,7 +82,7 @@ impl RunJobs {
     }
 }
 
-/// The jobs a run's tools take as it starts, which stay until it ends.
+/// They stay until the run ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum AtStart {
     Waiting,
@@ -175,7 +171,6 @@ impl OneShot {
         }
     }
 
-    /// What [`OneShot::expected`] adds for how far its predictions miss.
     pub(super) fn margin(&self) -> u64 {
         let OneShotWork::Measured(measured) = &self.work else {
             return 0;
@@ -191,11 +186,9 @@ impl OneShot {
     }
 }
 
-/// A running CI job, as its runner counts it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobRun {
     pub per_job: PerJob,
-    /// What its workspace holds now.
     pub using: u64,
     pub ends_in: Option<Duration>,
 }
@@ -253,8 +246,7 @@ impl AgentQueue {
         }
     }
 
-    /// The CI job in `space` runs under a jobserver whose grants
-    /// `send_grant` sends its wrapper, until [`Self::job_ended`].
+    /// Until [`Self::job_ended`].
     pub fn run_job(
         &self,
         space: &SpaceId,
@@ -268,7 +260,6 @@ impl AgentQueue {
             .insert(space.clone(), jobs);
     }
 
-    /// Returns whether the CI job in `space` newly would run more jobs.
     pub fn job_tokens(&self, space: &SpaceId, tokens: Tokens) -> bool {
         let mut jobs = self.job_jobservers.lock().unwrap();
         (jobs.get_mut(space)).is_some_and(|jobs| jobs.report(tokens, Instant::now()))
@@ -278,8 +269,6 @@ impl AgentQueue {
         self.job_jobservers.lock().unwrap().remove(space);
     }
 
-    /// The CI job `run` in `space`, as the control law counts it, where
-    /// it runs under a jobserver.
     pub fn controlled_job(&self, space: &SpaceId, run: JobRun) -> Option<Controlled> {
         let jobs = self.job_jobservers.lock().unwrap();
         let jobs = jobs.get(space).filter(|jobs| jobs.runs_a_jobserver())?;
@@ -295,8 +284,6 @@ impl AgentQueue {
         })
     }
 
-    /// The tokens of the CI job in `space`, as its wrapper last reported
-    /// them.
     pub fn job_reported_tokens(&self, space: &SpaceId) -> Option<Tokens> {
         let jobs = self.job_jobservers.lock().unwrap();
         jobs.get(space)?.reported
@@ -342,7 +329,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// None where admission granted it nothing, as when it started at once.
     pub fn jobs_at_start(&self) -> Option<u32> {
         let oneshots = self.queue.oneshots.lock().unwrap();
         let run = oneshots.runs.get(&self.number)?;
@@ -351,7 +337,6 @@ impl OneShotAdmission<'_> {
             .map(|(jobs, _)| jobs)
     }
 
-    /// Returns whether the command newly would run more jobs.
     pub fn tokens(&self, tokens: Tokens) -> bool {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let jobs = (oneshots.runs.get_mut(&self.number)).and_then(|run| run.jobs.as_mut());

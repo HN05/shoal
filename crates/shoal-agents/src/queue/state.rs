@@ -1,4 +1,3 @@
-//! What the daemon keeps in memory about the agent queue.
 use shoal_ids::cache_claim_ids::CacheClaimId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -32,97 +31,64 @@ use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{exclusive::Need, overlap::Spent, overrun::PAUSE_LIMIT};
 
-/// How long a waiting chat launch stays out of admission for the caller
-/// that records its chat, should the caller never attach it.
+/// Should the caller that records its chat never attach it.
 const ATTACH_KEEP: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct AgentQueue {
-    /// Open holds per starting queue entry.
     holds: StdMutex<HashMap<QueueEntryId, usize>>,
-    /// Waiting chat launches kept out of admission until their caller
-    /// attaches the chat it records, with since when.
     attach_keeps: StdMutex<HashMap<QueueEntryId, Instant>>,
-    /// Executions whose wrapper waits over its link to restore its stopped
-    /// agent, every process of which has stopped, with what admitted the
-    /// restore once admission did.
+    /// Every process of the stopped agent has stopped. The grant is what
+    /// admitted the restore, once admission did.
     restore_links: StdMutex<HashMap<ExecutionId, Option<Grant>>>,
-    /// Those of `restore_links` that a place a terminal restored holds
-    /// rather than a wrapper.
+    /// Those of `restore_links` that a place a terminal restored holds rather
+    /// than a wrapper.
     place_links: StdMutex<HashSet<ExecutionId>>,
-    /// The recovery epoch whose healthy readings admitted each starting
-    /// restore the daemon starts, which its agent checks as it takes over.
+    /// The agent checks the epoch as it takes over.
     recovery_starts: StdMutex<HashMap<QueueEntryId, u64>>,
-    /// One-shot runs by request number, so the oldest comes first.
     oneshots: StdMutex<OneShots>,
-    /// Advances each time a command may start or stop waiting.
     commands: watch::Sender<u64>,
-    /// The jobservers of running CI jobs, by the space each runs in.
     job_jobservers: StdMutex<HashMap<SpaceId, jobs::RunJobs>>,
-    /// What admission let each granted CI job start with, by its entry,
-    /// until its runner claims it.
     job_admissions: StdMutex<HashMap<QueueEntryId, AdmittedJob>>,
-    /// What each waiting entry waited for at the last admission pass.
     entry_waits: StdMutex<EntryWaits>,
-    /// What held back each waiting entry over the passes it waited
-    /// through, which its record keeps once it starts.
     waits: StdMutex<HashMap<QueueEntryId, Tally>>,
-    /// Restores whose last start failed because this machine did not reach
-    /// the hub, which wait until it does.
+    /// Their last start failed because this machine did not reach the hub.
     hub_waits: StdMutex<HashSet<QueueEntryId>>,
-    /// Restores that wait until each instant for the place their agent ran
-    /// in, which a terminal restores, to carry them out.
     place_waits: StdMutex<HashMap<QueueEntryId, Instant>>,
-    /// The idle agents admission passes found outside the target set,
-    /// which the idle sweep has yet to acknowledge.
+    /// The idle sweep has yet to acknowledge them.
     displaced_agents: StdMutex<Displaced>,
-    /// Wakes the idle sweep once a pass displaced an agent.
     displaced: Notify,
     wake: Notify,
-    /// When the first patience of the waiting work ends, as the latest
-    /// admission pass found it.
     patience_ends: StdMutex<Option<UnixTime>>,
-    /// Admission waits while the system shuts down.
     suspended: AtomicBool,
-    /// Admission waits while the machine sleeps, from its announcement
-    /// until it fully wakes, so a dark wake starts nothing.
+    /// From the sleep's announcement until the machine fully wakes, so a dark
+    /// wake starts nothing.
     asleep: AtomicBool,
     disk_emergency: AtomicBool,
     disk_stop: watch::Sender<Option<crate::model::Protection>>,
-    /// Admission waits while the user is away from a machine whose
-    /// `keep_awake` admits nothing new then.
+    /// While the user is away from a machine whose `keep_awake` admits nothing
+    /// new then.
     away: AtomicBool,
-    /// Since when the user paused the machine, while admission waits for
-    /// `shoal unpause`.
     paused: StdMutex<Option<UnixTime>>,
     warned: AtomicBool,
-    /// How the latest admission pass counted builds, by which `shoal
-    /// queue` lists what each running build reserves as admission does.
+    /// `shoal queue` lists what each running build reserves as admission does.
     counting: StdMutex<running::Counting>,
-    /// The issues, PRs and CI runs that pooled starts wait for that this
-    /// machine's forge lookups found cleared, for each start that waited
-    /// for them then. No record keeps a pooled start's blockers here to
-    /// forget, and a start claimed since waits for them no longer.
+    /// No record keeps a pooled start's blockers here to forget, and a start
+    /// claimed since waits for them no longer.
     forge_cleared: StdMutex<HashSet<PooledTarget>>,
-    /// What the latest admission pass found of the running work that is no
-    /// command or seed build, which protection's thread weighs.
+    /// Protection's thread weighs it.
     passed: StdMutex<overruns::Passed>,
-    /// What this machine's pauses freed, by which it offers pauses.
     pause_yields: StdMutex<pause_yields::PauseYields>,
-    /// The waits the detectors found between admitted commands.
     command_waits: StdMutex<shoal_schedule::dependencies::Graph>,
     /// Held from the claim of a run's exclusive caches to its admission.
     pub(super) claiming: tokio::sync::Mutex<()>,
-    /// The claims of ended runs, which the next pass releases.
     ended_claims: StdMutex<Vec<CacheClaimId>>,
 }
 
-/// A forge blocker of the pooled start that the hub offers as an entry.
 pub type PooledTarget = (QueueEntryId, u64, Target);
 
-/// What the pooled starts wait for on the forge: the forge blockers of
-/// those the hub offers this machine, and the starts it bid for that it has
-/// not recorded yet, whose claim reads what was found cleared for them.
+/// Also the starts this machine bid for that it has not recorded yet, whose
+/// claim reads what was found cleared for them.
 #[derive(Debug, Default)]
 pub struct PooledWaits {
     pub offered: HashSet<PooledTarget>,
@@ -130,12 +96,10 @@ pub struct PooledWaits {
 }
 
 impl PooledWaits {
-    /// The items a lookup checks.
     pub fn targets(&self) -> impl Iterator<Item = &Target> {
         self.offered.iter().map(|(_, _, target)| target)
     }
 
-    /// Whether a start still waits on `blocker`, or its claim reads it.
     fn keeps(&self, blocker: &PooledTarget) -> bool {
         self.offered.contains(blocker) || self.claiming.contains(&blocker.0)
     }
@@ -145,120 +109,84 @@ impl PooledWaits {
 struct OneShots {
     next: u64,
     runs: BTreeMap<u64, OneShot>,
-    /// Where the commands' ended runs arrived, for the runs after them.
     arrivals: arrivals::KeptArrivals,
 }
 
-/// A one-shot run's request for admission in `repository`, for the work it
-/// serves; it holds no heavy slot, but its memory counts.
+/// It holds no heavy slot, but its memory counts.
 struct OneShot {
     repository: RepositoryId,
     serving: Option<Serving>,
     work: OneShotWork,
-    /// The memory, in bytes, it holds now, as its last report said.
     using: u64,
-    /// Its processes, once it said where they run.
     processes: Option<RunProcesses>,
     arrival: Arrival,
-    /// Whether protection stopped its earlier run, so it waits for healthy
-    /// readings as a stopped agent's restore does.
     after_stop: bool,
-    /// When admission let it start, which it holds until it ends.
     admitted: watch::Sender<Option<Instant>>,
-    /// Stops the run for protection, which names why, until it is used or
-    /// the run cannot be stopped.
     stop: Option<StopRun>,
-    /// Pauses the run for higher-ranked work and resumes it; none for a
-    /// run that cannot pause, such as a seed build.
+    /// `None` for a run that cannot pause, such as a seed build.
     pause: Option<PauseRun>,
-    /// Ends the waiting command for a stop of its space, which names the
-    /// cause, until it is used; none for a run that no such stop ends.
     end: Option<EndRun>,
-    /// Where it stands toward a pause for higher-ranked work.
     pause_state: PauseState,
-    /// What it holds in swap, which `using` counts while it runs and
-    /// leaves out while it is paused; all of `using` where a process tree's
-    /// sum reads it, which shows none of it in RAM.
+    /// `using` counts it while the run runs and leaves it out while it is
+    /// paused. All of `using` where a process tree's sum reads it, which shows
+    /// none of it in RAM.
     swapped: u64,
-    /// What of `using` is active page cache, which outlasts it.
+    /// Active page cache of `using`, which outlasts the run.
     cached: u64,
-    /// The CPU time it spent, as its last report said.
     spent: Option<Spent>,
-    /// How long each of its ended pauses lasted.
     pauses: Vec<Duration>,
-    /// What Shoal stopped it for, once it did.
     stopped_for: Option<CommandStop>,
-    /// Whether admission let it pass the booking of a build ranked above
-    /// it, as predicted to end first.
     backfilled: bool,
-    /// Whether `shoal queue start` or `--now` started it, whatever the
-    /// limits, so it gives no memory back to higher-ranked work.
+    /// `shoal queue start` or `--now` started it, whatever the limits, so it
+    /// gives no memory back to higher-ranked work.
     by_hand: bool,
-    /// The bytes an idle machine let it use as its margin gave way to
-    /// memory outside Shoal, none where its whole estimate fit.
+    /// The bytes an idle machine let it use as its margin gave way to memory
+    /// outside Shoal. `None` where its whole estimate fit.
     may_use: Option<u64>,
     jobs: Option<jobs::RunJobs>,
     at_start: Option<jobs::AtStart>,
-    /// Its curve so far, matched against its key's earlier runs; none for
-    /// a run whose key has too few, or whose start the daemon missed
-    /// without a curve from its wrapper.
+    /// `None` for a run whose key has too few earlier runs, or whose start the
+    /// daemon missed without a curve from its wrapper.
     forecast: Option<Forecast>,
-    /// The least its prediction counted it at so far.
     least_predicted: Option<Predicted>,
-    /// What stopping or pausing it costs, as its key's runs show.
     interruptions: Interruptions,
-    /// Whether its configuration lets it pause at all.
     configured_to_pause: bool,
-    /// Whether its space's agent heard that it runs long.
     long_run_reported: bool,
-    /// What it holds exclusive caches by, once admission claimed them.
     claim: Option<CacheClaimId>,
 }
 
-/// What admission kept of a one-shot run, which the run's record keeps.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Admitted {
-    /// The bytes admission counted a command or seed build at: its
-    /// estimate, or what an idle machine let it use as its margin gave way.
+    /// Its estimate, or what an idle machine let it use as its margin gave way.
     pub estimate: Option<u64>,
-    /// How long each of its pauses for higher-ranked work lasted.
     pub pauses: Vec<Duration>,
-    /// What Shoal stopped it for, once it did.
     pub stop: Option<CommandStop>,
-    /// The least its prediction counted it at, none where nothing
-    /// predicted it.
     pub predicted: Option<Predicted>,
-    /// What its key's runs say of its jobs, where it runs under a
-    /// jobserver.
     pub per_job: Option<PerJob>,
-    /// Whether it runs again after Shoal stopped the run before it.
     pub after_stop: bool,
-    /// The most bytes it used beyond what its prediction said it needed,
-    /// none where nothing predicted it.
     pub shortfall: Option<u64>,
-    /// Its execution, where it is a `shoal run` command's that said so.
     pub execution: Option<ExecutionId>,
 }
 
 impl Admitted {
-    /// What admission counted it at for the most jobs it ran, `jobs`: by
-    /// those jobs where its key's runs make a model, else `estimate`.
     pub fn estimate_at(&self, jobs: Option<u32>) -> Option<u64> {
         let counted = (self.per_job.zip(jobs)).and_then(|(per_job, jobs)| per_job.counted(jobs));
         counted.or(self.estimate)
     }
 }
 
-/// Where an admitted command stands toward a pause for higher-ranked work.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PauseState {
     #[default]
     Running,
-    /// Paused at `since`, until its wrapper reports that the pause's
-    /// reclaim ended: it neither resumes nor gives more back meanwhile.
-    Reclaiming { since: Instant },
-    /// Paused at `since`, its memory in swap, waiting to resume.
-    Paused { since: Instant },
+    /// Until its wrapper reports that the pause's reclaim ended, it neither
+    /// resumes nor gives more back.
+    Reclaiming {
+        since: Instant,
+    },
+    Paused {
+        since: Instant,
+    },
 }
 
 impl PauseState {
@@ -266,7 +194,6 @@ impl PauseState {
         self != Self::Running
     }
 
-    /// When it paused, while it is.
     fn since(self) -> Option<Instant> {
         match self {
             Self::Running => None,
@@ -274,7 +201,6 @@ impl PauseState {
         }
     }
 
-    /// The state once the pause's reclaim reported.
     fn reclaimed(self) -> Self {
         match self {
             Self::Reclaiming { since } => Self::Paused { since },
@@ -284,7 +210,6 @@ impl PauseState {
 }
 
 impl OneShot {
-    /// End its pause, keeping how long it lasted.
     fn end_pause(&mut self) {
         if let Some(since) = self.pause_state.since() {
             self.pauses.push(since.elapsed());
@@ -294,15 +219,13 @@ impl OneShot {
         self.spent = None;
     }
 
-    /// Take its stop for `cause`, for the caller to call once the lock is
-    /// released.
+    /// The caller must call it once the lock is released.
     fn take_stop(&mut self, cause: CommandStop) -> Option<StopRun> {
         let stop = self.stop.take()?;
         self.stopped_for = Some(cause);
         Some(stop)
     }
 
-    /// What admission kept of its run.
     fn kept(&self) -> Admitted {
         let mut pauses = self.pauses.clone();
         pauses.extend(self.pause_state.since().map(|since| since.elapsed()));
@@ -328,13 +251,11 @@ impl OneShot {
         }
     }
 
-    /// How long it has run of its own time since admission let it start,
-    /// its pauses left out; none before.
+    /// Leaves its pauses out.
     fn active(&self) -> Option<Duration> {
         self.active_at(Instant::now())
     }
 
-    /// How long it has run of its own time at `now`, as [`Self::active`].
     fn active_at(&self, now: Instant) -> Option<Duration> {
         let admitted = now.saturating_duration_since((*self.admitted.borrow())?);
         let pausing = (self.pause_state.since()).map(|since| now.saturating_duration_since(since));
@@ -342,9 +263,6 @@ impl OneShot {
         Some(admitted.saturating_sub(paused))
     }
 
-    /// How long a command or seed build is expected to take, none while
-    /// that is unknown; a paused one, what it has left of that, none once
-    /// it ran past that.
     fn runs_for(&self) -> Option<Duration> {
         let OneShotWork::Measured(measured) = &self.work else {
             return None;
@@ -353,9 +271,6 @@ impl OneShot {
         super::timeline::remaining(runs_for, self.active().unwrap_or_default())
     }
 
-    /// Whether higher-ranked work may pause it now: it runs on its
-    /// admission, unpaused, its wrapper takes pauses, and its key's runs
-    /// survive them.
     fn pausable(&self) -> bool {
         self.admitted.borrow().is_some()
             && self.stop.is_some()
@@ -364,23 +279,20 @@ impl OneShot {
             && self.pause_limit().is_some()
     }
 
-    /// How long a pause of it may last, none where it never pauses.
     fn pause_limit(&self) -> Option<Duration> {
         let limit = self.interruptions.pause_limit(PAUSE_LIMIT);
         limit.filter(|_| self.configured_to_pause)
     }
 
-    /// Whether it still waits for admission. Cancelling a waiting run takes
-    /// its stop, which keeps admission from starting it before its
-    /// connection learns of the cancel.
+    /// Cancelling a waiting run takes its stop, which keeps admission from
+    /// starting it before its connection learns of the cancel.
     fn waits(&self) -> bool {
         self.admitted.borrow().is_none() && self.stop.is_some()
     }
 
-    /// What admission weighs it at: a command or seed build at what it is
-    /// expected to use, none while that is unknown, and a paused command
-    /// at what it has yet to use beyond what it holds in RAM, and at least
-    /// what it holds in swap, which its resume brings back.
+    /// A paused command counts at what it has yet to use beyond what it holds
+    /// in RAM, and at least at what it holds in swap, which its resume brings
+    /// back.
     fn weight(&self) -> Option<u64> {
         let OneShotWork::Measured(_) = &self.work else {
             return None;
@@ -392,10 +304,7 @@ impl OneShot {
         Some((expected.saturating_sub(self.using)).max(self.swapped))
     }
 
-    /// All a command or seed build uses once it runs: what it is expected
-    /// to use, by its jobs where it runs under a jobserver, with the central
-    /// prediction its margin gives way to; none while that is unknown, and
-    /// a paused command at least what it holds in RAM and in swap.
+    /// A paused command uses at least what it holds in RAM and in swap.
     fn footprint(&self) -> Option<Footprint> {
         let OneShotWork::Measured(_) = &self.work else {
             return None;
@@ -412,24 +321,18 @@ impl OneShot {
     }
 }
 
-/// The idle agents admission passes displaced, which the idle sweep puts
-/// to sleep.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Displaced {
-    /// Each agent, with the entries of a higher band whose claims displaced
-    /// it, one list per pass.
+    /// The entries of a higher band whose claims displaced it, one list per
+    /// pass.
     pub agents: HashMap<ExecutionId, Vec<Vec<QueueEntryId>>>,
-    /// Those entries that admission granted since, which never claim
-    /// again, so each holds the displacements it was among.
+    /// They never claim again, so each holds the displacements it was among.
     pub admitted: HashSet<QueueEntryId>,
 }
 
-/// The paused commands, by request number, whose pause lasted its limit.
 #[derive(Debug, PartialEq, Eq)]
 pub struct LongPauses(Vec<u64>);
 
-/// Of the `paused` runs, by request number, when each paused and how long
-/// its pause may last, those whose pause has lasted that at `now`.
 fn expired_pauses(paused: &[(u64, Instant, Duration)], now: Instant) -> Vec<u64> {
     (paused.iter())
         .filter(|(_, since, limit)| now.saturating_duration_since(*since) >= *limit)
@@ -437,140 +340,94 @@ fn expired_pauses(paused: &[(u64, Instant, Duration)], now: Instant) -> Vec<u64>
         .collect()
 }
 
-/// What pauses a command for higher-ranked work, or resumes it.
 type PauseRun = Box<dyn Fn(Pausing) + Send + Sync>;
 
-/// A pause of a command for higher-ranked work, which names why, or its
-/// resume.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pausing {
     Pause(String),
     Resume,
-    /// The paused command is cancelled for the reason, and runs no more.
     Cancel(String),
 }
 
-/// What a one-shot run runs, which decides how admission weighs it and
-/// where protection stops it.
+/// Decides how admission weighs it and where protection stops it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::large_enum_variant,
     reason = "a queue holds a few one-shot runs"
 )]
 pub enum OneShotWork {
-    /// A review's agent, which counts as an agent's start and goes first
-    /// under load, since it starts over at no loss.
+    /// It goes first under load, since it starts over at no loss.
     Review,
-    /// A command or seed build, which counts at its expected memory and
-    /// goes after CI jobs under load.
     Measured(Measured),
 }
 
-/// A command or seed build, expected to use what `estimate` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Measured {
     pub kind: MeasuredKind,
-    /// None while its estimate is unknown.
     pub estimate: Option<Estimate>,
     pub per_job: Option<PerJob>,
     pub needs: CacheNeeds,
-    /// The exclusive caches it claims as it is admitted.
     pub exclusive: Vec<Need<String>>,
 }
 
 impl Measured {
-    /// The bytes it is expected to use, none while its estimate is
-    /// unknown.
     pub fn expected(&self) -> Option<u64> {
         self.estimate.map(|estimate| estimate.memory)
     }
 
-    /// The bytes its estimate adds for how far its predictions miss.
     pub fn margin(&self) -> u64 {
         let margin = self.estimate.and_then(|estimate| estimate.margin);
         margin.map_or(0, |margin| margin.memory)
     }
 }
 
-/// What a measured run is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeasuredKind {
-    /// A `shoal run` command, by the key its runs are kept under.
     Command(CommandKey),
-    /// The warming of a cache, whose entry names the task space recorded
-    /// for it.
     SeedBuild { space: SpaceId, cache: String },
 }
 
-/// Where a command's or seed build's processes run, which take its place
-/// in the kernel's OOM scores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunProcesses {
-    /// A `shoal run` command's, which carry its execution's marker.
     Execution(ExecutionId),
-    /// The process group of a seed build's step.
     Group(u32),
 }
 
-/// An admitted command or seed build, as protection weighs its stop.
 pub struct RunningMeasured {
-    /// Its queue ID while it waited, by which protection stops it.
     pub id: QueueEntryId,
     pub repository: RepositoryId,
-    /// The space whose work it serves; none for a seed build.
     pub space: Option<SpaceId>,
-    /// How long it has run.
     pub running_for: Duration,
-    /// How long it has run of its own time, its pauses left out.
     pub active: Duration,
-    /// How long it is expected to take, none while that is unknown.
     pub runs_for: Option<Duration>,
-    /// The memory, in bytes, it holds now.
     pub using: u64,
-    /// The memory, in bytes, it is expected to use.
     pub expected: u64,
-    /// What its estimate adds for how far its predictions miss, in bytes.
     pub margin: u64,
-    /// The memory, in bytes, of what it holds that its reading does not
-    /// show in RAM: what it holds in swap, or all of it where a process
-    /// tree's sum reads it.
+    /// Bytes its reading does not show in RAM: what it holds in swap, or all of
+    /// it where a process tree's sum reads it.
     pub swapped: u64,
-    /// The memory, in bytes, of its active page cache, which outlasts it:
-    /// its end frees none of it.
+    /// Active page cache, which outlasts the run: its end frees none of it.
     pub cached: u64,
-    /// Where it stands toward a pause for higher-ranked work.
     pub pause: PauseState,
-    /// Whether it passed the booking of a build ranked above it, as
-    /// predicted to end first.
     pub backfilled: bool,
-    /// Whether `shoal queue start` or `--now` started it.
     pub by_hand: bool,
-    /// What stopping or pausing it costs, as its key's runs show.
     pub interruptions: Interruptions,
-    /// What it is predicted to hold in each step from now, its margin
-    /// included, where its curve matches earlier runs of its key.
+    /// Its margin included, where its curve matches earlier runs of its key.
     pub rest: Option<Profile>,
 }
 
-/// A running command or seed build as admission predicts what it holds.
 pub struct PredictedRun<'a> {
-    /// What admission counts it at.
     pub counted: u64,
-    /// The memory, in bytes, it holds now.
     pub using: u64,
-    /// The bytes it keeps until it ends whatever its rest predicts: its
-    /// margin, and what its end leaves in RAM.
+    /// Kept until it ends whatever its rest predicts: its margin, and what its
+    /// end leaves in RAM.
     pub kept: u64,
-    /// What it is predicted to hold in each step from now, its margin
-    /// included, where its curve matches earlier runs of its key.
     pub rest: Option<&'a Profile>,
 }
 
 impl PredictedRun<'_> {
-    /// What it is predicted to hold in each step from now: its predicted
-    /// rest, never above what it counts at, below what it holds now in the
-    /// first step, or below what it keeps until it ends; else what it
-    /// counts at throughout.
+    /// Never above what it counts at, below what it holds now in the first
+    /// step, or below what it keeps until it ends.
     pub fn usage(&self) -> Profile {
         let Some(rest) = self.rest else {
             return Profile::flat(self.counted);
@@ -579,8 +436,6 @@ impl PredictedRun<'_> {
         (rest.capped(self.counted).at_least(kept)).holding_now(self.using)
     }
 
-    /// What its predicted rest leaves beyond what it counts at, in each step
-    /// from now.
     pub fn relief(&self) -> Profile {
         self.usage().map(|bytes| self.counted.saturating_sub(bytes))
     }
@@ -604,20 +459,16 @@ impl RunningMeasured {
         }
     }
 
-    /// Let its demand beyond what it holds now wait `by`, as a command
-    /// blocked on another's lock grows only once that one ends.
+    /// A command blocked on another's lock grows only once that one ends.
     fn defer(&mut self, by: Duration) {
         let rest = (self.rest.take()).unwrap_or_else(|| Profile::flat(self.counted()));
         self.rest = Some(rest.deferred(by, self.using));
     }
 
-    /// What admission counts it at: what it is expected to use, or holds
-    /// where that is more.
     fn counted(&self) -> u64 {
         self.expected.max(self.using)
     }
 
-    /// The run as admission counts it under `cap`.
     pub fn capped(self, cap: MachineCap) -> Self {
         let (expected, margin) = cap.split((self.expected, self.margin));
         Self {
@@ -628,99 +479,69 @@ impl RunningMeasured {
     }
 }
 
-/// An admitted one-shot run, as measured memory counts it.
 pub struct AdmittedOneShot {
     pub repository: RepositoryId,
     pub work: OneShotWork,
     pub expected: Option<u64>,
-    /// What `expected` adds for how far its predictions miss.
     pub margin: u64,
-    /// How long it has run.
     pub running_for: Duration,
     pub using: u64,
-    /// Whether higher-ranked work paused it.
     pub paused: bool,
 }
 
-/// What stops a one-shot run, given why.
 type StopRun = Box<dyn FnOnce(&str) + Send + Sync>;
 
-/// What ends a waiting command for a stop of its space, given the stop's
-/// cause.
 type EndRun = Box<dyn FnOnce(&EndCause) -> Ending + Send + Sync>;
 
-/// A waiting command's end, which closes once the command was kept for
-/// `shoal resume` or hung up first.
+/// Closes once the command was kept for `shoal resume` or hung up first.
 pub type Ending = oneshot::Receiver<()>;
 
-/// Which admitted one-shot runs protection stops.
 pub enum OneShotStop {
-    /// The run that started last.
     Newest,
     All,
 }
 
-/// A one-shot request waiting for admission.
 pub struct WaitingOneShot {
-    /// Its queue ID, which no stored entry has.
     pub id: QueueEntryId,
     pub repository: RepositoryId,
-    /// What it serves, which it ranks with.
     pub serving: Option<Serving>,
     pub work: OneShotWork,
-    /// The bytes admission weighs a command or seed build at, none while
-    /// its estimate is unknown.
     pub weight: Option<u64>,
-    /// All a command or seed build uses once it runs, which a paused
-    /// command's `weight` leaves what it holds out of.
+    /// A paused command's `weight` leaves out what it holds.
     pub footprint: Option<Footprint>,
-    /// How long a command or seed build is expected to take, or a paused
-    /// one has left of that, none while that is unknown.
     pub runs_for: Option<Duration>,
     pub requested_at: UnixTime,
     pub after_stop: bool,
-    /// Whether it is a paused command's resume, which its run's record
-    /// keeps rather than a wait's.
+    /// Its run's record keeps a resume's wait.
     pub resume: bool,
-    /// What a command or seed build that has yet to start is expected to
-    /// hold in each step from its start, where its key's runs say.
     pub profile: Option<Profile>,
 }
 
-/// The work a one-shot run serves, which places it in the queue.
 #[derive(Clone)]
 pub struct Serving {
-    /// The space whose work it serves.
     pub space: SpaceId,
     /// The sequence number of the newest queue entry when it asked, so it
     /// arrives after that entry and before any queued later.
     pub queued_after: i64,
 }
 
-/// When a one-shot request arrived, which a command's run after a stop
-/// keeps from the request before it.
+/// A command's run after a stop keeps it from the request before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Arrival {
-    /// The number of the request it arrived as, which orders the requests
-    /// that arrived after the same queue entry.
     pub number: u64,
-    /// When it asked, which its wait counts from.
     pub requested_at: UnixTime,
 }
 
-/// When a one-shot request counts as having asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArrivesAs {
     New,
     /// It first asked then, of an earlier daemon or on another machine.
     At(UnixTime),
-    /// It runs again as the request that arrived so.
     Again(Arrival),
 }
 
 impl ArrivesAs {
-    /// The arrival of request `number`, made at `now`. One from a clock
-    /// ahead of this one counts from now.
+    /// One from a clock ahead of this one counts from now.
     fn arrival(self, number: u64, now: UnixTime) -> Arrival {
         let requested_at = match self {
             Self::New => now,
@@ -734,22 +555,18 @@ impl ArrivesAs {
     }
 }
 
-/// The queue ID of one-shot request `number`, which no stored entry has.
 fn oneshot_id(number: u64) -> QueueEntryId {
     format!("{ONESHOT_PREFIX}{number}").into()
 }
 
 const ONESHOT_PREFIX: &str = "oneshot:";
 
-/// The number of the one-shot request whose queue ID is `id`, if it names
-/// one.
 fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
     id.as_str().strip_prefix(ONESHOT_PREFIX)?.parse().ok()
 }
 
 impl AgentQueue {
-    /// Keep the blockers of `waits` that `lookups` found cleared, with
-    /// those found cleared before that their pooled starts still wait for
+    /// Keeps those found cleared before that their pooled starts still wait for
     /// or whose claim reads them.
     pub(crate) fn keep_forge_cleared(&self, waits: &PooledWaits, lookups: &Lookups) {
         let mut cleared = self.forge_cleared.lock().unwrap();
@@ -759,7 +576,6 @@ impl AgentQueue {
         cleared.extend(found.cloned());
     }
 
-    /// Whether a forge lookup found `blocker` cleared for its pooled start.
     pub(crate) fn forge_cleared(&self, blocker: &PooledTarget) -> bool {
         self.forge_cleared.lock().unwrap().contains(blocker)
     }
@@ -778,8 +594,6 @@ impl AgentQueue {
         }
     }
 
-    /// The entries with an open hold, or kept for their chat's attach for
-    /// less than [`ATTACH_KEEP`].
     pub fn held(&self) -> HashSet<QueueEntryId> {
         let mut held: HashSet<QueueEntryId> = self.holds.lock().unwrap().keys().cloned().collect();
         let mut keeps = self.attach_keeps.lock().unwrap();
@@ -789,14 +603,11 @@ impl AgentQueue {
         held
     }
 
-    /// Keep the entry `id` out of admission until this machine reaches the
-    /// hub.
     pub fn await_hub(&self, id: &QueueEntryId) {
         self.hub_waits.lock().unwrap().insert(id.clone());
     }
 
-    /// The entries that wait for the hub, none once this machine `reaches`
-    /// it, which ends every wait.
+    /// Ends every wait once this machine `reaches` the hub.
     pub fn hub_waits(&self, reaches: bool) -> HashSet<QueueEntryId> {
         let mut waits = self.hub_waits.lock().unwrap();
         if reaches {
@@ -805,13 +616,10 @@ impl AgentQueue {
         waits.clone()
     }
 
-    /// Keep the daemon from starting the restore `id` until `until`, while
-    /// the place its agent ran in may link to carry it out.
     pub fn await_place(&self, id: &QueueEntryId, until: Instant) {
         self.place_waits.lock().unwrap().insert(id.clone(), until);
     }
 
-    /// The restores that still wait for their place.
     pub fn place_waits(&self) -> HashSet<QueueEntryId> {
         let mut waits = self.place_waits.lock().unwrap();
         let now = Instant::now();
@@ -819,20 +627,15 @@ impl AgentQueue {
         waits.keys().cloned().collect()
     }
 
-    /// Keep the waiting launch `id` out of admission until its chat is
-    /// attached to it.
     pub fn keep_for_attach(&self, id: &QueueEntryId) {
         let mut keeps = self.attach_keeps.lock().unwrap();
         keeps.insert(id.clone(), Instant::now());
     }
 
-    /// Let admission take the launch `id` again, its chat attached or not.
     pub fn end_attach_keep(&self, id: &QueueEntryId) {
         self.attach_keeps.lock().unwrap().remove(id);
     }
 
-    /// Record what held back the waiting entries at a pass at `now`, which
-    /// `reasons` names, beside the entries it `admitted`.
     pub fn observe_waits(
         &self,
         now: UnixTime,
@@ -843,20 +646,16 @@ impl AgentQueue {
         *tallies = waits::observed(std::mem::take(&mut tallies), now, reasons, admitted);
     }
 
-    /// How long each reason held back the entry `id` until `now`, as it
-    /// leaves the queue for its start. Its tally stays, so an entry that
-    /// does not start after all, such as a launch whose space a move takes,
-    /// keeps its holds; the next pass that does not see it wait drops it.
+    /// The entry's tally stays, so an entry that does not start after all, such
+    /// as a launch whose space a move takes, keeps its holds; the next pass
+    /// that does not see it wait drops it.
     pub fn holds(&self, id: &QueueEntryId, now: UnixTime) -> Vec<Hold> {
         let tally = self.waits.lock().unwrap().get(id).cloned();
         tally.map_or_else(Vec::new, |tally| tally.holds(now))
     }
 
-    /// Hand the idle sweep the idle `agents` an admission pass displaced,
-    /// each with the entries whose claims displaced it, and wake it. No
-    /// later pass clears them, a held admission's included: work admitted
-    /// on an agent's memory claims it no more, so that pass would keep the
-    /// agent.
+    /// No later pass clears them, a held admission's included: work admitted on
+    /// an agent's memory claims it no more, so that pass would keep the agent.
     pub fn displace_agents(&self, agents: HashMap<ExecutionId, Vec<QueueEntryId>>) {
         if agents.is_empty() {
             return;
@@ -868,8 +667,6 @@ impl AgentQueue {
         self.displaced.notify_one();
     }
 
-    /// Record that admission granted the `admitted` entries, of which those
-    /// that displaced an agent live on until the sweep acknowledges it.
     pub fn claims_admitted(&self, admitted: &[QueueEntryId]) {
         let mut displaced = self.displaced_agents.lock().unwrap();
         let claimants: HashSet<&QueueEntryId> =
@@ -881,22 +678,18 @@ impl AgentQueue {
         displaced.admitted.extend(granted);
     }
 
-    /// Whether a pass displaced an agent the idle sweep has yet to
-    /// acknowledge.
     pub fn any_displaced(&self) -> bool {
         !self.displaced_agents.lock().unwrap().agents.is_empty()
     }
 
-    /// The displaced agents, for the idle sweep to put to sleep. They stay
-    /// until the sweep acknowledges them, so a sweep that fails first
+    /// They stay until the sweep acknowledges them, so a sweep that fails first
     /// leaves them to the next.
     pub fn displaced_agents(&self) -> Displaced {
         self.displaced_agents.lock().unwrap().clone()
     }
 
-    /// Drop the displacements the idle sweep acted on, as it read them,
-    /// `seen`: the passes it read of each agent, which come before any a
-    /// later pass added, and the grants that no pass left names.
+    /// Drops only what the sweep read, `seen`: a later pass may have added
+    /// more.
     pub fn acknowledge_displaced(&self, seen: &Displaced) {
         let mut displaced = self.displaced_agents.lock().unwrap();
         for (agent, passes) in &seen.agents {
@@ -913,13 +706,10 @@ impl AgentQueue {
         (displaced.admitted).retain(|id| !seen.admitted.contains(id) || named.contains(id));
     }
 
-    /// Resolves once a pass displaced an agent.
     pub fn agents_displaced(&self) -> Notified<'_> {
         self.displaced.notified()
     }
 
-    /// Whether the one-shot run `id`, waiting or admitted, still holds its
-    /// request.
     pub fn oneshot_lives(&self, id: &QueueEntryId) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
@@ -927,15 +717,12 @@ impl AgentQueue {
         self.oneshots.lock().unwrap().runs.contains_key(&number)
     }
 
-    /// Mark the wrapper of `execution` as waiting over its link to restore its
-    /// stopped agent, while the returned link lives. Every process of that
-    /// agent has stopped.
+    /// Every process of the agent must have stopped.
     pub fn link_restore(&self, execution: &ExecutionId) -> RestoreLink<'_> {
         self.restore_links
             .lock()
             .unwrap()
             .insert(execution.to_owned(), None);
-        // Its restore may be admitted now.
         self.wake();
         RestoreLink {
             queue: self,
@@ -943,9 +730,6 @@ impl AgentQueue {
         }
     }
 
-    /// Mark the place where the agent of `execution` ran, which a terminal
-    /// restored, as waiting over its link to carry out the agent's restore,
-    /// while the returned link lives.
     pub fn link_place_restore(&self, execution: &ExecutionId) -> RestoreLink<'_> {
         self.place_links
             .lock()
@@ -954,34 +738,26 @@ impl AgentQueue {
         self.link_restore(execution)
     }
 
-    /// The executions whose restore a restored place waits to carry out.
     pub fn place_links(&self) -> HashSet<ExecutionId> {
         self.place_links.lock().unwrap().clone()
     }
 
-    /// The executions whose wrapper waits over its link to restore its agent.
     pub fn restore_links(&self) -> HashSet<ExecutionId> {
         self.restore_links.lock().unwrap().keys().cloned().collect()
     }
 
-    /// Record that `grant` admitted the restore of `execution`, if its
-    /// wrapper still waits over its link.
     pub fn grant_restore(&self, execution: &ExecutionId, grant: Grant) {
         if let Some(granted) = self.restore_links.lock().unwrap().get_mut(execution) {
             *granted = Some(grant);
         }
     }
 
-    /// Forget what admitted the restore of `execution`, which returns to its
-    /// place in the queue.
     pub fn revoke_restore(&self, execution: &ExecutionId) {
         if let Some(granted) = self.restore_links.lock().unwrap().get_mut(execution) {
             *granted = None;
         }
     }
 
-    /// Record that the healthy readings of recovery `epoch` admitted the
-    /// restore `id`, which the daemon starts.
     pub fn admit_on_recovery(&self, id: &QueueEntryId, epoch: u64) {
         self.recovery_starts
             .lock()
@@ -989,13 +765,12 @@ impl AgentQueue {
             .insert(id.to_owned(), epoch);
     }
 
-    /// The recovery epoch that admitted the restore `id`, forgotten as its
-    /// agent takes it over; none for an entry readings did not admit.
+    /// Forgets the epoch as the agent takes the restore over. `None` for an
+    /// entry readings did not admit.
     pub fn take_recovery_start(&self, id: &QueueEntryId) -> Option<u64> {
         self.recovery_starts.lock().unwrap().remove(id)
     }
 
-    /// What admitted the restore of `execution`, if admission did.
     pub fn restore_grant(&self, execution: &ExecutionId) -> Option<Grant> {
         self.restore_links
             .lock()
@@ -1005,12 +780,8 @@ impl AgentQueue {
             .flatten()
     }
 
-    /// Ask for admission in `repository` for a one-shot run, such as a
-    /// review, of the work it is `serving`, which waits in the queue at the
-    /// rank of that space; the request and the admission end with the
-    /// returned value.
-    /// Protection calls `stop` to stop the run; a run it stopped asks again
-    /// `after_stop`.
+    /// The request and the admission end with the returned value. Protection
+    /// calls `stop` to stop the run; a run it stopped asks again `after_stop`.
     pub fn request_oneshot(
         &self,
         repository: &RepositoryId,
@@ -1027,9 +798,6 @@ impl AgentQueue {
         )
     }
 
-    /// Ask for admission in `repository` for a command or seed build,
-    /// `measured`, of the work it is `serving`, as [`Self::request_oneshot`]
-    /// asks for a review's.
     pub fn request_measured(
         &self,
         repository: &RepositoryId,
@@ -1042,9 +810,6 @@ impl AgentQueue {
         self.request(repository, run, (after_stop, ArrivesAs::New), stop)
     }
 
-    /// Ask for admission in `repository` for the command `measured`, whose
-    /// request arrived as `arrival` says: the request waits there, as
-    /// [`Self::request_measured`] says.
     pub fn request_arrived(
         &self,
         repository: &RepositoryId,
@@ -1112,8 +877,8 @@ impl AgentQueue {
         }
     }
 
-    /// Hold an admission in `repository` until the daemon restarts, for a run a
-    /// stopped daemon left whose processes could not be proven stopped.
+    /// Held until the daemon restarts, for a run a stopped daemon left whose
+    /// processes could not be proven stopped.
     pub fn hold_oneshot(&self, repository: &RepositoryId) {
         let review = (None, OneShotWork::Review);
         let admission = self.request(repository, review, (false, ArrivesAs::New), |_| {});
@@ -1123,7 +888,6 @@ impl AgentQueue {
         admission.keep();
     }
 
-    /// The one-shot requests still waiting, in the order they arrived.
     pub fn waiting_oneshots(&self) -> Vec<WaitingOneShot> {
         let oneshots = self.oneshots.lock().unwrap();
         let mut waiting: Vec<_> = (oneshots.runs.iter())
@@ -1148,9 +912,7 @@ impl AgentQueue {
             .collect()
     }
 
-    /// Stop the admitted reviews `which` picks among those not yet stopped
-    /// and not held, returning how many. Commands and seed builds take
-    /// their place in the stop order instead.
+    /// Commands and seed builds take their place in the stop order instead.
     pub fn stop_oneshots(&self, which: OneShotStop) -> usize {
         let mut oneshots = self.oneshots.lock().unwrap();
         let mut stoppable: Vec<&mut OneShot> = oneshots
@@ -1171,7 +933,6 @@ impl AgentQueue {
         stoppable.len()
     }
 
-    /// The admitted one-shot runs.
     pub fn admitted_oneshots(&self) -> Vec<AdmittedOneShot> {
         self.oneshots
             .lock()
@@ -1192,7 +953,6 @@ impl AgentQueue {
             .collect()
     }
 
-    /// The admitted commands and seed builds protection may stop.
     pub fn running_measured(&self) -> Vec<RunningMeasured> {
         let mut runs = self.measured_runs();
         self.defer_waiting(&mut runs);
@@ -1229,9 +989,6 @@ impl AgentQueue {
             .collect()
     }
 
-    /// What the running commands' and seed builds' predicted curves leave
-    /// beyond what admission counts them at under `cap`, in each step from
-    /// now.
     pub fn relief(&self, cap: MachineCap) -> Profile {
         (self.running_measured().into_iter())
             .filter(|run| run.pause == PauseState::Running)
@@ -1239,8 +996,6 @@ impl AgentQueue {
             .fold(Profile::default(), |sum, relief| sum.plus(&relief))
     }
 
-    /// Record that the admitted commands and seed builds `passed` passed
-    /// the booking of a build ranked above them, as predicted to end first.
     pub fn mark_backfilled(&self, passed: &[QueueEntryId]) {
         let mut oneshots = self.oneshots.lock().unwrap();
         for number in passed.iter().filter_map(oneshot_number) {
@@ -1250,8 +1005,7 @@ impl AgentQueue {
         }
     }
 
-    /// Let each run of `may_use` use no more than its bytes, which its
-    /// record counts as the estimate it was admitted at.
+    /// The run's record counts the bytes as the estimate it was admitted at.
     pub fn limit_to_room(&self, may_use: &[(QueueEntryId, u64)]) {
         let mut oneshots = self.oneshots.lock().unwrap();
         for (id, bytes) in may_use {
@@ -1262,21 +1016,16 @@ impl AgentQueue {
         }
     }
 
-    /// Keep what admission let each granted CI job of `granted` start with,
-    /// for its claim to keep.
     pub fn admit_jobs(&self, granted: impl IntoIterator<Item = (QueueEntryId, AdmittedJob)>) {
         self.job_admissions.lock().unwrap().extend(granted);
     }
 
-    /// What admission let the CI job of `entry` start with, as
-    /// [`Self::admit_jobs`] kept it.
     pub fn take_admitted_job(&self, entry: &QueueEntryId) -> Option<AdmittedJob> {
         self.job_admissions.lock().unwrap().remove(entry)
     }
 
-    /// Cancel the waiting command `id` for `reason`, returning whether it
-    /// waited.
-    /// A paused command is cancelled too, and runs no more.
+    /// Returns whether it waited. A paused command is cancelled too, and runs
+    /// no more.
     pub fn cancel_waiting(&self, id: &QueueEntryId, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
@@ -1298,8 +1047,6 @@ impl AgentQueue {
         stop.map(|stop| stop(reason)).is_some()
     }
 
-    /// Changes each time a command may start or stop waiting, which
-    /// [`Self::waiting_command_spaces`] reads.
     pub fn watch_waiting_commands(&self) -> watch::Receiver<u64> {
         self.commands.subscribe()
     }
@@ -1308,7 +1055,6 @@ impl AgentQueue {
         self.commands.send_modify(|count| *count += 1);
     }
 
-    /// The spaces where a command waits to run.
     pub fn waiting_command_spaces(&self) -> HashSet<SpaceId> {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.values())
@@ -1317,8 +1063,6 @@ impl AgentQueue {
             .collect()
     }
 
-    /// Cancel every command waiting to run in `space` for `reason`,
-    /// returning how many waited.
     pub fn cancel_waiting_in(&self, space: &SpaceId, reason: &str) -> usize {
         let stops: Vec<StopRun> = {
             let mut oneshots = self.oneshots.lock().unwrap();
@@ -1339,8 +1083,6 @@ impl AgentQueue {
         cancelled
     }
 
-    /// End every command that waits to run in a space `ends` takes, for
-    /// the stop of those spaces `cause` names, returning their ends.
     pub fn end_waiting_commands(
         &self,
         ends: impl Fn(&SpaceId) -> bool,
@@ -1361,14 +1103,12 @@ impl AgentQueue {
         ending.into_iter().map(|end| end(cause)).collect()
     }
 
-    /// Where the admitted command or seed build `id` runs, once it said.
     pub fn measured_processes(&self, id: &QueueEntryId) -> Option<RunProcesses> {
         let number = oneshot_number(id)?;
         let oneshots = self.oneshots.lock().unwrap();
         oneshots.runs.get(&number)?.processes.clone()
     }
 
-    /// What the admitted command or seed build `id` holds now, if it runs.
     pub fn measured_using(&self, id: &QueueEntryId) -> Option<u64> {
         let number = oneshot_number(id)?;
         let oneshots = self.oneshots.lock().unwrap();
@@ -1376,9 +1116,6 @@ impl AgentQueue {
         run.admitted.borrow().is_some().then_some(run.using)
     }
 
-    /// What of the admitted command or seed build `id` stays in RAM, which
-    /// a pause would push to swap, and whether it can pause now: it runs,
-    /// and its wrapper takes pauses.
     pub fn measured_hold(&self, id: &QueueEntryId) -> Option<CommandHold> {
         let number = oneshot_number(id)?;
         let oneshots = self.oneshots.lock().unwrap();
@@ -1430,8 +1167,7 @@ impl AgentQueue {
         });
     }
 
-    /// Whether the disk signal stands, which stops every running agent for
-    /// the disk stop `protection` without a record.
+    /// The disk signal stops every running agent without a record.
     pub(crate) fn signals_disk_stop(&self, protection: &crate::model::Protection) -> bool {
         matches!(
             protection.cause,
@@ -1457,8 +1193,6 @@ impl AgentQueue {
         self.disk_emergency.load(Ordering::SeqCst)
     }
 
-    /// Stop the admitted command or seed build `id` for `cause`, which
-    /// `reason` names, returning whether it was there to stop.
     pub fn stop_measured(&self, id: &QueueEntryId, cause: CommandStop, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
@@ -1469,16 +1203,11 @@ impl AgentQueue {
         stop.map(|stop| stop(reason)).is_some()
     }
 
-    /// Admit the one-shot request with queue ID `id`, returning whether it
-    /// still waited; none when `id` names no one-shot request.
-    /// A paused command resumes.
     pub fn admit_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
         self.admit_oneshot_as(id, false)
     }
 
-    /// Admit the one-shot request `id` as [`Self::admit_oneshot`] does,
-    /// started by hand whatever the limits: it keeps its memory from
-    /// higher-ranked work.
+    /// It keeps its memory from higher-ranked work.
     pub fn start_oneshot(&self, id: &QueueEntryId) -> Option<bool> {
         self.admit_oneshot_as(id, true)
     }
@@ -1507,8 +1236,6 @@ impl AgentQueue {
         Some(true)
     }
 
-    /// Pause the admitted command `id` for higher-ranked work, which
-    /// `reason` names, returning whether it was there to pause.
     pub fn pause_measured(&self, id: &QueueEntryId, reason: &str) -> bool {
         let Some(number) = oneshot_number(id) else {
             return false;
@@ -1527,8 +1254,6 @@ impl AgentQueue {
         true
     }
 
-    /// The commands whose pause has lasted its limit at `now`, which
-    /// [`Self::end_pauses`] stops; this changes nothing.
     pub fn long_pauses(&self, now: Instant) -> LongPauses {
         let oneshots = self.oneshots.lock().unwrap();
         let paused: Vec<(u64, Instant, Duration)> = (oneshots.runs.iter())
@@ -1540,9 +1265,8 @@ impl AgentQueue {
         LongPauses(expired_pauses(&paused, now))
     }
 
-    /// Stop, for `reason`, the commands of `pauses` still paused, returning
-    /// their IDs. A paused command may hold what the work it gave way to
-    /// waits for, such as a file lock, which only its stop frees.
+    /// A paused command may hold what the work it gave way to waits for, such
+    /// as a file lock, which only its stop frees.
     pub fn end_pauses(&self, pauses: LongPauses, reason: &str) -> Vec<QueueEntryId> {
         let stops: Vec<(QueueEntryId, StopRun)> = {
             let mut oneshots = self.oneshots.lock().unwrap();
@@ -1562,14 +1286,11 @@ impl AgentQueue {
             .collect()
     }
 
-    /// Whether a command is paused, which the dispatcher's passes end once
-    /// its pause lasts too long.
     pub fn any_paused(&self) -> bool {
         (self.oneshots.lock().unwrap().runs.values()).any(|run| run.pause_state.paused())
     }
 
-    /// The swap on disk that paused commands hold, which waits for their
-    /// resume rather than counting as memory in use.
+    /// It waits for their resume rather than counting as memory in use.
     pub fn paused_swap(&self) -> u64 {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.values())
@@ -1578,11 +1299,7 @@ impl AgentQueue {
             .fold(0, u64::saturating_add)
     }
 
-    /// Hold back admission while the system shuts down, or admit again,
-    /// which wakes the dispatcher. [`Agents::suspend_queue`] calls it under
-    /// the queue's gate.
-    ///
-    /// [`Agents::suspend_queue`]: crate::Agents::suspend_queue
+    /// The caller holds the queue's gate.
     pub(crate) fn set_suspended(&self, suspended: bool) {
         self.suspended.store(suspended, Ordering::SeqCst);
         if !suspended {
@@ -1594,10 +1311,8 @@ impl AgentQueue {
         self.suspended.load(Ordering::SeqCst)
     }
 
-    /// Hold back admission while the machine sleeps; waking wakes the
-    /// dispatcher. Unlike [`Self::suspend`] it never waits for the
-    /// admission gate, which a start may hold for longer than the
-    /// platform waits for a sleep: an admission pass already past its
+    /// Never waits for the admission gate, which a start may hold for longer
+    /// than the platform waits for a sleep: an admission pass already past its
     /// check finishes, and the next one admits nothing.
     pub fn sleep(&self, asleep: bool) {
         self.asleep.store(asleep, Ordering::SeqCst);
@@ -1606,8 +1321,6 @@ impl AgentQueue {
         }
     }
 
-    /// Hold back admission while the user is away, as [`Self::sleep`]
-    /// does while the machine sleeps; their return wakes the dispatcher.
     pub fn away(&self, away: bool) {
         let was = self.away.swap(away, Ordering::SeqCst);
         if was && !away {
@@ -1615,13 +1328,10 @@ impl AgentQueue {
         }
     }
 
-    /// Whether admission waits for the user's return.
     pub fn held_away(&self) -> bool {
         self.away.load(Ordering::SeqCst)
     }
 
-    /// Hold back admission from `since`, while the user paused the
-    /// machine, or with none no longer; unpausing wakes the dispatcher.
     pub fn pause(&self, since: Option<UnixTime>) {
         let was = std::mem::replace(&mut *self.paused.lock().unwrap(), since);
         if was.is_some() && since.is_none() {
@@ -1629,7 +1339,6 @@ impl AgentQueue {
         }
     }
 
-    /// Since when admission waits for the user to unpause the machine.
     pub fn paused_since(&self) -> Option<UnixTime> {
         *self.paused.lock().unwrap()
     }
@@ -1642,19 +1351,14 @@ impl AgentQueue {
             || self.paused_since().is_some()
     }
 
-    /// Wake the dispatcher, since a slot may have freed or work may fit.
     pub fn wake(&self) {
         self.wake.notify_one();
     }
 
-    /// Wake the dispatcher at `at`, when waiting work first runs out of
-    /// patience for a warming, rather than when an earlier pass said.
     pub(super) fn wake_at_patience_end(&self, at: Option<UnixTime>) {
         *self.patience_ends.lock().unwrap() = at;
     }
 
-    /// Resolves once something wakes the dispatcher, or waiting work runs out
-    /// of patience, which wakes it once.
     pub async fn woken(&self) {
         let patience_ends = *self.patience_ends.lock().unwrap();
         let Some(at) = patience_ends else {
@@ -1669,7 +1373,6 @@ impl AgentQueue {
     }
 }
 
-/// A one-shot run's place in the queue, then its admission, while it lives.
 pub struct OneShotAdmission<'a> {
     queue: &'a AgentQueue,
     number: u64,
@@ -1677,39 +1380,30 @@ pub struct OneShotAdmission<'a> {
 }
 
 impl OneShotAdmission<'_> {
-    /// Wait until admission lets the run start.
     pub async fn admitted(&mut self) {
         // The sender lives as long as this request.
         let _ = self.admitted.wait_for(Option::is_some).await;
     }
 
-    /// Its queue ID while it waits.
     pub fn id(&self) -> QueueEntryId {
         oneshot_id(self.number)
     }
 
-    /// What admission kept of its run so far: what it counted the run at,
-    /// its pauses for higher-ranked work and what Shoal stopped it for.
     pub fn kept(&self) -> Admitted {
         let oneshots = self.queue.oneshots.lock().unwrap();
         (oneshots.runs.get(&self.number)).map_or_else(Admitted::default, OneShot::kept)
     }
 
-    /// Admit it now, whatever the limits, for a run that needs no exclusive
-    /// cache.
+    /// Only for a run that needs no exclusive cache.
     #[cfg(test)]
     pub(crate) fn admit_now(&self) {
         self.queue.start_oneshot(&self.id());
     }
 
-    /// Admit it now as the run a wrapper already runs, which an earlier
-    /// daemon admitted.
     pub fn admit_running(&self) {
         self.queue.admit_oneshot(&self.id());
     }
 
-    /// Record that the run's processes are `processes`, none while it has
-    /// none.
     pub fn runs_as(&self, processes: Option<RunProcesses>) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -1717,8 +1411,7 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Record that the run holds `memory` bytes now, and `swapped` bytes
-    /// of it its reading does not show in RAM.
+    /// `swapped` bytes of `memory` are those its reading does not show in RAM.
     pub fn using(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -1727,8 +1420,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Record that `cached` bytes of what the run holds are active page
-    /// cache.
     pub fn caching(&self, cached: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -1736,9 +1427,8 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Record that the paused run's memory went to swap, so its pause
-    /// freed what it could, leaving it `memory` bytes in RAM and `swapped`
-    /// in swap, which count together with the end of the reclaim.
+    /// The pause freed what it could. The readings count together with the end
+    /// of the reclaim.
     pub fn reclaimed(&self, memory: u64, swapped: u64) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let paused = (oneshots.runs.get_mut(&self.number)).filter(|run| run.pause_state.paused());
@@ -1749,8 +1439,7 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// The bytes in RAM that its stop frees: what it holds beyond its active
-    /// page cache, which outlasts it.
+    /// Its active page cache outlasts the stop.
     pub fn frees_by_stopping(&self) -> u64 {
         let oneshots = self.queue.oneshots.lock().unwrap();
         (oneshots.runs.get(&self.number)).map_or(0, |run| {
@@ -1762,7 +1451,6 @@ impl OneShotAdmission<'_> {
         })
     }
 
-    /// Let a stop of its space end the run through `end` while it waits.
     pub fn ends_with(&self, end: impl FnOnce(&EndCause) -> Ending + Send + Sync + 'static) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -1770,7 +1458,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Let higher-ranked work pause the run through `pause`.
     pub fn pauses_with(&self, pause: impl Fn(Pausing) + Send + Sync + 'static) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -1778,8 +1465,8 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Keep the admission of a run whose processes may still be running until the
-    /// daemon restarts. Protection no longer picks it, as nothing stops it.
+    /// Its processes may still be running. Protection no longer picks it, as
+    /// nothing stops it.
     pub fn keep(self) {
         if let Some(run) = self
             .queue
@@ -1806,13 +1493,11 @@ impl Drop for OneShotAdmission<'_> {
         self.queue.end_claims(ended.and_then(|run| run.claim));
         (self.queue).forget_command_waits(&oneshot_id(self.number));
         self.queue.commands_changed();
-        // A freed slot may let another entry start.
         self.queue.wake();
     }
 }
 
-/// The link of a wrapper that waits to restore its stopped agent, through
-/// which admission hands it the restore, while it lives.
+/// Admission hands the wrapper its restore through it, while it lives.
 pub struct RestoreLink<'a> {
     queue: &'a AgentQueue,
     execution: ExecutionId,

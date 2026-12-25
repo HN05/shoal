@@ -1,6 +1,3 @@
-//! What each admitted command or seed build is predicted to need from now
-//! on, from its curve so far matched against its key's earlier runs.
-//! `docs/design/queue.md` gives the rule under Prediction.
 use shoal_curves::{Cpu, Curve, FifoUse, Forecast, Prediction, Profile, Programs, Reading};
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
@@ -8,25 +5,18 @@ use shoal_protocol::{byte_counts::ByteCount, runs::Predicted};
 use super::{OneShot, OneShotAdmission};
 
 impl OneShot {
-    /// What the running run is predicted to need, none while it waits,
-    /// runs without a forecast or its forecast predicts nothing.
     pub(super) fn prediction(&self) -> Option<Prediction> {
         self.admitted.borrow().as_ref()?;
         self.forecast.as_ref()?.prediction()
     }
 
-    /// What the running run is predicted to hold in each step from now at
-    /// the jobs it runs, its margin included, none where
-    /// [`Self::prediction`] is none.
+    /// At the jobs it runs, its margin included.
     pub(super) fn rest(&self) -> Option<Profile> {
         self.admitted.borrow().as_ref()?;
         let jobs = self.controlled().map_or(1, |held| held.jobs());
         self.forecast.as_ref()?.memory_rest(jobs, self.margin())
     }
 
-    /// What the run is expected to hold in each step from its start, while
-    /// it waits to start, none for a paused command's resume or a run its
-    /// key's runs predict nothing of.
     pub(super) fn waiting_profile(&self) -> Option<Profile> {
         if !self.waits() {
             return None;
@@ -52,7 +42,6 @@ impl OneShot {
 }
 
 impl OneShotAdmission<'_> {
-    /// Match the run's curve against `forecast`'s earlier runs from now on.
     pub fn forecasts_with(&self, forecast: Forecast) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -60,7 +49,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Weigh a stop or a pause of the run by `interruptions`.
     pub fn interrupts_at(&self, interruptions: Interruptions) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -68,7 +56,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Stop the run wherever it would pause, as its configuration says.
     pub fn never_pauses(&self) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {
@@ -76,10 +63,9 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Add to the running run's curve what its reads found since its
-    /// previous report, aggregated as a recorded curve's step: the most
-    /// `memory` and `jobs` a read found, and the `cpu` used. A paused run's
-    /// curve counts nothing over its pause.
+    /// Takes the most `memory` and `jobs` a read found since the previous
+    /// report, as a recorded curve's step does. A paused run's curve counts
+    /// nothing over its pause.
     pub fn reads(&self, memory: u64, cpu: Option<Cpu>, jobs: Option<u32>) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let Some(run) = oneshots.runs.get_mut(&self.number) else {
@@ -106,9 +92,9 @@ impl OneShotAdmission<'_> {
         run.keep_least_predicted();
     }
 
-    /// Compare the run's final `curve` before admission keeps how far it
-    /// used more than predicted. Its readings count from admission, which
-    /// came before the run began.
+    /// Must run before admission keeps how far the run used more than
+    /// predicted. Its readings count from admission, which came before the run
+    /// began.
     pub fn ended_with(&self, curve: &Curve) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         let Some(run) = oneshots.runs.get_mut(&self.number) else {
@@ -122,7 +108,6 @@ impl OneShotAdmission<'_> {
         }
     }
 
-    /// Whether higher-ranked work paused the run.
     pub fn paused(&self) -> bool {
         let oneshots = self.queue.oneshots.lock().unwrap();
         (oneshots.runs.get(&self.number)).is_some_and(|run| run.pause_state.paused())

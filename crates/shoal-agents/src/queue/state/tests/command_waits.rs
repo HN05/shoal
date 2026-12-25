@@ -6,8 +6,6 @@ use shoal_schedule::dependencies::{
 };
 use shoal_schedule::snapshot::CommandRef;
 
-/// A command of `expected` bytes predicted to take `takes`, admitted and
-/// holding `using` bytes.
 fn timed_command(
     queue: &AgentQueue,
     expected: u64,
@@ -43,7 +41,6 @@ fn timed_command(
     admission
 }
 
-/// `waiter` blocks on a lock `holder` holds.
 fn blocked(waiter: &OneShotAdmission<'_>, holder: &OneShotAdmission<'_>) -> Look {
     let (waiter, holder) = (waiter.id().to_string(), holder.id().to_string());
     look(&[sighting(&waiter, &holder, build_lock())], &[], &[])
@@ -96,7 +93,6 @@ fn a_waiter_s_further_demand_waits_until_its_holder_is_predicted_to_end() {
     assert_eq!(usage(&queue), (4 * GIB, 4 * GIB));
     queue.take_command_look(&blocked(&waiter, &holder), Instant::now());
     assert_eq!(usage(&queue), (GIB, 4 * GIB));
-    // Once the lock clears, it counts at its estimate again.
     queue.take_command_look(&Look::default(), Instant::now());
     assert_eq!(usage(&queue), (4 * GIB, 4 * GIB));
 }
@@ -116,6 +112,5 @@ fn a_wait_ends_with_its_holder() {
             .any(|command| command.id == id)
     );
     assert!(queue.command_waits().is_empty());
-    // At once, not only at the next look.
     assert!(queue.command_waits.lock().unwrap().waits().is_empty());
 }

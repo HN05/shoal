@@ -1,5 +1,3 @@
-//! The CPU time that running commands and seed builds spent, by which the
-//! overload monitor judges whether sharing memory through swap helps them.
 use std::time::{Duration, Instant};
 
 use shoal_curves::Outlook;
@@ -8,7 +6,6 @@ use shoal_schedule::overlap::{Run, Runs, Spent};
 use super::{AgentQueue, OneShot, OneShotAdmission, OneShotWork, oneshot_id};
 
 impl AgentQueue {
-    /// The commands and seed builds that run now, without the paused ones.
     pub(crate) fn overlapping(&self) -> Runs {
         let oneshots = self.oneshots.lock().unwrap();
         (oneshots.runs.iter())
@@ -26,8 +23,7 @@ impl AgentQueue {
 }
 
 impl OneShot {
-    /// The cores it is expected to use over the next step, none where that
-    /// rests on its own readings rather than on earlier runs.
+    /// `None` where that rests on its own readings rather than on earlier runs.
     fn expected_cores(&self) -> Option<f64> {
         let Outlook::Expected(expected) = self.forecast.as_ref()?.outlook() else {
             return None;
@@ -43,8 +39,6 @@ impl OneShot {
 }
 
 impl OneShotAdmission<'_> {
-    /// Record the CPU time the run has spent in all and in user mode, none
-    /// where its report leaves either out.
     pub(crate) fn spent(&self, total: Option<Duration>, user: Option<Duration>) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
         if let Some(run) = oneshots.runs.get_mut(&self.number) {

@@ -8,8 +8,6 @@ use crate::queue::concurrency::PerJob;
 
 const GIB: u64 = 1 << 30;
 
-/// A build at `jobs` jobs that peaks at 8 GiB a job while it compiles,
-/// then runs its tests at 1 GiB a job.
 const BUILD: [u64; 10] = [1, 2, 8, 8, 8, 1, 1, 1, 1, 1];
 
 fn reading(step: usize, per_job: u64, jobs: Option<u32>) -> Reading {
@@ -31,14 +29,10 @@ fn curve(jobs: Option<u32>) -> Curve {
     recording.curve()
 }
 
-/// A forecast against three runs of the build that has followed a run of
-/// it through `steps`, at `jobs` jobs.
 fn forecast(steps: usize, jobs: Option<u32>) -> Forecast {
     forecast_missed_by(steps, jobs, None)
 }
 
-/// A forecast as [`forecast`] makes, where its key's predictions miss by
-/// `missed_by`.
 fn forecast_missed_by(steps: usize, jobs: Option<u32>, missed_by: Option<u64>) -> Forecast {
     let earlier = [curve(jobs), curve(jobs), curve(jobs)];
     let mut forecast = Forecast::new(&earlier, missed_by, Default::default());
@@ -48,7 +42,6 @@ fn forecast_missed_by(steps: usize, jobs: Option<u32>, missed_by: Option<u64>) -
     forecast
 }
 
-/// A command estimated at 10 GiB, 2 of them its margin.
 fn measured(per_job: Option<PerJob>) -> Measured {
     let margin = Margin {
         memory: 2 * GIB,
@@ -137,8 +130,6 @@ fn a_controlled_command_costs_each_job_what_its_prediction_says() {
     };
     admission.tokens(tokens);
     let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
-    // Each of its three jobs at the 1 GiB its prediction says, not 8, with
-    // its 2 GiB margin.
     assert_eq!(controlled.per_job.expected(3, 0, 0), 3 * GIB + 2 * GIB);
 }
 
@@ -154,7 +145,6 @@ fn a_command_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
     assert_eq!(admission.kept().shortfall, Some(2 * GIB));
 }
 
-/// The build's curve whose last step but one peaks at 3 GiB.
 fn late_peak() -> Curve {
     let mut recording = Recording::new(READ_STEP);
     for (step, per_job) in BUILD.into_iter().enumerate() {

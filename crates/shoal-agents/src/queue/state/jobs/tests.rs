@@ -9,7 +9,6 @@ use crate::queue::concurrency::PerJob;
 
 const GIB: u64 = 1 << 30;
 
-/// Its jobs cost a GiB each.
 fn controlled_command(
     queue: &AgentQueue,
     known: JobserverKnown,
@@ -154,7 +153,6 @@ fn a_warning_begins_only_at_the_first_pass_past_it() {
     assert_eq!(queue.memory_reading(false), Memory::Warning { began: true });
 }
 
-/// A CI job in the space `job` whose jobs cost a GiB each, holding a GiB.
 fn job_run() -> JobRun {
     JobRun {
         per_job: PerJob::flat(GIB, 0, 0),
@@ -233,9 +231,6 @@ fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
     assert_eq!(running.expected, 3 * GIB);
 }
 
-/// A command estimated at 22.1 GiB, 15 of it margin, as one on desktop on
-/// 16 December, whose runs fit a 4 GiB overhead and a GiB a job up to
-/// eight jobs with half a GiB of margin a job.
 fn fitted_command(queue: &AgentQueue) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<u32>>>) {
     use shoal_daemon_base::run_usage::{JobModel, Jobs, RecordedJobCost};
     use shoal_protocol::runs::{Estimate, EstimateSource, Margin};

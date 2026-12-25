@@ -6,19 +6,17 @@ use shoal_protocol::runs::CommandKey;
 
 use super::{AgentQueue, Arrival, MeasuredKind, OneShot, OneShotWork, RunProcesses, Serving};
 
-/// Where a one-shot request waits in the queue: after the queue entry its
-/// work's `serving` names, at its `arrival` among the one-shot requests.
+/// After the queue entry its work's `serving` names, at its `arrival` among the
+/// one-shot requests.
 #[derive(Clone)]
 pub struct Place {
     pub serving: Serving,
     pub arrival: Arrival,
 }
 
-/// How long the daemon keeps where a command's ended run arrived. A wrapper
-/// asks again as soon as the daemon recorded its stopped run's end.
+/// A wrapper asks again as soon as the daemon recorded its stopped run's end.
 const KEPT_FOR: Duration = Duration::from_secs(10 * 60);
 
-/// Where the commands' ended runs arrived, by the execution each ran as.
 #[derive(Default)]
 pub(super) struct KeptArrivals(HashMap<ExecutionId, Kept>);
 
@@ -29,8 +27,6 @@ struct Kept {
 }
 
 impl KeptArrivals {
-    /// Keep where `run` arrived, where it ran a command as an execution,
-    /// as it ends at `now`, forgetting those kept longer than [`KEPT_FOR`].
     pub(super) fn keep(&mut self, run: &OneShot, now: Instant) {
         self.0
             .retain(|_, kept| now.duration_since(kept.ended) < KEPT_FOR);
@@ -44,8 +40,6 @@ impl KeptArrivals {
         }
     }
 
-    /// Take where the run of `command` in `space` that ran as `execution`
-    /// arrived, unless it was kept longer than [`KEPT_FOR`] at `now`.
     fn take(
         &mut self,
         execution: &ExecutionId,
@@ -64,7 +58,6 @@ impl KeptArrivals {
     }
 }
 
-/// A one-shot run of a command, as the execution it registered.
 struct CommandRun<'a> {
     execution: &'a ExecutionId,
     command: &'a CommandKey,
@@ -104,9 +97,8 @@ impl<'a> CommandRun<'a> {
 }
 
 impl AgentQueue {
-    /// Where the run of `command` in `space` that ran as `stopped` waited,
-    /// which the run after its stop keeps; none where the daemon no longer
-    /// knows that run. Its admission may not have ended yet.
+    /// `None` where the daemon no longer knows that run. Its admission may not
+    /// have ended yet.
     pub fn place_of(
         &self,
         stopped: &ExecutionId,
