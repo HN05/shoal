@@ -193,6 +193,42 @@ impl WorktreeAccess {
     }
 }
 
+/// A worktree with the spaces that have access to it, as `shoal worktree ls`
+/// lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ListedWorktree {
+    pub worktree: WorktreeRef,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accessors: Vec<WorktreeAccessor>,
+}
+
+/// A space's access to a worktree, as `shoal worktree read` or `write` left
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GivenAccess {
+    pub worktree: WorktreeRef,
+    pub accessor: WorktreeAccessor,
+}
+
+/// A space with access to a listed worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeAccessor {
+    pub id: SpaceId,
+    pub number: SpaceNumber,
+    pub name: SpaceName,
+    pub access: Access,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<WorktreeHold>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub works_there: bool,
+}
+
+impl WorktreeAccessor {
+    pub fn label(&self) -> String {
+        crate::space_names::label(self.number, &self.name)
+    }
+}
+
 /// A space with write access to a worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Writer {

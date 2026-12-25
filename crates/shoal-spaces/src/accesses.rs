@@ -3,6 +3,8 @@
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::space_ids::SpaceId;
 
+mod changes;
+mod operations;
 pub mod records;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

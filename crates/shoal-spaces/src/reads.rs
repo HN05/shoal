@@ -164,6 +164,22 @@ impl Spaces {
         selector: &SpaceSelector,
     ) -> Result<Workspace> {
         let workspace = self.workspace(selector).await?;
+        self.verify_readable(daemon, &workspace).await?;
+        Ok(workspace)
+    }
+
+    pub(crate) async fn verify_worktree_by_id(
+        &self,
+        daemon: &dyn Daemon,
+        worktree: &WorktreeId,
+    ) -> Result<()> {
+        let acting = records::acting_in(&self.store.state(), worktree, None)
+            .with_context(|| format!("no space has access to worktree {worktree}"))?;
+        let workspace = self.workspace_in(&acting, worktree).await?;
+        self.verify_readable(daemon, &workspace).await
+    }
+
+    async fn verify_readable(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {
         ensure!(
             workspace.state == crate::state::WorkspaceState::Ready,
             "workspace {} is {}, and only a ready worktree is read",
@@ -183,10 +199,9 @@ impl Spaces {
             .checked(
                 &self.notifications,
                 path,
-                self.verify_worktree(daemon, &workspace),
+                self.verify_worktree(daemon, workspace),
             )
-            .await?;
-        Ok(workspace)
+            .await
     }
 }
 

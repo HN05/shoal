@@ -93,20 +93,42 @@ module worktreeRemovals {
     }
   }
 
+  def keeper(s: int): bool = not(gone(w.life.get(s)))
+
+  // Models `accesses::changes::kept_by_others`.
+  def keptByOthers(s: int): bool =
+    (w.worker != 0 and w.worker != s and keeper(w.worker))
+      or SPACES.exists(o => o != s and w.hold.get(o) and keeper(o))
+
   // Models `accesses::records::grant`.
   action grants(s: int, a: Access, h: bool): bool = all {
     w.life.get(s) == Alive,
     w.tree == Present,
     w.access.get(s) == NoAccess,
     a != NoAccess,
-    not(h) or a == Write,
     w' = { ...w, access: w.access.set(s, a), hold: w.hold.set(s, h) },
   }
 
-  action unreads(s: int): bool = all {
+  // Models `accesses::changes::changed_access`.
+  action changes(s: int, a: Access, h: bool): bool = all {
     w.life.get(s) == Alive,
-    w.access.get(s) == Read,
-    w' = { ...w, access: w.access.set(s, NoAccess) },
+    w.tree == Present,
+    w.access.get(s) != NoAccess,
+    a != NoAccess,
+    w.worker != s or (h and (a == Write or w.access.get(s) != Write)),
+    w.worker == s or h or not(w.hold.get(s)) or keptByOthers(s),
+    w' = { ...w, access: w.access.set(s, a), hold: w.hold.set(s, h) },
+  }
+
+  // Models `accesses::changes::released`. The last keeper's release removes
+  // the worktree for every space instead, as `removesForAll` does.
+  action releases(s: int): bool = all {
+    w.life.get(s) == Alive,
+    w.tree == Present,
+    w.access.get(s) != NoAccess,
+    w.worker != s,
+    keptByOthers(s),
+    w' = { ...w, access: w.access.set(s, NoAccess), hold: w.hold.set(s, false) },
   }
 
   // Models `space_removals::reserve`.
@@ -269,8 +291,8 @@ module worktreeRemovals {
     any {
       nondet a = Set(Read, Write).oneOf()
       nondet h = Set(true, false).oneOf()
-      grants(s, a, h),
-      unreads(s),
+      any { grants(s, a, h), changes(s, a, h) },
+      releases(s),
       begins(s),
       stepBegins(s),
       stepEnds(s),
@@ -286,8 +308,6 @@ module worktreeRemovals {
     nondet agentless = Set(true, false).oneOf()
     restoresTree(opener, agentless),
   }
-
-  def keeper(s: int): bool = not(gone(w.life.get(s)))
 
   val neverLeftBehind = w.tree != Gone implies
     ((w.worker != 0 and keeper(w.worker)) or SPACES.exists(s => w.hold.get(s) and keeper(s)))
@@ -453,6 +473,35 @@ module worktreeRemovals {
       .then(removesForAll)
       .then(stepBegins(1))
       .fail()
+
+  run aReleaseLeavesTheWorktreeToItsOtherHolderTest =
+    start(3, Set(1, 2))
+      .then(releases(2))
+      .expect(w.tree == Present and w.access.get(2) == NoAccess and w.hold.get(1))
+
+  run theLastHolderCannotDropItsHoldTest =
+    start(3, Set(1))
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .then(changes(1, Read, false))
+      .fail()
+
+  run theLastHolderReleasesOnlyThroughARemovalForEverySpaceTest =
+    start(3, Set(1))
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .then(releases(1))
+      .fail()
+
+  run aReaderMayHoldTest =
+    start(3, Set())
+      .then(grants(2, Read, true))
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .expect(w.tree == Present and w.hold.get(2) and w.access.get(2) == Read)
 
   run aWorkerWaitsForAWorktreeRemovedForEverySpaceTest =
     start(3, Set(1))

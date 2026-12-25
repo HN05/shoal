@@ -1,0 +1,136 @@
+use anyhow::{Context as _, Result, ensure};
+use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::removal::WorktreeGoes;
+use shoal_store::State;
+
+use super::changes::{self, Names, Release};
+use super::records;
+use crate::Spaces;
+use crate::daemon::Daemon;
+use crate::model::{Access, GivenAccess, ListedWorktree, WorktreeAccessor, WorktreeHold};
+use crate::state::WorkspaceState;
+use crate::validate;
+
+impl Spaces {
+    /// Gives `space` `access` to `worktree`, held as `hold` says, or changes
+    /// the access it has.
+    pub async fn set_worktree_access(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        worktree: &WorktreeId,
+        access: Access,
+        hold: Option<WorktreeHold>,
+    ) -> Result<GivenAccess> {
+        let reason = hold.as_ref().and_then(|hold| hold.reason.as_deref());
+        validate::reason("hold", reason)?;
+        let standing = changes::standing(&self.store.state(), space, worktree);
+        if standing.access.is_none() {
+            self.verify_worktree_by_id(daemon, worktree).await?;
+        }
+        let (space, worktree) = (space.clone(), worktree.clone());
+        (self.store)
+            .write(move |tx| {
+                let state = tx.state();
+                ensure_ready(&state, &worktree)?;
+                let standing = changes::standing(&state, &space, &worktree);
+                let (shown, label) = names(&state, &space, &worktree);
+                let names = Names::of(&shown, &label);
+                changes::changed_access(&standing, access, hold.as_ref(), &names)?;
+                records::grant(tx, &space, &worktree, access, hold);
+                let state = tx.state();
+                let accessor = (accessors(&state, &worktree).into_iter())
+                    .find(|accessor| accessor.id == space)
+                    .context("the space went meanwhile")?;
+                let worktree = (records::worktrees(&state, std::slice::from_ref(&worktree)).pop())
+                    .context("the worktree went meanwhile")?;
+                Ok(GivenAccess { worktree, accessor })
+            })
+            .await
+    }
+
+    /// Ends `space`'s access to `worktree` and its hold. Without another
+    /// space that keeps it, the worktree goes for every space.
+    pub async fn release_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        worktree: &WorktreeId,
+    ) -> Result<Option<WorktreeGoes>> {
+        let (releasing, released) = (space.clone(), worktree.clone());
+        let release = (self.store)
+            .write(move |tx| {
+                let state = tx.state();
+                let standing = changes::standing(&state, &releasing, &released);
+                let (shown, label) = names(&state, &releasing, &released);
+                let release = changes::released(&standing, &Names::of(&shown, &label))?;
+                if release == Release::End {
+                    records::end(tx, &releasing, &released);
+                }
+                Ok(release)
+            })
+            .await?;
+        match release {
+            Release::End => Ok(None),
+            Release::RemoveForAll => (self.remove_worktree_for_all(daemon, worktree, Some(space)))
+                .await
+                .map(Some),
+        }
+    }
+
+    pub fn listed_worktrees(&self) -> Vec<ListedWorktree> {
+        let state = self.store.state();
+        let ids: Vec<WorktreeId> = (shoal_store::spaces::workspace_rows(&state))
+            .map(|row| row.id.clone())
+            .collect();
+        let mut listed: Vec<ListedWorktree> = (records::worktrees(&state, &ids).into_iter())
+            .map(|worktree| ListedWorktree {
+                accessors: accessors(&state, &worktree.id),
+                worktree,
+            })
+            .collect();
+        listed.sort_by_key(|listed| listed.worktree.number);
+        listed
+    }
+}
+
+fn ensure_ready(state: &State, worktree: &WorktreeId) -> Result<()> {
+    let row = shoal_store::spaces::worktree_row(state, worktree).context("the worktree went")?;
+    ensure!(
+        row.state == WorkspaceState::Ready,
+        "{} is {}, and only a ready worktree takes a new access",
+        records::label(state, worktree),
+        row.state
+    );
+    Ok(())
+}
+
+fn names(state: &State, space: &SpaceId, worktree: &WorktreeId) -> (String, String) {
+    let shown = shoal_store::spaces::shown(state, space).to_string();
+    (format!("space {shown}"), records::label(state, worktree))
+}
+
+fn accessors(state: &State, worktree: &WorktreeId) -> Vec<WorktreeAccessor> {
+    let workers: Vec<&SpaceId> = (shoal_store::spaces::working_in(state, worktree))
+        .map(|row| &row.id)
+        .collect();
+    let mut accessors: Vec<WorktreeAccessor> = (records::stored_of(state, worktree).into_iter())
+        .filter_map(|access| {
+            let space = shoal_store::spaces::space(state, &access.space_id)?;
+            Some(WorktreeAccessor {
+                works_there: workers.contains(&&access.space_id),
+                number: space.number.unwrap_or_default(),
+                name: space.record.name.clone(),
+                id: access.space_id,
+                access: access.access,
+                hold: access.hold,
+            })
+        })
+        .collect();
+    accessors.sort_by_key(|accessor| accessor.number);
+    accessors
+}
+
+#[cfg(test)]
+mod tests;

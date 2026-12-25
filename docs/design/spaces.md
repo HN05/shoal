@@ -412,6 +412,18 @@ where its agent runs and can hold others. Setup, refresh and checkpoint
 restore require write access. The Git admin directory's ownership marker
 names the worktree ID.
 
+### Changing access
+
+`shoal worktree read` and `write` record a grant, or replace the space's
+grant, with an optional hold reason. `shoal worktree release` ends it.
+A worktree goes once no space works in it or holds it, so each decision
+reads in its transaction whether another space keeps the worktree. A change
+that drops the last hold is refused. The last holder's release runs the
+removal for every space instead, which ends its hold only when the worktree
+goes, so a failed removal leaves the hold. A space keeps its access to the
+worktree it works in. The [removal model](../../crates/shoal-spaces/specs/worktree_removals.qnt)
+covers releases and changes interleaved with removals.
+
 ### Removing a worktree with a space
 
 Plan across the entire subtree. Keep a worktree if a surviving space works

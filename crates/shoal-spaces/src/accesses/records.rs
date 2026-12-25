@@ -419,7 +419,7 @@ pub fn setting_up(
         .map(|access| access.space)
 }
 
-fn label(state: &State, worktree: &WorktreeId) -> String {
+pub(crate) fn label(state: &State, worktree: &WorktreeId) -> String {
     (worktrees(state, std::slice::from_ref(worktree)).pop())
         .map_or_else(|| format!("worktree {worktree}"), |found| found.label())
 }
