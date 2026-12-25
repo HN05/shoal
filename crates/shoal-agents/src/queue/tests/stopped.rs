@@ -6,19 +6,16 @@ use shoal_selectors::Selector;
 
 use super::*;
 
-/// The selector of the space named `name`.
 fn named(fixture: &Fixture, name: &str) -> SpaceSelector {
     let spaces = fixture.recorded.spaces.lock().unwrap();
     let space = spaces.iter().find(|space| space.name == name).unwrap();
     SpaceSelector::id(&space.id)
 }
 
-/// The variables the restores of these tests start with.
 fn herdr() -> BTreeMap<String, String> {
     BTreeMap::from([("HERDR_ENV".into(), "1".into())])
 }
 
-/// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(fixture: &Fixture, id: &SpaceId, execution: &str, record: &str) {
     let execution = ExecutionId::from(execution);
     (fixture
@@ -28,7 +25,6 @@ async fn stop(fixture: &Fixture, id: &SpaceId, execution: &str, record: &str) {
     .unwrap();
 }
 
-/// Forget what `execution` saved, as a restore that took it does.
 pub(super) async fn restored(fixture: &Fixture, execution: &str) {
     let execution = ExecutionId::from(execution);
     (fixture
@@ -38,7 +34,6 @@ pub(super) async fn restored(fixture: &Fixture, execution: &str) {
     .unwrap();
 }
 
-/// Whether the agent stopped as `execution` is still saved.
 async fn saved(fixture: &Fixture, execution: &str) -> bool {
     let execution = ExecutionId::from(execution);
     fixture.agents.saved_record(&execution).await.is_some()
@@ -62,7 +57,6 @@ pub(super) async fn queued_restore(fixture: &Fixture) -> (Workspace, QueueEntry)
     (work, entry)
 }
 
-/// Save the record and restore request a signal stop leaves.
 async fn signal_stop(fixture: &Fixture, id: &SpaceId, execution: &str) {
     stop(fixture, id, execution, STOPPED).await;
     (fixture
@@ -72,7 +66,6 @@ async fn signal_stop(fixture: &Fixture, id: &SpaceId, execution: &str) {
     .unwrap();
 }
 
-/// The variables the restore requested for `execution` starts with.
 async fn requested(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -97,8 +90,6 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
         stop(&fixture, &workspace.id, &format!("{name}-agent"), STOPPED).await;
         workspaces.push(workspace);
     }
-    // Three stopped agents exceed the limit, but a queued restore holds no
-    // slot until it is admitted.
     let mut entries = Vec::new();
     for workspace in &workspaces {
         let execution = ExecutionId::from(format!("{}-agent", workspace.name));
@@ -128,7 +119,6 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
         *fixture.recorded.settled.lock().unwrap(),
         workspaces.iter().map(|w| w.id.clone()).collect::<Vec<_>>()
     );
-    // Queueing again keeps the restore's place.
     let again = fixture
         .agents
         .queue_stopped_restore(
@@ -153,7 +143,6 @@ async fn resumed_agents_start_from_the_daemon_as_slots_free() {
         ]
     );
 
-    // The first agent ran and ended, which frees its slot.
     fixture
         .agents
         .consume_queue_entry(&entries[0].id, &workspaces[0].id)
@@ -168,7 +157,6 @@ async fn a_restore_started_now_starts_beyond_the_limit() {
     let fixture = Fixture::new().await;
     limit_globally(&fixture, 1);
     let workspace = fixture.workspace("work").await;
-    // A launch takes the only slot before the agent stops.
     assert!(admitted(&add(&fixture, "busy").await));
     stop(&fixture, &workspace.id, "agent", STOPPED).await;
     let now = fixture
@@ -213,10 +201,8 @@ async fn only_an_ended_execution_with_a_record_can_be_queued() {
         .unwrap_err();
 }
 
-/// The record of an agent stopped between turns.
 const IDLE: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle"}"#;
 
-/// The queued entry restoring `execution`.
 async fn entry(fixture: &Fixture, execution: &str) -> QueueEntry {
     fixture
         .agents
@@ -228,12 +214,9 @@ async fn entry(fixture: &Fixture, execution: &str) -> QueueEntry {
         .unwrap()
 }
 
-/// The record of an agent load stopped mid-turn.
 const LOAD_STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
     "cause":{"kind":"pressure","load":"memory"},"for_load":true}"#;
 
-/// Leave the restores of agents load stopped mid-turn in each of
-/// `workspaces`, as their sessions' end requested them, to the daemon.
 async fn load_stops(fixture: &Fixture, workspaces: &[&Workspace]) {
     for workspace in workspaces {
         let execution = format!("{}-agent", workspace.name);
@@ -242,9 +225,6 @@ async fn load_stops(fixture: &Fixture, workspaces: &[&Workspace]) {
     }
 }
 
-/// A restore the daemon starts of an agent load stopped mid-turn waits for
-/// healthy readings, one restore per healthy interval, as a waiting
-/// wrapper's does.
 #[tokio::test]
 async fn a_daemon_started_restore_after_a_load_stop_waits_for_healthy_readings() {
     let fixture = Fixture::new().await;
@@ -253,7 +233,6 @@ async fn a_daemon_started_restore_after_a_load_stop_waits_for_healthy_readings()
     let second = fixture.workspace("second").await;
     load_stops(&fixture, &[&first, &second]).await;
 
-    // Free slots alone do not restore them.
     dispatch(&fixture).await;
     assert_eq!(
         queue(&fixture).await,
@@ -262,13 +241,11 @@ async fn a_daemon_started_restore_after_a_load_stop_waits_for_healthy_readings()
             ("second".into(), Restore, Queued)
         ]
     );
-    // Pressure that returns withdraws the readings before the pass.
     publish_recovery(&fixture);
     fixture.agents.overload_recovery().reset();
     dispatch(&fixture).await;
     assert!(!started(&entry(&fixture, "first-agent").await.id));
 
-    // Each healthy interval restores one of them.
     publish_recovery(&fixture);
     dispatch(&fixture).await;
     assert!(started(&entry(&fixture, "first-agent").await.id));
@@ -278,23 +255,16 @@ async fn a_daemon_started_restore_after_a_load_stop_waits_for_healthy_readings()
     assert!(started(&entry(&fixture, "second-agent").await.id));
 }
 
-/// The record of an agent the OOM killer ended mid-turn.
 const OOM_KILLED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
     "cause":{"kind":"oom_kill"}}"#;
 
-/// The record of an agent the OOM killer ended between turns.
 const OOM_KILLED_IDLE: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped",
     "turn":"idle","cause":{"kind":"oom_kill"}}"#;
 
-/// Leave the restore of an agent the OOM killer ended mid-turn in
-/// `workspace`, killed `kills` times since its last finished turn, the last
-/// time `ago`, to the daemon, which counted each kill as its wrapper reported
-/// it.
 async fn oom_killed(fixture: &Fixture, workspace: &Workspace, kills: u32, ago: Duration) {
     oom_killed_as(fixture, workspace, OOM_KILLED, kills, ago).await;
 }
 
-/// [`oom_killed`] with the stop's `record`.
 async fn oom_killed_as(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -321,8 +291,6 @@ async fn oom_killed_as(
         .unwrap();
 }
 
-/// An agent the OOM killer ended mid-turn needs no update, but its restore
-/// waits for memory to recover, as one memory protection stopped does.
 #[tokio::test]
 async fn a_restore_after_an_oom_kill_waits_for_healthy_readings() {
     let fixture = Fixture::new().await;
@@ -337,9 +305,6 @@ async fn a_restore_after_an_oom_kill_waits_for_healthy_readings() {
     assert!(started(&entry(&fixture, "killed-agent").await.id));
 }
 
-/// An agent the OOM killer ended while its wrapper could not reach the
-/// daemon, which counted no kill, still waits for healthy readings taken
-/// after the kill, and the kill counts toward the backoff of the next.
 #[tokio::test]
 async fn a_restore_after_an_uncounted_oom_kill_waits_for_healthy_readings() {
     let fixture = Fixture::new().await;
@@ -357,8 +322,6 @@ async fn a_restore_after_an_uncounted_oom_kill_waits_for_healthy_readings() {
     assert!(started(&entry(&fixture, "killed-agent").await.id));
 }
 
-/// A kill the daemon did not hear of after one it counted is the second,
-/// whose backoff holds the restore back despite healthy readings.
 #[tokio::test]
 async fn an_uncounted_oom_kill_after_a_counted_one_backs_off() {
     let fixture = Fixture::new().await;
@@ -384,9 +347,6 @@ async fn an_uncounted_oom_kill_after_a_counted_one_backs_off() {
     assert!(!started(&entry(&fixture, "killed-agent").await.id));
 }
 
-/// An agent the OOM killer ended between turns waits for an update, then
-/// for healthy readings, whose withdrawal before it starts returns it to its
-/// place.
 #[tokio::test]
 async fn an_idle_restore_after_an_oom_kill_binds_the_readings_after_its_update() {
     let fixture = Fixture::new().await;
@@ -414,8 +374,6 @@ async fn an_idle_restore_after_an_oom_kill_binds_the_readings_after_its_update()
     assert_eq!(entry(&fixture, "killed-agent").await.state, Queued);
 }
 
-/// An agent the OOM killer ended again before it finished a turn waits out
-/// its backoff before healthy readings restore it.
 #[tokio::test]
 async fn a_repeated_oom_kill_holds_the_restore_back_for_its_backoff() {
     let fixture = Fixture::new().await;
@@ -439,9 +397,6 @@ async fn a_repeated_oom_kill_holds_the_restore_back_for_its_backoff() {
     );
 }
 
-/// A stop, reload or unsafe reading after healthy readings admitted a
-/// restore the daemon starts returns it to its place as its agent takes
-/// over, and the next healthy interval admits it again.
 #[tokio::test]
 async fn readings_withdrawn_before_a_daemon_started_load_restore_runs_return_it() {
     let fixture = Fixture::new().await;
@@ -471,9 +426,6 @@ async fn readings_withdrawn_before_a_daemon_started_load_restore_runs_return_it(
     );
 }
 
-/// A daemon restart returns the restore of the agent of `workspace`, which
-/// the daemon starts and the previous daemon's healthy readings admitted, to
-/// its place, where it waits for the new daemon's.
 async fn restart_returns_admitted_restore(fixture: Fixture, workspace: &Workspace) {
     let name = format!("{}-agent", workspace.name);
     publish_recovery(&fixture);
@@ -533,8 +485,6 @@ async fn a_daemon_restart_returns_an_admitted_idle_oom_restore_to_its_place() {
     restart_returns_admitted_restore(fixture, &killed).await;
 }
 
-/// Disabling recovery leaves a restore the daemon would start after a load
-/// stop for `shoal resume`, keeping the agent's record.
 #[tokio::test]
 async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_restore() {
     let fixture = Fixture::new().await;
@@ -550,7 +500,6 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
 
     dispatch(&fixture).await;
 
-    // An idle stop's restore does not follow the recovery policy.
     assert_eq!(queue(&fixture).await, [("idle".into(), Restore, Queued)]);
     assert!(saved(&fixture, "loaded-agent").await);
     let blocked = told(&fixture, AlertKind::RecoveryBlocked);
@@ -562,8 +511,6 @@ async fn disabling_recovery_leaves_a_daemon_started_load_restore_for_shoal_resto
     );
 }
 
-/// Leaving the restores recovery no longer starts deletes and tells, in
-/// one write, only those still waiting: one admitted meanwhile goes on.
 #[tokio::test]
 async fn leaving_restores_deletes_and_alerts_only_those_still_waiting() {
     use crate::queue::stopped::{automatic_restores, leave_restores};
@@ -613,8 +560,6 @@ async fn leaving_restores_deletes_and_alerts_only_those_still_waiting() {
     assert_eq!(blocked, [Some(waiting)], "{alerts:?}");
 }
 
-/// A chat's agent stopped between turns waits for an update before its
-/// restore, as a workspace's does.
 #[tokio::test]
 async fn a_signal_stopped_idle_chat_agent_waits_for_an_update() {
     let fixture = Fixture::new().await;
@@ -647,7 +592,6 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
     let waiting = entry(&fixture, agents[1].0.as_str()).await;
     assert!(waiting.waits_for_update() && waiting.state == Queued);
 
-    // The wrapper's restore keeps its place and waits only for a slot.
     let resumed = fixture
         .agents
         .queue_stopped_restore(
@@ -680,7 +624,6 @@ async fn resuming_an_agent_its_wrapper_waits_for_admits_the_wrappers_restore() {
             .waits_for_update()
     );
 
-    // Started now, it goes beyond the limit in its wrapper.
     let now = fixture
         .agents
         .start_stopped_restore(
@@ -732,12 +675,10 @@ async fn restores_leave_the_queue_once_resolved_or_cancelled() {
             .await
             .unwrap();
     }
-    // Resuming the agent another way consumes its record.
     restored(&fixture, "resumed").await;
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await, [("work".into(), Restore, Queued)]);
 
-    // A stop cancels the restore and leaves the agent stopped.
     fixture
         .agents
         .stop_space(
@@ -774,7 +715,6 @@ async fn a_restore_whose_agent_never_starts_expires_and_says_so() {
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
     assert!(!told(&fixture, AlertKind::QueueFailed).is_empty());
-    // The agent stays stopped for `shoal resume`.
     assert!(saved(&fixture, "agent").await);
 }
 
@@ -796,7 +736,6 @@ async fn a_manual_stop_keeps_stopped_agents_as_last_sessions() {
         )
         .await
         .unwrap();
-    // Nothing restores it, and it holds no slot or cleanup back.
     assert!(queue(&fixture).await.is_empty());
     assert!(!saved(&fixture, "signalled").await);
     let left = fixture.agents.saved(&workspace.id).await.unwrap();
@@ -845,7 +784,6 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
             .unwrap();
         entries.push(entry);
     }
-    // The admitted restore counts as a launch until its agent registers.
     dispatch(&fixture).await;
     dispatch(&fixture).await;
     assert!(started(&entries[0].id));
@@ -876,7 +814,6 @@ async fn a_stop_cancels_an_admitted_restore_before_its_agent_registers() {
             .await
             .unwrap()
     );
-    // The agent may take over the slot only while its start is admitted.
     drop(fixture.agents.reserve_queue_entry(&entry.id).await.unwrap());
     fixture
         .agents
@@ -919,7 +856,6 @@ async fn a_shutdown_returns_an_admitted_restore_to_the_queue_when_its_agent_regi
             .await
             .unwrap()
     );
-    // The shutdown begins after admission, before the agent registers.
     fixture.agents.suspend_queue(true).await;
     fixture
         .agents
@@ -928,7 +864,6 @@ async fn a_shutdown_returns_an_admitted_restore_to_the_queue_when_its_agent_regi
         .unwrap_err();
     dispatch(&fixture).await;
     assert_eq!(queue(&fixture).await[0].2, Queued);
-    // Once the queue admits again, the restore starts again.
     fixture.agents.suspend_queue(false).await;
     dispatch(&fixture).await;
     drop(fixture.agents.reserve_queue_entry(&entry.id).await.unwrap());
@@ -957,7 +892,6 @@ async fn a_stop_forgets_a_request_while_a_resume_holds_its_record() {
         )
         .await
         .unwrap();
-    // The resume fails and keeps the record, yet nothing restores the agent.
     fixture.agents.release_tracked(&agent).await.unwrap();
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
@@ -971,7 +905,6 @@ async fn a_request_whose_record_is_gone_is_forgotten() {
         .configure("[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false");
     let workspace = fixture.workspace("work").await;
     signal_stop(&fixture, &workspace.id, "agent").await;
-    // A resume consumed the record before dispatch saw the request.
     restored(&fixture, "agent").await;
     dispatch(&fixture).await;
     assert!(queue(&fixture).await.is_empty());
@@ -1056,9 +989,6 @@ async fn manual_sleep_after_admission_requeues_a_daemon_restore_at_registration(
     assert_eq!(entry(&fixture, "loaded-agent").await.state, Queued);
 }
 
-/// Fill the only slot with a running agent, then stop the agent of a new
-/// workspace named `idle` between turns, so that its restore waits for an
-/// update. The running agent keeps its slot while the result lives.
 async fn asleep_behind_a_full_machine(
     fixture: &Fixture,
 ) -> (Workspace, (ExecutionId, tokio::sync::watch::Receiver<bool>)) {
@@ -1072,7 +1002,6 @@ async fn asleep_behind_a_full_machine(
     (idle, running)
 }
 
-/// Each entry's name and position, in the queue's order.
 async fn positions(fixture: &Fixture) -> Vec<(String, Option<usize>)> {
     let entries = fixture.agents.queue_entries(&*fixture.daemon).await;
     (entries.unwrap().into_iter())

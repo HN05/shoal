@@ -6,7 +6,6 @@ use super::*;
 
 const STOPPED_IN_BLOCK: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped","origin":{"host":"rex","place":"block:1"}}"#;
 
-/// A restore the daemon would start, of an agent saved with its block.
 async fn restore_of_block(fixture: &Fixture) -> (ExecutionId, QueueEntry) {
     let workspace = fixture.workspace("work").await;
     let execution = ExecutionId::from("agent");
@@ -32,7 +31,6 @@ async fn restore_of_block(fixture: &Fixture) -> (ExecutionId, QueueEntry) {
     (execution, entry)
 }
 
-/// The block's request, once it holds its link.
 async fn carry_in_block(
     fixture: &Fixture,
     execution: &ExecutionId,

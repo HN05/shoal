@@ -3,7 +3,6 @@ use crate::queue::{placements::PooledStart, store::transition};
 use shoal_store::agent_queue::EntryState;
 use shoal_store::transitions::Transition;
 
-/// Queue the agent of the new `workspace`, as a claimed start does.
 async fn claimed(fixture: &Fixture, workspace: &Workspace) -> QueueEntry {
     let launch = QueuedLaunch::new("claude".parse().unwrap());
     let space = fixture.space(&workspace.id);
@@ -86,8 +85,6 @@ async fn an_admitted_launch_stands_queued_until_its_agent_starts() {
     assert_eq!(stands(&fixture, &admitted).await, Some(PooledStart::Queued));
 }
 
-/// A stop that saved the agent of a pooled start leaves no execution, and
-/// its start still stands as started: the space is no cut-off recording.
 #[tokio::test]
 async fn an_agent_a_stop_saved_stands_as_started() {
     use crate::execution::recovery::LastSession;

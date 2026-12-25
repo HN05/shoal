@@ -1,6 +1,5 @@
 use super::*;
 
-/// The request of a start of an agent told to fix the login in `workspace`.
 fn opening(workspace: &Workspace) -> QueueRequest {
     let launch = QueuedLaunch {
         prompt: Some("Fix the login".into()),
@@ -9,8 +8,6 @@ fn opening(workspace: &Workspace) -> QueueRequest {
     queued_in(workspace, launch)
 }
 
-/// A start of the plan `opening` gives a new `child` workspace, admitted
-/// to the only slot, which took its entry and then failed its setup.
 async fn failed_start(fixture: &Fixture) -> (Workspace, QueueEntry) {
     limit_globally(fixture, 1);
     let daemon = &*fixture.daemon;
@@ -39,8 +36,6 @@ async fn plan(fixture: &Fixture, entry: &QueueEntry) -> QueuedStart {
         .unwrap()
 }
 
-/// Queue the agent of the new `workspace`, starting `now` or not, to
-/// wait for its preparation.
 pub(super) async fn awaiting_preparation(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -64,7 +59,6 @@ pub(super) async fn awaiting_preparation(
         .unwrap()
 }
 
-/// A new workspace `child` whose preparation has yet to set it up.
 pub(super) async fn preparing(fixture: &Fixture) -> Workspace {
     let workspace = fixture.workspace("child").await;
     let preparing = WorkspaceState::Preparing;
@@ -72,13 +66,11 @@ pub(super) async fn preparing(fixture: &Fixture) -> Workspace {
     workspace
 }
 
-/// Have a preparation of `workspace` run until the test ends.
 pub(super) fn run_setup(fixture: &Fixture, workspace: &Workspace) {
     let preparing = &fixture.recorded.preparing;
     preparing.lock().unwrap().insert(workspace.id.clone());
 }
 
-/// Let the launches waiting for the setup of `workspace` go.
 pub(super) async fn release(fixture: &Fixture, workspace: &Workspace) {
     (fixture
         .agents
@@ -87,7 +79,6 @@ pub(super) async fn release(fixture: &Fixture, workspace: &Workspace) {
     .unwrap();
 }
 
-/// The entry `id` as the queue lists it.
 pub(super) async fn listed(fixture: &Fixture, id: &QueueEntryId) -> QueueEntry {
     let entries = live(fixture).await;
     entries.into_iter().find(|queued| queued.id == *id).unwrap()
@@ -97,7 +88,6 @@ pub(super) async fn listed(fixture: &Fixture, id: &QueueEntryId) -> QueueEntry {
 async fn a_start_whose_setup_failed_waits_for_a_retried_setup_without_its_slot() {
     let fixture = Fixture::new().await;
     let (child, starting) = failed_start(&fixture).await;
-    // The CLI that started it still holds the old entry.
     fixture.agents.hold_queue_entry(&starting.id).await.unwrap();
     dispatch(&fixture).await;
 
@@ -178,8 +168,6 @@ async fn a_launch_waiting_for_setup_names_what_that_waits_for() {
     );
 }
 
-/// What `shoal queue start` answers for a launch waiting for a setup that left
-/// its workspace in `state`, while its preparation `runs` or not.
 async fn started_during(state: WorkspaceState, runs: bool) -> Result<bool> {
     let fixture = Fixture::new().await;
     let workspace = preparing(&fixture).await;
@@ -223,9 +211,6 @@ async fn a_start_of_a_launch_whose_post_setup_hook_runs_starts_it_once_that_ends
     assert!((started_during(WorkspaceState::Ready, true).await).unwrap());
 }
 
-/// A pass that runs once its setup blocker goes, before its start at once
-/// takes it, leaves a start now to that start, even on a machine that
-/// admits no heavy agent.
 #[tokio::test]
 async fn a_released_start_now_is_left_to_its_start_on_a_machine_without_heavy_agents() {
     let fixture = Fixture::new().await;
@@ -270,7 +255,6 @@ async fn a_queued_start_waits_for_its_preparation_then_for_the_limits() {
 #[tokio::test]
 async fn a_new_workspace_ready_at_once_holds_its_agent_until_its_preparation_lets_it() {
     let fixture = Fixture::new().await;
-    // Created ready, as a copy with nothing to set up is.
     let workspace = fixture.workspace("child").await;
     assert_eq!(workspace.state, WorkspaceState::Ready);
     let entry = awaiting_preparation(&fixture, &workspace, false).await;
@@ -278,8 +262,6 @@ async fn a_new_workspace_ready_at_once_holds_its_agent_until_its_preparation_let
     assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
 }
 
-/// What the launch waiting for the setup of a workspace in `state` still
-/// waits for after a daemon starts, where that setup is `skipped` or not.
 async fn blockers_after_start(state: WorkspaceState, skipped: bool, runs: bool) -> Vec<String> {
     let fixture = Fixture::new().await;
     let workspace = preparing(&fixture).await;

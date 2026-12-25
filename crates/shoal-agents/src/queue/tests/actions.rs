@@ -5,7 +5,6 @@ use shoal_protocol::progress::Blocker;
 
 use super::*;
 
-/// The waiting entries' names in queue order.
 async fn waiting(fixture: &Fixture) -> Vec<String> {
     (fixture.agents.queue_entries(&*fixture.daemon))
         .await
@@ -16,13 +15,11 @@ async fn waiting(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// Start the entry `name` now, or `here` in the caller's terminal.
 async fn start(fixture: &Fixture, name: &str, here: bool) -> Result<QueueEntry> {
     let entry = queued(fixture, name).await;
     (fixture.agents.queue_start(&*fixture.daemon, &entry, here)).await
 }
 
-/// Cancel the waiting entry `name`.
 async fn remove(fixture: &Fixture, name: &str) -> Result<QueueEntry> {
     let entry = queued(fixture, name).await;
     (fixture
@@ -119,7 +116,6 @@ async fn a_stopped_agent_restores_now_once_its_processes_stopped() {
     let agents = stopped_agents(&fixture, &[&workspace]).await;
     start(&fixture, "stopped", false).await.unwrap_err();
 
-    // Without healthy readings it waits until started.
     let restoring = await_restore(&fixture, &agents[0].0).await;
     dispatch(&fixture).await;
     assert_eq!(waiting(&fixture).await, ["stopped"]);
@@ -142,7 +138,6 @@ async fn a_wake_from_the_agents_place_starts_its_restore_once_it_waits() {
             .agents
             .wake_waiting_restore(&*fixture.daemon, execution)
     };
-    // Still stopping: the wake waits for the restore to wait.
     assert!(!wake().await.unwrap());
     assert_eq!(waiting(&fixture).await, ["stopped"]);
 
@@ -167,7 +162,6 @@ async fn cancelling_a_restore_leaves_its_agent_stopped() {
 
     remove(&fixture, "stopped").await.unwrap();
     assert!(live(&fixture).await.is_empty());
-    // Its wrapper stops waiting and keeps the recovery record.
     assert!(stop.has_changed().unwrap());
     assert!(!fixture.agents.agent_was_overloaded(execution).await);
     let request = fixture.agents.stop_request(execution).await;
@@ -197,7 +191,6 @@ async fn cancelling_succeeds_when_the_stopped_wrapper_removes_its_entry_first() 
     let mut agents = stopped_agents(&fixture, &[&workspace]).await;
     let (execution, mut stop) = agents.remove(0);
     stop.borrow_and_update();
-    // The wrapper finishes as soon as it is stopped, as its connection does.
     let finished = {
         let agents = fixture.agents.clone();
         tokio::spawn(async move {

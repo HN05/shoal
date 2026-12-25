@@ -3,9 +3,6 @@ use shoal_daemon_base::callers::Caller;
 
 use super::*;
 
-/// The agent of a new workspace that its caller runs here, asked to start
-/// `now` or not, queued on a machine whose one slot another launch holds,
-/// waiting for the workspace's preparation, which then releases it.
 async fn prepared_here(fixture: &Fixture, now: bool) -> QueueEntry {
     limit_globally(fixture, 1);
     assert!(add(fixture, "busy").await.entry.is_some());
@@ -31,7 +28,6 @@ async fn prepared_here(fixture: &Fixture, now: bool) -> QueueEntry {
     entry
 }
 
-/// The state of the entry `id`.
 async fn state(fixture: &Fixture, id: &QueueEntryId) -> QueueState {
     let selected = fixture
         .agents
@@ -39,10 +35,6 @@ async fn state(fixture: &Fixture, id: &QueueEntryId) -> QueueState {
     selected.await.unwrap().state
 }
 
-/// A launch its caller runs, which asked to start now, stays waiting for
-/// the caller once its preparation releases it, and the caller's claim
-/// starts it for the caller past the full machine, which the daemon does
-/// not start itself.
 #[tokio::test]
 async fn a_launch_run_here_waits_for_its_callers_claim_to_start_now() {
     let fixture = Fixture::new().await;
@@ -58,9 +50,6 @@ async fn a_launch_run_here_waits_for_its_callers_claim_to_start_now() {
     assert!(!started(&entry.id));
 }
 
-/// A claim of a launch that did not ask to start now waits for a slot,
-/// leaving the launch to the queue, and once a slot is free admits it for
-/// the caller rather than the daemon.
 #[tokio::test]
 async fn a_claim_starts_a_launch_run_here_only_within_the_limits() {
     let fixture = Fixture::new().await;
@@ -81,9 +70,6 @@ async fn a_claim_starts_a_launch_run_here_only_within_the_limits() {
     assert!(!started(&entry.id));
 }
 
-/// The worker of a ready workspace that its caller runs, queued on a full
-/// machine, stays the caller's when a slot frees before the caller claims
-/// it, rather than starting in the background too.
 #[tokio::test]
 async fn a_queued_worker_run_here_waits_for_its_callers_claim() {
     let fixture = Fixture::new().await;

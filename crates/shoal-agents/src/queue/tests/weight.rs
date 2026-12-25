@@ -12,7 +12,6 @@ async fn a_light_agent_holds_no_slot_and_starts_beside_full_limits() {
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("busy").await;
     let id = workspace.id.clone();
-    // A heavy agent fills the one slot; a light one beside it takes none.
     (fixture.agents.store)
         .write(move |db| {
             for (execution, mode) in [("heavy", "worker"), ("light", "triage")] {
@@ -33,7 +32,6 @@ async fn a_light_agent_holds_no_slot_and_starts_beside_full_limits() {
     .await;
     assert_eq!(slots.len(), 1);
     assert!(!admitted(&add(&fixture, "heavy").await));
-    // A light launch is admitted past the waiting heavy one.
     let free = fixture.workspace("free").await;
     let triage = QueuedLaunch {
         mode: Some("triage".into()),
@@ -50,7 +48,6 @@ async fn a_stopped_light_agent_waiting_for_its_restore_holds_no_slot() {
     fixture.configure("[modes.triage]\nweight = 'light'\n");
     let daemon = &*fixture.daemon;
     let workspace = fixture.workspace("stopped").await;
-    // Stopped agents keep only their saved records, each with its mode.
     let saved = |mode| serde_json::json!({"agent": "claude", "mode": mode}).to_string();
     for (execution, record) in [("heavy", saved("worker")), ("light", saved("triage"))] {
         let execution = ExecutionId::from(execution);

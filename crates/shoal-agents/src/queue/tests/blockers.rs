@@ -4,7 +4,6 @@ use shoal_protocol::progress::Blocker;
 
 use super::*;
 
-/// Queue `name` blocked by `blockers`.
 async fn add_blocked(fixture: &Fixture, name: &str, blockers: Vec<Blocker>) -> QueueEntry {
     let request = QueueRequest {
         blockers,
@@ -60,7 +59,6 @@ async fn blockers_name_existing_work_other_than_the_launch() {
         .configure("[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false");
     let daemon = &*fixture.daemon;
     let repo = fixture.repository().await;
-    // A selector names a space by a UUID.
     let workspace = async |name| {
         let id = SpaceId::generate();
         (fixture.workspace_with_id(&repo, id.as_str(), name)).await
@@ -78,7 +76,6 @@ async fn blockers_name_existing_work_other_than_the_launch() {
         fixture.agents.queue_add(daemon, request).await.unwrap_err();
     }
     assert!(live(&fixture).await.is_empty());
-    // The CLI checks them before any prompt.
     let repository = Some(own.repository_id());
     let check = async |name| {
         let blockers = vec![space(&fixture, name).await];
@@ -90,7 +87,6 @@ async fn blockers_name_existing_work_other_than_the_launch() {
     check("missing").await.unwrap_err();
     workspace("present").await;
     check("present").await.unwrap();
-    // Starting now cannot wait for work that is not done.
     let request = QueueRequest {
         blockers: vec![space(&fixture, "present").await],
         ..request(&fixture, "now", true).await
@@ -161,8 +157,6 @@ async fn a_chat_without_a_repository_waits_for_a_space_of_any_repository() {
     assert!(!started(&waiting.id));
 }
 
-/// List `listed` in the hub's directory, as the spaces of other machines
-/// and of the hub's pool.
 pub(super) fn list_elsewhere(
     fixture: &Fixture,
     listed: Vec<shoal_protocol::hub::directory::Listed>,
@@ -218,7 +212,6 @@ async fn a_launch_waits_for_a_space_of_another_machine_until_the_directory_lists
     let blocked = add_blocked(&fixture, "blocked", vec![Blocker::Space(id.to_string())]).await;
     assert_eq!(blocked.blockers, [format!("desk work ({})", id)]);
 
-    // While the hub cannot be asked, the space still blocks.
     (fixture.recorded.hub_out_of_reach).store(true, std::sync::atomic::Ordering::SeqCst);
     list_elsewhere(&fixture, vec![done]);
     dispatch(&fixture).await;

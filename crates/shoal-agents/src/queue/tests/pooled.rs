@@ -1,17 +1,12 @@
-//! Admission of the pooled starts the hub offers this machine, which a
-//! claim then holds a slot for while the machine bids and prepares them.
 use shoal_protocol::priority::Priority;
 
 use super::*;
 use crate::queue::pooled::{ClaimStep, ClaimedWork, PoolClaim, PooledOffer};
 
-/// Have the hub offer this machine the pooled start of `space`, in the
-/// fixture's repository, which `scarcity` machines fit.
 async fn offer(fixture: &Fixture, space: &str, priority: Option<Priority>, scarcity: u32) {
     offer_blocked(fixture, space, (priority, scarcity), Vec::new()).await;
 }
 
-/// [`offer`] a start that waits for `blockers`.
 async fn offer_blocked(
     fixture: &Fixture,
     space: &str,
@@ -40,7 +35,6 @@ async fn offer_blocked(
         });
 }
 
-/// The spaces of the pooled starts this machine's admission bid for.
 fn bids(fixture: &Fixture) -> Vec<String> {
     let claims = fixture.recorded.pool_claims.lock().unwrap();
     claims.iter().map(|claim| claim.space.to_string()).collect()
@@ -79,8 +73,8 @@ async fn local_work_queued_while_a_claim_prepares_waits_for_the_room_it_holds() 
     assert_eq!(bids(&fixture), ["pooled"]);
     let local = add(&fixture, "local").await;
     assert!(!admitted(&local), "the bid holds the only slot");
-    // Once the won start's launch waits in the queue as any other, its
-    // claim holds no slot of its own.
+    // The won start's launch waits in the queue as any other, so its claim
+    // holds no slot of its own.
     fixture.recorded.pool_claims.lock().unwrap()[0].step = ClaimStep::Recorded;
     dispatch(&fixture).await;
     assert!(started(&local.entry.unwrap().id));
@@ -197,8 +191,6 @@ mod reservations;
 
 const ISSUE: &str = "https://forge.test/team/app/issues/12";
 
-/// Offer the pooled start of `space`, which waits for [`ISSUE`], and have a
-/// lookup here find the issue closed.
 async fn offer_with_closed_issue(fixture: &Fixture, space: &str) {
     use shoal_daemon_base::blockers::{Lookup, Lookups};
     let url: shoal_forge_types::items::reference::ItemRef = ISSUE.parse().unwrap();
@@ -253,8 +245,6 @@ async fn a_readded_issue_needs_a_fresh_lookup_for_bidding_and_recording() {
     assert_eq!(waits, offer.blockers);
 }
 
-/// The issue may reopen after a lookup found it closed for a pooled start:
-/// a launch queued here since waits for the forge to say so again.
 #[tokio::test]
 async fn an_issue_a_pooled_start_found_closed_still_blocks_a_launch_queued_here() {
     let fixture = Fixture::new().await;
@@ -275,8 +265,6 @@ async fn an_issue_a_pooled_start_found_closed_still_blocks_a_launch_queued_here(
     );
 }
 
-/// The machine that claims a pooled start records it without the items a
-/// lookup here found cleared for that start, which may have reopened since.
 #[tokio::test]
 async fn a_claimed_start_leaves_out_the_issues_found_closed_for_it_alone() {
     let fixture = Fixture::new().await;
@@ -330,8 +318,6 @@ async fn a_claimed_start_keeps_missing_space_blockers() {
     assert_eq!(left, [kept, missing]);
 }
 
-/// A light agent's start, such as a light copy of a pooled workspace,
-/// takes no heavy slot, here or from the pool.
 #[tokio::test]
 async fn admission_bids_for_a_light_pooled_start_beside_full_limits() {
     let fixture = Fixture::new().await;
@@ -371,8 +357,6 @@ async fn a_light_pooled_start_s_claim_leaves_its_heavy_slot_free() {
     assert!(admitted(&add(&fixture, "local").await));
 }
 
-/// The hub offers a start no more once this machine bids for it, so a poll
-/// before its claim is recorded keeps what was found cleared for it.
 #[tokio::test]
 async fn a_poll_between_bid_and_claim_keeps_what_was_found_cleared_for_it() {
     use shoal_daemon_base::blockers::Lookups;
@@ -398,7 +382,6 @@ async fn a_poll_between_bid_and_claim_keeps_what_was_found_cleared_for_it() {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// Claim the start of `space`, which the hub granted this machine.
 fn won(fixture: &Fixture, space: &shoal_ids::space_ids::SpaceId) {
     fixture
         .recorded

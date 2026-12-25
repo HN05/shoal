@@ -16,8 +16,6 @@ async fn reserved(fixture: &Fixture) -> (Workspace, QueueEntry) {
     granted(fixture, false).await
 }
 
-/// A launch in a new workspace that the hub granted this machine, for its bid
-/// or because the user `asked`.
 async fn granted(fixture: &Fixture, asked: bool) -> (Workspace, QueueEntry) {
     let workspace = preparing(fixture).await;
     let claim = (fixture.recorded.pool_claims.lock().unwrap()).len();

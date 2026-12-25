@@ -106,8 +106,6 @@ async fn shutdown_sleep_away_and_pause_still_requeue_launches() -> Result<()> {
     Ok(())
 }
 
-/// Restoring a failed launch queues it again as it was, under a new entry,
-/// and the queue then starts it.
 #[tokio::test]
 async fn a_restored_failed_launch_queues_again_as_it_was() {
     let fixture = Fixture::new().await;
@@ -139,8 +137,6 @@ async fn a_restored_failed_launch_queues_again_as_it_was() {
     assert_eq!(start.launch.mode, Some("plan".into()));
 }
 
-/// A permission change a restore makes reaches a failed launch: the entry
-/// the queue lists and the plan its agent starts under once restored.
 #[tokio::test]
 async fn a_failed_launch_takes_a_permission_change() {
     let fixture = Fixture::new().await;
@@ -183,8 +179,6 @@ async fn a_failed_launch_takes_a_permission_change() {
     assert_eq!(start.launch.narrowing, change.set);
 }
 
-/// The launch a space's removal record kept waits, once its resume queues
-/// it, at its priority for the PRs and CI runs it waited for.
 #[tokio::test]
 async fn a_kept_launch_resumes_at_its_priority_waiting_for_its_blockers() {
     let fixture = Fixture::new().await;
@@ -222,8 +216,6 @@ async fn a_kept_launch_resumes_at_its_priority_waiting_for_its_blockers() {
     assert_eq!(rank.priority, Priority::URGENT);
 }
 
-/// A failed launch restored now starts in the same request, past a full
-/// machine, so no admission pass takes it between its requeue and start.
 #[tokio::test]
 async fn a_failed_launch_restored_now_starts_at_once() {
     let fixture = Fixture::new().await;
@@ -245,9 +237,9 @@ async fn a_failed_launch_restored_now_starts_at_once() {
     assert_eq!(retried.state, QueueState::Starting);
 }
 
-/// The worker of a failed start that reports its failure after the launch
-/// was restored ends nothing: the restored launch starts under a new entry,
-/// which the queue's spec shows the late report ending otherwise.
+/// The worker of a failed start that reports its failure after the launch was
+/// restored ends nothing: the restored launch starts under a new entry, which
+/// the queue's spec shows the late report ending otherwise.
 #[tokio::test]
 async fn a_late_failure_of_a_failed_start_leaves_its_restore_starting() {
     let fixture = Fixture::new().await;
@@ -278,9 +270,6 @@ async fn a_late_failure_of_a_failed_start_leaves_its_restore_starting() {
     );
 }
 
-/// An agent that registers while admission is held back returns its
-/// launch to its place under a new entry, so the refused worker's failure
-/// leaves the next start alone.
 #[tokio::test]
 async fn a_launch_refused_while_admission_is_held_waits_in_its_place_under_a_new_entry() {
     let fixture = Fixture::new().await;
@@ -325,9 +314,6 @@ async fn a_launch_refused_while_admission_is_held_waits_in_its_place_under_a_new
     );
 }
 
-/// A launch that waits once its machine admits no heavy agent fails with the
-/// reason, which its coordinator hears, while the one already starting goes
-/// on.
 #[tokio::test]
 async fn a_launch_fails_once_its_machine_admits_no_heavy_agent() {
     let fixture = Fixture::new().await;
@@ -358,7 +344,6 @@ async fn a_launch_fails_once_its_machine_admits_no_heavy_agent() {
     );
 }
 
-/// The state and hold of the queue entry `id`, none once it left.
 async fn entry_now(fixture: &Fixture, id: &QueueEntryId) -> Option<(QueueState, Option<HeldBy>)> {
     let entries = (fixture.agents.queue_entries(&*fixture.daemon)).await;
     (entries.unwrap().into_iter())
@@ -366,8 +351,6 @@ async fn entry_now(fixture: &Fixture, id: &QueueEntryId) -> Option<(QueueState, 
         .map(|entry| (entry.state, entry.held_by().cloned()))
 }
 
-/// Queue a restore of the chat `name`'s agent and fail its start because
-/// the hub is out of reach, which this machine then stays out of.
 async fn restore_out_of_reach(fixture: &Fixture, name: &str) -> QueueEntry {
     let chat = fixture.chat(name).await;
     let entry = queue_saved_restore(fixture, &chat, "chat").await;
@@ -387,8 +370,6 @@ async fn restore_out_of_reach(fixture: &Fixture, name: &str) -> QueueEntry {
     entry
 }
 
-/// A restore whose start failed because the hub was out of reach waits in
-/// the queue until the machine reaches it, then starts again.
 #[tokio::test]
 async fn a_restore_that_found_the_hub_out_of_reach_starts_once_it_is_reached() {
     let fixture = Fixture::new().await;
@@ -403,8 +384,6 @@ async fn a_restore_that_found_the_hub_out_of_reach_starts_once_it_is_reached() {
     assert_eq!(starting.map(|(state, _)| state), Some(QueueState::Starting));
 }
 
-/// The agent of a restore that waits for the hub has stopped, so it holds
-/// no slot that a launch elsewhere could take.
 #[tokio::test]
 async fn a_restore_waiting_for_the_hub_leaves_its_slot_to_a_launch() {
     let fixture = Fixture::new().await;
@@ -417,7 +396,6 @@ async fn a_restore_waiting_for_the_hub_leaves_its_slot_to_a_launch() {
     assert_eq!(starting.map(|(state, _)| state), Some(QueueState::Starting));
 }
 
-/// A restore whose start failed for any other reason leaves the queue.
 #[tokio::test]
 async fn a_restore_that_failed_otherwise_leaves_the_queue() {
     let fixture = Fixture::new().await;
