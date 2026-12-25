@@ -40,6 +40,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
             "shoal/branches/delete_merged",
         ],
     ),
+    (&["checkpoint"], &["shoal/checkpoints/take"]),
     (&["ci", "approve"], &["shoal/ci/approve"]),
     (
         &["ci", "cancel"],
