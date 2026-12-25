@@ -495,6 +495,13 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.repo.add(url, name="web")` | `shoal.rpc.repositories.add(url, name="web")` |
 | `shoal.repo.rename("r3", "web")` | `shoal.rpc.repositories.rename(name="web", repository="r3")` |
 | `shoal.repo.share("r3")`, and `unshare` and `sync` alike | `shoal.rpc.repositories.share(repository="r3")` |
+| `shoal.branch.create("next")` | `shoal.rpc.branches.create(name="next")` |
+| `shoal.branch.create(head=True)` | `shoal.rpc.branches.create(pull_head=True)` |
+| `shoal.branch.delete("old", force=True)` | `shoal.rpc.branches.delete(["old"], force=True)` |
+| `shoal.branch.delete(merged=True, yes=True)` | `shoal.rpc.branches.delete_merged(plan=shoal.rpc.branches.plan_merged_deletion())` |
+| `shoal.branch.base()` | `shoal.rpc.branches.base()` |
+| `shoal.branch.base.set("s12")` | `shoal.rpc.branches.set_base("s12")` |
+| `shoal.branch.base.clear()` | `shoal.rpc.branches.clear_base()` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

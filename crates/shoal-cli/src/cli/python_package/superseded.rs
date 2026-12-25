@@ -28,6 +28,18 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         ],
     ),
     (&["approvals", "withdraw"], &["shoal/approvals/withdraw"]),
+    (&["branch", "base"], &["shoal/branches/base"]),
+    (&["branch", "base", "clear"], &["shoal/branches/clear_base"]),
+    (&["branch", "base", "set"], &["shoal/branches/set_base"]),
+    (&["branch", "create"], &["shoal/branches/create"]),
+    (
+        &["branch", "delete"],
+        &[
+            "shoal/branches/delete",
+            "shoal/branches/plan_merged_deletion",
+            "shoal/branches/delete_merged",
+        ],
+    ),
     (&["ci", "approve"], &["shoal/ci/approve"]),
     (
         &["ci", "cancel"],
