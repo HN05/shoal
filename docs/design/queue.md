@@ -220,7 +220,7 @@ descriptor with a child, waits on lock files a tool polls, and every
 direct wait on macOS. The kernel's table attaches a blocked request to the
 first lock it conflicts with, so an exclusive waiter on a file several
 commands hold shared waits only for one of them until it releases. [Cases](../../crates/shoal-schedule/src/dependencies/cases.rs)
-record the scenarios for booking and replay.
+record the scenarios for the schedule's and the queue's tests.
 
 ### Commands that run long
 

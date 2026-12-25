@@ -10,6 +10,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-support = ["shoal-ids/test-support"]
+
 [dependencies]
 shoal-ids.workspace = true
 shoal-protocol.workspace = true

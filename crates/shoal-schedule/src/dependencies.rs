@@ -10,6 +10,7 @@ use std::{
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
+#[cfg(any(test, feature = "test-support"))]
 pub mod cases;
 mod effects;
 pub use effects::{Carried, Effects};

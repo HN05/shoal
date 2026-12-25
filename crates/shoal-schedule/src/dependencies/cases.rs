@@ -1,6 +1,6 @@
 //! Scenarios of waits between commands as the detectors report them, look
 //! by look, each with what it asks of ranking and admission at its end.
-//! This crate's tests check each; booking and replay take them as cases.
+//! Tests check each, here and in other crates through `test-support`.
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
