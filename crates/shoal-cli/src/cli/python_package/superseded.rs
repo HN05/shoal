@@ -98,6 +98,18 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["shoal/labels/plan_deletion", "shoal/labels/delete"],
     ),
     (&["link"], &["shoal/items/link", "shoal/threads/link"]),
+    (&["network", "join"], &["shoal/network/join"]),
+    (&["network", "leave"], &["shoal/network/leave"]),
+    (
+        &["network", "ls"],
+        &["shoal/network/members", "shoal/network/devices"],
+    ),
+    (&["network", "pair"], &["shoal/network/pair"]),
+    (&["network", "rename"], &["shoal/network/rename"]),
+    (
+        &["network", "revoke"],
+        &["shoal/network/revoke", "shoal/network/revoke_all_devices"],
+    ),
     (&["pr", "close"], &["shoal/items/close"]),
     (&["pr", "edit"], &["shoal/items/edit"]),
     (&["pr", "ls"], &["shoal/items/list"]),

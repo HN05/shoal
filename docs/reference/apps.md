@@ -514,6 +514,13 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.branch.base()` | `shoal.rpc.branches.base()` |
 | `shoal.branch.base.set("s12")` | `shoal.rpc.branches.set_base("s12")` |
 | `shoal.branch.base.clear()` | `shoal.rpc.branches.clear_base()` |
+| `shoal.network.ls()` | `shoal.rpc.network.members()` |
+| `shoal.network.ls(devices=True)` | `shoal.rpc.network.devices()` |
+| `shoal.network.join(code)` | `shoal.rpc.network.join(JoinViaCode(code=code))` |
+| `shoal.network.join(connect="ssh hub shoal relay")` | `shoal.rpc.network.join(JoinViaCommand(command=["ssh", "hub", "shoal", "relay"]))` |
+| `shoal.network.rename("laptop", "desk")` | `shoal.rpc.network.rename("laptop", name="desk")` |
+| `shoal.network.revoke(devices=True, all=True)` | `shoal.rpc.network.revoke_all_devices()` |
+| `shoal.network.pair()`, and `leave` and `revoke(target)` alike | `shoal.rpc.network.pair()` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
