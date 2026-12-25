@@ -1149,7 +1149,9 @@
         "thread",
         "stacked",
         "lease",
-        "serves"
+        "serves",
+        "lock",
+        "probe"
       ],
       "type": "string"
     },

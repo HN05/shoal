@@ -92,7 +92,7 @@ impl QueueRank {
 }
 
 /// The work an entry took part of its rank from. `from` is its space's
-/// number, or a queued launch's name.
+/// number, a queued launch's name, or a command such as `shoal run lint`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InheritedRank {
     pub from: String,
@@ -108,6 +108,8 @@ pub enum Dependency {
     Stacked,
     Lease,
     Serves,
+    Lock,
+    Probe,
 }
 
 #[cfg(test)]

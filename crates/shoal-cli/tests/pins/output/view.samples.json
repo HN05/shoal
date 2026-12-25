@@ -36644,7 +36644,7 @@
                       },
                       "tier": "new",
                       "tier_from": {
-                        "dependency": "parent",
+                        "dependency": "probe",
                         "from": "from 0"
                       }
                     },
@@ -37031,7 +37031,7 @@
                       },
                       "tier": "checking",
                       "tier_from": {
-                        "dependency": "parent",
+                        "dependency": "lock",
                         "from": "from 0"
                       }
                     },

@@ -136,6 +136,21 @@ fn queue_status_names_the_work_a_launch_waits_for() {
         queue_status_cell(&entry, false).0,
         "queued, position 2, priority urgent (from 7, its parent), finishing (from 12, blocked on this)"
     );
+    let mut holder = entry.clone();
+    let rank = holder.rank.as_mut().unwrap();
+    rank.priority_from = Some(InheritedRank {
+        from: "shoal run lint".into(),
+        dependency: Dependency::Lock,
+    });
+    rank.tier_from = Some(InheritedRank {
+        from: "shoal run test".into(),
+        dependency: Dependency::Probe,
+    });
+    assert_eq!(
+        queue_status_cell(&holder, false).0,
+        "queued, position 2, priority urgent (from shoal run lint, blocked on a lock it holds), \
+         finishing (from shoal run test, probing whether it waits on this)"
+    );
     let mut conflicting = entry.clone();
     let rank = conflicting.rank.as_mut().unwrap();
     rank.tier = Tier::Conflicting;

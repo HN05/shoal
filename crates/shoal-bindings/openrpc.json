@@ -3346,7 +3346,9 @@
           "thread",
           "stacked",
           "lease",
-          "serves"
+          "serves",
+          "lock",
+          "probe"
         ],
         "type": "string"
       },
@@ -6133,7 +6135,7 @@
         "type": "string"
       },
       "InheritedRank": {
-        "description": "The work an entry took part of its rank from. `from` is its space's\nnumber, or a queued launch's name.",
+        "description": "The work an entry took part of its rank from. `from` is its space's\nnumber, a queued launch's name, or a command such as `shoal run lint`.",
         "properties": {
           "dependency": {
             "$ref": "#/components/schemas/Dependency"

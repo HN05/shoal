@@ -692,7 +692,7 @@
         "rank": {
           "priority": 7,
           "priority_from": {
-            "dependency": "serves",
+            "dependency": "probe",
             "from": "from 4"
           },
           "tier": "conflicting",
@@ -778,7 +778,7 @@
         "rank": {
           "priority": 7,
           "priority_from": {
-            "dependency": "serves",
+            "dependency": "lock",
             "from": "from 4"
           },
           "tier": "conflicting",

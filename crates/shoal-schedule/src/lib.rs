@@ -2,6 +2,7 @@
 //! memory overrun, and where a hub places a new space. Each policy reads only
 //! the snapshot its caller builds, never the daemon's or the hub's state.
 
+pub mod dependencies;
 pub mod feedback;
 pub mod overrun;
 pub mod placement;

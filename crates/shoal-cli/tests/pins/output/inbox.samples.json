@@ -12046,7 +12046,7 @@
           "last": "seed_build",
           "priority": 7,
           "priority_from": {
-            "dependency": "lease",
+            "dependency": "probe",
             "from": "from 4"
           },
           "tier": "new",
@@ -12117,7 +12117,7 @@
           "last": "seed_build",
           "priority": 7,
           "priority_from": {
-            "dependency": "lease",
+            "dependency": "lock",
             "from": "from 4"
           },
           "tier": "new",

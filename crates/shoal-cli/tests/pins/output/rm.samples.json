@@ -1425,7 +1425,7 @@
       "last": "seed_build",
       "priority": 4,
       "priority_from": {
-        "dependency": "parent",
+        "dependency": "probe",
         "from": "from 1"
       },
       "tier": "new",
@@ -1504,7 +1504,7 @@
       "last": "seed_build",
       "priority": 4,
       "priority_from": {
-        "dependency": "parent",
+        "dependency": "lock",
         "from": "from 1"
       },
       "tier": "new",
