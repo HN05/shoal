@@ -9,7 +9,6 @@ async fn the_line_takes_each_space_once_in_the_order_it_joined() {
     }
     assert_eq!(line.next().await, first);
     assert_eq!(line.next().await, second);
-    // Once taken, a space joins again at the end.
     line.join(&first);
     assert_eq!(line.next().await, first);
     assert!(line.queued.lock().unwrap().is_empty());

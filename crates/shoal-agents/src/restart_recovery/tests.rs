@@ -1,5 +1,3 @@
-//! Startup reconciles the unknown executions of stopped agents from their
-//! recovery records and the processes they left.
 use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::seeds;
 use std::fs;
@@ -12,11 +10,9 @@ use crate::state::AgentState;
 use shoal_protocol::sessions::{HostName, Origin};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The service over the stand-in with a workspace, holding the lock the
-/// tests that read the whole process table share. Another test's
-/// terminating process may have an unreadable environment before it
-/// disappears, so they take turns through a file lock, which tests in
-/// other processes see too; .config/nextest.toml groups them.
+/// Another test's terminating process may have an unreadable environment before
+/// it disappears, so they take turns through a file lock, which tests in other
+/// processes see too; .config/nextest.toml groups them.
 struct Locked {
     fixture: Fixture,
     workspace: Workspace,
@@ -45,7 +41,6 @@ async fn locked() -> Locked {
     }
 }
 
-/// A process whose identity stays verifiable until it is killed.
 fn sleeper() -> (tokio::process::Child, Identity) {
     let child = tokio::process::Command::new("sleep")
         .arg("60")
@@ -64,8 +59,6 @@ async fn exited() -> Identity {
     identity
 }
 
-/// Record an execution of the agent `fixture` as a restart leaves it, with the
-/// stop's handoff saved.
 async fn interrupted(
     locked: &Locked,
     id: &str,
@@ -106,14 +99,11 @@ async fn interrupted(
         .unwrap();
 }
 
-/// Record an execution whose wrapper never started its command: unknown,
-/// with no child and no recovery record.
 async fn unstarted(locked: &Locked, id: &str, wrapper: &Identity) {
     interrupted(locked, id, wrapper, None, None).await;
     forgotten(locked, &[id]).await;
 }
 
-/// Forget what the executions `ids` saved.
 async fn forgotten(locked: &Locked, ids: &[&str]) {
     let ids: Vec<ExecutionId> = ids.iter().map(|id| (*id).into()).collect();
     (locked
@@ -124,7 +114,6 @@ async fn forgotten(locked: &Locked, ids: &[&str]) {
     .unwrap();
 }
 
-/// `identity` as a process born just before the one now at its PID.
 fn born_earlier(identity: &Identity) -> Identity {
     let (start, tick) = identity.birth.rsplit_once(':').unwrap();
     let tick: u64 = tick.parse().unwrap();
@@ -134,7 +123,6 @@ fn born_earlier(identity: &Identity) -> Identity {
     }
 }
 
-/// The executions the store records for the workspace, by ID.
 async fn kept(locked: &Locked) -> Vec<String> {
     let executions = locked.fixture.agents.space_executions(&locked.workspace.id);
     (executions.await.unwrap().into_iter())
@@ -142,13 +130,10 @@ async fn kept(locked: &Locked) -> Vec<String> {
         .collect()
 }
 
-/// The recovery record of the execution `id`.
 async fn record(locked: &Locked, id: &str) -> Option<Record> {
     locked.fixture.agents.saved_record(&id.into()).await
 }
 
-/// The executions whose restore the workspace's stopped agents ask the
-/// agent queue for.
 async fn requested(locked: &Locked) -> Vec<String> {
     let requests = locked
         .fixture
@@ -159,7 +144,6 @@ async fn requested(locked: &Locked) -> Vec<String> {
         .collect()
 }
 
-/// The messages of the alerts that a recovery is blocked.
 fn blocked(fixture: &Fixture) -> Vec<String> {
     let notified = fixture.recorded.notified.lock().unwrap();
     (notified.iter())
@@ -168,7 +152,6 @@ fn blocked(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// Reconcile once, as startup does.
 async fn reconcile_once(fixture: &Fixture) -> Pending {
     (fixture
         .agents
@@ -177,11 +160,8 @@ async fn reconcile_once(fixture: &Fixture) -> Pending {
     .unwrap()
 }
 
-/// Restarting the machine ended every process of an earlier boot, though
-/// their recorded process group IDs may name processes of this one. Its
-/// agents did not choose to stop: each is saved for the agent queue to
-/// restore, as a shutdown's stop saves it, the one a stop left half done
-/// too.
+/// Restarting the machine ended every process of an earlier boot, though their
+/// recorded process group IDs may name processes of this one.
 #[tokio::test]
 async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_saved() {
     use crate::execution::recovery::LastSession;
@@ -192,9 +172,7 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     let stopping = Some(Stage::Stopping);
     interrupted(&locked, "rebooted", &earlier, Some(&earlier), stopping).await;
     interrupted(&locked, "unrecorded", &earlier, None, None).await;
-    // Without a session to resume, it needs `shoal resume` to pick one.
     interrupted(&locked, "sessionless", &earlier, None, None).await;
-    // A pass interrupted after keeping its session, which is gone.
     interrupted(&locked, "kept", &earlier, None, None).await;
     let kept_session = LastSession {
         narrowing: Default::default(),
@@ -234,7 +212,6 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     ))
     .await
     .unwrap();
-    // The reboot ended its agent mid-turn, which its last session keeps.
     let selector = SpaceSelector::id(&workspace.id);
     let fixture = &locked.fixture;
     let working = AgentState::Working;
@@ -262,7 +239,6 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
             reading: None,
         })
     );
-    // The one that saved nothing is saved as stopped mid-turn, with its session.
     let unrecorded = record(&locked, "unrecorded").await.unwrap();
     assert_eq!(unrecorded.stage, Some(Stage::Stopped));
     assert_eq!(unrecorded.turn, Some(AgentState::Working));
@@ -283,8 +259,6 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
     );
 }
 
-/// Record an execution of an earlier boot, run by `wrapper`, whose agent ran
-/// in `origin`, without a recovery record.
 async fn ended_in_place(locked: &Locked, id: &str, wrapper: &Identity, origin: &Origin) {
     let (id, space) = (id.to_owned(), locked.workspace.id.clone());
     let (wrapper, origin) = (wrapper.clone(), origin.clone());
@@ -300,8 +274,6 @@ async fn ended_in_place(locked: &Locked, id: &str, wrapper: &Identity, origin: &
         .unwrap();
 }
 
-/// An earlier boot's agent is saved in its terminal host's place, whether it
-/// saved no record or one without that place.
 #[tokio::test]
 async fn an_earlier_boots_agent_keeps_its_place() {
     let locked = locked().await;
@@ -334,8 +306,6 @@ async fn an_earlier_boots_agent_keeps_its_place() {
     );
 }
 
-/// A protection stop whose wrapper saved its record but ended with its boot
-/// before the restore was queued is saved for the agent queue.
 #[tokio::test]
 async fn an_earlier_boots_agent_its_wrapper_waited_to_restore_is_requested() {
     let locked = locked().await;
@@ -372,9 +342,6 @@ async fn an_earlier_boots_agent_its_wrapper_waited_to_restore_is_requested() {
     assert_eq!(requested(&locked).await, ["waited"]);
 }
 
-/// The unknown execution `waited` of a protection stop whose wrapper of
-/// this boot saved its agent, with a session to resume, and then exited
-/// unreported, after a daemon restart or a lost connection.
 async fn waited_for_by_an_exited_wrapper(locked: &Locked) {
     let workspace = &locked.workspace;
     let wrapper = exited().await;
@@ -394,8 +361,6 @@ async fn waited_for_by_an_exited_wrapper(locked: &Locked) {
         .unwrap();
 }
 
-/// A wrapper that exited before it queued the restore it waited to carry
-/// out leaves the restore to the agent queue.
 #[tokio::test]
 async fn an_agent_whose_waiting_wrapper_exited_before_queueing_its_restore_is_requested() {
     let locked = locked().await;
@@ -408,8 +373,6 @@ async fn an_agent_whose_waiting_wrapper_exited_before_queueing_its_restore_is_re
     assert_eq!(requested(&locked).await, ["waited"]);
 }
 
-/// A wrapper that exited once it queued the restore leaves that entry,
-/// which the agent queue's pass adopts, so the agent restores once.
 #[tokio::test]
 async fn an_agent_whose_waiting_wrapper_queued_its_restore_keeps_that_entry() {
     let locked = locked().await;
@@ -466,9 +429,7 @@ async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
     let pending = reconcile_once(&locked.fixture).await;
     assert!(pending.waiting.is_empty() && !pending.unresolved);
     assert!(kept(&locked).await.is_empty());
-    // The one that started its command saved nothing, so its agent is
-    // saved as its wrapper ended unreported; the other started none. Its
-    // user may have quit it, so it waits for `shoal resume` even with a
+    // Its user may have quit it, so it waits for `shoal resume` even with a
     // session to resume.
     assert!(requested(&locked).await.is_empty());
     let started = record(&locked, "started").await.unwrap();

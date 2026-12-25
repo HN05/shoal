@@ -1,8 +1,6 @@
-//! Executions whose processes ran in an earlier boot have ended, since a
-//! restart of the machine ends every process. The daemon forgets them and
-//! saves each agent among them as a shutdown's stop saves it, so its restore
-//! waits in the agent queue: its machine went down without the user choosing
-//! it.
+//! A restart of the machine ends every process. Each agent is saved as a
+//! shutdown's stop saves it, so its restore waits in the agent queue: its
+//! machine went down without the user choosing it.
 use crate::process::identity::IdentityExt;
 use anyhow::Result;
 
@@ -22,7 +20,6 @@ use shoal_daemon_base::events::{AgentEvent, EventKind};
 use shoal_protocol::agent_ends::EndCause;
 
 impl Agents {
-    /// Forget the unknown executions of an earlier boot.
     pub async fn forget_earlier_boot(&self, daemon: &dyn Daemon) -> Result<()> {
         let mut ended = shoal_store::all_executions(&self.store.state())?;
         ended.retain(|execution| {
@@ -36,10 +33,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Save the agent of `execution`, which its machine going down ended, as
-    /// [`save_ended`] saves it. A record a stop, or an interrupted pass, left
-    /// half done is saved so too, as is one a waiting wrapper was to
-    /// restore; a finished stop's, and a last session, stay.
+    /// Also saves a record that a stop, or an interrupted pass, left half done,
+    /// and one a waiting wrapper was to restore. A finished stop's, and a last
+    /// session, stay.
     async fn save_ended_agent(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -77,8 +73,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Record that its machine going down stopped `agent`, which `execution`
-    /// ran in `mode`.
     async fn record_machine_down(
         &self,
         execution: &Execution,
@@ -99,9 +93,6 @@ impl Agents {
         shoal_daemon_base::events::record_agent(&self.store, space, kind, stopped).await;
     }
 
-    /// The record of the agent `execution` ran, at the turn it last reported
-    /// and in its terminal host's place, as a stop for `cause` it has yet
-    /// to finish; none for an execution that ran no agent.
     pub(super) async fn unsaved_agent_record(
         &self,
         execution: &Execution,
@@ -126,13 +117,10 @@ impl Agents {
     }
 }
 
-/// Save `record`, of the agent execution `id` ran in `space`, which ended
-/// without a stop that restores it, stopped in the place it ran, else
-/// `place`. When it `queues`, as one its machine going down ended, it is
-/// saved as a shutdown's stop saves it, with a request for the agent queue
-/// to restore it from a terminal that inherited `inherited`, unless no
-/// session to resume is known. Otherwise, as for one whose wrapper ended
-/// unreported, perhaps as its user quit it, it waits for `shoal resume`.
+/// An agent that `queues`, as one its machine going down ended, restores
+/// through the agent queue from a terminal that inherited `inherited`, unless
+/// no session to resume is known. Any other, as one whose wrapper ended
+/// unreported, perhaps as its user quit it, waits for `shoal resume`.
 pub(super) fn save_ended(
     tx: &shoal_store::Write<'_>,
     (space, id): (
@@ -160,8 +148,7 @@ pub(super) fn save_ended(
     rows::save_agent(tx, (space, id), record, Some(restore), UnixTime::now())
 }
 
-/// Whether the execution's wrapper, and its child when recorded, ran in an
-/// earlier boot. One without a recorded wrapper may have run in this one.
+/// One without a recorded wrapper may have run in this one.
 fn ran_in_earlier_boot(execution: &Execution) -> bool {
     execution
         .wrapper

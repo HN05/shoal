@@ -1,5 +1,3 @@
-//! The alerts of the restarts the daemon carries out that fail with no
-//! request left to hear it, recorded in the write that ends the restart.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -15,12 +13,11 @@ use super::waiters::Waiters;
 use crate::daemon::AlertRecords;
 use crate::follow_ups::FollowUps;
 
-/// Why a restart under way fails. Only this module's parent makes one, so a
-/// failure goes through the writers that record its alert.
+/// Only this module's parent makes one, so a failure goes through the writers
+/// that record its alert.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reason<'a>(pub(super) &'a str);
 
-/// What records the alert of a failed restart in the write that ends it.
 #[derive(Clone)]
 pub struct Failures {
     alerts: Arc<dyn AlertRecords>,
@@ -37,9 +34,6 @@ impl Failures {
         }
     }
 
-    /// Whether whoever asked for `recorded`, the restart of `generation`,
-    /// still waits to hear how it ends: with a request for it, or for one of
-    /// `kept`, the kept restarts whose requests hear its end.
     fn asker_hears(
         &self,
         recorded: &Recorded,
@@ -50,10 +44,6 @@ impl Failures {
             || (kept.iter()).any(|kept| self.waiters.any_waits(id, *kept, asked_by))
     }
 
-    /// Tell the space that asked for `recorded`, the restart of the first of
-    /// `generations`, that it failed for `reason`, or else the user, unless a
-    /// request of the one who asked still waits to hear it, for that restart
-    /// or one of the kept ones beside it, or the restart's space is gone.
     pub(super) fn alert(
         &self,
         tx: &Write<'_>,

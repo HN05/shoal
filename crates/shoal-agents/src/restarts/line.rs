@@ -1,6 +1,3 @@
-//! The line sequential restarts take on this machine: one at a time, each
-//! at least the admission stagger after the previous start, in the order
-//! they joined it.
 use std::{collections::VecDeque, sync::Arc};
 
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +7,6 @@ use crate::Agents;
 use crate::capacity::STAGGER;
 use crate::daemon::Daemon;
 
-/// The spaces whose recorded restarts wait in the line.
 #[derive(Default)]
 pub struct Line {
     queued: std::sync::Mutex<VecDeque<SpaceId>>,
@@ -18,8 +14,6 @@ pub struct Line {
 }
 
 impl Line {
-    /// Put the restart recorded for the space `id` at the end of the line,
-    /// unless it waits there already.
     pub fn join(&self, id: &SpaceId) {
         let mut queued = self.queued.lock().unwrap_or_else(|e| e.into_inner());
         if !queued.contains(id) {
@@ -28,7 +22,6 @@ impl Line {
         }
     }
 
-    /// The space whose restart is next, once one waits.
     async fn next(&self) -> SpaceId {
         loop {
             let first = (self.queued.lock().unwrap_or_else(|e| e.into_inner())).pop_front();
@@ -40,7 +33,6 @@ impl Line {
     }
 }
 
-/// Restart the agents of the line in turn, as long as the daemon runs.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let mut previous: Option<Instant> = None;
     loop {

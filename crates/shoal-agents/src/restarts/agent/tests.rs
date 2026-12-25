@@ -76,8 +76,6 @@ fn a_connected_agent_of_another_name_hides_a_disconnected_execution() {
         chosen_execution(&space, agents, Some("claude")),
         Err("no claude agent runs there".into())
     );
-    // Alone, the disconnected execution may run any agent, so its restart
-    // says it is disconnected.
     assert_eq!(
         chosen_execution(&space, vec![gone], Some("claude")),
         Ok("gone".into())

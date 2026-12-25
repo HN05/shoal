@@ -1,7 +1,5 @@
-//! Executions that never started their command, such as a setup whose wrapper
-//! left before it launched it. Once the wrapper is provably gone, its PID free
-//! or taken by a process of another birth, and no process of the execution
-//! survives, the daemon forgets it.
+//! The wrapper is provably gone once its PID is free or taken by a process of
+//! another birth.
 use anyhow::Result;
 
 use super::{Pending, Waiting};
@@ -16,30 +14,23 @@ use crate::process::identity as process;
 use crate::process::identity::Identity;
 use shoal_ids::execution_ids::ExecutionId;
 
-/// An unknown execution of `space` that never started its command, whose
-/// recorded `wrapper` decides it.
 pub struct Unstarted {
     space: Space,
     execution: Execution,
     wrapper: Identity,
 }
 
-/// What reconciliation concluded for an execution that never started.
 #[derive(Debug, PartialEq)]
 enum Outcome {
-    /// Its wrapper still runs, and may yet reattach or report its exit.
+    /// The wrapper may yet reattach or report its exit.
     Waiting,
-    /// Nothing of it runs.
     Gone,
-    /// A process of it survives, or the evidence cannot be read.
     Unresolved,
 }
 
 impl Unstarted {
-    /// `execution` of `space` when it never started its command: neither a
-    /// child nor a process group is recorded, since a command whose child
-    /// exited before its identity was read still leaves its group, and a
-    /// wrapper is, which proves whether it ended.
+    /// A command whose child exited before its identity was read still leaves
+    /// its group.
     pub fn of(space: Space, execution: Execution) -> Option<Self> {
         if execution.child.is_some() || execution.group_id.is_some() {
             return None;
@@ -56,8 +47,6 @@ impl Unstarted {
     }
 }
 
-/// Whether `processes`, inspected for an execution that never started,
-/// leave it waiting for its wrapper, prove it gone, or neither.
 fn assess(processes: &Processes) -> Outcome {
     if processes.wrapper.is_some() {
         Outcome::Waiting
@@ -69,8 +58,6 @@ fn assess(processes: &Processes) -> Outcome {
 }
 
 impl Agents {
-    /// Forget `unstarted` once its wrapper and every process of it are gone,
-    /// adding to `pending` what a later pass decides.
     pub async fn reconcile_unstarted(
         &self,
         daemon: &dyn Daemon,
@@ -107,7 +94,6 @@ impl Agents {
             unstarted.execution.id,
             &unstarted.space.name
         );
-        // The execution no longer takes a heavy slot.
         self.follow_up(daemon, FollowUps::wake_queue()).await;
         Ok(())
     }

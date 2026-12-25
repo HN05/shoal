@@ -14,7 +14,6 @@ fn record() -> RestartRecord {
     record
 }
 
-/// A request with `restart` for the agent that [`record`] restarts.
 fn request(restart: AgentRestart) -> Recorded {
     Recorded {
         space_id: "space".into(),
@@ -121,7 +120,6 @@ fn an_undelivered_restart_waits_for_the_watcher_again() {
     // Only the daemon's own action hears it; a request goes on waiting.
     assert_eq!(decision.answer, Some(Answer::Undelivered));
     assert_eq!(decision.follow_ups, FollowUps::wake(Wake::Agents));
-    // A wrapper that runs the agent the restart resumed ends it.
     assert_eq!(next(Resumed, Event::Undelivered(0)), Next::Finish);
     for state in [Waiting, Settled, Renewing] {
         assert_eq!(next(state, Event::Undelivered(0)), Next::Stay, "{state}");
@@ -153,7 +151,6 @@ fn a_settled_restart_resumes_in_its_wrapper_or_goes_to_a_new_one() {
     let handed = decide(Settled, &record(), &Event::HandOver(&agent, &earlier));
     assert_eq!(handed.next, Next::Move(Renewing));
     assert_eq!(handed.record, Some(record().handed_over(&agent, &earlier)));
-    // Only a settled restart goes to a new wrapper.
     assert_eq!(next(Begun, Event::HandOver(&agent, &earlier)), Next::Stay);
 }
 
@@ -171,7 +168,6 @@ fn a_new_wrapper_takes_the_restart_from_the_entry_that_started_it() {
     let entry = QueueEntryId::generate();
     let started = decide(Renewing, &handed, &Event::Starts(&entry));
     assert_eq!(started.record, Some(handed.started_by(&entry)));
-    // A second start, as from a daemon that took over, keeps the first.
     let again = Event::Starts(&QueueEntryId::generate());
     assert_eq!(
         decide(Renewing, &handed.started_by(&entry), &again).record,
@@ -188,9 +184,7 @@ fn a_resumed_restart_ends_once_its_agent_starts_answering_where_it_runs() {
     let decision = decide(Resumed, &record(), &Event::Started(None));
     assert_eq!(decision.next, Next::Finish);
     assert_eq!(decision.answer, Some(Answer::Ran(None)));
-    // A newer restart kept for the agent waits for this one.
     assert_eq!(decision.follow_ups, FollowUps::wake(Wake::Agents));
-    // A start before the resume is not the restarted agent's.
     for state in [Waiting, Begun, Settled, Renewing] {
         assert_eq!(next(state, Event::Started(None)), Next::Stay, "{state}");
     }
@@ -224,7 +218,6 @@ fn a_restart_ends_whatever_its_state_waking_the_one_kept_after_it() {
             assert_eq!(decision.next, Next::Finish, "{state}");
             let wakes = FollowUps::wake_if(state.under_way(), Wake::Agents);
             assert_eq!(decision.follow_ups, wakes, "{state}");
-            // A request that still waits for it hears why.
             let answer = Answer::Failed(heard.into());
             assert_eq!(decision.answer, Some(answer), "{state}");
         }

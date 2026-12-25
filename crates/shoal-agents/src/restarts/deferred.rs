@@ -1,7 +1,3 @@
-//! Acting on the restarts the daemon recorded: once a waiting agent's turn
-//! ends, in the line for sequential ones, and dropping one whose agent
-//! stopped or exited first. A restart that fails with no request left to
-//! answer reaches the coordinator that asked for it, or else the user.
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -24,34 +20,22 @@ use shoal_daemon_base::signals::Wake;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::operations::OperationId;
 
-/// Where the agent of a recorded restart stands.
 pub enum Standing {
-    /// It waits for its turn to end, for its wrapper to come back, or for
-    /// a restart under way.
     Waits,
-    /// It restarts now.
     Due,
-    /// It stopped or exited, which ends the restart.
     Gone,
 }
 
-/// The recorded restart of a space that the daemon began carrying out,
-/// with its action claim, which ends with it.
 type Acting = (OperationId, Begun, Claim);
 
-/// What acting on a recorded restart began.
 enum Begun {
-    /// The agent restarts, answering once it runs again.
     Restarting(Agent, Receiver),
-    /// What the daemon did instead.
     Ended(Result<RestartOutcome>),
 }
 
 impl Agents {
-    /// Act on each recorded restart whose agent can restart now, or that
-    /// it ended: one in the line joins it, and any other restarts at once;
-    /// and answer the requests whose restart went with its space. Those of
-    /// `converting` wait, since their agents may be replaced now.
+    /// The restarts of the `converting` spaces wait, since their agents may be
+    /// replaced now.
     pub async fn restart_finished_turns(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -75,7 +59,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Where the agent of `recorded` stands among `agents`.
     pub async fn standing(&self, recorded: &Recorded, agents: &[RunningAgent]) -> Result<Standing> {
         let id = &recorded.space_id;
         let acting = self
@@ -84,8 +67,6 @@ impl Agents {
         if acting.await? {
             return Ok(Standing::Waits);
         }
-        // The record ends with the agent it is for, which a newer agent of
-        // the space does not take over.
         let theirs: Vec<&RunningAgent> = (agents.iter())
             .filter(|agent| agent.ran_as(&recorded.execution))
             .collect();
@@ -111,13 +92,10 @@ impl Agents {
         })
     }
 
-    /// Restart the agent of the space `id` as the restart recorded for it
-    /// says, answering the requests that wait for it. The write that ends a
-    /// failed one alerts who asked when none is left to answer. The restart
-    /// stays recorded until it ends, so a daemon that exits meanwhile leaves
-    /// it to the next, and one that waits for the stopped agent's processes
-    /// goes on, begun, until the agent runs again. Whether the agent runs
-    /// again.
+    /// The restart stays recorded until it ends, so a daemon that exits
+    /// meanwhile leaves it to the next. One that waits for the stopped agent's
+    /// processes goes on, begun, until the agent runs again. Returns whether
+    /// the agent runs again.
     pub async fn act_on_restart(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
         let (generation, begun, acting) = match self.begin_recorded_restart(daemon, id).await {
             Ok(Some(begun)) => begun,
@@ -139,12 +117,8 @@ impl Agents {
         matches!(outcome, Ok(RestartOutcome::Restarted { .. }))
     }
 
-    /// Begin the restart recorded for the space `id`, with the requests that
-    /// wait for it, under the space's decision claim so no request decides on
-    /// the space meanwhile. Begins none when nothing is recorded, when the
-    /// daemon carries it out already or began it, while the turn it waits for
-    /// goes on, or while the agent is still to run after the restart under
-    /// way. A newer request may record after the line took the space. The
+    /// Holds the space's decision claim, so no request decides on the space
+    /// meanwhile. A newer request may record after the line took the space. The
     /// restart is recorded as begun, with its action claim, before the agent
     /// stops for it. That claim stays until the restart ends; a daemon that
     /// exits meanwhile leaves the record to the next.
@@ -201,8 +175,6 @@ impl Agents {
         Ok(Some((generation, begun, acting)))
     }
 
-    /// Whether `execution`, which a restart of the space of `recorded` picks
-    /// now, runs the agent `recorded` is for, as it did or since a restart.
     pub async fn runs_as_recorded(
         &self,
         recorded: &Recorded,
@@ -213,10 +185,9 @@ impl Agents {
             .any(|agent| agent.execution == *execution && agent.ran_as(&recorded.execution)))
     }
 
-    /// Answer the requests that wait for a restart no longer recorded, which
-    /// went with its space or a lost record. Each space's records are read
-    /// again under its decision claim, which a request that records one
-    /// holds, and a space whose restart the daemon carries out keeps its
+    /// The restart went with its space or a lost record. Each space's records
+    /// are read again under its decision claim, which a request that records
+    /// one holds, and a space whose restart the daemon carries out keeps its
     /// requests for that.
     async fn answer_orphaned_waiters(&self) -> Result<()> {
         for (id, generations) in self.restarts.waiters.waiting() {
@@ -239,12 +210,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Let the daemon act on the restarts of the space `id` again,
-    /// releasing its `acting` claim, as `ending` says: after forgetting the
-    /// restart that is over, unless a newer request replaced it, and taking
-    /// the requests that hear its outcome, which it returns. Those wait
-    /// until the restart is forgotten, since a failed one alerts when none
-    /// does.
+    /// The requests wait until the restart is forgotten, since a failed one alerts
+    /// when none does.
     async fn end_recorded_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,

@@ -1,7 +1,6 @@
-//! The requests that wait for a restart the daemon keeps for later, by the
-//! space and the restart's generation, which only the holder of the space's
-//! decision claim changes. They stay here until the restart's outcome is
-//! known, so whatever carries it out, or supersedes it, finds them.
+//! Only the holder of the space's decision claim changes these. They stay until
+//! the restart's outcome is known, so whatever carries it out, or supersedes it,
+//! finds them.
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -12,20 +11,15 @@ use tokio::sync::oneshot;
 
 use crate::model::RestartOutcome;
 
-/// A request that waits for a recorded restart.
 pub(super) struct Waiter {
-    /// The space that asked; none for the user.
     asked_by: Option<SpaceId>,
-    /// Hears what the daemon did or why it failed.
     answer: oneshot::Sender<Result<RestartOutcome, String>>,
 }
 
-/// What a request that waits for a recorded restart receives.
 pub(super) type RecordedAnswer = oneshot::Receiver<Result<RestartOutcome, String>>;
 
 type Waiting = HashMap<SpaceId, Vec<(OperationId, Waiter)>>;
 
-/// The requests that wait for each restart kept for a space.
 #[derive(Clone, Default)]
 pub(super) struct Waiters(Arc<Mutex<Waiting>>);
 
@@ -34,8 +28,6 @@ impl Waiters {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Take the requests that wait for the restart of `generation` kept for
-    /// the space `id`.
     pub(super) fn take(&self, id: &SpaceId, generation: OperationId) -> Vec<Waiter> {
         let mut waiters = self.lock();
         let Some(all) = waiters.remove(id) else {
@@ -49,9 +41,6 @@ impl Waiters {
         taken.into_iter().map(|(_, waiter)| waiter).collect()
     }
 
-    /// Have the request of `asked_by` wait for the restart of `generation`
-    /// kept for the space `id`, with `waiting`, those that waited for the one it
-    /// superseded.
     pub(super) fn wait(
         &self,
         id: &SpaceId,
@@ -71,8 +60,6 @@ impl Waiters {
         answer
     }
 
-    /// Whether a request of `asked_by` still waits for the restart of
-    /// `generation` kept for the space `id`, whose client has not gone.
     pub(super) fn any_waits(
         &self,
         id: &SpaceId,
@@ -86,8 +73,6 @@ impl Waiters {
         })
     }
 
-    /// The spaces whose restart requests wait, with the generations they
-    /// wait for.
     pub(super) fn waiting(&self) -> HashMap<SpaceId, HashSet<OperationId>> {
         (self.lock().iter())
             .map(|(id, waiting)| (id.clone(), waiting.iter().map(|(at, _)| *at).collect()))
@@ -95,7 +80,6 @@ impl Waiters {
     }
 }
 
-/// Answer each request of `waiting` with `outcome`.
 pub(super) fn answer_all(waiting: Vec<Waiter>, outcome: &Result<RestartOutcome>) {
     let answer = || match outcome {
         Ok(outcome) => Ok(outcome.clone()),

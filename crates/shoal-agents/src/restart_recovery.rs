@@ -1,8 +1,3 @@
-//! Reconciling stopped agents whose executions became unknown, after a daemon
-//! interruption or a stop that could not be proven. Once a wrapper is gone and
-//! no process of its execution survives, its saved recovery record alone stands
-//! for the agent. Survivors and incomplete evidence keep the execution, which
-//! is checked again.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_selectors::Selector;
@@ -26,14 +21,9 @@ use crate::state::ExecutionState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
 
-/// How often to look again at wrappers that were alive during a pass.
 pub(crate) const WRAPPER_POLL_INTERVAL: Duration = Duration::from_secs(1);
-/// How long to wait before repeating a pass that failed.
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
-/// How often to look again at executions whose processes survive.
 const UNRESOLVED_RECHECK_INTERVAL: Duration = Duration::from_secs(30);
-/// How long a stop an earlier daemon left unfinished waits for the wrappers
-/// that outlived it to reattach.
 pub(crate) const REATTACH_WINDOW: Duration = Duration::from_secs(60);
 
 pub mod earlier_boot;
@@ -42,55 +32,44 @@ pub mod never_started;
 use crate::daemon::{Daemon, Records};
 use never_started::Unstarted;
 
-/// An unknown execution of an agent whose stop saved a recovery record, or
-/// whose wrapper ended without reporting its stop, which saved none yet.
+/// Its stop saved a recovery record, or its wrapper ended without reporting its
+/// stop, which saved none yet.
 struct Interrupted {
     space: Space,
     execution: Execution,
     record: Record,
-    /// The record is saved, rather than made for an agent that saved none.
     saved: bool,
 }
 
-/// The unknown executions of present spaces, by what reconciles them.
 #[derive(Default)]
 struct Unknown {
     interrupted: Vec<Interrupted>,
     unstarted: Vec<Unstarted>,
 }
 
-/// A wrapper that was alive during reconciliation, so it may still reattach
-/// or report its exit.
+/// Alive during reconciliation, so it may still reattach or report its exit.
 pub struct Waiting {
     execution: ExecutionId,
     wrapper: process::Identity,
 }
 
-/// What a pass left for a later one.
 #[derive(Default)]
 pub struct Pending {
     pub waiting: Vec<Waiting>,
-    /// Some execution kept surviving processes or incomplete evidence.
     pub unresolved: bool,
 }
 
-/// What reconciliation concluded for one interrupted agent.
 #[derive(Debug, PartialEq)]
 enum Outcome {
     Waiting,
-    /// No process of the execution remains.
     Stopped,
-    /// Processes survive or the evidence cannot prove that none do.
     Unresolved(String),
 }
 
-/// Reconcile at startup and whenever an execution becomes unknown or a pass
-/// may conclude differently, repeating a pass that failed until one succeeds.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     reconcile(&agents, &*daemon, UNRESOLVED_RECHECK_INTERVAL).await
 }
 
-/// `run`, looking again at unresolved executions after `recheck`.
 pub async fn reconcile(agents: &Agents, daemon: &dyn Daemon, recheck: Duration) {
     loop {
         let pending = reconcile_until_done(agents, daemon).await;
@@ -101,8 +80,6 @@ pub async fn reconcile(agents: &Agents, daemon: &dyn Daemon, recheck: Duration) 
     }
 }
 
-/// Resolves once a waiting wrapper exits or unresolved executions are due for
-/// another look.
 async fn await_change(agents: &Agents, pending: Pending, recheck: Duration) {
     let Pending {
         mut waiting,
@@ -154,8 +131,6 @@ async fn reconcile_until_done(agents: &Agents, daemon: &dyn Daemon) -> Pending {
     }
 }
 
-/// A reattached wrapper reports to the daemon like any other. An entry whose
-/// state cannot be read stays, so the next pass decides it.
 async fn still_unknown(agents: &Agents, waiting: Vec<Waiting>) -> Vec<Waiting> {
     let mut unknown = Vec::with_capacity(waiting.len());
     for entry in waiting {
@@ -172,10 +147,8 @@ async fn still_unknown(agents: &Agents, waiting: Vec<Waiting>) -> Vec<Waiting> {
 }
 
 impl Agents {
-    /// Wait, until [`REATTACH_WINDOW`] after `since` at most, until no
-    /// unknown execution's wrapper still runs: each has reattached or ended,
-    /// so a stop that follows reaches the agents over their wrappers, which
-    /// save them, rather than ending their processes.
+    /// A stop that follows then reaches the agents over their wrappers, which save
+    /// them, rather than ending their processes.
     pub async fn await_reattachment(&self, since: tokio::time::Instant) {
         let deadline = since + REATTACH_WINDOW;
         while self.wrappers_to_reattach() && tokio::time::Instant::now() < deadline {
@@ -183,8 +156,6 @@ impl Agents {
         }
     }
 
-    /// Whether an unknown execution's wrapper still runs; none that can be
-    /// read does not.
     fn wrappers_to_reattach(&self) -> bool {
         let executions = shoal_store::all_executions(&self.store.state());
         let executions = executions.unwrap_or_else(|error| {
@@ -197,10 +168,6 @@ impl Agents {
             .any(|wrapper| process::alive(wrapper).unwrap_or(true))
     }
 
-    /// Forget unknown executions of an earlier boot, of stopped agents
-    /// whose processes are gone, keeping their recovery records, and of
-    /// commands that never started, and notify about the stopped agents that
-    /// remain uncertain.
     pub async fn reconcile_interrupted_agents(&self, daemon: &dyn Daemon) -> Result<Pending> {
         self.mark_unrecorded_ends_unknown().await?;
         self.forget_earlier_boot(daemon).await?;
@@ -227,8 +194,7 @@ impl Agents {
         Ok(pending)
     }
 
-    /// Mark unknown the executions whose end the store refused, which no
-    /// wrapper reattaches to meanwhile.
+    /// No wrapper reattaches to one meanwhile.
     async fn mark_unrecorded_ends_unknown(&self) -> Result<()> {
         let mut connections = self.executions.connections().await;
         let unrecorded = connections.unrecorded_ends();
@@ -248,9 +214,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Forget the stopped agent of `interrupted` once `scan` and its process
-    /// identities prove it stopped, adding to `pending` what a later pass
-    /// decides.
     async fn reconcile_interrupted(
         &self,
         daemon: &dyn Daemon,
@@ -275,7 +238,6 @@ impl Agents {
         Ok(())
     }
 
-    /// The processes of `execution` in `space`, from `scan`.
     async fn inspect_unknown(
         &self,
         daemon: &dyn Daemon,
@@ -288,10 +250,6 @@ impl Agents {
         Processes::inspect(execution, &directory, scan, &agents).await
     }
 
-    /// The unknown executions of present spaces: those with a saved
-    /// recovery record, those that never started a command, which have
-    /// neither a record nor a recorded child or process group, and those
-    /// whose record cannot be read.
     async fn unknown_executions(&self, daemon: &dyn Daemon) -> Result<Unknown> {
         let mut unknown = Unknown::default();
         for space in daemon.spaces().present_spaces().await? {
@@ -327,9 +285,6 @@ impl Agents {
         Ok(unknown)
     }
 
-    /// The agent of `execution`, which started its command and saved no
-    /// record, as an interrupted one whose wrapper ended unreported; none for
-    /// an execution that ran no agent.
     async fn unreported(&self, space: &Space, execution: Execution) -> Result<Option<Interrupted>> {
         let record = self
             .unsaved_agent_record(&execution, &EndCause::Unreported)
@@ -342,9 +297,6 @@ impl Agents {
         }))
     }
 
-    /// Save the agent `execution` ran, which a stop for `cause` ended
-    /// without its wrapper reporting it, for `shoal resume`, unless it saved
-    /// something already.
     pub(crate) async fn save_unreported_stop(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -360,9 +312,8 @@ impl Agents {
         }
     }
 
-    /// Save `record` of the agent `execution` ran, whose wrapper ended
-    /// without saving it, for `shoal resume` alone: the daemon cannot tell
-    /// that end from its user quitting the agent.
+    /// The daemon cannot tell that the wrapper ended without saving the agent
+    /// from its user quitting it, so only `shoal resume` restores it.
     async fn save_for_resume(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -461,9 +412,6 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
     }
 }
 
-/// Forget the unknown execution `id`, whose wrapper is gone, leaving a
-/// restore it waited to carry out to the agent queue, which starts it from
-/// a terminal that inherited `inherited`.
 fn forget_unknown_execution(
     tx: &Write<'_>,
     (records, inherited, failures): (&dyn Records, &shoal_core::env::Environment, &Failures),

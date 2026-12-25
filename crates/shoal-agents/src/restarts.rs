@@ -1,6 +1,3 @@
-//! `shoal restart` requests: which agent of a space restarts, and the record of
-//! each restart, which outlives the request and the daemon until the agent
-//! runs again.
 use anyhow::{Result, anyhow};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
@@ -34,16 +31,11 @@ mod waiters;
 
 pub use line::run as run_line;
 
-/// What the daemon keeps in memory of the restarts it took: the requests
-/// that wait for them. A space's restart decisions take its
-/// [`ClaimKind::RestartDecision`] claim, and carrying out its recorded
-/// restart its [`ClaimKind::RestartAction`] one.
+/// A space's restart decisions take its [`ClaimKind::RestartDecision`] claim, and
+/// carrying out its recorded restart its [`ClaimKind::RestartAction`] one.
 pub struct Restarts {
-    /// The requests that wait for each restart kept for a space.
     waiters: waiters::Waiters,
-    /// The requests that wait for each restart under way.
     pub answers: answers::Answers,
-    /// What records the alert of one that fails.
     pub failures: failures::Failures,
     line: line::Line,
 }
@@ -59,18 +51,14 @@ impl Restarts {
     }
 }
 
-/// The restart of `agent` that a request began or joined, which answers
-/// once the agent runs again, and the requests `waiting` for the one kept
-/// before.
 struct BegunNow {
     agent: Agent,
     answer: answers::Receiver,
     waiting: Vec<Waiter>,
 }
 
-/// The restart kept for a space that a newer request supersedes: its record,
-/// the requests that wait for it once kept, which the newer one answers,
-/// and those that wait for it once begun, which the newer one adopts.
+/// `waiting` waits for the restart once kept, which the newer one answers, and
+/// `adopted` for it once begun, which the newer one adopts.
 #[derive(Default)]
 struct Superseded {
     earlier: Option<Recorded>,
@@ -78,19 +66,15 @@ struct Superseded {
     adopted: answers::Adopted,
 }
 
-/// What a request's decision leaves it to do.
 enum Decision {
     Answered(RestartOutcome),
-    /// Wait for the restart that began.
     Restarting(BegunNow),
-    /// Wait for the daemon to act on the restart it recorded.
     Recorded(RecordedAnswer),
 }
 
 impl Agents {
-    /// Restart the agent of `space` as `restart` says, for `caller`, which
-    /// must hold what the restart gives the agent. With `wanted`, a space
-    /// that runs another agent restarts none.
+    /// `caller` must hold what the restart gives the agent. With `wanted`, a
+    /// space that runs another agent restarts none.
     pub async fn restart_space(
         &self,
         daemon: &dyn Daemon,
@@ -118,14 +102,10 @@ impl Agents {
         }
     }
 
-    /// Decide what becomes of `restart` of the agent of `space`, which
-    /// `asked_by` asks for and which supersedes the restart recorded for it,
-    /// under the space's decision claim. A space where no agent of `wanted`
-    /// runs keeps its recorded restart. It may skip the restart, record it until
-    /// the agent's turn ends or in the line, begin it now or with the restart
-    /// under way, or record it until the agent that restart started runs. A
-    /// restart recorded until the turn ends or in the line answers at once,
-    /// since a long wait is the daemon's to keep.
+    /// Decides under the space's decision claim. A space where no agent of
+    /// `wanted` runs keeps its recorded restart. A restart recorded until the
+    /// turn ends or in the line answers at once, since a long wait is the
+    /// daemon's to keep.
     async fn decide_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -199,9 +179,6 @@ impl Agents {
         }
     }
 
-    /// Drop the restart the daemon keeps for later for the agent of
-    /// `space`, answering the requests that wait for it; one under way goes
-    /// on. Returns how the agent would have restarted, if anything was kept.
     pub async fn cancel_restart(
         &self,
         daemon: &dyn Daemon,
@@ -224,16 +201,12 @@ impl Agents {
         Ok(cancelled.map(|recorded| recorded.restart))
     }
 
-    /// Claim the decisions on the restart of the space `id`, which a
-    /// request or the daemon makes across the agent's stop and the
-    /// records it reads.
     pub(crate) async fn claim_restart_decision(&self, id: &SpaceId) -> Result<Claim> {
         let deciding = Wanted::exclusive(ClaimKind::RestartDecision, [id]);
         self.claims.take(deciding).await
     }
 
-    /// `earlier`, if it is a restart of the agent that runs as `execution`;
-    /// one of an agent that exited ended with it.
+    /// A restart of an agent that exited ended with it.
     async fn of_agent(
         &self,
         earlier: Option<Recorded>,
@@ -246,13 +219,10 @@ impl Agents {
         Ok(same.then_some(earlier))
     }
 
-    /// Whether the agent of the space `id` ended its turn.
     async fn agent_turn_ended(&self, id: &SpaceId) -> Result<bool> {
         self.turn_ended(id, |agent| agent.space_id == *id).await
     }
 
-    /// Record `recorded`, the restart of the agent of its space, and put
-    /// it in the line, since it waits for nothing else.
     async fn line_up(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -275,9 +245,8 @@ impl Agents {
         Ok(generation)
     }
 
-    /// Begin `recorded`, the restart of the agent of its space, under the
-    /// `deciding` claim, or have the restart under way take it, with
-    /// `adopted`. The user's restart is their interaction with the agent.
+    /// Requires the space's decision claim, `deciding`. The user's restart is
+    /// their interaction with the agent.
     async fn restart_now(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -292,17 +261,14 @@ impl Agents {
         (self.request_restart(daemon, recorded, None, claim)).await
     }
 
-    /// What the restart of `begun` did once it ended or waits for the
-    /// stopped agent's processes, answering the requests that waited for
-    /// the restart it replaced too. A restart whose stop never reached the
-    /// agent answers once the daemon carried it out after all.
+    /// A restart whose stop never reached the agent answers once the daemon
+    /// carried it out after all.
     async fn restarted_now(&self, begun: BegunNow) -> Result<RestartOutcome> {
         let outcome = agent::outcome(begun.agent, restarted(begun.answer).await);
         answer_all(begun.waiting, &outcome);
         outcome
     }
 
-    /// Keep `recorded` for later, returning the generation it takes.
     pub(crate) async fn record_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -319,9 +285,6 @@ impl Agents {
         Ok(generation)
     }
 
-    /// Forget the restart kept for the space `id`, if it has one, with the
-    /// requests that wait for it, which a newer request answers or adopts.
-    /// Requires the space's decision claim.
     async fn supersede_kept_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -343,8 +306,6 @@ impl Agents {
         })
     }
 
-    /// Forget the restart of `generation` recorded for the space `id`, which
-    /// ended, for `failure` if it failed, unless a newer request replaced it.
     async fn forget_ended_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -362,15 +323,11 @@ impl Agents {
     }
 }
 
-/// Where a recorded restart stands once the daemon acted on it.
 enum Ending {
-    /// Its stop never reached the agent, so it waits to begin again, and so
-    /// do its requests.
+    /// Its stop never reached the agent.
     BeginsAgain,
-    /// It goes on until the stopped agent's processes exit and the agent
-    /// runs again, which its requests hear now.
+    /// It goes on until the stopped agent's processes exit and the agent runs again.
     GoesOn,
-    /// It is over, for this reason if it failed.
     Over(Option<String>),
 }
 
@@ -385,27 +342,24 @@ impl Ending {
     }
 }
 
-/// What the daemon did with the recorded restart that `answer` waits for.
 async fn recorded_outcome(answer: RecordedAnswer) -> Result<RestartOutcome> {
     (answer.await)
         .map_err(|_| anyhow!("the daemon dropped the restart"))?
         .map_err(|reason| anyhow!(reason))
 }
 
-/// `restart`, which supersedes `earlier`: when and how come from it, and
-/// the permission changes of both merge, its own winning on a key both set.
+/// Merges the permission changes of both, `restart`'s winning on a key both
+/// set.
 fn superseding(earlier: Option<Recorded>, restart: AgentRestart) -> AgentRestart {
     let earlier = earlier.and_then(|earlier| earlier.restart.change);
     let change = PermissionChange::then(earlier, restart.change.clone());
     AgentRestart { change, ..restart }
 }
 
-/// That the restart of `agent` waits for what `waits` names.
 fn waits(agent: Agent, waits: RestartWait) -> RestartOutcome {
     RestartOutcome::Waits { agent, waits }
 }
 
-/// Answer `waiting` and the request with `outcome`.
 fn answered(waiting: Vec<Waiter>, outcome: RestartOutcome) -> Decision {
     answer_all(waiting, &Ok(outcome.clone()));
     Decision::Answered(outcome)

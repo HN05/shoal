@@ -1,5 +1,3 @@
-//! Which agent of a space a restart restarts, or why it restarts none, and
-//! what its restart did.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_selectors::Selector;
@@ -14,8 +12,6 @@ use crate::model::Space;
 use shoal_terminal::sessions::Origin;
 
 impl Agents {
-    /// The agent of `space` that a restart of `wanted`, or of any agent,
-    /// restarts, with the execution it runs as, or why it restarts none.
     pub async fn restartable_agent(
         &self,
         space: &Space,
@@ -35,11 +31,8 @@ impl Agents {
     }
 }
 
-/// The execution of `space` among `agents` that a restart of `wanted`
-/// restarts, or why it restarts none: the space runs no agent, protection
-/// stopped the only ones it runs, or the one it runs is not `wanted`. A
-/// connected agent comes before an execution whose wrapper is gone, which
-/// may run any agent.
+/// A connected agent comes before an execution whose wrapper is gone, which may
+/// run any agent.
 fn chosen(
     space: &Space,
     agents: Vec<RunningAgent>,
@@ -56,8 +49,7 @@ fn chosen(
     }
 }
 
-/// Whether `running` may run `wanted`; an execution whose wrapper is gone
-/// may run any agent.
+/// An execution whose wrapper is gone may run any agent.
 fn runs_wanted(running: &RunningAgent, wanted: Option<&Agent>) -> bool {
     match (&running.agent, wanted) {
         (Some(agent), Some(wanted)) => agent == wanted,
@@ -65,8 +57,6 @@ fn runs_wanted(running: &RunningAgent, wanted: Option<&Agent>) -> bool {
     }
 }
 
-/// What the restart of `agent` that `restarted` answered did: a restart
-/// that goes on once the stopped agent's processes exit waits for them.
 pub fn outcome(agent: Agent, restarted: Result<Option<Origin>>) -> Result<RestartOutcome> {
     match restarted {
         Ok(place) => Ok(RestartOutcome::Restarted { agent, place }),
@@ -84,8 +74,6 @@ fn skipped(agent: Option<Agent>, reason: String) -> RestartOutcome {
     RestartOutcome::Skipped { agent, reason }
 }
 
-/// Why `space` restarts no agent of `wanted`, when the only ones it has are
-/// those of `stopped`, which protection stopped.
 fn absent_reason(space: &Space, stopped: &[RunningAgent], wanted: Option<&Agent>) -> String {
     (stopped.iter())
         .filter(|agent| runs_wanted(agent, wanted))
@@ -100,9 +88,6 @@ fn none_runs(wanted: Option<&Agent>) -> String {
     }
 }
 
-/// Why `running`, the agent of `space`, does not restart when protection
-/// stopped it: it waits for its restore, which `shoal queue start` starts
-/// now.
 fn stopped_reason(space: &Space, running: &RunningAgent) -> Option<String> {
     let protection = running.stopped.as_ref()?;
     let agent = (running.agent.as_ref())
@@ -116,7 +101,6 @@ fn stopped_reason(space: &Space, running: &RunningAgent) -> Option<String> {
     ))
 }
 
-/// The agent `running`, of `space`, runs, or why it cannot restart.
 fn restartable(space: &Space, running: &RunningAgent) -> Result<Agent, String> {
     let manual = format!(
         "use shoal stop {0} and shoal resume {0}",
