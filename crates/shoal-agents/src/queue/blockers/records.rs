@@ -3,7 +3,7 @@
 //! entry.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::agent_queue::AgentQueueKind;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write, kind_ids};
@@ -149,6 +149,11 @@ pub(crate) fn waiting_for<'s>(
     target: &str,
 ) -> Vec<&'s StoredBlocker> {
     (state.find::<BlockerRecordKind>(&BY_TARGET, &target_key(kind, target))).collect()
+}
+
+/// Whether an entry waits for the setup of `workspace`.
+pub(crate) fn setup_awaited(state: &State, workspace: &SpaceId) -> bool {
+    !waiting_for(state, BlockerKind::Setup, workspace.as_str()).is_empty()
 }
 
 /// Every blocker.

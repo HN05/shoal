@@ -108,6 +108,14 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
                 entry.name
             )
         }
+        // Nothing starts it until the user has the setup run again.
+        Some(QueueEntry {
+            name,
+            setup_hold: Some(hold),
+            ..
+        }) => {
+            bail!("{name} did not start: {hold}. The agent remains queued")
+        }
         Some(queued) if returned_to_queue(entry, queued) => {
             Ok(Start::Returned(queued.space().cloned()))
         }

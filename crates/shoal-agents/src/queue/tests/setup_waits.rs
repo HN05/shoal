@@ -72,6 +72,12 @@ pub(super) async fn preparing(fixture: &Fixture) -> Workspace {
     workspace
 }
 
+/// Have a preparation of `workspace` run until the test ends.
+pub(super) fn run_setup(fixture: &Fixture, workspace: &Workspace) {
+    let preparing = &fixture.recorded.preparing;
+    preparing.lock().unwrap().insert(workspace.id.clone());
+}
+
 /// Let the launches waiting for the setup of `workspace` go.
 pub(super) async fn release(fixture: &Fixture, workspace: &Workspace) {
     (fixture
@@ -127,6 +133,80 @@ async fn a_start_now_waits_for_its_preparation_then_starts_past_the_limits() {
         listed(&fixture, &entry.id).await.state,
         QueueState::Starting
     );
+}
+
+#[tokio::test]
+async fn a_start_of_a_launch_in_setup_ends_its_seed_wait_and_starts_it_past_the_limits() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    add(&fixture, "first").await;
+    let workspace = preparing(&fixture).await;
+    run_setup(&fixture, &workspace);
+    let entry = awaiting_preparation(&fixture, &workspace, false).await;
+    let awaiting_seed = &fixture.recorded.awaiting_seed;
+    awaiting_seed.lock().unwrap().insert(workspace.id.clone());
+    assert_eq!(
+        listed(&fixture, &entry.id).await.blockers,
+        ["its setup, which waits for a seed build"]
+    );
+
+    let started = (fixture.agents)
+        .queue_start(&*fixture.daemon, entry.id.as_str(), false)
+        .await
+        .unwrap();
+
+    assert_eq!(started.state, QueueState::Queued);
+    assert_eq!(listed(&fixture, &entry.id).await.blockers, ["its setup"]);
+    release(&fixture, &workspace).await;
+    assert_eq!(
+        listed(&fixture, &entry.id).await.state,
+        QueueState::Starting
+    );
+}
+
+/// What `shoal queue start` answers for a launch waiting for a setup that left
+/// its workspace in `state`, while its preparation `runs` or not.
+async fn started_during(state: WorkspaceState, runs: bool) -> Result<bool> {
+    let fixture = Fixture::new().await;
+    let workspace = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &workspace, false).await;
+    fixture.set_state(&workspace.id, state, None).await;
+    if runs {
+        run_setup(&fixture, &workspace);
+    }
+    let started = (fixture.agents)
+        .queue_start(&*fixture.daemon, entry.id.as_str(), false)
+        .await;
+    let at_once = fixture.agents.asked_at_once(&workspace.id);
+    assert_eq!(started.is_ok(), at_once);
+    assert_eq!(
+        listed(&fixture, &entry.id).await.setup_hold,
+        started.as_ref().err().map(ToString::to_string)
+    );
+    started.map(|_| at_once)
+}
+
+#[tokio::test]
+async fn a_start_of_a_launch_whose_setup_does_not_run_names_the_setup_to_retry() {
+    // A failed post-setup hook leaves its workspace ready, and a setup the
+    // daemon refused never started.
+    for state in [
+        WorkspaceState::Failed,
+        WorkspaceState::Ready,
+        WorkspaceState::Preparing,
+    ] {
+        let refused = started_during(state, false).await.unwrap_err();
+        let refused = refused.to_string();
+        assert!(
+            refused.contains("retry it with `shoal setup"),
+            "{state:?}: {refused}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_start_of_a_launch_whose_post_setup_hook_runs_starts_it_once_that_ends() {
+    assert!((started_during(WorkspaceState::Ready, true).await).unwrap());
 }
 
 /// A pass that runs once its setup blocker goes, before its start at once

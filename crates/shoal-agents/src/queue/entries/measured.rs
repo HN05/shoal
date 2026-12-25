@@ -36,6 +36,7 @@ pub(super) fn waiting(state: &State, oneshots: Vec<WaitingOneShot>) -> Vec<Queue
             execution: None,
             queued_by: None,
             blockers: Vec::new(),
+            setup_hold: None,
             wait: None,
             job: None,
             command,

@@ -11280,6 +11280,10 @@
               }
             ]
           },
+          "setup_hold": {
+            "description": "Why the setup a waiting launch waits for does not run, with what starts\nit, for which `shoal queue start` refuses the launch.",
+            "type": "string"
+          },
           "space_id": {
             "allOf": [
               {
@@ -16786,7 +16790,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.29"
+    "version": "0.30"
   },
   "methods": [
     {

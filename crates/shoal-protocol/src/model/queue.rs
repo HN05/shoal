@@ -39,6 +39,10 @@ pub struct QueueEntry {
     /// names, issue URLs, `its setup` and `the hub's pool`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blockers: Vec<String>,
+    /// Why the setup a waiting launch waits for does not run, with what starts
+    /// it, for which `shoal queue start` refuses the launch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_hold: Option<String>,
     /// What a waiting entry waits for; none once it starts or fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait: Option<EntryWait>,

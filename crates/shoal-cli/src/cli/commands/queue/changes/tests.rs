@@ -24,6 +24,22 @@ fn a_start_that_runs_the_seed_build_first_says_its_work_stays_queued() {
 
 #[test]
 fn a_start_says_the_entry_starts() {
-    let text = started_text(&waiting(serde_json::json!({"reason": "max_jobs"})));
+    let entry = QueueEntry {
+        state: QueueState::Starting,
+        wait: None,
+        ..waiting(serde_json::json!({"reason": "max_jobs"}))
+    };
+    let text = started_text(&entry);
     assert!(text.starts_with("Starting rust from"), "{text}");
+}
+
+#[test]
+fn a_start_during_setup_says_the_entry_starts_once_that_ends() {
+    let entry = QueueEntry {
+        wait: Some(crate::model::EntryWait::Blocked),
+        blockers: vec!["its setup".into()],
+        ..waiting(serde_json::json!({"reason": "max_jobs"}))
+    };
+    let text = started_text(&entry);
+    assert!(text.contains("starts once its setup ends"), "{text}");
 }

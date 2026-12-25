@@ -38,9 +38,12 @@ shoal queue cancel s3
 
 These are alternatives. Starting now bypasses admission limits and can
 increase memory pressure. It cannot clear dependencies, skip preparation
-or restore over surviving processes. Use `--attach` on a terminal for a
-launch or restore. For pooled work use `--machine` to choose an eligible
-machine or let the hub choose. Pooled starts cannot attach this way.
+or restore over surviving processes. A launch whose workspace is still being
+set up starts as soon as that ends, and its worktree stops waiting for a
+[seed build](setup.md#new-workspaces). While that setup does not run, as after
+it failed, the start is refused with what runs it. Use `--attach` on a
+terminal for a launch or restore. For pooled work use `--machine` to choose an
+eligible machine or let the hub choose. Pooled starts cannot attach this way.
 
 A launch or CI job can move between a machine's queue and the hub's pool
 while the start is on its way, as when a machine gives a job back. The start

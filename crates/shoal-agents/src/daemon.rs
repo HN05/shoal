@@ -491,6 +491,13 @@ pub trait Repositories: Send + Sync {
 
     /// Every registered repository.
     fn list(&self) -> BoxFuture<'_, Result<Vec<Repository>>>;
+
+    /// Whether the new worktree of `space` waits for a seed build.
+    fn waits_for_seed_build(&self, space: &SpaceId) -> bool;
+
+    /// Have each new worktree that waits for a seed build check again
+    /// whether it still has to.
+    fn recheck_seed_waits(&self);
 }
 
 /// The settings of spaces and repositories, as their config layers
@@ -1113,6 +1120,10 @@ pub trait SetupRecords: Send + Sync {
 
     /// What the preparation of the workspace `id` waits for, while it waits.
     fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>>;
+
+    /// Whether a preparation of the workspace `id` runs, or goes on once this
+    /// daemon takes over one that a restart cut off.
+    fn preparation_runs(&self, state: &State, id: &SpaceId) -> Result<bool>;
 
     /// Record that the preparation of the workspace `id` waits for its
     /// agent, which stopped.

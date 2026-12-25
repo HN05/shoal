@@ -226,3 +226,41 @@ async fn an_attach_keeps_waiting_for_a_start_returned_without_a_disk_hold() -> R
     assert!(message.contains("the agent exited"), "{message}");
     Ok(())
 }
+
+#[tokio::test]
+async fn an_attach_to_a_launch_ends_its_wait_once_the_setup_before_it_fails() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
+    paths.prepare()?;
+    let launch = |hold: Option<&str>| -> Result<QueueEntry> {
+        Ok(serde_json::from_value(serde_json::json!({
+            "id": "launch", "kind": "launch", "name": "work", "agent": "claude",
+            "state": "queued", "created_at": 0, "position": 1,
+            "blockers": ["its setup"], "setup_hold": hold,
+        }))?)
+    };
+    let hold = "the setup of work failed; retry it with `shoal setup s7`";
+    let listed = [launch(None)?, launch(Some(hold))?];
+    let reads = std::sync::atomic::AtomicUsize::new(0);
+    let daemon = daemon(&paths, 2, move |method| match method {
+        Method::Operation(Operation::Queue(QueueMethod::ListQueue)) => {
+            let read = reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let entry = listed
+                .get(read)
+                .context("the attach read the queue again")?;
+            Ok((Body::QueueEntries(vec![entry.clone()]), false))
+        }
+        method => anyhow::bail!("unexpected request: {method:?}"),
+    })?;
+    let started = launch(None)?;
+    let result = guard(
+        "the launch's session",
+        crate::attach::entry_session(&paths, &started, None),
+    )
+    .await;
+    daemon.await??;
+    let message = result.map(drop).unwrap_err().to_string();
+    assert!(message.contains(hold), "{message}");
+    assert!(message.contains("remains queued"), "{message}");
+    Ok(())
+}

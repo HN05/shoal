@@ -279,6 +279,7 @@ impl Agents {
             if entry.state == QueueState::Queued {
                 let waits_for_update = waking.contains(&entry.id);
                 entry.wait = Some(self.listed_wait(entry, blockers, waits_for_update));
+                entry.setup_hold = self.listed_setup_hold(daemon, entry).await;
                 if let Some(estimate) = job_estimate(daemon, entry).await? {
                     entry.estimate = Some(estimate);
                 }

@@ -120,7 +120,8 @@ Check again against the new worktree's HEAD. A held worktree uses the best
 available snapshot immediately because its agent works elsewhere.
 
 A build can run for longer than the user will wait. When they ask to start
-an agent at once, take the best available snapshot. A slower first build is the cost they chose.
+an agent at once, take the best available snapshot even while its worktree
+already waits. A slower first build is the cost they chose.
 
 ### Seeds in an image
 

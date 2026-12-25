@@ -156,6 +156,21 @@ async fn a_grant_keeps_its_slot_and_waits_out_a_restore_started_during_setup() {
 }
 
 #[tokio::test]
+async fn a_grant_the_user_asked_for_starts_right_after_a_restore_started_during_setup() {
+    let fixture = Fixture::with_config(
+        "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false",
+    )
+    .await;
+    fixture.agents.host().lag_behind_starts();
+    let (workspace, launch) = granted(&fixture, true).await;
+    let (_, restore) = stopped::queued_restore(&fixture).await;
+    admit_at(&fixture, UnixTime::now() + Duration::from_secs(3600)).await;
+    assert_eq!(starts(&restore.id), 1);
+    release(&fixture, &workspace).await;
+    assert_eq!(starts(&launch.id), 1);
+}
+
+#[tokio::test]
 async fn a_claimed_heavy_chat_waits_out_a_restore_started_while_recording() {
     let fixture = Fixture::with_config(
         "[machine]\nmax_heavy_agents = 2\n[machine.overload.disk]\nenabled = false\n\
@@ -217,4 +232,27 @@ async fn a_start_the_pool_placed_here_was_asked_for_at_once_only_if_the_user_had
         assert!(entry.starts_at_once, "{launch:?}");
         assert_eq!(fixture.agents.asked_at_once(&workspace.id), asked);
     }
+}
+
+#[tokio::test]
+async fn a_start_of_a_launch_the_pool_placed_here_ends_its_seed_wait_and_starts_it() {
+    let fixture = Fixture::new().await;
+    limit_globally(&fixture, 1);
+    let (workspace, launch) = reserved(&fixture).await;
+    run_setup(&fixture, &workspace);
+    let awaiting_seed = &fixture.recorded.awaiting_seed;
+    awaiting_seed.lock().unwrap().insert(workspace.id.clone());
+
+    (fixture.agents)
+        .queue_start(&*fixture.daemon, launch.id.as_str(), false)
+        .await
+        .unwrap();
+
+    assert_eq!(listed(&fixture, &launch.id).await.blockers, ["its setup"]);
+    limit_globally(&fixture, 0);
+    release(&fixture, &workspace).await;
+    assert_eq!(
+        listed(&fixture, &launch.id).await.state,
+        QueueState::Starting
+    );
 }

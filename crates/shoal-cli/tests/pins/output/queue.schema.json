@@ -1420,6 +1420,12 @@
             }
           ]
         },
+        "setup_hold": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "space_id": {
           "anyOf": [
             {

@@ -888,6 +888,7 @@ pub fn entry(entry: Entry<'_>) -> Result<QueueEntry> {
         execution: core.execution().cloned(),
         queued_by: core.scope_space_id.clone(),
         blockers: Vec::new(),
+        setup_hold: None,
         wait: None,
         job: core.queued_job().map(Box::new),
         command: None,

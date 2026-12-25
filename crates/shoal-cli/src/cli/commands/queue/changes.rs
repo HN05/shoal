@@ -13,7 +13,7 @@ use crate::{
         ui,
     },
     model::{HeldBy, MachineEntry, QueueEntry},
-    state::QueueKind,
+    state::{QueueKind, QueueState},
 };
 use shoal_protocol::{
     hub::MachineSelector,
@@ -175,14 +175,18 @@ fn ensure_no_machine(starting: &Starting) -> Result<()> {
     Ok(())
 }
 
-/// What `shoal queue start` says of `entry`, which stays queued where it
-/// waits for its seed build, which the start runs instead.
+/// What `shoal queue start` says of `entry`, which stays queued while its
+/// workspace is set up, or where it waits for its seed build, which the
+/// start runs instead.
 fn started_text(entry: &QueueEntry) -> String {
     let name = &entry.name;
     match entry.held_by() {
         Some(HeldBy::SeedBuild) => format!(
             "{name} waits for its seed build, which starts now unless it runs already; {name} stays queued until the build publishes its snapshot"
         ),
+        _ if entry.state == QueueState::Queued => {
+            format!("{name} starts once its setup ends, whatever else is queued")
+        }
         _ => format!("Starting {name} from the agent queue"),
     }
 }

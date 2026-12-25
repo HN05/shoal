@@ -71,6 +71,7 @@
                 }
               },
               "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+              "setup_hold": "the setup of fix-login failed; retry it with `shoal setup s3`",
               "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
               "state": "queued",
               "wait": {

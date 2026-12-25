@@ -1013,6 +1013,30 @@ async fn a_launch_keeps_waiting_when_its_workspaces_post_setup_hook_fails() {
 }
 
 #[tokio::test]
+async fn a_launch_starts_after_a_retried_setup_only_while_that_runs() {
+    let (_temp, manager, child, entry) = launch_waiting_for_setup().await;
+    let start = async || {
+        let id = entry.id.as_str();
+        manager.agents.queue_start(&*manager, id, false).await
+    };
+    let retry = "retry it with `shoal setup";
+    let refused = start().await.unwrap_err().to_string();
+    assert!(refused.contains(retry), "{refused}");
+
+    let operation = retry_setup(&manager, &child).await;
+    let worker = crate::daemon::operations::fake::take(&operation);
+    assert_eq!(start().await.unwrap().state, QueueState::Queued);
+
+    let failed = Failure::HookFailed {
+        message: "hook failed".into(),
+    };
+    crate::daemon::test_daemon::fail_preparation(&manager, &operation, failed).await;
+    worker.exit(0);
+    let refused = start().await.unwrap_err().to_string();
+    assert!(refused.contains(retry), "{refused}");
+}
+
+#[tokio::test]
 async fn a_launch_left_waiting_for_setup_frees_the_slot_of_the_start_that_failed() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;

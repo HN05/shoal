@@ -161,6 +161,11 @@ impl Repositories {
         self.seeds.is_preparing(space)
     }
 
+    /// Such as once the user asks an agent to start at once.
+    pub fn recheck_seed_waits(&self) {
+        self.seeds.recheck_waits();
+    }
+
     /// The worktree then starts without the seed. Its removal would otherwise
     /// wait for the build.
     pub fn stop_seed_wait(&self, space: &SpaceId) {

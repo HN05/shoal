@@ -136,6 +136,10 @@ impl Seeds {
         let mut waits = self.waits.lock().expect("seed waits lock");
         waits.forget(repository_id);
         drop(waits);
+        self.recheck_waits();
+    }
+
+    pub(crate) fn recheck_waits(&self) {
         self.moved.0.send_replace(());
     }
 

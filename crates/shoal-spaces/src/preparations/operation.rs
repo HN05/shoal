@@ -101,6 +101,13 @@ pub(super) fn of_workspace(state: &State, workspace: &SpaceId) -> Result<Vec<Pre
         .collect()
 }
 
+/// Whether a preparation of `workspace` itself, not of a worktree it holds,
+/// runs or waits for the daemon to go on with it after a restart.
+pub fn under_way(state: &State, workspace: &SpaceId) -> Result<bool> {
+    let recorded = of_workspace(state, workspace)?;
+    Ok((recorded.iter()).any(|preparing| preparing.record.worktree.is_none()))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Asked<'a> {
     pub(super) steps: &'a StoredSteps,

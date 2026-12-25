@@ -417,7 +417,8 @@ the fewest files, then the newest. The daemon log names the commit it chose.
 While a seed build that brings the worktree's build inputs waits or runs, and
 no snapshot has them, the worktree waits for that build. An agent started with
 `--now` or `--focus` does not wait: its worktree takes the best snapshot there
-is, or none, and may build more itself.
+is, or none, and may build more itself. `shoal queue start` ends the wait of
+one that waits already.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of the newest snapshot in `.seed/snapshot`, which a new worktree without

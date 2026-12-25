@@ -76,6 +76,8 @@ async fn a_request_takes_over_the_preparation_a_restart_cut_off() {
     stepping.await.unwrap();
     let cut_off = recorded(&manager, &workspace);
     restart(&manager).await;
+    let under_way = super::super::under_way(&manager.store.state(), &workspace.id);
+    assert!(under_way.unwrap(), "the setup goes on");
     let again = prepare(&manager, &workspace, setup()).await.unwrap();
     assert_ne!(again, first);
     let resumed = recorded(&manager, &workspace);

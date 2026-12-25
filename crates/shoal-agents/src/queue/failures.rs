@@ -361,6 +361,7 @@ fn failed_entry(failed: &stored::StoredFailedLaunch) -> Result<QueueEntry> {
         execution: None,
         queued_by: failure.scope.clone(),
         blockers: Vec::new(),
+        setup_hold: None,
         wait: None,
         job: None,
         command: None,

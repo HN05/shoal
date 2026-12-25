@@ -112,8 +112,9 @@ impl Agents {
     /// Start the waiting entry `selector` names now, regardless of the
     /// limits, or for `here` mark the launch it names starting for the
     /// caller, which starts it in its own process. An entry already starting
-    /// is returned as it is, unless `here`. A launch that something still
-    /// blocks is refused.
+    /// is returned as it is, unless `here`. A launch that waits only for its
+    /// workspace's setup starts once that ends, unless `here`. One that
+    /// anything else blocks is refused.
     pub async fn queue_start(
         &self,
         daemon: &dyn Daemon,
@@ -136,6 +137,9 @@ impl Agents {
             "{} is not a launch, so only the agent queue starts it",
             entry.name
         );
+        if !here && let Some(workspace) = self.awaited_setup(&entry) {
+            return self.start_after_setup(daemon, entry, &workspace).await;
+        }
         self.start_waiting(daemon, entry, here).await
     }
 

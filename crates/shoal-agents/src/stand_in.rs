@@ -125,6 +125,10 @@ pub(crate) struct State {
     pub(crate) settled: Mutex<Vec<SpaceId>>,
     /// The spaces a recorded move takes.
     pub(crate) moving: Mutex<HashSet<SpaceId>>,
+    /// The spaces whose new worktrees wait for a seed build.
+    pub(crate) awaiting_seed: Mutex<HashSet<SpaceId>>,
+    /// The workspaces a preparation runs in.
+    pub(crate) preparing: Mutex<HashSet<SpaceId>>,
     /// The spaces a removal holds.
     pub(crate) removing: Mutex<HashSet<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,

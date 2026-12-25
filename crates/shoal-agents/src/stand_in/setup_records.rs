@@ -5,7 +5,7 @@ use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::PreparationWait;
-use shoal_store::{Read, Write};
+use shoal_store::{Read, State, Write};
 
 use super::Recorded;
 use crate::daemon::SetupRecords;
@@ -21,6 +21,10 @@ impl SetupRecords for Recorded {
 
     fn note_preparation_stopped(&self, _: &Write<'_>, _: &SpaceId) -> Result<()> {
         Ok(())
+    }
+
+    fn preparation_runs(&self, _: &State, id: &SpaceId) -> Result<bool> {
+        Ok(self.preparing.lock().unwrap().contains(id))
     }
 
     fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>> {

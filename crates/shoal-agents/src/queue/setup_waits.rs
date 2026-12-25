@@ -1,10 +1,11 @@
 //! The launches waiting for the setup of a workspace.
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::{State, Write};
 use std::collections::HashSet;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use shoal_store::agent_queue::EntryState;
 
 use super::blockers;
@@ -15,7 +16,7 @@ use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
 use crate::daemon::{Daemon, Records};
 use crate::log;
-use crate::model::QueueEntry;
+use crate::model::{PreparationHold, QueueEntry};
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::state::WorkspaceState;
@@ -55,7 +56,8 @@ impl Agents {
                 .write(move |db| lapse_at_once(db, &workspace))
                 .await;
         }
-        if won_start(&self.store.state(), &*self.records, workspace).is_some() {
+        let won = won_start(&self.store.state(), &*self.records, workspace).is_some();
+        if won && !self.asked_at_once(workspace) {
             if let Err(error) = self.admit_waiting(daemon, None).await {
                 log!("admission after setup in {workspace} failed: {error:#}");
             }
@@ -96,6 +98,84 @@ impl Agents {
             log!("returned {entry} to the agent queue to wait for the setup of {workspace}");
         }
         Ok(())
+    }
+
+    /// The workspace whose setup is all that the waiting launch `entry`
+    /// waits for.
+    pub(super) fn awaited_setup(&self, entry: &QueueEntry) -> Option<SpaceId> {
+        let state = self.store.state();
+        let workspace = entry.space()?;
+        let only_setup = blockers::records::blocked(&state, &entry.id)
+            && !blockers::records::held(&state, &entry.id)
+            && !self.launch_blocked(&state, workspace);
+        only_setup.then(|| workspace.clone())
+    }
+
+    /// Why the setup that a launch in `workspace` waits for does not run, with
+    /// what starts it; none while one runs, or once it let its launches go.
+    pub(super) async fn setup_hold(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceId,
+    ) -> Result<Option<String>> {
+        let selector = SpaceSelector::id(workspace);
+        let workspace = daemon.spaces().workspace(&selector).await?;
+        // Read at once: a preparation lets the launches go before it ends.
+        let state = self.store.state();
+        if !blockers::records::setup_awaited(&state, &workspace.id) {
+            return Ok(None);
+        }
+        let runs = (self.records.setups()).preparation_runs(&state, &workspace.id)?;
+        // A failed post-setup hook leaves its workspace ready.
+        let hold = (workspace.preparation_hold(runs))
+            .or_else(|| (!runs).then_some(PreparationHold::Failed));
+        Ok(hold.map(|hold| hold.refusal(&workspace.name, workspace.number)))
+    }
+
+    /// [`Self::setup_hold`] of the setup the waiting `entry` waits for, as far
+    /// as its workspace, which a removal may take meanwhile, still tells.
+    pub(super) async fn listed_setup_hold(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+    ) -> Option<String> {
+        let workspace = entry.space().filter(|workspace| {
+            entry.kind == QueueKind::Launch
+                && blockers::records::setup_awaited(&self.store.state(), workspace)
+        })?;
+        match self.setup_hold(daemon, workspace).await {
+            Ok(hold) => hold,
+            Err(error) => {
+                log!("the setup {} waits for was not read: {error:#}", entry.id);
+                None
+            }
+        }
+    }
+
+    /// Have the waiting launch `entry` start once the setup of `workspace`
+    /// ends, regardless of the limits, and that setup wait for no seed build.
+    /// Refuses one whose setup needs the user first. Requires the queue gate.
+    pub(super) async fn start_after_setup(
+        &self,
+        daemon: &dyn Daemon,
+        entry: QueueEntry,
+        workspace: &SpaceId,
+    ) -> Result<QueueEntry> {
+        if let Some(hold) = self.setup_hold(daemon, workspace).await? {
+            bail!(hold);
+        }
+        let id = entry.id.clone();
+        let marked = (self.store)
+            .write(move |tx| {
+                record::update(tx, &id, |entry| {
+                    entry.starts_at_once = true;
+                    entry.asked_at_once = true;
+                })
+            })
+            .await?;
+        ensure!(marked, "{} is no longer waiting", entry.name);
+        daemon.repositories().recheck_seed_waits();
+        Ok(entry)
     }
 
     /// Whether a caller asked for a launch waiting for the setup of

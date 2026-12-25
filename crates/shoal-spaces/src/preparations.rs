@@ -8,7 +8,7 @@ pub(crate) mod record;
 mod resume;
 mod steps;
 
-pub use operation::assign;
+pub use operation::{assign, under_way};
 pub use record::PreparationRecord;
 
 #[cfg(test)]
