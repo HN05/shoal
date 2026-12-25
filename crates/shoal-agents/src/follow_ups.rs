@@ -46,9 +46,9 @@ pub(crate) enum Call {
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
     calls: Vec<Call>,
-    local_at: Option<usize>,
+    coalesced_at: Option<usize>,
     wakes: Wakes,
-    queue: bool,
+    wakes_queue: bool,
     answers: Vec<(OperationId, Answer)>,
     user_alerted: bool,
 }
@@ -90,7 +90,7 @@ impl FollowUps {
 
     pub fn wake(wake: Wake) -> Self {
         Self {
-            local_at: Some(0),
+            coalesced_at: Some(0),
             wakes: wake.into(),
             ..Self::default()
         }
@@ -101,7 +101,7 @@ impl FollowUps {
             return Self::default();
         }
         Self {
-            local_at: Some(0),
+            coalesced_at: Some(0),
             wakes: alerted.wakes,
             user_alerted: alerted.user,
             ..Self::default()
@@ -110,15 +110,15 @@ impl FollowUps {
 
     pub fn wake_queue() -> Self {
         Self {
-            local_at: Some(0),
-            queue: true,
+            coalesced_at: Some(0),
+            wakes_queue: true,
             ..Self::default()
         }
     }
 
     pub fn answer(generation: OperationId, answer: Answer) -> Self {
         Self {
-            local_at: Some(0),
+            coalesced_at: Some(0),
             answers: vec![(generation, answer)],
             ..Self::default()
         }
@@ -132,20 +132,20 @@ impl FollowUps {
     }
 
     pub fn and(self, later: Self) -> Self {
-        let local_at = self
-            .local_at
-            .or_else(|| later.local_at.map(|index| self.calls.len() + index));
+        let coalesced_at = self
+            .coalesced_at
+            .or_else(|| later.coalesced_at.map(|index| self.calls.len() + index));
         let mut calls = self.calls;
         calls.extend(later.calls);
         let mut answers = self.answers;
         answers.extend(later.answers);
         Self {
             wakes: self.wakes | later.wakes,
-            queue: self.queue || later.queue,
+            wakes_queue: self.wakes_queue || later.wakes_queue,
             user_alerted: self.user_alerted || later.user_alerted,
             answers,
             calls,
-            local_at,
+            coalesced_at,
         }
     }
 }
@@ -153,14 +153,17 @@ impl FollowUps {
 impl Agents {
     pub async fn follow_up(&self, daemon: &dyn crate::daemon::Daemon, follow_ups: FollowUps) {
         let mut calls = follow_ups.calls.into_iter();
-        for call in calls.by_ref().take(follow_ups.local_at.unwrap_or_default()) {
+        for call in calls
+            .by_ref()
+            .take(follow_ups.coalesced_at.unwrap_or_default())
+        {
             self.dispatch_call(daemon, call).await;
         }
         self.signals.wake(follow_ups.wakes);
         if follow_ups.user_alerted {
             self.notifications.recorded();
         }
-        if follow_ups.queue {
+        if follow_ups.wakes_queue {
             self.agent_queue.wake();
         }
         for (generation, answer) in &follow_ups.answers {
