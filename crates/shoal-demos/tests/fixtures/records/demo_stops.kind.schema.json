@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "ExecutionId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "workspace_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "execution_id",
+    "workspace_id"
+  ],
+  "title": "DueStop",
+  "type": "object"
+}

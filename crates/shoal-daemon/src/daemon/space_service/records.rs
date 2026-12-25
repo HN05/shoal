@@ -24,9 +24,9 @@ use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::{BlockerKind, ExecutionState};
 use shoal_spaces::daemon::{
-    AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, Dropped, ExecutionRecords,
-    JobRecords, LeaseRecords, LinkRecords, NumberRecords, PoolRecords, QueueRecords,
-    RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
+    AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, DemoRecords, Dropped,
+    ExecutionRecords, JobRecords, LeaseRecords, LinkRecords, NumberRecords, PoolRecords,
+    QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
 };
 use shoal_spaces::moves::{SpaceWait, WaitedFor};
 use shoal_store::among::Among;
@@ -134,6 +134,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn pool(&self) -> &dyn PoolRecords {
+        self
+    }
+
+    fn demos(&self) -> &dyn DemoRecords {
         self
     }
 
@@ -367,6 +371,12 @@ impl SavedRecords for SpaceRecords {
     fn finish_agents(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps> {
         let finished = shoal_agents::queue::cancelled_restores::finish_work(tx, id)?;
         Ok(ForeignFollowUps::new(finished))
+    }
+}
+
+impl DemoRecords for SpaceRecords {
+    fn plan_stops(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps> {
+        Ok(ForeignFollowUps::new(shoal_demos::stops::plan(tx, id)?))
     }
 }
 

@@ -353,6 +353,20 @@ async fn a_stop_fails_a_start_still_placing_and_refuses_its_wrapper() {
     assert!(registered.is_err());
 }
 
+#[tokio::test]
+async fn a_planned_stop_fails_a_start_still_placing_and_refuses_its_wrapper() {
+    let (fixture, workspace) = configured().await;
+    let mut answer = spawn(&fixture, &workspace, root(), start("launch"));
+    let placement = placed(&fixture, &mut answer).await;
+    let id = workspace.id.clone();
+    let planned = (fixture.demos.store).write(move |tx| crate::stops::plan(tx, &id));
+    drop(planned.await.unwrap());
+    let error = failed(answer.await.unwrap());
+    assert!(error.contains("stopped before it ran"), "{error}");
+    let registered = record_launch(&fixture, &workspace, placement.demo).await;
+    assert!(registered.is_err());
+}
+
 async fn record_launch(fixture: &Fixture, workspace: &Workspace, demo: Unplaced) -> Result<()> {
     let origin = shoal_terminal::sessions::Origin::created(
         shoal_terminal::sessions::HostName::Zmx,

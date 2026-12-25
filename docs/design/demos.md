@@ -38,13 +38,32 @@ change notifications so no pending work depends on a particular connection.
 
 `crates/shoal-demos/specs/starts.qnt` models the starts of one demo name in
 one workspace: each start's request, its worker and its demo's wrapper,
-through stops, a removal, the end of the agent that leased the simulator, and
-daemon restarts. Its invariants say that at most one demo of a name is
-recorded and runs its command, that at most one start claims the name, that
-a stopped demo never runs again, that a failed start never runs its demo,
-and that a demo runs only while it holds its preset's simulator lease. It
-assumes that a worker places its wrapper within the hour that a start
-which ran or failed stays.
+through stops, a completion's stops due across restarts, a removal, the end
+of the agent that leased the simulator, and daemon restarts. Its invariants
+say that at most one demo of a name is recorded and runs its command, that at
+most one start claims the name, that a stopped demo never runs again, that a
+failed start never runs its demo, that a demo runs only while it holds its
+preset's simulator lease, and that a due stop names only a recorded demo. It
+assumes that a worker places its wrapper within the hour that a start which
+ran or failed stays.
+
+## Stopping for completion
+
+`shoal done` records the stops of the workspace's demos in the completion's
+transaction, so a crash after the commit neither loses them nor lets them
+reach a demo that started later. Each stop names one demo's execution. The
+same transaction fails each start still placing without a registered demo,
+as `shoal demo stop` does.
+
+After the commit, each stop takes the path of `shoal demo stop`: it asks a
+connected wrapper to stop and stops an away one only once its processes'
+identity is proven. A stop ends in its own write once it has run, whatever
+its outcome, and the daemon's start runs the stops that had not ended. A
+demo whose execution ended takes its stop with it, so a restart never
+rediscovers what to stop and spares a later demo of the same name. A stop
+that ran but whose end a crash lost runs again, which a stopping or ended
+demo tolerates. A failed stop fails `done`, or after a restart reaches the
+daemon log, and is not retried.
 
 ## Running and closing
 

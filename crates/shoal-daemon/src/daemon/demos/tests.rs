@@ -258,6 +258,51 @@ async fn completion_stops_the_workspaces_demos_unless_it_keeps_them() {
     assert!(*web.stop.borrow_and_update());
 }
 
+/// A completion that fails or that a repeat refuses records no stop, so
+/// no restart stops the demo later.
+#[tokio::test]
+async fn a_refused_or_failed_completion_leaves_the_demos_running() {
+    use shoal_store::test_support::refusals::{self, Changes, Refusal};
+    let (temp, manager) = manager().await;
+    let (first, _) = workspaces(&manager, temp.path()).await;
+    let mut web = manager
+        .agents
+        .begin_execution_running(
+            &*manager,
+            first.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            Some(launch("web")),
+        )
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&first.id);
+    let refusal = Refusal::of(&["alerts"], "disk full").only(Changes::Puts);
+    refusal.impose_in(&manager.store).await.unwrap();
+    let failed = (manager.spaces)
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+        .await;
+    refusals::lift_in(&manager.store).await.unwrap();
+    assert!(failed.is_err());
+    let kept = Done {
+        keep_demos: true,
+        ..Done::default()
+    };
+    (manager.spaces)
+        .mark_space_done(&*manager, &selector, kept, &Attacher::User)
+        .await
+        .unwrap();
+
+    let repeated = (manager.spaces)
+        .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
+        .await;
+    let error = format!("{:#}", repeated.unwrap_err());
+    assert!(error.contains("already marked done"), "{error}");
+    manager.demos.resume_stops(&*manager).await;
+    assert!(!*web.stop.borrow_and_update());
+}
+
 #[tokio::test]
 async fn workspace_processes_operate_and_stop_only_their_own_demos() {
     let (temp, manager) = manager().await;
@@ -605,3 +650,75 @@ async fn demos_journal_their_first_run_and_their_end() {
 }
 
 mod viewers;
+
+/// A daemon that crashes right after `shoal done` commits, before its demo
+/// stops run, stops at its restart the demos that ran at the completion,
+/// even one whose wrapper is away. A demo that ended meanwhile is not
+/// stopped, nor the later demo of its name.
+#[tokio::test]
+async fn a_restart_after_done_commits_stops_only_the_demos_done_recorded() {
+    use crate::daemon::test_support::overload::restart;
+    let (temp, manager) = manager().await;
+    let (first, _) = workspaces(&manager, temp.path()).await;
+    let selector = SpaceSelector::id(&first.id);
+    let mut away = crate::daemon::test_support::ProcessGroup::spawn(
+        std::process::Command::new("sleep").arg("600"),
+    );
+    let wrapper = crate::process::identity::capture(away.id()).unwrap();
+    let web = manager
+        .agents
+        .begin_execution_running(
+            &*manager,
+            first.id.as_str(),
+            wrapper,
+            ExecutionKind::Command,
+            Caller::root(),
+            Some(launch("web")),
+        )
+        .await
+        .unwrap();
+    let web_id = web.plan.id.clone();
+    drop(web);
+    manager.agents.detach_execution(&*manager, &web_id).await;
+    let ended = manager
+        .agents
+        .begin_execution_running(
+            &*manager,
+            first.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            Some(launch("tui")),
+        )
+        .await
+        .unwrap();
+
+    let committed = manager.spaces.commit_done_for_test(&*manager, &selector);
+    drop(committed.await.unwrap());
+    (manager.agents)
+        .forget_execution(&*manager, &ended.plan.id)
+        .await
+        .unwrap();
+    let later = manager
+        .agents
+        .begin_execution_running(
+            &*manager,
+            first.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+            Some(launch("tui")),
+        )
+        .await
+        .unwrap();
+    let reopened = restart(&manager).await;
+    reopened.demos.resume_stops(&*reopened).await;
+
+    let running = reopened.demos.list(&*reopened, Some(&selector)).await;
+    let running: Vec<_> = (running.unwrap().into_iter())
+        .map(|demo| demo.execution_id)
+        .collect();
+    assert_eq!(running, std::slice::from_ref(&later.plan.id));
+    assert!(away.wait().is_ok_and(|status| !status.success()));
+    reopened.store.shutdown().await;
+}

@@ -46,10 +46,13 @@ admission holds the [queue's gate](queue.md#limits), so no restore it cancels
 starts meanwhile. An integration that `shoal absorb` records changes only the
 completion.
 
-Persist completion before stopping demos under the same item claim that
-excludes cleanup. If a demo survives, retry the stop directly. The assignment
-is still complete. Keep [result files](coordination.md#retention) available
-after removal.
+Unless `--keep-demos` applies, the completion's transaction also records a
+[stop of each demo](demos.md#stopping-for-completion) the workspace runs and
+fails its starts that run no demo yet. The stops run after the commit, under
+the same item claim that excludes cleanup, and a restart runs those that had
+not ended. If a demo survives, `done` fails with the advice to run
+`shoal demo stop`. The assignment is still complete, and the hook still runs.
+Keep [result files](coordination.md#retention) available after removal.
 
 ### The completion hook
 

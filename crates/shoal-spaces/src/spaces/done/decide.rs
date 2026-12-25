@@ -61,10 +61,12 @@ pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Comple
 
 /// What a mark that changed something, or reruns the hook, records with
 /// its completion besides the follow-ups after the commit: the notice to
-/// the coordinator and the end of what the space's agents left.
+/// the coordinator, the end of what the space's agents left and, unless it
+/// keeps them, the stops of its demos.
 #[derive(Debug, PartialEq)]
 pub(super) struct Marked {
     pub notice: Notice,
+    pub stops_demos: bool,
     pub follow_ups: FollowUps,
 }
 
@@ -84,10 +86,6 @@ pub(super) fn done(
         "the space is already marked done at this HEAD"
     );
     let id = &space.id;
-    let demos = match request.keep_demos {
-        true => FollowUps::default(),
-        false => FollowUps::call(FollowUp::StopDemos(id.clone())),
-    };
     let notice = Notice {
         name: space.name.clone(),
         id: id.clone(),
@@ -98,8 +96,12 @@ pub(super) fn done(
             &recorded.closed,
         ),
     };
-    let follow_ups = (demos.and(recorded.follow_ups)).then(FollowUp::EndHandedRuns(id.clone()));
-    Ok(Marked { notice, follow_ups })
+    let follow_ups = (recorded.follow_ups).then(FollowUp::EndHandedRuns(id.clone()));
+    Ok(Marked {
+        notice,
+        stops_demos: !request.keep_demos,
+        follow_ups,
+    })
 }
 
 pub(super) fn undone(

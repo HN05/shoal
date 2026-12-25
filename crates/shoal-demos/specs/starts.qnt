@@ -1,5 +1,5 @@
 // The actions model `starts.rs`, `starts/decide.rs`, `starts/driver.rs`,
-// `starts/records.rs`, `records.rs` and `running.rs` in
+// `starts/records.rs`, `records.rs`, `running.rs` and `stops.rs` in
 // `crates/shoal-demos/src`, and the worker and wrapper of `shoal-workers`.
 module starts {
   pure val LAUNCHES = Set("a", "b")
@@ -30,6 +30,8 @@ module starts {
     hasRun: bool,
     connected: bool,
     stopAsked: bool,
+    // Models a `DueStop`, which `shoal done` records.
+    stopDue: bool,
   }
 
   var launches: str -> Launch
@@ -44,6 +46,7 @@ module starts {
   pure val idle: Launch = {
     request: Idle, answer: NoAnswer, start: NoStart, placeDue: false, worker: NoWorker,
     wrapper: NoWrapper, recorded: false, hasRun: false, connected: false, stopAsked: false,
+    stopDue: false,
   }
 
   action init = all {
@@ -66,11 +69,13 @@ module starts {
   pure def alive(w: Wrapper): bool =
     w == Registering or w == Registered or w == Runs or w == BetweenRuns or w == Stopping
 
-  // Models `forget_execution`, `execution_ending`.
+  // Models `forget_execution`, `execution_ending`. A due stop goes with its
+  // demo's record.
   pure def forgotten(d: Launch): Launch = {
     ...d,
     recorded: false,
     connected: false,
+    stopDue: false,
     wrapper: if (alive(d.wrapper)) Ended else d.wrapper,
     start: if (d.start == Placing and not(d.hasRun)) Failed else d.start,
   }
@@ -361,6 +366,37 @@ module starts {
     ranWithoutLease' = ranWithoutLease,
   }
 
+  // Models `stops::plan`, in the transaction of `shoal done`.
+  action planStops: bool = all {
+    not(removed),
+    LAUNCHES.exists(m => launch(m).recorded or launch(m).start == Placing),
+    launches' = LAUNCHES.mapBy(m =>
+      if (launch(m).recorded) { ...launch(m), stopDue: true }
+      else if (launch(m).start == Placing) { ...launch(m), start: Failed }
+      else launch(m)),
+    lease' = lease,
+    removed' = removed,
+    restarts' = restarts,
+    stopped' = stopped.union(LAUNCHES.filter(m => not(launch(m).recorded) and launch(m).start == Placing)),
+    ranAfterStop' = ranAfterStop,
+    ranAfterFailing' = ranAfterFailing,
+    ranWithoutLease' = ranWithoutLease,
+  }
+
+  // Models `Demos::run_stop`, after the commit or in `resume_stops` after a
+  // restart.
+  action runDueStop(l: str): bool = all {
+    launch(l).stopDue,
+    launches' = launches.set(l, { ...askedToStop(launch(l)), stopDue: false }),
+    lease' = if (launch(l).connected) lease else released(lease, l),
+    removed' = removed,
+    restarts' = restarts,
+    stopped' = stopped.union(Set(l)),
+    ranAfterStop' = ranAfterStop,
+    ranAfterFailing' = ranAfterFailing,
+    ranWithoutLease' = ranWithoutLease,
+  }
+
   action agentEnds = all {
     lease == AgentHolds,
     lease' = Free,
@@ -396,6 +432,8 @@ module starts {
       answer(l),
       stopDemos(false),
       stopDemos(true),
+      planStops,
+      runDueStop(l),
       daemonRestarts,
       agentEnds,
     }
@@ -414,8 +452,12 @@ module starts {
 
   val runsWithItsLease = not(ranWithoutLease)
 
+  // A due stop names a recorded demo, so it never reaches a later demo of
+  // the name.
+  val dueStopsAreRecorded = LAUNCHES.forall(l => launch(l).stopDue implies launch(l).recorded)
+
   val invariants = oneDemo and oneClaim and stoppedStaysStopped and failedStaysUnrun and answeredRan
-    and runsWithItsLease
+    and runsWithItsLease and dueStopsAreRecorded
 
   action placed(l: str): bool = ask(l)
     .then(replaced(l))
@@ -478,6 +520,41 @@ module starts {
       .then(register("a"))
       .then(answer("a"))
       .expect(launch("a").wrapper == Refused and launch("a").answer == AnsweredFailed and invariants)
+
+  run aDueStopRunsAfterARestartTest =
+    init
+      .then(placed("a"))
+      .then(register("a"))
+      .then(giveLease("a"))
+      .then(runCommand("a"))
+      .then(planStops)
+      .then(daemonRestarts)
+      .then(runDueStop("a"))
+      .expect(not(launch("a").recorded) and not(launch("a").stopDue) and invariants)
+
+  run aDueStopSparesTheLaterDemoOfItsNameTest =
+    init
+      .then(placed("a"))
+      .then(register("a"))
+      .then(giveLease("a"))
+      .then(runCommand("a"))
+      .then(planStops)
+      .then(daemonRestarts)
+      .then(wrapperDies("a"))
+      .then(forgetLost("a"))
+      .then(placed("b"))
+      .then(register("b"))
+      .then(giveLease("b"))
+      .then(runCommand("b"))
+      .expect(not(LAUNCHES.exists(m => launch(m).stopDue)) and launch("b").wrapper == Runs
+        and not(launch("b").stopAsked) and invariants)
+
+  run aPlannedStopFailsAStartStillPlacingTest =
+    init
+      .then(placed("a"))
+      .then(planStops)
+      .then(register("a"))
+      .expect(launch("a").wrapper == Refused and launch("a").start == Failed and invariants)
 
   run aRecordedDemoKeepsItsStartFromTimingOutTest =
     init

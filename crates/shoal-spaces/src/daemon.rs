@@ -1083,11 +1083,8 @@ pub trait Usage: Send + Sync {
 
 #[interface]
 pub trait Demos: Send + Sync {
-    fn stop_demos<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        name: Option<String>,
-    ) -> BoxFuture<'a, Result<()>>;
+    /// Run the stops that [`DemoRecords::plan_stops`] recorded.
+    fn run_stops(&self, planned: ForeignFollowUps) -> BoxFuture<'_, Result<()>>;
 }
 
 #[interface]
@@ -1140,6 +1137,7 @@ pub trait Records: Send + Sync {
     fn jobs(&self) -> &dyn JobRecords;
     fn numbers(&self) -> &dyn NumberRecords;
     fn pool(&self) -> &dyn PoolRecords;
+    fn demos(&self) -> &dyn DemoRecords;
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records;
 }
 
@@ -1317,6 +1315,13 @@ pub trait JobRecords: Send + Sync {
 #[interface]
 pub trait NumberRecords: Send + Sync {
     fn next_space_number(&self, tx: &Write<'_>, id: &SpaceId) -> Result<Option<SpaceNumber>>;
+}
+
+#[interface]
+pub trait DemoRecords: Send + Sync {
+    /// Record a stop of each demo of the workspace `id`, and fail its starts
+    /// that run no demo yet.
+    fn plan_stops(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps>;
 }
 
 #[interface]

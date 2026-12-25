@@ -20,6 +20,7 @@ use shoal_protocol::demos::{Launch, Running, Start as Asked, Unplaced};
 use shoal_protocol::model::Space;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::Write;
 
 use crate::{
     Demos,
@@ -311,18 +312,7 @@ impl Demos {
     /// start ended is refused, and one recorded before is among those demos.
     pub(crate) async fn fail_stopped_starts(&self, reach: Reach) -> Result<()> {
         (self.store)
-            .write(move |tx| {
-                let state = tx.state();
-                let demos = crate::records::list(&state, reach.workspace.as_ref());
-                let now = UnixTime::now();
-                for start in records::claiming(&state) {
-                    if decide::stops_start(&start, &demos, &reach) {
-                        let error = Failure::Stopped.message(&start.name, "");
-                        records::fail(tx, &start.launch, Step::Placing, error, now)?;
-                    }
-                }
-                Ok(())
-            })
+            .write(move |tx| fail_stopped(tx, &reach, UnixTime::now()))
             .await
     }
 
@@ -348,6 +338,20 @@ impl Demos {
             .await?;
         Ok(demos.into_iter().find(|demo| demo.launch.id == launch))
     }
+}
+
+/// Fail the starts within `reach` that a stop of its demos leaves without
+/// a demo, which would otherwise run once the stop is over.
+pub(crate) fn fail_stopped(tx: &Write<'_>, reach: &Reach, now: UnixTime) -> Result<()> {
+    let state = tx.state();
+    let demos = crate::records::list(&state, reach.workspace.as_ref());
+    for start in records::claiming(&state) {
+        if decide::stops_start(&start, &demos, reach) {
+            let error = Failure::Stopped.message(&start.name, "");
+            records::fail(tx, &start.launch, Step::Placing, error, now)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

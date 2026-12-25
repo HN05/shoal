@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::space_names::SpaceName;
 
 use crate::{Spaces, approvals::Released, daemon::Daemon, notifications::AlertKind};
 
@@ -17,7 +17,8 @@ pub struct FollowUps {
 
 #[derive(Debug, PartialEq)]
 pub enum FollowUp {
-    StopDemos(SpaceId),
+    /// The stops of demos that the change recorded.
+    StopDemos(ForeignFollowUps),
     Coordination(shoal_coordination::follow_ups::FollowUps),
     PublishProgress(SpaceId),
     WriteSections,
@@ -126,9 +127,8 @@ impl Spaces {
 
     async fn call(&self, daemon: &dyn Daemon, call: FollowUp) -> Result<FollowUps> {
         match call {
-            FollowUp::StopDemos(id) => {
-                let selector = SpaceSelector::id(&id);
-                let stopped = daemon.demos().stop_demos(&selector, None).await;
+            FollowUp::StopDemos(planned) => {
+                let stopped = daemon.demos().run_stops(planned).await;
                 stopped.context("its demos did not stop; `shoal demo stop` stops them")?;
             }
             FollowUp::Coordination(follow_ups) => {

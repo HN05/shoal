@@ -391,6 +391,12 @@ pub async fn run(
     spawn_supervised(
         &mut background,
         &manager,
+        "interrupted demo stops",
+        |manager| async move { manager.demos.resume_stops(&*manager).await },
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
         "interrupted restarts",
         |manager| async move {
             (manager.agents)

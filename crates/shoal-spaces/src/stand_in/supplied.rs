@@ -38,6 +38,7 @@ pub(crate) struct Supplied {
     pub(crate) gate: Box<dyn Gate>,
     pub(crate) leases: Box<dyn Leases>,
     pub(crate) demos: Box<dyn Demos>,
+    pub(crate) demo_records: Box<dyn DemoRecords>,
     pub(crate) usage: Box<dyn Usage>,
     pub(crate) link_records: Box<dyn LinkRecords>,
     pub(crate) turn_records: Box<dyn TurnRecords>,
@@ -106,6 +107,7 @@ impl Supplied {
             gate: Box::new(Absent),
             leases: Box::new(Absent),
             demos: Box::new(Absent),
+            demo_records: Box::new(Absent),
             usage: Box::new(usage::Unrecorded),
             link_records: Box::new(Absent),
             turn_records: Box::new(recorded.clone()),
@@ -159,6 +161,7 @@ impl Supplied {
         self.reviews = Box::new(reviews::Unreviewed);
         self.leases = Box::new(leases::Unheld);
         self.demos = Box::new(demos::Unrun);
+        self.demo_records = Box::new(demos::Unrun);
         self.link_records = Box::new(link_records::NothingLinked);
         self.lease_records = Box::new(lease_records::Unleased);
         self.job_records = Box::new(job_records::Unclaimed);
@@ -284,6 +287,10 @@ impl Records for Supplied {
 
     fn pool(&self) -> &dyn PoolRecords {
         &*self.pool_records
+    }
+
+    fn demos(&self) -> &dyn DemoRecords {
+        &*self.demo_records
     }
 
     fn coordination(&self) -> &dyn shoal_coordination::daemon::Records {

@@ -15,6 +15,7 @@ mod running;
 #[cfg(test)]
 mod stand_in;
 mod starts;
+pub mod stops;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod viewers;

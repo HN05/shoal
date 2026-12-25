@@ -78,7 +78,7 @@ impl Spaces {
     ) -> Result<Completion> {
         done.check()?;
         // Serialize cleanup choices with the PR and completion sweeps, until
-        // the hook has run.
+        // the demos' stops and the hook have run.
         let (space, _claim) = self.claim_space_items(selector).await?;
         let head = self
             .completion_head(daemon, &space, done.integrated)
@@ -213,7 +213,8 @@ impl Spaces {
     /// Decides inside the transaction, so a refused repeat leaves nothing.
     /// The transaction runs while no one holds the queue gate, so no
     /// admission starts a restore the completion cancels. `alerting` records
-    /// the notice.
+    /// the notice. The demo stops it records name the demos that run now,
+    /// and run again after a restart until each has run.
     async fn persist_completion(
         &self,
         space: &Space,
@@ -238,9 +239,16 @@ impl Spaces {
                 )?;
                 let recorded = apply_completion(tx, records.as_ref(), &space.id, &completion, now);
                 let marked = decide::done(&space, &completion, recorded?, request)?;
+                let stopping = match marked.stops_demos {
+                    true => {
+                        let planned = records.demos().plan_stops(tx, &space.id)?;
+                        FollowUps::call(FollowUp::StopDemos(planned))
+                    }
+                    false => FollowUps::default(),
+                };
                 let finished = records.saved().finish_agents(tx, &space.id)?;
                 let notified = alerting.notify(tx, notice_alert(marked.notice))?;
-                Ok((marked.follow_ups)
+                Ok((stopping.and(marked.follow_ups))
                     .then(FollowUp::Agents(finished))
                     .and(notified))
             })

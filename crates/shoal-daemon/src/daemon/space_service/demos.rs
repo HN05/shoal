@@ -1,16 +1,16 @@
 //! The demos the spaces' workspaces run.
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 
 use crate::daemon::Manager;
 
 impl shoal_spaces::daemon::Demos for Manager {
-    fn stop_demos<'a>(
-        &'a self,
-        selector: &'a SpaceSelector,
-        name: Option<String>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.demos.stop(self, selector, name))
+    fn run_stops(&self, planned: ForeignFollowUps) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            let planned = (planned.into_inner::<shoal_demos::stops::Planned>())
+                .map_err(|other| anyhow!("the demos cannot run {other:?}"))?;
+            self.demos.run_stops(self, planned).await
+        })
     }
 }

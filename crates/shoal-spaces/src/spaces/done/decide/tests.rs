@@ -44,10 +44,9 @@ fn decided(recorded: Recorded, request: Request) -> FollowUps {
 
 #[test]
 fn done_stops_the_demos() {
-    let follow_ups = decided(replaced(), STOPS_DEMOS);
+    let marked = done(&space(), &finished(), replaced(), STOPS_DEMOS).unwrap();
 
-    let stop = FollowUp::StopDemos(space().id);
-    assert!(follow_ups.calls().contains(&stop), "{follow_ups:#?}");
+    assert!(marked.stops_demos);
 }
 
 #[test]
@@ -57,10 +56,9 @@ fn done_that_keeps_demos_leaves_them_running() {
         ..STOPS_DEMOS
     };
 
-    let follow_ups = decided(replaced(), request);
+    let marked = done(&space(), &finished(), replaced(), request).unwrap();
 
-    let stop = FollowUp::StopDemos(space().id);
-    assert!(!follow_ups.calls().contains(&stop), "{follow_ups:#?}");
+    assert!(!marked.stops_demos);
 }
 
 #[test]
