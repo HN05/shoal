@@ -1,6 +1,3 @@
-//! The service over stand-ins for the rest of the daemon, which the agents'
-//! tests build. Each interface is `Absent` unless some test reaches it, and
-//! a stand-in offers only the methods tests reach.
 mod alerts;
 mod approval_records;
 mod approvals;
@@ -65,8 +62,6 @@ use crate::{Agents, daemon::*};
 
 pub(crate) use fixture::{Fixture, background_command};
 
-/// The alerts `state` records for the user, oldest first, each by its kind,
-/// the space it names and its message.
 pub(crate) fn user_alerts(state: &shoal_store::State) -> Vec<(AlertKind, Option<SpaceId>, String)> {
     (shoal_daemon_base::alerts::of_recipient(state, None).into_iter())
         .map(|kept| {
@@ -79,17 +74,12 @@ pub(crate) fn user_alerts(state: &shoal_store::State) -> Vec<(AlertKind, Option<
         .collect()
 }
 
-/// One install of an AI tool's skills.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum InstalledSkills {
-    /// For a launch of the agent, whose processes receive the environment.
     Launch(Agent, BTreeMap<String, OsString>),
-    /// In the directory the agent's tool read when it launched.
     In(Agent, shoal_core::ai::SkillDirectory),
 }
 
-/// What the fixture records of the rest of the daemon, which its own
-/// stand-ins read and its tests inspect.
 #[derive(Clone, Default)]
 pub(crate) struct Recorded(Arc<State>);
 
@@ -103,131 +93,67 @@ impl std::ops::Deref for Recorded {
 
 #[derive(Default)]
 pub(crate) struct State {
-    /// Each repository's layers over the global config, none for one a
-    /// test gave none.
     repository_layers: Mutex<HashMap<RepositoryId, ConfigLayers>>,
     pub(crate) spaces: Mutex<Vec<Space>>,
-    /// The registered repositories.
     repositories: Mutex<Vec<Repository>>,
-    /// The skills each install was for.
     pub(crate) installed_skills: Mutex<Vec<InstalledSkills>>,
-    /// What the alerts told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
-    /// The spaces whose agents ran as each alert recorded in a write says.
     pub(crate) running_told: Mutex<Vec<(AlertKind, Vec<SpaceId>)>>,
-    /// The profiles Shoal switched each space's agent to.
     pub(crate) switched: Mutex<Vec<(SpaceId, Agent, shoal_core::agent_tiers::Continues)>>,
-    /// The failed state reports, each with the space it named.
     pub(crate) state_failures: Mutex<Vec<(SpaceSelector, String)>>,
-    /// The spaces an update waits for.
     pub(crate) updated: Mutex<Vec<SpaceId>>,
-    /// The spaces whose wake was asked after, each with the execution whose
-    /// hook makes it otherwise.
     pub(crate) wakes_asked: Mutex<Vec<(SpaceId, Option<ExecutionId>)>>,
     pub(crate) check_reopen_gate: std::sync::atomic::AtomicBool,
     pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,
-    /// The spaces a recorded move takes.
     pub(crate) moving: Mutex<HashSet<SpaceId>>,
-    /// The spaces whose new worktrees wait for a seed build.
     pub(crate) awaiting_seed: Mutex<HashSet<SpaceId>>,
-    /// What the commands of each space need of the caches they name.
     pub(crate) command_needs: Mutex<HashMap<SpaceId, crate::queue::cache_needs::CacheNeeds>>,
-    /// The spaces whose worktrees took warmed outputs, with the caches.
     pub(crate) took_warmed: tokio::sync::watch::Sender<Vec<(SpaceId, Vec<String>)>>,
-    /// Whether taking warmed outputs lasts until a test ends it.
     pub(crate) holds_takes: tokio::sync::watch::Sender<bool>,
-    /// The workspaces a preparation runs in.
     pub(crate) preparing: Mutex<HashSet<SpaceId>>,
-    /// What the preparations of spaces wait for.
     pub(crate) preparation_waits: Mutex<HashMap<SpaceId, crate::model::PreparationWait>>,
-    /// The spaces a removal holds.
     pub(crate) removing: Mutex<HashSet<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,
     pub(crate) fail_release: std::sync::atomic::AtomicBool,
-    /// The spaces whose agents' turns usage was asked to read.
     pub(crate) turns_read: Mutex<Vec<SpaceId>>,
-    /// The spaces whose ended agents usage was asked to read.
     pub(crate) exits_read: Mutex<Vec<SpaceId>>,
-    /// The service's store, which the workspaces' lifecycles live in.
     store: Mutex<Option<shoal_store::Store>>,
-    /// The service, whose global config the settings resolve under and
-    /// whose waiting entries the queue's rank reads.
     agents: Mutex<std::sync::Weak<Agents>>,
-    /// The daemon of stand-ins the fixture runs the service over.
     daemon: Mutex<std::sync::Weak<Supplied>>,
-    /// Whether this machine hands its spaces over, as one joined to a hub.
     pub(crate) hands_over: std::sync::atomic::AtomicBool,
-    /// The spaces each hand-over took.
     pub(crate) handings: Mutex<Vec<shoal_protocol::hub::packages::Handing>>,
-    /// Why the machine left at each hand-over.
     pub(crate) leavings: Mutex<Vec<shoal_protocol::hub::packages::Leaving>>,
-    /// The spaces each shutdown's announcement to the hub left out, and
-    /// those it named as having something to do.
     pub(crate) shutdowns: Mutex<Vec<HashSet<SpaceId>>>,
-    /// The keys typed into each place, in order.
     pub(crate) typed: Mutex<Vec<(shoal_protocol::sessions::Origin, String)>>,
-    /// The executions the demos heard end.
     pub(crate) demo_executions_ended: Mutex<Vec<ExecutionId>>,
-    /// What each stop of every CI job, to rerun, was for.
     pub(crate) job_stops: Mutex<Vec<String>>,
-    /// Where the next hand-over says the spaces went.
     pub(crate) handed: Mutex<Vec<(Space, shoal_protocol::hub::packages::Handed)>>,
-    /// Told as each hand-over starts sending.
     pub(crate) handing_started: tokio::sync::Notify,
-    /// A hand-over that started sending ends only while a test holds no
-    /// write lock on it.
     pub(crate) handing_gate: tokio::sync::RwLock<()>,
-    /// How often the machine told the hub it stays.
     pub(crate) stays: std::sync::atomic::AtomicUsize,
-    /// The running leases asleep agents hold, which memory pressure stops.
     pub(crate) asleep_leases: std::sync::atomic::AtomicUsize,
-    /// The spaces that watch an open PR.
     pub(crate) open_prs: Mutex<HashSet<SpaceId>>,
-    /// The run of each runner started, with the first arrival its
-    /// admission keeps.
+    /// With the first arrival its admission keeps.
     pub(crate) runner_starts:
         Mutex<Vec<(shoal_ids::run_ids::RunId, Option<crate::time::UnixTime>)>>,
-    /// Whether a runner fails to start.
     pub(crate) fail_runners: std::sync::atomic::AtomicBool,
-    /// Whether reading a space's variables fails.
     pub(crate) fail_space_environment: std::sync::atomic::AtomicBool,
-    /// The spaces with a space below them, reached through another machine,
-    /// whose reports reach them.
     pub(crate) awaiting_elsewhere: Mutex<HashSet<SpaceId>>,
-    /// The spaces here below each space through spaces on other machines.
     pub(crate) reached_elsewhere: Mutex<HashMap<SpaceId, Vec<SpaceId>>>,
-    /// Whether the machine does not reach the hub.
     pub(crate) hub_out_of_reach: std::sync::atomic::AtomicBool,
-    /// The spaces the hub's directory lists on other machines and in its
-    /// pool, and those other machines claim; none while the machine is in
-    /// no hub.
     pub(crate) spaces_away: Mutex<Option<shoal_protocol::hub::directory::SpacesAway>>,
-    /// The spaces the directory lists done on other machines whose machine
-    /// says they moved past their completion's HEAD.
     pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,
-    /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
-    /// The canonical number of the thread each space's agent works for.
     pub(crate) current_threads: Mutex<HashMap<SpaceId, shoal_protocol::item_numbers::ItemNumber>>,
-    /// The spaces with a request that waits for a decision.
     pub(crate) pending_requests: Mutex<HashSet<SpaceId>>,
-    /// The spaces a CI job runs in.
     pub(crate) job_spaces: Mutex<HashSet<SpaceId>>,
-    /// The pooled starts a test has the hub offer this machine.
     pub(crate) pool_offers: Mutex<Vec<crate::queue::pooled::PooledOffer>>,
-    /// The claims of pooled starts this machine holds, the bids its
-    /// admission made among them.
     pub(crate) pool_claims: Mutex<Vec<crate::queue::pooled::PoolClaim>>,
-    /// Whether each bid of a pooled start, by its space, displaces.
     pub(crate) pool_bids: Mutex<HashMap<SpaceId, bool>>,
-    /// The CI jobs protection may stop, each until it stops.
     pub(crate) running_jobs: Mutex<Vec<shoal_schedule::stopping::RunningJob>>,
-    /// The scope tokens of the chats.
     chat_tokens: Mutex<HashMap<SpaceId, ScopeToken>>,
-    /// The checks commands attested.
     pub(crate) attested: Mutex<Vec<shoal_daemon_base::attestations::Attestable>>,
-    /// The commit a run that starts now attests, once a test sets one.
     pub(crate) attested_head: Mutex<Option<shoal_refs::CommitId>>,
 }
 
@@ -237,8 +163,6 @@ impl Recorded {
         spaces.iter().find(|space| space.id == *id).cloned()
     }
 
-    /// Read and write the workspaces' lifecycles through the store of
-    /// `agents`, as the daemon does through its own, and rank its queue.
     fn use_service(&self, agents: &Arc<Agents>) {
         *self.store.lock().unwrap() = Some(agents.store.clone());
         *self.agents.lock().unwrap() = Arc::downgrade(agents);
@@ -254,20 +178,17 @@ impl Recorded {
         agents.expect("the fixture gives the stand-in its service")
     }
 
-    /// The daemon of stand-ins the fixture runs the service over.
     fn daemon(&self) -> Arc<Supplied> {
         let daemon = self.daemon.lock().unwrap().upgrade();
         daemon.expect("the fixture gives the stand-in its daemon")
     }
 
-    /// The settings of a space of `repository`, or of none.
     fn settings(&self, repository: Option<&RepositoryId>) -> Result<Effective> {
         let layers = self.repository_layers.lock().unwrap();
         let layers = repository.and_then(|id| layers.get(id)).cloned();
         (self.service().config.current()).resolve(&layers.unwrap_or_default())
     }
 
-    /// The service's store.
     fn store(&self) -> shoal_store::Store {
         let store = self.store.lock().unwrap();
         store
@@ -275,7 +196,6 @@ impl Recorded {
             .expect("the fixture gives the stand-in its store")
     }
 
-    /// Record `state` as the workspace `id`'s, with `error`.
     async fn record_state(
         &self,
         id: &SpaceId,
@@ -302,11 +222,8 @@ impl Recorded {
     }
 }
 
-/// What a test reached that the stand-in does not record.
 const NOT_HERE: &str = "the agents' stand-in has no such space";
 
-/// One stand-in per interface the agents take of the rest of the daemon
-/// and of its records.
 pub(crate) struct Supplied {
     spaces: Box<dyn Spaces>,
     chats: Box<dyn Chats>,
@@ -346,8 +263,6 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    /// The fixture's own stand-ins for what its tests reach, and `Absent`
-    /// for the rest.
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
@@ -531,8 +446,6 @@ impl Daemon for Supplied {
     }
 }
 
-/// One stand-in per interface the agents take of other subsystems'
-/// records.
 pub(crate) struct SuppliedRecords {
     spaces: Box<dyn SpaceRecords>,
     setups: Box<dyn SetupRecords>,
@@ -549,8 +462,6 @@ pub(crate) struct SuppliedRecords {
 }
 
 impl SuppliedRecords {
-    /// The fixture's own stand-ins for what its tests reach, and `Absent`
-    /// for the rest.
     pub(crate) fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),

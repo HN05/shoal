@@ -1,5 +1,3 @@
-//! The hub, which records what each hand-over took and why, and answers
-//! with where a test says the spaces went.
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 

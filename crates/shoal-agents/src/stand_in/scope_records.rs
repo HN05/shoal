@@ -1,4 +1,3 @@
-//! The scope tokens of the chats a test records.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 

@@ -1,4 +1,3 @@
-//! The CI runner's records: the workspaces a test records a job running in.
 use std::collections::HashSet;
 
 use shoal_daemon_base::Absent;
@@ -8,7 +7,6 @@ use super::Recorded;
 use crate::daemon::JobRecords;
 
 impl JobRecords for Recorded {
-    /// A test's job spaces change in memory.
     fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
         Vec::new()
     }

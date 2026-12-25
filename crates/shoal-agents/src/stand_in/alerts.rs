@@ -1,4 +1,3 @@
-//! The alerts, which the fixture records for its tests to read.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::{About, AlertKind};
@@ -51,8 +50,6 @@ impl Alerts for Recorded {
     }
 }
 
-/// Records each alert for the user in the writer's transaction, as the
-/// daemon does for one that no coordinator takes.
 impl AlertRecords for Recorded {
     fn notify(
         &self,
@@ -69,7 +66,6 @@ impl AlertRecords for Recorded {
         })
     }
 
-    /// A space the stand-in does not record takes nothing.
     fn tell_space(
         &self,
         tx: &shoal_store::Write<'_>,

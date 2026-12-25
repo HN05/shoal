@@ -1,5 +1,3 @@
-//! The ends of turns, which no turn of the spaces a test records marks to
-//! go anywhere.
 use futures_util::future::BoxFuture;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;

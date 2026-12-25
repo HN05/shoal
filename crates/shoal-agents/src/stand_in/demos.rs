@@ -1,4 +1,3 @@
-//! The demos, none of which runs.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;

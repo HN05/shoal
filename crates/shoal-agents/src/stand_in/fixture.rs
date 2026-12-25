@@ -1,4 +1,3 @@
-//! The service over the stand-ins, with what a test records for them.
 use std::sync::Arc;
 
 use shoal_core::{config::repo::ConfigLayers, paths::StateFiles};
@@ -21,20 +20,15 @@ use shoal_store::test_support::seeds;
 use super::{Recorded, Supplied, SuppliedRecords};
 use crate::Agents;
 
-/// The service over the fixture's stand-ins.
 pub(crate) struct Fixture {
     pub(crate) root: tempfile::TempDir,
     pub(crate) agents: Arc<Agents>,
     pub(crate) daemon: Arc<Supplied>,
     pub(crate) records: Arc<SuppliedRecords>,
-    /// What the fixture's own stand-ins record.
     pub(crate) recorded: Recorded,
-    /// The hosts the places of agents run in.
     hosts: Vec<Arc<dyn Host>>,
 }
 
-/// A command the agent of `execution` left running in a process group of
-/// its own.
 pub(crate) fn background_command(execution: &ExecutionId) -> tokio::process::Child {
     let mut command = shoal_core::test_support::marked_child();
     (command.env_clear())
@@ -48,12 +42,10 @@ impl Fixture {
         Self::with_config("").await
     }
 
-    /// The service under the global config `text` adds to the tests' base.
     pub(crate) async fn with_config(text: &str) -> Self {
         Self::build(text, Vec::new()).await
     }
 
-    /// The service whose agents' places run in `hosts`.
     pub(crate) async fn with_session_hosts(hosts: Vec<Arc<dyn Host>>) -> Self {
         Self::build("", hosts).await
     }
@@ -83,8 +75,6 @@ impl Fixture {
         }
     }
 
-    /// The service a daemon that restarts builds over the same state,
-    /// knowing only what it recorded there.
     pub(crate) async fn restart(self) -> Self {
         let paths = self.agents.paths.clone();
         let config = self.agents.config.clone();
@@ -101,14 +91,10 @@ impl Fixture {
         Self { agents, ..self }
     }
 
-    /// Replace the global config with `text` after the tests' base, as a
-    /// reload publishes it.
     pub(crate) fn configure(&self, text: &str) {
         (self.agents.config).publish(shoal_core::test_support::global_config(text));
     }
 
-    /// Give the repository `id` the local config `text`, which its settings
-    /// layer over the global config.
     pub(crate) fn configure_repository(&self, id: &RepositoryId, text: &str) {
         let layers = ConfigLayers {
             local_config: shoal_core::config::repo::parse(text).unwrap(),
@@ -118,14 +104,10 @@ impl Fixture {
         configured.insert(id.clone(), layers);
     }
 
-    /// The repository `repo`, which the fixture's workspaces belong to
-    /// unless a test names another.
     pub(crate) async fn repository(&self) -> Repository {
         self.repository_named("repo").await
     }
 
-    /// The repository `name` at the root's `name`, registered with the
-    /// stand-in and recorded in the store.
     pub(crate) async fn repository_named(&self, name: &str) -> Repository {
         let path = self.root.path().join(name);
         std::fs::create_dir_all(&path).unwrap();
@@ -153,18 +135,14 @@ impl Fixture {
         repository
     }
 
-    /// Record a ready workspace `name`, of the fixture's repository.
     pub(crate) async fn workspace(&self, name: &str) -> Workspace {
         self.workspace_in(&self.repository().await, name).await
     }
 
-    /// Record a ready workspace `name` of `repository`.
     pub(crate) async fn workspace_in(&self, repository: &Repository, name: &str) -> Workspace {
         self.workspace_with_id(repository, name, name).await
     }
 
-    /// Record a ready workspace `name` of `repository` under the ID `id`,
-    /// such as one a selector names, which takes a UUID.
     pub(crate) async fn workspace_with_id(
         &self,
         repository: &Repository,
@@ -185,13 +163,10 @@ impl Fixture {
         workspace
     }
 
-    /// The space `id` as the daemon reads it.
     pub(crate) fn space(&self, id: &SpaceId) -> Space {
         self.recorded.find(id).expect("the test recorded the space")
     }
 
-    /// The alerts the store records for the user, as
-    /// [`super::user_alerts`] reads them.
     pub(crate) fn user_alerts(
         &self,
     ) -> Vec<(
@@ -202,13 +177,11 @@ impl Fixture {
         super::user_alerts(&self.agents.store.state())
     }
 
-    /// Change the space `id` as `change` does, as the daemon reads it.
     pub(crate) fn update_space(&self, id: &SpaceId, change: impl FnOnce(&mut Space)) {
         let mut spaces = self.recorded.spaces.lock().unwrap();
         change(spaces.iter_mut().find(|space| space.id == *id).unwrap());
     }
 
-    /// Record the space `child` below `parent` in the tree.
     pub(crate) async fn place_below(&self, child: &SpaceId, parent: &SpaceId) {
         let (child, parent) = (child.clone(), parent.clone());
         (self.agents.store)
@@ -217,7 +190,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Forget the space `id`, as once its removal ended.
     pub(crate) async fn remove(&self, id: &SpaceId) {
         let removed = id.clone();
         (self.agents.store)
@@ -231,15 +203,12 @@ impl Fixture {
             .retain(|space| space.id != *id);
     }
 
-    /// Record that the work of the space `id` is done, as `shoal done` does.
     pub(crate) async fn done(&self, id: &SpaceId) {
         self.update_space(id, |space| {
             space.completion = Some(shoal_protocol::test_support::completion());
         });
     }
 
-    /// Record that the agent of the space `space` runs in the execution
-    /// `execution`, which registered and has yet to start it.
     pub(crate) async fn agent_registers(&self, space: &SpaceId, execution: &str) {
         let mut run = shoal_protocol::test_support::execution(execution, space.as_str());
         run.agent = Some(Agent::from("claude"));
@@ -249,14 +218,10 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Record a chat `name`, without a repository, whose agent runs in an
-    /// execution of the same name.
     pub(crate) async fn chat(&self, name: &str) -> SpaceId {
         self.chat_in(name, "chat", None).await
     }
 
-    /// Record a chat `name` of `repository`, or without one, whose agent
-    /// runs in `mode` in an execution of the same name.
     pub(crate) async fn chat_in(
         &self,
         name: &str,
@@ -278,8 +243,6 @@ impl Fixture {
         id
     }
 
-    /// Record a chat `name` of `repository`, or without one, in `mode`,
-    /// with its scope token and no agent running.
     pub(crate) async fn stopped_chat(
         &self,
         name: &str,
@@ -301,8 +264,6 @@ impl Fixture {
         id
     }
 
-    /// Run the agent of a new chat `name` of `repository` in `mode`, in an
-    /// execution registered as its wrapper registers it, and its chat.
     pub(crate) async fn chat_agent(
         &self,
         name: &str,
@@ -328,8 +289,6 @@ impl Fixture {
         (chat, execution)
     }
 
-    /// Record `state` as the workspace `id`'s, with `error`, as its
-    /// lifecycle and as the daemon reads it.
     pub(crate) async fn set_state(&self, id: &SpaceId, state: WorkspaceState, error: Option<&str>) {
         let error = error.map(str::to_owned);
         (self.recorded.record_state(id, state, error.clone()))
@@ -343,8 +302,6 @@ impl Fixture {
         });
     }
 
-    /// A workspace whose connected agent `name` idles, which a restart can
-    /// resume when `resumable`.
     pub(crate) async fn idle_agent(
         &self,
         name: &str,
@@ -371,8 +328,6 @@ impl Fixture {
         (workspace, execution)
     }
 
-    /// Record a running execution `id` in `workspace` whose wrapper
-    /// registered `agent`, when it gives one.
     pub(crate) async fn execution(
         &self,
         workspace: &Workspace,
@@ -394,8 +349,6 @@ impl Fixture {
     }
 }
 
-/// The service over the state directory of `paths`, with `records` and
-/// the removals `recorded` stands in for.
 async fn service(
     paths: Paths,
     config: Arc<ConfigState>,
@@ -414,7 +367,6 @@ async fn service(
         store.clone(),
         Default::default(),
     );
-    // The queue's starts run no worker but note what they started.
     operations.fake_workers();
     let signals = Arc::new(Signals::default());
     let claims = shoal_daemon_base::claims::Claims::new(store.clone(), signals.clone());

@@ -1,5 +1,3 @@
-//! The hub's pool as a test has it offer this machine its starts, and the
-//! claims this machine's admission holds for those it bids for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 
@@ -19,8 +17,6 @@ impl Pool for Recorded {
         Box::pin(async move { Ok(unclaimed) })
     }
 
-    /// Records the bid's claim, which a test settles itself, and whether
-    /// it displaces.
     fn hold_pooled<'a>(
         &'a self,
         offer: &'a PooledOffer,
@@ -40,7 +36,6 @@ impl Pool for Recorded {
 }
 
 impl PoolRecords for Recorded {
-    /// A test's claims change in memory.
     fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
         Vec::new()
     }

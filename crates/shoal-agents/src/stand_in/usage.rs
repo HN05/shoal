@@ -1,5 +1,3 @@
-//! The usage of agents' sessions, which the tests of agents leave
-//! unrecorded but for the turns and ends it is asked to read.
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
 };

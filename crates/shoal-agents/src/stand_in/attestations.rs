@@ -1,6 +1,3 @@
-//! Attestations, which the fixture records: every configured command run
-//! in full attests the check `ci` at the commit the fixture sets, while
-//! that commit stays set.
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{attestations::Attestable, callers::Caller};
 use shoal_ids::space_ids::SpaceId;

@@ -1,4 +1,3 @@
-//! The lifecycles of the workspaces a test records, in the service's store.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -115,7 +114,6 @@ impl Lifecycles for Recorded {
         Absent.check_lifecycle(id)
     }
 
-    /// No rename waits: the fixture renames no space.
     fn ensure_no_pending_rename<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
         Box::pin(async { Ok(()) })
     }

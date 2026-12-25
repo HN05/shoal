@@ -1,5 +1,3 @@
-//! The links' records: the spaces a test makes watch an open PR, which
-//! await its activity, and no workspace linking an issue.
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::model::Workspace;
@@ -9,7 +7,6 @@ use super::Recorded;
 use crate::daemon::LinkRecords;
 
 impl LinkRecords for Recorded {
-    /// No update is ever queued.
     fn admission_interests(&self) -> Vec<shoal_store::watches::Interest> {
         Vec::new()
     }
@@ -18,7 +15,6 @@ impl LinkRecords for Recorded {
         Ok(self.open_prs.lock().unwrap().contains(id))
     }
 
-    /// The test's open PRs are in memory, which announces nothing.
     fn open_pr_interests(&self) -> Vec<shoal_store::watches::Interest> {
         Vec::new()
     }

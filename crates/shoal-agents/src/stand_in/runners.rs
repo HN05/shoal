@@ -1,5 +1,3 @@
-//! The runners of `shoal run` commands: a test records each start, and the
-//! runner runs as this process until the test ends.
 use std::sync::atomic::Ordering;
 
 use anyhow::{Context as _, Result, ensure};

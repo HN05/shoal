@@ -1,5 +1,3 @@
-//! The approval requests' records, in which no space decides one and
-//! the spaces a test names wait for a decision.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::Released;

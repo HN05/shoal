@@ -1,4 +1,3 @@
-//! The hooks of the spaces a test records, which configure none.
 use std::path::PathBuf;
 
 use anyhow::Result;

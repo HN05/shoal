@@ -1,4 +1,3 @@
-//! The spaces' records in the service's store.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -16,7 +15,6 @@ use super::Recorded;
 use crate::daemon::{SpaceRecords, SpaceStatus};
 
 impl SpaceRecords for Recorded {
-    /// A test's spaces change in memory.
     fn admission_interests(&self) -> Vec<Interest> {
         Vec::new()
     }
@@ -55,7 +53,6 @@ impl SpaceRecords for Recorded {
         (!present).then(|| shoal_daemon_base::alerts::Refused::Absent(id.clone()))
     }
 
-    /// A space is done once its record holds a completion.
     fn removal_settled(&self, _: &State, _: &SpaceId) -> bool {
         true
     }
@@ -67,7 +64,6 @@ impl SpaceRecords for Recorded {
             .any(|space| space.id == *id && space.completion.is_some())
     }
 
-    /// The test's spaces are done in memory, which announces nothing.
     fn done_interests(&self) -> Vec<Interest> {
         Vec::new()
     }
@@ -82,7 +78,6 @@ impl SpaceRecords for Recorded {
         Ok(())
     }
 
-    /// No agent hands over.
     fn conversion_restarts(
         &self,
         _: &State,
@@ -97,7 +92,6 @@ impl SpaceRecords for Recorded {
         false
     }
 
-    /// No chat converts into a workspace.
     fn converting_to_workspaces(&self, _: &State) -> HashSet<SpaceId> {
         HashSet::new()
     }
@@ -110,8 +104,6 @@ impl SpaceRecords for Recorded {
         self.moving.lock().unwrap().clone()
     }
 
-    /// A test's workspace writes the worktree it works in, unless the test
-    /// gave it read access there.
     fn writing_their_worktrees(&self, _: &State) -> HashSet<SpaceId> {
         let spaces = self.spaces.lock().unwrap();
         (spaces.iter())

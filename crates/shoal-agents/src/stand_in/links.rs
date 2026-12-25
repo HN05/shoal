@@ -1,4 +1,3 @@
-//! The updates a test makes wait for the agents of spaces.
 use crate::queue::wake::UpdateCheck;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

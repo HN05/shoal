@@ -1,4 +1,3 @@
-//! A Herdr server with one tab, whose label a test reads back.
 use std::path::PathBuf;
 
 use shoal_core::test_support::install_test_script;
@@ -15,7 +14,6 @@ pub(crate) struct HerdrTab {
 }
 
 impl HerdrTab {
-    /// Record a tab labeled `label` as one Shoal opened for the space `id`.
     pub(crate) async fn opened_for(fixture: &Fixture, id: &SpaceId, label: &str) -> Self {
         let program = fixture.root.path().join("herdr");
         let tab = Self {

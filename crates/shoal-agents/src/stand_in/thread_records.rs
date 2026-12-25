@@ -1,5 +1,3 @@
-//! The threads' records: the spaces a test makes wait for a thread's holder,
-//! and the thread it has each space's agent work for.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::item_numbers::ItemNumber;

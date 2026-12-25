@@ -1,4 +1,3 @@
-//! The records of the commands agents run, which the fixture keeps none of.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;

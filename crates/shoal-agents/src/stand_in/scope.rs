@@ -1,4 +1,3 @@
-//! The scope of the user, which reaches every space and queue entry.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{
@@ -17,8 +16,6 @@ impl Scope for Recorded {
         Box::pin(async { Ok(spaces) })
     }
 
-    /// The whole queue, which the user reaches; the stand-in knows no
-    /// scope.
     fn reachable_queue<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Vec<QueueEntry>>> {
         Box::pin(async move {
             anyhow::ensure!(

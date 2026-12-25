@@ -1,4 +1,3 @@
-//! The demos' records, which hold no demo.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};

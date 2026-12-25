@@ -1,5 +1,3 @@
-//! The records of workspaces' setups, which the fixture keeps none of:
-//! every setup it reserves is its to run.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;

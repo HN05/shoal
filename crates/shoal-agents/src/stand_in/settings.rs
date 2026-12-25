@@ -1,5 +1,3 @@
-//! The settings of the spaces and repositories a test records, under the
-//! service's global config and the local config a test gives.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::config::Effective;

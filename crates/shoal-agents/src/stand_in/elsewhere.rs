@@ -1,7 +1,3 @@
-//! The other machines' spaces: those a test names have a space below them
-//! that reports to them through another machine, or spaces here below them
-//! through one, and those a test lists in the hub's directory. The machine
-//! reaches the others unless a test puts the hub out of reach.
 use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

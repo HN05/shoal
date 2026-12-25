@@ -1,4 +1,3 @@
-//! The AI tools' skills, whose installs the fixture records.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use futures_util::future::BoxFuture;

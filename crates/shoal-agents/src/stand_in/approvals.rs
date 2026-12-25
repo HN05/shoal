@@ -1,4 +1,3 @@
-//! The approval requests, which no space the fixture records decides.
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_protocol::approvals::{ApprovalRequest, Released};

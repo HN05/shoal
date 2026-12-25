@@ -1,4 +1,3 @@
-//! The viewers of demos' simulators, none of which runs.
 use std::sync::Arc;
 
 use anyhow::Result;

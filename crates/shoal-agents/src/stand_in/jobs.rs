@@ -1,5 +1,3 @@
-//! The CI jobs, which run on the fixture's machine only where a test runs
-//! one.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;

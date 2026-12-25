@@ -1,4 +1,3 @@
-//! The stops of CI jobs, which the fixture records for its tests to read.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::jobs::JobStop;
@@ -19,7 +18,6 @@ impl JobStops for Recorded {
         Box::pin(async {})
     }
 
-    /// No job runs in the space to cancel.
     fn cancel_job_in<'a>(
         &'a self,
         _: &'a SpaceSelector,
@@ -28,7 +26,6 @@ impl JobStops for Recorded {
         Box::pin(async { Ok(None) })
     }
 
-    /// Stops the job a test runs in `id`, recording what for.
     fn stop_job_for_overload<'a>(
         &'a self,
         id: &'a SpaceId,

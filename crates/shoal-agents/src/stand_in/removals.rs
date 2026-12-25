@@ -1,5 +1,3 @@
-//! The removals, which hold the spaces a test says and no space the
-//! service's store calls ready.
 use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;

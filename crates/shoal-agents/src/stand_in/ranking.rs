@@ -1,4 +1,3 @@
-//! The snapshot the agent queue ranks, of the service's waiting entries.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -16,10 +15,6 @@ use crate::{
 };
 
 impl Ranking for Recorded {
-    /// The queue's waiting entries and the pooled starts a test offers,
-    /// with no space ranked of its own, nothing but commands waiting on
-    /// anything and no PR conflicting, which the stand-in records none of. Each
-    /// cache a waiting run needs is about to warm.
     fn ranking_snapshot(&self) -> BoxFuture<'_, Result<Snapshot>> {
         let agents = self.service();
         Box::pin(async move {

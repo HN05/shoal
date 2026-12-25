@@ -1,5 +1,3 @@
-//! The work of the spaces a test records, which records no completion or
-//! blocker of the spaces' own.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::test_support::stalls::guard;
@@ -11,7 +9,6 @@ use shoal_store::Write;
 use super::Recorded;
 use crate::daemon::{CompletionRecords, Completions, Reopening};
 
-/// The follow-ups of a withdrawal the stand-in recorded for the space.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Reopened(pub(crate) SpaceId);
 

@@ -1,5 +1,3 @@
-//! The conversions of the spaces a test records, none of which converts,
-//! with the profile switches asked for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::stops::HandoverHold;

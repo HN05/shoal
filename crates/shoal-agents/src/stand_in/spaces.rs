@@ -1,4 +1,3 @@
-//! The spaces a test records.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use std::path::PathBuf;
@@ -62,7 +61,6 @@ impl Spaces for Recorded {
         Box::pin(async { workspace })
     }
 
-    /// The fixture's spaces write only the worktree they work in.
     fn written_workspace<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -75,7 +73,6 @@ impl Spaces for Recorded {
         Box::pin(async { workspace })
     }
 
-    /// The fixture has no replicas.
     fn prepared_workspace<'a>(
         &'a self,
         id: &'a SpaceId,
@@ -101,17 +98,14 @@ impl Spaces for Recorded {
         Box::pin(async { renamed.map(Some) })
     }
 
-    /// No worktrees for overload protection to sample the disk of.
     fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    /// No agent recorded: the tests track their agents in the service.
     fn agent_of<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>> {
         Box::pin(async { Ok(None) })
     }
 
-    /// No priority of the space's own, so a launch takes its mode's.
     fn launch_priority<'a>(
         &'a self,
         _: &'a QueueRequest,
@@ -124,7 +118,6 @@ impl Spaces for Recorded {
         Box::pin(async {})
     }
 
-    /// No usage sampled, so overload protection ranks by state alone.
     fn workspace_usage(&self, _: &SpaceId) -> Option<WorkspaceUsage> {
         None
     }

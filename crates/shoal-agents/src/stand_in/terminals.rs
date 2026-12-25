@@ -1,4 +1,3 @@
-//! The terminal hosts, which record the keys typed into their places.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_protocol::sessions::Origin;

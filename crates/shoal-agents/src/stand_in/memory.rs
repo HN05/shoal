@@ -16,7 +16,6 @@ impl Memory for Recorded {
         Absent.record_scope_memory(id, memory)
     }
 
-    /// No work slice limits the agents' work.
     fn work_limit(&self) -> Option<WorkLimit> {
         None
     }

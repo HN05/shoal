@@ -1,4 +1,3 @@
-//! The repositories a test registers.
 use anyhow::{Context, Result};
 use futures_util::future::BoxFuture;
 use shoal_core::config::repo::NeededCache;
@@ -47,8 +46,6 @@ impl Repositories for Recorded {
         })
     }
 
-    /// Each worktree waits on unless its agent was asked to start at once, as the
-    /// repositories decide it.
     fn recheck_seed_waits(&self) {
         let agents = self.service();
         let mut awaiting = self.awaiting_seed.lock().unwrap();

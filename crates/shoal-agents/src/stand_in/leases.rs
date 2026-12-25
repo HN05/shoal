@@ -1,5 +1,3 @@
-//! The leases a test gives agents: running ones of asleep agents, which
-//! memory pressure stops, and no ports.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
@@ -42,7 +40,6 @@ impl Leases for Recorded {
 }
 
 impl LeaseRecords for Recorded {
-    /// The fixture's workspaces reserve no ports.
     fn workspace_ports(&self, _: &State, _: &SpaceId) -> Vec<PortReservation> {
         Vec::new()
     }

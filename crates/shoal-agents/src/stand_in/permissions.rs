@@ -1,4 +1,3 @@
-//! The permissions of the user, which hold whatever an agent is given.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
