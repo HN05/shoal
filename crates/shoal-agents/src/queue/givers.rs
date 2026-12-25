@@ -1,7 +1,3 @@
-//! The running work that gives its memory back when higher-ranked work
-//! takes it: idle agents the user is not engaged with, which sleep, and
-//! `shoal run` commands. `docs/design/queue.md` says why the rest keeps its
-//! memory.
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -28,14 +24,10 @@ use std::time::Duration;
 pub struct Ranked {
     pub givers_in_stop_order: Vec<Giver>,
     pub builds_highest_first: Vec<Build>,
-    /// The band each running build ranks in, where it ranks in one.
     pub build_bands: HashMap<Build, Band>,
 }
 
 impl Agents {
-    /// The running work that gives its memory back, each with what it holds
-    /// and has yet to use, at `now`, where a build counts at no more than
-    /// `cap`.
     pub async fn memory_givers(
         &self,
         daemon: &dyn Daemon,
@@ -105,10 +97,6 @@ impl Agents {
         })
     }
 
-    /// What the idle `candidate`, which `stop` of `order` stops, gives
-    /// back by sleeping for higher-ranked work at `now`, where its own
-    /// processes hold `owns`, as [`sleep_gives`] decides from what this
-    /// reads.
     async fn sleeper(
         &self,
         (order, stop, candidate): (&StopOrder, &Stop, &Candidate),
@@ -127,10 +115,9 @@ impl Agents {
         Ok(sleep_gives(&facts).map(|cost| (giving, cost)))
     }
 
-    /// What the processes of each of `executions` hold, which its stop
-    /// ends: those that carry its identity, as protection stops them. A
-    /// space's usage also counts processes nothing ties to the agent, such
-    /// as a server a hook started, which its sleep leaves running.
+    /// Those that carry the execution's identity, as protection stops them. A
+    /// space's usage also counts processes nothing ties to the agent, such as a
+    /// server a hook started, which its sleep leaves running.
     async fn owned_memory(
         &self,
         executions: HashSet<ExecutionId>,
@@ -152,7 +139,6 @@ impl Agents {
         Ok(summed.await?)
     }
 
-    /// How many agents run in `space`.
     pub(crate) async fn agents_running_in(&self, space: &SpaceId) -> usize {
         (self.executions)
             .with_agents(|agents| {
@@ -164,29 +150,20 @@ impl Agents {
     }
 }
 
-/// What decides whether an idle agent's sleep gives memory back, and how
-/// much.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SleepFacts {
-    /// It is light, freeing too little to count.
+    /// Its sleep frees too little to count.
     pub(crate) light: bool,
-    /// Its hooks have yet to settle since its turn ended.
     pub(crate) settling: bool,
-    /// An agent runs below it, which keeps it running.
     pub(crate) below: bool,
-    /// Another agent runs in its space, whose usage counts both.
     pub(crate) beside: bool,
-    /// The user is engaged with it.
     pub(crate) engaged: bool,
-    /// What its own processes hold, which its sleep frees; none where none
-    /// were found.
     pub(crate) freed: Option<u64>,
 }
 
-/// The giver of a command blocked behind a paused command, which gives its
-/// memory back before all other work: its memory serves nothing until that
-/// command resumes, which may then take it. No guard keeps it, as it
-/// neither shows its size nor ends meanwhile.
+/// Its memory serves nothing until the paused command it waits for resumes,
+/// which may then take it. No guard keeps it, as it neither shows its size nor
+/// ends meanwhile.
 pub(crate) fn yielded(giver: Giver) -> Giver {
     Giver {
         band: Band::Unranked,
@@ -196,26 +173,19 @@ pub(crate) fn yielded(giver: Giver) -> Giver {
     }
 }
 
-/// How long a command runs before it has shown its size: until then no
-/// higher-ranked work pauses or stops it.
+/// Until then no higher-ranked work pauses or stops it.
 pub(crate) const SHOWS_SIZE: Duration = Duration::from_secs(60);
 
-/// An admitted command as higher-ranked work weighs giving its memory
-/// back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandGiver {
     gives: Gives,
     ends_in: Option<Duration>,
     settling: bool,
-    /// It passed the booking of a build ranked above it, predicted to end
-    /// first, and ran past that prediction: it gives way to any claim.
+    /// It then gives way to any claim.
     overran_booking: bool,
 }
 
 impl CommandGiver {
-    /// What `run` gives back and how long it has left, none while its
-    /// pause has yet to show what its reclaim freed or when it was started
-    /// by hand.
     pub(crate) fn of(run: &RunningMeasured) -> Option<Self> {
         if run.by_hand {
             return None;
@@ -229,8 +199,6 @@ impl CommandGiver {
         })
     }
 
-    /// The giver of the command `id`, which ranks in `band` unless it
-    /// overran the booking it passed.
     pub(crate) fn giver(&self, id: &QueueEntryId, band: Band) -> Giver {
         let band = match self.overran_booking {
             true => Band::Unranked,
@@ -247,19 +215,14 @@ impl CommandGiver {
     }
 }
 
-/// What a command gives back: beside its margin, in each step ahead, and
-/// of the margin it has yet to use, which the running builds' pooled
-/// reserve holds.
+/// Beside its margin, whose unused part the running builds' pooled reserve
+/// holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Gives {
     pub(crate) beside_margin: Profile,
     pub(crate) margin: u64,
 }
 
-/// What the admitted command `run` gives back by a pause or a stop: what
-/// it holds and has yet to use while it runs, in each step as its curve
-/// predicts, and what stays in RAM once paused. A command whose pause has
-/// yet to show what its reclaim freed gives nothing more meanwhile.
 pub(crate) fn command_gives(run: &RunningMeasured) -> Option<Gives> {
     match run.pause {
         PauseState::Running => {
@@ -277,8 +240,6 @@ pub(crate) fn command_gives(run: &RunningMeasured) -> Option<Gives> {
     }
 }
 
-/// What an idle agent's sleep gives back, if it may sleep for higher-ranked
-/// work: what its own processes hold.
 pub(crate) fn sleep_gives(facts: &SleepFacts) -> Option<u64> {
     let kept = facts.light || facts.settling || facts.below || facts.beside || facts.engaged;
     if kept {

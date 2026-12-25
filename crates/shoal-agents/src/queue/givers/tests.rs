@@ -11,7 +11,6 @@ use crate::queue::state::{PauseState, RunningMeasured};
 use crate::stand_in::Fixture;
 use shoal_protocol::rank::Band;
 
-/// Track an agent in the fixture's workspace `space`.
 async fn track(fixture: &Fixture, space: &crate::model::Workspace) {
     let daemon = &*fixture.daemon;
     let execution = (fixture.agents)
@@ -39,8 +38,6 @@ async fn track(fixture: &Fixture, space: &crate::model::Workspace) {
     std::mem::forget(execution);
 }
 
-/// A space whose usage counts a second agent gives nothing by one's
-/// sleep, which frees only that one's memory.
 #[tokio::test]
 async fn the_agents_running_in_a_space_count_apart_from_other_spaces() {
     let fixture = Fixture::new().await;
@@ -55,7 +52,6 @@ async fn the_agents_running_in_a_space_count_apart_from_other_spaces() {
 
 const GIB: u64 = 1 << 30;
 
-/// An idle agent free to sleep, whose sleep frees `freed`.
 fn free_to_sleep(freed: u64) -> SleepFacts {
     SleepFacts {
         freed: Some(freed),
@@ -102,7 +98,6 @@ fn an_agent_that_keeps_running_gives_nothing() {
     }
 }
 
-/// A command expected to use `expected`, which holds `using`.
 fn command(expected: u64, using: u64, pause: PauseState) -> RunningMeasured {
     RunningMeasured {
         id: "command".into(),
@@ -164,8 +159,6 @@ fn a_predicted_command_gives_what_its_rest_holds_in_each_step() {
     assert_eq!(predicted.relief(), relief);
 }
 
-/// A running command that has run for `active` minutes of the `runs_for`
-/// it is predicted to take.
 fn timed(active: u64, runs_for: u64, backfilled: bool) -> RunningMeasured {
     let minutes = |count| Duration::from_secs(count * 60);
     RunningMeasured {
@@ -235,8 +228,6 @@ fn a_command_started_by_hand_gives_nothing_back() {
     assert_eq!(CommandGiver::of(&started), None);
 }
 
-/// A command's margin it has yet to use goes apart from the rest of what
-/// it gives, since the running builds' pooled reserve holds it.
 #[test]
 fn a_command_gives_its_unused_margin_apart() {
     let run = RunningMeasured {

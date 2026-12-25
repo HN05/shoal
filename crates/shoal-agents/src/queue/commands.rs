@@ -1,9 +1,5 @@
-//! The admission of `shoal run` commands: each waits in the agent queue at
-//! the memory its earlier runs estimate, holds its admission while it runs,
-//! reports what it holds, and once it ends reports what it used, which the
-//! records of runs keep and the space's log shows. The daemon acknowledges that
-//! last report once it has recorded it, then has a run that succeeded attest
-//! the CI check its command names.
+//! The daemon acknowledges a command's last report once it has recorded it,
+//! then has a run that succeeded attest the CI check its command names.
 use crate::follow_ups::{Call, FollowUps};
 use std::{
     sync::Arc,
@@ -69,29 +65,19 @@ use crate::{
     reliefs::Outcome,
 };
 
-/// How often a waiting command learns what holds it.
 const HELD_POLL: Duration = Duration::from_secs(2);
 
-/// A command's request for admission.
 pub struct CommandRequest {
     pub space: SpaceSelector,
     pub command: CommandKey,
-    /// What a configured command runs as.
     pub configured: Option<Configured>,
-    /// Admit it at once, whatever the limits.
     pub now: bool,
     pub admit_as: AdmitAs,
-    /// When it first asked, none from a wrapper older than that report.
+    /// `None` from a wrapper older than that report.
     pub arrived_at: Option<UnixTime>,
-    /// Who asked to run it, whose permissions decide what it may attest.
     pub caller: Caller,
 }
 
-/// What a command's admission is for: the space it runs in, the repository
-/// whose runs estimate it, what they estimate, none before the repository
-/// has run a command, the build tools that take its concurrency, whether a
-/// CPU quota takes it instead, what matches its curve against its key's
-/// earlier runs, and what interrupting it costs.
 struct Admitting {
     space: SpaceId,
     repository: RepositoryId,
@@ -102,16 +88,14 @@ struct Admitting {
     cpu_quota: bool,
     interruptions: Interruptions,
     pauses: bool,
-    /// The caches the command names, and the warmings it may wait for.
     caches: Vec<NeededCache>,
     needs: CacheNeeds,
     exclusive: Vec<Need<String>>,
 }
 
 impl Admitting {
-    /// Shoal sets a command's jobs only where it knows what a job costs.
-    /// A tool that ignores the jobserver costs it nothing, and the
-    /// command may run other builds that read it.
+    /// A tool that ignores the jobserver costs it nothing, and the command may
+    /// run other builds that read it.
     fn jobserver(&self) -> bool {
         self.per_job.is_some()
     }
@@ -127,8 +111,6 @@ fn takes_cpu_quota(tools: &[BuildToolName], jobs: Jobs) -> bool {
     tools.is_empty() && jobs.reads_fifo == Some(false)
 }
 
-/// Admit the command `request` names, then serve its admission on `stream`
-/// until it reports its end or hangs up.
 pub async fn admit_command(
     mut stream: UnixStream,
     request_id: u64,
@@ -228,9 +210,6 @@ pub async fn admit_command(
     Ok(())
 }
 
-/// What `command`, admitted as `admit_as` says, is expected to use, and
-/// its runs at known jobs, as its repository's runs say. A rerun after a
-/// stop counts its own request's stops, no other's.
 fn admitted_estimate(
     state: &shoal_store::State,
     repository: &RepositoryId,
@@ -242,15 +221,10 @@ fn admitted_estimate(
     (estimate, expected_jobs(state, repository, &key, rerun_of))
 }
 
-/// The execution of the first run of the request a run admitted as
-/// `admit_as` serves: its own `execution`, unless it reruns one after a
-/// stop.
 fn request_of(admit_as: &AdmitAs, execution: Option<ExecutionId>) -> Option<ExecutionId> {
     admit_as.first_run().cloned().or(execution)
 }
 
-/// The jobs the tools of a run that `admit_as` admits as running took from
-/// an earlier daemon.
 fn started_with(admit_as: &AdmitAs) -> Option<u32> {
     match admit_as {
         AdmitAs::Running { jobs_at_start, .. } => *jobs_at_start,
@@ -258,18 +232,14 @@ fn started_with(admit_as: &AdmitAs) -> Option<u32> {
     }
 }
 
-/// The build tools that take the concurrency of the run `request` names in
-/// `space`, whose own config may set presets its repository's lacks.
-/// Settings that do not resolve set up no preset, as they fail the
-/// command's own config too.
+/// The space's own config may set presets its repository's lacks. Settings that
+/// do not resolve set up no preset, as they fail the command's own config too.
 fn build_tools_of(settings: Option<&Effective>, request: &CommandRequest) -> Vec<BuildToolName> {
     let presets =
         (settings.and_then(|settings| settings.setup.presets.clone())).unwrap_or_default();
     build_tools::taking_concurrency(&presets, command_words(request))
 }
 
-/// Whether the run `request` names may pause: unless its `[commands]` entry
-/// says it never does.
 fn configured_to_pause(settings: Option<&Effective>, request: &CommandRequest) -> bool {
     let CommandKey::Named(name) = &request.command else {
         return true;
@@ -278,7 +248,6 @@ fn configured_to_pause(settings: Option<&Effective>, request: &CommandRequest) -
     entry.is_none_or(|entry| entry.pauses)
 }
 
-/// The caches the run `request` names needs, as its `[commands]` entry says.
 /// A run that has started waits for none and has taken its outputs.
 fn named_caches(settings: Option<&Effective>, request: &CommandRequest) -> Vec<NeededCache> {
     match (&request.command, &request.admit_as, settings) {
@@ -287,7 +256,6 @@ fn named_caches(settings: Option<&Effective>, request: &CommandRequest) -> Vec<N
     }
 }
 
-/// Which of `caches` it claims as it is admitted.
 fn exclusive_needs(settings: Option<&Effective>, caches: &[NeededCache]) -> Vec<Need<String>> {
     let access = |name: &str| Some(settings?.caches.get(name)?.access);
     (caches.iter())
@@ -305,8 +273,6 @@ fn exclusive_needs(settings: Option<&Effective>, caches: &[NeededCache]) -> Vec<
         .collect()
 }
 
-/// The words the run `request` names runs, as its build tools read them: a
-/// configured command's definition, before its placeholders expand.
 fn command_words(request: &CommandRequest) -> &[String] {
     match (&request.command, &request.configured) {
         (CommandKey::Argv(argv), _) => argv,
@@ -315,9 +281,8 @@ fn command_words(request: &CommandRequest) -> &[String] {
     }
 }
 
-/// What the run `request` asks to admit attests once it succeeds, read as
-/// it is admitted. A run admitted again while it runs attests nothing,
-/// since no daemon read the workspace as it started.
+/// Read as the run is admitted. A run admitted again while it runs attests
+/// nothing, since no daemon read the workspace as it started.
 async fn attestable(
     daemon: &dyn Daemon,
     admitting: &Admitting,
@@ -332,9 +297,8 @@ async fn attestable(
     (attestations.attestable(&request.caller, &admitting.space, command, configured)).await
 }
 
-/// What a run that began as `attestable` attests now that it ended as
-/// `ran`: only a run that succeeded, at the commit it began at. Read before
-/// the wrapper learns its run was recorded, which lets its caller go on.
+/// Read before the wrapper learns its run was recorded, which lets its caller
+/// go on.
 async fn attesting(
     daemon: &dyn Daemon,
     attestable: Option<Attestable>,
@@ -345,32 +309,21 @@ async fn attesting(
     attests.then_some(attestable)
 }
 
-/// The connection of an admitted or waiting command.
 struct Link {
     writer: tokio::net::unix::OwnedWriteHalf,
     reports: mpsc::Receiver<Result<RunReport>>,
-    /// Why protection stopped the command, once it did.
     stopped: mpsc::UnboundedReceiver<String>,
-    /// Each pause of the command for higher-ranked work, and each resume.
     paused: mpsc::UnboundedReceiver<Pausing>,
     granted: mpsc::UnboundedReceiver<u32>,
-    /// The cause of the stop of its space that ended it while it waited,
-    /// with what tells the stop once the command is kept.
     ended: mpsc::UnboundedReceiver<(EndCause, oneshot::Sender<()>)>,
-    /// What the command is admitted at, which a waiting one is told.
     estimate: Option<Estimate>,
     jobserver: bool,
     tools: Vec<BuildToolName>,
     cpu_quota: bool,
-    /// Whether an earlier daemon admitted the command, so this one missed
-    /// its start.
     missed_start: bool,
 }
 
 impl Link {
-    /// Serve the admission of the command [`Self::wait`] let start,
-    /// returning its run once it reports one, with what its admission kept
-    /// of it, or none when it hung up first.
     async fn serve(
         &mut self,
         agents: &Agents,
@@ -461,9 +414,6 @@ impl Link {
         }
     }
 
-    /// Wait until `admission` lets the command start, telling it what
-    /// holds it whenever that changes, or until it hangs up, is cancelled
-    /// or a stop of its space ends it.
     async fn wait(
         &mut self,
         agents: &Agents,
@@ -479,7 +429,6 @@ impl Link {
                     return Ok(Waited::Left);
                 }
                 Some((cause, kept)) = self.ended.recv() => return Ok(Waited::Ended(cause, kept)),
-                // A waiting command reports nothing; anything read is its end.
                 _ = self.reports.recv() => return Ok(Waited::Left),
                 () = tokio::time::sleep(HELD_POLL) => {
                     let held = agents.agent_queue.held_back(&id);
@@ -496,15 +445,10 @@ impl Link {
         }
     }
 
-    /// Tell the command that the daemon recorded its run.
     async fn recorded(&mut self) -> Result<()> {
         protocol::write(&mut self.writer, &AdmissionFrame::Recorded).await
     }
 
-    /// Tell the waiting command that a stop of its space, `space`, ended it
-    /// for `cause`, and keep the command line it answers with as a stopped
-    /// command there, which `shoal resume` lists, ending the handed run it
-    /// names.
     async fn keep_ended(
         &mut self,
         agents: &Agents,
@@ -531,17 +475,12 @@ impl Link {
     }
 }
 
-/// How a command's wait for admission ended.
 enum Waited {
     Admitted,
-    /// A stop of its space ended it for this cause, which waits until the
-    /// command is kept and the sender closes.
     Ended(EndCause, oneshot::Sender<()>),
-    /// It hung up, or was cancelled or stopped.
     Left,
 }
 
-/// What a pause came to, as its wrapper reported it.
 fn paused(ram: RamFreed, finished: bool) -> Outcome {
     Outcome {
         held: ram.held.0,
@@ -551,9 +490,8 @@ fn paused(ram: RamFreed, finished: bool) -> Outcome {
     }
 }
 
-/// What the pause of `id` freed, and whether it would have been judged
-/// otherwise by its RAM alone. #6446 decides by what the waiting work needs,
-/// and reads here how often the two differ.
+/// #6446 decides by what the waiting work needs, and reads here how often the
+/// two verdicts differ.
 fn pause_line(id: &QueueEntryId, (held, freed): (u64, u64), ram: RamFreed) -> String {
     let mib = |bytes: ByteCount| bytes.0 >> 20;
     let verdict = |enough| match enough {
@@ -575,14 +513,9 @@ fn pause_line(id: &QueueEntryId, (held, freed): (u64, u64), ram: RamFreed) -> St
     )
 }
 
-/// Turns the CPU time a command reports it used since it started into what
-/// it used since its previous report.
 struct ReportedCpu {
     counter: CpuCounter,
     started: Instant,
-    /// Whether the counter holds a total the command reported, from which
-    /// it counts. A new command's counts from its start, but a daemon that
-    /// missed the start counts from its first report.
     counting: bool,
 }
 
@@ -595,10 +528,9 @@ impl ReportedCpu {
         }
     }
 
-    /// What the command used since its previous report, as it reports
-    /// `cpu_ms` now; none while it is `paused`, as its own curve counts
-    /// none of that time, nor at a report that only shows what it used
-    /// before this daemon admitted it.
+    /// `None` while it is `paused`, as its own curve counts none of that time,
+    /// and at a report that only shows what it used before this daemon admitted
+    /// it.
     fn used(&mut self, cpu_ms: Option<u64>, paused: bool) -> Option<Cpu> {
         let total = Duration::from_millis(cpu_ms?);
         let at = self.started.elapsed();
@@ -617,7 +549,6 @@ fn report_tokens(agents: &Agents, admission: &OneShotAdmission<'_>, tokens: Toke
     }
 }
 
-/// The reports `reader` sends, until it fails or hangs up.
 fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
     let (sender, receiver) = mpsc::channel(4);
     tokio::spawn(async move {
@@ -634,10 +565,6 @@ fn reports(reader: OwnedReadHalf) -> mpsc::Receiver<Result<RunReport>> {
 }
 
 impl Agents {
-    /// What admitting the command `request` names is for: its space, that
-    /// space's repository, the memory the runs there estimate, and the
-    /// tools that take its concurrency. A run admitted as running must come
-    /// from its execution's wrapper, the `peer` process.
     async fn admitting(
         &self,
         daemon: &dyn Daemon,
@@ -685,8 +612,7 @@ impl Agents {
         })
     }
 
-    /// The warmings a command in `space` that names `caches` may wait for. It
-    /// waits for none where that cannot be told, since it can start cold.
+    /// It waits for none where that cannot be told, since it can start cold.
     async fn command_needs(
         &self,
         daemon: &dyn Daemon,
@@ -705,9 +631,6 @@ impl Agents {
         }
     }
 
-    /// Refuse a run admitted as the running `execution` in `space` unless
-    /// the `peer` asking is that command's wrapper, which alone skips the
-    /// wait that `now` needs the `skip_queue` permission for.
     async fn ensure_running_wrapper(
         &self,
         execution: &ExecutionId,
@@ -726,9 +649,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Ask the agent queue to admit the command `request` names, for
-    /// `admitting`, at once when it asks `now` or runs already; its stop
-    /// sends protection's reason on `stops`.
     async fn request_command(
         &self,
         admitting: &Admitting,
@@ -793,19 +713,16 @@ impl Agents {
         Ok(admission)
     }
 
-    /// Cancel the commands waiting to run in `space`, whose removal began.
     pub fn cancel_removed_commands(&self, space: &SpaceId) {
         (self.agent_queue).cancel_waiting_in(space, "its space was removed");
     }
 
-    /// Whether a removal of `space` began or its record went.
     fn space_removed(&self, space: &SpaceId) -> bool {
         self.removals.being_removed(space)
             || !shoal_store::spaces::exists(&self.store.state(), space)
     }
 
-    /// Where the command `request` names, for `admitting`, waits: where its
-    /// run before waited, while the daemon knows that run, else by when it
+    /// Its run before gives its place while the daemon knows that run, else when it
     /// first asked, so a restart of the daemon costs it no place.
     fn place(&self, admitting: &Admitting, request: &CommandRequest) -> (Serving, ArrivesAs) {
         if let AdmitAs::AfterStop {
@@ -829,9 +746,8 @@ impl Agents {
         (serving, asked)
     }
 
-    /// Admit the waiting work that fits now, as the queue's next pass would,
-    /// so a command that fits starts without waiting for that pass, as a
-    /// launch does. A failure leaves the work to that pass.
+    /// A command that fits then starts without waiting for the queue's next
+    /// pass. A failure leaves the work to that pass.
     async fn admit_fitting(&self, daemon: &dyn Daemon) {
         let admitted = async {
             let _gate = self.claim_admission().await?;
@@ -842,9 +758,8 @@ impl Agents {
         }
     }
 
-    /// Keep the run `ran` of `command`, with what its admission `kept`, for
-    /// its estimate and the space's log, unless the daemon kept that report
-    /// before. False when it could not keep it, which it logs.
+    /// `false` when it could not keep it, which it logs. A report the daemon
+    /// kept before counts as kept.
     async fn record_command(
         &self,
         admitting: &Admitting,

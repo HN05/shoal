@@ -1,5 +1,3 @@
-//! #5534 through the queue: a command blocked on a lock its paused holder
-//! holds gives the holder its memory, so both finish without help.
 use std::time::Instant;
 
 use shoal_core::{process::load::Memory, test_support::stalls::guard};
@@ -8,7 +6,6 @@ use shoal_schedule::dependencies::{Run, cases};
 use super::*;
 use crate::queue::state::AdmittedCommand;
 
-/// The host's memory once `room` is left below its warning level.
 fn room(fixture: &Fixture, room: u64) -> Memory {
     let total = 32 * GIB;
     let warning = fixture
@@ -30,8 +27,6 @@ fn named(command: &str) -> CommandKey {
     CommandKey::Named(command.into())
 }
 
-/// Run `command` in `workspace` twice at `peak`, so the next run admits
-/// at that estimate.
 async fn estimate(fixture: &Fixture, workspace: &Workspace, command: &str, peak: u64) {
     for report in ["first", "second"] {
         let mut wrapper = admit_command_key(fixture, workspace, named(command), false).await;
@@ -43,7 +38,6 @@ async fn estimate(fixture: &Fixture, workspace: &Workspace, command: &str, peak:
     }
 }
 
-/// `wrapper`'s next frame other than a grant of tokens or a wait.
 async fn next_frame(wrapper: &mut Wrapper, awaited: &str) -> AdmissionFrame {
     guard(awaited, async {
         loop {
@@ -72,14 +66,11 @@ fn using(memory: u64) -> RunReport {
     }
 }
 
-/// The admitted run of `command`.
 fn admitted(fixture: &Fixture, command: &str) -> Option<AdmittedCommand> {
     let label = format!("shoal run {command}");
     (fixture.agents.agent_queue.admitted_commands().into_iter()).find(|run| run.label == label)
 }
 
-/// Wait until `count` paused commands wait to resume, once their
-/// wrappers reported their reclaim.
 async fn resumes_wait(fixture: &Fixture, count: usize) {
     let queue = &fixture.agents.agent_queue;
     guard(format!("{count} resumes to wait"), async {
@@ -135,7 +126,6 @@ async fn a_paused_holder_resumes_for_the_command_blocked_on_it_and_both_finish()
     crate::queue::tests::dispatch(&fixture).await;
     assert_eq!(admitted(&fixture, "doctest").unwrap().run, Run::Paused);
 
-    // The lock table shows the wait.
     let blocked = cases::look(
         &[cases::sighting(
             lint_id.as_str(),
@@ -166,8 +156,6 @@ async fn a_paused_holder_resumes_for_the_command_blocked_on_it_and_both_finish()
         AdmissionFrame::Resume
     ));
 
-    // Doctest finishes and releases the lock, and lint resumes and
-    // finishes.
     doctest.end(reported_run("third", 6 * GIB)).await;
     queue.take_command_look(&cases::look(&[], &[], &[]), Instant::now());
     host.set_memory(room(&fixture, 16 * GIB));

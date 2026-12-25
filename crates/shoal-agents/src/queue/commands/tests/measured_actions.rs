@@ -1,5 +1,3 @@
-//! What a command reports of its pause, and when it ends after a stop, reaches
-//! what the machine measured of its own actions.
 use std::time::{Duration, Instant};
 
 use shoal_core::test_support::stalls::guard;
@@ -16,7 +14,7 @@ use crate::{
     queue::commands::{RamFreed, pause_line},
 };
 
-/// Have memory judged short, without which nothing is measured.
+/// Nothing is measured while nothing judges memory.
 fn run_short(fixture: &Fixture) {
     let at = Instant::now();
     let judged = Assessment {
@@ -37,7 +35,6 @@ fn run_short(fixture: &Fixture) {
     }));
 }
 
-/// Admit a command and wait until it is counted at `memory`.
 async fn running(fixture: &Fixture, workspace: &Workspace, memory: u64) -> (Wrapper, QueueEntryId) {
     let mut wrapper = admit(fixture, workspace, true).await;
     assert!(matches!(
@@ -68,7 +65,6 @@ async fn running(fixture: &Fixture, workspace: &Workspace, memory: u64) -> (Wrap
     (wrapper, id)
 }
 
-/// The next frame that is no grant of tokens.
 async fn asked(wrapper: &mut Wrapper) -> AdmissionFrame {
     loop {
         match wrapper.frame().await {
@@ -105,8 +101,6 @@ fn a_pause_is_logged_with_the_verdict_its_ram_alone_would_change() {
     assert!(freed_all.ends_with("in 900ms: enough"), "{freed_all}");
 }
 
-/// Pause a command that holds 4 GiB and have it report `came_to` before it
-/// ends as `ran`.
 async fn pause(fixture: &Fixture, workspace: &Workspace, came_to: RunReport, ran: &str) {
     let (mut wrapper, id) = running(fixture, workspace, 4 * GIB).await;
     run_short(fixture);

@@ -1,5 +1,3 @@
-//! What each repository asks of this machine, which it reports to the hub
-//! for placement to spare a machine that alone serves a repository.
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -21,9 +19,8 @@ use super::store::queued_rows;
 use crate::Agents;
 use crate::daemon::Daemon;
 
-/// How long a reading of how long agents ran stands. The reading goes
-/// through a week of the journal for every space, and moves by at most this
-/// much of that week.
+/// The reading goes through a week of the journal for every space, and moves by
+/// at most this much of that week.
 const AGENT_TIME_STANDS: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Default)]
@@ -45,9 +42,6 @@ impl Agents {
         Ok(time)
     }
 
-    /// What each repository with any asks of this machine: how long its
-    /// heavy agents ran and its CI jobs and commands took over the last
-    /// [`DEMAND_WINDOW`], and its heavy agents waiting in the queue now.
     pub async fn repository_demand(
         &self,
         daemon: &dyn Daemon,
@@ -72,8 +66,6 @@ impl Agents {
     }
 }
 
-/// The demand of each repository that kept this machine `busy` for the
-/// times given, with a heavy agent `waiting` for each time it is named.
 fn summed(
     busy: impl IntoIterator<Item = (RepositoryId, Duration)>,
     waiting: impl IntoIterator<Item = RepositoryId>,

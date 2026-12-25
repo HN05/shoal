@@ -5,8 +5,6 @@ use super::*;
 
 const GIB: u64 = 1 << 30;
 
-/// A build of `name` whose jobs cost a GiB each, granted `granted`
-/// tokens, all of them held, holding what its jobs cost.
 fn build(name: &str, granted: u32) -> (QueueEntryId, Controlled) {
     let build = Controlled {
         per_job: PerJob::flat(GIB, 0, 0),
@@ -25,7 +23,6 @@ fn build(name: &str, granted: u32) -> (QueueEntryId, Controlled) {
     (id(name), build)
 }
 
-/// A healthy pass's room of `left` bytes, with nothing waiting.
 fn room(left: u64) -> Room {
     Room {
         free: Some(left),
@@ -40,7 +37,6 @@ fn id(name: &str) -> QueueEntryId {
     name.to_owned().into()
 }
 
-/// The tokens a pass grants the running `builds`.
 fn grants(
     builds: &[(QueueEntryId, Controlled)],
     memory: Memory,
@@ -208,8 +204,6 @@ fn a_young_job_counts_at_its_cost_beside_what_the_build_holds() {
     assert_eq!(build.expected(), 6 * GIB);
 }
 
-/// An estimate of `memory` bytes, `margin` of them for how far its
-/// predictions miss.
 fn estimate(memory: u64, margin: u64) -> Estimate {
     Estimate {
         memory,
@@ -238,8 +232,6 @@ fn a_build_counts_its_jobs_at_the_cost_its_runs_recorded() {
     assert_eq!(per_job.expected(4, 0, 0), 9 * GIB);
 }
 
-/// A key's runs' job cost of `bytes`, which its repository's runs recorded,
-/// under a jobserver its tools read.
 fn repository_job_cost(bytes: u64) -> Jobs {
     Jobs {
         job_cost: Some(RecordedJobCost {
@@ -277,11 +269,8 @@ fn a_build_whose_runs_never_took_a_token_counts_at_its_whole_estimate() {
     assert_eq!(per_job.expected(1, 0, 0), 6 * GIB);
 }
 
-/// The model #5867's `rust (fmt, clippy, test)` runs at one job make: they
-/// peaked at 5.9 to 6.5 GiB, so its fit holds 6.2 GiB there and a job
-/// costs no more up to one; the job cost its runs recorded is their
-/// highest peak at one job. No step showed whether its clients read the
-/// fifo.
+/// The model #5867's `rust (fmt, clippy, test)` runs at one job make. No step
+/// showed whether its clients read the fifo.
 fn one_job_model() -> Jobs {
     Jobs {
         job_cost: Some(RecordedJobCost {
@@ -406,7 +395,6 @@ fn without_a_recorded_job_cost_the_estimate_covers_a_job_on_each_core() {
     );
 }
 
-/// A waiting build of `name` whose jobs cost a GiB each.
 fn starting(name: &str) -> (QueueEntryId, Starting) {
     let per_job = PerJob::flat(GIB, 0, 0);
     let starting = Starting {
@@ -623,9 +611,6 @@ fn a_build_sheds_only_tokens_beyond_the_jobs_it_started_with() {
     assert!(!build.sheds(), "{build:?}");
 }
 
-/// A running build's grants beside a build that waits for memory, booked
-/// now with nothing to spare, as a pass with a backlog sees it: the
-/// running build ranks in `running`, the booked one in `booked`.
 fn beside_a_booking_now(running: Band, booked: Band) -> Vec<(Build, u32)> {
     let (_, controlled) = build("a", 1);
     let builds = vec![(Build::Run(id("a")), controlled)];
@@ -649,10 +634,6 @@ fn ranked(priority: shoal_protocol::priority::Priority) -> Band {
     }
 }
 
-/// A running build of the waiting build's band or above takes the memory
-/// that build waits for, as its running memory does, so its jobs grow
-/// past the booking. One the booked build outranks waits as a start below
-/// the booking does, so the booked build keeps its turn.
 #[test]
 fn a_running_build_of_the_booked_band_or_above_grows_past_its_booking() {
     use shoal_protocol::priority::Priority;
@@ -663,8 +644,6 @@ fn a_running_build_of_the_booked_band_or_above_grows_past_its_booking() {
     assert!(beside_a_booking_now(normal, high).is_empty());
 }
 
-/// Behind a waiting build without an estimate, nothing grows, whatever
-/// its rank: that build's need is unknown.
 #[test]
 fn no_build_grows_behind_a_build_without_an_estimate() {
     use shoal_protocol::priority::Priority;
@@ -685,9 +664,6 @@ fn no_build_grows_behind_a_build_without_an_estimate() {
     assert!(jobs.grants(room, &[]).tokens.is_empty());
 }
 
-/// A running build that keeps its rank over the booked one grows past the
-/// booking, and what its jobs hold past the booking leaves less beside the
-/// booked build: a lower-ranked build's job then no longer fits there.
 #[test]
 fn a_higher_ranked_build_s_growth_leaves_less_beside_the_booking() {
     use shoal_protocol::priority::Priority;
@@ -722,9 +698,6 @@ fn a_higher_ranked_build_s_growth_leaves_less_beside_the_booking() {
     assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2)]);
 }
 
-/// Growth of a higher-ranked build predicted to end before the booking has
-/// given its jobs back by then, so the booked build keeps its whole spare,
-/// and a lower-ranked build's job still fits beside it.
 #[test]
 fn growth_that_ends_before_the_booking_leaves_its_spare_whole() {
     use shoal_protocol::priority::Priority;
@@ -764,9 +737,8 @@ fn growth_that_ends_before_the_booking_leaves_its_spare_whole() {
     assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2), (low.0, 2)]);
 }
 
-/// devmini's `test-affected` on 24 December 2026: its prediction's margin
-/// was the 185 GiB one runaway run used beyond its own prediction, which
-/// admission counted every later run at.
+/// devmini's `test-affected` on 24 December 2026: its prediction's margin was
+/// the 185 GiB one runaway run used beyond its own prediction.
 #[test]
 fn a_prediction_whose_margin_outgrows_the_runs_never_raises_the_count() {
     let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), one_job_model(), 16);
@@ -838,9 +810,6 @@ mod bound {
     }
 
     proptest! {
-        /// Whatever it predicts, a prediction never counts a build above
-        /// what its key's runs count it at with the same jobs, nor below
-        /// what it holds, and its margin is part of its count.
         #[test]
         fn a_prediction_only_lowers_a_count(
             per_job in per_job(),

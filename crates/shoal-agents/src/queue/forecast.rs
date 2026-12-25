@@ -5,9 +5,8 @@ use shoal_ids::repository_ids::RepositoryId;
 use crate::Agents;
 
 impl Agents {
-    /// A forecast of the new run `asked`, against its repository's earlier
-    /// runs; none where memory protection reads no memory, so nothing
-    /// reserves by it.
+    /// `None` where memory protection reads no memory, so nothing reserves by
+    /// it.
     pub fn forecast(
         &self,
         state: &shoal_store::State,

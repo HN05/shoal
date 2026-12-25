@@ -1,6 +1,3 @@
-//! How many jobs each build runs, under a jobserver or as it starts.
-//! `docs/design/queue.md` gives the rules under Concurrency and
-//! Concurrency at start.
 use std::{collections::HashMap, time::Duration};
 
 use shoal_daemon_base::{
@@ -15,27 +12,21 @@ use shoal_protocol::{
 
 use super::timeline::Booking;
 
-/// A job younger than this counts at its key's job cost, since its own
-/// memory has yet to grow.
+/// Its own memory has yet to grow.
 pub const JOB_SHOWS_ITS_SIZE_AFTER: Duration = Duration::from_secs(60);
 
-/// What a build is expected to hold at each number of jobs. With a model,
-/// its key's runs at known jobs say what each number up to the most they
-/// ran holds, and each job past it costs `job_cost`. Without one, each job
-/// costs `job_cost` and the build holds `margin` more and `at_least`.
+/// With a model, its key's runs at known jobs say what each number up to the
+/// most they ran holds, and each job past it costs `job_cost`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PerJob {
     pub job_cost: u64,
     pub margin: u64,
     pub at_least: u64,
     pub model: Option<JobModel>,
-    /// What a running build's prediction says of it from now on.
     pub prediction: Option<shoal_curves::Prediction>,
 }
 
 impl PerJob {
-    /// A build that holds `job_cost` for each job, with `margin` more and
-    /// no less than `at_least`.
     pub fn flat(job_cost: u64, margin: u64, at_least: u64) -> Self {
         Self {
             job_cost,
@@ -68,9 +59,7 @@ impl PerJob {
         }
     }
 
-    /// What a running build costs from now on once `prediction` predicts
-    /// it: what [`Self::count`] says with the prediction, never more than
-    /// without it.
+    /// Never more than without the prediction.
     pub fn predicted(self, prediction: &shoal_curves::Prediction) -> Self {
         Self {
             prediction: Some(*prediction),
@@ -78,10 +67,6 @@ impl PerJob {
         }
     }
 
-    /// A CI job's, where it runs under a jobserver and its estimate is
-    /// known.
-    /// A running job its prediction counts at less than its estimate
-    /// counts by its jobs at no less than that prediction.
     pub fn of_job(cost: &JobCost, cores: u32) -> Option<Self> {
         let per_job = Self::of(&cost.estimate?, cost.jobs?, cores);
         Some(match cost.predicted_floor {
@@ -100,16 +85,12 @@ impl PerJob {
         Self::flat(job_cost, margin, estimate.memory)
     }
 
-    /// What it holds at `jobs`, `young_jobs` of them younger than
-    /// [`JOB_SHOWS_ITS_SIZE_AFTER`], while it holds `using` bytes.
     pub fn expected(&self, jobs: u32, young_jobs: u32, using: u64) -> u64 {
         self.count(jobs, young_jobs, using).memory
     }
 
-    /// What it counts at `jobs`, `young_jobs` of them young, while it holds
-    /// `using` bytes: by its prediction where that counts less than its
-    /// key's runs do at the same jobs, else by those runs. A prediction thus
-    /// only ever lowers a count, and neither count is below `using`.
+    /// A prediction only ever lowers a count, and neither count is below
+    /// `using`.
     pub fn count(&self, jobs: u32, young_jobs: u32, using: u64) -> Count {
         let unpredicted = self.count_by(None, (jobs, young_jobs, using));
         match &self.prediction {
@@ -121,20 +102,14 @@ impl PerJob {
         }
     }
 
-    /// What admission counts it at for `jobs`, none without a model: as
-    /// [`JobModel::counted`] says, unless a prediction lowers it.
     pub fn counted(&self, jobs: u32) -> Option<u64> {
         self.model.map(|_| self.expected(jobs.max(1), 0, 0))
     }
 
-    /// What it adds for how far its predictions miss at `jobs`, in the
-    /// count [`Self::count`] chooses while it holds nothing.
     pub fn margin(&self, jobs: u32) -> u64 {
         self.count(jobs, 0, 0).margin
     }
 
-    /// Its count by its key's runs, lowered by `prediction` where there is
-    /// one.
     fn count_by(
         &self,
         prediction: Option<&shoal_curves::Prediction>,
@@ -154,8 +129,6 @@ impl PerJob {
         }
     }
 
-    /// What it is predicted to hold at `jobs` before its margin: each job
-    /// at no more than `prediction` says.
     fn central(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
         let job_cost = prediction.map_or(self.job_cost, |prediction| {
             prediction.per_unit.min(self.job_cost)
@@ -170,16 +143,11 @@ impl PerJob {
         }
     }
 
-    /// What it adds for how far its predictions miss at `jobs`: its
-    /// prediction's margin once its key's predicted runs say how far
-    /// those miss, else its key's runs' margin.
     fn margin_by(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
         let margin = (self.model).map_or(self.margin, |model| model.margin(jobs));
         prediction.map_or(margin, |prediction| prediction.margin(margin))
     }
 
-    /// Its whole estimate as a floor, no more than one job at `prediction`
-    /// with its margin.
     fn at_least_by(&self, prediction: Option<&shoal_curves::Prediction>) -> u64 {
         match prediction {
             Some(prediction) => (self.at_least).min(prediction.memory(1, self.margin)),
@@ -187,8 +155,8 @@ impl PerJob {
         }
     }
 
-    /// What runs stopped at `jobs` or fewer say it needs at least, no more
-    /// than `prediction` with its margin.
+    /// What runs stopped at `jobs` or fewer needed at least, no more than
+    /// `prediction` with its margin.
     fn floor(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
         let floor = (self.model).map_or(0, |model| model.floors.at(jobs));
         match prediction {
@@ -201,24 +169,18 @@ impl PerJob {
     }
 }
 
-/// What admission counts a build at, and the part of it for how far its
-/// predictions miss.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Count {
     pub memory: u64,
     pub margin: u64,
 }
 
-/// A running build whose jobs Shoal sets: through its jobserver's tokens,
-/// as its tools started with, or both.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Controlled {
     pub per_job: PerJob,
     pub jobserver: bool,
     pub granted: u32,
     pub reported: Tokens,
-    /// The jobs its tools run from its start to its end, none where it
-    /// took no concurrency at its start.
     pub at_start: u32,
     pub young_jobs: u32,
     pub using: u64,
@@ -230,21 +192,19 @@ impl Controlled {
         self.expected_with(self.tokens_in_use(), self.young_jobs)
     }
 
-    /// What [`Controlled::expected`] adds for how far its predictions miss.
     pub fn margin(&self) -> u64 {
         let jobs = self.jobs_with(self.tokens_in_use());
         let young = self.young_jobs.min(jobs);
         self.per_job.count(jobs, young, self.using).margin
     }
 
-    /// Whether it gives back tokens beyond its grant as its jobs end, which
-    /// frees memory without losing work. Tokens below the jobs it started
-    /// with free none.
+    /// It gives back tokens beyond its grant as its jobs end, which frees
+    /// memory without losing work. Tokens below the jobs it started with free
+    /// none.
     pub fn sheds(&self) -> bool {
         self.freed_by_cutting_to(self.granted) > 0
     }
 
-    /// The jobs it runs now.
     pub fn jobs(&self) -> u32 {
         self.jobs_with(self.tokens_in_use())
     }
@@ -289,36 +249,27 @@ pub fn would_run_more(tokens: Tokens, granted: u32) -> bool {
     tokens.wants_more() && tokens.circulating >= granted
 }
 
-/// A running build under a jobserver.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Build {
-    /// A `shoal run` command or seed build, by its queue entry.
     Run(QueueEntryId),
-    /// A CI job, by the space it runs in.
     Job(SpaceId),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobsOfBuilds {
     pub highest_ranked_first: Vec<(Build, Controlled)>,
-    /// The band each running build ranks in, where it ranks in one.
     pub bands: HashMap<Build, Band>,
-    /// The waiting builds whose tools take their concurrency as they
-    /// start.
     pub starting: Vec<(QueueEntryId, Starting)>,
     pub memory: Memory,
     pub token_cap: u32,
 }
 
-/// A waiting build whose tools take their concurrency as it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Starting {
     pub per_job: PerJob,
     pub runs_for: Option<Duration>,
 }
 
-/// What a pass gives the builds' jobs: the running builds' tokens, and the
-/// jobs each build it `admitted` with concurrency at its start runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Grants {
     pub tokens: Vec<(Build, u32)>,
@@ -326,8 +277,6 @@ pub struct Grants {
 }
 
 impl JobsOfBuilds {
-    /// The running `builds`, highest ranked first, under the `memory`
-    /// reading, and the waiting builds `starting` with jobs at their start.
     pub fn new(
         builds: Vec<(Build, Controlled)>,
         (memory, starting): (Memory, Vec<(QueueEntryId, Starting)>),
@@ -341,9 +290,7 @@ impl JobsOfBuilds {
         }
     }
 
-    /// The builds start in the order the pass `admitted` them, with the
-    /// room the running builds' tokens leave. A pass that adds no tokens
-    /// starts each at one job.
+    /// A pass that adds no tokens starts each build at one job.
     pub fn grants(&self, mut room: Room, admitted: &[QueueEntryId]) -> Grants {
         let builds = &self.highest_ranked_first;
         let booked = room.booked_band;
@@ -371,8 +318,8 @@ impl JobsOfBuilds {
     }
 }
 
-/// Its admission took the room of its first job. Each job more takes the
-/// room a token would, as young as the run.
+/// Its admission took the room of its first job. Each job more takes the room a
+/// token would, as young as the run.
 fn jobs_at_start(starting: &Starting, room: &mut Room, most: u32) -> u32 {
     let expected = |jobs: u32| starting.per_job.expected(jobs, jobs, 0);
     let mut jobs = 1;
@@ -397,21 +344,17 @@ pub enum Memory {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Room {
-    /// None while the pass may start no more builds.
     pub free: Option<u64>,
     pub overcommitted: u64,
     pub booking: Option<Booking>,
-    /// The band of the build `booking` books, which a running build of
-    /// that band or above passes.
     pub booked_band: Option<Band>,
     pub behind_unestimated: bool,
 }
 
-/// Whether a running build in `band` ranks with or above the booked
-/// build, in `booked`: running work goes before waiting work of its band,
-/// so its jobs take memory the booked build waits for, as its own memory
-/// does. The booked build then waits at most until those builds end,
-/// since no build starts past its booking.
+/// Running work goes before waiting work of its band, so its jobs take memory
+/// the booked build waits for, as its own memory does. The booked build then
+/// waits at most until those builds end, since no build starts past its
+/// booking.
 fn ranks_with_booked(band: Option<&Band>, booked: Option<Band>) -> bool {
     matches!((band, booked), (Some(band), Some(booked)) if *band >= booked)
 }
@@ -465,8 +408,6 @@ fn shed<K: Clone>(builds: &[(K, Controlled)], overcommitted: u64) -> Vec<(K, u32
     changed
 }
 
-/// A build that `keeps_rank` over the booked build grows past its
-/// booking.
 fn grown<K: Clone>(
     builds: &[(K, Controlled)],
     room: &mut Room,
@@ -488,9 +429,8 @@ fn grown<K: Clone>(
     changed
 }
 
-/// How a job meets the booking of the build that waits for memory: it
-/// passes it as a build ranked below it does, or its build ranks with or
-/// above the booked one, which leaves the booked build less beside it
+/// A job passes the booking as a build ranked below it does, or its build ranks
+/// with or above the booked one, which leaves the booked build less beside it
 /// where it runs past the booking. Either ends in the time given.
 #[derive(Debug, Clone, Copy)]
 enum Booked {

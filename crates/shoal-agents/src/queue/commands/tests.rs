@@ -30,7 +30,6 @@ use shoal_schedule::stopping::RunningJob;
 
 const GIB: u64 = 1 << 30;
 
-/// The wrapper's side of a command's admission, with the daemon's.
 struct Wrapper {
     reader: BufReader<tokio::net::unix::OwnedReadHalf>,
     writer: tokio::net::unix::OwnedWriteHalf,
@@ -42,8 +41,6 @@ impl Wrapper {
         protocol::read(&mut self.reader).await.unwrap()
     }
 
-    /// Report `ran` and hang up, once the daemon says it recorded it,
-    /// passing over the grants of tokens to its jobserver.
     async fn end(mut self, ran: RunReport) {
         protocol::write(&mut self.writer, &ran).await.unwrap();
         let recorded = loop {
@@ -62,14 +59,10 @@ fn fixture() -> impl Future<Output = Fixture> {
     Fixture::with_config("[machine.overload.disk]\nenabled = false")
 }
 
-/// Ask for admission of `shoal run test` in `workspace`, `now` or as the
-/// queue admits it.
 async fn admit(fixture: &Fixture, workspace: &Workspace, now: bool) -> Wrapper {
     admit_command_key(fixture, workspace, test_command(), now).await
 }
 
-/// Ask for admission of `command` in `workspace`, `now` or as the queue
-/// admits it.
 async fn admit_command_key(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -85,8 +78,6 @@ fn test_command() -> CommandKey {
     CommandKey::Named("test".into())
 }
 
-/// Ask for admission of `command` in `workspace` as `admit_as` says, with
-/// the daemon's answer.
 async fn request(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -97,7 +88,6 @@ async fn request(
     request_arrived(fixture, workspace, command, now, (admit_as, None)).await
 }
 
-/// [`request`] from a wrapper that first asked at `arrived_at`.
 async fn request_arrived(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -106,7 +96,6 @@ async fn request_arrived(
     (admit_as, arrived_at): (AdmitAs, Option<UnixTime>),
 ) -> (Response, Wrapper) {
     let (client, server) = UnixStream::pair().unwrap();
-    // A configured command runs in full, as its wrapper read it.
     let configured = matches!(command, CommandKey::Named(_)).then(|| Configured {
         definition: vec!["cargo".into(), "test".into()],
         forwarded_arguments: false,
@@ -145,7 +134,6 @@ fn whole_run(peak: u64) -> RunReport {
     reported_run("run", peak)
 }
 
-/// A whole run that reached `peak`, reported as `report`.
 fn reported_run(report: &str, peak: u64) -> RunReport {
     RunReport::Ran {
         report: report.into(),
@@ -201,9 +189,6 @@ async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
     assert_eq!(jobservers, [false, false, true]);
 }
 
-/// How the daemon admits `command` in `fixture` on each of three runs,
-/// once its third knows its estimate: whether it runs a jobserver, the
-/// tools it names, and whether it took jobs at its start.
 async fn three_admissions(
     fixture: &Fixture,
     command: CommandKey,
@@ -235,7 +220,6 @@ async fn three_admissions(
     admitted
 }
 
-/// What a run's one step showed of its fifo, as its curve stores it.
 #[derive(Clone, Copy)]
 enum FifoUse {
     Unknown,
@@ -243,8 +227,6 @@ enum FifoUse {
     Read,
 }
 
-/// A whole run of 3 GiB, reported as `report`, whose one step showed
-/// `fifo`.
 fn run_showing(report: &str, fifo: FifoUse) -> RunReport {
     let fifo = match fifo {
         FifoUse::Unknown => "unknown",
@@ -319,7 +301,6 @@ async fn a_build_under_the_xcode_preset_keeps_its_jobserver() {
     assert_eq!(admitted[2], (true, vec![BuildToolName::Xcode], true, false));
 }
 
-/// The `Command ran` entries of the journal.
 async fn command_runs(fixture: &Fixture) -> Vec<CommandRanEvent> {
     let page = events::page(&fixture.agents.store, None, None, 1000);
     let (items, _) = page.await.unwrap();
@@ -389,7 +370,6 @@ async fn a_waiting_command_attests_the_commit_it_is_admitted_at() {
     {
         tokio::task::yield_now().await;
     }
-    // The agent commits while its run waits.
     *fixture.recorded.attested_head.lock().unwrap() = Some("2222222".into());
     fixture.agents.suspend_queue(false).await;
     let gate = fixture.agents.claim_admission().await.unwrap();
@@ -411,7 +391,6 @@ async fn a_waiting_command_attests_the_commit_it_is_admitted_at() {
     assert_eq!(commits, ["2222222"]);
 }
 
-/// The commits the fixture's runs attested.
 fn attested_commits(fixture: &Fixture) -> Vec<String> {
     let attested = fixture.recorded.attested.lock().unwrap();
     (attested.iter())
@@ -424,7 +403,6 @@ async fn a_run_attests_only_at_the_commit_it_ends_at_before_its_caller_goes_on()
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
     let head = |commit: &str| *fixture.recorded.attested_head.lock().unwrap() = Some(commit.into());
-    // The agent commits while its run goes on.
     head("1111111");
     let mut wrapper = admit(&fixture, &workspace, true).await;
     assert!(matches!(
@@ -434,8 +412,6 @@ async fn a_run_attests_only_at_the_commit_it_ends_at_before_its_caller_goes_on()
     head("2222222");
     wrapper.end(whole_run(GIB)).await;
     assert_eq!(attested_commits(&fixture), Vec::<String>::new());
-    // The agent commits once its run is recorded, while the daemon still
-    // serves the run's end.
     let mut wrapper = admit(&fixture, &workspace, true).await;
     assert!(matches!(
         wrapper.frame().await,
@@ -459,7 +435,6 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         let words = ["cargo", "nextest", "run", "-E", filter];
         CommandKey::Argv(words.map(str::to_owned).to_vec())
     };
-    // The second run of test(a) gives the repository an error.
     for (filter, report, peak) in [
         ("test(a)", "a", 6 * GIB),
         ("test(a)", "a again", 6 * GIB),
@@ -486,7 +461,6 @@ async fn new_arguments_are_admitted_at_their_family_s_median() {
         memory: 0,
         errors: EstimateSource::Repository,
     };
-    // Every run took as long, so the family's duration misses by nothing.
     let duration = shoal_protocol::runs::ExpectedDuration {
         seconds: 60,
         margin: 0,
@@ -543,7 +517,6 @@ async fn protection_stops_an_admitted_command_and_its_run_names_the_reading() {
     assert_eq!(causes, [Some(RunStop::Protection)]);
 }
 
-/// A run that a stop cut short after it reached `peak`.
 fn stopped_run(peak: u64) -> RunReport {
     RunReport::Ran {
         report: "stopped".into(),
@@ -556,9 +529,6 @@ fn stopped_run(peak: u64) -> RunReport {
     }
 }
 
-/// Admit `shoal run test` as `admit_as` says, as `execution`, and stop it
-/// for protection once it reached `peak`, with what admission counted it
-/// at.
 async fn stopped_for_protection(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -641,7 +611,6 @@ async fn a_rerun_after_a_stop_is_its_first_run_s_request_and_keeps_its_floor() {
 async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    // A suspended queue admits nothing, so the command waits.
     fixture.agents.suspend_queue(true).await;
     let mut wrapper = admit(&fixture, &workspace, false).await;
     let daemon = &*fixture.daemon;
@@ -660,7 +629,6 @@ async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
         wrapper.frame().await,
         AdmissionFrame::Admitted { .. }
     ));
-    // The run never claims again, so it holds the agent's displacement.
     assert_eq!(queue.displaced_agents().admitted, [id].into());
 }
 
@@ -668,7 +636,6 @@ async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
 async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    // A suspended queue admits nothing, so the command waits.
     fixture.agents.suspend_queue(true).await;
     let mut wrapper = admit(&fixture, &workspace, false).await;
     let daemon = &*fixture.daemon;
@@ -731,7 +698,6 @@ async fn a_waiting_command_a_shutdown_ends_is_kept_for_resume() {
     let saved = fixture.agents.saved(&api.id).await.unwrap();
     let commands: Vec<_> = saved.commands.into_iter().map(|saved| saved.argv).collect();
     assert_eq!(commands, [argv]);
-    // A space the stop leaves alone keeps its command waiting.
     for entry in queue.waiting_oneshots() {
         queue.admit_oneshot(&entry.id);
     }
@@ -783,7 +749,6 @@ async fn a_shutdown_keeps_the_commands_waiting_outside_ci_jobs_and_ends_their_ru
         agents
             .stop_for_shutdown_of(daemon, Shutdown::System, window)
             .await;
-        // What the final packages carry.
         let unended = agents.unended_runs();
         (agents.saved(&api.id).await.unwrap(), unended)
     };
@@ -821,7 +786,6 @@ async fn a_pause_leaves_a_waiting_command_waiting() {
     wrapper.served.await.unwrap().unwrap();
 }
 
-/// A command in `workspace` that waits for the held queue.
 async fn waiting(fixture: &Fixture, workspace: &Workspace) -> Wrapper {
     fixture.agents.suspend_queue(true).await;
     let wrapper = admit(fixture, workspace, false).await;
@@ -835,7 +799,6 @@ async fn waiting(fixture: &Fixture, workspace: &Workspace) -> Wrapper {
     wrapper
 }
 
-/// The next frame `wrapper` reads that does not say what it waits for.
 async fn skip_waits(wrapper: &mut Wrapper) -> AdmissionFrame {
     loop {
         match wrapper.frame().await {
@@ -852,12 +815,10 @@ async fn a_stop_of_its_space_cancels_a_waiting_command() {
         fixture.workspace("api").await,
         fixture.workspace("web").await,
     );
-    // A suspended queue admits nothing, so both commands wait.
     fixture.agents.suspend_queue(true).await;
     let mut stopped = admit(&fixture, &api, false).await;
     let mut waiting = admit(&fixture, &web, false).await;
     let queue = fixture.agents.agent_queue();
-    // An admission pass that read the queue before the stop.
     let pass = loop {
         let waiting = queue.waiting_oneshots();
         if waiting.len() == 2 {
@@ -894,7 +855,6 @@ async fn a_command_asking_once_its_space_removal_began_is_cancelled() {
 async fn a_command_asking_once_its_space_record_went_is_cancelled() {
     let fixture = fixture().await;
     let repository = fixture.repository().await;
-    // Read before its record went, so the request finds it.
     let path = fixture.root.path().join("api");
     let workspace =
         shoal_protocol::test_support::workspace("api", repository.id.as_str(), "api", &path);
@@ -911,7 +871,6 @@ async fn a_command_asking_once_its_space_record_went_is_cancelled() {
 async fn a_stop_of_every_space_reaches_one_where_only_a_command_waits() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    // A suspended queue admits nothing, so the command waits.
     fixture.agents.suspend_queue(true).await;
     let _waiting = admit(&fixture, &workspace, false).await;
     let queue = fixture.agents.agent_queue();
@@ -925,8 +884,6 @@ async fn a_stop_of_every_space_reaches_one_where_only_a_command_waits() {
     assert!(targets.iter().any(|target| target.id == workspace.id));
 }
 
-/// Record the running command `id` in `workspace`, whose wrapper is the
-/// process `pid`.
 async fn command_execution(fixture: &Fixture, workspace: &Workspace, id: &str, pid: u32) {
     let mut execution = shoal_protocol::test_support::execution(id, workspace.id.as_str());
     let wrapper = serde_json::json!({"pid": pid, "birth": "b"});
@@ -975,8 +932,6 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
 async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs() {
     let fixture = fixture().await;
     let workspace = fixture.workspace("api").await;
-    // No tool reaches it now, as when its repository dropped the xcode
-    // preset after it started.
     let command = CommandKey::Argv(vec!["scripts/test.sh".into()]);
     for report in ["first", "second"] {
         let mut wrapper = admit_command_key(&fixture, &workspace, command.clone(), true).await;
@@ -1004,11 +959,8 @@ async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs()
     assert_eq!(at_start, [8]);
 }
 
-/// A build's memory in each step: it peaks at 8 GiB while it compiles,
-/// then runs its tests at 1 GiB.
 const BUILD: [u64; 10] = [1, 2, 8, 8, 8, 1, 1, 1, 1, 1];
 
-/// The curve of the build's first `steps` steps, as its wrapper records it.
 fn build_so_far(steps: usize) -> Recording {
     let mut recording = Recording::new(READ_STEP);
     for (step, memory) in BUILD.into_iter().enumerate().take(steps) {
@@ -1024,7 +976,6 @@ fn build_so_far(steps: usize) -> Recording {
     recording
 }
 
-/// A whole run of the build, reported as `report`.
 fn build_run(report: &str) -> RunReport {
     let RunReport::Ran {
         report,
@@ -1058,7 +1009,6 @@ async fn a_restarted_daemon_predicts_a_running_command_from_the_curve_its_wrappe
         wrapper.frame().await;
         wrapper.end(build_run(report)).await;
     }
-    // A daemon restart while the build runs its tests.
     command_execution(&fixture, &workspace, "own", std::process::id()).await;
     let running = AdmitAs::Running {
         execution: "own".into(),
@@ -1133,7 +1083,6 @@ async fn a_command_run_again_after_a_stop_waits_ahead_of_work_that_arrived_since
     while queue.measured_processes(&id).is_none() {
         tokio::task::yield_now().await;
     }
-    // A suspended queue admits nothing, so both commands wait.
     fixture.agents.suspend_queue(true).await;
     let lint = CommandKey::Named("lint".into());
     let later = admit_command_key(&fixture, &workspace, lint, false).await;
@@ -1173,7 +1122,6 @@ async fn a_command_a_restarted_daemon_does_not_know_waits_by_when_it_first_asked
     for admit_as in [AdmitAs::New, unknown_run] {
         let fixture = fixture().await;
         let workspace = fixture.workspace("api").await;
-        // A suspended queue admits nothing, so both commands wait.
         fixture.agents.suspend_queue(true).await;
         let lint = CommandKey::Named("lint".into());
         let newer = admit_command_key(&fixture, &workspace, lint, false).await;

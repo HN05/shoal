@@ -1,4 +1,3 @@
-//! A command that names caches, from its request to its start.
 use std::time::Duration;
 
 use shoal_schedule::warmth::Demand;

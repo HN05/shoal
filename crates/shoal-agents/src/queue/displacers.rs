@@ -8,16 +8,12 @@ use super::state::{MeasuredKind, OneShotWork, WaitingOneShot};
 use super::store::QueuedRow;
 use crate::state::QueueKind;
 
-/// A waiting entry's kind of work, and the space it works in where it
-/// names one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Taker {
     pub work: DisplacingWork,
     pub space: Option<SpaceId>,
 }
 
-/// What each of the `queued` entries, `oneshots`, `pooled` offers and
-/// this machine's `claims` of pooled tasks is.
 pub fn takers(
     queued: &[QueuedRow],
     oneshots: &[WaitingOneShot],
@@ -37,7 +33,6 @@ pub fn takers(
         .collect()
 }
 
-/// A pooled start, or a pooled CI job, of the space it records.
 fn pooled_taker(offer: &PooledOffer) -> Taker {
     let work = match offer.job {
         Some(_) => DisplacingWork::CiJob,
@@ -49,8 +44,8 @@ fn pooled_taker(offer: &PooledOffer) -> Taker {
     }
 }
 
-/// A pooled task this machine bid for or won, which claims memory under
-/// its pooled ID while its space is yet to queue its launch or job.
+/// It claims memory under its pooled ID while its space is yet to queue its
+/// launch or job.
 fn claimed_taker(claim: &PoolClaim) -> Taker {
     let work = match claim.work {
         ClaimedWork::Job(_) => DisplacingWork::CiJob,

@@ -1,4 +1,3 @@
-//! Commands that name caches one consumer writes at a time.
 use std::path::PathBuf;
 
 use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId};
@@ -100,7 +99,6 @@ async fn a_registered_command_keeps_its_cache_until_its_execution_goes() {
     assert!(admitted(&mut second).await.is_some());
 }
 
-/// Where a command that `workspace` registers under `claim` finds the cache.
 async fn release_dir(
     fixture: &Fixture,
     workspace: &Workspace,

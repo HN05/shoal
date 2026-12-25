@@ -1,6 +1,3 @@
-//! The runs of [`Fixture::test_affected_runs`], one request of which ran
-//! away, each admitted and recorded as the daemon admits and records a
-//! command.
 use std::{collections::HashMap, time::Duration};
 
 use shoal_curves::{Cpu, Forecast, Programs, Reading, Recording};
@@ -19,11 +16,8 @@ use crate::queue::concurrency::PerJob;
 
 const GIB: u64 = 1 << 30;
 
-/// The memory of the machine the runs ran on.
 const MACHINE: u64 = 16 * GIB;
 
-/// Cores only spread an estimate without a cost per job, which still
-/// counts at no less than that estimate.
 const CORES: u32 = 8;
 
 fn database() -> rusqlite::Connection {
@@ -41,19 +35,15 @@ fn test_affected() -> CommandKey {
     CommandKey::Named("test-affected".into())
 }
 
-/// A key of the same repository whose runs are ordinary.
 fn build() -> CommandKey {
     CommandKey::Named("build".into())
 }
 
-/// A recorded run with the request it ran for: the runaway request's runs
-/// are its, and each other run is a request of its own.
 struct Run {
     request: ExecutionId,
     usage: RunUsage,
 }
 
-/// The recorded runs of `test-affected`, the earliest first.
 fn recorded() -> Vec<Run> {
     (Fixture::test_affected_runs().runs.iter().enumerate())
         .map(|(at, run)| Run {
@@ -70,8 +60,6 @@ fn the_runaway() -> ExecutionId {
     "runaway".into()
 }
 
-/// Synthetic, not recorded: thirty whole runs of [`build`] at four jobs,
-/// of 2 to 2.5 GiB, ending a minute apart before `until`.
 fn ordinary_builds(until: UnixTime) -> Vec<(CommandKey, Run)> {
     (0..30)
         .map(|at: u64| {
@@ -109,8 +97,6 @@ fn ordinary_builds(until: UnixTime) -> Vec<(CommandKey, Run)> {
         .collect()
 }
 
-/// The recorded runs as `test-affected`'s, after the ordinary runs of
-/// [`build`] where `with_build`.
 fn history(runs: Vec<Run>, with_build: bool) -> Vec<(CommandKey, Run)> {
     let builds = match with_build {
         true => ordinary_builds(runs[0].usage.ended_at),
@@ -120,24 +106,16 @@ fn history(runs: Vec<Run>, with_build: bool) -> Vec<(CommandKey, Run)> {
     builds.into_iter().chain(runs).collect()
 }
 
-/// What admission counted a run of `test-affected` at.
 #[derive(Debug, Clone, Copy)]
 struct Counted {
     peak: u64,
-    /// Whether it reran an earlier run's request.
     rerun: bool,
     estimate: Option<u64>,
-    /// At one job as it starts.
     at_start: Option<u64>,
-    /// What its key's predictions miss by.
     missed_by: Option<u64>,
-    /// The most its prediction counted it at while it ran, under a
-    /// jobserver or not.
     predicted: Option<u64>,
 }
 
-/// The most admission counts `run`, admitted at `estimate` and
-/// `per_job`, at as `forecast` follows it step by step, with its shortfall.
 fn follow(
     mut forecast: Forecast,
     (estimate, per_job): (&Estimate, &PerJob),
@@ -166,14 +144,10 @@ fn follow(
     (most, forecast.shortfall())
 }
 
-/// How each request's next run is admitted: as it reruns after its run
-/// before it stopped, as its wrapper asks.
 #[derive(Default)]
 struct Wrappers(HashMap<ExecutionId, (AdmitAs, ExecutionId)>);
 
 impl Wrappers {
-    /// How `request`'s next run is admitted and its execution: a new
-    /// request's first run is the request's execution.
     fn next(&mut self, request: &ExecutionId) -> (AdmitAs, ExecutionId) {
         let next = match self.0.get(request) {
             None => (AdmitAs::New, request.clone()),
@@ -187,9 +161,6 @@ impl Wrappers {
     }
 }
 
-/// `runs` admitted and recorded one by one as the daemon admits and records
-/// a command, each with the shortfall its prediction gives against those
-/// before it, with what admission counted each run of `test-affected` at.
 fn replay(runs: &[(CommandKey, Run)]) -> Vec<Counted> {
     let mut db = database();
     let repository = RepositoryId::from("repo");
@@ -229,7 +200,6 @@ fn replay(runs: &[(CommandKey, Run)]) -> Vec<Counted> {
     counted
 }
 
-/// The places in the recorded runs of the runaway request's runs.
 fn runaway(runs: &[Run]) -> Vec<usize> {
     (runs.iter().enumerate())
         .filter(|(_, run)| run.request == the_runaway())
@@ -237,8 +207,6 @@ fn runaway(runs: &[Run]) -> Vec<usize> {
         .collect()
 }
 
-/// The runs of `requests - 1` independent requests before the runaway
-/// one, its runs, then the four requests after it.
 fn short(runs: Vec<Run>, requests: usize) -> Vec<Run> {
     let chain = runaway(&runs);
     let (first, after) = (chain[0], chain[chain.len() - 1] + 1);
@@ -253,7 +221,6 @@ fn short(runs: Vec<Run>, requests: usize) -> Vec<Run> {
         .collect()
 }
 
-/// The runs of `counted` of requests after the runaway one began.
 fn after_runaway(runs: &[Run], counted: &[Counted]) -> Vec<Counted> {
     let first = runaway(runs)[0];
     (counted.iter().skip(first + 1))
@@ -262,7 +229,6 @@ fn after_runaway(runs: &[Run], counted: &[Counted]) -> Vec<Counted> {
         .collect()
 }
 
-/// Whether `bytes`, where known, leave room on the machine beside it.
 fn fits(bytes: Option<u64>) -> bool {
     bytes.is_none_or(|bytes| bytes < MACHINE)
 }
@@ -311,9 +277,7 @@ fn a_short_history_beside_an_ordinary_key_counts_later_requests_by_the_repositor
     }
 }
 
-/// A limit of the estimate, which admission counts by until #6443: a
-/// repository whose errors are too few in all still lets one runaway
-/// request set the margins of the requests after it.
+/// A limit of the estimate, which admission counts by until #6443.
 #[test]
 fn a_repository_of_too_few_errors_still_counts_later_requests_at_the_runaway() {
     let kept = short(recorded(), 5);
