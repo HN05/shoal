@@ -259,7 +259,12 @@ async fn an_exited_commands_background_job_is_owned_through_its_lineage() -> Res
 }
 
 /// A process born in PID order, as the parents below precede children.
-fn observed(pid: u32, parent: u32, adopted: bool, evidence: Evidence) -> (u32, Observed) {
+pub(super) fn observed(
+    pid: u32,
+    parent: u32,
+    adopted: bool,
+    evidence: Evidence,
+) -> (u32, Observed) {
     let identity = Identity {
         pid,
         birth: format!("1:{pid}"),
@@ -275,7 +280,11 @@ fn observed(pid: u32, parent: u32, adopted: bool, evidence: Evidence) -> (u32, O
     (pid, Observed { lineage, evidence })
 }
 
-fn unique((pid, mut process): (u32, Observed), unique: u64, parent: u64) -> (u32, Observed) {
+pub(super) fn unique(
+    (pid, mut process): (u32, Observed),
+    unique: u64,
+    parent: u64,
+) -> (u32, Observed) {
     process.lineage.unique = Some(unique);
     process.lineage.parent = Some(parent);
     (pid, process)
@@ -288,7 +297,7 @@ fn marked(execution: &str) -> Evidence {
     })
 }
 
-fn inventory<const N: usize>(
+pub(super) fn inventory<const N: usize>(
     owners: &owners::Owners,
     observed: [(u32, Observed); N],
 ) -> Inventory<'_> {

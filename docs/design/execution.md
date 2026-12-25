@@ -141,6 +141,15 @@ Nothing outlives the workspace. Removal stops every verified process that still
 carries its identity, including what hooks and exported environments started,
 and its leftovers.
 
+Usage follows descent instead, since a space's memory is what its processes and
+theirs use, whatever environment they keep. A test's daemon cleared
+`SHOAL_SPACE` but still runs on the job's behalf. Inventories remember each
+member by unique ID, so it keeps counting after launchd adopts it. A process
+carrying another space's identity counts there, and one whose owner cannot be
+read counts nowhere rather than in a guessed space. Stopping keeps to markers
+and ties: a cleared environment is how a process such as a demo leaves its
+execution.
+
 ## Leftovers
 
 Use [process ancestry and space ties](../reference/daemon.md#what-belongs-to-a-space)

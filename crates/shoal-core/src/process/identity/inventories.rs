@@ -9,18 +9,20 @@ use super::{attribution::Inventory, owners::Owners, platform::Subreaper};
 #[cfg(target_os = "macos")]
 use crate::protocol::timing;
 use anyhow::{Context, Result};
+use shoal_ids::space_ids::SpaceId;
 use std::sync::Arc;
 
 /// What inventories remember between them: who owned the processes they
-/// attributed, and what adopts this user's orphans. The daemon keeps one for
-/// its life, which every inventory it takes consults and updates; a clone
-/// shares it.
+/// attributed, the spaces whose members they found, and what adopts this
+/// user's orphans. The daemon keeps one for its life, which every inventory it
+/// takes consults and updates; a clone shares it.
 #[derive(Clone, Default)]
 pub struct Inventories(Arc<Memory>);
 
 #[derive(Default)]
 struct Memory {
     owners: Owners,
+    spaces: Arc<Owners<SpaceId>>,
     /// Inventories that update the memory take turns, so each one lists and
     /// reads processes after every reading recorded before it.
     turn: Arc<tokio::sync::Mutex<()>>,
@@ -28,6 +30,10 @@ struct Memory {
 }
 
 impl Inventories {
+    pub(super) fn spaces(&self) -> Arc<Owners<SpaceId>> {
+        self.0.spaces.clone()
+    }
+
     pub(super) async fn inventory<T: Send + 'static>(
         &self,
         read: impl FnOnce(&Inventory<'_>) -> Result<T> + Send + 'static,

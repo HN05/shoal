@@ -528,7 +528,15 @@ and the linked issue's title or the CI job. It is cut with `…` to fit the
 terminal.
 
 Usage counts every process that carries the workspace's `SHOAL_SPACE`, with
-the children those processes have waited for. CPU is a percent of one core
+what those processes started, even with a cleared environment, and the
+children they have waited for. A process carrying another workspace's
+`SHOAL_SPACE` counts there. A process that launchd adopted, when its parent
+exited, keeps counting if a sample saw it, or that parent, before the parent
+exited. One that both forked from an exited process and replaced its program
+since the previous sample counts nowhere. So does a terminal server such as
+tmux, with what it runs, unless they carry the identity themselves, and on
+Linux any process init or a subreaper adopted. A process whose owner Shoal
+cannot read counts nowhere, as does what it started. CPU is a percent of one core
 since the daemon's previous sample, taken every ten seconds and when a
 workspace's containers start. Memory is resident memory on Linux and the
 physical footprint on macOS. Both include what the workspace's

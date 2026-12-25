@@ -613,6 +613,7 @@ mod attribution;
 pub mod details;
 mod inventories;
 mod marks;
+mod members;
 mod owners;
 pub mod spaces;
 #[cfg(test)]

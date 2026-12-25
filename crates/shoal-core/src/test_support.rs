@@ -543,7 +543,38 @@ macro_rules! helper_tests {
         fn marked_child() {
             std::thread::sleep(std::time::Duration::from_secs(30));
         }
+
+        #[test]
+        #[ignore = "helper parent launched by usage tests"]
+        fn starts_unmarked_child() {
+            $crate::test_support::start_unmarked_child();
+        }
     };
+}
+
+/// Starts a [`marked_child`] with a cleared environment, as a test starts its
+/// daemon, writes its PID once it runs and exits once stdin closes, leaving
+/// the child to launchd or init.
+#[expect(
+    clippy::zombie_processes,
+    reason = "the child outlives this process, and launchd or init reaps it"
+)]
+pub fn start_unmarked_child() {
+    use std::io::{Read as _, Write as _};
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(MARKED_CHILD)
+        .env_clear()
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The child prints libtest's header once it no longer shares this
+    // process's memory, as `spawn_marked_child` waits for.
+    child.stdout.take().unwrap().read_exact(&mut [0]).unwrap();
+    let mut stdout = std::io::stdout();
+    writeln!(stdout, "unmarked child {}", child.id()).unwrap();
+    stdout.flush().unwrap();
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
 pub const HANDS_DOWN: &str = "SHOAL_TEST_HANDS_DOWN";
@@ -631,7 +662,25 @@ macro_rules! prepare_test_process {
 /// It carries no Shoal identity but the one the test gives it.
 pub fn marked_child() -> tokio::process::Command {
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
-    command.args(["--exact", "helper_tests::marked_child", "--ignored"]);
+    command.args(MARKED_CHILD);
+    without_runner_identity(command.as_std_mut());
+    command
+}
+
+const MARKED_CHILD: [&str; 3] = ["--exact", "helper_tests::marked_child", "--ignored"];
+
+/// A [`start_unmarked_child`] parent, which runs until its stdin closes.
+pub fn unmarked_child_parent() -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "--exact",
+            "helper_tests::starts_unmarked_child",
+            "--ignored",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true);
     without_runner_identity(command.as_std_mut());
     command
 }

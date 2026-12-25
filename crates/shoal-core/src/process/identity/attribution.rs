@@ -6,7 +6,6 @@ use super::{
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
-use shoal_ids::space_ids::SpaceId;
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -62,20 +61,6 @@ impl Inventories {
         ids: HashSet<ExecutionId>,
     ) -> Result<Vec<(ExecutionId, Identity)>> {
         let scan = self.scan(ids).await?;
-        Ok(scan
-            .processes
-            .into_iter()
-            .map(|p| (p.owner, p.identity))
-            .collect())
-    }
-
-    /// Live same-user processes carrying the identity of one of the
-    /// workspaces `ids`: their tracked executions, hooks and processes
-    /// started with their exported environment, each paired with the
-    /// workspace it carries. Unreadable environments cannot be attributed
-    /// and are left out.
-    pub async fn scan_workspaces(&self, ids: HashSet<SpaceId>) -> Result<Vec<(SpaceId, Identity)>> {
-        let scan = self.scan_marked(Marker::Space, ids).await?;
         Ok(scan
             .processes
             .into_iter()
@@ -249,7 +234,7 @@ impl<'a> Inventory<'a> {
         evidence.direct.then_some(Attribution::Remembered(evidence))
     }
 
-    fn named(&self) -> HashSet<u64> {
+    pub(super) fn named(&self) -> HashSet<u64> {
         self.observed
             .values()
             .flat_map(|process| [process.lineage.unique, process.lineage.parent])

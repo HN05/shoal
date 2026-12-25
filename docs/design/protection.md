@@ -108,6 +108,12 @@ no containers. Learning, and the rise of an agent's memory, take only
 samples that measured a space's containers. A project that starts while the runtime does not answer stays
 missing until it answers, for at most the stale age.
 
+On macOS a space's usage also counts what its processes started with a
+cleared environment, which stopping the space does not reach (see
+[process identity](execution.md#process-identity)). Stopping a run can then
+free less than its usage showed, and resampling shows it. #6446 plans stops by
+the memory they really free.
+
 ## Warnings
 
 A warning gives agents a chance to reduce load. Target memory warnings at

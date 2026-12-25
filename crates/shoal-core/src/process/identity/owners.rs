@@ -24,22 +24,44 @@ pub(super) struct Evidence {
     pub(super) direct: bool,
 }
 
-#[derive(Default)]
-pub(super) struct Owners(Mutex<Memory>);
+/// What an inventory told of a process, which may yield to what an earlier
+/// one told.
+pub(super) trait Recalled: Clone {
+    fn yields_to(&self, _earlier: &Self) -> bool {
+        false
+    }
+}
 
-#[derive(Default)]
-struct Memory {
-    entries: HashMap<u64, Entry>,
+impl Recalled for Evidence {
+    /// An inference never replaces a reading of the process itself.
+    fn yields_to(&self, earlier: &Self) -> bool {
+        !self.direct && earlier.direct
+    }
+}
+
+pub(super) struct Owners<T = Evidence>(Mutex<Memory<T>>);
+
+impl<T> Default for Owners<T> {
+    fn default() -> Self {
+        Self(Mutex::new(Memory {
+            entries: HashMap::new(),
+            inventories: 0,
+        }))
+    }
+}
+
+struct Memory<T> {
+    entries: HashMap<u64, Entry<T>>,
     inventories: u64,
 }
 
-struct Entry {
-    evidence: Evidence,
+struct Entry<T> {
+    evidence: T,
     named: u64,
 }
 
-impl Owners {
-    pub(super) fn recall(&self, unique: u64) -> Option<Evidence> {
+impl<T: Recalled> Owners<T> {
+    pub(super) fn recall(&self, unique: u64) -> Option<T> {
         let memory = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         memory
             .entries
@@ -47,13 +69,13 @@ impl Owners {
             .map(|entry| entry.evidence.clone())
     }
 
-    /// Record an inventory's evidence over what earlier ones told, except an
-    /// inference over a reading of the process itself, and forget what
+    /// Record an inventory's evidence over what earlier ones told, unless it
+    /// yields to that, and forget what
     /// neither it nor the inventory before it named, as no process in `live`
     /// names it as itself or its parent: a process that forked and exited
     /// between one inventory's listing and its reading leaves a child only the
     /// next inventory lists, and after that no process can name it again.
-    pub(super) fn update(&self, evidence: Vec<(u64, Evidence)>, live: &HashSet<u64>) {
+    pub(super) fn update(&self, evidence: Vec<(u64, T)>, live: &HashSet<u64>) {
         let mut memory = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         memory.inventories += 1;
         let now = memory.inventories;
@@ -65,7 +87,7 @@ impl Owners {
         memory.entries.retain(|_, entry| entry.named + 1 >= now);
         for (unique, evidence) in evidence {
             match memory.entries.get_mut(&unique) {
-                Some(entry) if !evidence.direct && entry.evidence.direct => entry.named = now,
+                Some(entry) if evidence.yields_to(&entry.evidence) => entry.named = now,
                 Some(entry) => {
                     *entry = Entry {
                         evidence,

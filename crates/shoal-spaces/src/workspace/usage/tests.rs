@@ -440,6 +440,78 @@ async fn readings_cover_the_processes_carrying_a_workspace_identity() {
     assert!(reading.memory > 0);
 }
 
+struct Held {
+    readings: HashMap<u32, u64>,
+    held: Option<u64>,
+    learned: Option<u64>,
+}
+
+async fn hold(
+    inventories: &identity::Inventories,
+    usages: &mut WorkspaceUsages,
+    id: &SpaceId,
+) -> Held {
+    let found = inventories
+        .scan_workspaces(HashSet::from([id.clone()]))
+        .await
+        .unwrap();
+    let sample = read(found, Vec::new(), usage::read, state).unwrap();
+    let readings = (sample.processes.iter())
+        .map(|(identity, (_, reading))| (identity.pid, reading.memory))
+        .collect();
+    let at = sample.time;
+    usages.record(Ok(sample), Ok(Vec::new()));
+    Held {
+        readings,
+        held: usages.get(id, at).map(|usage| usage.memory_bytes),
+        learned: (usages.sampled(id, at)).map(|sampled| sampled.usage.memory_bytes),
+    }
+}
+
+/// As a test starts its daemon, the workspace's process starts a child with a
+/// cleared environment, which holds the workspace's memory.
+#[tokio::test]
+async fn a_workspace_holds_what_its_process_starts_with_a_cleared_environment() {
+    use tokio::io::AsyncBufReadExt as _;
+    let id = SpaceId::generate();
+    let mut test = crate::stand_in::unmarked_child_parent()
+        .env(crate::env::SPACE, &id)
+        .spawn()
+        .unwrap();
+    let mut lines = tokio::io::BufReader::new(test.stdout.take().unwrap()).lines();
+    let daemon = loop {
+        let line = lines.next_line().await.unwrap();
+        let line = line.expect("the test starts its daemon");
+        if let Some(pid) = line.strip_prefix("unmarked child ") {
+            break identity::capture(pid.parse().unwrap()).unwrap().unwrap();
+        }
+    };
+    let daemon = crate::stand_in::Adopted { identity: daemon };
+    let inventories = identity::Inventories::default();
+    let mut usages = WorkspaceUsages::default();
+    let both = hold(&inventories, &mut usages, &id).await;
+    let pids = [test.id().unwrap(), daemon.identity.pid];
+    assert_eq!(
+        both.readings.keys().copied().collect::<HashSet<_>>(),
+        HashSet::from(pids)
+    );
+    let sum = both.readings.values().sum::<u64>();
+    assert!(both.readings.values().all(|memory| *memory > 0));
+    assert_eq!((both.held, both.learned), (Some(sum), Some(sum)));
+    if cfg!(target_os = "macos") {
+        drop(test.stdin.take());
+        test.wait().await.unwrap();
+        let adopted = hold(&inventories, &mut usages, &id).await;
+        let daemon_held = adopted.readings.get(&daemon.identity.pid).copied();
+        assert_eq!(
+            adopted.readings.keys().copied().collect::<Vec<_>>(),
+            [daemon.identity.pid],
+            "launchd adopted the daemon",
+        );
+        assert_eq!((adopted.held, adopted.learned), (daemon_held, daemon_held));
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn failed_and_stalled_samples_report_nothing() {
     let start = Instant::now();
