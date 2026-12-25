@@ -421,10 +421,11 @@ fn confirming_a_plan_larger_than_one_frame_fits_in_one_request() {
 }
 
 #[test]
-fn a_directory_change_to_a_checkout_keeps_its_json() {
+fn a_directory_change_to_a_checkout_or_back_keeps_its_json() {
     for wire in [
         r#"{"change_directory":{"to":{"checkout":"r3"}}}"#,
         r#"{"change_directory":{"to":{"checkout":null}}}"#,
+        r#"{"change_directory":{"to":"previous"}}"#,
     ] {
         let method: Method = serde_json::from_str(wire).unwrap();
         assert_eq!(serde_json::to_string(&method).unwrap(), wire);

@@ -63,5 +63,23 @@
     "number": 5,
     "repository_id": "repo",
     "task": "ci_job"
+  },
+  {
+    "created_at": 6,
+    "id": "moved",
+    "name": "moved",
+    "number": 6,
+    "previous_directory": {
+      "worktree": "work"
+    },
+    "repository_id": "repo"
+  },
+  {
+    "created_at": 7,
+    "id": "back",
+    "name": "back",
+    "number": 7,
+    "previous_directory": "checkout",
+    "repository_id": "repo"
   }
 ]

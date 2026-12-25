@@ -390,6 +390,7 @@ to worktrees that stayed.
 ```sh
 shoal cd w7    # The agent moves its space into worktree 7
 shoal cd r     # The agent moves its space back into its repository's checkout
+shoal cd -     # The agent moves its space back to where it worked before
 ```
 
 Run by a space's agent, `shoal cd` with a worktree the space has access to,
@@ -397,9 +398,11 @@ or with `r` for its repository's checkout, moves the space there once the
 agent's turn ends. The agent continues there from a fork of its session, in
 the same mode. The space keeps its accesses and holds. The agent's
 `shoal cd` refuses a worktree another space works in, which the agent reads
-from where it works. Run anywhere else, `shoal cd w7` enters worktree 7,
-`shoal cd r3` repository 3's checkout and `shoal cd r` the checkout of the
-space's repository.
+from where it works. The agent's `shoal cd -` moves the space back to the
+worktree or checkout it worked in before its last directory change. Run
+anywhere else, `shoal cd w7` enters worktree 7, `shoal cd r3` repository 3's
+checkout and `shoal cd r` the checkout of the space's repository, while
+`shoal cd -` enters the space you were in before.
 
 ## Space numbers
 

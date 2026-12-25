@@ -14,6 +14,8 @@ use super::{WorktreeRef, WorktreeSelector};
 pub enum DirectoryTarget {
     Worktree(WorktreeSelector),
     Checkout(Option<crate::repository::Selector>),
+    /// Where the caller's space worked before its last directory change.
+    Previous,
 }
 
 /// What `shoal cd` does for its caller.

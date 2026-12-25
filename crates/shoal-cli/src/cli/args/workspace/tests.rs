@@ -35,3 +35,22 @@ fn copy_takes_a_path_for_a_slash_dot_or_tilde_and_anything_else_as_a_space() {
         "{parsed:?}"
     );
 }
+
+#[test]
+fn cd_takes_a_dash_for_where_it_was_before() {
+    let parsed = ["-", "w12", "r", "r3", "s3"].map(|text| CdTarget::parse(text).unwrap());
+
+    assert!(
+        matches!(
+            &parsed,
+            [
+                CdTarget::Previous,
+                CdTarget::Worktree(_),
+                CdTarget::Checkout(None),
+                CdTarget::Checkout(Some(_)),
+                CdTarget::Space(_)
+            ]
+        ),
+        "{parsed:?}"
+    );
+}

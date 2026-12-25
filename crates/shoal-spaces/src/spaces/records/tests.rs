@@ -233,3 +233,31 @@ fn leaving_a_worktree_another_space_holds_keeps_it_for_that_space() {
     let spaces: Vec<_> = accessors.iter().map(|access| &access.space).collect();
     assert_eq!(spaces, [&keeper]);
 }
+
+#[test]
+fn a_directory_change_remembers_where_the_space_worked() {
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write(&mut db).unwrap();
+    let id = seeds::ready_workspace(&tx, "repo", "work", "fix")
+        .unwrap()
+        .id;
+    let previous = |tx: &shoal_store::Write<'_>| {
+        let state = tx.state();
+        let space = shoal_store::spaces::space(&state, &id).unwrap();
+        (
+            space.worktree.clone(),
+            space.record.previous_directory.clone(),
+        )
+    };
+
+    change_directory(&tx, &id, None);
+    let left = PreviousDirectory::Worktree(WorktreeId::from("work".to_owned()));
+    assert_eq!(previous(&tx), (None, Some(left)));
+
+    change_directory(&tx, &id, Some(&WorktreeId::from("work".to_owned())));
+    let back = (
+        Some(WorktreeId::from("work".to_owned())),
+        Some(PreviousDirectory::Checkout),
+    );
+    assert_eq!(previous(&tx), back);
+}

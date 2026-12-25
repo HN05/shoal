@@ -135,7 +135,7 @@ pub fn moved_directory(
     if let Some(worktree) = &to.worktree {
         ensure_moves_in(&tx.state(), id, worktree)?;
     }
-    spaces::work_in(tx, id, to.worktree.as_ref());
+    spaces::change_directory(tx, id, to.worktree.as_ref());
     if let Some(mode) = &to.mode {
         spaces::set_mode(tx, id, Some(mode.clone()))?;
     }

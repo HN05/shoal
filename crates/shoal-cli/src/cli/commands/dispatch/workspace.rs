@@ -1,8 +1,12 @@
 use anyhow::{Result, ensure};
 use shoal_protocol::model::DirectoryTarget;
+use shoal_protocol::space_names::SpaceSelector;
 
 use crate::cli::{
-    args::workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
+    args::{
+        space_arg::SpaceArg,
+        workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
+    },
     commands::{
         cd, edit, home, refresh, restore, setup, worktree_access, worktree_add, worktree_rm,
     },
@@ -18,6 +22,12 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
             let space = match args.workspace {
                 Some(CdTarget::Space(space)) => Some(space),
                 None => None,
+                // A process without a history of its own, such as an agent's,
+                // returns to where its space worked before.
+                Some(CdTarget::Previous) if !shoal_workers::history::keeps_history(&ctx.paths) => {
+                    return directory(DirectoryTarget::Previous).await;
+                }
+                Some(CdTarget::Previous) => Some(SpaceArg::Space(SpaceSelector::Previous)),
                 Some(CdTarget::Worktree(worktree)) => {
                     return directory(DirectoryTarget::Worktree(worktree)).await;
                 }

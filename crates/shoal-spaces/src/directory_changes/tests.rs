@@ -128,3 +128,36 @@ async fn an_agent_moves_its_space_only_into_a_worktree_no_other_space_works_in()
     let refusal = format!("{refused:#}");
     assert!(refusal.contains("fix works in"), "{refusal}");
 }
+
+#[tokio::test]
+async fn an_agent_moves_its_space_back_to_where_it_worked_before() {
+    let manager = Fixture::new().await;
+    let (_, docs) = workspaces(&manager).await;
+    let agent = manager.run_agent(&docs.id).await;
+    let caller = run_by(&docs.id, agent);
+    let refused = (manager.spaces)
+        .change_directory_for(&*manager, &caller, DirectoryTarget::Previous)
+        .await
+        .unwrap_err();
+    let refusal = format!("{refused:#}");
+    assert!(refusal.contains("nowhere to go back to"), "{refusal}");
+
+    let left = docs.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            crate::spaces::records::change_directory(tx, &left, None);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let moves = (manager.spaces)
+        .change_directory_for(&*manager, &caller, DirectoryTarget::Previous)
+        .await
+        .unwrap();
+
+    let worktree = &docs.repository.worktree.id;
+    assert!(
+        matches!(&moves, DirectoryChange::Moves { worktree: Some(moved), .. } if moved.id == *worktree),
+        "{moves:?}"
+    );
+}

@@ -1,5 +1,25 @@
 {
   "$defs": {
+    "PreviousDirectory": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "worktree": {
+              "$ref": "#/$defs/WorktreeId"
+            }
+          },
+          "required": [
+            "worktree"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "checkout",
+          "type": "string"
+        }
+      ]
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -72,6 +92,16 @@
       "anyOf": [
         {
           "$ref": "#/$defs/SpaceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "previous_directory": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PreviousDirectory"
         },
         {
           "type": "null"

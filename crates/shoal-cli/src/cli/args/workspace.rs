@@ -12,8 +12,8 @@ pub enum WorkspaceCommand {
     ///
     /// r enters the checkout of your space's repository. Run by a space's agent, a worktree or
     /// its repository's checkout moves the space there once the agent's turn ends, and the agent
-    /// continues there from a fork of its session. Omit the target to open the picker, even
-    /// inside a workspace.
+    /// continues there from a fork of its session; - moves it back to where it worked before.
+    /// Omit the target to open the picker, even inside a workspace.
     Cd(CdArgs),
     /// Open a shell in a workspace's worktree from Home, your session on Shoal's Rex server.
     ///
@@ -246,11 +246,13 @@ pub struct CdArgs {
 }
 
 /// What `shoal cd` enters: a worktree as w12, a repository's checkout as r3,
-/// that of the caller's space's repository as r, or a space.
+/// that of the caller's space's repository as r, where it was before as -,
+/// or a space.
 #[derive(Debug, Clone)]
 pub enum CdTarget {
     Worktree(shoal_protocol::model::WorktreeSelector),
     Checkout(Option<String>),
+    Previous,
     Space(SpaceArg),
 }
 
@@ -259,6 +261,9 @@ impl CdTarget {
         let number = shoal_protocol::model::WorktreeSelector::Number;
         if let Some(parsed) = super::worktree_number(text) {
             return parsed.map(|parsed| Self::Worktree(number(parsed)));
+        }
+        if text == "-" {
+            return Ok(Self::Previous);
         }
         match text.strip_prefix('r') {
             Some("") => Ok(Self::Checkout(None)),

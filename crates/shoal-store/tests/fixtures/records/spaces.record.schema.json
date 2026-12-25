@@ -1,11 +1,34 @@
 {
   "$defs": {
+    "PreviousDirectory": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "worktree": {
+              "$ref": "#/$defs/WorktreeId"
+            }
+          },
+          "required": [
+            "worktree"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "checkout",
+          "type": "string"
+        }
+      ]
+    },
     "SpaceName": {
       "type": "string"
     },
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "WorktreeId": {
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -34,6 +57,16 @@
     },
     "name": {
       "$ref": "#/$defs/SpaceName"
+    },
+    "previous_directory": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PreviousDirectory"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

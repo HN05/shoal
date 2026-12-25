@@ -108,6 +108,7 @@ fn built_in(id: &str, number: Option<SpaceNumber>, name: &str, mode: &str) -> Sp
             created_at: UnixTime::from_seconds(0),
             hidden: true,
             agent_started: false,
+            previous_directory: None,
         },
     }
 }
@@ -196,6 +197,18 @@ pub struct StoredSpace {
     /// package said. The journal records each start since.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agent_started: bool,
+    /// Where it worked before its last directory change, which `shoal cd -`
+    /// returns to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_directory: Option<PreviousDirectory>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviousDirectory {
+    Worktree(WorktreeId),
+    /// Its repository's checkout.
+    Checkout,
 }
 
 pub fn stored(row: &Row<'_>, column: &str) -> rusqlite::Result<StoredSpace> {

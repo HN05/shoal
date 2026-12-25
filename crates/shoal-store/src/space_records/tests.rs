@@ -6,6 +6,8 @@ pub(super) fn spaces() -> Vec<StoredSpace> {
         {"name": "system", "mode": "system", "created_at": 0, "hidden": true},
         {"name": "Fix login", "mode": "worker", "created_at": 1, "labels": ["ios"], "agent_started": true},
         {"name": "space-1", "created_at": 2},
+        {"name": "space-2", "created_at": 3, "previous_directory": {"worktree": "w12"}},
+        {"name": "space-3", "created_at": 4, "previous_directory": "checkout"},
     ]))
     .unwrap()
 }
@@ -27,6 +29,10 @@ pub(super) fn space_rows() -> Vec<SpaceRow> {
             "created_at": 4, "hidden": true, "task": "seed_build"},
         {"id": "job", "repository_id": "repo", "number": 5, "name": "CI job",
             "created_at": 5, "hidden": true, "task": "ci_job"},
+        {"id": "moved", "repository_id": "repo", "number": 6, "name": "moved",
+            "created_at": 6, "previous_directory": {"worktree": "work"}},
+        {"id": "back", "repository_id": "repo", "number": 7, "name": "back",
+            "created_at": 7, "previous_directory": "checkout"},
     ]))
     .unwrap()
 }

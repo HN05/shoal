@@ -416,6 +416,10 @@ checks that an agent never runs outside the directory its space works in.
 A space moves only into a worktree that no other space works in, because
 a worktree's removal moves only one worker out. #6543 lifts this limit.
 
+The space record keeps the worktree or checkout the space left in its last
+directory change, so the agent's `shoal cd -` moves it back there. A shell
+keeps its own history of spaces, which its `shoal cd -` follows instead.
+
 ## Worktree access
 
 Each space has at most one grant per worktree. Read or write determines what

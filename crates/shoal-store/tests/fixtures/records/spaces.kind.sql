@@ -9,4 +9,6 @@ INSERT INTO spaces(id,repository_id,number,narrowing,disposable,record) VALUES (
 INSERT INTO spaces(id,number,root_dir,disposable,record) VALUES ('loose',3,'/notes',0,'{"name":"notes","created_at":3}');
 INSERT INTO spaces(id,repository_id,number,disposable,record,task) VALUES ('seed','repo',4,0,'{"name":"seed build","created_at":4,"hidden":true}','seed_build');
 INSERT INTO spaces(id,repository_id,number,disposable,record,task) VALUES ('job','repo',5,0,'{"name":"CI job","created_at":5,"hidden":true}','ci_job');
+INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('moved','repo',6,0,'{"name":"moved","created_at":6,"previous_directory":{"worktree":"work"}}');
+INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('back','repo',7,0,'{"name":"back","created_at":7,"previous_directory":"checkout"}');
 COMMIT;

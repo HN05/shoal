@@ -12,7 +12,7 @@ use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::journal::retention::{self, Deletion};
 use shoal_store::narrowings::narrowing_keys;
-use shoal_store::space_records::{SpaceRow, SpaceWriter, StoredSpace};
+use shoal_store::space_records::{PreviousDirectory, SpaceRow, SpaceWriter, StoredSpace};
 use shoal_store::workspace_records::{WorkspaceRow, WorkspaceWriter};
 use shoal_store::{Key, State, Write};
 
@@ -96,6 +96,7 @@ fn insert(
         created_at: space.created_at,
         hidden: space.hidden,
         agent_started,
+        previous_directory: None,
     };
     let row = SpaceRow {
         id: space.id.clone(),
@@ -264,6 +265,19 @@ pub(crate) fn journal_base_ref(tx: &Write<'_>, id: &SpaceId, before: Option<Stri
 
 pub fn work_in(tx: &Write<'_>, id: &SpaceId, worktree: Option<&WorktreeId>) {
     update_space(tx, id, |row| row.worktree = worktree.cloned());
+}
+
+/// [`work_in`] for a directory change, which remembers where the space
+/// worked for `shoal cd -`.
+pub fn change_directory(tx: &Write<'_>, id: &SpaceId, worktree: Option<&WorktreeId>) {
+    update_space(tx, id, |row| {
+        let left = match row.worktree.take() {
+            Some(left) => PreviousDirectory::Worktree(left),
+            None => PreviousDirectory::Checkout,
+        };
+        row.record.previous_directory = Some(left);
+        row.worktree = worktree.cloned();
+    });
 }
 
 pub(crate) fn update_space(
