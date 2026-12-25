@@ -128,9 +128,8 @@ fn a_build_that_fits_beside_the_booking_passes_whatever_its_length() {
 
 #[test]
 fn a_booking_leaves_the_booked_build_more_than_it_needs() {
-    // 4 GiB free and 8 GiB at the end leave 12 GiB for a 10 GiB build:
-    // a build that takes all 2 GiB of the rest would leave it exactly what
-    // it needs, which no start fits in.
+    // A build that takes all 2 GiB of the rest would leave the booked one
+    // exactly what it needs, which no start fits in.
     let timeline = timeline(&[(8, Some(5 * MINUTE))]);
 
     let booking = timeline.booking(10 * GIB, (4 * GIB).into());
@@ -144,8 +143,8 @@ fn a_booking_leaves_the_booked_build_more_than_it_needs() {
 
 #[test]
 fn a_build_s_end_takes_back_the_swap_that_held_its_margin() {
-    // The 8 GiB build's 4 GiB margin sits in swap, which the 4 GiB free
-    // now counts: its end frees 8 GiB of RAM but takes that 4 GiB back.
+    // The end frees 8 GiB of RAM but takes back the 4 GiB of swap that held its
+    // margin.
     let covered = |swap| Timeline {
         running: vec![Running {
             holds: 8 * GIB,
@@ -179,9 +178,8 @@ fn a_run_paused_past_its_prediction_has_no_end_left() {
 
 #[test]
 fn a_build_s_end_frees_only_what_it_holds_in_ram() {
-    // An 8 GiB job holds 4 GiB of it in swap: its end frees 4 GiB of RAM,
-    // so beside 4 GiB free it leaves a 6 GiB build under 2 GiB, too little
-    // for a 3 GiB build that runs past the booking.
+    // The job's end frees 4 GiB of RAM, which leaves the 6 GiB build under 2
+    // GiB beside it.
     let job = Activity::Job {
         age: MINUTE,
         cost: crate::capacity::JobCost::counted_at(8 * GIB),
@@ -208,10 +206,7 @@ fn a_build_s_end_frees_only_what_it_holds_in_ram() {
 
 #[test]
 fn builds_that_end_together_free_their_memory_together() {
-    // Two builds end at once: one frees 8 GiB, the other 5 GiB but takes
-    // back the 4 GiB of swap that held its margin. Beside 8 GiB free, a
-    // 12 GiB build has 17 GiB then, not the 16 GiB the first end alone
-    // would show, nor the 21 GiB both ends would without the swap.
+    // At both ends, 8 + 8 + 5 - 4 GiB are free.
     let ending = |holds, margin| Running {
         holds,
         margin,
@@ -237,9 +232,6 @@ fn builds_that_end_together_free_their_memory_together() {
 
 #[test]
 fn a_command_s_end_frees_only_what_it_holds_in_ram() {
-    // A command reports what of what it holds its reading does not show
-    // in RAM: its scope's swap, or all of it where its process tree's sum
-    // reads it.
     let run = RunningMeasured {
         id: "command".into(),
         repository: "repo".into(),
@@ -266,10 +258,8 @@ fn a_command_s_end_frees_only_what_it_holds_in_ram() {
 
 #[test]
 fn a_command_s_end_frees_none_of_its_active_cache() {
-    // Half of an 8 GiB command is active page cache, which outlasts it and
-    // which the 4 GiB free already counts: its end leaves 8 GiB, so a
-    // 6 GiB build booked there has under 2 GiB beside it, too little for
-    // a 3 GiB build that runs past the booking.
+    // Active page cache outlasts the command, and the 4 GiB free already counts
+    // it.
     let run = RunningMeasured {
         id: "command".into(),
         repository: "repo".into(),
@@ -320,9 +310,6 @@ fn a_job_whose_swap_nothing_reads_frees_only_what_it_has_yet_to_use() {
     assert_eq!(running.map(|running| running.holds), Some(2 * GIB));
 }
 
-/// A machine's free memory, a waiting build's need and the running builds,
-/// some past their predicted ends, in GiB and minutes small enough that
-/// ends often fall together.
 fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)> {
     use proptest::prelude::*;
     let minutes = || (0..6u32).prop_map(|minutes| MINUTE * minutes);
@@ -347,10 +334,6 @@ fn bookings() -> impl proptest::strategy::Strategy<Value = (Timeline, u64, i128)
     })
 }
 
-/// What is free once every build booked to end by `at` has, recounted
-/// from scratch: what they hold beside their margins, what their margins
-/// release of the running builds' pooled margins, less the swap cover
-/// that pool loses.
 fn free_at(timeline: &Timeline, free: i128, at: Duration) -> i128 {
     let ended = |run: &Running| run.booked_end().is_some_and(|end| end <= at);
     let pool = |runs: &mut dyn Iterator<Item = &Running>| {
@@ -369,7 +352,6 @@ fn free_at(timeline: &Timeline, free: i128, at: Duration) -> i128 {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// The order the running builds come in changes no booking.
     #[test]
     fn a_booking_ignores_the_order_of_the_running_builds(
         (timeline, needed, free) in bookings(),
@@ -379,9 +361,6 @@ proptest::proptest! {
         proptest::prop_assert_eq!(timeline.booking(needed, free), reversed.booking(needed, free));
     }
 
-    /// A booked build fits at its booking, with more than it needs left
-    /// once a build beside it takes all the spare, and fits at no earlier
-    /// end.
     #[test]
     fn a_booking_is_the_first_end_the_build_fits_after_whatever_passes_beside_it(
         (timeline, needed, free) in bookings(),
@@ -402,9 +381,7 @@ proptest::proptest! {
     }
 }
 
-/// Two builds' 6 GiB margins pool into 8.49 GiB, so the end of one
-/// releases only the 2.49 GiB the other leaves of that, beside the 4 GiB
-/// it holds of its median.
+/// The margins pool into 8.49 GiB, of which one end releases only 2.49 GiB.
 #[test]
 fn a_build_s_end_frees_only_what_its_margin_releases_of_the_pool() {
     let run = |ends_in| Running {

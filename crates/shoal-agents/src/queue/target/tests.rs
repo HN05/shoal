@@ -9,7 +9,6 @@ fn flat(bytes: u64) -> Profile {
     Profile::flat(bytes)
 }
 
-/// A budget of `free` memory, less `deficit`, and what the `givers` hold.
 fn budget_of((free, deficit): (u64, u64), givers: Vec<Giver>) -> Budget {
     let room = BudgetRoom {
         free,
@@ -35,7 +34,6 @@ fn run(id: &str, band: Band, cost: u64) -> Giver {
     Giver::new(Giving::Run(id.into()), band, cost)
 }
 
-/// The work of the givers `budget` displaces.
 fn displaced(budget: Budget) -> Vec<Giving> {
     (budget.displaced().into_iter())
         .map(|giver| giver.work)
@@ -51,7 +49,6 @@ fn a_higher_band_takes_the_memory_of_lower_ranked_givers() {
     let mut budget = budget_of((GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 6 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
-    // As admission, a claim needs more than its cost left.
     let mut budget = budget_of((4 * GIB, 0), Vec::new());
     assert_eq!(budget.claim(checking(), 4 * GIB), Err(4 * GIB));
 }
@@ -73,7 +70,6 @@ fn work_that_does_not_fit_leaves_its_memory_to_lower_ranked_work() {
 
 #[test]
 fn of_one_band_the_giver_that_loses_least_goes_first() {
-    // In stop order: the idle agent loses least.
     let givers = vec![
         agent("idle", finishing(), 2 * GIB),
         run("build", finishing(), 2 * GIB),
@@ -85,7 +81,6 @@ fn of_one_band_the_giver_that_loses_least_goes_first() {
 
 #[test]
 fn a_higher_band_takes_back_what_a_lower_claim_left_placed() {
-    // A schedule put the new launch first; it placed the started build.
     let started = band(Priority::NORMAL, Tier::Started);
     let new = band(Priority::NORMAL, Tier::New);
     let mut budget = budget_of((GIB, 0), vec![run("build", started, 4 * GIB)]);
@@ -101,7 +96,6 @@ fn the_first_start_takes_back_what_a_lower_claim_left_placed() {
     let new = band(Priority::NORMAL, Tier::New);
     let mut budget = budget_of((GIB, 0), vec![agent("idle", started, 8 * GIB)]);
     assert_eq!(budget.claim(new, 20 * GIB), Err(GIB));
-    // The first command, too large for all of it, takes it anyway.
     assert_eq!(budget.claim(finishing(), 10 * GIB), Err(GIB));
     budget.claim_all(finishing());
     assert_eq!(displaced(budget), [Giving::Agent("idle".into())]);
@@ -135,12 +129,10 @@ fn displaced_commands_pause_while_swap_has_room_and_stop_after() {
         ("test".into(), hold(3 * GIB)),
         ("lint".into(), hold(GIB)),
     ]);
-    // The build's pause leaves 2 GiB of the 6, too little for the test.
     let plan = give_back(&displaced, &holds, 6 * GIB, &[]);
     let ids = |ids: &[&str]| -> Vec<QueueEntryId> { ids.iter().map(|id| (*id).into()).collect() };
     assert_eq!(plan.pauses, ids(&["build", "lint"]));
     assert_eq!(stopped(&plan), ids(&["test"]));
-    // Without eligible swap, every command stops.
     let plan = give_back(&displaced, &holds, 0, &[]);
     assert_eq!(stopped(&plan), ids(&["build", "test", "lint"]));
 }
@@ -228,8 +220,6 @@ fn free_memory_goes_to_waiting_work_before_any_giver_falls_out() {
     let mut budget = budget_of((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 3 * GIB), Ok(()));
     assert_eq!(displaced(budget), []);
-    // Admission needs more than a claim's cost free, which taking all the
-    // free memory leaves only once the giver falls out.
     let mut budget = budget_of((4 * GIB, 0), vec![run("build", finishing(), 8 * GIB)]);
     assert_eq!(budget.claim(checking(), 4 * GIB), Ok(()));
     assert_eq!(displaced(budget), [Giving::Run("build".into())]);
@@ -271,9 +261,6 @@ fn givers() -> impl proptest::strategy::Strategy<Value = Vec<Giver>> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A giver falls out only for a claim of a higher band, whatever
-    /// overrun the running work had, and what the claims and the givers
-    /// that stay hold never passes the budget.
     #[test]
     fn only_a_higher_band_displaces_and_the_budget_holds(
         free in 0..8u64,
@@ -316,7 +303,6 @@ fn a_won_claim_displaces_only_what_it_takes_back() {
         beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, false),
         Ok(true)
     );
-    // The idle machine's exception still takes back what it needs.
     assert_eq!(
         beside_an_agent.claim_displaces((urgent, (4 * gib).into()), None, true),
         Ok(true)
@@ -339,7 +325,6 @@ fn a_won_claim_displaces_only_what_it_takes_back() {
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A command of `finishing` holding 8 GiB, predicted to end in `ends_in`.
 fn ending(ends_in: Duration) -> Giver {
     Giver {
         ends_in: Some(ends_in),
@@ -409,8 +394,6 @@ fn a_guarded_run_keeps_its_memory_from_every_later_claim() {
 
 #[test]
 fn a_claim_that_does_not_fit_leaves_the_runs_it_kept_to_later_claims() {
-    // An agent's claim keeps the run due in 30 minutes but does not fit;
-    // a 10-minute build after it takes the run's memory.
     let mut budget = budget_of((GIB, 0), vec![ending(30 * MINUTE)]);
 
     assert_eq!(budget.claim_guarded(checking(), 20 * GIB, None), Err(GIB));
@@ -439,10 +422,8 @@ fn a_won_claim_that_swaps_which_giver_falls_out_displaces() {
     );
 }
 
-/// Two commands each holding 1 GiB, beside an unused 6 GiB margin, pool
-/// their margins into about 8.5 GiB. One alone releases only 2.5 GiB of
-/// that, but both together release all of it: with 1 GiB free, a
-/// higher-ranked 9 GiB claim fits once both give their memory back.
+/// The two 6 GiB margins pool into about 8.5 GiB. One command alone releases
+/// only 2.5 GiB of that.
 #[test]
 fn givers_together_release_all_their_margins_free_of_the_pool() {
     let with_margin = |id| Giver {
@@ -456,20 +437,15 @@ fn givers_together_release_all_their_margins_free_of_the_pool() {
     assert_eq!(both.claim(checking(), 9 * GIB), Ok(()));
     assert_eq!(displaced(both).len(), 2);
 
-    // A claim that one giver's release meets displaces only that one.
     let mut one = budget();
     assert_eq!(one.claim(checking(), 4 * GIB), Ok(()));
     assert_eq!(displaced(one).len(), 1);
 
-    // What every giver keeps leaves the free memory alone.
     assert_eq!(budget().kept_free(), i128::from(GIB));
 }
 
-/// A lower-ranked command holds 1 GiB beside an unused 6 GiB margin, the
-/// running builds' whole pool. A claim of 3 GiB beside a 6 GiB margin that
-/// displaces it holds the pool alone once that command gives its memory
-/// back, so it needs its whole 9 GiB: 2 GiB free leaves it short, and 3 GiB
-/// lets it start in that command's place.
+/// The claim holds the pool alone once the command gives its memory back, so it
+/// needs its whole 9 GiB.
 #[test]
 fn a_claim_that_displaces_a_giver_reserves_its_margin_beside_what_stays() {
     let giver = Giver {
@@ -492,9 +468,7 @@ fn a_claim_that_displaces_a_giver_reserves_its_margin_beside_what_stays() {
     assert_eq!(displaced(fits), [Giving::Run("build".into())]);
 }
 
-/// Two claims of 3 GiB beside 6 GiB margins pool them, as running builds'
-/// margins do: together they need 3 + 3 + 8.49 GiB, so 14 GiB free leaves
-/// the second short, and 15 GiB starts both.
+/// Pooled, the two claims need 3 + 3 + 8.49 GiB.
 #[test]
 fn claims_of_one_pass_pool_their_margins() {
     let cost = Cost {
@@ -514,9 +488,6 @@ fn curve(steps: &[u64], after: u64) -> Profile {
     Profile::new(steps.iter().map(|gib| gib * GIB).collect(), after * GIB)
 }
 
-/// A budget of `free` memory, where the running work's curves leave
-/// `relief` beyond its reservations and claims may run past what is left
-/// by `allowance`.
 fn budget_over_time(free: u64, relief: Profile, allowance: Overrun) -> Budget {
     let room = BudgetRoom {
         free,
@@ -529,10 +500,8 @@ fn budget_over_time(free: u64, relief: Profile, allowance: Overrun) -> Budget {
 
 #[test]
 fn a_build_fits_where_a_running_builds_curve_falls_before_its_own_peak() {
-    // A running build holds 10 GiB more for a minute, then ends.
     let relief = curve(&[0; 6], 10);
     let mut budget = budget_over_time(4 * GIB, relief.clone(), Overrun::default());
-    // The waiting build needs 2 GiB at first and 12 GiB once the other ended.
     assert_eq!(budget.claim(checking(), curve(&[2; 6], 12)), Ok(()));
     let mut peaks = budget_over_time(4 * GIB, relief, Overrun::default());
     assert_eq!(peaks.claim(checking(), 12 * GIB), Err(4 * GIB));
@@ -540,8 +509,6 @@ fn a_build_fits_where_a_running_builds_curve_falls_before_its_own_peak() {
 
 #[test]
 fn what_is_kept_free_counts_running_work_at_one_number() {
-    // A running build counted at 10 GiB holds only 2 GiB in its test tail,
-    // and nothing once it ends; nothing else is free.
     let relief = curve(&[8; 6], 10);
     let budget = budget_over_time(0, relief, Overrun::default());
     assert_eq!(budget.kept_free(), 0);
@@ -588,8 +555,6 @@ fn profiles() -> impl proptest::strategy::Strategy<Value = Profile> {
         .prop_map(|(steps, after)| curve(&steps, after))
 }
 
-/// The bands claimed, the givers that fall out and what is left beside the
-/// running work as `budget` takes each of `claims`.
 fn outcome(mut budget: Budget, claims: &[(Band, Profile)]) -> (Vec<bool>, i128, Vec<Giving>) {
     let granted = (claims.iter())
         .map(|(band, cost)| budget.claim(*band, cost.clone()).is_ok())
@@ -600,8 +565,6 @@ fn outcome(mut budget: Budget, claims: &[(Band, Profile)]) -> (Vec<bool>, i128, 
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A curve that holds the same in every step decides as the flat
-    /// count it holds does.
     #[test]
     fn a_flat_curve_decides_as_its_flat_count(
         free in 0..8u64,
@@ -622,7 +585,6 @@ proptest::proptest! {
         );
     }
 
-    /// More running or waiting work never lets a claim fit that did not.
     #[test]
     fn more_work_never_makes_a_claim_fit(
         free in 0..16u64,
@@ -641,7 +603,6 @@ proptest::proptest! {
         proptest::prop_assert!(alone || !beside_running, "fit only beside less relief");
     }
 
-    /// What the granted claims hold in any step stays below the room.
     #[test]
     fn granted_claims_stay_within_the_room_in_every_step(
         free in 0..16u64,
@@ -709,14 +670,10 @@ fn a_build_s_claim_leaves_a_shortfall_from_before_to_what_is_left() {
     assert!(budget.claim_guarded(new, GIB / 2, None).is_err());
 }
 
-/// #5534: Shoal paused doctest, which holds the build directory lock, and
-/// admitted lint, which blocks on it. Doctest's resume ranks with lint, as
-/// its holder, and takes lint's memory, which serves nothing meanwhile.
 #[test]
 fn a_paused_holder_s_resume_takes_the_memory_of_the_command_blocked_on_it() {
     use crate::queue::givers::yielded;
     let normal = band(Priority::NORMAL, Tier::New);
-    // Lint only just started, and is predicted to end before doctest would.
     let lint = Giver {
         settling: true,
         ends_in: Some(Duration::from_secs(30)),
