@@ -20,8 +20,6 @@ use crate::stand_in::Fixture;
 const ADMITTED: &str = "admitted";
 const PREPARED: &str = "prepared";
 
-/// Admission watching one space and preparations another, standing in for
-/// their real inputs.
 fn wakes(store: &Store) -> (Wakes<()>, watch::Sender<()>, watch::Sender<Option<u64>>) {
     let admission = store.watch_records([Interest::one::<SpaceKind>(Key::new(ADMITTED))]);
     let preparations = store.watch_records([Interest::one::<SpaceKind>(Key::new(PREPARED))]);

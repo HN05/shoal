@@ -1,7 +1,3 @@
-//! Starts queued agents and restores as slots free, and the waiting
-//! preparations of new workspaces as what they wait for allows, each when
-//! what it reads changes, and keeps starting entries' slots while their
-//! launch runs.
 use shoal_daemon_base::operations::Operations;
 use std::sync::Arc;
 
@@ -38,8 +34,6 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// Start the queued agents and preparations that may start now, as far as
-/// `work` says what changed.
 async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>, work: Work) {
     if work.admission
         && let Err(error) = agents.dispatch_queue(&**daemon).await
@@ -61,10 +55,9 @@ async fn dispatch(agents: &Agents, daemon: &Arc<dyn Daemon>, work: Work) {
     }
 }
 
-/// Refuse a start the queue's worker would open in a background place
-/// under `settings`, for a caller whose place `env` records, when no host
-/// the daemon, which inherited `inherited`, reaches can take it there; a
-/// test daemon's faked workers, as `operations` says, open none.
+/// The worker opens the agent in a background place, which needs a host the
+/// daemon, that inherited `inherited`, reaches. A test daemon's faked workers
+/// open none.
 pub fn ensure_background_start(
     operations: &Operations,
     settings: &crate::config::Effective,
@@ -77,8 +70,6 @@ pub fn ensure_background_start(
     shoal_terminal::queued::ensure_queued_background(settings, env, inherited)
 }
 
-/// Run the queue start worker for `start`, detached from the daemon,
-/// with the multiplexer variables of the terminal that queued it.
 pub fn spawn_start(operations: &Operations, paths: &Paths, start: &Start) -> Result<()> {
     use crate::workers::{Worker, detached_command, internal_command};
     use anyhow::Context as _;

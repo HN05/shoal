@@ -12,9 +12,8 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite};
 use crate::Agents;
 use crate::protocol::{self, Body, ErrorCode, Response};
 
-/// Keep `entry`'s slot, or a waiting entry out of admission, until the
-/// client hangs up or the entry leaves the queue, as when an agent takes it
-/// over.
+/// Lasts until the client hangs up or the entry leaves the queue, as when an
+/// agent takes it over. A waiting entry stays out of admission meanwhile.
 pub async fn hold(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     request_id: u64,
@@ -47,7 +46,6 @@ async fn keep_hold(
     loop {
         tokio::select! {
             _ = changed.changed() => {}
-            // The client never writes, so a read completes only when it hangs up.
             _ = stream.read(&mut closed) => return Ok(()),
         }
         if !agents.queue_entry_present(entry).await? {

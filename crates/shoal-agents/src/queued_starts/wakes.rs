@@ -5,12 +5,10 @@ use shoal_store::watches::{Changes, Watch};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until};
 
-/// Bounds how long work waits when nothing it reads announces a change, such
-/// as a freed memory reading, a starting entry's grace period or free disk.
+/// Bounds how long work waits when nothing it reads announces a change, such as
+/// a freed memory reading, a starting entry's grace period or free disk.
 pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 
-/// What the next dispatcher pass reconsiders: admission, and the waiting
-/// preparations `preparations` names.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Work {
     pub admission: bool,
@@ -55,9 +53,6 @@ impl Work {
     }
 }
 
-/// What wakes the dispatcher: changes to the records admission and the
-/// waiting preparations read, a config reload, published healthy readings,
-/// the queue's own wake and the sweep.
 pub(crate) struct Wakes<C> {
     admission: Watch,
     preparations: Watch,
@@ -83,8 +78,7 @@ impl<C> Wakes<C> {
         }
     }
 
-    /// Wait for work, then take whatever else arrived with it. `woken`
-    /// resolves on the queue's own wake.
+    /// `woken` resolves on the queue's own wake.
     pub async fn next(&mut self, woken: impl Future<Output = ()>) -> Work {
         let first = tokio::select! {
             _ = self.admission.changed() => Work::admission(),
@@ -101,7 +95,6 @@ impl<C> Wakes<C> {
         work
     }
 
-    /// The changes that arrived without waiting for more.
     fn pending(&mut self) -> Work {
         Work {
             admission: self.admission.drain().is_some(),

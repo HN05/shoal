@@ -1,12 +1,9 @@
-//! The queue start worker tests drive: it records each start with the
-//! environment its worker would receive.
 use anyhow::Result;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use std::{collections::BTreeMap, sync::Mutex};
 
 use crate::queue::Start;
 
-/// Each start with the environment its worker would receive.
 pub static STARTED: Mutex<Vec<(QueueEntryId, BTreeMap<String, String>)>> = Mutex::new(Vec::new());
 
 pub fn start(start: &Start) -> Result<()> {
