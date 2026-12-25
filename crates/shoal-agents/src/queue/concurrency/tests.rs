@@ -763,3 +763,103 @@ fn growth_that_ends_before_the_booking_leaves_its_spare_whole() {
     };
     assert_eq!(jobs.grants(room, &[]).tokens, [(high.0, 2), (low.0, 2)]);
 }
+
+/// devmini's `test-affected` on 24 December 2026: its prediction's margin
+/// was the 185 GiB one runaway run used beyond its own prediction, which
+/// admission counted every later run at.
+#[test]
+fn a_prediction_whose_margin_outgrows_the_runs_never_raises_the_count() {
+    let per_job = PerJob::of(&estimate(26 * GIB, 14 * GIB), one_job_model(), 16);
+    let prediction = shoal_curves::Prediction {
+        per_unit: 5 * GIB,
+        neighbours: 5,
+        missed_by: Some(185 * GIB),
+    };
+    let predicted = per_job.predicted(&prediction);
+
+    for jobs in 1..=4 {
+        assert_eq!(
+            predicted.count(jobs, 0, 3 * GIB),
+            per_job.count(jobs, 0, 3 * GIB),
+            "at {jobs} jobs"
+        );
+    }
+}
+
+mod bound {
+    use proptest::prelude::*;
+    use shoal_daemon_base::run_usage::{Floors, JobFloor, JobModel};
+    use shoal_protocol::runs::EstimateSource;
+
+    use super::{GIB, PerJob};
+
+    fn bytes() -> impl Strategy<Value = u64> {
+        0..64 * GIB
+    }
+
+    fn floors() -> impl Strategy<Value = Floors> {
+        proptest::collection::vec((1..16u32, bytes()), 0..3).prop_map(|floors| {
+            (floors.into_iter())
+                .map(|(jobs, bytes)| JobFloor { jobs, bytes })
+                .collect()
+        })
+    }
+
+    fn model() -> impl Strategy<Value = JobModel> {
+        (bytes(), 0..8 * GIB, 1..16u32, 0..8 * GIB, floors()).prop_map(
+            |(base, per_job, fitted_jobs, margin_per_job, floors)| JobModel {
+                base,
+                per_job,
+                fitted_jobs,
+                margin_per_job,
+                errors: EstimateSource::Own,
+                floors,
+            },
+        )
+    }
+
+    fn prediction() -> impl Strategy<Value = shoal_curves::Prediction> {
+        (bytes(), 1..6usize, proptest::option::of(0..256 * GIB)).prop_map(
+            |(per_unit, neighbours, missed_by)| shoal_curves::Prediction {
+                per_unit,
+                neighbours,
+                missed_by,
+            },
+        )
+    }
+
+    fn per_job() -> impl Strategy<Value = PerJob> {
+        (0..16 * GIB, bytes(), bytes(), proptest::option::of(model())).prop_map(
+            |(job_cost, margin, at_least, model)| PerJob {
+                model,
+                ..PerJob::flat(job_cost, margin, at_least)
+            },
+        )
+    }
+
+    proptest! {
+        /// Whatever it predicts, a prediction never counts a build above
+        /// what its key's runs count it at with the same jobs, nor below
+        /// what it holds, and its margin is part of its count.
+        #[test]
+        fn a_prediction_only_lowers_a_count(
+            per_job in per_job(),
+            prediction in prediction(),
+            jobs in 1..32u32,
+            young in 0..32u32,
+            using in bytes(),
+        ) {
+            let young = young.min(jobs);
+            let without = per_job.count(jobs, young, using);
+            let with = per_job.predicted(&prediction).count(jobs, young, using);
+            prop_assert!(with.memory <= without.memory);
+            prop_assert!(with.memory >= using);
+            prop_assert!(with.margin <= with.memory);
+            prop_assert_eq!(
+                per_job.predicted(&prediction).counted(jobs).zip(per_job.counted(jobs))
+                    .is_none_or(|(with, without)| with <= without),
+                true
+            );
+        }
+    }
+}

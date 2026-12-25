@@ -297,6 +297,10 @@ OOM kills. Compare memory and CPU per unit of concurrency so changes in
 parallelism do not look like different phases. Predict remaining demand
 from similar runs. Keep the estimate when history is insufficient.
 
+A prediction only lowers what a run counts at. It never counts a run above
+what the same run at the same concurrency counts without it, even where its
+margin outgrows the run's estimate.
+
 A daemon restart loses the curves the daemon followed. A command's wrapper
 records its own curve, so it sends that curve when it asks for admission
 again, and the new daemon matches from it. A curve rebuilt from the

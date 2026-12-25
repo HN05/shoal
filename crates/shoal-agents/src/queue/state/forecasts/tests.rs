@@ -135,7 +135,9 @@ fn a_controlled_command_costs_each_job_what_its_prediction_says() {
     };
     admission.tokens(tokens);
     let [(_, controlled)] = queue.controlled_runs().try_into().ok().unwrap();
-    assert_eq!(controlled.per_job.job_cost, GIB);
+    // Each of its three jobs at the 1 GiB its prediction says, not 8, with
+    // its 2 GiB margin.
+    assert_eq!(controlled.per_job.expected(3, 0, 0), 3 * GIB + 2 * GIB);
 }
 
 #[test]

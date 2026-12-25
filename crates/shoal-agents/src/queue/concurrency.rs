@@ -69,13 +69,10 @@ impl PerJob {
     }
 
     /// What a running build costs from now on once `prediction` predicts
-    /// it: each job no more than the prediction says, its whole estimate
-    /// as a floor no more than one job at the prediction with its margin,
-    /// and the prediction's margin.
+    /// it: what [`Self::count`] says with the prediction, never more than
+    /// without it.
     pub fn predicted(self, prediction: &shoal_curves::Prediction) -> Self {
         Self {
-            job_cost: prediction.per_unit.min(self.job_cost),
-            at_least: (self.at_least).min(prediction.memory(1, self.margin)),
             prediction: Some(*prediction),
             ..self
         }
@@ -106,11 +103,22 @@ impl PerJob {
     /// What it holds at `jobs`, `young_jobs` of them younger than
     /// [`JOB_SHOWS_ITS_SIZE_AFTER`], while it holds `using` bytes.
     pub fn expected(&self, jobs: u32, young_jobs: u32, using: u64) -> u64 {
-        let by_jobs = self.central(jobs);
-        let young = by_jobs.saturating_sub(self.central(jobs.saturating_sub(young_jobs)));
-        let expected = by_jobs.max(using.saturating_add(young));
-        let at_least = self.at_least.max(self.floor(jobs));
-        expected.saturating_add(self.margin(jobs)).max(at_least)
+        self.count(jobs, young_jobs, using).memory
+    }
+
+    /// What it counts at `jobs`, `young_jobs` of them young, while it holds
+    /// `using` bytes: by its prediction where that counts less than its
+    /// key's runs do at the same jobs, else by those runs. A prediction thus
+    /// only ever lowers a count, and neither count is below `using`.
+    pub fn count(&self, jobs: u32, young_jobs: u32, using: u64) -> Count {
+        let unpredicted = self.count_by(None, (jobs, young_jobs, using));
+        match &self.prediction {
+            Some(prediction) => {
+                let predicted = self.count_by(Some(prediction), (jobs, young_jobs, using));
+                std::cmp::min_by_key(predicted, unpredicted, |count| count.memory)
+            }
+            None => unpredicted,
+        }
     }
 
     /// What admission counts it at for `jobs`, none without a model: as
@@ -119,13 +127,44 @@ impl PerJob {
         self.model.map(|_| self.expected(jobs.max(1), 0, 0))
     }
 
-    /// What it is predicted to hold at `jobs` before its margin.
-    fn central(&self, jobs: u32) -> u64 {
+    /// What it adds for how far its predictions miss at `jobs`, in the
+    /// count [`Self::count`] chooses while it holds nothing.
+    pub fn margin(&self, jobs: u32) -> u64 {
+        self.count(jobs, 0, 0).margin
+    }
+
+    /// Its count by its key's runs, lowered by `prediction` where there is
+    /// one.
+    fn count_by(
+        &self,
+        prediction: Option<&shoal_curves::Prediction>,
+        (jobs, young_jobs, using): (u32, u32, u64),
+    ) -> Count {
+        let central = |jobs: u32| self.central(prediction, jobs);
+        let by_jobs = central(jobs);
+        let young = by_jobs.saturating_sub(central(jobs.saturating_sub(young_jobs)));
+        let expected = by_jobs.max(using.saturating_add(young));
+        let margin = self.margin_by(prediction, jobs);
+        let at_least = self
+            .at_least_by(prediction)
+            .max(self.floor(prediction, jobs));
+        Count {
+            memory: expected.saturating_add(margin).max(at_least),
+            margin,
+        }
+    }
+
+    /// What it is predicted to hold at `jobs` before its margin: each job
+    /// at no more than `prediction` says.
+    fn central(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
+        let job_cost = prediction.map_or(self.job_cost, |prediction| {
+            prediction.per_unit.min(self.job_cost)
+        });
         let by_jobs = match &self.model {
-            Some(model) => model.central(jobs, self.job_cost),
-            None => self.job_cost.saturating_mul(u64::from(jobs)),
+            Some(model) => model.central(jobs, job_cost),
+            None => job_cost.saturating_mul(u64::from(jobs)),
         };
-        match self.prediction {
+        match prediction {
             Some(prediction) => by_jobs.min(prediction.per_unit.saturating_mul(u64::from(jobs))),
             None => by_jobs,
         }
@@ -134,23 +173,40 @@ impl PerJob {
     /// What it adds for how far its predictions miss at `jobs`: its
     /// prediction's margin once its key's predicted runs say how far
     /// those miss, else its key's runs' margin.
-    pub fn margin(&self, jobs: u32) -> u64 {
+    fn margin_by(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
         let margin = (self.model).map_or(self.margin, |model| model.margin(jobs));
-        (self.prediction).map_or(margin, |prediction| prediction.margin(margin))
+        prediction.map_or(margin, |prediction| prediction.margin(margin))
+    }
+
+    /// Its whole estimate as a floor, no more than one job at `prediction`
+    /// with its margin.
+    fn at_least_by(&self, prediction: Option<&shoal_curves::Prediction>) -> u64 {
+        match prediction {
+            Some(prediction) => (self.at_least).min(prediction.memory(1, self.margin)),
+            None => self.at_least,
+        }
     }
 
     /// What runs stopped at `jobs` or fewer say it needs at least, no more
-    /// than its prediction with its margin.
-    fn floor(&self, jobs: u32) -> u64 {
+    /// than `prediction` with its margin.
+    fn floor(&self, prediction: Option<&shoal_curves::Prediction>, jobs: u32) -> u64 {
         let floor = (self.model).map_or(0, |model| model.floors.at(jobs));
-        match self.prediction {
+        match prediction {
             Some(prediction) => {
                 let predicted = prediction.per_unit.saturating_mul(u64::from(jobs.max(1)));
-                floor.min(predicted.saturating_add(self.margin(jobs)))
+                floor.min(predicted.saturating_add(self.margin_by(Some(prediction), jobs)))
             }
             None => floor,
         }
     }
+}
+
+/// What admission counts a build at, and the part of it for how far its
+/// predictions miss.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Count {
+    pub memory: u64,
+    pub margin: u64,
 }
 
 /// A running build whose jobs Shoal sets: through its jobserver's tokens,
@@ -176,7 +232,9 @@ impl Controlled {
 
     /// What [`Controlled::expected`] adds for how far its predictions miss.
     pub fn margin(&self) -> u64 {
-        self.per_job.margin(self.jobs_with(self.tokens_in_use()))
+        let jobs = self.jobs_with(self.tokens_in_use());
+        let young = self.young_jobs.min(jobs);
+        self.per_job.count(jobs, young, self.using).margin
     }
 
     /// Whether it gives back tokens beyond its grant as its jobs end, which
