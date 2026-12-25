@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod approvals;
 pub mod assignments;
 pub mod branches;
+pub mod checkpoints;
 pub mod ci;
 pub mod config;
 pub mod demos;
@@ -44,6 +45,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<space_edits::Reparent>();
     visit.method::<space_edits::Read>();
     visit.method::<space_edits::Unread>();
+    visit.method::<checkpoints::Take>();
+    visit.method::<checkpoints::List>();
+    visit.method::<checkpoints::Restore>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();

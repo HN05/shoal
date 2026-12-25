@@ -232,6 +232,14 @@ change through `shoal/progress/add_blocker` and `remove_blocker`.
 else on the caller's own. `shoal/spaces/reparent` moves a space, with
 the spaces below it, below `parent`, or to the top level for `0`.
 
+### Checkpoints
+
+`shoal/checkpoints/take` keeps a workspace's worktree, with its unsaved
+files, as a new checkpoint. `shoal/checkpoints/list` lists its
+checkpoints, oldest first, and `shoal/checkpoints/restore` returns the
+workspace to one, keeping the state before it in another. Each acts on
+the workspace `workspace` names, else on the caller's own.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

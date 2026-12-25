@@ -19,6 +19,8 @@ fn params(method: &str) -> Value {
         "shoal/spaces/set" => json!({"priority": 60, "space": "s1"}),
         "shoal/spaces/reparent" => json!({"space": "s1", "parent": "s0"}),
         "shoal/spaces/read" | "shoal/spaces/unread" => json!({"spaces": ["s1"], "space": "s1"}),
+        "shoal/checkpoints/take" | "shoal/checkpoints/list" => json!({"workspace": "s1"}),
+        "shoal/checkpoints/restore" => json!({"checkpoint": "1", "workspace": "s1"}),
         "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
             json!({"space": "s1"})
         }

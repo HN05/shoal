@@ -423,11 +423,12 @@ dependencies = [
     "shoal-client",
     "shoal-core",
     "shoal-git",
+    "shoal-ids",
     "shoal-protocol",
     "shoal-refs",
     "shoal-selectors",
 ]
-dev-dependencies = ["shoal-bindings", "shoal-daemon", "shoal-http", "shoal-ids"]
+dev-dependencies = ["shoal-bindings", "shoal-daemon", "shoal-http"]
 
 [shoal-runner]
 dependencies = [

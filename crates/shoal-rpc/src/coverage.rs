@@ -253,9 +253,9 @@ coverage! {
         ReceiveMove => Excluded(DAEMONS),
     }
     Recovery(RecoveryMethod) {
-        Checkpoint => Planned,
-        Checkpoints => Planned,
-        RestoreCheckpoint => Planned,
+        Checkpoint => Exposed(&["shoal/checkpoints/take"]),
+        Checkpoints => Exposed(&["shoal/checkpoints/list"]),
+        RestoreCheckpoint => Exposed(&["shoal/checkpoints/restore"]),
         Saved => Excluded(WORKERS),
         ClaimSaved => Excluded(WORKERS),
         ReleaseSaved => Excluded(WORKERS),

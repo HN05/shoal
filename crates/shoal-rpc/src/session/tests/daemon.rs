@@ -10,6 +10,7 @@ use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
 use super::*;
 
 mod branches;
+mod checkpoints;
 mod ci;
 mod config;
 mod demos;

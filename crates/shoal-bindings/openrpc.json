@@ -1961,6 +1961,76 @@
         ],
         "type": "object"
       },
+      "Checkpoint": {
+        "properties": {
+          "branch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            ]
+          },
+          "cause": {
+            "$ref": "#/components/schemas/CheckpointCause"
+          },
+          "commit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ],
+            "description": "HEAD, or a commit on top of it with the unsaved files."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "files_omitted": {
+            "description": "Some unsaved files were not kept: they exceeded the archive limit of\na capped checkpoint, or included a nested repository, a changed\nsubmodule or an untracked file too large for a snapshot.",
+            "type": "boolean"
+          },
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "$ref": "#/components/schemas/CheckpointNumber"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "worktree_id": {
+            "$ref": "#/components/schemas/WorktreeId"
+          }
+        },
+        "required": [
+          "worktree_id",
+          "repository_id",
+          "number",
+          "cause",
+          "head",
+          "commit",
+          "files_omitted",
+          "created_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "CheckpointCause": {
+        "enum": [
+          "manual",
+          "agent_stopped",
+          "restore",
+          "removal",
+          "start",
+          "refresh"
+        ],
+        "type": "string"
+      },
       "CheckpointNumber": {
         "format": "uint64",
         "pattern": "^-?[0-9]+$",
@@ -13127,6 +13197,25 @@
         ],
         "type": "object"
       },
+      "RestoredCheckpoint": {
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/Checkpoint"
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/Checkpoint"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/Space2"
+          }
+        },
+        "required": [
+          "workspace",
+          "checkpoint",
+          "replaced"
+        ],
+        "type": "object"
+      },
       "Resumable": {
         "enum": [
           "saved",
@@ -18477,6 +18566,151 @@
         }
       },
       "x-shoal-target": "spaces"
+    },
+    {
+      "description": "Keep the worktree of the workspace `workspace`, else the caller's own,\nwith its unsaved files, as a new checkpoint named `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/checkpoints/take",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Checkpoint"
+        }
+      },
+      "x-shoal-client": "shoal_client::recovery::checkpoint",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The checkpoints of the workspace `workspace`, else the caller's own,\noldest first.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/checkpoints/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Checkpoint"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::recovery::checkpoints",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Return the workspace `workspace`, else the caller's own, to its\ncheckpoint `checkpoint`, keeping the state before it in a new one.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/checkpoints/restore",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "checkpoint",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/CheckpointNumber"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RestoredCheckpoint"
+        }
+      },
+      "x-shoal-client": "shoal_client::recovery::restore_checkpoint",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "checkpoint"
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",
