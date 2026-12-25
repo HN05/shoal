@@ -55,6 +55,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["ci", "run"], &["shoal/ci/start"]),
     (&["config", "reload"], &["shoal/config/reload"]),
     (&["config", "show"], &["shoal/config/show"]),
+    (&["conflicts"], &["shoal/diffs/conflicts"]),
     (
         &["demo", "ls"],
         &["shoal/demos/list", "shoal/demos/configured"],

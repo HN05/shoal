@@ -301,9 +301,9 @@ class Calls(unittest.TestCase):
         self.assertEqual([each.name for each in raised.exception.held], ["desk"])
 
     def test_output_beside_a_failing_status_still_reads(self):
-        conflicts = sample("output/conflicts")
-        self.prints(json.dumps(conflicts), status=1)
-        self.assertIsNotNone(shoal.conflicts())
+        view = sample("output/view")
+        self.prints(json.dumps(view), status=1)
+        self.assertIsNotNone(shoal.view("i1"))
 
     def test_a_failure_without_json_raises_its_stderr(self):
         self.prints(stderr="thread 'main' panicked", status=101)
