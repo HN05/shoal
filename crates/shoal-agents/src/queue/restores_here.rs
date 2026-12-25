@@ -1,8 +1,3 @@
-//! Restores that the place where an agent ran carries out, once a terminal
-//! restored that place after the agent's wrapper ended and resumed Shoal
-//! there. The agent queue still decides when the agent starts.
-//! [`docs/design/terminals.md`](../../../../docs/design/terminals.md#restored-blocks)
-//! says when a terminal restores a place.
 mod decide;
 
 use std::time::{Duration, Instant};
@@ -21,15 +16,11 @@ use crate::daemon::Daemon;
 use crate::state::QueueKind;
 use decide::{Decision, Recorded};
 
-/// How long the daemon holds a restore for the place a terminal restores,
-/// whose Shoal process links within seconds where the terminal resumes it.
-/// The sweep that runs admission at least every 15 seconds ends the hold.
+/// The place's Shoal process links within seconds where the terminal resumes
+/// it. The sweep that runs admission at least every 15 seconds ends the hold.
 const PLACE_WAIT: Duration = Duration::from_secs(30);
 
 impl Agents {
-    /// Return the starting restore `id` to the queue, held until the place
-    /// its agent ran in, which a terminal restores now, links to carry it
-    /// out, or for [`PLACE_WAIT`].
     pub async fn await_restored_place(&self, id: &QueueEntryId) -> Result<()> {
         // Under the gate, no pass admits the entry before it holds.
         let _gate = self.claim_admission().await?;
@@ -49,15 +40,13 @@ impl Agents {
         Ok(())
     }
 
-    /// The space whose agent ran as `execution`, while it saved something.
     pub fn restored_space(&self, execution: &ExecutionId) -> Option<SpaceId> {
         crate::saved_agents::rows::of_execution(&self.store.state(), execution)
             .map(|(space, _)| space)
     }
 
-    /// Carry out, in `place`, the queued restore of the agent that ran there
-    /// as `execution`. Answers once admission starts the restore, which the
-    /// caller then runs, or with why the place restores no agent.
+    /// Answers once admission starts the restore, which the caller then runs,
+    /// or with why the place restores no agent.
     pub async fn restore_here(
         &self,
         daemon: &dyn Daemon,

@@ -1,6 +1,3 @@
-//! Restores a stopped agent's waiting wrapper carries out: queuing one,
-//! waiting over the wrapper's link for its admission, and keeping, returning
-//! or removing its entry.
 use anyhow::{Context, Result, bail};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -32,9 +29,7 @@ impl Route for RestoredExecution {
 }
 
 impl Agents {
-    /// Queue the automatic restore of `execution`, an agent that protection
-    /// stopped in the space `id`, behind the work already waiting. A wrapper
-    /// that reattached while waiting keeps its place and waits again.
+    /// A wrapper that reattached while waiting keeps its place and waits again.
     pub async fn queue_restore(
         &self,
         daemon: &dyn Daemon,
@@ -52,9 +47,7 @@ impl Agents {
             .await
     }
 
-    /// Wait until admission hands the queued restore to the wrapper of
-    /// `link`, whose agent waits with every process stopped, and return what
-    /// admitted it.
+    /// The agent waits with every process stopped.
     pub async fn await_restore_admission(&self, link: &RestoreLink<'_>) -> Result<Grant> {
         let execution = link.execution();
         let interest = Interest::one::<RestoredExecution>(Key::new(execution.as_str()));
@@ -79,7 +72,6 @@ impl Agents {
         }
     }
 
-    /// Return `execution`'s revoked restore to its place in the queue.
     pub async fn requeue_restore(&self, execution: &ExecutionId) -> Result<()> {
         self.agent_queue.revoke_restore(execution);
         let execution = execution.to_owned();
@@ -91,8 +83,6 @@ impl Agents {
             .await
     }
 
-    /// Take `execution`'s restore out of the queue, once its agent registered
-    /// again or the restore ended without it.
     pub async fn remove_restore(&self, execution: &ExecutionId) {
         let execution = execution.to_owned();
         let removed = (self.store)
@@ -104,8 +94,8 @@ impl Agents {
     }
 }
 
-/// Take `execution`'s restore out of the queue, in the transaction that
-/// records its agent's registration or the restore's end.
+/// Runs in the transaction that records its agent's registration or the
+/// restore's end.
 pub fn end_restore(tx: &shoal_store::Write<'_>, execution: &ExecutionId) -> Result<()> {
     let restore = super::store::restore_of(&tx.state(), execution);
     super::store::remove_entries(tx, restore.as_slice())?;

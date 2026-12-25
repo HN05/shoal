@@ -10,32 +10,24 @@ use shoal_terminal::sessions::OriginExt as _;
 use crate::execution::recovery::SavedValue;
 use crate::queue::store::record::{self, StoredQueued};
 
-/// What Shoal's records hold of an execution whose place offers to carry
-/// out its agent's restore.
 #[derive(Debug, Default)]
 pub(super) struct Recorded {
-    /// The execution's own record, which lasts until its end is recorded.
     pub(super) running: bool,
     pub(super) saved: Option<Saved>,
     pub(super) restore: Option<Restore>,
 }
 
-/// The agent the execution saved.
 #[derive(Debug)]
 pub(super) struct Saved {
     pub(super) space: SpaceId,
-    /// Where it ran.
     pub(super) origin: Option<Origin>,
-    /// A restore other than the queue's holds it.
     pub(super) claimed: bool,
 }
 
-/// The agent queue's restore of the saved agent.
 #[derive(Debug)]
 pub(super) struct Restore {
     pub(super) entry: QueueEntryId,
     pub(super) queued: bool,
-    /// The daemon would start it in a new place, as no wrapper waits for it.
     pub(super) started_here: bool,
 }
 
@@ -66,19 +58,13 @@ impl Recorded {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {
-    /// The place carries out the queued restore `entry` of the agent of
-    /// `space` once admission starts it.
-    Carry {
-        space: SpaceId,
-        entry: QueueEntryId,
-    },
+    Carry { space: SpaceId, entry: QueueEntryId },
     Answer(RestoreHere),
 }
 
-/// Whether `place` carries out the restore of the agent `recorded`: only
-/// the place the agent ran in, and only a restore the agent queue holds for
-/// the daemon to start, so a stop that leaves the agent for `shoal resume`
-/// keeps it stopped and another place's restore runs once.
+/// Only the place the agent ran in carries it out, and only a restore the agent
+/// queue holds for the daemon to start, so a stop that leaves the agent for
+/// `shoal resume` keeps it stopped and another place's restore runs once.
 pub(super) fn restore_here(recorded: &Recorded, place: &Origin) -> Decision {
     let Some(saved) = &recorded.saved else {
         return Decision::Answer(match recorded.running {

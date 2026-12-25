@@ -1,5 +1,3 @@
-//! Restores of stopped agents and last sessions that the daemon starts, rather
-//! than a waiting wrapper. `docs/design/queue.md` says what each waits for.
 use crate::alerting::Alerting;
 use crate::execution::recovery::RecordExt;
 use crate::follow_ups::{Call, FollowUps};
@@ -36,12 +34,10 @@ use crate::state::QueueState;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// The space a stopped agent restores in.
 #[derive(Clone)]
 struct Target {
     id: SpaceId,
     number: SpaceNumber,
-    /// Its repository; none for a chat without one.
     repository: Option<RepositoryId>,
     name: String,
 }
@@ -57,35 +53,26 @@ impl Target {
     }
 }
 
-/// How a restore of a stopped agent that a resume asks for starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StoppedStart {
     Queued,
-    /// Regardless of the limits.
     AtOnce,
 }
 
-/// What a restore's record requires of the space in the write that queues it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Asker {
     Resume,
-    /// The conversion still restarts the agent, which no stop held meanwhile.
     Conversion(OperationId),
 }
 
-/// A stopped agent's restore to record.
 struct Restore {
     id: QueueEntryId,
     target: Target,
     agent: crate::agent::Agent,
     execution: ExecutionId,
     env: BTreeMap<String, String>,
-    /// Why Shoal put the agent to sleep and what wakes it, when Shoal queued it
-    /// on its own rather than `shoal resume`.
     asleep: Option<Asleep>,
-    /// Queued, or starting at once.
     state: EntryState,
-    /// Whether updates wait for an agent that starts at once.
     updated: bool,
 }
 
@@ -113,8 +100,6 @@ impl Restore {
         self.asleep.is_some()
     }
 
-    /// The restore, admitted as the entry `id` as it is recorded, of an agent
-    /// for which updates wait when `updated`.
     fn starting(self, id: QueueEntryId, updated: bool) -> Self {
         Self {
             id,
@@ -125,11 +110,10 @@ impl Restore {
     }
 }
 
-/// Record `restore` behind the work already waiting. A restore already recorded
-/// for its execution keeps its place, and a resume makes it no longer
-/// automatic; a restore that starts at once refuses it. Its space must be a
-/// ready workspace or a chat. Its execution must have ended, since a recorded
-/// one runs or is unresolved, unless its wrapper waits to restore it.
+/// A restore already recorded for its execution keeps its place, and a resume
+/// makes it no longer automatic; a restore that starts at once refuses it. Its
+/// execution must have ended, since a recorded one runs or is unresolved,
+/// unless its wrapper waits to restore it.
 fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     if !shoal_store::spaces::is_chat(&tx.state(), &restore.target.id) {
         shoal_store::require_ready(&tx.state(), &restore.target.id)
@@ -161,8 +145,6 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
             now,
         )
     };
-    // A restore of the execution recorded already keeps its place, Shoal's
-    // own only while this one is too.
     if let Some(queued) = super::store::restore_of(&tx.state(), &restore.execution) {
         update_kept(tx, &queued, restore)?;
         return Ok(());
@@ -191,9 +173,8 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
     Ok(())
 }
 
-/// Keep the restore a waiting wrapper carries out for `restore`'s execution
-/// in place, no longer automatic unless `restore` is, returning whether the
-/// wrapper has one.
+/// It stays automatic only while `restore` is. Returns whether the wrapper has
+/// one.
 fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
     let Some(id) = wrapper_restore(&db.state(), &restore.execution) else {
         return Ok(false);
@@ -201,8 +182,7 @@ fn keep_wrapper_restore(db: &Write<'_>, restore: &Restore) -> Result<bool> {
     update_kept(db, &id, restore)
 }
 
-/// Keep the queued restore `id` of `restore`'s execution in place, no
-/// longer automatic unless `restore` is, returning whether it was there.
+/// It stays automatic only while `restore` is. Returns whether it was there.
 fn update_kept(db: &Write<'_>, id: &QueueEntryId, restore: &Restore) -> Result<bool> {
     let automatic = restore.automatic();
     super::store::record::update_queued(db, id, |queued| {
@@ -212,16 +192,12 @@ fn update_kept(db: &Write<'_>, id: &QueueEntryId, restore: &Restore) -> Result<b
     })
 }
 
-/// A restore a stopped agent requested, which the queue records once its
-/// execution has ended.
 struct RequestedRestore {
     space: Target,
     execution: ExecutionId,
     env: BTreeMap<String, String>,
 }
 
-/// The restores that stopped agents of open spaces requested and whose
-/// execution has ended, which the agent queue's pass queues.
 fn requested_restores(state: &State, records: &dyn Records) -> Vec<RequestedRestore> {
     let recorded = recorded_executions(state);
     let mut requested = Vec::new();
@@ -240,9 +216,8 @@ fn requested_restores(state: &State, records: &dyn Records) -> Vec<RequestedRest
     requested
 }
 
-/// The executions of the stopped agents of the space `id` that requested a
-/// restore, which the agent queue's pass queues once each has ended: none
-/// where the space is not open, whose agents wait for `shoal resume`.
+/// Counts those whose execution has yet to end. None where the space is not
+/// open, whose agents wait for `shoal resume`.
 fn requests_queued_in_time(state: &State, records: &dyn Records, id: &SpaceId) -> Vec<ExecutionId> {
     if !open_spaces(state, records)
         .iter()
@@ -256,14 +231,11 @@ fn requests_queued_in_time(state: &State, records: &dyn Records, id: &SpaceId) -
         .collect()
 }
 
-/// Whether a stopped agent of an open space requested a restore that the
-/// agent queue's pass would queue now.
 pub(super) fn restore_requested(state: &State, records: &dyn Records) -> bool {
     !requested_restores(state, records).is_empty()
 }
 
-/// The ready workspaces and the chats whose assignment is not done, where
-/// stopped agents restore on their own.
+/// Stopped agents restore on their own there.
 fn open_spaces(state: &State, records: &dyn Records) -> Vec<Target> {
     let mut open = Vec::new();
     for space in shoal_store::spaces::all_facts(state) {
@@ -279,24 +251,20 @@ fn open_spaces(state: &State, records: &dyn Records) -> Vec<Target> {
     open
 }
 
-/// The recorded executions, which have not ended.
 fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
     (shoal_store::executions::all(state).into_iter())
         .map(|execution| execution.id.clone())
         .collect()
 }
 
-/// The workspaces with a stopped agent whose restore is in the queue, or
-/// that a restart starts in a new wrapper. Requires the
-/// queue gate, which keeps restores in the queue, and a restart from
-/// recording its own, until it is released.
+/// Requires the queue gate, which keeps restores in the queue, and a restart
+/// from recording its own, until it is released.
 pub(crate) fn queued_restore_workspaces(state: &State) -> Result<HashSet<SpaceId>> {
     let mut pending = restoring_workspaces(state);
     pending.extend(crate::restarts::record::renewing_spaces(state)?);
     Ok(pending)
 }
 
-/// The workspaces with a restore in the queue.
 fn restoring_workspaces(state: &State) -> HashSet<SpaceId> {
     (restores(state).into_iter())
         .map(|queued| queued.space)
@@ -310,8 +278,6 @@ fn stopped_restores(state: &State) -> HashSet<ExecutionId> {
         .collect()
 }
 
-/// The stopped agents of the space `id` whose restore is in the queue, with
-/// whether it is starting.
 fn space_restores(state: &State, id: &SpaceId) -> Vec<(ExecutionId, bool)> {
     (shoal_store::agent_queue::of_space(state, id).into_iter())
         .filter_map(|entry| {
@@ -321,7 +287,6 @@ fn space_restores(state: &State, id: &SpaceId) -> Vec<(ExecutionId, bool)> {
         .collect()
 }
 
-/// Each waiting restore the daemon starts: its ID, workspace and execution.
 fn waiting_restores(state: &State) -> Vec<(QueueEntryId, SpaceId, ExecutionId)> {
     (restores(state).into_iter())
         .filter(|queued| queued.restore.env.is_some() && queued.state == QueueState::Queued)
@@ -329,8 +294,6 @@ fn waiting_restores(state: &State) -> Vec<(QueueEntryId, SpaceId, ExecutionId)> 
         .collect()
 }
 
-/// Each restore whose waiting wrapper is gone, since its execution has
-/// ended and no wrapper can reattach to it: its space and execution.
 fn orphaned_restores(state: &State) -> Vec<(SpaceId, ExecutionId)> {
     (restores(state).into_iter())
         .filter(|queued| queued.restore.env.is_none())
@@ -339,9 +302,6 @@ fn orphaned_restores(state: &State) -> Vec<(SpaceId, ExecutionId)> {
         .collect()
 }
 
-/// Take over the restore of `execution`, whose waiting wrapper is gone, from
-/// the agent's `record`, or forget it once the record is gone. The daemon,
-/// which inherited `inherited`, starts it.
 fn take_over(
     db: &Write<'_>,
     execution: &ExecutionId,
@@ -357,9 +317,6 @@ fn take_over(
     adopt(db, execution, &env, &asleep(record))
 }
 
-/// Hand the restore of `execution`, whose waiting wrapper is gone, back to
-/// its place in the queue for the daemon to start with `env`, saying why its
-/// agent is asleep while Shoal restores it on its own.
 fn adopt(
     db: &Write<'_>,
     execution: &ExecutionId,
@@ -383,14 +340,12 @@ fn adopt(
     Ok(())
 }
 
-/// The entry of the restore a waiting wrapper carries out for `execution`.
 fn wrapper_restore(state: &State, execution: &ExecutionId) -> Option<QueueEntryId> {
     (restores(state).into_iter())
         .find(|queued| queued.execution == *execution && queued.restore.env.is_none())
         .map(|queued| queued.id)
 }
 
-/// A restore the daemon starts that Shoal queued on its own.
 pub(super) struct AutomaticRestore {
     id: QueueEntryId,
     space: SpaceId,
@@ -399,7 +354,6 @@ pub(super) struct AutomaticRestore {
     agent: crate::agent::Agent,
 }
 
-/// Each restore the daemon starts that Shoal queued on its own, in `state`.
 pub(super) fn automatic_restores(records: &State, state: QueueState) -> Vec<AutomaticRestore> {
     (restores(records).into_iter())
         .filter(|queued| {
@@ -415,8 +369,6 @@ pub(super) fn automatic_restores(records: &State, state: QueueState) -> Vec<Auto
         .collect()
 }
 
-/// The IDs of the waiting restores whose stopped agent or last session is
-/// gone.
 fn resolved_restores(state: &State) -> Vec<QueueEntryId> {
     (waiting_restores(state).into_iter())
         .filter(|(_, _, execution)| saved_agent(state, execution).is_none())
@@ -424,7 +376,6 @@ fn resolved_restores(state: &State) -> Vec<QueueEntryId> {
         .collect()
 }
 
-/// The record of the agent stopped as `execution`, if it saved one.
 pub(super) fn saved_record(state: &State, execution: &ExecutionId) -> Option<recovery::Record> {
     match crate::saved_agents::rows::of_execution(state, execution)?
         .1
@@ -435,17 +386,13 @@ pub(super) fn saved_record(state: &State, execution: &ExecutionId) -> Option<rec
     }
 }
 
-/// Why the agent whose stop saved `record` is asleep, for a restore Shoal
-/// queues on its own. A record that names no cause stopped for an unknown
-/// one.
+/// A record that names no cause stopped for an unknown one.
 pub(super) fn asleep(record: &recovery::Record) -> Asleep {
     let cause = record.cause.clone().unwrap_or(EndCause::Unknown);
     let between_turns = record.between_turns() || cause == EndCause::Blocked;
     Asleep::new(cause, between_turns)
 }
 
-/// Whether the last session `execution` kept is one a conversion kept, to
-/// continue in the space's new place.
 fn converted(state: &State, execution: &ExecutionId) -> bool {
     let saved = crate::saved_agents::rows::of_execution(state, execution);
     saved.is_some_and(|(_, entry)| {
@@ -453,14 +400,11 @@ fn converted(state: &State, execution: &ExecutionId) -> bool {
     })
 }
 
-/// The agent stopped as `execution`, from its recovery record or else its
-/// last session.
 fn saved_agent(state: &State, execution: &ExecutionId) -> Option<crate::agent::Agent> {
     let saved = crate::saved_agents::rows::of_execution(state, execution);
     saved.and_then(|(_, entry)| entry.agent().cloned())
 }
 
-/// Return the entries `ids` that still start to their place in the queue.
 fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     for id in ids {
         super::store::return_start(db, id);
@@ -468,8 +412,6 @@ fn requeue_starts(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<()> {
     Ok(())
 }
 
-/// Delete the entries `ids` that still wait, returning them; a starting one
-/// belongs to its agent.
 fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<Vec<QueueEntryId>> {
     let state = db.state();
     let waiting: Vec<QueueEntryId> = (ids.iter())
@@ -483,8 +425,6 @@ fn delete_waiting(db: &Write<'_>, ids: &[QueueEntryId]) -> Result<Vec<QueueEntry
     Ok(waiting)
 }
 
-/// Leave the restores `left` for `shoal resume`, deleting those whose entry
-/// still waits and telling their spaces.
 pub(super) fn leave_restores(
     tx: &Write<'_>,
     alerting: &Alerting,
@@ -499,8 +439,6 @@ pub(super) fn leave_restores(
     Ok(notices)
 }
 
-/// Tell the space of `restore`, which recovery no longer restores, that
-/// its agent stays stopped and what restores it.
 fn tell_restore_left(
     tx: &Write<'_>,
     alerting: &Alerting,
@@ -516,11 +454,9 @@ fn tell_restore_left(
 }
 
 impl Agents {
-    /// Queue the restore of the agent stopped as `execution` in `workspace`,
-    /// or of its last session, which the daemon starts with `env` once
-    /// admitted, and return its entry. Queueing it again, or one its waiting
-    /// wrapper carries out, keeps its place, and the agent no longer waits
-    /// for an update or healthy readings there.
+    /// Queueing it again, or one its waiting wrapper carries out, keeps its
+    /// place, and the agent no longer waits for an update or healthy readings
+    /// there.
     pub async fn queue_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -535,8 +471,6 @@ impl Agents {
             .context("the resumed agent's restore was not queued")
     }
 
-    /// Queue the restore as [`Manager::queue_stopped_restore`] does and
-    /// start it at once, regardless of the limits.
     pub async fn start_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -551,11 +485,8 @@ impl Agents {
             .context("the resumed agent's restore was not queued")
     }
 
-    /// Start the restore of the agent `conversion` handed over in
-    /// `workspace`, saved as `execution`, as [`Self::start_stopped_restore`]
-    /// does. `None` once the conversion no longer restarts it, as after a
-    /// stop held the agent: a stop records that before it cancels what the
-    /// queue holds, so it keeps this restore out or finds it.
+    /// A stop records that it holds the agent before it cancels what the queue
+    /// holds, so it keeps this restore out or finds it.
     pub async fn start_converted_restore(
         &self,
         daemon: &dyn Daemon,
@@ -568,9 +499,8 @@ impl Agents {
             .await
     }
 
-    /// Queue the restore of the agent stopped as `execution` in `workspace`,
-    /// starting it as `start` says, and return its entry. Asking for it
-    /// withdraws the workspace's completion, since the work is not finished.
+    /// Asking for it withdraws the workspace's completion, since the work is
+    /// not finished.
     async fn add_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -581,7 +511,6 @@ impl Agents {
     ) -> Result<Option<QueueEntry>> {
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
-        // Read before the restored agent reads its messages.
         self.follow_up(
             daemon,
             FollowUps::call(Call::StillBlocked(id, StillBlocked::Resumed)),
@@ -597,10 +526,8 @@ impl Agents {
         entry.map(Some)
     }
 
-    /// Record the restore of the agent stopped as `execution` in `space`,
-    /// starting it as `start` says. Returns its entry, or why reading or
-    /// starting it failed after the commit, beside the commit's follow-ups.
-    /// `None` when its asker no longer wants it.
+    /// Returns its entry, or why reading or starting it failed after the
+    /// commit, beside the commit's follow-ups.
     async fn record_stopped_restore(
         &self,
         daemon: &dyn Daemon,
@@ -646,8 +573,6 @@ impl Agents {
         Ok(Some((entry, follow_ups)))
     }
 
-    /// The queued restore of the agent stopped as `execution`, started as
-    /// `start` says. The caller holds the queue gate.
     async fn start_recorded_restore(
         &self,
         daemon: &dyn Daemon,
@@ -666,11 +591,9 @@ impl Agents {
         }
     }
 
-    /// Record the restore of the agent stopped as `execution` in `workspace`
-    /// as the admitted entry `id`, so it starts at once in the slot the
-    /// agent kept while its record waits, and return its start, where the
-    /// agent ran. `starts` records what the entry starts in the same
-    /// transaction, and its error refuses the entry. Requires the queue gate.
+    /// It starts at once in the slot the agent kept while its record waits.
+    /// `starts` records what the entry starts in the same transaction, and its
+    /// error refuses the entry. Requires the queue gate.
     pub async fn admit_stopped_restore(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -707,9 +630,6 @@ impl Agents {
         Ok(start)
     }
 
-    /// Queue again, as [`requeue_failed_restore`] does, the restore of
-    /// `agent`, stopped as `execution` in `space`, for tests that need an
-    /// automatic restore in the queue.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn requeue_failed_restore_for_test(
         &self,
@@ -728,9 +648,6 @@ impl Agents {
         .await
     }
 
-    /// The executions of the stopped agents of the space `id` that come back
-    /// without the user: a restore of each waits in the queue or starts, or
-    /// its agent asked for one, which a later pass queues.
     pub fn restores_underway(&self, id: &SpaceId) -> HashSet<ExecutionId> {
         let state = self.store.state();
         let queued = (restores(&state).into_iter())
@@ -740,9 +657,7 @@ impl Agents {
         queued.chain(requested).collect()
     }
 
-    /// Queue the restores that stopped agents request once their execution
-    /// has ended. A done space's agent waits until `shoal resume` names its
-    /// space.
+    /// A done space's agent waits until `shoal resume` names its space.
     pub async fn queue_requested_restores(&self, daemon: &dyn crate::daemon::Daemon) {
         let requested = requested_restores(&self.store.state(), &*self.records);
         for RequestedRestore {
@@ -756,10 +671,8 @@ impl Agents {
         }
     }
 
-    /// Queue the restore requested for the agent stopped as `execution` in
-    /// `space`, which starts with `env`, and forget the request in the same
-    /// transaction. One that cannot be queued stays without holding back the
-    /// others.
+    /// Forgets the request in the same transaction. One that cannot be queued
+    /// stays without holding back the others.
     async fn queue_requested_restore(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -782,10 +695,8 @@ impl Agents {
         }
     }
 
-    /// Hand the restores whose waiting wrapper is gone to the daemon, which
-    /// starts each agent where its record says it ran. A wrapper is gone once
-    /// its execution has ended. A restore whose record is gone is forgotten,
-    /// and one whose record cannot be read waits.
+    /// A wrapper is gone once its execution has ended. A restore whose record
+    /// is gone is forgotten, and one whose record cannot be read waits.
     pub async fn adopt_orphaned_restores(&self) -> Result<()> {
         let inherited = self.config.inherited().clone();
         (self.store)
@@ -799,10 +710,8 @@ impl Agents {
             .await
     }
 
-    /// Leave the waiting restores the daemon starts of agents load or disk
-    /// space stopped mid-turn for `shoal resume` while
-    /// `[machine.overload.recovery]` is disabled, as their waiting wrappers
-    /// leave theirs, telling each space. Their records stay.
+    /// Applies while `[machine.overload.recovery]` is disabled, as their
+    /// waiting wrappers leave theirs. The agents' records stay.
     pub async fn leave_unrecovered_restores(&self, daemon: &dyn Daemon) -> Result<()> {
         if self.config.current().machine.overload.recovery.enabled {
             return Ok(());
@@ -820,11 +729,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Return the starting restores the daemon starts of agents stopped
-    /// mid-turn for load, free disk space or an OOM kill to their place in the
-    /// queue as the daemon starts: the healthy readings that admitted them
-    /// were the previous daemon's, so they wait for this one's, as a
-    /// reattaching wrapper's restore does.
+    /// The healthy readings that admitted them were the previous daemon's, so
+    /// they wait for this one's, as a reattaching wrapper's restore does.
     pub async fn return_recovery_starts(&self) -> Result<()> {
         let starts = automatic_restores(&self.store.state(), QueueState::Starting);
         let mut ids = Vec::new();
@@ -839,8 +745,6 @@ impl Agents {
         self.store.write(move |db| requeue_starts(db, &ids)).await
     }
 
-    /// The restores in `state` the daemon starts of agents load or disk
-    /// space stopped mid-turn, which Shoal queued on its own.
     async fn load_restores(&self, state: QueueState) -> Result<Vec<AutomaticRestore>> {
         let records = self.store.state();
         let mut restores = automatic_restores(&records, state);
@@ -851,17 +755,12 @@ impl Agents {
         Ok(restores)
     }
 
-    /// Forget the waiting restores whose stopped agent's record is gone, as
-    /// after `shoal restore --now` or `--discard-agent`.
     pub async fn forget_resolved_restores(&self) -> Result<()> {
         self.store
             .write(|db| delete_waiting(db, &resolved_restores(&db.state())).map(drop))
             .await
     }
 
-    /// Cancel the restores of `workspace_id`'s stopped agents for `cause`,
-    /// as [`super::cancelled_restores::cancel_restores`] does, under the
-    /// queue gate.
     pub async fn cancel_stopped_restores(
         &self,
         daemon: &dyn Daemon,
@@ -880,8 +779,6 @@ impl Agents {
         .await
     }
 
-    /// Name `shoal queue cancel` in the record of the agent whose restore
-    /// the removed `entry` started.
     pub(crate) async fn name_cancelled_restore(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -903,22 +800,18 @@ impl Agents {
         }
     }
 
-    /// The executions of stopped agents whose restore the daemon starts from
-    /// the queue, unlike one a waiting wrapper restores.
     pub async fn queued_stopped_restores(&self) -> Result<HashSet<ExecutionId>> {
         Ok(stopped_restores(&self.store.state()))
     }
 
-    /// Whether a restore in the queue is about to run the agent of the space
-    /// `id` again in a new place: one that starts now, or one that continues
-    /// the session a conversion kept for its new place.
+    /// Counts a restore that starts now, or one that continues the session a
+    /// conversion kept for its new place.
     pub async fn restores_moved_agent(&self, id: &SpaceId) -> Result<bool> {
         let state = self.store.state();
         let mut restores = space_restores(&state, id).into_iter();
         Ok((restores).any(|(execution, starting)| starting || converted(&state, &execution)))
     }
 
-    /// Whether the entry `id` restores a stopped agent the daemon starts.
     pub async fn restores_stopped_agent(&self, id: &QueueEntryId) -> Result<bool> {
         let state = self.store.state();
         Ok(matches!(super::store::record::get(&state, id),
@@ -926,14 +819,9 @@ impl Agents {
     }
 }
 
-/// The alert for the restore of `agent` whose wrapper exited with `code`
-/// before the agent started, naming the wrapper's `error` when it reported
-/// one.
-/// Queue again the restore of `agent`, stopped as `execution` in `space`,
-/// whose wrapper exited after its restore was admitted but before the agent
-/// started, as one whose binary an upgrade removed may, in the transaction
-/// that records that end. Its saved record gives the environment it starts
-/// with under `inherited`. Requires the queue gate.
+/// The wrapper exited after its restore was admitted but before the agent
+/// started, as one whose binary an upgrade removed may. Runs in the transaction
+/// that records that end. Requires the queue gate.
 pub fn requeue_failed_restore(
     tx: &Write<'_>,
     space: &Space,
@@ -952,8 +840,6 @@ pub fn requeue_failed_restore(
     Ok(follow_ups)
 }
 
-/// What the space hears of the restore of `agent` that failed with exit
-/// `code` and the wrapper's `error`, which waits in the agent queue again.
 pub fn failed_restore_message(
     agent: &crate::agent::Agent,
     code: i32,
@@ -967,9 +853,6 @@ pub fn failed_restore_message(
 
 #[cfg(any(test, feature = "test-support"))]
 impl Agents {
-    /// Queue the restore of the agent stopped as `execution` in `space`, as
-    /// a resume does, and return its follow-ups undispatched, as a crash
-    /// right after the commit leaves them.
     pub async fn record_stopped_restore_for_test(
         &self,
         daemon: &dyn Daemon,

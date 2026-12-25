@@ -5,8 +5,6 @@ use crate::stand_in::completions::Reopened;
 use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_store::test_support::seeds;
 
-/// Queue the restore of `execution` in the fixture's space, `starting`
-/// or waiting, its last session kept by a conversion when `converted`.
 async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, converted: bool) {
     let last = LastSession {
         narrowing: Default::default(),
@@ -69,7 +67,6 @@ async fn a_conversions_or_a_starting_restore_moves_the_agent() {
     let space = SpaceId::from("workspace");
     let moves = || fixture.agents.restores_moved_agent(&space);
 
-    // A restore protection queued waits its turn.
     queue_restore(&fixture, "protected", false, false).await;
     assert!(!moves().await.unwrap());
 
@@ -126,8 +123,6 @@ async fn new_and_kept_restores_reopen_before_settling() {
     }
 }
 
-/// An immediate start that manual sleep refuses fails after the restore
-/// and its withdrawal commit, and still runs the withdrawal's follow-ups.
 #[tokio::test]
 async fn a_refused_immediate_start_still_follows_up_its_withdrawal() {
     let fixture = Fixture::new().await;
