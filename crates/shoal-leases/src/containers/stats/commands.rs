@@ -34,7 +34,7 @@ pub(super) async fn read(
     (listed.into_iter())
         .map(|(workspace, containers)| {
             let usage = containers.and_then(|containers| match &readings {
-                Ok(readings) => Ok(project_usage(&containers, readings)),
+                Ok(readings) => project_usage(&containers, readings),
                 Err(error) => Err(anyhow!("{error:#}")),
             });
             (workspace, usage)
@@ -84,15 +84,19 @@ fn describe(command: &Command) -> String {
 struct Reading {
     /// `stats` may shorten the ID.
     id: String,
-    usage: ContainerUsage,
+    /// None for a container without a reading yet.
+    usage: Option<ContainerUsage>,
 }
 
-fn project_usage(containers: &[String], readings: &[Reading]) -> ContainerUsage {
-    let ours = |reading: &&Reading| {
-        !reading.id.is_empty() && (containers.iter()).any(|id| id.starts_with(&reading.id))
-    };
-    (readings.iter().filter(ours)).fold(ContainerUsage::default(), |total, reading| {
-        total.plus(&reading.usage)
+/// Fails for a container `stats` did not read, which it would otherwise
+/// count as holding nothing.
+fn project_usage(containers: &[String], readings: &[Reading]) -> Result<ContainerUsage> {
+    (containers.iter()).try_fold(ContainerUsage::default(), |total, id| {
+        let read = (readings.iter())
+            .find(|reading| !reading.id.is_empty() && id.starts_with(&reading.id))
+            .and_then(|reading| reading.usage)
+            .with_context(|| format!("container {id} has no reading"))?;
+        Ok(total.plus(&read))
     })
 }
 
@@ -113,13 +117,14 @@ fn parse_stats(output: &str) -> Result<Vec<Reading>> {
     (listed.into_iter())
         .map(|stats| {
             let used = stats.memory.split('/').next().unwrap_or_default();
+            let cpu_percent = percent(&stats.cpu)?;
             Ok(Reading {
                 id: stats.id,
-                usage: ContainerUsage {
-                    cpu_percent: percent(&stats.cpu)?,
-                    memory_bytes: bytes(used)?,
+                usage: bytes(used)?.map(|memory_bytes| ContainerUsage {
+                    cpu_percent,
+                    memory_bytes,
                     outlasting_bytes: 0,
-                },
+                }),
             })
         })
         .collect()
@@ -139,10 +144,10 @@ fn percent(text: &str) -> Result<f64> {
 
 /// Docker's binary units or Podman's decimal ones, such as `1.5MiB` or
 /// `1.5MB`, or `--` for a container without a reading yet.
-fn bytes(text: &str) -> Result<u64> {
+fn bytes(text: &str) -> Result<Option<u64>> {
     let text = text.trim();
     if text == "--" {
-        return Ok(0);
+        return Ok(None);
     }
     let unit_at = text
         .find(|c: char| c.is_ascii_alphabetic())
@@ -161,7 +166,7 @@ fn bytes(text: &str) -> Result<u64> {
         "TiB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
         _ => bail!("{text:?} is not a size"),
     };
-    Ok((number * factor) as u64)
+    Ok(Some((number * factor) as u64))
 }
 
 #[cfg(test)]

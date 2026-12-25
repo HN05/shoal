@@ -94,6 +94,12 @@ containers reported by the runtime. Separate admitted commands from their
 agent when learning baseline memory. Summing process resident sizes can
 count shared pages repeatedly, so avoid promising that much room at exit.
 
+A missed container reading is a gap, not zero use. A project counts as
+empty only when the runtime lists no containers for it. A container that
+ends between the listing and its reading, or that has no reading, leaves
+its project unread for that sample, since a replacement may be missing
+from the listing.
+
 ## Warnings
 
 A warning gives agents a chance to reduce load. Target memory warnings at

@@ -49,7 +49,7 @@ pub(super) async fn grouped_usage(
 async fn sample_each(
     engine: &Engine,
     containers: Vec<String>,
-) -> HashMap<String, Result<ContainerUsage>> {
+) -> HashMap<String, Result<Option<ContainerUsage>>> {
     let samples = containers.into_iter().map(|id| async move {
         let usage = container_usage(engine, &id).await;
         (id, usage)
@@ -57,23 +57,27 @@ async fn sample_each(
     future::join_all(samples).await.into_iter().collect()
 }
 
+/// A container gone since the listing fails its project's reading, since
+/// one that replaced it is not in the listing.
 fn project_usage(
     containers: &[String],
-    samples: &HashMap<String, Result<ContainerUsage>>,
+    samples: &HashMap<String, Result<Option<ContainerUsage>>>,
 ) -> Result<ContainerUsage> {
     (containers.iter()).try_fold(ContainerUsage::default(), |total, id| {
         let usage = (samples[id].as_ref()).map_err(|error| anyhow!("{error:#}"))?;
-        Ok(total.plus(usage))
+        let usage = usage.ok_or_else(|| anyhow!("container {id} ended while it was read"))?;
+        Ok(total.plus(&usage))
     })
 }
 
-/// The cgroup's swap counts where the sample does not say.
-async fn container_usage(engine: &Engine, id: &str) -> Result<ContainerUsage> {
+/// The cgroup's swap counts where the sample does not say. None once the
+/// container has gone.
+async fn container_usage(engine: &Engine, id: &str) -> Result<Option<ContainerUsage>> {
     let path = format!("/containers/{id}/stats?stream=false");
     let Some(sample) = engine.get::<sample::Sample>(&path).await? else {
-        return Ok(ContainerUsage::default());
+        return Ok(None);
     };
-    Ok(with_cgroup_swap(engine, id, &sample).await)
+    Ok(Some(with_cgroup_swap(engine, id, &sample).await))
 }
 
 /// What container `id` holds, its swap included, and the CPU time it used,

@@ -167,14 +167,18 @@ async fn each_project_adds_up_the_samples_of_its_own_containers() {
         ("/containers/a1/stats?stream=false", 200, &a1),
         ("/containers/a2/stats?stream=false", 200, &a2),
     ]);
-    // b1 stopped after the listing: the runtime has no sample of it.
+    // b1 was removed after the listing, perhaps for a container that
+    // replaces it, which the listing missed. c has no containers.
     let projects = [project("a"), project("b"), project("c")];
     let read = read(&engine.engine().await, &projects).await;
     assert_eq!(
         by_workspace(read),
         [
             ("a".into(), Ok(usage(75.0, 150))),
-            ("b".into(), Ok(ContainerUsage::default())),
+            (
+                "b".into(),
+                Err("container b1 ended while it was read".into())
+            ),
             ("c".into(), Ok(ContainerUsage::default())),
         ]
     );
@@ -250,6 +254,30 @@ async fn a_ci_job_s_runtime_that_does_not_answer_fails_the_whole_reading() {
     };
     let read = super::super::read_jobs(&ended, &job_owner()).await;
     assert!(read.unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_runtime_slower_than_the_limit_fails_the_whole_reading() {
+    let fixture = crate::stand_in::Fixture::new("", "").await;
+    let listed = r#"[{"Id": "j1", "State": "running",
+        "Labels": {"shoal.space": "job", "shoal.daemon": "/state"}}]"#;
+    let one = sample(0, 100);
+    // Each sample answers two seconds after it is asked.
+    let engine = StandIn::serve_after(
+        Duration::from_secs(2),
+        &[
+            ("/containers/json?all=true", 200, listed),
+            ("/containers/j1/stats?stream=false", 200, &one),
+        ],
+    );
+    let hosts = running_on([engine.engine().await.docker_host()]);
+    let (leases, owner) = (&fixture.leases, job_owner());
+    let read = leases.container_usage(Duration::from_secs(1), &owner, &hosts);
+    let error = format!("{:#}", read.await.unwrap_err());
+    assert!(error.contains("did not answer within"), "{error}");
+    let answered = leases.container_usage(Duration::from_secs(3), &owner, &hosts);
+    let answered = by_workspace(answered.await.unwrap());
+    assert_eq!(answered, [("job".into(), Ok(usage(0.0, 100)))]);
 }
 
 fn running_on(hosts: [String; 1]) -> JobContainerHosts {
