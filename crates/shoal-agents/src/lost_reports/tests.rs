@@ -12,7 +12,6 @@ use shoal_protocol::agent::Agent;
 use shoal_store::test_support::refusals::{self, Refusal};
 use shoal_store::test_support::seeds;
 
-/// A workspace whose agent runs in the execution `agent`, in `state`.
 async fn workspace_in(fixture: &Fixture, state: ExecutionState) -> Workspace {
     let workspace = fixture.workspace("reporter").await;
     let id = workspace.id.clone();
@@ -50,7 +49,6 @@ async fn report(fixture: &Fixture, workspace: &Workspace, state: AgentState) {
         .unwrap();
 }
 
-/// A report the hook of `workspace` could not send for `error`.
 fn lose(fixture: &Fixture, workspace: &Workspace, report: Report, error: &str) {
     Sending::keep(
         &fixture.agents.paths,
@@ -66,7 +64,6 @@ async fn state(fixture: &Fixture, workspace: &Workspace) -> Option<AgentStatus> 
     crate::turn_state::current(&fixture.agents.store.state(), &workspace.id)
 }
 
-/// The space each failed state report named, with its error.
 async fn failures(fixture: &Fixture) -> Vec<(Option<String>, String)> {
     let failures = fixture.recorded.state_failures.lock().unwrap();
     (failures.iter())
@@ -90,7 +87,6 @@ async fn a_lost_report_alerts_and_arrives_late() {
 
     let shown = state(&fixture, &workspace).await.unwrap();
     assert_eq!(shown.state, AgentState::Idle);
-    // A turn's end tells how long the prompt cache lives.
     assert!(shown.prompt_cache_expires_at.is_some());
     let failures = failures(&fixture).await;
     assert_eq!(failures.len(), 1, "{failures:?}");
@@ -104,7 +100,6 @@ async fn a_lost_report_a_later_one_overtook_only_alerts() {
     let workspace = workspace(&fixture).await;
     report(&fixture, &workspace, AgentState::Working).await;
     lose(&fixture, &workspace, ended_turn(), "timed out");
-    // Repeating the state keeps its start, so only the arrival tells.
     report(&fixture, &workspace, AgentState::Working).await;
 
     fixture.agents.recover_lost_reports(&*fixture.daemon).await;
@@ -213,7 +208,6 @@ async fn a_report_delivered_before_a_restart_overtakes_a_lost_one() {
 async fn a_lost_report_waits_for_its_agent_to_register() {
     let fixture = Fixture::new().await;
     let workspace = workspace(&fixture).await;
-    // The wrapper reattached, but has yet to register the agent it runs.
     fixture
         .agents
         .store
@@ -406,7 +400,6 @@ async fn a_failed_turn_lost_before_a_later_idle_report_is_still_retried() {
         session: None,
         turn_end: TurnEnd::default(),
     });
-    // The notice that the agent's prompt waits for input, which follows.
     lose_from(Report::State {
         state: AgentState::Idle,
         session: None,
@@ -464,8 +457,6 @@ async fn a_delayed_live_report_waits_behind_a_later_one_still_sent() {
     let workspace = workspace(&fixture).await;
     report(&fixture, &workspace, AgentState::Working).await;
     let made = SystemTime::now();
-    // A later report the daemon recorded, whose hook has yet to mark it
-    // delivered when the daemon restarts.
     let working = Report::State {
         state: AgentState::Working,
         session: None,
@@ -480,7 +471,6 @@ async fn a_delayed_live_report_waits_behind_a_later_one_still_sent() {
     .unwrap();
     let fixture = fixture.restart().await;
 
-    // The earlier turn's end, which reaches the new daemon only now.
     fixture
         .agents
         .report_agent_state(
@@ -569,7 +559,6 @@ async fn a_report_whose_hook_died_after_its_answer_still_orders_a_restart() {
     let fixture = Fixture::new().await;
     let workspace = workspace(&fixture).await;
     report(&fixture, &workspace, AgentState::Working).await;
-    // An earlier turn's end whose hook still waits on the daemon.
     let earlier = Sending::keep(
         &fixture.agents.paths,
         &workspace.id,

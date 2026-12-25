@@ -1,8 +1,8 @@
-//! The turn-state reports agents' hooks left without the daemon receiving them,
-//! as when the daemon refused the hook's Shoal or restarted past the hook's
-//! time limit. Each is recorded late, oldest first, unless a later report was
-//! recorded first. A report stays until the daemon has handled it, and one from
-//! an execution whose wrapper has yet to reattach waits for it.
+//! Hooks leave a report when the daemon refused the hook's Shoal or restarted
+//! past the hook's time limit. Each is recorded late, oldest first, unless a
+//! later report was recorded first. A report stays until the daemon has handled
+//! it, and one from an execution whose wrapper has yet to reattach waits for
+//! it.
 use std::{
     collections::{BTreeSet, HashMap},
     sync::{Arc, Mutex},
@@ -26,20 +26,16 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{executions::FailedTurn, space_names::SpaceSelector};
 
-/// How often the daemon looks for the reports hooks left, besides each
-/// time a wrapper reattaches, which a report may wait for.
+/// Besides each time a wrapper reattaches, which a report may wait for.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 
-/// When the latest of each space's state reports that this daemon
-/// recorded was made, which orders the reports that arrive late among the
-/// others.
+/// Orders the reports that arrive late among the others.
 #[derive(Default)]
 pub struct ReportTimes {
     made: Mutex<HashMap<SpaceId, SystemTime>>,
 }
 
 impl ReportTimes {
-    /// A report for `space` made at `made` is recorded.
     pub(crate) fn arrived(&self, space: &SpaceId, made: SystemTime) {
         let mut times = self
             .made
@@ -49,7 +45,6 @@ impl ReportTimes {
         *last = (*last).max(made);
     }
 
-    /// `space` is gone.
     pub(crate) fn forget(&self, space: &SpaceId) {
         let mut times = self
             .made
@@ -58,10 +53,6 @@ impl ReportTimes {
         times.remove(space);
     }
 
-    /// Whether a report for `space` made at `made` is newer than every
-    /// report the daemon recorded for it: made after the latest this daemon
-    /// recorded, and no earlier than the start of `current`, the state
-    /// recorded for the space.
     fn is_latest(&self, space: &SpaceId, current: Option<&AgentStatus>, made: SystemTime) -> bool {
         let times = self
             .made
@@ -72,9 +63,7 @@ impl ReportTimes {
     }
 }
 
-/// Where a left report's agent stands.
 enum Reporter {
-    /// Its execution runs.
     Runs,
     /// Its execution's wrapper has yet to reattach after a restart, or to
     /// register the agent it runs.
@@ -100,16 +89,13 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Agents {
-    /// Claim the order of the state reports of the space `id`, so that a
-    /// report found the newest stays so while it and what it changes, such
-    /// as a thread's post, are recorded.
+    /// A report found the newest stays so while it and what it changes, such as
+    /// a thread's post, are recorded.
     pub(crate) async fn claim_report_order(&self, id: &SpaceId) -> Result<Claim> {
         let order = Wanted::exclusive(ClaimKind::ReportOrder, [id]);
         self.claims.take(order).await
     }
 
-    /// Tell the user about the reports hooks left, and record each that no
-    /// later report superseded, oldest first.
     pub async fn recover_lost_reports(&self, daemon: &dyn Daemon) {
         let spaces = match hook_reports::spaces(&self.paths) {
             Ok(spaces) => spaces,
@@ -122,8 +108,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::recover_lost_reports`] for `space`, whose reports go with it
-    /// once it is gone. A failure leaves the reports for the next look.
     async fn recover_space_reports(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<()> {
         if !daemon.spaces().space_exists(space).await? {
             return Ok(hook_reports::forget(&self.paths, space)?);
@@ -147,10 +131,8 @@ impl Agents {
         Ok(())
     }
 
-    /// The reports `space`'s hooks left that the daemon can handle now,
-    /// with those whose agent still runs, oldest first. The others stay,
-    /// as does one made before a report a hook still sends, which may
-    /// overtake it once it arrives.
+    /// A report made before one a hook still sends stays too, since that one
+    /// may overtake it once it arrives.
     async fn ready_reports(&self, space: &SpaceId) -> Result<(Vec<Left>, Vec<Kept>)> {
         let found = hook_reports::find(&self.paths, space)?;
         let mut ready = Vec::new();
@@ -168,11 +150,9 @@ impl Agents {
         Ok((ready, running))
     }
 
-    /// Record `kept` if it is the latest report of `space` from the agent
-    /// that runs there, claiming the space's report order until it is
-    /// recorded. Its time outlasts this daemon, as a delivered
-    /// report's does, even when a later report overtook it: a mark at its
-    /// own time leaves it the latest, so a record that fails is retried.
+    /// Its time outlasts this daemon even when a later report overtook it: a
+    /// mark at its own time leaves it the latest, so a record that fails is
+    /// retried.
     async fn replay(
         &self,
         daemon: &dyn Daemon,
@@ -190,7 +170,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Where the agent that made `kept` in `space` stands.
     async fn reporter(&self, space: &SpaceId, kept: Option<&Kept>) -> Result<Reporter> {
         let Some(kept) = kept else {
             return Ok(Reporter::Gone);
@@ -212,8 +191,6 @@ impl Agents {
         })
     }
 
-    /// Whether a report made at `made` for `space` is newer than every
-    /// report its hooks delivered and the daemon received for it.
     pub(crate) async fn latest_report(&self, space: &SpaceId, made: SystemTime) -> Result<bool> {
         if hook_reports::last_delivered(&self.paths, space).is_some_and(|last| last > made) {
             return Ok(false);
@@ -222,8 +199,7 @@ impl Agents {
         Ok(self.report_times.is_latest(space, current.as_ref(), made))
     }
 
-    /// Record `kept` as its request would have, while the caller claims the
-    /// space's report order.
+    /// The caller claims the space's report order.
     async fn record_lost_report(
         &self,
         daemon: &dyn Daemon,
@@ -260,14 +236,11 @@ impl Agents {
     }
 }
 
-/// Whether a report a hook still sends, made at `sending`, came after
-/// `kept`.
 fn overtaken(kept: Option<&Kept>, sending: Option<SystemTime>) -> bool {
     kept.zip(sending)
         .is_some_and(|(kept, sending)| kept.at < sending)
 }
 
-/// Why each of the `left` reports did not arrive, each reason once.
 fn lost_errors(left: &[Left]) -> BTreeSet<String> {
     left.iter()
         .map(|left| match &left.kept {

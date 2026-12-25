@@ -1,8 +1,3 @@
-//! The `shoal run` commands their callers handed to runners Shoal started,
-//! so that each outlives its caller's process tree: which clients follow
-//! each, whether Shoal's stop of its space's agent keeps it, and how its
-//! result reaches the space's agent. `docs/design/queue.md` says what ends
-//! a run.
 mod carried;
 mod service;
 
@@ -32,14 +27,12 @@ use crate::{daemon::Records, follow_ups::FollowUps, messages};
 
 pub use service::{Followers, Runner, RunnerExit, RunnerStart};
 
-/// How long an ended run stays at least, so its caller can still follow
-/// it.
+/// So its caller can still follow it.
 const RETAIN: Duration = Duration::from_secs(60 * 60);
 
 shoal_store::stored_record! {
-    /// A run its caller handed to a runner, from its start until its space
-    /// hands over another run [`RETAIN`] or more after it ended, or the
-    /// space goes.
+    /// Kept until its space hands over another run [`RETAIN`] or more after it
+    /// ended, or the space goes.
     pub(crate) RunKind(StoredRun) kind handed_runs {
         const REFERENCES: &'static [Reference<StoredRun>] = &[kind_references::space()];
         const INDEXES: &'static [Index<StoredRun>] = &[BY_SPACE];
@@ -57,42 +50,34 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// The runs of each space.
 const BY_SPACE: Index<StoredRun> = Index {
     name: "by_space",
     key: |run| Some(Key::new(run.space_id.as_str())),
 };
 
-/// A handed run.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRun {
     run_id: RunId,
     space_id: SpaceId,
-    /// The command, as `shoal queue` names it.
     command: String,
     output: RunOutput,
-    /// The token the runner acts with until the run ends.
     token: ScopeToken,
-    /// The runner's process, which a cancel stops, once it started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     runner: Option<Identity>,
     started_at: UnixTime,
-    /// Shoal stopped the space's agent while the run lasted, which ended
-    /// the clients the agent ran to follow it.
+    /// Shoal's stop of the space's agent ended the clients the agent ran to
+    /// follow the run.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     kept: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ended: Option<Ended>,
-    /// What its runner runs: what the caller handed, or for a run a
-    /// package brought here, what its runner started with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     handed: Option<HandedRun>,
-    /// The run as a package of its space brought it from another machine,
-    /// whose runner starts as the space's agents resume.
+    /// Its runner starts as the space's agents resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     carried_in: Option<KeptRun>,
-    /// A hand-over of its space to another machine carries it there, so
-    /// its end here delivers no result.
+    /// A hand-over of its space to another machine carries it there, so its end
+    /// here delivers no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     carried: bool,
 }
@@ -103,11 +88,9 @@ impl OfSpace for StoredRun {
     }
 }
 
-/// How a run ended, and where its result went.
 #[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Ended {
-    /// What its runner recorded, none where the runner exited without
-    /// recording a result.
+    /// `None` where the runner exited without recording a result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     result: Option<RunResult>,
     at: UnixTime,
@@ -115,7 +98,6 @@ pub(crate) struct Ended {
 }
 
 impl Ended {
-    /// How `run`, which ended so, ended.
     fn end(&self, run: &StoredRun) -> RunEnd {
         match self.result {
             Some(result) => RunEnd::Finished(result),
@@ -127,21 +109,15 @@ impl Ended {
 }
 
 states!(
-    /// Where the result of a run that ended went.
     Delivery {
-        /// To the clients that followed it.
         Follower => "follower",
-        /// To its space's agent, as an update.
         Update => "update",
-        /// Nowhere: a hand-over carried the run on with its space.
         Carried => "carried",
     }
 );
 
-/// Where the result of `run`, which ends now, goes: nowhere for a run a
-/// hand-over carries on, else to the clients that follow it, else as an
-/// update. A run Shoal's stop of its agent kept goes as an update whatever
-/// follows it, since that stop ends the clients the agent ran.
+/// Shoal's stop of the agent ends the clients that agent ran, so the result of
+/// a run the stop kept goes as an update whatever follows it.
 fn delivery(run: &StoredRun, followed: bool) -> Delivery {
     match (run.carried, followed && !run.kept) {
         (true, _) => Delivery::Carried,
@@ -150,28 +126,20 @@ fn delivery(run: &StoredRun, followed: bool) -> Delivery {
     }
 }
 
-/// Whether the last client following `run` cancels it as it leaves: it
-/// still runs and no stop of Shoal's kept it.
 pub(crate) fn cancelled_by_leaving(run: &StoredRun) -> bool {
     run.ended.is_none() && !run.kept
 }
 
-/// Whether the end of `run`, which has not ended, restores the agent that
-/// Shoal stopped: its result reaches the agent as an update even while a
-/// client follows it, as for a run the stop kept that no hand-over carries.
 fn restores_stopped_agent(run: &StoredRun) -> bool {
     run.ended.is_none() && delivery(run, true) == Delivery::Update
 }
 
-/// Whether the space `id` has a run whose end restores its stopped agent,
-/// as [`restores_stopped_agent`] says.
 pub(crate) fn awaited_by_stopped_agent(state: &State, id: &SpaceId) -> bool {
     of_space(state, id).iter().any(restores_stopped_agent)
 }
 
-/// Whether the agent of `run`'s space, idle since `idle_since`, missed its
-/// result: a client following the run received it after the agent's turn
-/// ended, and no turn started since that could have read it.
+/// A client received the result after the agent's turn ended, and no turn
+/// started since that could have read it.
 fn missed(run: &StoredRun, idle_since: Option<UnixTime>) -> bool {
     match (run.ended, idle_since) {
         (Some(ended), Some(since)) => ended.delivery == Delivery::Follower && ended.at >= since,
@@ -179,14 +147,10 @@ fn missed(run: &StoredRun, idle_since: Option<UnixTime>) -> bool {
     }
 }
 
-/// Whether `run` ended long enough before `now` to go.
 fn expired(run: &StoredRun, now: UnixTime) -> bool {
     run.ended.is_some_and(|ended| ended.at + RETAIN <= now)
 }
 
-/// `run` ended with `result`, none for a lost run, at `now`, `followed` by
-/// a client or not, its result going where [`delivery`] says, unless it
-/// ended already.
 pub(crate) fn ended_with(
     run: &StoredRun,
     result: Option<RunResult>,
@@ -203,8 +167,6 @@ pub(crate) fn ended_with(
     })
 }
 
-/// `run` kept from the end of its clients for a stop of its agent, unless
-/// it ended or a stop kept it already.
 pub(crate) fn kept_for_stop(run: &StoredRun) -> Option<StoredRun> {
     (run.ended.is_none() && !run.kept).then(|| StoredRun {
         kept: true,
@@ -212,7 +174,6 @@ pub(crate) fn kept_for_stop(run: &StoredRun) -> Option<StoredRun> {
     })
 }
 
-/// `run` that the end of its last client cancels again, unless it ended.
 pub(crate) fn released(run: &StoredRun) -> Option<StoredRun> {
     (run.ended.is_none()).then(|| StoredRun {
         kept: false,
@@ -220,8 +181,6 @@ pub(crate) fn released(run: &StoredRun) -> Option<StoredRun> {
     })
 }
 
-/// `run` with its result sent as an update, when the agent of its space,
-/// idle since `idle_since`, [`missed`] it.
 pub(crate) fn missed_sent(run: &StoredRun, idle_since: Option<UnixTime>) -> Option<StoredRun> {
     let ended = run.ended.filter(|_| missed(run, idle_since))?;
     let delivery = Delivery::Update;
@@ -231,7 +190,6 @@ pub(crate) fn missed_sent(run: &StoredRun, idle_since: Option<UnixTime>) -> Opti
     })
 }
 
-/// What the agent reads of `run`, which ended so.
 fn update(run: &StoredRun, ended: &Ended) -> String {
     let (end, seconds) = match ended.end(run) {
         RunEnd::Finished(result) => (
@@ -252,7 +210,6 @@ fn update(run: &StoredRun, ended: &Ended) -> String {
     )
 }
 
-/// The run `id`.
 pub(crate) fn get(state: &State, id: &RunId) -> Option<StoredRun> {
     state.get::<RunKind>(&Key::new(id.as_str())).cloned()
 }
@@ -263,8 +220,7 @@ fn of_space(state: &State, id: &SpaceId) -> Vec<StoredRun> {
         .collect()
 }
 
-/// Record `run`, and remove the runs of its space that ended more than
-/// [`RETAIN`] before `now`, returning their output files.
+/// Returns the output files of the runs it removes.
 fn insert(tx: &Write<'_>, run: StoredRun, now: UnixTime) -> Vec<PathBuf> {
     let expired: Vec<_> = (of_space(&tx.state(), &run.space_id).into_iter())
         .filter(|old| expired(old, now))
@@ -278,7 +234,6 @@ fn insert(tx: &Write<'_>, run: StoredRun, now: UnixTime) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Record the process of the runner of `id`.
 fn record_runner(tx: &Write<'_>, id: &RunId, runner: Identity) {
     if let Some(run) = get(&tx.state(), id) {
         let runner = Some(runner);
@@ -286,7 +241,6 @@ fn record_runner(tx: &Write<'_>, id: &RunId, runner: Identity) {
     }
 }
 
-/// Forget the run `id`, whose runner did not start, with its token.
 fn discard(tx: &Write<'_>, records: &dyn Records, id: &RunId) -> Result<()> {
     if let Some(run) = get(&tx.state(), id) {
         records.scope().revoke(tx, &run.space_id, &run.token)?;
@@ -295,10 +249,7 @@ fn discard(tx: &Write<'_>, records: &dyn Records, id: &RunId) -> Result<()> {
     Ok(())
 }
 
-/// Record that `id` ended with `result`, none for a lost run, at `now`,
-/// `followed` by a client or not, revoke its runner's token, and send the
-/// result as an update where [`delivery`] says. A run that ended already
-/// stays as it ended.
+/// A run that ended already stays as it ended.
 fn end(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -320,8 +271,6 @@ fn end(
     messages::queue_shoal_message(tx, records, &run.space_id, kind, &message)
 }
 
-/// Keep the running runs of the space `id` from the end of the clients its
-/// agent ran, which Shoal stops now, and return the runs it newly kept.
 fn keep_for_stop(tx: &Write<'_>, id: &SpaceId) -> Vec<RunId> {
     let kept: Vec<_> = (of_space(&tx.state(), id).iter())
         .filter_map(kept_for_stop)
@@ -335,8 +284,6 @@ fn keep_for_stop(tx: &Write<'_>, id: &SpaceId) -> Vec<RunId> {
         .collect()
 }
 
-/// Let the end of their clients cancel `runs` again, since the stop that
-/// kept them was not delivered.
 fn release(tx: &Write<'_>, runs: &[RunId]) {
     for id in runs {
         if let Some(run) = get(&tx.state(), id).as_ref().and_then(released) {
@@ -345,8 +292,6 @@ fn release(tx: &Write<'_>, runs: &[RunId]) {
     }
 }
 
-/// Send the agent of the space `id`, which Shoal stopped, the results it
-/// [`missed`] as updates.
 fn send_missed(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let state = tx.state();
     let recorded = crate::turn_state::store::recorded(&state, id);
@@ -367,21 +312,16 @@ fn send_missed(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Fo
     Ok(follow_ups)
 }
 
-/// Whether the space `id` has a run that waits or runs, which a package
-/// carries.
 pub(crate) fn has_runs(state: &State, id: &SpaceId) -> bool {
     (state.find::<RunKind>(&BY_SPACE, &Key::new(id.as_str())))
         .any(|run| run.ended.is_none() && (run.handed.is_some() || run.carried_in.is_some()))
 }
 
-/// The spaces of every recorded run.
 pub(crate) fn run_spaces(state: &State) -> impl Iterator<Item = &SpaceId> {
     state.all::<RunKind>().map(|run| &run.space_id)
 }
 
-/// The runs that have not ended, with their runners' processes where
-/// recorded. A run a package brought here that waits for its runner has
-/// none to watch.
+/// A run a package brought here that waits for its runner has none to watch.
 fn unended(state: &State) -> Vec<(RunId, Option<Identity>)> {
     (state.all::<RunKind>())
         .filter(|run| run.ended.is_none() && !carried::waits_to_start(run))
@@ -389,9 +329,8 @@ fn unended(state: &State) -> Vec<(RunId, Option<Identity>)> {
         .collect()
 }
 
-/// End `id`, a run of the space `space` whose command a stop ended and kept
-/// for `shoal resume`, with the exit code the command's wrapper exits with,
-/// so no package carries it on.
+/// Ends with the exit code the command's wrapper exits with, so no package
+/// carries it on.
 fn end_kept(
     tx: &Write<'_>,
     records: &dyn Records,

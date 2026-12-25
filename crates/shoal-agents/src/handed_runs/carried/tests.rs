@@ -7,8 +7,6 @@ use crate::stand_in::Fixture;
 use crate::state::WorkspaceState;
 use crate::time::UnixTime;
 
-/// What every process of the machine gets, `PATH` here, and what its space
-/// sets, a reserved port.
 fn shared(path: &str, port: &str) -> Shared {
     Shared {
         machine: BTreeMap::from([("PATH".into(), path.into())]),
@@ -113,7 +111,6 @@ fn a_run_a_package_brought_waits_for_its_runner_and_carries_on_as_it_came() {
         kept_run(&brought, Path::new("/x"), &shared),
         Some(carried_run())
     );
-    // Once its runner started, it keeps its first arrival.
     let started = StoredRun {
         handed: Some(handed_here(&carried_run(), Path::new("/x"), &shared)),
         started_at: UnixTime::from_seconds(1_797_030_000),
@@ -148,8 +145,6 @@ async fn a_kept_run_starts_at_its_first_arrival_once_its_worktree_is_ready() {
     assert!(agents.start_carried_runs(daemon).await.is_empty());
 }
 
-/// Whether the run a package brought to the workspace of `fixture` ends as
-/// failed, with an update, once `fails` makes its start fail.
 async fn ends_as_failed(fails: impl FnOnce(&Fixture)) -> bool {
     let fixture = Fixture::new().await;
     let id = fixture.workspace("w").await.id;

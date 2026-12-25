@@ -27,32 +27,26 @@ use crate::process::identity::{Signal, signal};
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Daemon, log};
 
-/// What a runner needs to start: its run, the workspace it runs in, what it
-/// runs, the files its output goes to and the token it acts with.
 pub struct RunnerStart<'a> {
     pub run: &'a RunId,
     pub workspace: &'a SpaceId,
     pub handed: &'a HandedRun,
     pub output: &'a RunOutput,
     pub token: &'a ScopeToken,
-    /// For a run a package brought here, when it first asked for admission
-    /// on the machine it left, which its admission keeps.
+    /// For a run a package brought here, when it first asked for admission on
+    /// the machine it left, which its admission keeps.
     pub arrived_at: Option<UnixTime>,
 }
 
-/// A runner that started: its process, and its exit.
 pub struct Runner {
     pub process: Identity,
     pub exit: RunnerExit,
 }
 
-/// Completes once a runner exits.
 pub type RunnerExit = BoxFuture<'static, ()>;
 
-/// The clients that follow each run, which a daemon restart disconnects.
 pub struct Followers {
     following: Mutex<HashMap<RunId, usize>>,
-    /// Changes each time a run ends.
     ended: watch::Sender<()>,
 }
 
@@ -87,7 +81,6 @@ impl Followers {
     }
 }
 
-/// A client following a run, until dropped.
 struct Following<'a> {
     followers: &'a Followers,
     run: RunId,
@@ -107,25 +100,19 @@ impl Drop for Following<'_> {
 }
 
 impl Agents {
-    /// The space the run `run` runs in.
     pub fn handed_run_space(&self, run: &RunId) -> Result<SpaceId> {
         let stored = get(&self.store.state(), run).with_context(|| format!("no run {run}"))?;
         Ok(stored.space_id)
     }
 
-    /// Whether a client follows `run`.
     #[cfg(any(test, feature = "test-support"))]
     pub fn handed_run_followed(&self, run: &RunId) -> bool {
         self.handed_runs.followed(run)
     }
 
-    /// Hand `handed` in the workspace `space` names to a runner, which runs
-    /// it apart from the process tree of `caller`, an agent's process. Return
-    /// none, which keeps the run attached, for a caller of no agent, since
-    /// no stop of Shoal's ends its process, and for a run in another space
-    /// than the agent's, whose result the agent of that space would receive.
-    /// Otherwise return the run with the files its output goes to, and the
-    /// runner's exit, after which [`Self::runner_exited`] ends the run.
+    /// `None`, which keeps the run attached, for a caller of no agent, since no
+    /// stop of Shoal's ends its process, and for a run in another space than
+    /// the agent's, whose result the agent of that space would receive.
     pub async fn hand_run(
         &self,
         daemon: &dyn Daemon,
@@ -178,10 +165,7 @@ impl Agents {
         Ok(Some((StartedRun { run, output }, runner.exit)))
     }
 
-    /// End `run`, whose runner exited without reporting its end, with the
-    /// result the runner wrote, or as lost where it wrote none. Fails while
-    /// the end cannot be recorded, as when the store or the space's alerts
-    /// refuse it, which a retry records once they take it.
+    /// Fails while the end cannot be recorded, so its caller tries again.
     pub async fn runner_exited(&self, daemon: &dyn Daemon, run: RunId) -> Result<()> {
         let Some(stored) = get(&self.store.state(), &run) else {
             return Ok(());
@@ -196,9 +180,6 @@ impl Agents {
         self.record_run_end(daemon, run, written).await
     }
 
-    /// Record `run` of `handed` in the workspace `workspace`, with a token
-    /// its runner acts with, which it returns, and remove the output files
-    /// of the runs that expired.
     async fn record_handed_run(
         &self,
         run: &RunId,
@@ -235,9 +216,8 @@ impl Agents {
         Ok(token)
     }
 
-    /// Follow `run` until it ends, unless `left`, which completes once the
-    /// client goes, completes first. Returns its result, or none once the
-    /// client left, which cancels the run as [`cancelled_by_leaving`] says
+    /// Returns `None` once `left`, which completes when the client goes,
+    /// completes first. That cancels the run as [`cancelled_by_leaving`] says
     /// when no other client follows it.
     pub async fn follow_run(
         &self,
@@ -264,8 +244,6 @@ impl Agents {
         Ok(None)
     }
 
-    /// End the runs that runners hold for the space `id`, as `shoal done`
-    /// does.
     pub fn end_handed_runs(&self, id: &SpaceId) {
         for run in super::of_space(&self.store.state(), id) {
             if run.ended.is_none() {
@@ -274,8 +252,6 @@ impl Agents {
         }
     }
 
-    /// Stop the runner of `run`, which its last client left, unless
-    /// [`cancelled_by_leaving`] says otherwise.
     fn cancel_left_run(&self, run: &RunId) {
         let Some(stored) = get(&self.store.state(), run) else {
             return;
@@ -285,9 +261,7 @@ impl Agents {
         }
     }
 
-    /// Record that `run` ended with `result`, as its runner reports, and
-    /// deliver the result. `caller` must act in the run's space, as its
-    /// runner does.
+    /// `caller` must act in the run's space, as its runner does.
     pub async fn end_run(
         &self,
         daemon: &dyn Daemon,
@@ -304,8 +278,6 @@ impl Agents {
         self.record_run_end(daemon, run, Some(result)).await
     }
 
-    /// Record that `run` ended with `result`, none for a lost run, and
-    /// deliver the result.
     pub(super) async fn record_run_end(
         &self,
         daemon: &dyn Daemon,
@@ -323,10 +295,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Keep the running runs of the space whose agent `execution` runs from
-    /// the end of the clients that agent ran, as Shoal stops it now. Returns
-    /// the runs it newly kept, which [`Self::release_runs`] takes when the
-    /// stop is not delivered.
+    /// Returns the runs it newly kept, which [`Self::release_runs`] takes when
+    /// the stop is not delivered.
     pub(crate) async fn keep_runs_for_stop(&self, execution: &ExecutionId) -> Vec<RunId> {
         let execution = execution.clone();
         let kept = (self.store)
@@ -343,8 +313,6 @@ impl Agents {
         })
     }
 
-    /// Let the end of their clients cancel `runs` again, which
-    /// [`Self::keep_runs_for_stop`] kept for a stop that was not delivered.
     pub(crate) async fn release_runs(&self, runs: Vec<RunId>) {
         if runs.is_empty() {
             return;
@@ -360,8 +328,6 @@ impl Agents {
         }
     }
 
-    /// Send the agent `execution` runs, which Shoal stopped, the results it
-    /// missed.
     pub(crate) async fn send_missed_results(&self, daemon: &dyn Daemon, execution: &ExecutionId) {
         let (execution, records) = (execution.clone(), self.records.clone());
         let sent = (self.store)
@@ -379,17 +345,13 @@ impl Agents {
         }
     }
 
-    /// The runs that have not ended, with their runners where recorded,
-    /// which a daemon that did not start them watches until they exit,
-    /// then ends with [`Self::runner_exited`].
+    /// A daemon that did not start them watches them until they exit.
     pub fn unended_runs(&self) -> Vec<(RunId, Option<Identity>)> {
         super::unended(&self.store.state())
     }
 
-    /// Keep `argv`, a command that a stop ended as it waited in `space`, for
-    /// `shoal resume`, as `report` reports it, and end `run`, the handed run
-    /// whose runner runs it, in the same write, so no package carries the
-    /// run on whether or not its runner reports the end.
+    /// Ends `run` in the same write, so no package carries it on whether or not its
+    /// runner reports the end.
     pub async fn keep_ended_command(
         &self,
         daemon: &dyn Daemon,
@@ -423,8 +385,6 @@ impl Agents {
         Ok(())
     }
 
-    /// The processes of the runners whose runs have not ended, which Shoal
-    /// tracks through the runs' records, whichever daemon started them.
     pub fn handed_runners(&self) -> Vec<Identity> {
         (super::unended(&self.store.state()).into_iter())
             .filter_map(|(_, runner)| runner)
@@ -432,8 +392,6 @@ impl Agents {
     }
 }
 
-/// The result the runner of `run` wrote, none where it wrote none or the
-/// file cannot be read.
 fn written_result(run: &StoredRun) -> Option<RunResult> {
     let file = run.output.result();
     shoal_core::run_results::read(&file).unwrap_or_else(|error| {
@@ -442,7 +400,6 @@ fn written_result(run: &StoredRun) -> Option<RunResult> {
     })
 }
 
-/// Stop the runner of `run`, which stops its command as an interrupt would.
 fn stop_runner(run: &StoredRun) {
     if let Some(runner) = &run.runner
         && let Err(error) = signal(runner, Signal::TERM)
@@ -451,8 +408,6 @@ fn stop_runner(run: &StoredRun) {
     }
 }
 
-/// The files the output of `run` in `workspace` goes to, in the
-/// workspace's temporary directory, which goes with the workspace.
 pub(super) fn output_files(
     repository: &Repository,
     workspace: &SpaceId,
@@ -466,8 +421,6 @@ pub(super) fn output_files(
     })
 }
 
-/// Remove the output files of runs that expired, of which a lost run's
-/// result is missing.
 pub(super) async fn remove_outputs(expired: Vec<std::path::PathBuf>) {
     for output in expired {
         match tokio::fs::remove_file(&output).await {

@@ -1,6 +1,3 @@
-//! The runs a package of their space carries to another machine, and those
-//! a package brought here, which start once the space's worktree is ready.
-//! `docs/design/hub.md#hand-over` says when a package carries them.
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -22,15 +19,11 @@ use crate::state::WorkspaceState;
 use crate::time::UnixTime;
 use crate::{Agents, daemon::Daemon, daemon::Records, follow_ups::FollowUps, log, messages};
 
-/// The variables every process of a machine gets, and those its space adds,
-/// which a carried run takes from the machine it runs on.
 pub struct Shared {
     pub machine: BTreeMap<String, String>,
     pub space: BTreeMap<String, String>,
 }
 
-/// Variables that name what only the machine a run started on has, such as
-/// its tools, its directories and its login session.
 const MACHINE_VARIABLES: &[&str] = &[
     "PATH",
     "PWD",
@@ -50,12 +43,10 @@ const MACHINE_VARIABLES: &[&str] = &[
     "DBUS_SESSION_BUS_ADDRESS",
 ];
 
-/// Whether `run` came in a package and waits for its runner.
 pub(super) fn waits_to_start(run: &StoredRun) -> bool {
     run.carried_in.is_some() && run.handed.is_none() && run.ended.is_none()
 }
 
-/// The runs that wait for their runners, by space.
 fn waiting_by_space(state: &State) -> BTreeMap<SpaceId, Vec<StoredRun>> {
     let mut waiting = BTreeMap::<SpaceId, Vec<StoredRun>>::new();
     for run in (state.all::<RunKind>()).filter(|run| waits_to_start(run)) {
@@ -67,23 +58,19 @@ fn waiting_by_space(state: &State) -> BTreeMap<SpaceId, Vec<StoredRun>> {
     waiting
 }
 
-/// Whether the runs a package brought to `space` start now: once its
-/// worktree is ready. A space still preparing, or whose preparation failed
-/// until `shoal setup` retries it, keeps them waiting.
+/// A space whose preparation failed keeps them waiting until `shoal setup`
+/// retries it.
 fn starts_now(space: &Space) -> bool {
     (space.worktree()).is_some_and(|worktree| worktree.state == WorkspaceState::Ready)
 }
 
-/// Whether a package of its space carries `run` on: it waits or runs, or
-/// ended as the hand-over that carries it stopped it.
+/// A run that ended counts when the hand-over that carries it stopped it.
 fn carried_on(run: &StoredRun) -> bool {
     run.ended
         .is_none_or(|ended| ended.delivery == Delivery::Carried)
 }
 
-/// What a package carries of `run`, which ran in `worktree` with the
-/// variables `shared` gives every process there beside the caller's own.
-/// None for a run that ended, or one recorded without its command.
+/// `None` for a run that ended, or one recorded without its command.
 fn kept_run(run: &StoredRun, worktree: &Path, shared: &Shared) -> Option<KeptRun> {
     if !carried_on(run) {
         return None;
@@ -108,10 +95,8 @@ fn kept_run(run: &StoredRun, worktree: &Path, shared: &Shared) -> Option<KeptRun
     })
 }
 
-/// The variables of `env` the caller set itself that another machine can
-/// use: those neither its space sets nor its machine gives every process
-/// alike, without those naming the machine's own paths and session or a
-/// path in `worktree`, which the other machine lacks.
+/// Leaves out what names the machine's own paths and session or a path in
+/// `worktree`, which the other machine lacks.
 fn own_variables(
     env: &BTreeMap<String, String>,
     worktree: &Path,
@@ -129,9 +114,8 @@ fn own_variables(
         .collect()
 }
 
-/// What the runner of `kept` runs in `worktree`: the caller's own variables
-/// over what this machine gives every process, under what the space sets
-/// here.
+/// The caller's own variables go over what this machine gives every process,
+/// under what the space sets here.
 fn handed_here(kept: &KeptRun, worktree: &Path, shared: &Shared) -> HandedRun {
     let mut env = shared.machine.clone();
     env.extend(kept.env.clone());
@@ -147,7 +131,6 @@ fn handed_here(kept: &KeptRun, worktree: &Path, shared: &Shared) -> HandedRun {
     }
 }
 
-/// `run`, which a hand-over carries on, unless it ended.
 pub(crate) fn carried(run: &StoredRun) -> Option<StoredRun> {
     (run.ended.is_none() && !run.carried).then(|| StoredRun {
         carried: true,
@@ -155,9 +138,6 @@ pub(crate) fn carried(run: &StoredRun) -> Option<StoredRun> {
     })
 }
 
-/// `run` again its space's here, with its result as an update where the
-/// hand-over that carried it ended it, since its space stayed. None for a
-/// run no hand-over carried.
 pub(crate) fn uncarried(run: &StoredRun) -> Option<StoredRun> {
     if !run.carried {
         return None;
@@ -176,16 +156,12 @@ pub(crate) fn uncarried(run: &StoredRun) -> Option<StoredRun> {
     })
 }
 
-/// Mark the runs of the space `id` that have not ended as carried on by its
-/// hand-over.
 fn carry(tx: &Write<'_>, id: &SpaceId) {
     for run in of_space(&tx.state(), id).iter().filter_map(carried) {
         tx.put(&RunWriter::new(), run);
     }
 }
 
-/// Give the space `id`, which stayed here, back the runs its hand-over
-/// carried, sending as updates the results of those it ended.
 fn uncarry(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<FollowUps> {
     let mut follow_ups = FollowUps::default();
     for run in of_space(&tx.state(), id) {
@@ -203,8 +179,6 @@ fn uncarry(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Follow
     Ok(follow_ups)
 }
 
-/// Record `kept`, a run a package of the space `id` brought here, as `run`
-/// with `output`, to start once the space's worktree is ready.
 fn keep(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -231,7 +205,6 @@ fn keep(
     Ok(insert(tx, stored, now))
 }
 
-/// Record that the runner of the carried run `id` started with `handed`.
 fn started(tx: &Write<'_>, id: &RunId, handed: HandedRun) {
     if let Some(run) = get(&tx.state(), id) {
         let handed = Some(handed);
@@ -240,8 +213,7 @@ fn started(tx: &Write<'_>, id: &RunId, handed: HandedRun) {
 }
 
 impl Agents {
-    /// Mark the runs of `spaces`, which a hand-over sends to other
-    /// machines, as carried on, before its stop ends them here.
+    /// Runs before the hand-over's stop ends them here.
     pub async fn carry_runs(&self, spaces: Vec<SpaceId>) {
         let carried = (self.store).write(move |tx| {
             spaces.iter().for_each(|id| carry(tx, id));
@@ -252,8 +224,6 @@ impl Agents {
         }
     }
 
-    /// Give the space `id`, which a hand-over left here, back the runs the
-    /// hand-over carried.
     pub async fn uncarry_runs(&self, daemon: &dyn Daemon, id: &SpaceId) {
         let (id, records) = (id.clone(), self.records.clone());
         let back = (self.store).write(move |tx| uncarry(tx, &*records, &id));
@@ -263,9 +233,8 @@ impl Agents {
         }
     }
 
-    /// Give back the runs a hand-over the earlier daemon did not finish
-    /// carried. A run lasts only as long as its space here, so each space
-    /// they belong to stayed.
+    /// A run lasts only as long as its space here, so each space they belong to
+    /// stayed.
     pub async fn uncarry_earlier_runs(&self, daemon: &dyn Daemon) {
         let spaces: std::collections::BTreeSet<SpaceId> = (self.store.state().all::<RunKind>())
             .filter(|run| run.carried)
@@ -276,7 +245,6 @@ impl Agents {
         }
     }
 
-    /// The runs a package of the workspace `id` carries.
     pub async fn kept_runs(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Vec<KeptRun>> {
         let runs = of_space(&self.store.state(), id);
         if runs.iter().all(|run| !carried_on(run)) {
@@ -292,8 +260,6 @@ impl Agents {
             .collect())
     }
 
-    /// Keep `runs`, which a package of the workspace `id` brought here, to
-    /// start once its worktree is ready.
     pub async fn keep_carried_runs(
         &self,
         daemon: &dyn Daemon,
@@ -332,10 +298,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Start the runners of the runs packages brought here whose
-    /// workspaces are prepared, each keeping its first arrival. Returns
-    /// each runner's exit, after which [`Self::runner_exited`] ends its
-    /// run. A run whose runner does not start ends as failed.
     pub async fn start_carried_runs(&self, daemon: &dyn Daemon) -> Vec<(RunId, RunnerExit)> {
         let mut exits = Vec::new();
         for (id, waiting) in waiting_by_space(&self.store.state()) {
@@ -389,8 +351,6 @@ impl Agents {
         exits
     }
 
-    /// End the carried run `run`, whose runner did not start, as failed,
-    /// sending its result to the agent as an update.
     async fn fail_to_start(&self, daemon: &dyn Daemon, run: RunId) {
         let failed = RunResult {
             code: 1,
@@ -401,8 +361,6 @@ impl Agents {
         }
     }
 
-    /// Start the runner of `run`, a carried run, with `handed`, and record
-    /// it.
     async fn start_runner(
         &self,
         daemon: &dyn Daemon,
@@ -429,8 +387,6 @@ impl Agents {
         Ok(runner.exit)
     }
 
-    /// What this machine gives every process, and what the space `id`
-    /// adds.
     async fn shared_variables(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Shared> {
         Ok(Shared {
             machine: shoal_core::env::without_secrets(self.config.inherited()),

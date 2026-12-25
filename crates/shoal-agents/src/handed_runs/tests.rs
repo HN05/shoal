@@ -17,8 +17,7 @@ pub(crate) const RESULT: RunResult = RunResult {
     seconds: 143,
 };
 
-/// A run that has yet to end, which `specs/handed_runs.qnt`'s replay
-/// starts from.
+/// `specs/handed_runs.qnt`'s replay starts from it.
 pub(crate) fn running() -> StoredRun {
     StoredRun {
         run_id: "run".into(),
@@ -39,8 +38,6 @@ pub(crate) fn running() -> StoredRun {
     }
 }
 
-/// What a caller in the worktree `/w` handed: `cargo test` in `crates/a`,
-/// with `PATH` as every process there gets it and `RUST_LOG` of its own.
 pub(crate) fn handed() -> HandedRun {
     HandedRun {
         command: vec!["cargo".into(), "test".into()],
@@ -57,7 +54,6 @@ pub(crate) fn handed() -> HandedRun {
     }
 }
 
-/// `handed` as a package carries it, first arriving at [`STARTED`].
 pub(crate) fn carried_run() -> KeptRun {
     KeptRun {
         command: vec!["cargo".into(), "test".into()],
@@ -71,7 +67,6 @@ pub(crate) fn carried_run() -> KeptRun {
     }
 }
 
-/// Record a run of the space `space` whose runner has yet to report its end.
 pub(crate) fn record_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
     let run = StoredRun {
         space_id: space.clone(),
@@ -80,7 +75,6 @@ pub(crate) fn record_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
     super::insert(tx, run, STARTED);
 }
 
-/// Record a run of the space `space` that a stop of its agent kept.
 pub(crate) fn record_kept_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
     let run = StoredRun {
         space_id: space.clone(),
@@ -99,13 +93,10 @@ fn ended(at: UnixTime, delivery: Delivery) -> StoredRun {
     StoredRun { ended, ..running() }
 }
 
-/// Whether `run` ended without a result.
 pub(crate) fn ended_lost(run: &StoredRun) -> bool {
     run.ended.is_some_and(|ended| ended.result.is_none())
 }
 
-/// Whether a stop kept `run`, and when and where its result went once it
-/// ended.
 pub(crate) fn observed(run: &StoredRun) -> (bool, Option<(Delivery, UnixTime)>) {
     let ended = run.ended.map(|ended| (ended.delivery, ended.at));
     (run.kept, ended)
@@ -189,7 +180,6 @@ pub(super) fn samples() -> Vec<StoredRun> {
         named_carried_in,
         lost,
     ];
-    // Each sample is a record of its own.
     (samples.into_iter().enumerate())
         .map(|(number, run)| StoredRun {
             run_id: format!("run-{number}").into(),
