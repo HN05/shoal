@@ -210,8 +210,8 @@ coverage! {
         InstalledAgents => Planned,
     }
     Diff(DiffMethod) {
-        DiffBase => Planned,
-        Conflicts => Planned,
+        DiffBase => Exposed(&["shoal/diffs/base"]),
+        Conflicts => Exposed(&["shoal/diffs/conflicts"]),
         Diff => Planned,
         PullDiff => Planned,
     }

@@ -11,6 +11,7 @@ pub mod checkpoints;
 pub mod ci;
 pub mod config;
 pub mod demos;
+pub mod diffs;
 pub mod edits;
 pub mod files;
 pub mod forge;
@@ -53,6 +54,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<machines::Unpause>();
     visit.method::<machines::Caffeinate>();
     visit.method::<machines::KeepAwakeLevel>();
+    visit.method::<diffs::Base>();
+    visit.method::<diffs::Conflicts>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();

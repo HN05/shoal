@@ -250,6 +250,15 @@ machine next wakes, and `shoal/machines/keep_awake_level` shows the level
 in effect. Each acts on the joined machine `machine` names by its number,
 name or ID, else on this one, which `m.` also names.
 
+### Diffs
+
+`shoal/diffs/base` returns the commit a workspace's diff starts from, with
+its worktree's path and the machine that has it, for running `git diff`
+there. `shoal/diffs/conflicts` lists the files where its committed HEAD
+conflicts with the branch `target`, else with its base, and the sensitive
+paths both sides change. Each acts on the workspace `workspace` names,
+else on the caller's own.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

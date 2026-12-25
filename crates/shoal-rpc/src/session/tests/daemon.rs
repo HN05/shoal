@@ -14,6 +14,7 @@ mod checkpoints;
 mod ci;
 mod config;
 mod demos;
+mod diffs;
 mod files;
 mod forge;
 mod labels;

@@ -3229,6 +3229,48 @@
         ],
         "type": "object"
       },
+      "ConflictCheck": {
+        "properties": {
+          "changed_on_both_sides": {
+            "description": "The repository's sensitive paths that HEAD and the target both\nchanged since their merge base, even where their changes merge.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "type": "boolean"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "target": {
+            "type": "string"
+          },
+          "target_commit": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "target",
+          "target_commit",
+          "head",
+          "conflicts",
+          "files",
+          "changed_on_both_sides"
+        ],
+        "type": "object"
+      },
       "ConflictPolicy": {
         "enum": [
           "auto",
@@ -3817,6 +3859,50 @@
           "name"
         ],
         "type": "object"
+      },
+      "DiffBase": {
+        "properties": {
+          "commit": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "machine": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Machine"
+              }
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "run": {
+            "$ref": "#/components/schemas/DiffRun"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "commit",
+          "path",
+          "run"
+        ],
+        "type": "object"
+      },
+      "DiffRun": {
+        "oneOf": [
+          {
+            "const": "command",
+            "description": "As a command of the workspace, which counts as its use.",
+            "type": "string"
+          },
+          {
+            "const": "read",
+            "description": "As a plain process that only reads the worktree.",
+            "type": "string"
+          }
+        ]
       },
       "DiffSummary": {
         "properties": {
@@ -18966,6 +19052,98 @@
         }
       },
       "x-shoal-client": "shoal_client::caffeine::keep_awake",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The commit a workspace's diff starts from, with the worktree and the\nmachine that has it; the workspace `workspace`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/diffs/base",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DiffBase"
+        }
+      },
+      "x-shoal-client": "shoal_client::diffs::diff_base",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The files where a workspace's committed HEAD conflicts with the branch\n`target`, else with its base workspace's branch or the default branch,\nand the sensitive paths both sides change; the workspace `workspace`,\nelse the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/diffs/conflicts",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "target",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConflictCheck"
+        }
+      },
+      "x-shoal-client": "shoal_client::diffs::conflicts",
       "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [

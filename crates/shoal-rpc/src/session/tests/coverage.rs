@@ -25,6 +25,7 @@ fn params(method: &str) -> Value {
             json!({})
         }
         "shoal/machines/caffeinate" => json!({"level": "work"}),
+        "shoal/diffs/base" | "shoal/diffs/conflicts" => json!({"workspace": "s1"}),
         "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
             json!({"space": "s1"})
         }
