@@ -2025,7 +2025,7 @@ async fn the_last_holder_takes_a_worktree_whose_worker_went_and_its_restore_give
     let kept =
         crate::worktree_removals::records::read(&state, &worktree).expect("a record keeps it");
     let accesses: Vec<_> = (kept.accesses.iter())
-        .map(|access| (&access.space_id, access.hold))
+        .map(|access| (&access.space_id, access.hold.is_some()))
         .collect();
     assert_eq!(accesses, [(&keeper.id, true)]);
     let file = manager.root.path().join("exported");
@@ -2079,7 +2079,7 @@ async fn worker_gone_with_readers() -> (Fixture, Workspace, Workspace, Workspace
     (manager.store)
         .write(move |tx| {
             let access = crate::model::Access::Read;
-            crate::accesses::records::grant(tx, &space, &read, access, false);
+            crate::accesses::records::grant(tx, &space, &read, access, None);
             Ok(())
         })
         .await
@@ -2119,7 +2119,7 @@ async fn removing_a_worktree_for_every_space_ends_each_access_and_keeps_a_record
     let removed =
         crate::worktree_removals::records::read(&state, &worktree).expect("a record keeps it");
     let mut kept: Vec<_> = (removed.accesses.iter())
-        .map(|access| (&access.space_id, access.hold))
+        .map(|access| (&access.space_id, access.hold.is_some()))
         .collect();
     kept.sort();
     let mut expected = [(&keeper.id, true), (&reader.id, false)];
@@ -2563,7 +2563,13 @@ async fn removal_takes_a_worktree_only_spaces_below_it_hold_too() {
     (manager.store)
         .write(move |tx| {
             let read = crate::model::Access::Read;
-            crate::accesses::records::grant(tx, &child_id, &held, read, true);
+            crate::accesses::records::grant(
+                tx,
+                &child_id,
+                &held,
+                read,
+                Some(crate::model::WorktreeHold::default()),
+            );
             Ok(())
         })
         .await
@@ -2611,7 +2617,13 @@ async fn hold(manager: &Fixture, holder: &shoal_ids::space_ids::SpaceId, workspa
     (manager.store)
         .write(move |tx| {
             let read = crate::model::Access::Read;
-            crate::accesses::records::grant(tx, &holder, &held, read, true);
+            crate::accesses::records::grant(
+                tx,
+                &holder,
+                &held,
+                read,
+                Some(crate::model::WorktreeHold::default()),
+            );
             Ok(())
         })
         .await
@@ -2679,7 +2691,7 @@ async fn converting_a_workspace_takes_its_worktree_from_a_child_that_holds_it() 
         Some(&parent.id)
     );
     let spaces: Vec<_> = (removed.accesses.iter())
-        .map(|access| (&access.space_id, access.hold))
+        .map(|access| (&access.space_id, access.hold.is_some()))
         .collect();
     assert!(spaces.contains(&(&child.id, true)), "{spaces:?}");
 }

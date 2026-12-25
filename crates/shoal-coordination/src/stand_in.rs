@@ -243,7 +243,7 @@ impl Fixture {
             serde_json::from_value(serde_json::json!({
                 "worktree": {"id": worktree, "number": 1, "path": "/worktree"},
                 "access": access,
-                "hold": hold,
+                "hold": hold.then(|| serde_json::json!({})),
             }))
             .unwrap();
         let mut spaces = self.recorded.0.spaces.lock().unwrap();

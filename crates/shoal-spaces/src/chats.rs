@@ -333,7 +333,8 @@ fn insert(
         },
     )?;
     if let Some(worktree) = worktree {
-        crate::accesses::records::grant(tx, &chat.id, worktree, crate::model::Access::Write, true);
+        let hold = Some(crate::model::WorktreeHold::default());
+        crate::accesses::records::grant(tx, &chat.id, worktree, crate::model::Access::Write, hold);
     }
     shoal_coordination::scope::tokens::issue_agent(tx, &chat.id)?;
     chat.parent = super::tree::parent(&tx.read(), &chat.id)?;

@@ -420,7 +420,8 @@ async fn reaching(
     let (space, worktree) = (other.id.clone(), workspace.repository.worktree.id.clone());
     (manager.store)
         .write(move |tx| {
-            let hold = access == crate::model::Access::Write;
+            let hold =
+                (access == crate::model::Access::Write).then(crate::model::WorktreeHold::default);
             crate::accesses::records::grant(tx, &space, &worktree, access, hold);
             Ok(())
         })
@@ -524,7 +525,7 @@ async fn a_chat_s_preparation_of_a_worktree_it_writes_ends_with_that_worktree() 
                 &space,
                 &worktree,
                 crate::model::Access::Write,
-                true,
+                Some(crate::model::WorktreeHold::default()),
             );
             Ok(())
         })

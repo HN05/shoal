@@ -181,7 +181,13 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
     (manager.store)
         .write(move |tx| {
             let write = crate::model::Access::Write;
-            shoal_spaces::accesses::records::grant(tx, &space, &held, write, true);
+            shoal_spaces::accesses::records::grant(
+                tx,
+                &space,
+                &held,
+                write,
+                Some(shoal_protocol::model::WorktreeHold::default()),
+            );
             Ok(())
         })
         .await

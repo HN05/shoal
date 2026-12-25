@@ -28,6 +28,7 @@ use crate::workspace::kept_branches::records::KeptKind;
 use crate::workspace::merge::records::rows::MergeKind;
 
 mod conversion_carrying;
+mod hold_reasons;
 mod records;
 mod set_marks;
 mod space_blockers;
@@ -35,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 48,
+    version: 49,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -235,6 +236,20 @@ const MIGRATIONS: &[Migration] = &[
         48,
         include_str!("migrations/0048_reviewers_read.sql"),
         Some(Step::Before(records::reviewers_read)),
+    ),
+    (
+        49,
+        include_str!("migrations/0049_worktree_hold_reasons.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Rewrite {
+                kind: "worktree_accesses",
+                rewrite: hold_reasons::access_hold,
+            },
+            RecordEdit::Rewrite {
+                kind: "worktree_removals",
+                rewrite: hold_reasons::removed_access_holds,
+            },
+        ])),
     ),
 ];
 

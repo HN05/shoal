@@ -48,7 +48,7 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktr
         space.accesses = serde_json::from_value(serde_json::json!([{
             "worktree": {"id": reviewer.repository.worktree.id, "number": 2,
                 "path": reviewer.path},
-            "access": "read", "hold": true,
+            "access": "read", "hold": {},
         }]))
         .unwrap();
     });

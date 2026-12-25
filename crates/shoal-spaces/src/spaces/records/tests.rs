@@ -159,11 +159,17 @@ fn leaving_a_worktree_alone_removes_it() {
         .unwrap()
         .id;
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
-    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    crate::accesses::records::grant(
+        &tx,
+        &id,
+        &worktree,
+        Access::Write,
+        Some(crate::model::WorktreeHold::default()),
+    );
     let reader = seeds::ready_workspace(&tx, "repo", "reader", "other")
         .unwrap()
         .id;
-    crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, false);
+    crate::accesses::records::grant(&tx, &reader, &worktree, Access::Read, None);
     removing(&tx, &id);
 
     leave_alone(&tx, &id).unwrap();
@@ -179,7 +185,13 @@ fn a_worktree_left_alone_that_no_removal_holds_is_refused() {
         .unwrap()
         .id;
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
-    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    crate::accesses::records::grant(
+        &tx,
+        &id,
+        &worktree,
+        Access::Write,
+        Some(crate::model::WorktreeHold::default()),
+    );
 
     let left = leave_alone(&tx, &id).unwrap_err();
 
@@ -195,11 +207,23 @@ fn leaving_a_worktree_another_space_holds_keeps_it_for_that_space() {
         .unwrap()
         .id;
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
-    crate::accesses::records::grant(&tx, &id, &worktree, Access::Write, true);
+    crate::accesses::records::grant(
+        &tx,
+        &id,
+        &worktree,
+        Access::Write,
+        Some(crate::model::WorktreeHold::default()),
+    );
     let keeper = seeds::ready_workspace(&tx, "repo", "keeper", "other")
         .unwrap()
         .id;
-    crate::accesses::records::grant(&tx, &keeper, &worktree, Access::Read, true);
+    crate::accesses::records::grant(
+        &tx,
+        &keeper,
+        &worktree,
+        Access::Read,
+        Some(crate::model::WorktreeHold::default()),
+    );
 
     leave_alone(&tx, &id).unwrap();
 

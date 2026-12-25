@@ -10,6 +10,17 @@
     "SpaceId": {
       "type": "string"
     },
+    "WorktreeHold": {
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "WorktreeId": {
       "type": "string"
     }
@@ -20,7 +31,14 @@
       "$ref": "#/$defs/Access"
     },
     "hold": {
-      "type": "boolean"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorktreeHold"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "space_id": {
       "$ref": "#/$defs/SpaceId"

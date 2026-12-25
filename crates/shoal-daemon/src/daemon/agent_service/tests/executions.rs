@@ -101,7 +101,8 @@ async fn registered_by_another_space(
     let (space, worktree) = (other.id.clone(), workspace.repository.worktree.id.clone());
     (manager.store)
         .write(move |tx| {
-            let hold = access == crate::model::Access::Write;
+            let hold = (access == crate::model::Access::Write)
+                .then(shoal_protocol::model::WorktreeHold::default);
             shoal_spaces::accesses::records::grant(tx, &space, &worktree, access, hold);
             Ok(())
         })

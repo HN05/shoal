@@ -3,12 +3,19 @@
     "accesses": [
       {
         "access": "write",
-        "hold": true,
+        "hold": {},
         "space_id": "worker"
       },
       {
         "access": "read",
         "space_id": "reader"
+      },
+      {
+        "access": "read",
+        "hold": {
+          "reason": "reviews it"
+        },
+        "space_id": "reviewer"
       }
     ],
     "base": {

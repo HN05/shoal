@@ -41,7 +41,14 @@
           "$ref": "#/$defs/Access"
         },
         "hold": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "space_id": {
           "$ref": "#/$defs/SpaceId"
@@ -130,6 +137,17 @@
     "UnixTime": {
       "format": "int64",
       "type": "integer"
+    },
+    "WorktreeHold": {
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "WorktreeId": {
       "type": "string"

@@ -8,7 +8,7 @@ use shoal_store::{Key, State, Write};
 
 use crate::config::modes::ModeName;
 use crate::forge::numbers::PullNumber;
-use crate::model::{Access, Base, Head, KeptWorktree};
+use crate::model::{Access, Base, Head, KeptWorktree, WorktreeHold};
 use crate::time::UnixTime;
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 
@@ -68,14 +68,14 @@ pub(crate) struct KeptWorker {
 pub(crate) struct KeptAccess {
     pub(crate) space_id: SpaceId,
     pub(crate) access: Access,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) hold: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) hold: Option<WorktreeHold>,
 }
 
 pub(crate) fn keep(tx: &Write<'_>, kept: &KeptWorktree, worker: Option<SpaceId>) {
     let state = tx.state();
     let checkpoint = &kept.checkpoint;
-    let accesses = crate::accesses::records::accessors(&state, &checkpoint.worktree_id);
+    let accesses = crate::accesses::records::stored_of(&state, &checkpoint.worktree_id);
     tx.put(
         &RemovedWorktreeWriter::new(),
         RemovedWorktree {
@@ -91,7 +91,7 @@ pub(crate) fn keep(tx: &Write<'_>, kept: &KeptWorktree, worker: Option<SpaceId>)
             setup_skipped: kept.setup_skipped,
             accesses: (accesses.into_iter())
                 .map(|access| KeptAccess {
-                    space_id: access.space,
+                    space_id: access.space_id,
                     access: access.access,
                     hold: access.hold,
                 })
@@ -145,7 +145,8 @@ pub(crate) fn give_back(tx: &Write<'_>, id: &WorktreeId) {
     crate::spaces::records::update_worktree(tx, id, |row| row.builds_on = removed.builds_on);
     for kept in &removed.accesses {
         if shoal_store::spaces::exists(&tx.state(), &kept.space_id) {
-            crate::accesses::records::grant(tx, &kept.space_id, id, kept.access, kept.hold);
+            let hold = kept.hold.clone();
+            crate::accesses::records::grant(tx, &kept.space_id, id, kept.access, hold);
         }
     }
     forget(tx, id);

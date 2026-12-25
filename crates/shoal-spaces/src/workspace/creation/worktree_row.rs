@@ -57,7 +57,8 @@ pub(super) fn record_worktree(
         rows::put(tx, &record.repository.worktree.id, plan);
     }
     let worktree = &record.repository.worktree.id;
-    crate::accesses::records::grant(tx, &record.id, worktree, access, true);
+    let hold = Some(crate::model::WorktreeHold::default());
+    crate::accesses::records::grant(tx, &record.id, worktree, access, hold);
     crate::worktree_removals::records::give_back(tx, worktree);
     Ok(())
 }

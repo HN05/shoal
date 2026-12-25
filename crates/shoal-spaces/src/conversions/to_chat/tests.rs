@@ -63,7 +63,13 @@ async fn a_worktree_a_space_the_user_holds_holds_stays() {
     (manager.store)
         .write(move |tx| {
             let read = crate::model::Access::Read;
-            crate::accesses::records::grant(tx, &holder, &held, read, true);
+            crate::accesses::records::grant(
+                tx,
+                &holder,
+                &held,
+                read,
+                Some(crate::model::WorktreeHold::default()),
+            );
             Ok(())
         })
         .await

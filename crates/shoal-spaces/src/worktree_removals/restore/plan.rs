@@ -41,7 +41,9 @@ pub(super) fn plan(
         });
     }
     let holders: Vec<&KeptAccess> = (removed.accesses.iter())
-        .filter(|access| access.hold && shoal_store::spaces::exists(state, &access.space_id))
+        .filter(|access| {
+            access.hold.is_some() && shoal_store::spaces::exists(state, &access.space_id)
+        })
         .collect();
     let opener = (holders.iter())
         .find(|access| Some(&access.space_id) == caller)

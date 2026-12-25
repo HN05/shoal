@@ -17934,13 +17934,17 @@
         "type": "object"
       },
       "WorktreeAccess": {
-        "description": "A space's access to a worktree, and whether the space holds it, which\nkeeps the worktree from cleanup.",
+        "description": "A space's access to a worktree, and its hold on it.",
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Access"
           },
           "hold": {
-            "type": "boolean"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeHold"
+              }
+            ]
           },
           "worktree": {
             "$ref": "#/components/schemas/WorktreeRef"
@@ -17957,6 +17961,15 @@
           "worktree",
           "access"
         ],
+        "type": "object"
+      },
+      "WorktreeHold": {
+        "description": "A space's hold on a worktree, which keeps the worktree from cleanup.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "WorktreeId": {
@@ -18190,7 +18203,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.32"
+    "version": "0.33"
   },
   "methods": [
     {

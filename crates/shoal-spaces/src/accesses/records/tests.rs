@@ -2,8 +2,9 @@ use super::*;
 
 pub(super) fn accesses() -> Vec<StoredAccess> {
     let accesses = serde_json::json!([
-        {"space_id": "work", "worktree_id": "work", "access": "write", "hold": true},
+        {"space_id": "work", "worktree_id": "work", "access": "write", "hold": {}},
         {"space_id": "chat", "worktree_id": "work", "access": "read"},
+        {"space_id": "review", "worktree_id": "work", "access": "read", "hold": {"reason": "reviews it"}},
     ]);
     serde_json::from_value(accesses).unwrap()
 }
@@ -39,8 +40,14 @@ fn a_worktree_is_set_up_by_the_caller_that_writes_it_else_its_worker_else_a_hold
     let [worker, holder, reader] = ["worker", "holder", "reader"]
         .map(|id| seeds::ready_workspace(&tx, "repo", id, id).unwrap());
     let worktree = &worker.repository.worktree.id;
-    grant(&tx, &holder.id, worktree, Access::Write, true);
-    grant(&tx, &reader.id, worktree, Access::Read, false);
+    grant(
+        &tx,
+        &holder.id,
+        worktree,
+        Access::Write,
+        Some(WorktreeHold::default()),
+    );
+    grant(&tx, &reader.id, worktree, Access::Read, None);
     let state = tx.state();
     let set_up_by = |preferred: Option<&SpaceId>| setting_up(&state, worktree, preferred);
 
@@ -62,8 +69,14 @@ fn a_worktree_whose_worker_is_gone_is_set_up_by_a_holder_rather_than_a_reader() 
     let [worker, holder, reader] = ["worker", "holder", "reader"]
         .map(|id| seeds::ready_workspace(&tx, "repo", id, id).unwrap());
     let worktree = &worker.repository.worktree.id;
-    grant(&tx, &reader.id, worktree, Access::Read, false);
-    grant(&tx, &holder.id, worktree, Access::Write, true);
+    grant(&tx, &reader.id, worktree, Access::Read, None);
+    grant(
+        &tx,
+        &holder.id,
+        worktree,
+        Access::Write,
+        Some(WorktreeHold::default()),
+    );
     crate::spaces::records::update_space(&tx, &worker.id, |row| row.worktree = None);
     end(&tx, &worker.id, worktree);
 
@@ -80,9 +93,21 @@ fn only_a_space_that_writes_the_worktree_it_works_in_writes_its_worktree() {
     let [worker, reviewer] =
         ["worker", "reviewer"].map(|id| seeds::ready_workspace(&tx, "repo", id, id).unwrap());
     let worked = &worker.repository.worktree.id;
-    grant(&tx, &worker.id, worked, Access::Write, true);
+    grant(
+        &tx,
+        &worker.id,
+        worked,
+        Access::Write,
+        Some(WorktreeHold::default()),
+    );
     let reviewed = &reviewer.repository.worktree.id;
-    grant(&tx, &reviewer.id, reviewed, Access::Read, true);
+    grant(
+        &tx,
+        &reviewer.id,
+        reviewed,
+        Access::Read,
+        Some(WorktreeHold::default()),
+    );
     let chat = SpaceId::from("chat".to_owned());
     seeds::bare_space(&tx, &chat).unwrap();
     grant(
@@ -90,7 +115,7 @@ fn only_a_space_that_writes_the_worktree_it_works_in_writes_its_worktree() {
         &chat,
         &worker.repository.worktree.id,
         Access::Write,
-        true,
+        Some(WorktreeHold::default()),
     );
 
     let writing = writing_their_worktrees(&tx.state());

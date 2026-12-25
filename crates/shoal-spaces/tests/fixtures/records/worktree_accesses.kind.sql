@@ -11,3 +11,5 @@ INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo',1,'/
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('work','repo',1,0,'{"name":"work","created_at":0}');
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('chat','repo',2,0,'{"name":"chat","created_at":0}');
 COMMIT;
+-- At spaces migration 49, whose holds record the reason they were given:
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (2,'state','worktree_accesses','["review","work"]','review',0,X'84A873706163655F6964A6726576696577AB776F726B747265655F6964A4776F726BA6616363657373A472656164A4686F6C6481A6726561736F6EAA72657669657773206974');

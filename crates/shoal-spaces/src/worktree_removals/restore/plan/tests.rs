@@ -6,6 +6,7 @@ use crate::model::Access;
 fn removed(worker: &str, accesses: &[(&str, Access, bool)]) -> RemovedWorktree {
     let accesses: Vec<_> = (accesses.iter())
         .map(|(space, access, hold)| {
+            let hold = hold.then(|| serde_json::json!({}));
             serde_json::json!({"space_id": space, "access": access, "hold": hold})
         })
         .collect();
@@ -21,7 +22,7 @@ fn kept(space: &str, access: Access, hold: bool) -> KeptAccess {
     KeptAccess {
         space_id: SpaceId::from(space.to_owned()),
         access,
-        hold,
+        hold: hold.then(crate::model::WorktreeHold::default),
     }
 }
 

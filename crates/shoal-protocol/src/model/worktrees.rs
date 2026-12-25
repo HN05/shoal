@@ -143,14 +143,20 @@ shoal_states::states!(
     }
 );
 
-/// A space's access to a worktree, and whether the space holds it, which
-/// keeps the worktree from cleanup.
+/// A space's hold on a worktree, which keeps the worktree from cleanup.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeHold {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// A space's access to a worktree, and its hold on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorktreeAccess {
     pub worktree: WorktreeRef,
     pub access: Access,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub hold: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<WorktreeHold>,
     /// The spaces with write access to the worktree, which commands about
     /// it name until they take a worktree.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

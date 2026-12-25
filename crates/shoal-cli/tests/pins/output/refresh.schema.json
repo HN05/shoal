@@ -3494,7 +3494,14 @@
           "$ref": "#/$defs/Access"
         },
         "hold": {
-          "type": "boolean"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "worktree": {
           "$ref": "#/$defs/WorktreeRef"
@@ -3510,6 +3517,17 @@
         "worktree",
         "access"
       ],
+      "type": "object"
+    },
+    "WorktreeHold": {
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "WorktreeId": {

@@ -280,7 +280,7 @@ fn a_workspace_agent_gets_the_worktrees_it_reads_but_not_its_own() {
     let mut workspace = workspace();
     workspace.accesses = serde_json::from_value(serde_json::json!([
         {"worktree": {"id": "id", "number": 1, "path": "/work/topic"}, "access": "write",
-            "hold": true},
+            "hold": {}},
         {"worktree": {"id": "read", "number": 2, "path": "/work/read"}, "access": "read"},
     ]))
     .unwrap();

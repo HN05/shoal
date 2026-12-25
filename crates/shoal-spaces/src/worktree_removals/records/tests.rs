@@ -7,8 +7,9 @@ pub(super) fn samples() -> Vec<RemovedWorktree> {
             "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
             "branch": "topic", "builds_on": 7, "setup_skipped": true,
             "accesses": [
-                {"space_id": "worker", "access": "write", "hold": true},
+                {"space_id": "worker", "access": "write", "hold": {}},
                 {"space_id": "reader", "access": "read"},
+                {"space_id": "reviewer", "access": "read", "hold": {"reason": "reviews it"}},
             ],
             "worker": {"space_id": "worker", "mode": "worker"}, "removed_at": 20, "expires_at": 200},
         {"worktree_id": "pr", "number": 13, "repository_id": "repo", "checkpoint": 4,
@@ -37,7 +38,7 @@ fn giving_a_record_back_restores_the_accesses_of_spaces_still_here_and_the_pr_bu
         "branch": "topic", "builds_on": 7,
         "accesses": [
             {"space_id": "reader", "access": "read"},
-            {"space_id": "gone", "access": "write", "hold": true},
+            {"space_id": "gone", "access": "write", "hold": {}},
         ],
         "removed_at": 20, "expires_at": 200,
     }))

@@ -1,13 +1,21 @@
 [
   {
     "access": "write",
-    "hold": true,
+    "hold": {},
     "space_id": "work",
     "worktree_id": "work"
   },
   {
     "access": "read",
     "space_id": "chat",
+    "worktree_id": "work"
+  },
+  {
+    "access": "read",
+    "hold": {
+      "reason": "reviews it"
+    },
+    "space_id": "review",
     "worktree_id": "work"
   }
 ]

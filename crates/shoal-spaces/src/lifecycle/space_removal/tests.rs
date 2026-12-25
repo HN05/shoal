@@ -102,7 +102,13 @@ async fn the_last_holder_s_record_refuses_a_worktree_its_step_did_not_hold() {
             let worktree = shoal_store::spaces::worktree_of(&tx.state(), &held).unwrap();
             for holder in &holders {
                 let read = crate::model::Access::Read;
-                crate::accesses::records::grant(tx, holder, &worktree, read, true);
+                crate::accesses::records::grant(
+                    tx,
+                    holder,
+                    &worktree,
+                    read,
+                    Some(crate::model::WorktreeHold::default()),
+                );
             }
             crate::accesses::records::end(tx, &held, &worktree);
             crate::spaces::records::work_in(tx, &held, None);

@@ -14,7 +14,7 @@ use crate::{
     accesses::{Fate, Taken},
     daemon::Records,
     follow_ups::FollowUps,
-    model::{Access, SpaceRef, WorktreeAccess, WorktreeRef, Writer, WrittenWorktree},
+    model::{Access, SpaceRef, WorktreeAccess, WorktreeHold, WorktreeRef, Writer, WrittenWorktree},
     notifications::AlertKind,
 };
 
@@ -51,11 +51,11 @@ shoal_store::stored_record! {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredAccess {
-    space_id: SpaceId,
+    pub(crate) space_id: SpaceId,
     worktree_id: WorktreeId,
-    access: Access,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    hold: bool,
+    pub(crate) access: Access,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) hold: Option<WorktreeHold>,
 }
 
 const BY_SPACE: Index<StoredAccess> = Index {
@@ -72,7 +72,13 @@ pub(crate) fn key(space: &SpaceId, worktree: &WorktreeId) -> Key {
     Key::of(&[space.as_str(), worktree.as_str()])
 }
 
-pub fn grant(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId, access: Access, hold: bool) {
+pub fn grant(
+    tx: &Write<'_>,
+    space: &SpaceId,
+    worktree: &WorktreeId,
+    access: Access,
+    hold: Option<WorktreeHold>,
+) {
     let record = StoredAccess {
         space_id: space.clone(),
         worktree_id: worktree.clone(),
@@ -87,7 +93,7 @@ pub fn grant_read(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) -> boo
         Some(Access::Write) => false,
         Some(Access::Read) => true,
         None => {
-            grant(tx, space, worktree, Access::Read, false);
+            grant(tx, space, worktree, Access::Read, None);
             true
         }
     }
@@ -181,13 +187,19 @@ pub fn space_ids(state: &State, worktree: &WorktreeId, access: Access) -> Vec<Sp
 }
 
 pub fn accessors(state: &State, worktree: &WorktreeId) -> Vec<SpaceAccess> {
+    (stored_of(state, worktree).into_iter())
+        .map(|record| SpaceAccess {
+            space: record.space_id,
+            access: record.access,
+            hold: record.hold.is_some(),
+        })
+        .collect()
+}
+
+pub(crate) fn stored_of(state: &State, worktree: &WorktreeId) -> Vec<StoredAccess> {
     let index = Key::new(worktree.as_str());
     (state.find::<AccessKind>(&BY_WORKTREE, &index))
-        .map(|record| SpaceAccess {
-            space: record.space_id.clone(),
-            access: record.access,
-            hold: record.hold,
-        })
+        .cloned()
         .collect()
 }
 

@@ -143,7 +143,7 @@ impl Spaces for Recorded {
                         move |access| shoal_daemon_base::callers::reach::worktrees::SpaceAccess {
                             space: id.clone(),
                             access: access.access,
-                            hold: access.hold,
+                            hold: access.hold.is_some(),
                         },
                     )
             })

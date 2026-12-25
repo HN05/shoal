@@ -208,7 +208,7 @@ fn a_space_that_reads_only_its_own_worktree_is_told_of_no_reads() {
     let mut workspace = workspace();
     workspace.accesses = serde_json::from_value(serde_json::json!([
         {"worktree": {"id": "id", "number": 1, "path": "/work/topic"}, "access": "read",
-            "hold": true},
+            "hold": {}},
     ]))
     .unwrap();
     let place = Place::Workspace {

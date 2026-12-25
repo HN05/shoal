@@ -24,7 +24,9 @@
         },
         {
           "access": "write",
-          "hold": true,
+          "hold": {
+            "reason": "reviews it"
+          },
           "worktree": {
             "branch": "fix-login",
             "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",
@@ -1154,7 +1156,7 @@
         },
         {
           "access": "write",
-          "hold": true,
+          "hold": {},
           "worktree": {
             "branch": "fix-login",
             "id": "3c5d7e9f-1a2b-4c6d-8e0f-1a2b3c4d5e6f",

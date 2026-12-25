@@ -81,6 +81,6 @@ pub use workspaces::{
     no_branch,
 };
 pub use worktrees::{
-    Access, RestoredWorktree, WorktreeAccess, WorktreeRef, WorktreeSelector, WorktreeSetup, Writer,
-    WrittenWorktree, setup_command,
+    Access, RestoredWorktree, WorktreeAccess, WorktreeHold, WorktreeRef, WorktreeSelector,
+    WorktreeSetup, Writer, WrittenWorktree, setup_command,
 };

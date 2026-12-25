@@ -16,7 +16,7 @@ fn space(name: &str, accesses: &[&str]) -> Space {
             serde_json::from_value(serde_json::json!({
                 "worktree": {"id": worktree, "number": 1, "path": "/w"},
                 "access": "write",
-                "hold": true,
+                "hold": {},
             }))
             .unwrap()
         })
