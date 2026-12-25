@@ -4,7 +4,6 @@ use shoal_protocol::sleep::WakeTimer;
 use crate::stand_in::Fixture;
 use crate::time::UnixTime;
 
-/// A fixture with a workspace `busy`, whose ID it returns.
 async fn space() -> (Fixture, SpaceId) {
     let fixture = Fixture::new().await;
     let id = fixture.workspace("busy").await.id;

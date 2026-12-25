@@ -1,6 +1,3 @@
-//! What a stop saved for `shoal resume`: keeping stopped agents as last
-//! sessions after `shoal stop`, and forgetting them, which the daemon does so
-//! it can confine coordinating agents to the workspaces below theirs.
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 pub use shoal_protocol::executions::DiscardedAgent;
@@ -14,31 +11,24 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::saved::SavedSummary;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What a change to the permissions given applies to: the stopped agents of
-/// workspaces and chats, which restores run under, and the workspaces whose
-/// failed setup a launch waits for, which it starts under.
 pub struct PermissionTargets<'a> {
     pub agents: &'a [SavedAgent],
     pub launches: &'a [SpaceSelector],
 }
 
-/// Whether the space `id` saved anything for `shoal resume`, as `state`
-/// records it.
 pub fn saves_work(state: &shoal_store::State, id: &shoal_ids::space_ids::SpaceId) -> bool {
     let entries = crate::saved_agents::rows::of_space(state, id);
     !Saved::of_entries(&entries).is_empty()
 }
 
 impl Agents {
-    /// What the existing space `selector` names saved for `shoal resume`.
     pub async fn saved_work(&self, daemon: &dyn Daemon, selector: &SpaceSelector) -> Result<Saved> {
         let space = daemon.spaces().space(selector).await?;
         self.saved(&space.id).await
     }
 
-    /// What each space `caller` sees saved, in brief, for those that saved
-    /// anything. One whose state cannot be read counts as saving nothing, so
-    /// it costs only its own space.
+    /// One whose state cannot be read counts as saving nothing, so it costs
+    /// only its own space.
     pub async fn saved_summaries(
         &self,
         daemon: &dyn Daemon,
@@ -54,10 +44,8 @@ impl Agents {
         Ok(spaces.into_iter().filter_map(summary).collect())
     }
 
-    /// Keep the space's stopped agents whose execution ended as last
-    /// sessions, which hold no heavy slot and nothing restores on its own.
-    /// One a wrapper waits to restore stays, and one that cannot be kept,
-    /// such as one a resume holds, stays stopped work.
+    /// One a wrapper waits to restore stays, and one that cannot be kept, such
+    /// as one a resume holds, stays stopped work.
     pub async fn keep_stopped_as_last_sessions(
         &self,
         daemon: &dyn Daemon,
@@ -83,8 +71,6 @@ impl Agents {
         .await
     }
 
-    /// Discard the space's stopped agents, last sessions and commands, only
-    /// the one of `execution` when given.
     pub async fn discard_stopped_agent(
         &self,
         daemon: &dyn Daemon,
@@ -111,8 +97,7 @@ impl Agents {
     /// Discard what `shoal restore --discard-agent` discards of the space
     /// `selector` names: its stopped agents, last sessions and stopped
     /// commands, leaving an agent a wrapper waits to restore, and its failed
-    /// launch; only the agent of `execution` when given. A space with none
-    /// of them discards nothing.
+    /// launch; only the agent of `execution` when given.
     pub async fn discard_space_agent(
         &self,
         daemon: &dyn Daemon,
@@ -143,9 +128,6 @@ impl Agents {
         })
     }
 
-    /// Forget what `saved` keeps of `space`, refusing a stopped agent whose
-    /// execution is still recorded and anything a restore holds, and return
-    /// the executions forgotten.
     async fn forget_saved(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -176,9 +158,7 @@ impl Agents {
         .await
     }
 
-    /// Discard what the space `selector` names saved, as
-    /// [`Self::discard_stopped_agent`] does, and save `taking` as its last
-    /// session in the same transaction, so a failure discards nothing.
+    /// Saves `taking` in the same transaction, so a failure discards nothing.
     pub(crate) async fn hand_over_stopped_agent(
         &self,
         daemon: &dyn Daemon,
@@ -192,10 +172,6 @@ impl Agents {
             .map(drop)
     }
 
-    /// Make `change` to the permissions each of the stopped agents and
-    /// waiting launches `targets` names was given, once none of them is
-    /// refused, for the scoped process `giver`, which gives only what it
-    /// holds, or for the user.
     pub async fn change_stopped_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -239,10 +215,6 @@ impl Agents {
         .await
     }
 
-    /// The launch waiting for the failed setup of the workspace `selector`
-    /// names, else the space's failed launch, refusing a space without
-    /// either and `change` where `giver` does not hold what it gives, as
-    /// [`Manager::ensure_change_held`] refuses it.
     async fn changeable_launch(
         &self,
         daemon: &dyn Daemon,
@@ -268,10 +240,8 @@ impl Agents {
         })
     }
 
-    /// What the stopped `agent` saved, refusing one that saved nothing and
-    /// `change` where `giver` does not hold what it gives, as
-    /// [`Manager::ensure_change_held`] refuses it. A wrapper waiting to
-    /// restore the agent restores it under the changed record.
+    /// A wrapper waiting to restore the agent restores it under the changed
+    /// record.
     async fn changeable(
         &self,
         daemon: &dyn Daemon,

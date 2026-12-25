@@ -10,8 +10,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A space's saved work: stopped agents of `agents` and last sessions of
-/// `sessions`.
 fn saved(agents: &[&str], sessions: &[&str]) -> Saved {
     let session = |id: &&str| SavedSession {
         id: (*id).into(),
@@ -54,14 +52,11 @@ fn only_requested_or_queued_restores_continue_without_the_user() {
         &requested,
         &none
     ));
-    // A done workspace's request waits for `shoal resume` to name it, so
-    // its caller reads none.
     assert!(waits_for_resume(&saved(&["requested"], &[]), &none, &none));
     let both = saved(&["requested", "unattended"], &[]);
     assert!(waits_for_resume(&both, &requested, &none));
     let queued = HashSet::from([ExecutionId::from("unattended")]);
     assert!(!waits_for_resume(&both, &requested, &queued));
-    // A last session, as `shoal daemon stop` keeps a stopped agent, waits.
     assert!(waits_for_resume(&saved(&[], &["kept"]), &none, &none));
 }
 
@@ -121,8 +116,6 @@ fn the_notification_names_where_each_space_went_and_continues_only_those_left() 
         stayed.starts_with("left") && stayed.contains("the hub is offline"),
         "{told}"
     );
-    // A space this machine left to the hub keeps no restore here, confirmed
-    // or not, so only the one that stays continues here.
     let here = staying(&[gone, unsure, kept, left.clone()], &handed);
     let here: Vec<_> = here.iter().map(|space| &space.id).collect();
     assert_eq!(here, [&left.id]);
@@ -221,9 +214,6 @@ async fn a_shutdown_keeps_a_protection_stopped_agent_from_resuming() {
     assert!(!*stop.borrow_and_update());
 }
 
-/// A fixture whose stop saved two agents the read before it missed: one
-/// that started after the read and reported no turn, and one that was
-/// idle. Returns the space of the first.
 async fn stop_saved_one_mid_turn() -> (Fixture, crate::model::Workspace) {
     let fixture = Fixture::new().await;
     let (started, idle) = (
@@ -291,7 +281,6 @@ fn walking_away_hands_the_busy_spaces_over_and_a_shutdown_names_them() {
     assert_eq!(named, busy);
 }
 
-/// Two spaces, each with an agent running.
 struct Running {
     fixture: Fixture,
     spaces: [Space; 2],
@@ -331,8 +320,6 @@ async fn two_running() -> Running {
 }
 
 impl Running {
-    /// The spaces the news of a stop before `shutdown` counts as running
-    /// agents, once the stop left none and `handed` went.
     async fn told(&self, shutdown: Shutdown, handed: &[(Space, Handed)]) -> HashSet<SpaceId> {
         let (agents, daemon) = (&self.fixture.agents, &*self.fixture.daemon);
         let stopping = Stopping {

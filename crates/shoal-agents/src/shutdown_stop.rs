@@ -1,7 +1,3 @@
-//! Stopping tracked work while the daemon and wrappers still run to save it,
-//! before a shutdown, a walk-away or a pause, and then handing spaces over to
-//! other machines of the hub, or telling the hub this machine shuts down.
-//! `docs/design/power.md` and `docs/design/hub.md` say when each applies.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_selectors::Selector;
@@ -27,18 +23,15 @@ use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The spaces a stop of every running space stopped.
 #[derive(Default)]
 pub struct StoppedSpaces {
     pub spaces: Vec<Space>,
-    /// Whether it stopped every running space's work there; otherwise work
-    /// may also stop elsewhere, as the daemon's last stop of what still
-    /// runs as it exits saves it.
+    /// Otherwise work may also stop elsewhere, as the daemon's last stop of
+    /// what still runs as it exits saves it.
     pub every: bool,
 }
 
 impl StoppedSpaces {
-    /// A stop that stopped no work anywhere.
     pub fn none() -> Self {
         Self {
             spaces: Vec::new(),
@@ -47,18 +40,13 @@ impl StoppedSpaces {
     }
 }
 
-/// What ends this machine's work, which the stop and the user's
-/// notifications name.
 #[derive(Clone, Copy)]
 pub enum Shutdown {
     System,
-    /// A signal ends the daemon, as a logout or a service manager's stop sends.
+    /// As a logout or a service manager's stop sends.
     Daemon,
-    /// The user walked away under `keep_awake = "handover"`.
     Away,
-    /// The machine goes to sleep under `keep_awake = "handover"`.
     Sleep,
-    /// The user paused the machine.
     Pause,
 }
 
@@ -77,7 +65,6 @@ impl Shutdown {
         StopRequest::shutdown(self.cause())
     }
 
-    /// When the work stopped, as the user's notifications say it.
     fn moment(self) -> &'static str {
         match self {
             Self::System => "before the system shut down",
@@ -96,24 +83,21 @@ impl Shutdown {
         }
     }
 
-    /// Whether the machine's work ends with the stop, so a later one leaves
-    /// it alone: as the system or the daemon shuts down, not as the user
-    /// walks away or pauses the machine, or it sleeps.
+    /// As the system or the daemon shuts down, not as the user walks away or
+    /// pauses the machine, or it sleeps.
     fn ends_work(self) -> bool {
         matches!(self, Self::System | Self::Daemon)
     }
 
-    /// Whether the stop stops every space's agents, not only those of the
-    /// spaces it hands over: all but a walk-away's or a sleep's, which
-    /// leave the rest to the sleep.
+    /// A walk-away's or a sleep's leaves the spaces it does not hand over to
+    /// the sleep.
     fn stops_every_space(self) -> bool {
         matches!(self, Self::System | Self::Daemon | Self::Pause)
     }
 
-    /// Why the stop also ends CI jobs, to rerun, if it does: a system
-    /// shutdown and a pause end them, while the daemon's own end leaves
-    /// them to the next daemon, since the forge's runner does their work,
-    /// and a machine its user left runs them until it sleeps.
+    /// The daemon's own end leaves jobs to the next daemon, since the forge's
+    /// runner does their work, and a machine its user left runs them until it
+    /// sleeps.
     fn ends_jobs(self) -> Option<JobStop> {
         match self {
             Self::System => Some(JobStop::SystemShutdown),
@@ -122,8 +106,6 @@ impl Shutdown {
         }
     }
 
-    /// When the work that stays here continues, after how it does: once a
-    /// pause ends, or as soon as it can otherwise.
     fn resumes_when(self) -> &'static str {
         match self {
             Self::Pause => " once shoal unpause admits work again",
@@ -131,8 +113,8 @@ impl Shutdown {
         }
     }
 
-    /// Why the machine hands its spaces over, none as it shuts down, when
-    /// it tells the hub instead and keeps them.
+    /// `None` as it shuts down, when it tells the hub instead and keeps its
+    /// spaces.
     fn leaving(self) -> Option<Leaving> {
         match self {
             Self::Pause => Some(Leaving::Paused),
@@ -143,31 +125,17 @@ impl Shutdown {
 }
 
 impl Agents {
-    /// Stop the spaces `shoal stop --all` stops before the system shuts
-    /// down, and hand them over within the shutdown's `window`. See
-    /// [`Self::stop_for_shutdown_of`].
     pub async fn stop_for_system_shutdown(&self, daemon: &dyn Daemon, window: Duration) {
         let window = HandoverWindow::Shared(window);
         (self.stop_for_shutdown_of(daemon, Shutdown::System, window)).await;
     }
 
-    /// Stop the spaces `shoal stop --all` stops. Each wrapper saves its agent
-    /// before the stop and requests the restores that need no user, which the
-    /// stop keeps with those already waiting. CI jobs keep running unless
-    /// `shutdown` ends them, each alone, to rerun. A shutdown that ends the
-    /// machine's work also ends the commands that wait for memory, which keep
-    /// themselves for `shoal resume`. The agent queue stays held until a
-    /// system shutdown is cancelled, so nothing starts again before it.
-    ///
-    /// Then, on a machine joined to a hub, hand the spaces with something to
-    /// do over to the machines the hub places them on, or as the machine
-    /// shuts down, tell the hub so and send it the final package of every
-    /// space but those an earlier hand-over sent, each within `window`. The
-    /// user learns where each space went and what to continue. An update
-    /// waits for the stop. Once a stop before a shutdown finished, later ones
-    /// wait for it and leave the work alone. A hand-over after a walk-away or
-    /// before a sleep still leaves a later shutdown its stop. Returns the
-    /// spaces stopped.
+    /// Each wrapper saves its agent before the stop and requests the restores
+    /// that need no user. The agent queue stays held until a system shutdown is
+    /// cancelled, so nothing starts again before it. An update waits for the
+    /// stop. Once a stop before a shutdown finished, later ones wait for it and
+    /// leave the work alone, while a hand-over after a walk-away or before a
+    /// sleep still leaves a later shutdown its stop.
     pub async fn stop_for_shutdown_of(
         &self,
         daemon: &dyn Daemon,
@@ -236,9 +204,7 @@ impl Agents {
         stopped
     }
 
-    /// What a stop before `shutdown` does once the work stopped, as
-    /// [`leave_plan`] decides, read before the stop leaves no agent
-    /// working. None have something to do when they cannot be read.
+    /// Read before the stop leaves no agent working.
     async fn plan_leaving(&self, daemon: &dyn Daemon, shutdown: Shutdown) -> Leave {
         let busy = self
             .spaces_to_hand_over(daemon)
@@ -250,9 +216,8 @@ impl Agents {
         leave_plan(shutdown, busy)
     }
 
-    /// The spaces whose agent the stop saved mid-turn, read once it ended.
-    /// An agent that started while the snapshot before the stop was read,
-    /// which showed it nowhere, had reported no turn, so it is among them.
+    /// An agent that started while the snapshot before the stop was read, which
+    /// showed it nowhere, had reported no turn, so it is among them.
     async fn work_the_stop_saved(&self, daemon: &dyn Daemon) -> HashSet<SpaceId> {
         let saved = async {
             let present = daemon.spaces().present_spaces().await?;
@@ -264,8 +229,6 @@ impl Agents {
         })
     }
 
-    /// Give the spaces of `carried` that `handed` shows went nowhere back the
-    /// runs the hand-over carried.
     async fn uncarry_stayed(
         &self,
         daemon: &dyn Daemon,
@@ -281,10 +244,8 @@ impl Agents {
         }
     }
 
-    /// Do what `leave` says by `deadline`: hand spaces over, returning
-    /// where each went, or tell the hub the machine shuts down, sending it
-    /// the spaces but those a hand-over sent. Either adds the spaces whose
-    /// work the stop saved, which the read before it may have missed.
+    /// Adds the spaces whose work the stop saved, which the read before it may
+    /// have missed.
     async fn leave(
         &self,
         daemon: &dyn Daemon,
@@ -304,18 +265,13 @@ impl Agents {
         }
     }
 
-    /// Admit queued agents again once the shutdown that stopped work was
-    /// cancelled, and stop work again before the next one. The spaces
-    /// handed over meanwhile run on other machines, so this one retires its
-    /// copies.
     pub async fn stay(&self, daemon: &dyn Daemon) {
         *self.shutdown_stopped.lock().await = false;
         self.suspend_queue(false).await;
         self.retire_handed_over(daemon).await;
     }
 
-    /// [`Self::stay`] once the user who walked away came back, unless a
-    /// shutdown's stop ran since, whose hold on the queue stands. Only the
+    /// A shutdown's stop that ran since keeps its hold on the queue. Only the
     /// check and the queue's release hold the stop's latch, so a shutdown
     /// meanwhile does not wait for the hub.
     pub(crate) async fn stay_unless_shut_down(&self, daemon: &dyn Daemon) {
@@ -329,15 +285,10 @@ impl Agents {
         self.retire_handed_over(daemon).await;
     }
 
-    /// Have this machine retire its copies of the spaces handed over.
     async fn retire_handed_over(&self, daemon: &dyn Daemon) {
         daemon.handovers().stay().await;
     }
 
-    /// Stop each space `shoal stop --all` stops that `stops` takes, with
-    /// `stop`, given its ID, in parallel, holding the agent queue so nothing
-    /// starts again, and tell the user of each that failed to stop `moment`.
-    /// Returns those stopped.
     pub async fn stop_every_target<F, Fut>(
         &self,
         daemon: &dyn Daemon,
@@ -394,11 +345,9 @@ impl Agents {
         .await;
     }
 
-    /// Hand the spaces `handing` takes over through the hub by `deadline`
-    /// as this machine is `leaving`, and where each went. The hub's
-    /// hand-over cancels the restores of a space that leaves, so it does not
-    /// come back at boot, where this machine retires it once the hub names
-    /// it, as after any takeover.
+    /// The hub's hand-over cancels the restores of a space that leaves, so it
+    /// does not come back at boot, where this machine retires it once the hub
+    /// names it.
     async fn hand_over(
         &self,
         daemon: &dyn Daemon,
@@ -412,9 +361,6 @@ impl Agents {
             .await
     }
 
-    /// Tell the user, and the agents that ran as the stop began in spaces
-    /// that stay here, what it saved, where the spaces `handed` over went,
-    /// and how the work that stays here continues.
     async fn tell_stop(
         &self,
         daemon: &dyn Daemon,
@@ -445,9 +391,6 @@ impl Agents {
         }
     }
 
-    /// The work stopped in the `stopped_spaces` before `shutdown`, and what
-    /// the user does to continue that of the spaces that `handed` does not
-    /// say went elsewhere, if it waits for them; none without any.
     async fn stopped_report(
         &self,
         shutdown: Shutdown,
@@ -478,8 +421,6 @@ impl Agents {
         })
     }
 
-    /// Those of the `stopped` spaces whose saved work only `shoal resume`
-    /// continues; one whose saved work is unreadable counts.
     pub async fn awaiting_restore<'a>(&self, stopped: &'a [Space]) -> Vec<&'a Space> {
         let queued = self
             .queued_stopped_restores()
@@ -514,10 +455,8 @@ impl Agents {
     }
 }
 
-/// Whether `saved`, what the space saved, holds work only `shoal resume`
-/// continues: a command, or an agent or last session whose restore is
-/// neither `queued` nor `requested`. A done space's requests wait for
-/// `shoal resume` to name it, so its caller requests none.
+/// A done space's requests wait for `shoal resume` to name it, so its caller
+/// requests none.
 pub fn waits_for_resume(
     saved: &Saved,
     requested: &HashSet<ExecutionId>,
@@ -528,11 +467,7 @@ pub fn waits_for_resume(
             .any(|agent| !requested.contains(&agent.id) && !queued.contains(&agent.id))
 }
 
-/// What a stop before `shutdown` does with the spaces `busy` that have
-/// something to do: once the user walked away or paused the machine, or
-/// before it sleeps, it hands them over, but for those the hub's record
-/// says an earlier hand-over sent. As the machine shuts down, it names them
-/// to the hub.
+/// Leaves out the spaces the hub's record says an earlier hand-over sent.
 fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>) -> Leave {
     match shutdown.leaving() {
         Some(leaving) => Leave::HandOver(Handing(busy), leaving),
@@ -540,30 +475,22 @@ fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>) -> Leave {
     }
 }
 
-/// A stop before `shutdown`, as its news tells it.
 struct Stopping<'a> {
     shutdown: Shutdown,
-    /// Read as the stop began.
     alerting: Alerting,
     stopped: &'a [Space],
 }
 
-/// What a stop does once the work it stopped is saved.
 enum Leave {
-    /// Hand these spaces over, as the machine leaves this way.
     HandOver(Handing, Leaving),
-    /// Tell the hub the machine shuts down, naming the spaces that had
-    /// something to do before the stop.
     ShutDown { busy: HashSet<SpaceId> },
 }
 
 impl Leave {
-    /// Whether it hands `space` over.
     fn hands_over(&self, space: &Space) -> bool {
         matches!(self, Self::HandOver(handing, _) if handing.takes(space))
     }
 
-    /// The spaces it hands over.
     fn handed_ids(&self) -> Vec<SpaceId> {
         match self {
             Self::HandOver(Handing(spaces), _) => spaces.iter().cloned().collect(),
@@ -572,22 +499,18 @@ impl Leave {
     }
 }
 
-/// How long the hand-over after a stop before a shutdown may send.
 #[derive(Clone, Copy, Debug)]
 pub enum HandoverWindow {
-    /// What a window that began with the stop leaves, as logind's delay
-    /// limit does, but a moment for the user's notification.
+    /// As logind's delay limit does, but a moment for the user's notification.
     Shared(Duration),
-    /// This long once the stop ended, which the service manager's stop
-    /// timeout leaves it besides the daemon's own drain.
+    /// The service manager's stop timeout leaves it besides the daemon's own
+    /// drain.
     Own(Duration),
-    /// Until this moment, by which the platform sleeps.
+    /// By then the platform sleeps.
     Until(Instant),
 }
 
 impl HandoverWindow {
-    /// The latest a hand-over that starts now, once the stop that
-    /// `started` ended, may send.
     fn deadline(self, started: Instant) -> Instant {
         match self {
             Self::Shared(window) => started + window.saturating_sub(HANDOVER_MARGIN),
@@ -596,10 +519,8 @@ impl HandoverWindow {
         }
     }
 
-    /// The latest the stop that `started` waits for the waiting commands it
-    /// ended to be kept: at most [`KEEPING_LIMIT`], and within a window
-    /// that counts from the stop, half what it leaves the hand-over, so the
-    /// rest sends it.
+    /// Within a window that counts from the stop, it takes at most half what the
+    /// stop leaves the hand-over, so the rest sends it.
     fn keeping_deadline(self, started: Instant) -> Instant {
         let limit = started + KEEPING_LIMIT;
         match self {
@@ -612,15 +533,11 @@ impl HandoverWindow {
     }
 }
 
-/// What a stop before a shutdown keeps of its window after a hand-over.
 const HANDOVER_MARGIN: Duration = Duration::from_secs(1);
 
-/// How long a stop waits for the waiting commands it ended to be kept,
-/// which takes a message to each wrapper and its answer.
+/// Takes a message to each wrapper and its answer.
 const KEEPING_LIMIT: Duration = Duration::from_secs(5);
 
-/// Wait until each command of `ending` was kept for `shoal resume` or hung
-/// up, at most until `deadline`.
 async fn kept(ending: Vec<Ending>, deadline: Instant) {
     if tokio::time::timeout_at(deadline, join_all(ending))
         .await
@@ -630,8 +547,6 @@ async fn kept(ending: Vec<Ending>, deadline: Instant) {
     }
 }
 
-/// Those of the `stopped` spaces that stay here, which `handed` does not
-/// say this machine left to the hub.
 fn staying(stopped: &[Space], handed: &[(Space, Handed)]) -> Vec<Space> {
     let went = went(handed);
     (stopped.iter())
@@ -640,7 +555,6 @@ fn staying(stopped: &[Space], handed: &[(Space, Handed)]) -> Vec<Space> {
         .collect()
 }
 
-/// The spaces `handed` says this machine left to the hub.
 fn went(handed: &[(Space, Handed)]) -> HashSet<SpaceId> {
     (handed.iter())
         .filter(|(_, handed)| handed.left())
@@ -648,7 +562,6 @@ fn went(handed: &[(Space, Handed)]) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// Where each space `handed` over went, or why it stays here.
 fn handovers(handed: &[(Space, Handed)]) -> String {
     let each = handed.iter().map(|(space, handed)| {
         let (name, number) = (&space.name, space.number);
@@ -664,7 +577,6 @@ fn handovers(handed: &[(Space, Handed)]) -> String {
     each.collect::<Vec<_>>().join("; ")
 }
 
-/// Where `destination` sends a space handed over.
 fn went_to(destination: &Destination) -> String {
     match destination {
         Destination::Machine(decision) => format!("machine {}", decision.name),
@@ -674,7 +586,6 @@ fn went_to(destination: &Destination) -> String {
     }
 }
 
-/// What continues the work of the `waiting` spaces; none without any.
 /// `shoal resume --all` skips done spaces, so they are named.
 pub fn resume_commands(waiting: &[&Space]) -> Option<String> {
     let (done, open): (Vec<&Space>, Vec<&Space>) = waiting.iter().partition(|space| space.done());

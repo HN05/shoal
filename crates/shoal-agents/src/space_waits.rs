@@ -1,5 +1,3 @@
-//! What a space waits on, whose arrival restores its asleep agent, as
-//! [Idle sleep](../../../docs/design/agent-lifecycle.md#idle-sleep) names it.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -12,13 +10,8 @@ use crate::daemon::{Daemon, Records};
 use crate::handed_runs;
 
 impl Agents {
-    /// Whether the space `id` waits on something that restores its asleep
-    /// agent: a `shoal sleep` timer, a turn retry, a `shoal run` command
-    /// that outlived the agent's stop, an open PR or unfinished CI run it
-    /// watches, a thread it opened that waits for its holder, a request that
-    /// waits for a decision, or a space below it on any machine whose agent
-    /// can still report on its own. Below it on another machine, a space
-    /// whose items' activity reaches its agent counts too.
+    /// Of a space on another machine below it, activity on its items that
+    /// reaches the agent counts too.
     pub async fn space_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         if self.wake_timer_set(id) || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
@@ -43,16 +36,11 @@ impl Agents {
     }
 }
 
-/// What reads the spaces below a space here: those of this machine below
-/// it through spaces on other machines, and the spaces whose agent can
-/// still report on its own.
 struct Below<'a> {
     reached: &'a [SpaceId],
     working: &'a HashSet<SpaceId>,
 }
 
-/// Whether what the store records keeps the space `id` waiting, the spaces
-/// `own` having agents of their own.
 fn recorded_waits(
     db: &Read<'_>,
     records: &dyn Records,
@@ -67,8 +55,6 @@ fn recorded_waits(
         || records.approvals().waits_for_decision(db, id)?)
 }
 
-/// Whether a space of this machine below the space `id`, directly or
-/// through spaces on other machines, has one of the `below` working agents.
 fn works_below(db: &Read<'_>, id: &SpaceId, below: Below<'_>) -> Result<bool> {
     for root in std::iter::once(id).chain(below.reached) {
         let subtree = shoal_store::tree::subtree(db.state(), root);
