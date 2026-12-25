@@ -17,6 +17,7 @@ fn ran(seconds: u64) -> StoredRun {
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     }
 }
 

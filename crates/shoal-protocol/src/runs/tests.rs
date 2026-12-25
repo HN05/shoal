@@ -89,3 +89,30 @@ fn a_held_token_shows_the_fifo_read_and_an_idle_one_ignored() {
     assert_eq!(tokens(1, 1).fifo_use(), Ignored);
     assert_eq!(tokens(0, 0).fifo_use(), Unknown);
 }
+
+#[test]
+fn each_rerun_after_a_stop_names_its_request_s_first_run() {
+    let run = |id: &str| Some(ExecutionId::from(id));
+    let second = AdmitAs::New.rerun_after(run("e1"));
+    let third = second.rerun_after(run("e2"));
+    assert_eq!(
+        third,
+        AdmitAs::AfterStop {
+            stopped: run("e2"),
+            first_run: run("e1"),
+        }
+    );
+    assert_eq!(third.rerun_after(run("e3")).first_run(), run("e1").as_ref());
+    let reconnected = AdmitAs::Running {
+        execution: "e4".into(),
+        jobs_at_start: None,
+        so_far: None,
+        first_run: run("e1"),
+    };
+    assert_eq!(
+        reconnected.rerun_after(run("e4")).first_run(),
+        run("e1").as_ref()
+    );
+    let unknown = AdmitAs::New.rerun_after(None);
+    assert_eq!(unknown.first_run(), None);
+}

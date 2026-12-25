@@ -21,6 +21,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 900,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": true
@@ -39,6 +40,7 @@
         "oom_killed": true,
         "pauses": [],
         "peak_memory": 100,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": false
@@ -69,6 +71,7 @@
           45
         ],
         "peak_memory": 1500,
+        "request": null,
         "shortfall": null,
         "stop": "other",
         "whole": false
@@ -90,6 +93,7 @@
           45
         ],
         "peak_memory": 1500,
+        "request": null,
         "shortfall": null,
         "stop": "long_pause",
         "whole": false
@@ -111,6 +115,7 @@
           45
         ],
         "peak_memory": 1500,
+        "request": null,
         "shortfall": null,
         "stop": "displaced",
         "whole": false
@@ -132,6 +137,7 @@
           45
         ],
         "peak_memory": 1500,
+        "request": null,
         "shortfall": null,
         "stop": "protection",
         "whole": false
@@ -153,6 +159,7 @@
           45
         ],
         "peak_memory": 1500,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": true
@@ -171,6 +178,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": true
@@ -209,6 +217,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": true
@@ -250,6 +259,7 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
+        "request": null,
         "shortfall": 600,
         "stop": null,
         "whole": true
@@ -290,6 +300,35 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 300,
+        "request": null,
+        "shortfall": null,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": {
+      "named": "rerun"
+    },
+    "kind": "command",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "after_stop": true,
+        "curve": {
+          "programs": [],
+          "step_seconds": 0,
+          "steps": []
+        },
+        "duration": 30,
+        "ended_at": 2,
+        "estimate": 1000,
+        "failed": false,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 1200,
+        "request": "first",
         "shortfall": null,
         "stop": null,
         "whole": true

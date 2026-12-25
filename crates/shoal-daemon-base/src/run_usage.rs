@@ -11,7 +11,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_curves::Curve;
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
 use shoal_protocol::runs::{CommandKey, CommandStop};
@@ -35,7 +35,7 @@ mod lower_bounds;
 pub mod recorded;
 pub use calibration::{COVERED, overrun_bound};
 use calibration::{Measure, OBSERVED_RUNS, Observation, Ran};
-pub use curves::{Predicted, earlier_curves, earlier_shortfalls, predicted};
+pub use curves::{Predicted, earlier_curves, predicted, predictions_miss_by};
 pub use estimates::{expected_command_memory, expected_memory};
 pub use history::RunHistory;
 pub use interruptions::{Interruptions, interruptions};
@@ -137,6 +137,7 @@ struct StoredRun {
     after_stop: bool,
     failed: bool,
     shortfall: Option<u64>,
+    request: Option<ExecutionId>,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -285,6 +286,10 @@ pub struct RunUsage {
     /// The most bytes it used beyond what its prediction said it needed,
     /// none where nothing predicted it.
     pub shortfall: Option<u64>,
+    /// The request it ran for, by the execution of the request's first run,
+    /// which the runs its wrapper reran after a stop share; none where
+    /// nothing said, as for a run kept before Shoal kept that.
+    pub request: Option<ExecutionId>,
 }
 
 /// What Shoal stopped a run for.
@@ -346,6 +351,7 @@ impl RunUsage {
             after_stop: self.after_stop,
             failed: self.failed,
             shortfall: self.shortfall,
+            request: self.request.clone(),
         }
     }
 
@@ -370,6 +376,7 @@ impl RunUsage {
             after_stop: stored.after_stop,
             failed: stored.failed,
             shortfall: stored.shortfall,
+            request: stored.request.clone(),
         }
     }
 }

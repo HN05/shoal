@@ -219,6 +219,8 @@ pub struct Admitted {
     /// The most bytes it used beyond what its prediction said it needed,
     /// none where nothing predicted it.
     pub shortfall: Option<u64>,
+    /// Its execution, where it is a `shoal run` command's that said so.
+    pub execution: Option<ExecutionId>,
 }
 
 impl Admitted {
@@ -300,6 +302,10 @@ impl OneShot {
             },
             after_stop: self.after_stop,
             shortfall: self.forecast.as_ref().and_then(Forecast::shortfall),
+            execution: match &self.processes {
+                Some(RunProcesses::Execution(execution)) => Some(execution.clone()),
+                Some(RunProcesses::Group(_)) | None => None,
+            },
         }
     }
 

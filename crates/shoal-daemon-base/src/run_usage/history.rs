@@ -1,10 +1,11 @@
 use shoal_curves::{Curve, Forecast};
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::runs::Estimate;
 
 use super::{
     RunKey, RunUsage, active,
     calibration::{Measure, Ran},
-    curves::{central_curves, latest_shortfalls},
+    curves::{Shortfall, central_curves, missed_by},
     estimates::{self, Observed, Runs, Scope},
 };
 
@@ -13,8 +14,8 @@ use super::{
 /// are those the same runs in the store give.
 #[derive(Debug, Clone, Default)]
 pub struct RunHistory {
-    /// The runs that tell an estimate something.
-    observed: Vec<(RunKey, Ran)>,
+    /// The runs that tell an estimate something, each with its request.
+    observed: Vec<(RunKey, Ran, Option<ExecutionId>)>,
     /// Every run, as a forecast reads it.
     followed: Vec<(RunKey, Followed)>,
 }
@@ -26,7 +27,7 @@ struct Followed {
     /// against its curve.
     matches: bool,
     curve: Curve,
-    shortfall: Option<u64>,
+    shortfall: Shortfall,
 }
 
 impl RunHistory {
@@ -43,12 +44,12 @@ impl RunHistory {
             jobs: run.curve.most_jobs(),
         };
         if Measure::Memory.observe(ran).is_some() {
-            self.observed.push((key.clone(), ran));
+            self.observed.push((key.clone(), ran, run.request.clone()));
         }
         let followed = Followed {
             matches: run.whole && !run.oom_killed,
             curve: run.curve.clone(),
-            shortfall: run.shortfall,
+            shortfall: Shortfall::new(run.shortfall, run.request.clone()),
         };
         self.followed.push((key.clone(), followed));
     }
@@ -62,10 +63,7 @@ impl RunHistory {
                 .map(|(_, followed)| followed)
         };
         let curves = central_curves(of_key().map(|run| (run.matches, &run.curve)));
-        Forecast::new(
-            &curves,
-            latest_shortfalls(of_key().map(|run| run.shortfall)),
-        )
+        Forecast::new(&curves, missed_by(of_key().map(|run| &run.shortfall)))
     }
 
     /// The curves of the latest runs of `key` that ran whole, as many as a
@@ -91,21 +89,23 @@ impl RunHistory {
         self.followed.len()
     }
 
-    /// What a run of `key` is expected to use, none while it is unknown.
-    pub fn expected(&self, key: &RunKey) -> Option<Estimate> {
-        estimates::estimate(self, key)
+    /// What a run of `key` is expected to use, none while it is unknown,
+    /// where it reruns the request `rerun_of` after a stop.
+    pub fn expected(&self, key: &RunKey, rerun_of: Option<&ExecutionId>) -> Option<Estimate> {
+        estimates::estimate(self, key, rerun_of)
     }
 }
 
 impl Runs for RunHistory {
     fn observed(&self, scope: Scope<'_>, measure: Measure) -> Vec<Observed> {
         (self.observed.iter())
-            .filter(|(key, _)| scope.holds(key))
-            .filter_map(|(key, ran)| {
+            .filter(|(key, ..)| scope.holds(key))
+            .filter_map(|(key, ran, request)| {
                 Some(Observed {
                     key: (key.kind().as_str().to_owned(), key.stored().text()),
                     observation: measure.observe(*ran)?,
                     jobs: ran.jobs,
+                    request: request.clone(),
                 })
             })
             .collect()

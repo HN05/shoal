@@ -1,8 +1,13 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use shoal_curves::{Curve, Forecast};
 use shoal_daemon_base::run_usage::{RunHistory, RunStop, RunUsage};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{
+    execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
+};
 use shoal_protocol::{
     runs::{Estimate, EstimateSource, ExpectedDuration},
     time::UnixTime,
@@ -16,6 +21,14 @@ use super::{Arrival, Estimates};
 pub(super) struct Estimator {
     estimates: Estimates,
     history: HashMap<RepositoryId, RunHistory>,
+    /// The arrivals that ran, whose runs from now on rerun them.
+    ran: HashSet<QueueEntryId>,
+}
+
+/// The request each run of `arrival` belongs to: a stopped arrival runs
+/// again from its start as the same request.
+fn request(arrival: &Arrival) -> ExecutionId {
+    ExecutionId::from(arrival.id.to_string())
 }
 
 /// What the queue recorded `arrival`'s wait at, none while its estimate
@@ -52,7 +65,11 @@ pub(super) enum Ended {
 
 impl Estimator {
     pub(super) fn new(estimates: Estimates, history: HashMap<RepositoryId, RunHistory>) -> Self {
-        Self { estimates, history }
+        Self {
+            estimates,
+            history,
+            ran: HashSet::new(),
+        }
     }
 
     /// What admission counts `arrival` at as it joins the queue, none
@@ -82,7 +99,11 @@ impl Estimator {
     /// for work without runs of a key and while its estimate is unknown.
     fn calibrated(&self, arrival: &Arrival) -> Option<Estimate> {
         let run = arrival.run.as_ref()?;
-        self.history.get(&run.repository)?.expected(&run.key)
+        let request = request(arrival);
+        let rerun_of = self.ran.contains(&arrival.id).then_some(&request);
+        self.history
+            .get(&run.repository)?
+            .expected(&run.key, rerun_of)
     }
 
     /// A forecast of `arrival`'s run, as the daemon makes one as the run
@@ -139,7 +160,9 @@ impl Estimator {
                 Ended::Whole { shortfall, .. } | Ended::Protection { shortfall, .. } => shortfall,
                 Ended::OomKilled { .. } => None,
             },
+            request: Some(request(arrival)),
         };
+        self.ran.insert(arrival.id.clone());
         (self.history.entry(run.repository.clone()))
             .or_default()
             .record(&run.key, &usage);

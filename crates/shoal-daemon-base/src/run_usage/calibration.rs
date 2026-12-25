@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::runs::{Estimate, EstimateSource, ExpectedDuration, Margin};
 
 /// How many of a key's latest whole runs its central prediction reads.
@@ -7,10 +10,6 @@ pub(super) const CENTRAL_RUNS: usize = 20;
 /// more, are kept for its prediction errors, each predicted from the runs
 /// before it.
 pub(super) const OBSERVED_RUNS: usize = 40;
-
-/// How many prediction errors a key needs before its margin reads its own
-/// rather than its family's or its repository's.
-pub(super) const ENOUGH_ERRORS: usize = 10;
 
 /// The share of a key's prediction errors its margin covers: about one run
 /// in ten overruns its estimate.
@@ -55,60 +54,127 @@ impl Observation {
     }
 }
 
+/// What a run tells, with the request it ran for: none for a run kept
+/// before Shoal kept that, which counts alone.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Sample {
+    pub(super) observation: Observation,
+    pub(super) request: Option<ExecutionId>,
+}
+
+impl From<Observation> for Sample {
+    fn from(observation: Observation) -> Self {
+        Self {
+            observation,
+            request: None,
+        }
+    }
+}
+
 /// What a key's runs tell, the earliest first.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct History(pub(super) Vec<Observation>);
+pub(super) struct History(pub(super) Vec<Sample>);
 
 impl History {
     /// What the latest [`OBSERVED_RUNS`] of `runs`, the earliest first,
     /// tell, which its errors read whatever else the table keeps.
-    pub(super) fn latest(mut runs: Vec<Observation>) -> Self {
+    pub(super) fn latest(mut runs: Vec<Sample>) -> Self {
         let older = runs.len().saturating_sub(OBSERVED_RUNS);
         runs.drain(..older);
         Self(runs)
     }
 
-    /// What a run of the key is predicted to use before its margin: the
-    /// median of its latest whole runs, raised to the highest peak of the
-    /// runs since the latest that needed more than they reached. None
-    /// before either.
-    pub(super) fn central(&self) -> Option<f64> {
-        let floor = self.floor();
-        match (median_of_latest(&self.0), floor) {
-            (Some(median), Some(floor)) => Some(median.max(floor)),
-            (median, floor) => median.or(floor),
+    /// What `observations`, the earliest first, tell, each of its own
+    /// request.
+    pub(super) fn of(observations: impl IntoIterator<Item = Observation>) -> Self {
+        Self(observations.into_iter().map(Sample::from).collect())
+    }
+
+    fn observations(&self) -> Vec<Observation> {
+        self.0.iter().map(|sample| sample.observation).collect()
+    }
+
+    /// What a run is predicted to use before its margin, where it reruns
+    /// the request whose first run was `rerun_of`, if any: the median of
+    /// the key's latest whole runs, else the highest peak of its runs that
+    /// needed more, raised to its [floor](Self::floor). None before any of
+    /// these.
+    pub(super) fn central(&self, rerun_of: Option<&ExecutionId>) -> Option<f64> {
+        let central = median_of_latest(&self.observations()).or_else(|| self.stopped_peak());
+        match (central, self.floor(rerun_of)) {
+            (Some(central), Some(floor)) => Some(central.max(floor)),
+            (central, floor) => central.or(floor),
         }
     }
 
-    /// The highest peak of the runs since the latest whole one that needed
-    /// more than they reached: a stopped run's lower bound, which holds
-    /// until a whole run says what the key needs.
-    pub(super) fn floor(&self) -> Option<f64> {
-        (self.0.iter().rev())
-            .map_while(|run| match run {
-                Observation::AtLeast(peak) => Some(*peak as f64),
-                Observation::Exact(_) => None,
-            })
+    /// What a run that reruns the request whose first run was `rerun_of`,
+    /// if any, needs at least: the highest peak of the runs since the key's
+    /// latest whole run that needed more than they reached, a lower bound
+    /// that holds until a whole run says what the key needs. A stop raises
+    /// only its own request's reruns, so one request's peak sets no floor
+    /// for its whole key; a stop whose request is unknown raises every run.
+    pub(super) fn floor(&self, rerun_of: Option<&ExecutionId>) -> Option<f64> {
+        (self.stops())
+            .filter(|(_, request)| raises(*request, rerun_of))
+            .map(|(peak, _)| peak)
             .reduce(f64::max)
     }
 
-    /// How far each run missed the median of the whole runs before it, as
-    /// `measure` [misses](Measure::miss). A run that needed more than it
-    /// reached counts only where it reached past the prediction, since it
-    /// says nothing of how far below it the run would have ended.
-    pub(super) fn errors(&self, measure: Measure) -> Vec<f64> {
-        (self.0.iter().enumerate())
-            .filter_map(|(index, run)| {
-                let predicted = median_of_latest(&self.0[..index])?;
-                let reached = match *run {
-                    Observation::Exact(reached) => reached as f64,
-                    Observation::AtLeast(reached) if reached as f64 > predicted => reached as f64,
-                    Observation::AtLeast(_) => return None,
-                };
-                measure.miss(reached, predicted)
-            })
-            .collect()
+    /// The highest peak of the runs since the latest whole one that needed
+    /// more than they reached, whichever requests they ran for.
+    pub(super) fn stopped_peak(&self) -> Option<f64> {
+        self.stops().map(|(peak, _)| peak).reduce(f64::max)
     }
+
+    /// The peaks of the runs since the latest whole one, all of which
+    /// needed more than they reached, with the requests they ran for.
+    fn stops(&self) -> impl Iterator<Item = (f64, Option<&ExecutionId>)> {
+        (self.0.iter().rev()).map_while(|sample| match sample.observation {
+            Observation::AtLeast(peak) => Some((peak as f64, sample.request.as_ref())),
+            Observation::Exact(_) => None,
+        })
+    }
+
+    /// How far each request missed the median of the whole runs before its
+    /// runs, as `measure` [misses](Measure::miss), each request once. A
+    /// run that needed more than it reached counts only where it reached
+    /// past the prediction, since it says nothing of how far below it the
+    /// run would have ended.
+    pub(super) fn errors(&self, measure: Measure) -> Vec<f64> {
+        let observations = self.observations();
+        let misses = (self.0.iter().enumerate()).filter_map(|(index, sample)| {
+            let predicted = median_of_latest(&observations[..index])?;
+            let reached = match sample.observation {
+                Observation::Exact(reached) => reached as f64,
+                Observation::AtLeast(reached) if reached as f64 > predicted => reached as f64,
+                Observation::AtLeast(_) => return None,
+            };
+            Some((sample.request.as_ref(), measure.miss(reached, predicted)?))
+        });
+        once_per_request(misses)
+    }
+}
+
+/// Of `misses`, each with the request its run ran for, each request's
+/// largest in the place of its first, and each miss without a request
+/// alone. The runs a request
+/// reruns after a stop repeat its work, so their misses tell of it once.
+pub(super) fn once_per_request<'a>(
+    misses: impl IntoIterator<Item = (Option<&'a ExecutionId>, f64)>,
+) -> Vec<f64> {
+    let mut kept = Vec::new();
+    let mut places: BTreeMap<&ExecutionId, usize> = BTreeMap::new();
+    for (request, miss) in misses {
+        match request.map(|request| (request, places.get(request))) {
+            Some((_, Some(&place))) => kept[place] = f64::max(kept[place], miss),
+            Some((request, None)) => {
+                places.insert(request, kept.len());
+                kept.push(miss);
+            }
+            None => kept.push(miss),
+        }
+    }
+    kept
 }
 
 /// The median of the latest [`CENTRAL_RUNS`] whole runs of `runs`, none
@@ -246,11 +312,34 @@ pub fn overrun_bound(errors: Vec<f64>) -> Option<f64> {
     (!errors.is_empty()).then(|| quantile(errors, COVERED))
 }
 
+/// Whether a stop of `request` raises a run that reruns the request whose
+/// first run was `rerun_of`, if any: a stop of a known request raises only
+/// its own reruns.
+pub(super) fn raises(request: Option<&ExecutionId>, rerun_of: Option<&ExecutionId>) -> bool {
+    request.is_none_or(|request| rerun_of == Some(request))
+}
+
+/// The fewest errors whose `share` [`quantile`] no longer reads the
+/// largest of them, which fewer must take from more runs than their own:
+/// below it, one request that missed by far more than the rest sets the
+/// margin alone.
+pub(super) fn enough_errors(share: f64) -> usize {
+    (2..usize::MAX)
+        .find(|&count| rank(share, count) <= (count - 2) as f64)
+        .unwrap_or(usize::MAX)
+}
+
+/// Where among `count` sorted values the `share` [`quantile`] falls, from
+/// the first at 0.
+fn rank(share: f64, count: usize) -> f64 {
+    share * (count - 1) as f64
+}
+
 /// The value that the `share` of `values`, at least one, reach no higher
 /// than, interpolated between the two nearest.
 pub(super) fn quantile(mut values: Vec<f64>, share: f64) -> f64 {
     values.sort_by(f64::total_cmp);
-    let rank = share * (values.len() - 1) as f64;
+    let rank = rank(share, values.len());
     let below = rank.floor() as usize;
     let above = (below + 1).min(values.len() - 1);
     values[below] + (values[above] - values[below]) * (rank - below as f64)

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_curves::{Curve, Matcher, Prediction};
-use shoal_daemon_base::run_usage::{RunKey, earlier_curves, earlier_shortfalls};
+use shoal_daemon_base::run_usage::{RunKey, earlier_curves, predictions_miss_by};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -122,7 +122,7 @@ impl Runner {
             let (state, key) = (self.store.state(), RunKey::ci_job(&job.job));
             Matcher::new(
                 &earlier_curves(&state, &job.repository_id, &key),
-                earlier_shortfalls(&state, &job.repository_id, &key),
+                predictions_miss_by(&state, &job.repository_id, &key),
             )
         });
         let matcher = matcher.as_mut()?;

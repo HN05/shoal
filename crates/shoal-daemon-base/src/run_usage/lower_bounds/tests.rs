@@ -48,6 +48,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     }
 }
 
@@ -131,7 +132,12 @@ fn a_lower_bound_its_own_stops_pass_adds_nothing() {
     record(db, (0..4).map(|at| run(at, 8 * GIB)));
     record(db, [stopped(5, 12 * GIB)]);
 
-    let own = expected_memory(&db.state(), &repository(), &RunKey::ci_job(&job(None)));
+    let own = expected_memory(
+        &db.state(),
+        &repository(),
+        &RunKey::ci_job(&job(None)),
+        None,
+    );
 
     assert_eq!(expected(db, Some(10 * GIB)), own);
     assert_eq!(expected(db, Some(12 * GIB)), own);

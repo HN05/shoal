@@ -117,6 +117,7 @@ impl Admission {
         // `--now` starts the first run alone: a run protection stopped
         // waits for healthy readings however it was started.
         let now = run.now && !matches!(admit_as, AdmitAs::AfterStop { .. });
+        let first_run = admit_as.first_run().cloned();
         let request = Request {
             paths,
             space,
@@ -168,6 +169,7 @@ impl Admission {
             key: run.key.clone(),
             configured: run.configured.clone(),
             shared: Arc::downgrade(&shared),
+            first_run,
         };
         let registered = shared.execution.subscribe();
         let reads = Reads {
@@ -634,6 +636,8 @@ struct Holding {
     key: CommandKey,
     configured: Option<Configured>,
     shared: std::sync::Weak<Shared>,
+    /// The execution of the first run of the request this run reruns.
+    first_run: Option<ExecutionId>,
 }
 
 impl Holding {
@@ -841,6 +845,7 @@ impl Holding {
             execution,
             jobs_at_start: shared.jobs_at_start,
             so_far: Some(shared.recording.so_far()),
+            first_run: self.first_run.clone(),
         };
         let request = CommandAdmission::request(
             &self.paths,

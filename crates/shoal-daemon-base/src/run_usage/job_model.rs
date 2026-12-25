@@ -4,6 +4,7 @@
 //! memory by jobs.
 use std::collections::BTreeMap;
 
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::runs::EstimateSource;
 
 mod floors;
@@ -12,7 +13,10 @@ pub(super) use floors::uncleared_stops;
 
 use super::{
     RunKey,
-    calibration::{CENTRAL_RUNS, ENOUGH_ERRORS, Measure, OBSERVED_RUNS, Observation, quantile},
+    calibration::{
+        CENTRAL_RUNS, Measure, OBSERVED_RUNS, Observation, enough_errors, once_per_request,
+        quantile, raises,
+    },
     estimates::{Observed, Runs, Scope},
 };
 
@@ -75,17 +79,22 @@ impl JobModel {
     }
 }
 
-/// What the runs of `key` in `runs` say it holds at each number of jobs,
-/// none while no number of jobs has [`FITTED_RUNS`] whole runs or no run
-/// of its repository says how far a fit misses.
-pub(super) fn job_model<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<JobModel> {
+/// What the runs of `key` in `runs` say a run holds at each number of
+/// jobs, where it reruns the request whose first run was `rerun_of`, if any; none while no number of jobs has [`FITTED_RUNS`] whole runs or no
+/// run of its repository says how far a fit misses. Its margin reads its
+/// key's errors once they are [enough](enough_errors) for its quantile,
+/// else its repository's.
+pub(super) fn job_model<R: Runs + ?Sized>(
+    runs: &R,
+    key: &RunKey,
+    rerun_of: Option<&ExecutionId>,
+) -> Option<JobModel> {
     let observed = runs.observed(Scope::Key(key), Measure::Memory);
-    // A floor lasts until a whole run clears it, however many runs follow.
-    let floors = Floors::of(observed.iter().map(|run| (run.jobs, run.observation)));
+    let floors = floors_of(&observed, rerun_of);
     let own = at_jobs(latest(observed));
     let fit = Fit::of(&own)?;
     let (errors, source) = match errors(&own) {
-        own if own.len() >= ENOUGH_ERRORS => (own, EstimateSource::Own),
+        own if own.len() >= enough_errors(COVERED_PER_JOB) => (own, EstimateSource::Own),
         _ => (repository_errors(runs), EstimateSource::Repository),
     };
     let margin = (!errors.is_empty()).then(|| quantile(errors, COVERED_PER_JOB).max(0.0))?;
@@ -99,11 +108,25 @@ pub(super) fn job_model<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<JobM
     })
 }
 
-/// A run that recorded the jobs it ran, and what it tells.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The floors `observed` leave a run that reruns the request whose first
+/// run was `rerun_of`, if any: those of the stops that [raise](raises) it.
+/// A floor lasts until a whole run of any request clears it, however many
+/// runs follow.
+fn floors_of(observed: &[Observed], rerun_of: Option<&ExecutionId>) -> Floors {
+    let raising = |run: &&Observed| match run.observation {
+        Observation::AtLeast(_) => raises(run.request.as_ref(), rerun_of),
+        Observation::Exact(_) => true,
+    };
+    Floors::of((observed.iter().filter(raising)).map(|run| (run.jobs, run.observation)))
+}
+
+/// A run that recorded the jobs it ran, what it tells and the request it
+/// ran for, where its record says.
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct AtJobs {
     pub(super) jobs: u32,
     pub(super) observation: Observation,
+    pub(super) request: Option<ExecutionId>,
 }
 
 /// The latest [`OBSERVED_RUNS`] of `observed`, the earliest first.
@@ -119,6 +142,7 @@ fn at_jobs(observed: Vec<Observed>) -> Vec<AtJobs> {
             Some(AtJobs {
                 jobs: run.jobs?.max(1),
                 observation: run.observation,
+                request: run.request,
             })
         })
         .collect()
@@ -193,23 +217,26 @@ fn median_slope(whole: &[(u32, f64)]) -> f64 {
     }
 }
 
-/// How far each run missed, per job, the fit of the runs before it. A run
+/// How far each request missed, per job, the fit of the runs before its
+/// runs, each request once, as [`once_per_request`] counts them. A run
 /// past the most jobs that fit read is priced at its key's job cost
 /// instead, and tells the fit nothing. A run that needed more than it
 /// reached counts only where it reached past the fit.
 pub(super) fn errors(runs: &[AtJobs]) -> Vec<f64> {
-    (runs.iter().enumerate())
-        .filter_map(|(at, run)| {
-            let fit = Fit::of(&runs[..at]).filter(|fit| run.jobs <= fit.jobs)?;
-            let predicted = fit.at(run.jobs);
-            let reached = match run.observation {
-                Observation::Exact(reached) => reached as f64,
-                Observation::AtLeast(reached) if reached as f64 > predicted => reached as f64,
-                Observation::AtLeast(_) => return None,
-            };
-            Some((reached - predicted) / f64::from(run.jobs))
-        })
-        .collect()
+    let misses = (runs.iter().enumerate()).filter_map(|(at, run)| {
+        let fit = Fit::of(&runs[..at]).filter(|fit| run.jobs <= fit.jobs)?;
+        let predicted = fit.at(run.jobs);
+        let reached = match run.observation {
+            Observation::Exact(reached) => reached as f64,
+            Observation::AtLeast(reached) if reached as f64 > predicted => reached as f64,
+            Observation::AtLeast(_) => return None,
+        };
+        Some((
+            run.request.as_ref(),
+            (reached - predicted) / f64::from(run.jobs),
+        ))
+    });
+    once_per_request(misses)
 }
 
 /// The errors of every key of the repository, each against its own runs.

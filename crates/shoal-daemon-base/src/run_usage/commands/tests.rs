@@ -45,13 +45,14 @@ fn record(db: &shoal_store::Write<'_>, command: &CommandKey, ended_at: i64, peak
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     };
     let key = RunKey::Command(command.clone());
     record_run(db, &repository(), &key, &run);
 }
 
 fn estimate(db: &shoal_store::Write<'_>, command: &CommandKey) -> Option<Estimate> {
-    expected_command_memory(&db.state(), &repository(), command)
+    expected_command_memory(&db.state(), &repository(), command, None)
 }
 
 /// The central prediction of `command` and whose runs made it.

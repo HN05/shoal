@@ -223,6 +223,7 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
         execution,
         jobs_at_start,
         so_far: Some(so_far),
+        first_run: None,
     } = admit_as
     else {
         panic!("admitted again as {admit_as:?}");
@@ -273,6 +274,7 @@ async fn a_command_waits_again_when_the_daemon_hangs_up_on_its_wait() -> Result<
     let listener = UnixListener::bind(&paths.socket)?;
     let after_stop = AdmitAs::AfterStop {
         stopped: Some("stopped".into()),
+        first_run: Some("first".into()),
     };
     let wrapper = waiting_wrapper(paths, test_run(), after_stop.clone());
     // A daemon that restarts while the command waits.

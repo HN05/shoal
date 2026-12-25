@@ -65,6 +65,9 @@
       ],
       "type": "object"
     },
+    "ExecutionId": {
+      "type": "string"
+    },
     "FifoUse": {
       "oneOf": [
         {
@@ -187,6 +190,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "shortfall": {
           "format": "uint64",
           "minimum": 0,
@@ -221,7 +234,8 @@
         "curve",
         "after_stop",
         "failed",
-        "shortfall"
+        "shortfall",
+        "request"
       ],
       "type": "object"
     },

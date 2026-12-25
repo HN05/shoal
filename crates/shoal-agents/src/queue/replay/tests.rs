@@ -256,6 +256,30 @@ fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
     assert_eq!(report.finished, 2);
 }
 
+/// A stop raises the estimate of the stopped arrival's rerun, as the
+/// daemon raises a request's reruns, and no other arrival's.
+#[test]
+fn a_replayed_stop_raises_only_its_own_arrival_s_reruns() {
+    let recorded = overrunning_job();
+    let mut estimator = estimator::Estimator::new(Estimates::Calibrated, recorded.history);
+    let stopped = job("rust", 60, 14);
+    let later = Arrival {
+        id: "rust later".to_owned().into(),
+        ..job("rust", 120, 4)
+    };
+    let ended = estimator::Ended::Protection {
+        held: 12 * GIB,
+        shortfall: None,
+    };
+    let at = UnixTime::from_seconds(600);
+    estimator.ended(&stopped, Some(4 * GIB), (at, minutes(9)), ended);
+
+    let rerun = estimator.estimate(&stopped).unwrap().memory;
+    assert!(rerun >= 12 * GIB, "{rerun}");
+    let other = estimator.estimate(&later).unwrap().memory;
+    assert!(other < 12 * GIB, "{other}");
+}
+
 /// A curve read every [`shoal_curves::READ_STEP`] for 20 minutes: 8 GiB
 /// over its first 2, then 1 GiB, at a core throughout.
 fn past_its_peak() -> shoal_curves::Curve {
@@ -1432,6 +1456,7 @@ fn whole(seconds: i64, peak: u64) -> RunUsage {
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     }
 }
 

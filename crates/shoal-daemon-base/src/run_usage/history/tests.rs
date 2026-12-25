@@ -7,7 +7,7 @@ use shoal_protocol::{runs::CommandKey, test_support};
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::run_usage::{RunStop, earlier_curves, earlier_shortfalls, expected_memory, record_run};
+use crate::run_usage::{RunStop, earlier_curves, expected_memory, predictions_miss_by, record_run};
 use crate::time::UnixTime;
 
 const GIB: u64 = 1 << 30;
@@ -88,11 +88,13 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
         after_stop: false,
         failed: false,
         shortfall: gib.is_multiple_of(2).then_some(gib * GIB / 8),
+        request: None,
     }
 }
 
 /// Runs of the first keys of [`keys`], each ending a minute after the one
-/// before, so the store keeps every one.
+/// before, so the store keeps every one, some of them reruns of a few
+/// requests.
 fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
     let ended = prop_oneof![
         6 => Just(Ended::Whole),
@@ -100,14 +102,22 @@ fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
         1 => Just(Ended::OomKilled),
         1 => Just(Ended::Cut),
     ];
-    let generated = (0..7usize, 0..64u64, ended, proptest::option::of(0..64u64));
+    let request = proptest::option::of(0..4u8);
+    let generated = (
+        0..7usize,
+        0..64u64,
+        ended,
+        proptest::option::of(0..64u64),
+        request,
+    );
     proptest::collection::vec(generated, 0..60).prop_map(|runs| {
         (runs.into_iter().enumerate())
-            .map(|(at, (key, gib, ended, estimate))| {
-                (
-                    keys()[key].clone(),
-                    run(at as i64 * 60, gib, ended, estimate),
-                )
+            .map(|(at, (key, gib, ended, estimate, request))| {
+                let run = RunUsage {
+                    request: request.map(|request| format!("request {request}").into()),
+                    ..run(at as i64 * 60, gib, ended, estimate)
+                };
+                (keys()[key].clone(), run)
             })
             .collect()
     })
@@ -137,8 +147,8 @@ proptest! {
         }
 
         for key in keys() {
-            let stored = expected_memory(&db.state(), &repository(), &key);
-            prop_assert_eq!(history.expected(&key), stored, "{:?}", key);
+            let stored = expected_memory(&db.state(), &repository(), &key, None);
+            prop_assert_eq!(history.expected(&key, None), stored, "{:?}", key);
         }
     }
 
@@ -161,7 +171,7 @@ proptest! {
             let state = db.state();
             let stored = Forecast::new(
                 &earlier_curves(&state, &repository(), &key),
-                earlier_shortfalls(&state, &repository(), &key),
+                predictions_miss_by(&state, &repository(), &key),
             );
             prop_assert_eq!(profile(history.forecast(&key)), profile(stored), "{:?}", key);
         }

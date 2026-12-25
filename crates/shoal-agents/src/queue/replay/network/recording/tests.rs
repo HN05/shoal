@@ -74,6 +74,7 @@ fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
             after_stop: false,
             failed: false,
             shortfall: None,
+            request: None,
         },
     }
 }
@@ -187,7 +188,7 @@ fn a_later_recording_knows_only_the_runs_before_the_network_s_first_wait() {
     let repository = RepositoryId::from("late-app");
     let knows_the_job = |recording: &Recording| {
         let history = recording.history.get(&repository);
-        history.is_some_and(|history| history.expected(&ci_job()).is_some())
+        history.is_some_and(|history| history.expected(&ci_job(), None).is_some())
     };
     assert!(knows_the_job(&alone), "{alone:?}");
     let late = &network.machines[1];

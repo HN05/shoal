@@ -173,10 +173,7 @@ pub async fn admit_command(
     let attesting = attesting(&*daemon, attestable, &ran).await;
     // Unacknowledged, the wrapper sends the run again, to a daemon that
     // records it then.
-    if agents
-        .record_command(&admitting, request.command, ran, kept)
-        .await
-    {
+    if agents.record_command(&admitting, request, ran, kept).await {
         link.recorded().await?;
     }
     if let Some(attestable) = attesting {
@@ -204,6 +201,13 @@ fn arrived_place(state: &shoal_store::State, admitting: &Admitting, at: UnixTime
             requested_at: at,
         },
     }
+}
+
+/// The execution of the first run of the request a run admitted as
+/// `admit_as` serves: its own `execution`, unless it reruns one after a
+/// stop.
+fn request_of(admit_as: &AdmitAs, execution: Option<ExecutionId>) -> Option<ExecutionId> {
+    admit_as.first_run().cloned().or(execution)
 }
 
 /// The jobs the tools of a run that `admit_as` admits as running took from
@@ -476,9 +480,11 @@ impl Agents {
         let tools = build_tools_of(settings.as_ref(), request);
         let pauses = configured_to_pause(settings.as_ref(), request);
         let state = self.store.state();
-        let estimate = expected_command_memory(&state, &repository, &request.command);
+        // A rerun after a stop counts its own request's stops, no other's.
+        let rerun_of = request.admit_as.first_run();
+        let estimate = expected_command_memory(&state, &repository, &request.command, rerun_of);
         let key = RunKey::Command(request.command.clone());
-        let jobs = expected_jobs(&state, &repository, &key);
+        let jobs = expected_jobs(&state, &repository, &key, rerun_of);
         let per_job = self.per_job_of(estimate, jobs);
         let cpu_quota = takes_cpu_quota(&tools, jobs);
         let forecast = self.forecast(&state, (&repository, &key));
@@ -600,9 +606,12 @@ impl Agents {
         match &request.admit_as {
             AdmitAs::AfterStop {
                 stopped: Some(stopped),
+                ..
             } => (self.agent_queue).place_of(stopped, &admitting.space, &request.command),
             AdmitAs::Arrived { at } => Some(arrived_place(&self.store.state(), admitting, *at)),
-            AdmitAs::New | AdmitAs::AfterStop { stopped: None } | AdmitAs::Running { .. } => None,
+            AdmitAs::New | AdmitAs::AfterStop { stopped: None, .. } | AdmitAs::Running { .. } => {
+                None
+            }
         }
     }
 
@@ -625,7 +634,7 @@ impl Agents {
     async fn record_command(
         &self,
         admitting: &Admitting,
-        command: CommandKey,
+        request: CommandRequest,
         ran: RunReport,
         kept: Admitted,
     ) -> bool {
@@ -654,7 +663,9 @@ impl Agents {
             after_stop: kept.after_stop,
             failed: end == RunEnd::Finished && !succeeded,
             shortfall: kept.shortfall,
+            request: request_of(&request.admit_as, kept.execution),
         };
+        let command = request.command;
         let event = CommandRanEvent {
             command: command.clone(),
             peak,

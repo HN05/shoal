@@ -31,7 +31,7 @@ fn curve(readings: Vec<Reading>) -> Curve {
 #[test]
 fn a_run_slowed_to_twice_its_earlier_runs_keeps_the_curve_read_as_it_ran() {
     let earlier: Vec<Curve> = (0..3).map(|_| curve(opening_peak(20))).collect();
-    let mut followed = Followed::new(Forecast::new(&earlier, []));
+    let mut followed = Followed::new(Forecast::new(&earlier, None));
 
     for reading in opening_peak(40) {
         followed.record(reading);

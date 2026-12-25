@@ -1,0 +1,2 @@
+-- Each run keeps the request it ran for, which the migration's record edit
+-- leaves unknown for the runs kept before it, so each of those counts alone.

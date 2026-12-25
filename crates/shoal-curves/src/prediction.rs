@@ -44,8 +44,8 @@ pub struct Prediction {
     pub per_unit: u64,
     /// How many earlier runs the prediction read.
     pub neighbours: usize,
-    /// The most bytes its key's latest runs used beyond their predictions,
-    /// none while too few of them were predicted to tell.
+    /// The bytes its key's predictions miss by, none while too few of its
+    /// runs were predicted to tell.
     pub missed_by: Option<u64>,
 }
 
@@ -76,8 +76,7 @@ pub struct Matcher {
     matched: usize,
     /// How many of those held a reading.
     points: usize,
-    /// How far its key's latest runs used more than predicted, as
-    /// [`Prediction::missed_by`] says.
+    /// [`Prediction::missed_by`].
     missed_by: Option<u64>,
     prediction: Option<Prediction>,
     shortfall: Shortfall,
@@ -140,12 +139,11 @@ impl Point {
 
 impl Matcher {
     /// A matcher against the curves of the `earlier` runs of the key, none
-    /// where fewer than [`MIN_EARLIER_RUNS`] hold a reading. The
-    /// `shortfalls` of the key's latest predicted runs set its predictions'
-    /// margin.
+    /// where fewer than [`MIN_EARLIER_RUNS`] hold a reading. Its
+    /// predictions miss by `missed_by`, as [`Prediction::missed_by`] says.
     pub fn new<'a>(
         earlier: impl IntoIterator<Item = &'a Curve>,
-        shortfalls: impl IntoIterator<Item = u64>,
+        missed_by: Option<u64>,
     ) -> Option<Self> {
         let earlier: Vec<Earlier> = (earlier.into_iter())
             .map(|curve| {
@@ -160,7 +158,7 @@ impl Matcher {
             step: Duration::ZERO,
             matched: 0,
             points: 0,
-            missed_by: shortfall::most_of(shortfalls),
+            missed_by,
             prediction: None,
             shortfall: Shortfall::default(),
         })

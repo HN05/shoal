@@ -14,7 +14,7 @@ impl Agents {
         (repository, key): (&RepositoryId, &RunKey),
         estimate: Option<Estimate>,
     ) -> Option<PerJob> {
-        self.per_job_of(estimate, expected_jobs(state, repository, key))
+        self.per_job_of(estimate, expected_jobs(state, repository, key, None))
     }
 
     /// [`Self::per_job`] of a key whose runs show `jobs`.

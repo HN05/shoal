@@ -33,10 +33,10 @@ pub fn expected_job_memory(
 pub(super) fn job_estimate<R: Runs + ?Sized>(runs: &R, job: &QueuedJob) -> Option<Estimate> {
     let key = RunKey::ci_job(job);
     let runs = bounded(runs, &key, job.lower_bound);
-    let estimate = estimates::estimate(&runs, &key);
+    let estimate = estimates::estimate(&runs, &key, None);
     estimate.or_else(|| {
         job.lower_bound?;
-        let floor = key_history(&runs, &key, Measure::Memory).floor()?;
+        let floor = key_history(&runs, &key, Measure::Memory).floor(None)?;
         Some(at_bound(floor as u64))
     })
 }
@@ -63,7 +63,7 @@ pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJ
         key: &key,
         ran: job.lower_bound.map(|bound| stopped_run(bound, None)),
     };
-    jobs_from(state, repository, &key, &runs)
+    jobs_from(state, repository, &key, (&runs, None))
 }
 
 /// What a run of the CI job `job` that ran `jobs` was counted at: the
@@ -130,7 +130,7 @@ pub(super) fn bound_after_stop<R: Runs + ?Sized>(
             ..stopped_run(stop.peak, stop.admitted)
         }),
     };
-    let floor = key_history(&stopped, &key, Measure::Memory).floor()?;
+    let floor = key_history(&stopped, &key, Measure::Memory).floor(None)?;
     Some(floor as u64)
 }
 
@@ -141,7 +141,7 @@ fn bounded<'a, R: Runs + ?Sized>(
     key: &'a RunKey,
     bound: Option<u64>,
 ) -> Latest<'a, R> {
-    let own = key_history(runs, key, Measure::Memory).floor();
+    let own = key_history(runs, key, Measure::Memory).floor(None);
     let raises = |bound: &u64| own.is_none_or(|own| *bound as f64 > own);
     Latest {
         runs,
@@ -183,6 +183,7 @@ impl<R: Runs + ?Sized> Runs for Latest<'_, R> {
             ),
             observation,
             jobs,
+            request: None,
         }));
         observed
     }

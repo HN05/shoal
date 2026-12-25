@@ -1,6 +1,5 @@
 use proptest::prelude::*;
 
-use super::shortfall::ENOUGH_SHORTFALLS;
 use super::*;
 use crate::{Programs, Reading, Recording};
 
@@ -30,7 +29,7 @@ fn so_far(memory: &[u64], steps: usize, concurrency: Option<u32>) -> Curve {
 }
 
 fn matcher(earlier: &[Curve]) -> Matcher {
-    Matcher::new(earlier, []).expect("enough earlier runs")
+    Matcher::new(earlier, None).expect("enough earlier runs")
 }
 
 /// A build that peaks while it compiles, then runs its tests small.
@@ -107,7 +106,7 @@ fn runs_at_other_concurrency_match_by_their_cost_per_unit() {
 #[test]
 fn a_key_with_too_few_runs_with_curves_predicts_nothing() {
     let earlier = [curve(&BUILD, None), curve(&BUILD, None), curve(&[], None)];
-    assert!(Matcher::new(&earlier, []).is_none());
+    assert!(Matcher::new(&earlier, None).is_none());
 }
 
 #[test]
@@ -233,7 +232,7 @@ fn a_final_curve_that_starts_late_is_compared_where_its_steps_fell() {
 #[test]
 fn a_final_curve_whose_sampling_began_late_is_compared_where_its_steps_fell() {
     let earlier = vec![curve(&BUILD, None); 3];
-    let mut forecast = Forecast::new(&earlier, []).unwrap();
+    let mut forecast = Forecast::new(&earlier, None).unwrap();
     for (step, memory) in BUILD.iter().enumerate().take(11) {
         forecast.record(Reading {
             at: Duration::from_secs(5) * u32::try_from(step).unwrap(),
@@ -271,13 +270,13 @@ fn a_forecast_that_joins_a_run_predicts_it_as_one_that_followed_it_from_its_star
     let readings = BUILD.iter().enumerate().take(11);
     let times = readings.map(|(step, memory)| (5 * step as u64, *memory));
     let (before, after): (Vec<_>, Vec<_>) = times.partition(|(at, _)| *at < 30);
-    let mut followed = Forecast::new(&earlier, []).unwrap();
+    let mut followed = Forecast::new(&earlier, None).unwrap();
     let mut so_far = Recording::new(crate::READ_STEP);
     for (at, memory) in &before {
         followed.record(reading(*at, *memory));
         so_far.record(reading(*at, *memory));
     }
-    let mut joined = Forecast::new(&earlier, []).unwrap().joined(so_far);
+    let mut joined = Forecast::new(&earlier, None).unwrap().joined(so_far);
     assert_eq!(joined.prediction(), followed.prediction());
     // It joined at the latest reading, 25 seconds into the run.
     for (at, memory) in &after {
@@ -295,21 +294,19 @@ fn a_forecast_that_joins_a_run_predicts_it_as_one_that_followed_it_from_its_star
 }
 
 #[test]
-fn a_prediction_adds_the_largest_shortfall_of_enough_predicted_runs() {
+fn a_prediction_adds_what_its_key_s_predictions_miss_by() {
     let earlier = vec![curve(&BUILD, None); 3];
-    let shortfalls = (1..=ENOUGH_SHORTFALLS as u64).map(|run| run * MIB);
-    let mut matcher = Matcher::new(&earlier, shortfalls).unwrap();
+    let mut matcher = Matcher::new(&earlier, Some(10 * MIB)).unwrap();
     matcher.follow(&so_far(&BUILD, 9, None));
     let prediction = matcher.prediction().unwrap();
-    assert_eq!(prediction.missed_by, Some(ENOUGH_SHORTFALLS as u64 * MIB));
+    assert_eq!(prediction.missed_by, Some(10 * MIB));
     assert_eq!(prediction.memory(2, GIB), 2 * GIB + 10 * MIB);
 }
 
 #[test]
-fn a_prediction_from_too_few_predicted_runs_adds_its_estimate_margin() {
+fn a_prediction_whose_key_s_misses_are_unknown_adds_its_estimate_margin() {
     let earlier = vec![curve(&BUILD, None); 3];
-    let shortfalls = vec![MIB; ENOUGH_SHORTFALLS - 1];
-    let mut matcher = Matcher::new(&earlier, shortfalls).unwrap();
+    let mut matcher = Matcher::new(&earlier, None).unwrap();
     matcher.follow(&so_far(&BUILD, 9, None));
     let prediction = matcher.prediction().unwrap();
     assert_eq!(prediction.memory(1, 3 * GIB), GIB + 3 * GIB);

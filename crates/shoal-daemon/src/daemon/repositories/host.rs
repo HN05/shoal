@@ -55,7 +55,7 @@ impl Queue for Manager {
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
             let state = self.store.state();
-            let estimate = expected_memory(&state, repository, &RunKey::SeedBuild);
+            let estimate = expected_memory(&state, repository, &RunKey::SeedBuild, None);
             // A build whose jobs no jobserver bounds takes its whole estimate.
             let per_job = match jobs {
                 SeedJobs::Granted => {
@@ -173,6 +173,7 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
                 stop: kept.stop.as_ref().map(RunStop::of_command),
                 after_stop: kept.after_stop,
                 shortfall: kept.shortfall,
+                request: None,
                 ..run
             };
             let repository = self.repository.clone();

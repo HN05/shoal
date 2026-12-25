@@ -255,6 +255,7 @@ fn calibrating_machine(job: Arrival) -> Machine {
             after_stop: false,
             failed: false,
             shortfall: None,
+            request: None,
         };
         history.record(&key, &usage);
     }
@@ -349,7 +350,7 @@ fn followed_command() -> Work {
         recording.curve()
     };
     let earlier: Vec<_> = (0..3).map(|_| curve(later_peak(20))).collect();
-    let mut followed = Followed::new(shoal_curves::Forecast::new(&earlier, []));
+    let mut followed = Followed::new(shoal_curves::Forecast::new(&earlier, None));
     for reading in later_peak(5) {
         followed.record(reading);
     }

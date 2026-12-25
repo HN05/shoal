@@ -5,11 +5,11 @@ const GIB: u64 = 1 << 30;
 
 /// Whole runs that reached `peaks` GiB, the earliest first.
 fn whole(peaks: &[u64]) -> History {
-    History(
+    History::of(
         peaks
             .iter()
             .map(|peak| Observation::Exact(peak * GIB))
-            .collect(),
+            .collect::<Vec<_>>(),
     )
 }
 
@@ -28,9 +28,29 @@ fn memory_estimate(central: f64, errors: &Errors) -> Option<Estimate> {
     Some(estimate(memory, None))
 }
 
-/// The estimate of `history` from its own runs and errors.
+/// The request the stops of these histories ran for.
+fn stopped_request() -> ExecutionId {
+    "stopped".into()
+}
+
+/// A run of [`stopped_request`] cut short at `bytes`, past its estimate.
+fn stop(bytes: u64) -> Sample {
+    Sample {
+        observation: Observation::AtLeast(bytes),
+        request: Some(stopped_request()),
+    }
+}
+
+/// The estimate of `history` from its own runs and errors, for a rerun of
+/// `request`, or a new request.
+fn estimate_for(history: &History, request: Option<&ExecutionId>) -> Option<Estimate> {
+    memory_estimate(history.central(request)?, &own_errors(history))
+}
+
+/// The estimate of `history` from its own runs and errors, for a rerun of
+/// [`stopped_request`].
 fn own_estimate(history: &History) -> Option<Estimate> {
-    memory_estimate(history.central()?, &own_errors(history))
+    estimate_for(history, Some(&stopped_request()))
 }
 
 fn margin(estimate: Option<Estimate>) -> u64 {
@@ -55,7 +75,7 @@ fn a_steady_key_gets_a_smaller_margin_than_a_noisy_one() {
 fn a_stop_raises_the_estimate_above_the_stopped_peak() {
     let mut history = whole(&[8, 9, 8, 9, 8, 9, 8, 9, 8, 9, 8, 9]);
     let before = own_estimate(&history).map(|estimate| estimate.memory);
-    history.0.push(Observation::AtLeast(14 * GIB));
+    history.0.push(stop(14 * GIB));
 
     let after = own_estimate(&history).map(|estimate| estimate.memory);
 
@@ -68,7 +88,7 @@ fn a_stop_raises_the_estimate_above_the_stopped_peak() {
 #[test]
 fn a_stop_sets_the_floor_and_the_errors_the_margin_above_it() {
     let mut history = whole(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 12]);
-    history.0.push(Observation::AtLeast(12 * GIB));
+    history.0.push(stop(12 * GIB));
 
     // The errors are eight of nothing and two of 4 GiB, of which the 90th
     // percentile is 4 GiB: 12 GiB and 4 GiB more.
@@ -81,7 +101,7 @@ fn a_stop_sets_the_floor_and_the_errors_the_margin_above_it() {
 #[test]
 fn a_lone_stop_on_a_steady_key_adds_only_its_errors_margin() {
     let mut history = whole(&[8; 30]);
-    history.0.push(Observation::AtLeast(12 * GIB));
+    history.0.push(stop(12 * GIB));
 
     let raised = own_estimate(&history).map(|estimate| estimate.memory);
 
@@ -91,10 +111,13 @@ fn a_lone_stop_on_a_steady_key_adds_only_its_errors_margin() {
 #[test]
 fn a_whole_run_after_a_stop_ends_its_floor_but_not_its_error() {
     let mut history = whole(&[8, 8, 8]);
-    history.0.push(Observation::AtLeast(16 * GIB));
-    history.0.push(Observation::Exact(8 * GIB));
+    history.0.push(stop(16 * GIB));
+    history.0.push(Sample::from(Observation::Exact(8 * GIB)));
 
-    assert_eq!(history.central(), Some((8 * GIB) as f64));
+    assert_eq!(
+        history.central(Some(&stopped_request())),
+        Some((8 * GIB) as f64)
+    );
     let errors = history.errors(Measure::Memory);
     assert_eq!(errors, [0.0, 0.0, (8 * GIB) as f64, 0.0]);
 }
@@ -102,20 +125,26 @@ fn a_whole_run_after_a_stop_ends_its_floor_but_not_its_error() {
 #[test]
 fn a_stop_below_its_prediction_tells_no_error() {
     let mut history = whole(&[8, 8]);
-    history.0.push(Observation::AtLeast(4 * GIB));
+    history.0.push(stop(4 * GIB));
 
     assert_eq!(history.errors(Measure::Memory), [0.0]);
-    assert_eq!(history.central(), Some((8 * GIB) as f64));
+    assert_eq!(
+        history.central(Some(&stopped_request())),
+        Some((8 * GIB) as f64)
+    );
 }
 
 #[test]
 fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
-    let history = History(vec![
+    let history = History::of(vec![
         Observation::AtLeast(3 * GIB),
         Observation::AtLeast(5 * GIB),
     ]);
 
-    assert_eq!(history.central(), Some((5 * GIB) as f64));
+    assert_eq!(
+        history.central(Some(&stopped_request())),
+        Some((5 * GIB) as f64)
+    );
     assert_eq!(history.errors(Measure::Memory), Vec::<f64>::new());
 }
 
@@ -182,7 +211,7 @@ fn a_family_s_misses_add_their_bytes_to_a_command_that_predicts_more() {
 #[test]
 fn a_whole_run_far_under_its_prediction_raises_no_estimate() {
     let mut history = whole(&[16; 11]);
-    history.0.push(Observation::Exact(2 * GIB));
+    history.0.push(Sample::from(Observation::Exact(2 * GIB)));
 
     let estimate = own_estimate(&history);
 
@@ -192,11 +221,11 @@ fn a_whole_run_far_under_its_prediction_raises_no_estimate() {
 
 #[test]
 fn a_duration_s_margin_is_a_share_of_its_prediction() {
-    let history = History(
+    let history = History::of(
         [60, 60, 90, 60]
             .into_iter()
             .map(Observation::Exact)
-            .collect(),
+            .collect::<Vec<_>>(),
     );
     let errors = Errors {
         errors: history.errors(Measure::Duration),
@@ -266,12 +295,13 @@ fn a_key_without_errors_is_unknown() {
     assert_eq!(part, None);
 }
 
-/// Histories of a few runs, whole or stopped, of up to 32 GiB.
+/// Histories of a few runs, whole or stopped, of up to 32 GiB, each stop
+/// a run of [`stopped_request`].
 fn histories() -> impl proptest::strategy::Strategy<Value = History> {
     use proptest::prelude::*;
     let run = (any::<bool>(), 0..32 * GIB).prop_map(|(whole, peak)| match whole {
-        true => Observation::Exact(peak),
-        false => Observation::AtLeast(peak),
+        true => Sample::from(Observation::Exact(peak)),
+        false => stop(peak),
     });
     proptest::collection::vec(run, 0..60).prop_map(History)
 }
@@ -286,9 +316,9 @@ proptest::proptest! {
         let Some(estimate) = own_estimate(&history) else {
             return Ok(());
         };
-        proptest::prop_assert!(estimate.memory as f64 >= history.central().unwrap_or(0.0).floor());
-        let stops = (history.0.iter().rev()).map_while(|run| match run {
-            Observation::AtLeast(peak) => Some(*peak),
+        proptest::prop_assert!(estimate.memory as f64 >= history.central(Some(&stopped_request())).unwrap_or(0.0).floor());
+        let stops = (history.0.iter().rev()).map_while(|run| match run.observation {
+            Observation::AtLeast(peak) => Some(peak),
             Observation::Exact(_) => None,
         });
         for peak in stops {
@@ -332,11 +362,11 @@ proptest::proptest! {
         other in 0..32 * GIB,
     ) {
         let at = |size: u64| {
-            let runs = history.0.iter().map(|run| match *run {
+            let runs = history.0.iter().map(|run| match run.observation {
                 Observation::Exact(peak) => Observation::Exact(peak + size),
                 Observation::AtLeast(peak) => Observation::AtLeast(peak + size),
             });
-            margin(own_estimate(&History(runs.collect())))
+            margin(own_estimate(&History::of(runs)))
         };
         proptest::prop_assert_eq!(at(size), at(other));
     }
@@ -354,7 +384,10 @@ proptest::proptest! {
         let ran = Ran { peak, estimate: admitted, active: None, whole: oom_killed, oom_killed, jobs: None };
         let observed = Measure::Memory.observe(ran);
         proptest::prop_assert_eq!(observed, Some(Observation::AtLeast(peak)));
-        history.0.extend(observed);
+        history.0.extend(observed.map(|observation| Sample {
+            observation,
+            request: Some(stopped_request()),
+        }));
         let Some(next) = own_estimate(&history) else {
             return Ok(());
         };
@@ -372,9 +405,73 @@ fn errors_read_only_the_latest_observed_runs() {
         OBSERVED_RUNS,
     ));
 
-    let history = History::latest(runs);
+    let history = History::latest(runs.into_iter().map(Sample::from).collect());
 
     assert_eq!(history.0.len(), OBSERVED_RUNS);
     let errors = history.errors(Measure::Memory);
     assert!(errors.iter().all(|error| *error == 0.0), "{errors:?}");
+}
+
+#[test]
+fn another_request_s_stop_raises_an_estimate_only_by_its_error() {
+    let mut history = whole(&[8; 30]);
+    history.0.push(stop(186 * GIB));
+
+    let rerun = own_estimate(&history).map(|estimate| estimate.memory);
+    let other = estimate_for(&history, None).map(|estimate| estimate.memory);
+    let another: ExecutionId = "another".into();
+    let another = estimate_for(&history, Some(&another)).map(|estimate| estimate.memory);
+
+    assert_eq!(
+        rerun,
+        Some(186 * GIB),
+        "its own rerun needs at least its peak"
+    );
+    assert_eq!(other, Some(8 * GIB), "one miss in 30 is past the margin");
+    assert_eq!(another, other);
+}
+
+#[test]
+fn a_key_learns_an_underestimate_from_enough_requests_stopped_past_it() {
+    let mut history = whole(&[8; 20]);
+    let estimates: Vec<Option<u64>> = (0..4)
+        .map(|request| {
+            history.0.push(Sample {
+                observation: Observation::AtLeast(10 * GIB),
+                request: Some(format!("request {request}").into()),
+            });
+            estimate_for(&history, None).map(|estimate| estimate.memory)
+        })
+        .collect();
+
+    // Each request stopped at 10 against an estimate of 8 missed by at
+    // least 2, so four of 23 errors carry the margin to 2.
+    assert_eq!(estimates[0], Some(8 * GIB));
+    assert!(estimates[2] > estimates[0], "{estimates:?}");
+    assert_eq!(estimates[3], Some(10 * GIB));
+}
+
+#[test]
+fn a_quantile_reads_its_largest_value_until_there_are_enough() {
+    for (share, enough) in [(COVERED, 11), (0.95, 21)] {
+        assert_eq!(enough_errors(share), enough, "at {share}");
+        let with_one_far = |count: usize| {
+            let mut values = vec![0.0; count - 1];
+            values.push(100.0);
+            quantile(values, share)
+        };
+        assert!(with_one_far(enough - 1) > 0.0, "one below, at {share}");
+        assert_eq!(with_one_far(enough), 0.0, "at it, at {share}");
+        assert_eq!(with_one_far(enough + 1), 0.0, "one above, at {share}");
+    }
+}
+
+#[test]
+fn a_stop_of_an_unknown_request_raises_every_run() {
+    let mut history = whole(&[8; 30]);
+    history.0.push(Sample::from(Observation::AtLeast(12 * GIB)));
+
+    let raised = estimate_for(&history, None).map(|estimate| estimate.memory);
+
+    assert_eq!(raised, Some(12 * GIB));
 }

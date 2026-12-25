@@ -72,7 +72,7 @@ impl Replayed<'_> {
     /// of its key beside it on a machine whose work may use `work` bytes,
     /// by the predicted curves where `curves`, else at their peaks.
     fn starts_beside(&self, work: u64, curves: bool) -> Option<usize> {
-        let mut forecast = Forecast::new(&self.earlier, [])?;
+        let mut forecast = Forecast::new(&self.earlier, None)?;
         let profile = waiting_profile(&self.earlier).filter(|_| curves);
         let steps = self.run.curve.steps().iter().enumerate();
         for (index, step) in steps.filter_map(|(index, step)| Some((index, step.as_ref()?))) {

@@ -34,14 +34,14 @@ fn curve(jobs: Option<u32>) -> Curve {
 /// A forecast against three runs of the build that has followed a run of
 /// it through `steps`, at `jobs` jobs.
 fn forecast(steps: usize, jobs: Option<u32>) -> Forecast {
-    forecast_missed_by(steps, jobs, &[])
+    forecast_missed_by(steps, jobs, None)
 }
 
-/// A forecast as [`forecast`] makes, where its key's latest predicted runs
-/// used `shortfalls` more than predicted.
-fn forecast_missed_by(steps: usize, jobs: Option<u32>, shortfalls: &[u64]) -> Forecast {
+/// A forecast as [`forecast`] makes, where its key's predictions miss by
+/// `missed_by`.
+fn forecast_missed_by(steps: usize, jobs: Option<u32>, missed_by: Option<u64>) -> Forecast {
     let earlier = [curve(jobs), curve(jobs), curve(jobs)];
-    let mut forecast = Forecast::new(&earlier, shortfalls.iter().copied()).unwrap();
+    let mut forecast = Forecast::new(&earlier, missed_by).unwrap();
     for (step, per_job) in BUILD.into_iter().enumerate().take(steps + 1) {
         forecast.record(reading(step, per_job, jobs));
     }
@@ -89,7 +89,7 @@ fn a_command_whose_key_predictions_missed_little_counts_with_that_margin() {
     let queue = AgentQueue::default();
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
-    admission.forecasts_with(forecast_missed_by(7, None, &[GIB / 4; 10]));
+    admission.forecasts_with(forecast_missed_by(7, None, Some(GIB / 4)));
     admission.admit_now();
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, GIB + GIB / 4);
@@ -101,7 +101,7 @@ fn a_command_capped_at_its_estimate_counts_only_the_rest_as_margin() {
     let queue = AgentQueue::default();
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured(None), false, |_| {});
-    admission.forecasts_with(forecast_missed_by(7, None, &[12 * GIB; 10]));
+    admission.forecasts_with(forecast_missed_by(7, None, Some(12 * GIB)));
     admission.admit_now();
     let [running] = queue.running_measured().try_into().ok().unwrap();
     assert_eq!(running.expected, 10 * GIB);

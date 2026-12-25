@@ -1,32 +1,45 @@
 use std::collections::BTreeMap;
 
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::runs::{CommandKey, Estimate, EstimateSource};
 use shoal_store::State;
 
 use super::{
     RunKey,
-    calibration::{self, ENOUGH_ERRORS, Errors, History, Measure, Observation, Part},
+    calibration::{
+        self, COVERED, Errors, History, Measure, Observation, Part, Sample, enough_errors,
+    },
     commands,
 };
 
 pub(super) mod stored;
 
 /// What a run of `key` in `repository` is expected to use and how long it
-/// is expected to take, as [`estimate`] says from the runs the store keeps.
-pub fn expected_memory(state: &State, repository: &RepositoryId, key: &RunKey) -> Option<Estimate> {
-    estimate(&stored::Stored { state, repository }, key)
+/// is expected to take, as [`estimate`] says from the runs the store keeps,
+/// where it reruns the request whose first run was `rerun_of`, if any.
+pub fn expected_memory(
+    state: &State,
+    repository: &RepositoryId,
+    key: &RunKey,
+    rerun_of: Option<&ExecutionId>,
+) -> Option<Estimate> {
+    estimate(&stored::Stored { state, repository }, key, rerun_of)
 }
 
 /// What a run of `command` in `repository` is expected to use and how long
-/// it is expected to take, as [`estimate`] says from the runs the store
-/// keeps.
+/// it is expected to take, as [`expected_memory`] says.
 pub fn expected_command_memory(
     state: &State,
     repository: &RepositoryId,
     command: &CommandKey,
+    rerun_of: Option<&ExecutionId>,
 ) -> Option<Estimate> {
-    expected_memory(state, repository, &RunKey::Command(command.clone()))
+    expected_memory(
+        state,
+        repository,
+        &RunKey::Command(command.clone()),
+        rerun_of,
+    )
 }
 
 /// The runs of one repository an estimate reads.
@@ -58,21 +71,37 @@ impl Scope<'_> {
     }
 }
 
-/// A run an estimate reads: its key, as its kind and text, what it tells
-/// and the most jobs Shoal let it run at once, where it set them.
+/// A run an estimate reads: its key, as its kind and text, what it tells,
+/// the most jobs Shoal let it run at once, where it set them, and the
+/// request it ran for, where its record says.
 #[derive(Debug, Clone)]
 pub(super) struct Observed {
     pub(super) key: (String, String),
     pub(super) observation: Observation,
     pub(super) jobs: Option<u32>,
+    pub(super) request: Option<ExecutionId>,
+}
+
+impl Observed {
+    fn sample(self) -> Sample {
+        Sample {
+            observation: self.observation,
+            request: self.request,
+        }
+    }
 }
 
 /// What a run of `key` is expected to use and how long it is expected to
-/// take, from the repository's `runs`, as [`calibrated`] predicts each.
+/// take, from the repository's `runs`, as [`calibrated`] predicts each,
+/// where it reruns the request whose first run was `rerun_of`, if any.
 /// None while its memory is unknown.
-pub(super) fn estimate<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<Estimate> {
-    let memory = calibrated(runs, key, Measure::Memory)?;
-    let duration = calibrated(runs, key, Measure::Duration);
+pub(super) fn estimate<R: Runs + ?Sized>(
+    runs: &R,
+    key: &RunKey,
+    rerun_of: Option<&ExecutionId>,
+) -> Option<Estimate> {
+    let memory = calibrated(runs, key, Measure::Memory, rerun_of)?;
+    let duration = calibrated(runs, key, Measure::Duration, rerun_of);
     Some(calibration::estimate(memory, duration))
 }
 
@@ -82,9 +111,14 @@ pub(super) fn estimate<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Option<Estim
 /// prediction errors, else its family's, else its repository's. None while
 /// it is unknown: before it has run, or while no run of its repository has
 /// a prediction error.
-fn calibrated<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Option<Part> {
+fn calibrated<R: Runs + ?Sized>(
+    runs: &R,
+    key: &RunKey,
+    measure: Measure,
+    rerun_of: Option<&ExecutionId>,
+) -> Option<Part> {
     let own = key_history(runs, key, measure);
-    let (central, source) = match (own.central(), key) {
+    let (central, source) = match (own.central(rerun_of), key) {
         (Some(own), _) => (own, EstimateSource::Own),
         (None, RunKey::Command(_)) => commands::central(runs, key, measure)?,
         (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
@@ -94,16 +128,18 @@ fn calibrated<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Opt
 }
 
 /// The prediction errors that set the margin of `key`'s `measure`, whose
-/// own runs tell `own`: its own once it has [`ENOUGH_ERRORS`], else its
-/// family's, else its repository's; none while its repository has none.
+/// own runs tell `own`: its own once it has [enough](enough_errors) for
+/// its margin's quantile, else its family's, else its repository's; none
+/// while its repository has none.
 fn errors<R: Runs + ?Sized>(
     runs: &R,
     key: &RunKey,
     own: &History,
     measure: Measure,
 ) -> Option<Errors> {
+    let enough = enough_errors(COVERED);
     let errors = own.errors(measure);
-    if errors.len() >= ENOUGH_ERRORS {
+    if errors.len() >= enough {
         return Some(Errors {
             errors,
             source: EstimateSource::Own,
@@ -111,7 +147,7 @@ fn errors<R: Runs + ?Sized>(
     }
     if let Some(family) = key.family() {
         let errors = pooled_errors(&runs.observed(Scope::Family(family), measure), measure);
-        if errors.len() >= ENOUGH_ERRORS {
+        if errors.len() >= enough {
             return Some(Errors {
                 errors,
                 source: EstimateSource::Family,
@@ -128,7 +164,7 @@ fn errors<R: Runs + ?Sized>(
 /// What the runs of `key` tell of `measure`.
 pub(super) fn key_history<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> History {
     let runs = runs.observed(Scope::Key(key), measure);
-    History::latest(runs.into_iter().map(|run| run.observation).collect())
+    History::latest(runs.into_iter().map(Observed::sample).collect())
 }
 
 /// The history of each key of `runs`.
@@ -139,7 +175,7 @@ pub(super) fn histories(runs: &[Observed]) -> Vec<History> {
             .entry(&run.key)
             .or_default()
             .0
-            .push(run.observation);
+            .push(run.clone().sample());
     }
     (histories.into_values())
         .map(|history| History::latest(history.0))

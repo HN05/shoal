@@ -210,6 +210,7 @@ fn ended_run(claim: &Claim, now: UnixTime, counted: Counted) -> Option<RunUsage>
         after_stop: false,
         failed: false,
         shortfall: counted.shortfall,
+        request: None,
     })
 }
 

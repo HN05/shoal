@@ -23,16 +23,16 @@ pub struct Forecast {
 
 impl Forecast {
     /// A forecast of a run that has yet to report, against the curves of
-    /// its key's `earlier` runs and the `shortfalls` of its latest predicted
-    /// runs; none where they are too few to predict from.
+    /// its key's `earlier` runs, whose predictions miss by `missed_by`;
+    /// none where they are too few to predict from.
     pub fn new<'a>(
         earlier: impl IntoIterator<Item = &'a Curve>,
-        shortfalls: impl IntoIterator<Item = u64>,
+        missed_by: Option<u64>,
     ) -> Option<Self> {
         let earlier: Vec<&Curve> = earlier.into_iter().collect();
         Some(Self {
             recording: Recording::new(READ_STEP),
-            matcher: Matcher::new(earlier.iter().copied(), shortfalls)?,
+            matcher: Matcher::new(earlier.iter().copied(), missed_by)?,
             waiting: waiting_profile(earlier),
             joined: Duration::ZERO,
         })

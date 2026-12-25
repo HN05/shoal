@@ -42,6 +42,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     }
 }
 
@@ -53,7 +54,7 @@ fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>)
 }
 
 fn estimate(db: &shoal_store::Write<'_>) -> Option<Estimate> {
-    expected_memory(&db.state(), &repository(), &job("rust"))
+    expected_memory(&db.state(), &repository(), &job("rust"), None)
 }
 
 fn memory(db: &shoal_store::Write<'_>) -> Option<u64> {
@@ -289,12 +290,17 @@ fn at_jobs(run: RunUsage, jobs: u32) -> RunUsage {
 fn a_stop_no_whole_run_cleared_is_kept_and_holds_its_floor_whatever_its_age() {
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
-    record(db, [at_jobs(stopped(1, 20 * GIB), 8)]);
+    let stopped = RunUsage {
+        request: Some("stopped".into()),
+        ..at_jobs(stopped(1, 20 * GIB), 8)
+    };
+    record(db, [stopped]);
     let later = MEDIAN_WINDOW.as_secs() as i64;
     let runs = OBSERVED_RUNS as i64 + 5;
     record(db, (2..=runs).map(|n| at_jobs(run(later + n, GIB), 1)));
 
-    let jobs = expected_jobs(&db.state(), &repository(), &job("rust"));
+    let rerun_of = ExecutionId::from("stopped");
+    let jobs = expected_jobs(&db.state(), &repository(), &job("rust"), Some(&rerun_of));
 
     let floors = jobs.model.expect("its runs at one job fit").floors;
     assert_eq!((floors.at(1), floors.at(8)), (0, 20 * GIB));
@@ -323,7 +329,7 @@ fn a_command_by_name_and_one_by_arguments_keep_their_own_estimates() {
         record_run(db, &repository(), &RunKey::SeedBuild, &run(at, 12 * GIB));
     }
     let central = |key| {
-        let estimate = expected_memory(&db.state(), &repository(), key);
+        let estimate = expected_memory(&db.state(), &repository(), key, None);
         estimate.map(|estimate| estimate.central())
     };
     assert_eq!(central(&named), Some(8 * GIB));
@@ -413,34 +419,38 @@ pub(super) fn runs() -> Vec<StoredRuns> {
         {
             "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust"],
             "runs": [
-                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
             ],
         },
         {
             "repository_id": "repo", "kind": "command", "key": {"named": "test"},
             "runs": [
-                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
-                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null},
+                {"ended_at": 6, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "other", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 5, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "long_pause", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 4, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "displaced", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 3, "peak_memory": 1500, "duration": 600, "whole": false, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": "protection", "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 2, "peak_memory": 1500, "duration": 600, "whole": true, "oom_killed": false, "estimate": 2000, "pauses": [30, 45], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
+                {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
             ],
         },
         {
             "repository_id": "repo", "kind": "command",
             "key": {"argv": ["cargo", "nextest", "run", "-E", "test(a)"]},
             "family": ["cargo", "nextest", "run"],
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null}],
         },
         {
             "repository_id": "repo", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}, "after_stop": false, "failed": false, "shortfall": 600}],
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}, "after_stop": false, "failed": false, "shortfall": 600, "request": null}],
         },
         {
             "repository_id": "other", "kind": "seed_build", "key": "seed",
-            "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}, "after_stop": false, "failed": false, "shortfall": null}],
+            "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}, "after_stop": false, "failed": false, "shortfall": null, "request": null}],
+        },
+        {
+            "repository_id": "repo", "kind": "command", "key": {"named": "rerun"},
+            "runs": [{"ended_at": 2, "peak_memory": 1200, "duration": 30, "whole": true, "oom_killed": false, "estimate": 1000, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": true, "failed": false, "shortfall": null, "request": "first"}],
         },
     ]);
     serde_json::from_value(runs).unwrap()
@@ -463,6 +473,7 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         after_stop: false,
         failed: false,
         shortfall: None,
+        request: None,
     }
 }
 
@@ -581,7 +592,7 @@ fn a_running_run_is_matched_against_the_curves_of_whole_runs_the_latest_first() 
 }
 
 #[test]
-fn a_key_shortfalls_read_its_predicted_runs_stopped_ones_included() {
+fn a_key_s_predictions_miss_by_its_predicted_runs_shortfalls_stopped_ones_included() {
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let missed = |ended_at, shortfall| RunUsage {
@@ -589,10 +600,41 @@ fn a_key_shortfalls_read_its_predicted_runs_stopped_ones_included() {
         ..run(ended_at, GIB)
     };
     let cut_short = RunUsage {
-        shortfall: Some(3),
-        ..stopped(3, GIB)
+        shortfall: Some(50),
+        ..stopped(5, GIB)
     };
-    record(db, [missed(1, 1), run(2, GIB), cut_short, missed(4, 4)]);
-    let shortfalls = earlier_shortfalls(&db.state(), &repository(), &job("rust"));
-    assert_eq!(shortfalls, [4, 3, 1]);
+    let missed_by = || predictions_miss_by(&db.state(), &repository(), &job("rust"));
+    record(db, (1..=4).map(|n: i64| missed(n, 10 * n.unsigned_abs())));
+    record(db, [cut_short, run(6, GIB)]);
+    record(db, (7..=11).map(|n: i64| missed(n, 10 * n.unsigned_abs())));
+    let ten = missed_by();
+    record(db, [missed(12, 120)]);
+
+    // Of 11 requests, the 0.9 quantile no longer reads the largest.
+    assert_eq!(ten, None, "too few to tell");
+    assert_eq!(missed_by(), Some(110));
+}
+
+#[test]
+fn a_request_s_reruns_miss_once_by_the_most_of_them() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let missed = |ended_at, shortfall, request: &str| RunUsage {
+        shortfall: Some(shortfall),
+        request: Some(request.into()),
+        ..run(ended_at, GIB)
+    };
+    record(db, (1..=10).map(|n| missed(n, 10, &format!("request {n}"))));
+    record(
+        db,
+        [(11, 100), (12, 500), (13, 300)].map(|(n, by)| missed(n, by, "rerun")),
+    );
+
+    let missed_by = predictions_miss_by(&db.state(), &repository(), &job("rust"));
+
+    assert_eq!(
+        missed_by,
+        Some(10),
+        "ten requests that missed by 10, one by 500"
+    );
 }

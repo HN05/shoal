@@ -101,10 +101,10 @@ fn replay(fixture: &Fixture) -> Vec<Replayed> {
         .filter(|run| run.whole && !run.oom_killed)
     {
         let state = db.state();
-        let estimate = expected_memory(&state, &repository, &key);
+        let estimate = expected_memory(&state, &repository, &key, None);
         let forecast = Forecast::new(
             &earlier_curves(&state, &repository, &key),
-            earlier_shortfalls(&state, &repository, &key),
+            predictions_miss_by(&state, &repository, &key),
         );
         let mut usage = run.usage();
         if let (Some(estimate), Some(forecast)) = (estimate, forecast) {
@@ -121,22 +121,30 @@ fn test_runs() -> Vec<Replayed> {
     replay(&Fixture::test_runs())
 }
 
+/// A prediction's margin covers most of its key's misses, not the
+/// largest, so about one predicted run in ten may count below what the
+/// rest of it needs where its estimate would have covered that.
 #[test]
-fn recorded_runs_are_counted_below_their_estimate_only_where_they_need_less() {
+fn recorded_runs_are_counted_below_their_estimate_and_their_need_about_one_in_ten() {
     let replayed = test_runs();
     let predicted: usize = replayed.iter().map(|run| run.steps.len()).sum();
     assert!(predicted >= 300, "{predicted} steps predicted");
-    for run in &replayed {
-        for step in run.steps.iter().filter(|step| step.counted < step.rest) {
-            assert!(
-                run.estimate.memory < step.rest,
-                "counted at {} below the {} its rest needed, which its estimate {} covered",
-                step.counted,
-                step.rest,
-                run.estimate.memory
-            );
-        }
-    }
+    let runs: Vec<&Replayed> = replayed
+        .iter()
+        .filter(|run| !run.steps.is_empty())
+        .collect();
+    let short = (runs.iter())
+        .filter(|run| {
+            (run.steps.iter())
+                .any(|step| step.counted < step.rest && step.rest <= run.estimate.memory)
+        })
+        .count();
+    let allowed = (runs.len() as f64 * (1.0 - crate::run_usage::calibration::COVERED)).ceil();
+    assert!(
+        short as f64 <= allowed,
+        "{short} of {} runs short",
+        runs.len()
+    );
 }
 
 #[test]

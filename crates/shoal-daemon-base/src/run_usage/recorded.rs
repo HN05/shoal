@@ -48,6 +48,7 @@ impl FixtureRun {
             after_stop: false,
             failed: false,
             shortfall: None,
+            request: None,
         }
     }
 }

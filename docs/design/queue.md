@@ -103,7 +103,19 @@ Use a median of recent complete peaks so one exceptional run cannot dominate
 a stable job. Add a margin learned from past underestimates in bytes. A
 variable build needs more slack than a steady one with the same median.
 Compare each run only with earlier runs. A stopped run provides a lower
-bound on its peak, never a complete sample.
+bound on its peak, never a complete sample. That bound raises only the
+reruns of its own request. Other requests learn of it as one miss among
+their key's misses, so one request cannot set a whole key's floor.
+
+Count each request once in a margin, at its largest miss. A wrapper's
+reruns after a stop repeat the same work, so one request that grew past
+the machine would otherwise set the margins of its key's later runs as
+though several had. Take a key's own misses only once there are enough
+that the margin's quantile no longer reads the largest of them: 11 at the
+estimate's 0.9 and 21 at the job model's 0.95. Fewer take their family's
+or their repository's misses instead. A repository with too few misses in
+all can still let one runaway request hold its later runs high until more
+runs arrive.
 
 ## Commands and seed builds
 
@@ -133,7 +145,7 @@ itself.
 Fit a fixed cost plus a cost per job from complete runs at observed job
 counts. Dividing the entire peak by the job count would spread fixed
 overhead across workers and underestimate a single job. Keep a margin for
-errors and respect the lower bounds left by stopped runs.
+errors and respect the lower bounds a rerun's own stopped runs left.
 
 ### Concurrency at start
 
@@ -299,7 +311,9 @@ from similar runs. Keep the estimate when history is insufficient.
 
 A prediction only lowers what a run counts at. It never counts a run above
 what the same run at the same concurrency counts without it, even where its
-margin outgrows the run's estimate.
+margin outgrows the run's estimate. Take that margin from what covers most
+of the key's recent misses, not the largest: one run that grew without
+bound would otherwise hold every later run of its key at its own size.
 
 A daemon restart loses the curves the daemon followed. A command's wrapper
 records its own curve, so it sends that curve when it asks for admission

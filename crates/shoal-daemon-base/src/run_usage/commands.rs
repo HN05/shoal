@@ -30,7 +30,7 @@ pub(super) fn central<R: Runs + ?Sized>(
 /// `key` as one key's, none for a key without a family.
 fn family_central<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) -> Option<f64> {
     let runs = runs.observed(Scope::Family(key.family()?), measure);
-    History(runs.into_iter().map(|run| run.observation).collect()).central()
+    History::of(runs.into_iter().map(|run| run.observation)).central(None)
 }
 
 /// The median of the central predictions of the `measure` of the
@@ -38,7 +38,7 @@ fn family_central<R: Runs + ?Sized>(runs: &R, key: &RunKey, measure: Measure) ->
 fn repository_median<R: Runs + ?Sized>(runs: &R, measure: Measure) -> Option<f64> {
     let runs = runs.observed(Scope::Commands, measure);
     let centrals: Vec<f64> = (histories(&runs).iter())
-        .filter_map(History::central)
+        .filter_map(|history| history.central(None))
         .collect();
     (!centrals.is_empty()).then(|| quantile(centrals, 0.5))
 }

@@ -1,7 +1,7 @@
 //! What a key's recorded runs say of its jobs under a jobserver.
 //! `docs/design/queue.md` says how admission counts a build by its jobs.
 use shoal_curves::{Curve, FifoUse};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::runs::EstimateSource;
 use shoal_store::{Key, State};
 
@@ -62,21 +62,29 @@ pub struct RecordedJobCost {
     pub source: EstimateSource,
 }
 
-pub fn expected_jobs(state: &State, repository_id: &RepositoryId, key: &RunKey) -> Jobs {
+/// What the runs of `key` in `repository_id` say of the jobs of a run that
+/// reruns the request whose first run was `rerun_of`, if any.
+pub fn expected_jobs(
+    state: &State,
+    repository_id: &RepositoryId,
+    key: &RunKey,
+    rerun_of: Option<&ExecutionId>,
+) -> Jobs {
     let runs = Stored {
         state,
         repository: repository_id,
     };
-    jobs_from(state, repository_id, key, &runs)
+    jobs_from(state, repository_id, key, (&runs, rerun_of))
 }
 
 /// What the curves the store keeps say of `key`'s jobs, with the model
-/// `runs` make.
+/// `runs` make for a run that reruns the request whose first run was
+/// `rerun_of`, if any.
 pub(super) fn jobs_from<R: Runs + ?Sized>(
     state: &State,
     repository_id: &RepositoryId,
     key: &RunKey,
-    runs: &R,
+    (runs, rerun_of): (&R, Option<&ExecutionId>),
 ) -> Jobs {
     let own = key.runs(state, repository_id).into_iter();
     let own: Vec<&Curve> = own
@@ -85,7 +93,7 @@ pub(super) fn jobs_from<R: Runs + ?Sized>(
     let repository = (state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository_id.as_str())))
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve));
     Jobs {
-        model: job_model(runs, key),
+        model: job_model(runs, key, rerun_of),
         ..jobs_of(&own, repository)
     }
 }

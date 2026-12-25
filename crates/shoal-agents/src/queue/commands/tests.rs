@@ -4,7 +4,7 @@ use std::sync::Arc;
 use shoal_curves::{Programs, READ_STEP, Reading, Recording};
 use shoal_daemon_base::{
     events,
-    run_usage::{RunKey, RunStop, earlier_shortfalls, expected_memory, runs_since},
+    run_usage::{RunKey, RunStop, expected_memory, runs_since},
 };
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -157,7 +157,7 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     }
     let key = RunKey::Command(CommandKey::Named("test".into()));
     let repository = workspace.repository_id().clone();
-    let expected = expected_memory(&fixture.agents.store.state(), &repository, &key);
+    let expected = expected_memory(&fixture.agents.store.state(), &repository, &key, None);
     assert_eq!(expected.map(|estimate| estimate.memory), Some(3 * GIB));
 }
 
@@ -531,6 +531,87 @@ fn stopped_run(peak: u64) -> RunReport {
     }
 }
 
+/// Admit `shoal run test` as `admit_as` says, as `execution`, and stop it
+/// for protection once it reached `peak`, with what admission counted it
+/// at.
+async fn stopped_for_protection(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    (admit_as, execution): (AdmitAs, &str),
+    peak: u64,
+) -> u64 {
+    let (response, mut wrapper) = request(fixture, workspace, test_command(), true, admit_as).await;
+    assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+    assert!(matches!(
+        wrapper.frame().await,
+        AdmissionFrame::Admitted { .. }
+    ));
+    let registered = RunReport::Registered {
+        execution: execution.into(),
+    };
+    protocol::write(&mut wrapper.writer, &registered)
+        .await
+        .unwrap();
+    let queue = &fixture.agents.agent_queue;
+    let [running] = queue.running_measured().try_into().ok().unwrap();
+    while queue.measured_processes(&running.id).is_none() {
+        tokio::task::yield_now().await;
+    }
+    let stop = CommandStop::Protection {
+        reading: shoal_protocol::test_support::pressure::IN_USE,
+    };
+    assert!(queue.stop_measured(&running.id, stop, "memory pressure"));
+    let stopped = loop {
+        match wrapper.frame().await {
+            AdmissionFrame::Grant { .. } => {}
+            frame => break frame,
+        }
+    };
+    assert!(
+        matches!(stopped, AdmissionFrame::Stop { .. }),
+        "{stopped:?}"
+    );
+    let mut ran = stopped_run(peak);
+    if let RunReport::Ran { report, .. } = &mut ran {
+        *report = execution.into();
+    }
+    wrapper.end(ran).await;
+    running.expected
+}
+
+#[tokio::test]
+async fn a_rerun_after_a_stop_is_its_first_run_s_request_and_keeps_its_floor() {
+    let fixture = fixture().await;
+    let workspace = fixture.workspace("api").await;
+    for report in ["first", "second", "third"] {
+        let mut wrapper = admit(&fixture, &workspace, true).await;
+        wrapper.frame().await;
+        wrapper.end(reported_run(report, GIB)).await;
+    }
+    let mut admit_as = AdmitAs::New;
+    for execution in ["e1", "e2"] {
+        let run = (admit_as.clone(), execution);
+        stopped_for_protection(&fixture, &workspace, run, 3 * GIB).await;
+        admit_as = admit_as.rerun_after(Some(execution.into()));
+    }
+
+    let third = stopped_for_protection(&fixture, &workspace, (admit_as, "e3"), GIB).await;
+    let new = stopped_for_protection(&fixture, &workspace, (AdmitAs::New, "e4"), GIB).await;
+
+    assert!(third >= 3 * GIB, "the rerun counts at {third}");
+    assert!(new < 3 * GIB, "the new request counts at {new}");
+    let since = shoal_protocol::time::UnixTime::from_seconds(0);
+    let recorded = runs_since(&fixture.agents.store.state(), since).unwrap();
+    let requests: Vec<_> = (recorded.iter().skip(3))
+        .map(|run| run.usage.request.as_ref().map(ToString::to_string))
+        .collect();
+    let request = |id: &str| Some(id.to_owned());
+    assert_eq!(
+        requests,
+        [request("e1"), request("e1"), request("e1"), request("e4")]
+    );
+}
+
 #[tokio::test]
 async fn a_command_admission_grants_holds_the_displacement_it_was_among() {
     let fixture = fixture().await;
@@ -688,6 +769,7 @@ async fn only_its_own_wrapper_admits_a_command_as_running() {
         execution: execution.into(),
         jobs_at_start: None,
         so_far: None,
+        first_run: None,
     };
     let (refused, _) = request(
         &fixture,
@@ -728,6 +810,7 @@ async fn a_restarted_daemon_counts_a_running_command_at_its_earlier_start_jobs()
         execution: "own".into(),
         jobs_at_start: Some(8),
         so_far: None,
+        first_run: None,
     };
     let (response, mut wrapper) = request(&fixture, &workspace, command, false, running).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
@@ -803,6 +886,7 @@ async fn a_restarted_daemon_predicts_a_running_command_from_the_curve_its_wrappe
         execution: "own".into(),
         jobs_at_start: None,
         so_far: Some(build_so_far(8)),
+        first_run: None,
     };
     let (response, mut wrapper) =
         request(&fixture, &workspace, command.clone(), false, running).await;
@@ -817,10 +901,15 @@ async fn a_restarted_daemon_predicts_a_running_command_from_the_curve_its_wrappe
         .unwrap();
     assert_eq!(running.expected, GIB + running.margin, "its tests' need");
     wrapper.end(build_run("fourth")).await;
-    let state = fixture.agents.store.state();
-    let repository = workspace.repository_id();
-    let shortfalls = earlier_shortfalls(&state, repository, &RunKey::Command(command));
-    assert_eq!(shortfalls, [0], "the predicted run's shortfall");
+    let since = shoal_protocol::time::UnixTime::from_seconds(0);
+    let recorded = runs_since(&fixture.agents.store.state(), since).unwrap();
+    let fourth = recorded.last().map(|run| &run.usage);
+    let kept = fourth.map(|run| (run.shortfall, run.request.clone()));
+    assert_eq!(
+        kept,
+        Some((Some(0), Some("own".into()))),
+        "the predicted run's shortfall"
+    );
 }
 
 #[tokio::test]
@@ -877,6 +966,7 @@ async fn a_command_run_again_after_a_stop_waits_ahead_of_work_that_arrived_since
 
     let after_stop = AdmitAs::AfterStop {
         stopped: Some("stopped".into()),
+        first_run: None,
     };
     let (response, again) = request(&fixture, &workspace, test_command(), false, after_stop).await;
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);

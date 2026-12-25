@@ -41,6 +41,7 @@ fn after(memory: &[Option<u64>]) -> RunHistory {
             after_stop: false,
             failed: false,
             shortfall: None,
+            request: None,
         },
     );
     history

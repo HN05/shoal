@@ -101,7 +101,7 @@ fn ci_run_ends(
     now: UnixTime,
 ) -> Vec<Option<UnixTime>> {
     let runs_for = |job: &KnownJob| {
-        let estimate = expected_memory(state, &job.repository, &RunKey::ci_job(&job.job));
+        let estimate = expected_memory(state, &job.repository, &RunKey::ci_job(&job.job), None);
         estimate.and_then(|estimate| estimate.runs_for())
     };
     (pr_runs(id, jobs, runs_for).values())

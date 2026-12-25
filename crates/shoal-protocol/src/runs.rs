@@ -117,9 +117,13 @@ pub enum AdmitAs {
     New,
     /// Once protection stopped its run, the execution `stopped`, whose
     /// place in the queue it keeps where the daemon still knows it.
+    /// `first_run` is the execution of its request's first run, which
+    /// every rerun of that request shares.
     AfterStop {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stopped: Option<ExecutionId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first_run: Option<ExecutionId>,
     },
     /// A run a package carried from another machine, which keeps the
     /// arrival `at` of its first request there.
@@ -129,13 +133,39 @@ pub enum AdmitAs {
     /// Its tools still run the `jobs_at_start` an earlier daemon granted.
     /// `so_far` is the curve its wrapper recorded since the run started,
     /// none from a wrapper older than that report, until #6412.
+    /// `first_run` is as for a run after a stop, where it is one.
     Running {
         execution: ExecutionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jobs_at_start: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         so_far: Option<Recording>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first_run: Option<ExecutionId>,
     },
+}
+
+impl AdmitAs {
+    /// The execution of the first run of the request this run reruns
+    /// after a stop: the run it names as first, else the run it follows.
+    /// That fallback finds the first run only for the first rerun of a
+    /// wrapper from before `first_run`, whose later reruns name the run
+    /// before them.
+    pub fn first_run(&self) -> Option<&ExecutionId> {
+        match self {
+            Self::AfterStop { stopped, first_run } => first_run.as_ref().or(stopped.as_ref()),
+            Self::Running { first_run, .. } => first_run.as_ref(),
+            Self::New | Self::Arrived { .. } => None,
+        }
+    }
+
+    /// How the rerun after this run's execution `stopped` stopped is
+    /// admitted: as a run of the same request.
+    #[must_use]
+    pub fn rerun_after(&self, stopped: Option<ExecutionId>) -> Self {
+        let first_run = self.first_run().cloned().or_else(|| stopped.clone());
+        Self::AfterStop { stopped, first_run }
+    }
 }
 
 /// Daemon → wrapper frames about a command's admission, after the

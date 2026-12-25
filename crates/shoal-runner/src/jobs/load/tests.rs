@@ -156,7 +156,7 @@ fn build(steps: usize, late_peak: u64) -> Curve {
 async fn a_job_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
     let fixture = Fixture::supplying("", stand_in::unsampled).await;
     let earlier = vec![build(10, 1); 3];
-    let mut matcher = Matcher::new(&earlier, []).unwrap();
+    let mut matcher = Matcher::new(&earlier, None).unwrap();
     matcher.follow(&build(8, 3));
     let id: QueueEntryId = "job".into();
     let forecasts = &fixture.runner.jobs.forecasts;

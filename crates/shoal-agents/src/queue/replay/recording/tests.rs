@@ -67,6 +67,7 @@ fn run(start: i64, seconds: u64, gib: u64) -> RecordedRun {
             after_stop: false,
             failed: false,
             shortfall: None,
+            request: None,
         },
     }
 }
@@ -216,7 +217,7 @@ fn runs_that_ended_before_the_first_arrival_tell_the_estimates() {
 
     let history = &recording.history[&RepositoryId::from("repo")];
     let estimate = history
-        .expected(&test_key())
+        .expected(&test_key(), None)
         .map(|estimate| estimate.memory);
     assert_eq!(estimate, Some(3 * GIB));
     assert_eq!(recording.arrivals[0].peak, 5 * GIB);

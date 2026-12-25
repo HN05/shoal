@@ -31,7 +31,7 @@ proptest! {
         bound in 1..96 * GIB,
     ) {
         let carried = job_estimate(&history(&peaks, &[]), &job(Some(bound)));
-        let stopped_here = history(&peaks, &[bound]).expected(&RunKey::ci_job(&job(None)));
+        let stopped_here = history(&peaks, &[bound]).expected(&RunKey::ci_job(&job(None)), None);
         // Where no runs here make up a margin, the bound alone counts.
         let at_bound = carried.filter(|_| stopped_here.is_none()).map(|estimate| estimate.memory);
         prop_assert!(at_bound.is_none_or(|memory| memory == bound), "{carried:?}");
