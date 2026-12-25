@@ -203,6 +203,20 @@ fn arrived_place(state: &shoal_store::State, admitting: &Admitting, at: UnixTime
     }
 }
 
+/// What `command`, admitted as `admit_as` says, is expected to use, and
+/// its runs at known jobs, as its repository's runs say. A rerun after a
+/// stop counts its own request's stops, no other's.
+fn admitted_estimate(
+    state: &shoal_store::State,
+    repository: &RepositoryId,
+    (command, admit_as): (&CommandKey, &AdmitAs),
+) -> (Option<Estimate>, Jobs) {
+    let rerun_of = admit_as.first_run();
+    let estimate = expected_command_memory(state, repository, command, rerun_of);
+    let key = RunKey::Command(command.clone());
+    (estimate, expected_jobs(state, repository, &key, rerun_of))
+}
+
 /// The execution of the first run of the request a run admitted as
 /// `admit_as` serves: its own `execution`, unless it reruns one after a
 /// stop.
@@ -480,11 +494,9 @@ impl Agents {
         let tools = build_tools_of(settings.as_ref(), request);
         let pauses = configured_to_pause(settings.as_ref(), request);
         let state = self.store.state();
-        // A rerun after a stop counts its own request's stops, no other's.
-        let rerun_of = request.admit_as.first_run();
-        let estimate = expected_command_memory(&state, &repository, &request.command, rerun_of);
+        let admitted = (&request.command, &request.admit_as);
+        let (estimate, jobs) = admitted_estimate(&state, &repository, admitted);
         let key = RunKey::Command(request.command.clone());
-        let jobs = expected_jobs(&state, &repository, &key, rerun_of);
         let per_job = self.per_job_of(estimate, jobs);
         let cpu_quota = takes_cpu_quota(&tools, jobs);
         let forecast = self.forecast(&state, (&repository, &key));
@@ -694,5 +706,7 @@ impl Agents {
     }
 }
 
+#[cfg(test)]
+mod runaway;
 #[cfg(test)]
 mod tests;
