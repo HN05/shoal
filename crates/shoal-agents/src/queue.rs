@@ -1,4 +1,3 @@
-//! The agent queue. `docs/design/queue.md` covers its admission and order.
 pub mod actions;
 pub mod agents;
 pub mod asleep;

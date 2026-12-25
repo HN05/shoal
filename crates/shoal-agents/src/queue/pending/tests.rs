@@ -5,7 +5,6 @@ use shoal_core::test_support::stalls::guard;
 #[tokio::test]
 async fn a_pass_with_nothing_to_do_claims_nothing() {
     let fixture = Fixture::new().await;
-    // Held, the gate would hold back a pass that claims it.
     let _gate = fixture.agents.claim_admission().await.unwrap();
 
     guard("the dispatch", dispatch(&fixture)).await;

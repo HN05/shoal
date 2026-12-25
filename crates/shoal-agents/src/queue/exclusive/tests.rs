@@ -71,7 +71,6 @@ async fn work_waits_for_the_holder_and_for_work_ahead_in_its_own_repository() {
     assert_eq!(holds(&fixture.agents.store.state(), &waiting), expected);
 }
 
-/// A step an earlier daemon's warming left, marked with its claim.
 fn left_step(dir: &std::path::Path, claim: &CacheClaimId) -> tokio::process::Child {
     let program = dir.join("step");
     copy_test_binary(&program);
@@ -115,8 +114,6 @@ async fn a_daemon_that_starts_releases_only_what_registered_nothing() {
     assert_eq!(claims, HashSet::from([warming]));
 }
 
-/// Ask for admission of the command `name` of the space `space`, with these
-/// needs.
 fn asks<'a>(
     fixture: &'a Fixture,
     (name, space): (&str, &str),

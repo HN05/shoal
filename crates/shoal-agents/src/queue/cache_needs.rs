@@ -1,5 +1,3 @@
-//! The waiting work that may wait for the warmings of its repository's
-//! caches, and what it needs of them.
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{
@@ -15,17 +13,12 @@ use crate::{
     state::{QueueKind, QueueState},
 };
 
-/// The caches a command or warming needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CacheNeeds {
-    /// A command on the host, to which outputs are useful as far as they were
-    /// built from the build inputs of the commit it runs at, the default
-    /// branch's tip where none.
     Command {
         demands: Vec<Demand>,
         revision: Option<String>,
     },
-    /// A warming, which starts from the newest outputs.
     Warming(Vec<Demand>),
 }
 
@@ -46,32 +39,23 @@ impl CacheNeeds {
     }
 }
 
-/// A waiting entry that may wait for warmings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Consumer {
     pub entry: QueueEntryId,
     pub repository: RepositoryId,
-    /// When its patience began.
     pub since: UnixTime,
     pub work: ConsumerWork,
-    /// The warmings that hold exclusive caches it needs, which it waits for
-    /// whatever its patience.
+    /// It waits for these whatever its patience.
     pub behind: Vec<AwaitedWarming>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConsumerWork {
-    /// A CI job, which builds its run's commit, on the host or in its
-    /// workspace's containers as its labels ask.
     Job(QueuedJob),
-    /// A launch in the space, which may wait for its worktree.
     Launch(SpaceId),
-    /// A command or warming, which says what it needs.
     Run(CacheNeeds),
 }
 
-/// The waiting entries, the queue's and `oneshots`, that may wait for
-/// warmings.
 pub fn consumers(state: &State, oneshots: &[WaitingOneShot]) -> Vec<Consumer> {
     let entries = (super::store::record::entries(state).into_iter())
         .filter(|entry| entry.state() == QueueState::Queued)
@@ -111,8 +95,7 @@ fn run(state: &State, oneshot: &WaitingOneShot) -> Option<Consumer> {
     })
 }
 
-/// The warmings that hold exclusive caches which `measured` waits for. Its
-/// own cache's earlier warming is not one, since that ranks nowhere.
+/// Its own cache's earlier warming is not one, since that ranks nowhere.
 fn warmings_ahead(
     state: &State,
     repository: &RepositoryId,

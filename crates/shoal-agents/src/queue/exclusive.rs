@@ -1,5 +1,3 @@
-//! Admitting the runs that need exclusive caches, which each claims whole as
-//! it starts. `docs/design/queue.md` (Exclusive caches) gives the rules.
 use std::collections::HashSet;
 
 use anyhow::{Result, bail};
@@ -19,16 +17,12 @@ use crate::{
     process::identity,
 };
 
-/// How long killed steps get to end before the next look, and how many looks
-/// one pass takes. The next pass looks again.
+/// The next pass looks again.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
 const LOOKS: usize = 4;
 
-/// A cache as admission compares it across repositories.
 type RepositoryCache = (RepositoryId, String);
 
-/// What holds back each of the waiting runs `requests`, in rank order, that
-/// may not take its exclusive caches as `state` has them.
 pub(super) fn holds(
     state: &State,
     requests: &[(QueueEntryId, Request)],
@@ -74,11 +68,9 @@ fn busy_hold(
 }
 
 impl Agents {
-    /// Admit the one-shot request `id` through `admit`, once it holds the
-    /// exclusive caches it needs. It keeps waiting where one is held. One
-    /// request claims at a time: a dispatcher's pass and a start by hand may
-    /// both admit the same one, and the claim of one must not go as the other
-    /// finds it started.
+    /// One request claims at a time: a dispatcher's pass and a start by hand may
+    /// both admit the same one, and the claim of one must not go as the other finds
+    /// it started.
     pub(super) async fn admit_claiming(
         &self,
         id: &QueueEntryId,
@@ -102,8 +94,6 @@ impl Agents {
         Ok(admitted)
     }
 
-    /// Start the one-shot request `id`, named `name`, whatever the limits.
-    /// Refused while others hold an exclusive cache it waits for.
     pub(super) async fn start_oneshot_now(&self, id: &QueueEntryId, name: &str) -> Result<()> {
         self.ensure_caches_free(id, name)?;
         match self.admit_claiming(id, AgentQueue::start_oneshot).await? {
@@ -131,9 +121,6 @@ impl Agents {
         bail!("{name} waits for {held_by}, which no start skips")
     }
 
-    /// The waits for admitted commands that carry rank: of admitted ones, and
-    /// of waiting work for the exclusive caches they hold. A wait for a warming
-    /// is one of [`super::cache_needs::Consumer::behind`].
     pub fn command_waits(&self) -> Vec<CommandWait> {
         let state = self.store.state();
         let mut waits = self.agent_queue.command_waits();
@@ -152,9 +139,6 @@ impl Agents {
         waits
     }
 
-    /// Release the claims of the runs that ended since the last pass, except
-    /// those of warmings whose steps left processes that a later pass finds
-    /// gone.
     pub(super) async fn release_ended_claims(&self) -> Result<()> {
         let mut ended = self.agent_queue.take_ended_claims();
         if ended.is_empty() {
@@ -175,8 +159,7 @@ impl Agents {
         })
     }
 
-    /// Kill what the steps of the ended warmings among `claims` left running,
-    /// and return the claims of those not proven gone.
+    /// Returns the claims of those not proven gone.
     async fn stop_ended_steps(&self, claims: &[CacheClaimId]) -> HashSet<CacheClaimId> {
         let warmings = cache_claims::warmings_among(&self.store.state(), claims);
         if warmings.is_empty() {
@@ -195,15 +178,13 @@ impl Agents {
         warmings
     }
 
-    /// Kill the steps marked with `claims`. True once none is left.
     async fn kill_steps(&self, claims: &HashSet<CacheClaimId>) -> Result<bool> {
         let left = self.inventories.scan_cache_claims(claims.clone()).await?;
         identity::kill_verified(&left)?;
         Ok(left.is_empty())
     }
 
-    /// Take over the claims of an earlier daemon, before this one admits any
-    /// work.
+    /// Runs before this daemon admits any work.
     pub async fn take_over_cache_claims(&self) -> Result<()> {
         (self.store)
             .write(|tx| {
@@ -213,15 +194,12 @@ impl Agents {
             .await
     }
 
-    /// The caches of `repository` whose warmings an earlier daemon ran and
-    /// that still hold exclusive caches.
     pub fn left_warmings(&self, repository: &RepositoryId) -> Vec<String> {
         let left = cache_claims::left_warmings(&self.store.state(), repository);
         left.into_values().collect()
     }
 
-    /// End the claims of the [left warmings](Self::left_warmings) of `cache`,
-    /// whose containers are gone.
+    /// Call once their containers are gone.
     pub fn end_left_warmings(&self, repository: &RepositoryId, cache: &str) {
         let left = cache_claims::left_warmings(&self.store.state(), repository);
         let of_cache = (left.into_iter()).filter(|(_, warmed)| warmed == cache);
@@ -229,7 +207,6 @@ impl Agents {
             .end_claims(of_cache.map(|(claim, _)| claim));
     }
 
-    /// The claims in `repository`, whose temporary directories stay.
     pub fn cache_claims_in(&self, repository: &RepositoryId) -> HashSet<CacheClaimId> {
         cache_claims::claims_in(&self.store.state(), repository)
     }

@@ -160,7 +160,6 @@ fn each_space_starts_its_first_queued_start_or_else_has_its_failed_launch() {
     for entry in [&restore, &launch, &doomed] {
         queue_entry(db, entry).unwrap();
     }
-    // The test reads the failed launch, not the alerts its follow-ups send.
     let (_, _follow_ups) =
         crate::queue::failures::end_start(db, &"doomed".into(), "no agent").unwrap();
     let among = Among::new([&queued, &failed, &idle]);

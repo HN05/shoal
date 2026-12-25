@@ -1,7 +1,6 @@
-//! Replay the work copies of several machines' stores recorded, with the
-//! hub placing their pooled starts and CI jobs under each placement policy,
-//! and print the pooled work's waits and runs side by side.
-//! `scripts/replay_network.py` copies the stores and runs it.
+//! Replays the work that copies of several machines' stores recorded under each
+//! placement policy of the hub. `scripts/replay_network.py` copies the stores
+//! and runs it.
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
@@ -24,8 +23,6 @@ const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agen
 struct Options {
     machines: Vec<MachineOption>,
     estimates: Estimates,
-    /// How far before the latest recorded start of any machine the replay
-    /// begins.
     window: Duration,
     json: bool,
 }
@@ -94,8 +91,8 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// What names each repository of `state` across machines: its name, since
-/// a copy of a store carries no checkout to read its remote from.
+/// A copy of a store carries no checkout to read a remote from, so a
+/// repository's name identifies it across machines.
 fn origins(state: &shoal_store::State) -> HashMap<RepositoryId, String> {
     (shoal_store::repositories::repositories(state).into_iter())
         .map(|repository| (repository.id.clone(), repository.display_name().to_owned()))
@@ -173,9 +170,6 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     })
 }
 
-/// The machine `NAME:GIB:CORES:STORE` names: its name, the memory its work
-/// may use, which is critical past that, its cores, each running agent
-/// loading `agent_cores` of them, and its copy of the store.
 fn machine(value: &str, agent_cores: f64) -> Result<MachineOption> {
     let mut parts = value.splitn(4, ':');
     let (Some(name), Some(gib), Some(cores), Some(store)) =

@@ -1,6 +1,6 @@
-//! Print the waits a copy of a machine's store recorded, and a replay of
-//! that work through the queue's ranking and admission.
-//! `scripts/replay_queue.py` copies the store and runs it.
+//! Replays the work that a copy of a machine's store recorded through the
+//! queue's ranking and admission. `scripts/replay_queue.py` copies the store
+//! and runs it.
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
@@ -12,43 +12,33 @@ use shoal_agents::queue::replay::{
 };
 use shoal_core::config::overload::Load;
 
-/// The schemas whose records the recording reads.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA, &shoal_agents::SCHEMA];
 
-/// What the command line asks for.
 struct Options {
     store: PathBuf,
     memory: Memory,
     cpu: Cpu,
     load: Load,
     estimates: Estimates,
-    /// How far before the latest recorded start the replay begins.
     window: Duration,
     policies: Vec<Policy>,
     reaction: Reaction,
-    /// Whether each run's memory rises evenly over a step of its curve.
     ramped: bool,
-    /// Whether a command follows the work of its space before it.
     follow: bool,
-    /// Whether to leave out the runs larger than the critical memory.
     fitting: bool,
     json: bool,
 }
 
-/// What the replay printed as JSON.
 #[derive(Serialize)]
 struct Printed {
     policy: Policy,
     recorded: Waits,
     without_waits: recording::WithoutWaits,
     left_out: recording::LeftOut,
-    /// The runs left out for holding more than the critical memory alone.
     larger: usize,
     estimates: Estimates,
-    /// The replay's figures that say whether a policy serves the user.
     scorecard: Scorecard,
     replay: Report,
-    /// How the replay compares with what the machine recorded.
     fidelity: Fidelity,
 }
 
@@ -110,7 +100,6 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// `printed` for people to read.
 fn text(printed: &Printed) -> String {
     let mut text = format!("Recorded waits\n{}", printed.recorded.render());
     let without_waits = printed.without_waits.render();
@@ -146,7 +135,6 @@ fn text(printed: &Printed) -> String {
     )
 }
 
-/// The options `args` give.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut store = None;
     let mut memory = None;

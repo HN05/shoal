@@ -6,7 +6,6 @@ use crate::{
     stand_in::Fixture,
 };
 
-/// A state without records.
 fn bare() -> State {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
